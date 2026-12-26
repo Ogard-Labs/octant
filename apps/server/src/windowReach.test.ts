@@ -55,17 +55,19 @@ function desk(...elements: ReadonlyArray<ZenElementPayload>): ZenSpace {
 function fixture(input: {
   readonly space?: ZenSpace;
   readonly slot?: ZenDeskSlot;
+  readonly closed?: boolean;
+  readonly savedNothing?: boolean;
   readonly codeProject?: ProjectId;
   readonly codeLifecycle?: string;
 }) {
   const workspace = defaultWindowWorkspace(windowId);
-  const current = vi.fn((id: typeof windowId) =>
+  const inFront = vi.fn((id: typeof windowId) =>
     String(id) === String(windowId) ? input.space : undefined,
   );
   const readWindowReach = createWindowReachReader({
     persistence: {
       readWindowWorkspace: (id: typeof windowId) =>
-        String(id) === String(windowId)
+        String(id) === String(windowId) && input.savedNothing !== true
           ? {
               workspace: {
                 ...workspace,
@@ -87,13 +89,15 @@ function fixture(input: {
       read: (id: unknown) =>
         id === ids.work ? { projectId: onDesk, lifecycle: "active" } : undefined,
     } as never,
-    zenDesk: input.slot ?? { current },
+    zenDesk: input.slot ?? {
+      current: { inFront, isWindowLive: (id) => id === windowId && input.closed !== true },
+    },
   });
   const admits = (mode: "chat" | "work" | "code", projectId: ProjectId | null) => {
     const reach = readWindowReach(windowId);
     return reach !== undefined && windowAdmitsProject(reach, mode, projectId);
   };
-  return { admits, current, readWindowReach };
+  return { admits, inFront, readWindowReach };
 }
 
 describe("what a window shows", () => {
@@ -121,6 +125,12 @@ describe("what a window shows", () => {
     expect(fixture({ slot: {} }).admits("code", onDesk)).toBe(false);
   });
 
+  it("reaches nothing through the desk a closed window left open", () => {
+    const { admits } = fixture({ space: desk(card("code", ids.code)), closed: true });
+    expect(admits("code", lead)).toBe(true);
+    expect(admits("code", onDesk)).toBe(false);
+  });
+
   it("asks the thread where it belongs now, not the card that was pinned", () => {
     const { admits } = fixture({
       space: desk(card("code", ids.code, { projectId: elsewhere })),
@@ -143,25 +153,44 @@ describe("what a window shows", () => {
     expect(fixture({ space: desk(remote) }).admits("code", onDesk)).toBe(false);
   });
 
-  it("gives a scope with no workspace nothing, and never asks for its desk", () => {
-    const { current, readWindowReach } = fixture({ space: desk(card("code", ids.code)) });
+  it("counts the desk of a window that went straight there and saved nothing yet", () => {
+    const shown = fixture({ space: desk(card("code", ids.code)), savedNothing: true });
+    expect(shown.admits("code", onDesk)).toBe(true);
+    expect(shown.admits("code", lead)).toBe(false);
+    expect(shown.admits("work", onDesk)).toBe(false);
+    expect(fixture({ space: desk(), savedNothing: true }).readWindowReach(windowId)).toBe(
+      undefined,
+    );
+    expect(
+      fixture({
+        space: desk(card("code", ids.code)),
+        savedNothing: true,
+        closed: true,
+      }).readWindowReach(windowId),
+    ).toBeUndefined();
+  });
+
+  it("gives a scope that is no window of this computer nothing, and never asks for its desk", () => {
+    const { inFront, readWindowReach } = fixture({ space: desk(card("code", ids.code)) });
     expect(readWindowReach(otherWindow)).toBeUndefined();
-    expect(current).not.toHaveBeenCalled();
+    expect(inFront).not.toHaveBeenCalled();
   });
 
   it("reads the desk only for a Project no pane shows", () => {
-    const { admits, current } = fixture({ space: desk(card("code", ids.code)) });
+    const { admits, inFront } = fixture({ space: desk(card("code", ids.code)) });
     admits("code", lead);
-    expect(current).not.toHaveBeenCalled();
+    expect(inFront).not.toHaveBeenCalled();
     admits("code", onDesk);
-    expect(current).toHaveBeenCalledTimes(1);
+    expect(inFront).toHaveBeenCalledTimes(1);
   });
 });
 
 describe("a Code thread on the Zen desk", () => {
   it("can be reached while the desk is in front, and a turn there still reaches only its own Project", () => {
     let space: ZenSpace | undefined = desk(card("code", ids.code));
-    const { readWindowReach } = fixture({ slot: { current: () => space } });
+    const { readWindowReach } = fixture({
+      slot: { current: { inFront: () => space, isWindowLive: () => true } },
+    });
     const access = new CodeProjectAccess({
       readWorkspace: readWindowReach,
       hasActiveCodeProject: () => true,

@@ -2452,8 +2452,12 @@ refused, and a paired device gains nothing from a desk. Rationale: a Code
 card whose Project no pane showed said "Thread unavailable" on the one surface
 made for following threads of several Projects together. A window draws the
 desk only once the host has recorded it as open, because a card reads its
-thread at once. A window that closed with its desk open starts again in its
-workspace and tells the host that the desk is no longer in front.
+thread at once. A closed window has no desk in front of it. A window that shows
+its workspace makes sure the host has the desk closed: after it closed with the
+desk open and started again, after Zen was switched off over an open desk, and
+after an exit the host refused. The desk's thread list also offers a Code
+thread whose folder nobody has checked since the host started; opening the
+thread checks it. A thread whose folder is known to be gone stays off the list.
 
 A card is a reading of one thread. Its head carries the thread's name in the
 interface face at the body size, and beside it how long ago that thread last

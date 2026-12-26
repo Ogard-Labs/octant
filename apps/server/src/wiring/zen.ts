@@ -290,8 +290,10 @@ export function wireZen(deps: ZenDependencies) {
   });
   // From here on the threads on a desk count as shown by the window it is in
   // front of. Switched off, Zen shows nothing, whatever a space recorded.
-  zenDeskSlot.current = (windowId) =>
-    zenIsEffective() ? zenService.deskInFront(windowId) : undefined;
+  zenDeskSlot.current = {
+    isWindowLive: (windowId) => windowAuthorityStore.listWindowIds().includes(windowId),
+    inFront: (windowId) => (zenIsEffective() ? zenService.deskInFront(windowId) : undefined),
+  };
   const zenAssistantTools = new ZenAssistantTools({
     zenService,
     zenLayout: { layout: (windowId) => zenLayoutOf(zenService.bootstrap(windowId).space) },

@@ -25,9 +25,10 @@ import type { AggregateVersion } from "@octant/contracts/events";
 import { decodeWindowId } from "@octant/contracts/shell";
 import type { ZenClient } from "@octant/client-runtime/zen-client";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   useZenController,
+  LEFT_OPEN_CHECK_ATTEMPTS,
   LEFT_OPEN_CHECK_DELAY_MS,
   ZEN_PRESENTATION_STORAGE_PREFIX,
 } from "./useZenController";
@@ -149,6 +150,154 @@ function createClient(overrides: Partial<ZenClient> = {}): ZenClient {
 afterEach(() => {
   window.sessionStorage.clear();
   vi.unstubAllGlobals();
+});
+
+/** A host that keeps one desk, refuses a stale command, and can be slow or silent. */
+function deskHost(initial: { readonly active: boolean }) {
+  let kept = makeSpace(initial);
+  const host = {
+    silent: false,
+    answerAfterMs: 0,
+    /** Another command on the host moves the desk on without this window. */
+    moveOn: () => {
+      kept = { ...kept, version: (kept.version + 1) as AggregateVersion };
+    },
+    showsDesk: () => kept.active,
+  };
+  const client = createClient({
+    bootstrap: vi.fn(async () => {
+      if (host.silent) throw new Error("This computer is not answering.");
+      return { space: kept, focusZone: makeZone(kept), windowId };
+    }),
+    command: vi.fn(async (cmd: ZenCommand): Promise<ZenResult> => {
+      if (host.silent) throw new Error("This computer is not answering.");
+      if (cmd.command !== "set-presentation") throw new Error("Unexpected command.");
+      if (cmd.expectedVersion !== kept.version) throw new Error("Zen error: stale-version");
+      kept = {
+        ...kept,
+        version: (kept.version + 1) as AggregateVersion,
+        active: cmd.active ?? kept.active,
+      };
+      const space = kept;
+      if (host.answerAfterMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, host.answerAfterMs));
+      }
+      return { result: "mutation", space };
+    }),
+  });
+  return { client, host };
+}
+
+describe("a window in its workspace whose desk the host still has open", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  const open = (client: ZenClient) =>
+    renderHook(
+      ({ enabled }) =>
+        useZenController({ client, windowId, storage: window.sessionStorage, enabled }),
+      { initialProps: { enabled: true } },
+    );
+
+  it("closes it once when the window had closed with the desk open", async () => {
+    const { client, host } = deskHost({ active: true });
+    const { result } = open(client);
+    expect(client.bootstrap).not.toHaveBeenCalled();
+    await wait(LEFT_OPEN_CHECK_DELAY_MS);
+    expect(host.showsDesk()).toBe(false);
+    expect(result.current.active).toBe(false);
+    await wait(LEFT_OPEN_CHECK_DELAY_MS * 40);
+    expect(client.bootstrap).toHaveBeenCalledTimes(1);
+    expect(client.command).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves a desk the person opened first alone", async () => {
+    const { client, host } = deskHost({ active: true });
+    const { result } = open(client);
+    await act(() => result.current.enterZen());
+    await wait(LEFT_OPEN_CHECK_DELAY_MS * 4);
+    expect(client.command).not.toHaveBeenCalled();
+    expect(result.current.active).toBe(true);
+    expect(host.showsDesk()).toBe(true);
+  });
+
+  it("asks nothing after a desk was left the normal way", async () => {
+    const { client, host } = deskHost({ active: false });
+    const { result } = open(client);
+    await act(() => result.current.enterZen());
+    await act(async () => result.current.exitZen());
+    expect(host.showsDesk()).toBe(false);
+    vi.mocked(client.bootstrap).mockClear();
+    await wait(LEFT_OPEN_CHECK_DELAY_MS * 40);
+    expect(client.bootstrap).not.toHaveBeenCalled();
+  });
+
+  it("closes it when Zen is switched off over the open desk and on again", async () => {
+    const { client, host } = deskHost({ active: false });
+    const { result, rerender } = open(client);
+    await wait(LEFT_OPEN_CHECK_DELAY_MS);
+    await act(() => result.current.enterZen());
+    expect(host.showsDesk()).toBe(true);
+    rerender({ enabled: false });
+    await wait(LEFT_OPEN_CHECK_DELAY_MS * 4);
+    expect(host.showsDesk()).toBe(true);
+    rerender({ enabled: true });
+    await wait(LEFT_OPEN_CHECK_DELAY_MS);
+    expect(host.showsDesk()).toBe(false);
+    expect(result.current.active).toBe(false);
+  });
+
+  it("closes it after an exit the host refused because the desk had moved on", async () => {
+    const { client, host } = deskHost({ active: false });
+    const { result } = open(client);
+    await act(() => result.current.enterZen());
+    host.moveOn();
+    await act(async () => result.current.exitZen());
+    expect(result.current.active).toBe(false);
+    expect(host.showsDesk()).toBe(true);
+    await wait(LEFT_OPEN_CHECK_DELAY_MS);
+    expect(host.showsDesk()).toBe(false);
+    // The window holds the desk the host now has, so the next change is not stale.
+    await act(() => result.current.enterZen());
+    expect(result.current.active).toBe(true);
+    expect(result.current.message).toBeUndefined();
+  });
+
+  it("does not close a desk whose opening the host is slow to answer", async () => {
+    const { client, host } = deskHost({ active: false });
+    host.answerAfterMs = LEFT_OPEN_CHECK_DELAY_MS * 3;
+    const { result } = open(client);
+    act(() => void result.current.enterZen());
+    await wait(LEFT_OPEN_CHECK_DELAY_MS * 2);
+    expect(result.current.active).toBe(false);
+    await wait(LEFT_OPEN_CHECK_DELAY_MS * 8);
+    expect(result.current.active).toBe(true);
+    expect(host.showsDesk()).toBe(true);
+    expect(client.command).toHaveBeenCalledTimes(1);
+  });
+
+  it("tries again while the host is silent, and gives up in the end", async () => {
+    const { client, host } = deskHost({ active: true });
+    host.silent = true;
+    const { result } = open(client);
+    await wait(LEFT_OPEN_CHECK_DELAY_MS * 2);
+    expect(client.bootstrap).toHaveBeenCalledTimes(1);
+    host.silent = false;
+    await wait(LEFT_OPEN_CHECK_DELAY_MS * 2);
+    expect(host.showsDesk()).toBe(false);
+    expect(result.current.message).toBeUndefined();
+
+    const lost = deskHost({ active: true });
+    lost.host.silent = true;
+    open(lost.client);
+    await wait(LEFT_OPEN_CHECK_DELAY_MS * 2 ** (LEFT_OPEN_CHECK_ATTEMPTS + 2));
+    expect(lost.client.bootstrap).toHaveBeenCalledTimes(LEFT_OPEN_CHECK_ATTEMPTS);
+  });
 });
 
 describe("useZenController with the Zen plugin off", () => {
@@ -643,49 +792,6 @@ describe("useZenController", () => {
     });
     expect(result.current.active).toBe(false);
     expect(result.current.message).toBe("This computer is not answering.");
-  });
-
-  it("tells the host once that a desk left open when the window closed is no longer shown", async () => {
-    vi.useFakeTimers();
-    try {
-      const left = makeSpace({ active: true });
-      const client = createClient({
-        bootstrap: vi.fn(async () => ({ space: left, focusZone: makeZone(left), windowId })),
-      });
-      const { result } = renderHook(() =>
-        useZenController({ client, windowId, storage: window.sessionStorage }),
-      );
-      expect(client.bootstrap).not.toHaveBeenCalled();
-      await act(() => vi.advanceTimersByTimeAsync(LEFT_OPEN_CHECK_DELAY_MS));
-      expect(client.command).toHaveBeenCalledExactlyOnceWith(
-        expect.objectContaining({ command: "set-presentation", active: false }),
-      );
-      expect(result.current.active).toBe(false);
-      await act(() => vi.advanceTimersByTimeAsync(LEFT_OPEN_CHECK_DELAY_MS * 4));
-      expect(client.bootstrap).toHaveBeenCalledTimes(1);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("leaves a desk the person opened first alone", async () => {
-    vi.useFakeTimers();
-    try {
-      const left = makeSpace({ active: true });
-      const client = createClient({
-        bootstrap: vi.fn(async () => ({ space: left, focusZone: makeZone(left), windowId })),
-      });
-      const { result } = renderHook(() =>
-        useZenController({ client, windowId, storage: window.sessionStorage }),
-      );
-      await act(() => result.current.enterZen());
-      expect(result.current.active).toBe(true);
-      await act(() => vi.advanceTimersByTimeAsync(LEFT_OPEN_CHECK_DELAY_MS * 4));
-      expect(client.command).not.toHaveBeenCalled();
-      expect(result.current.active).toBe(true);
-    } finally {
-      vi.useRealTimers();
-    }
   });
 
   it("rejects oversized background selections before allocating bytes or calling the client", async () => {

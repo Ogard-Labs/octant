@@ -247,12 +247,14 @@ describe("the desk other areas may ask about", () => {
   it("is the space in front of its own window, and nothing once Zen is switched off", () => {
     const harness = createHarness({});
     const { space } = harness.wiring.zenService.bootstrap(harness.windowId);
-    expect(harness.zenDeskSlot.current?.(harness.windowId)?.spaceId).toBe(space?.spaceId);
-    expect(
-      harness.zenDeskSlot.current?.(decodeWindowId("00000000-0000-4000-8000-000000000999")),
-    ).toBeUndefined();
+    const other = decodeWindowId("00000000-0000-4000-8000-000000000999");
+    const desks = harness.zenDeskSlot.current;
+    expect(desks?.inFront(harness.windowId)?.spaceId).toBe(space?.spaceId);
+    expect(desks?.inFront(other)).toBeUndefined();
+    expect(desks?.isWindowLive(harness.windowId)).toBe(true);
+    expect(desks?.isWindowLive(other)).toBe(false);
     harness.switchZenOff();
-    expect(harness.zenDeskSlot.current?.(harness.windowId)).toBeUndefined();
+    expect(desks?.inFront(harness.windowId)).toBeUndefined();
   });
 });
 
