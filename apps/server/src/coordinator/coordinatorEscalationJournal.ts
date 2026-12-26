@@ -16,7 +16,7 @@ import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 /**
  * The journal record of each request a worker escalated: one frame when the
  * worker asks, one when a request its coordinator was given first passes on to
- * the person, one when the person's answer is sent to the worker, and one when
+ * the person, one when an answer is put in the worker's queue, and one when
  * the request is answered or its thread closes. A request with no last frame
  * is still waiting, after a restart too
  * (docs/design/coordinator-threads.md#worker-escalation). One aggregate per
@@ -68,10 +68,11 @@ export const CoordinatorEscalationPassedOn = Schema.Struct({
 });
 export type CoordinatorEscalationPassedOn = typeof CoordinatorEscalationPassedOn.Type;
 
-/** The person's answer waits in the worker's queue; the request closes when the worker gets it. */
+/** An answer waits in the worker's queue; the request closes when the worker gets it. */
 export const CoordinatorEscalationAnswerSent = Schema.Struct({
   escalationId: EscalationId,
   messageId: Schema.String.check(Schema.isGUID()),
+  by: Schema.Literals(["person", "coordinator"]),
 });
 export type CoordinatorEscalationAnswerSent = typeof CoordinatorEscalationAnswerSent.Type;
 
@@ -101,8 +102,8 @@ export interface OpenCoordinatorEscalation extends CoordinatorEscalationRaised {
   readonly workerThreadId: string;
   /** Where it stands in the journal, to tell which turns began after it. */
   readonly sequence: number;
-  /** The queued message that carries the person's latest answer. */
-  readonly answerMessageId?: string;
+  /** The queued message that carries the latest answer, and whose it is. */
+  readonly answer?: Pick<CoordinatorEscalationAnswerSent, "messageId" | "by">;
   /** It came with another host's data. */
   readonly imported?: true;
 }
@@ -120,8 +121,11 @@ export interface CoordinatorEscalations {
   readonly passOn: (workerThreadId: string, passedOn: CoordinatorEscalationPassedOn) => boolean;
   /** Answers false, and writes nothing, for a request that is no longer open. */
   readonly answerSent: (workerThreadId: string, sent: CoordinatorEscalationAnswerSent) => boolean;
-  /** The request a message was sent to answer, open or settled. */
-  readonly answeredWith: (workerThreadId: string, messageId: string) => string | undefined;
+  /** The requests a message was sent to answer, open or settled. */
+  readonly answeredWith: (
+    workerThreadId: string,
+    messageId: string,
+  ) => ReadonlySet<string> | undefined;
   /** Answers false, and writes nothing, for a request that is no longer open. */
   readonly settle: (
     workerThreadId: string,
@@ -167,8 +171,8 @@ const decodeSettled = Schema.decodeUnknownSync(CoordinatorEscalationSettled, {
 interface WorkerEscalations {
   readonly open: Map<string, OpenCoordinatorEscalation>;
   readonly raised: Set<string>;
-  /** The request each sent answer was for, by the message that carried it. */
-  readonly answers: Map<string, string>;
+  /** The requests each sent answer was for, by the message that carried it. */
+  readonly answers: Map<string, Set<string>>;
 }
 
 export function createCoordinatorEscalationJournal(options: {
@@ -206,19 +210,25 @@ export function createCoordinatorEscalationJournal(options: {
       const { escalationId, reason } = decodePassedOn(frame.payload);
       const open = workers.get(workerThreadId)?.open;
       const escalation = open?.get(escalationId);
-      if (escalation !== undefined)
-        open?.set(escalationId, {
-          ...escalation,
-          asks: "person",
-          ...(reason === "imported" ? { imported: true } : {}),
-        });
+      if (escalation === undefined) return;
+      // An import cancels every queued message, so an answer among them never
+      // reached the worker.
+      const { answer, ...unanswered } = escalation;
+      open?.set(escalationId, {
+        ...unanswered,
+        asks: "person",
+        ...(reason === "imported" ? { imported: true } : answer === undefined ? {} : { answer }),
+      });
     } else if (frame.eventName === COORDINATOR_ESCALATION_EVENT_NAMES.answerSent) {
-      const { escalationId, messageId } = decodeAnswerSent(frame.payload);
+      const { escalationId, messageId, by } = decodeAnswerSent(frame.payload);
       const worker = workers.get(workerThreadId);
-      worker?.answers.set(messageId, escalationId);
+      worker?.answers.set(
+        messageId,
+        (worker.answers.get(messageId) ?? new Set<string>()).add(escalationId),
+      );
       const escalation = worker?.open.get(escalationId);
       if (escalation !== undefined)
-        worker?.open.set(escalationId, { ...escalation, answerMessageId: messageId });
+        worker?.open.set(escalationId, { ...escalation, answer: { messageId, by } });
     } else if (frame.eventName === COORDINATOR_ESCALATION_EVENT_NAMES.settled) {
       workers.get(workerThreadId)?.open.delete(decodeSettled(frame.payload).escalationId);
     }

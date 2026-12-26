@@ -19,6 +19,7 @@ import {
   decodeEventActor,
   decodeProject,
   decodeProjectId,
+  decodeThreadMessageQueueScope,
   type ChatSettings,
   type ChatThread,
   type Project,
@@ -42,6 +43,12 @@ import { createCloudDocumentConnections } from "../documents/cloudDocumentConnec
 import { createCloudDocumentJournal } from "../documents/cloudDocumentJournal";
 import { createCoordinatorEscalationJournal } from "../coordinator/coordinatorEscalationJournal";
 import { createCoordinatorWakeJournal } from "../coordinator/coordinatorWakeJournal";
+import {
+  queueId,
+  queuedMessageReached,
+  readQueueState,
+  THREAD_MESSAGE_QUEUE_CHANGED,
+} from "../messageQueue/threadMessageQueuePersistence";
 import { reapsStaleProviderSession } from "@octant/domain";
 import { readProviderInstances } from "../providers/providerProjection";
 import {
@@ -813,6 +820,57 @@ describe("importing Octant's data into Nightly", () => {
       escalationId,
       reason: "imported",
     });
+    merged.close();
+  });
+
+  it("asks again when the answer to a worker's request was still in the queue it cancelled", () => {
+    const paths = folders();
+    const octant = openStore(paths.octant);
+    const workerThread = "0c7a0000-0000-4000-8000-000000000414";
+    const escalationId = "0c7a0000-0000-4000-8000-000000000415";
+    const messageId = "0c7a0000-0000-4000-8000-000000000416";
+    const asked = createCoordinatorEscalationJournal({
+      journal: octant.journal,
+      connection: octant.connection,
+      clock: () => now,
+    });
+    asked.raise(workerThread, {
+      escalationId,
+      coordinatorThreadId: "0c7a0000-0000-4000-8000-000000000412",
+      projectId: ids.octantOnly,
+      kind: "blocked",
+      summary: "Which index should the search page use?",
+      asks: "person",
+      raisedAt: now as never,
+    });
+    asked.answerSent(workerThread, { escalationId, messageId, by: "person" });
+    const scope = decodeThreadMessageQueueScope({ mode: "code", threadId: workerThread });
+    append(octant, "thread-message-queue", queueId(scope), THREAD_MESSAGE_QUEUE_CHANGED, {
+      threadId: workerThread,
+      state: {
+        scope,
+        version: 1,
+        paused: false,
+        items: [{ messageId, status: "queued", revision: 1, createdAt: now }],
+      },
+      enqueued: { messageId, fingerprint: "a".repeat(64) },
+    });
+    octant.close();
+
+    imported(runImport(paths));
+
+    const merged = openStore(paths.nightly);
+    // The queue lets go of the message as one that was cancelled, which is
+    // also how one ends whose turn the person stopped.
+    expect(readQueueState(merged.connection, scope).items).toEqual([]);
+    expect(queuedMessageReached(merged.connection, messageId)).toBe(true);
+    const [open] = createCoordinatorEscalationJournal({
+      journal: merged.journal,
+      connection: merged.connection,
+      clock: () => now,
+    }).openFor(workerThread);
+    expect(open).toMatchObject({ escalationId, asks: "person", imported: true });
+    expect(open).not.toHaveProperty("answer");
     merged.close();
   });
 

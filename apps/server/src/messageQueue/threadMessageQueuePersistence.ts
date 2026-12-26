@@ -247,17 +247,27 @@ export function readQueueState(
     ? decodeState({ scope, version: 0, paused: false, items: [] })
     : decodeState(JSON.parse(jsonRow(row).value));
 }
-/** The messages in a thread's queue, and whether it sends them by itself. */
+const decodeContentSender = Schema.decodeUnknownSync(
+  Schema.Struct({ sender: Schema.optional(MessageSender) }),
+);
+/** The messages in a thread's queue, who wrote them, and whether the queue is on hold. */
 export function readQueuedMessages(connection: SqliteConnection, scope: ThreadMessageQueueScope) {
   const state = readQueueState(connection, scope);
-  // The hold a clean restart leaves lifts without the person.
-  const held = state.paused || (state.holdReason !== undefined && state.liftsAfterRestart !== true);
-  return state.items.map((item) => ({
-    messageId: String(item.messageId),
-    operationId: item.codeOperationId,
-    writtenAt: item.createdAt,
-    held,
-  }));
+  const held = state.paused || state.holdReason !== undefined;
+  const content = connection.prepare(
+    "SELECT content_json AS value FROM thread_message_queue_content WHERE message_id=?",
+  );
+  return state.items.map((item) => {
+    const row = content.get(item.messageId);
+    return {
+      messageId: String(item.messageId),
+      operationId: item.codeOperationId,
+      writtenAt: item.createdAt,
+      sender:
+        row === undefined ? undefined : decodeContentSender(JSON.parse(jsonRow(row).value)).sender,
+      held,
+    };
+  });
 }
 /** Whether a message that left its queue reached the thread, whatever became of its turn. */
 export function queuedMessageReached(connection: SqliteConnection, messageId: string): boolean {

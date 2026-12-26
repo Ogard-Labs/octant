@@ -72,12 +72,14 @@ export type EscalationAnswerOutcome =
 
 export interface EscalationAnswerPorts {
   readonly open: (workerThreadId: string) => ReadonlyArray<OpenCoordinatorEscalation>;
-  /** Whether an answer already waits in the worker's queue. */
+  /** Whether an answer is already on its way in the worker's queue. */
   readonly answerWaits: (workerThreadId: string, escalationId: string) => boolean;
+  /** Whether a message to the worker would wait behind a turn that stopped halfway. */
+  readonly workerParked: (workerThreadId: string) => boolean;
   /** Records which message carries the answer, before it is sent. */
   readonly answerSent: (
     workerThreadId: string,
-    sent: { readonly escalationId: string; readonly messageId: string },
+    sent: { readonly escalationId: string; readonly messageId: string; readonly by: "person" },
   ) => boolean;
   /** The requests an answer is being sent for now, across every window. */
   readonly answering: Set<string>;
@@ -99,8 +101,9 @@ export interface EscalationAnswerPorts {
  * queue, under the window that gave it, so the queue's own rules decide what
  * that window may send: it joins a running turn or starts the next one, and
  * outlives a restart. The request closes when the worker gets the message, so
- * an answer removed from the queue leaves it open, and a queue on hold, where
- * the answer would wait unseen, takes none.
+ * an answer removed from the queue leaves it open. A queue on hold, or a turn
+ * that stopped halfway, would leave the answer waiting unseen, so neither
+ * takes one.
  */
 export async function answerEscalation(
   ports: EscalationAnswerPorts,
@@ -119,6 +122,7 @@ export async function answerEscalation(
   if (answer.length === 0) return refused("Write an answer first.");
   if (ports.answering.has(escalationId) || ports.answerWaits(workerThreadId, escalationId))
     return refused("This request has an answer on its way already.");
+  if (ports.workerParked(workerThreadId)) return refused(PARKED);
   // With one request waiting the answer speaks for itself; with several the
   // worker is told which one it is for, in its own words.
   const prompt = open.length === 1 ? answer : `Regarding “${escalation.summary}”\n\n${answer}`;
@@ -146,7 +150,8 @@ export async function answerEscalation(
       }
       if (messageId === undefined) {
         messageId = ports.uuid();
-        if (!ports.answerSent(workerThreadId, { escalationId, messageId })) return refused(CLOSED);
+        if (!ports.answerSent(workerThreadId, { escalationId, messageId, by: "person" }))
+          return refused(CLOSED);
       }
       const sent = await execute({
         kind: "enqueue",
@@ -165,6 +170,8 @@ export async function answerEscalation(
 }
 
 const CLOSED = "This request is no longer waiting for an answer.";
+const PARKED =
+  "This thread stopped halfway through its turn. Open it and set it going again, then answer.";
 const ON_HOLD = "This thread's messages are on hold. Open it and resume them, then answer.";
 
 function refused(message: string): EscalationAnswerOutcome {

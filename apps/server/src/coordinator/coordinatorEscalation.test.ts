@@ -14,6 +14,7 @@ import {
   type CodeThread,
   type CoordinatorEscalationKind,
   type EventEnvelope,
+  type MessageSender,
   type Project,
 } from "@octant/contracts";
 import { MAX_OPEN_WORKER_ESCALATIONS } from "@octant/domain";
@@ -140,6 +141,7 @@ function startHost(
     clock,
     ...(options.redact === undefined ? {} : { redact: options.redact }),
   });
+  let deaf = options.deaf === true;
   const wakes: string[] = [];
   const messages: string[] = [];
   /** How many requests asked the person each time the lists were told to look again. */
@@ -192,7 +194,7 @@ function startHost(
   };
   const delivered: string[] = [];
   const commit = (event: { readonly eventName: string; readonly payload: unknown }) => {
-    if (options.deaf !== true) service.onCommittedEvents([event as EventEnvelope]);
+    if (!deaf) service.onCommittedEvents([event as EventEnvelope]);
   };
   // The host's own queue: a Code turn it starts has an id of its own.
   const queue = new ThreadMessageQueueService({
@@ -208,16 +210,16 @@ function startHost(
         status: states.get(String(scope.threadId)) === "working" ? "busy" : "ready",
         binding: "same",
       }),
-      admit: async ({ scope, codeOperationId, payload }) => {
+      admit: async ({ scope, codeOperationId, payload, sender }) => {
         delivered.push(payload.prompt);
         startTurn(String(scope.threadId));
-        commit(turnStarted(String(scope.threadId), {}, String(codeOperationId)));
+        commit(turnStarted(String(scope.threadId), { sender }, String(codeOperationId)));
         return { status: "accepted" };
       },
-      steer: async ({ scope, messageId, payload }) => {
+      steer: async ({ scope, messageId, payload, sender }) => {
         if (!runtime.steers) return "refused";
         delivered.push(payload.prompt);
-        commit(steered(String(scope.threadId), { messageId: String(messageId) }));
+        commit(steered(String(scope.threadId), { messageId: String(messageId), sender }));
         return "steered";
       },
       reconcile: async ({ scope }) => ({
@@ -231,7 +233,7 @@ function startHost(
     }
   });
   const answering = new Set<string>();
-  const queueCommand = async (fields: Record<string, unknown>) =>
+  const queueCommand = async (fields: Record<string, unknown>, sender?: MessageSender) =>
     await queue.execute(
       windowId,
       decodeThreadMessageQueueCommand({
@@ -240,6 +242,7 @@ function startHost(
         expectedVersion: readQueueState(connection, queueScope).version,
         ...fields,
       }),
+      sender,
     );
   return {
     service,
@@ -257,6 +260,7 @@ function startHost(
         {
           open: (id) => escalations.openFor(id),
           answerWaits: (id, escalationId) => service.answerWaits(id, escalationId),
+          workerParked: (id) => service.workerParked(id),
           answerSent: (id, sent) => escalations.answerSent(id, sent),
           answering,
           queue,
@@ -274,6 +278,20 @@ function startHost(
     /** Writes a message to the worker in its composer. */
     write: (prompt: string) =>
       queueCommand({ kind: "enqueue", messageId: randomUUID(), payload: { mode: "code", prompt } }),
+    /** What the coordinator sends a busy worker: it waits in the worker's queue. */
+    send: (prompt: string) =>
+      queueCommand(
+        { kind: "enqueue", messageId: randomUUID(), payload: { mode: "code", prompt } },
+        { kind: "coordinator", threadId: COORDINATOR as never },
+      ),
+    goDeaf: () => {
+      deaf = true;
+    },
+    /** A turn stopped by a usage limit: its thread waits for it to go on. */
+    parkTurn: (threadId: string) => {
+      stopTurn(threadId, "waiting-for-person");
+      turns.set(threadId, { ...turns.get(threadId)!, parked: true });
+    },
     queueCommand,
     queued: () => readQueueState(connection, queueScope).items,
     /** Lets the queue send what it can now, a steered message's answer included. */
@@ -622,6 +640,77 @@ describe("what answers a worker's request", () => {
   });
 });
 
+describe("a coordinator's message in the worker's queue", () => {
+  const ASKED = "ambiguous" as const;
+
+  it("answers nothing when it was written before the coordinator knew of the request", async () => {
+    const place = world();
+    place.states.set(COORDINATOR, "working");
+    place.turns.set(COORDINATOR, { id: randomUUID(), failed: false, sequence: 0, running: true });
+    const host = startHost(place);
+    host.startTurn(WORKER);
+    await host.escalate();
+    await host.send("Remember the changelog.");
+    // Its next turn names the request, and only then does the worker get the note.
+    host.startTurn(COORDINATOR);
+    host.endTurn(WORKER);
+    await host.deliver();
+    expect(host.delivered).toEqual(["Remember the changelog."]);
+    expect(host.askedPerson()).toEqual([SUMMARY]);
+    expect(host.outcomes()).toEqual([]);
+  });
+
+  it("keeps the person from being asked while its answer is on its way", async () => {
+    const host = startHost(world());
+    host.startTurn(WORKER);
+    await host.escalate(ASKED);
+    await host.send("Street first.");
+    host.endTurn(COORDINATOR);
+    await host.service.sweep();
+    expect(host.askedPerson()).toEqual([]);
+    expect(host.escalations.openFor(WORKER)).toMatchObject([{ asks: "coordinator" }]);
+    expect(host.service.contextFor(COORDINATOR)).not.toContain("unanswered");
+    host.endTurn(WORKER);
+    await host.deliver();
+    expect(host.outcomes()).toEqual(["coordinator-answered"]);
+  });
+
+  it("answers each request it was written after, and asks the person when it is taken back", async () => {
+    const host = startHost(world());
+    host.startTurn(WORKER);
+    await host.escalate(ASKED, { summary: "First" });
+    await host.escalate(ASKED, { summary: "Second" });
+    host.startTurn(COORDINATOR);
+    await host.send("Street first, and keep the old page.");
+    host.endTurn(COORDINATOR);
+    await host.queueCommand({ kind: "remove", messageId: host.queued()[0]?.messageId });
+    await host.service.sweep();
+    expect(host.askedPerson()).toEqual(["First", "Second"]);
+    host.startTurn(COORDINATOR);
+    await host.send("Street first, and keep the old page.");
+    expect(host.askedPerson()).toEqual([]);
+    host.endTurn(WORKER);
+    await host.deliver();
+    expect(host.outcomes()).toEqual(["coordinator-answered", "coordinator-answered"]);
+  });
+
+  it("is on record as the coordinator's when the host stopped as the worker got it", async () => {
+    const place = world();
+    const before = startHost(place);
+    before.startTurn(WORKER);
+    await before.escalate(ASKED);
+    await before.send("Street first.");
+    before.endTurn(COORDINATOR);
+    before.endTurn(WORKER);
+    before.goDeaf();
+    await before.deliver();
+    expect(before.outcomes()).toEqual([]);
+    const after = startHost(place);
+    await after.service.sweep();
+    expect(after.outcomes()).toEqual(["coordinator-answered"]);
+  });
+});
+
 describe("an answer on its way to the worker", () => {
   it.each([
     ["starts its next turn", "idle"],
@@ -701,6 +790,29 @@ describe("an answer on its way to the worker", () => {
     expect(host.askedPerson()).toEqual([SUMMARY]);
     expect(await host.answer(SUMMARY, "Postcode first")).toMatchObject({ status: "refused" });
     await host.queueCommand({ kind: "resume" });
+    expect(host.askedPerson()).toEqual([]);
+    host.endTurn(WORKER);
+    await host.deliver();
+    expect(host.delivered).toEqual(["Street first"]);
+    expect(host.outcomes()).toEqual(["person-answered"]);
+  });
+
+  it("asks again while the worker's turn is stopped halfway, and takes no second answer", async () => {
+    const place = world();
+    const host = startHost(place);
+    await host.escalate();
+    host.startTurn(WORKER);
+    await host.answer(SUMMARY, "Street first");
+    host.parkTurn(WORKER);
+    expect(host.askedPerson()).toEqual([SUMMARY]);
+    expect(await host.answer(SUMMARY, "Postcode first")).toEqual({
+      status: "refused",
+      message:
+        "This thread stopped halfway through its turn. Open it and set it going again, then answer.",
+    });
+    expect(host.queued()).toHaveLength(1);
+    // Resumed, the turn goes on and the answer follows it.
+    host.startTurn(WORKER);
     expect(host.askedPerson()).toEqual([]);
     host.endTurn(WORKER);
     await host.deliver();

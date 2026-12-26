@@ -779,26 +779,30 @@ unanswered one always reaches the person (maintainer request, 2026-12-26).
   sends no completion alert, and the host settles it by no
   rule of its own (inactivity, a merged pull request) until the request closes.
 - **Answering.** The person's answer goes into the worker's message queue under
-  the window or device that gave it, so it joins the running turn or starts
-  the next one by the queue's own rules, and outlives a restart. With several
+  the window or device that gave it, so it joins the running turn or starts the
+  next one by the queue's own rules, and outlives a restart. With several
   requests open, the message names the one it answers. While the answer is on
-  its way nobody is asked again, and a second answer is refused; removed from
-  the queue, or stuck in one on hold, it is not on its way and the request asks
-  again. A queue already on hold with messages takes no answer and says why;
-  an empty one is resumed by it. An agent and a routine are refused this
-  answer: a coordinator answers with `send`.
+  its way nobody is asked again, and a second answer is refused; so it is with
+  a coordinator's message that waits in the worker's queue. Removed from the
+  queue, in one on hold, or behind a turn that stopped halfway at a usage limit
+  or a restart, an answer is not on its way and the request asks again. A
+  thread in either state takes no new answer from the person and says why; only
+  an empty queue on hold is resumed by it. An agent and a routine are refused
+  this answer: a coordinator answers with `send`.
 - **What closes it.** The person's answer, which closes the request it was for
   once the worker gets it; any other message the person writes in the worker's
   thread, or its coordinator sends it, which closes every request its writer
   could have been answering; or the worker or the coordinator being archived,
   settled or marked Done after the request. A message the person wrote before
-  the worker asked answers nothing, and neither does one from a coordinator
-  that has had no turn since the request and has not read the worker. Nor does
-  a restart, a routine's turn, another thread's message, a turn sent again
-  after a usage limit, by the host or on **Resume now**, or **Stop
-  coordinating**. The coordinator's next roster says when the person answered.
+  the worker asked answers nothing, and neither does one a coordinator wrote
+  before it had a turn since the request or had read the worker, whenever the
+  worker gets it. Nor does a restart, a routine's turn, another thread's
+  message, a turn sent again after a usage limit, by the host or on **Resume
+  now**, or **Stop coordinating**. The coordinator's next roster says when the
+  person answered.
 - **Moved to another host.** A request that arrives with imported data asks the
-  person and wakes no coordinator, since nobody chose to start work there.
+  person and wakes no coordinator, since nobody chose to start work there. An
+  answer that was still in the queue is cancelled with it, so it asks again.
 - **Bounds.** A worker has at most four open requests. Asking again in the same
   words is the same request.
 - **It grants nothing.** An escalation changes no access level, approves
@@ -809,7 +813,7 @@ unanswered one always reaches the person (maintainer request, 2026-12-26).
 Each request is journaled on the worker's `coordinator-escalation` aggregate:
 `coordinator.escalation-raised@1`, `coordinator.escalation-passed-on@1` when it
 passes on, `coordinator.escalation-answer-sent@1` with the queued message that
-carries the person's answer, and `coordinator.escalation-settled@1` with how it
+carries an answer and whose it is, and `coordinator.escalation-settled@1` with how it
 closed. A request with no last frame is open, so a restart finds it again, and
 purging the worker takes its requests
 ([Journal](journal-and-replay.md#diagnostics-recovery-and-reads)).
@@ -1293,7 +1297,9 @@ graphs. For escalations: each kind asking whom it should; a request passing on
 when the coordinator is busy, past its bounds, switched off, stopped or ends its
 turn without answering; each way it closes, and the ones that do not close it;
 an answer sent through the host's own message queue closing one of several
-requests, waiting out a running turn, removed, on hold and across a restart;
+requests, waiting out a running turn, removed, on hold, behind a stopped turn,
+across a restart and after an import; a coordinator's queued message counting
+by what it knew when it wrote it;
 replay after a restart at every step; the words kept out of the roster, the
 alert and the milestone events; a window that does not list the worker shown no
 row; an agent refused the person's answer; and the worker never read as

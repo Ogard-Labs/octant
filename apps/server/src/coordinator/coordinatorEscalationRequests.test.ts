@@ -91,6 +91,7 @@ describe("the person's answer to a worker", () => {
           {
             open: () => open,
             answerWaits: () => false,
+            workerParked: () => false,
             answerSent: (_worker, message) => sent.push(message) > 0,
             answering: new Set(),
             queue: {
@@ -135,7 +136,7 @@ describe("the person's answer to a worker", () => {
     ]);
     // No timing: it may join a running turn rather than wait for the next.
     expect(asked.commands[0]).not.toHaveProperty("timing");
-    expect(asked.sent).toMatchObject([{ escalationId: FIRST }]);
+    expect(asked.sent).toMatchObject([{ escalationId: FIRST, by: "person" }]);
   });
 
   it("names the request it answers while the worker waits on several", async () => {
