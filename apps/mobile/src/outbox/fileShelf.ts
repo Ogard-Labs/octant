@@ -49,13 +49,29 @@ export const fileShelf: FileShelf = {
   remove: (name) => {
     files.delete(name);
   },
-  names: () => [...files.keys()].filter((name) => !name.startsWith("copy:")),
+  names: () => [...files.keys()].filter((name) => !name.startsWith("blob:")),
   room: () => undefined,
   copyOut: () => {
-    const uri = `copy:${globalThis.crypto.randomUUID()}`;
-    return { uri, file: writer(uri) };
+    let pieces: ReadonlyArray<Uint8Array<ArrayBuffer>> = [];
+    let uri: string | undefined;
+    return {
+      file: {
+        write: async (bytes) => {
+          pieces = [...pieces, new Uint8Array(bytes)];
+        },
+        close: () => undefined,
+      },
+      // Asked for once the copy is whole: a blob cannot grow afterwards.
+      get uri() {
+        if (uri === undefined) {
+          uri = URL.createObjectURL(new Blob([...pieces]));
+          files.set(uri, pieces);
+        }
+        return uri;
+      },
+    };
   },
   discardCopy: (uri) => {
-    files.delete(uri);
+    if (files.delete(uri)) URL.revokeObjectURL(uri);
   },
 };

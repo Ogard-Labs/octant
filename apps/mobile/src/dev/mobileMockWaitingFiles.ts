@@ -11,8 +11,17 @@ import { WAITING_FILES_COPY } from "../outbox/waitingFilesCopy";
 const STUDIO = "11111111-1111-4111-8111-111111111111";
 const TRAVEL = "22222222-2222-4222-8222-222222222222";
 
-/** A shelf of this visit's own: nothing a demo holds is written to the phone. */
-export function createMemoryShelf(outside?: Pick<FileShelf, "source">): FileShelf {
+/** A small drawing of a bench, so a sample picture has something to show. */
+const SAMPLE_PICTURE =
+  "iVBORw0KGgoAAAANSUhEUgAAABAAAAAMCAIAAADkharWAAAAYElEQVR42s3LsQmAUBRD0QzmAE7gAE7hJO4jCIIgfFQ+ImKdMSwCKV73OuEU4UJQX6bgeJiCcjMF28UUrJXS9qOEouGI5aT4EIqGI+ad4kMoGo6YCsWHUDQcMXRNyg8PH2FTacQTvhmpAAAAAElFTkSuQmCC";
+
+/**
+ * A shelf of this visit's own. Only a file the person opens again leaves it: that
+ * copy goes to the app's cache, as a real one does, where the composer can read it.
+ */
+export function createMemoryShelf(
+  outside?: Pick<FileShelf, "source" | "copyOut" | "discardCopy">,
+): FileShelf {
   const files = new Map<string, Uint8Array>();
   const reader = (name: string): FileReader | undefined => {
     const bytes = files.get(name);
@@ -49,17 +58,23 @@ export function createMemoryShelf(outside?: Pick<FileShelf, "source">): FileShel
     remove: (name) => void files.delete(name),
     names: () => [...files.keys()].filter((name) => !name.startsWith("copy:")),
     room: () => undefined,
-    copyOut: () => {
+    copyOut: (displayName) => {
+      if (outside !== undefined) return outside.copyOut(displayName);
       const uri = `copy:${globalThis.crypto.randomUUID()}`;
       return { uri, file: writer(uri) };
     },
-    discardCopy: (uri) => void files.delete(uri),
+    discardCopy: (uri) => {
+      files.delete(uri);
+      outside?.discardCopy(uri);
+    },
   };
 }
 
 export async function createMockWaiting(sealed: SealedFiles, now: Date): Promise<Outbox> {
   const file = async (id: string, displayName: string, mediaType: string): Promise<WaitingFile> => {
-    const bytes = new TextEncoder().encode(`Sample contents of ${displayName}`);
+    const bytes = mediaType.startsWith("image/")
+      ? Uint8Array.from(atob(SAMPLE_PICTURE), (letter) => letter.charCodeAt(0))
+      : new TextEncoder().encode(`Sample contents of ${displayName}`);
     const kept = await sealed.keep(id, { bytes }, bytes.byteLength);
     return {
       id,

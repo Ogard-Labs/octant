@@ -76,8 +76,9 @@ export function useNewThreadAttachments(input: {
     if (!waits) return false;
     const why = phoneFiles.refusal(
       { displayName, copy },
-      latest.current.flatMap(({ bytes, uri }): ReadonlyArray<FileToKeep> =>
-        bytes !== undefined ? [{ bytes }] : uri === undefined ? [] : [{ uri }],
+      latest.current.flatMap(
+        ({ bytes, uri }): ReadonlyArray<FileToKeep> =>
+          bytes !== undefined ? [{ bytes }] : uri === undefined ? [] : [{ uri }],
       ),
     );
     if (why !== undefined) onError(why);
