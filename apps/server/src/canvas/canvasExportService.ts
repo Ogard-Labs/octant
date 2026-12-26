@@ -106,6 +106,7 @@ import type {
   CanvasPreviewDesignPage,
 } from "./canvasPreviewRenderer";
 import { FOLDER_EXPORT_TARGET_ID, FolderCopyDestination } from "./folderExportTarget";
+import { PUBLIC_LINK_EXPORT_TARGET_ID, PublicLinkDestination } from "./publicLinkExportTarget";
 
 /**
  * Server-owned Canvas export.
@@ -637,13 +638,23 @@ export class CanvasExportService {
         refused("unavailable", "Choose a writable folder with room for a new copy."),
       );
     }
-    // A link opens for anyone who holds it, so only the person at a local
-    // window may publish one; a paired device can read links, not mint them.
-    if (destination?.linkTerms !== undefined && requester !== "local-window") {
+    // The route admits the person's own paired device as a local window.
+    if (
+      requester !== "local-window" &&
+      (destination?.linkTerms !== undefined || offer.targetId === PUBLIC_LINK_EXPORT_TARGET_ID)
+    ) {
       return decodeCanvasExportPrepareResult(
         refused(
           "unauthorized",
           "A public link can be published only from a window on this computer.",
+        ),
+      );
+    }
+    if (offer.targetId === PUBLIC_LINK_EXPORT_TARGET_ID && destination?.linkTerms === undefined) {
+      return decodeCanvasExportPrepareResult(
+        refused(
+          "unavailable",
+          "This link uses another service. Select its service in Settings to update it.",
         ),
       );
     }
@@ -2208,10 +2219,11 @@ function confirmedDestination(
   // default the card showed them. A destination that offered no terms hears
   // no choice, as with the audience.
   if (destination.linkTerms === undefined) return withVisibility;
-  return {
-    ...withVisibility,
-    link: link ?? {
-      expiry: { kind: "days", days: destination.linkTerms.defaultExpiryDays },
-    },
+  const choice: CanvasExportLinkChoice = link ?? {
+    expiry: { kind: "days", days: destination.linkTerms.defaultExpiryDays },
   };
+  if (destination instanceof PublicLinkDestination) {
+    return new PublicLinkDestination(destination.review, choice);
+  }
+  return { ...withVisibility, link: choice };
 }
