@@ -52,6 +52,12 @@ interface ReadRequest {
   readonly checked?: CheckedSave;
 }
 
+function officeDestinations(documents: CloudDocuments) {
+  return documents.destinations
+    .filter(({ formats }) => formats.some((f) => f === "docx" || f === "xlsx" || f === "pptx"))
+    .map(({ opaqueRef }) => opaqueRef);
+}
+
 interface ReaderProps {
   readonly documents: CloudDocuments;
   readonly root: CloudRoot;
@@ -99,6 +105,34 @@ function sameSelection(a: CloudDocumentEdit, b: CloudDocumentEdit) {
   return a.kind === b.kind && (a.kind === "bytes" || (b.kind !== "bytes" && a.anchor === b.anchor));
 }
 
+function pendingOperation(opened: Opened) {
+  return (
+    opened.pendingOperationId ??
+    (opened.draft?.outcome === "unconfirmed" ? opened.draft.operationId : undefined)
+  );
+}
+
+function restoredDraft(opened: Opened, draft: Draft | undefined): Draft | undefined {
+  if (!draft) return opened.draft;
+  const pending = pendingOperation(opened);
+  if (pending && pending !== draft.operationId) return opened.draft;
+  if (draft.outcome === "unconfirmed" && draft.onCopyRefusal) {
+    if (pending || opened.draft?.operationId === draft.operationId) return opened.draft;
+    // The host may never have received this native copy. Keep the local
+    // edit and its revision without inventing a pending operation.
+    return { ...draft, outcome: draft.onCopyRefusal === "conflict" ? "conflict" : "copy-only" };
+  }
+  // Only the host can compare the original version with this fresh read.
+  if (
+    draft.edit.kind === "bytes" &&
+    draft.outcome === "conflict" &&
+    opened.draft?.operationId === draft.operationId &&
+    opened.draft.outcome === "conflict"
+  )
+    return opened.draft;
+  return draft;
+}
+
 /** What a checked save came to: a quiet line when it was saved, an alert when it was not. */
 function CheckedNotice(props: {
   readonly notice: CheckedSave["notice"];
@@ -131,10 +165,15 @@ export function CloudDocumentReader(props: ReaderProps) {
     entry,
     documents: { client },
   } = props;
-  const [request, setRequest] = useState<ReadRequest>({});
+  const destinations = officeDestinations(props.documents);
+  const [request, setRequest] = useState<
+    (ReadRequest & { readonly destinations: readonly string[] }) | undefined
+  >({ destinations });
   const [read, setRead] = useState<CloudDocumentOpenResult>();
+  const [copyTarget, setCopyTarget] = useState<string>();
   const opaqueRef = entry.opaqueRef;
   useEffect(() => {
+    if (!request) return;
     const controller = new AbortController();
     const signal = controller.signal;
     const { anchor, draft } = request;
@@ -144,19 +183,7 @@ export function CloudDocumentReader(props: ReaderProps) {
         if (signal.aborted) return;
         if (opened.outcome === "refused") return setRead(opened);
         const { content } = opened;
-        const pending =
-          opened.pendingOperationId ??
-          (opened.draft?.outcome === "unconfirmed" ? opened.draft.operationId : undefined);
-        // Only the host can compare the original version with this fresh read.
-        const comparedFile =
-          draft?.edit.kind === "bytes" &&
-          draft.outcome === "conflict" &&
-          opened.draft?.operationId === draft.operationId &&
-          opened.draft.outcome === "conflict";
-        const proposal =
-          (pending && pending !== draft?.operationId) || comparedFile
-            ? opened.draft
-            : (draft ?? opened.draft);
+        const proposal = restoredDraft(opened, draft);
         if (
           (anchor && (!("anchor" in content) || content.anchor !== anchor)) ||
           (entry.kind === "message") !== (content.kind === "message") ||
@@ -174,17 +201,35 @@ export function CloudDocumentReader(props: ReaderProps) {
     return () => controller.abort();
   }, [client, entry.kind, opaqueRef, request]);
 
-  function reload(next: typeof request) {
+  function reload(next: ReadRequest) {
     setRead(undefined);
-    setRequest(next);
+    setCopyTarget(undefined);
+    setRequest({ ...next, destinations });
   }
-  if (read?.outcome === "opened" && read.content.kind !== "message") {
+  if (request && read?.outcome === "opened" && read.content.kind !== "message") {
+    // Only a locally submitted copy names its destination. A reopened byte
+    // draft could depend on any Office grant present when the read began.
+    // Retire the view without starting a provider read on a grant refresh.
+    if (read.content.kind === "bytes") {
+      const required = copyTarget
+        ? [copyTarget]
+        : pendingOperation(read)
+          ? request.destinations
+          : [];
+      if (required.some((ref) => !destinations.includes(ref))) {
+        setRequest(undefined);
+        setRead({ outcome: "refused" });
+        return null;
+      }
+    }
     return (
       <Selection
         {...props}
         opened={read}
         content={read.content}
         checked={request.checked}
+        copyTarget={copyTarget}
+        onCopyTarget={setCopyTarget}
         onReload={reload}
       />
     );
@@ -192,7 +237,7 @@ export function CloudDocumentReader(props: ReaderProps) {
   return (
     <CloudPane title={entry.title} onBack={props.onBack}>
       <p className="oct-meta">{props.detail}</p>
-      {request.checked && <CheckedNotice notice={request.checked.notice} />}
+      {request?.checked && <CheckedNotice notice={request.checked.notice} />}
       {!read ? (
         <OctantEmpty
           state="loading"
@@ -245,17 +290,18 @@ function Selection(
     readonly opened: Opened;
     readonly content: CloudDocumentEdit;
     readonly checked: CheckedSave | undefined;
+    readonly copyTarget: string | undefined;
+    readonly onCopyTarget: (ref: string | undefined) => void;
     readonly onReload: (request: ReadRequest) => void;
   },
 ) {
-  const { documents, root, entry, opened, content } = props;
+  const { documents, root, entry, opened, content, copyTarget } = props;
   const display = useFileDisplay();
   const { client } = documents;
   const { opaqueRef } = entry;
   const [base, setBase] = useState({ content, revision: opened.revision });
   const [edit, setEdit] = useState(opened.draft?.edit ?? content);
   const [draft, setDraft] = useState<Draft | undefined>(opened.draft);
-  const [copyTarget, setCopyTarget] = useState<string>();
   const [success, setSuccess] = useState<Success>();
   const [checked, setChecked] = useState(props.checked);
   const [anchor, setAnchor] = useState(edit.kind === "bytes" ? "" : edit.anchor);
@@ -304,6 +350,7 @@ function Selection(
       const created = result.opaqueRef !== opaqueRef;
       if (isCopy === undefined || created === isCopy) {
         if (created) {
+          props.onCopyTarget(undefined);
           setSuccess("Copy saved");
           setDraft(undefined);
           setEdit(base.content);
@@ -350,7 +397,7 @@ function Selection(
     const command = { operationId, opaqueRef, revision, edit };
     setSuccess(undefined);
     setChecked(undefined);
-    setCopyTarget(destination?.destinationRef);
+    props.onCopyTarget(destination?.destinationRef);
     void run(
       (signal) =>
         destination
@@ -418,10 +465,9 @@ function Selection(
                       return;
                     if (verified || opened.pendingOperationId || result.outcome === "refused") {
                       const proposal = draft?.operationId === pendingId ? draft : undefined;
-                      // A refused check cannot settle a local Save. Only the host
-                      // can restore a pending copy after rechecking both grants.
-                      const localSave =
-                        edit.kind !== "bytes" && !copyTarget && !opened.pendingOperationId;
+                      // Native copies use the source grant. Only the host
+                      // can restore bytes from an independent copy.
+                      const localSave = edit.kind !== "bytes" && !opened.pendingOperationId;
                       props.onReload({
                         ...checkedResult(result, opaqueRef, pendingId, edit.kind),
                         ...(edit.kind === "bytes" ? {} : { anchor: edit.anchor }),
