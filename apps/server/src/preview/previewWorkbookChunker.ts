@@ -19,10 +19,10 @@ import {
 } from "@octant/contracts/previews";
 import { officeRelationships, visitOfficeXml } from "./previewOfficeXml";
 import {
-  workbookDateDisplay,
+  workbookNumberDisplay,
   workbookFormats,
   type WorkbookDateSystem,
-} from "./previewWorkbookDates";
+} from "./previewWorkbookFormats";
 import { columnNumber, readMerge } from "../work/workWorkbookRange";
 import { readWorkZip } from "../work/workZipPort";
 import {
@@ -294,7 +294,7 @@ function decodeWorksheet(
       while (cells.length < column - 1) cells.push("");
       const display =
         document && cell.type === "n" && cell.inline === undefined
-          ? workbookDateDisplay(
+          ? workbookNumberDisplay(
               document.formats,
               system,
               cell.style,

@@ -2106,20 +2106,33 @@ Arrows leave the range at its edge. Home, End and page moves that land
 inside a range select it. Page Down clears the bottom edge when ten rows
 would leave the selection unchanged.
 
-For local Document previews, use the workbook's 1900 or 1904 date system
-(1900 when omitted). Read the cell's number format only from the workbook's
-internal styles part. Show recognizable calendar dates as `YYYY-MM-DD`,
+For local Document previews in Work and Code, read the cell's number format
+only from the workbook's internal styles part. Apply it to numeric inputs
+and cached numeric formula results. **Quote** uses the displayed value and keeps
+the formula and stale result warning when present. **Edit** reads the
+stored input. Other readers keep the stored values, including after a local
+cache hit.
+
+Show built-in formats 9 (`0%`) and 10 (`0.00%`) as percentages with zero
+or two decimal places. Scale the stored decimal by 100 and round once,
+with ties away from zero. Omit the minus sign when the result rounds to
+zero. For example, `0.125` reads as `13%` or `12.50%`. Keep the original
+value and explain the fallback for unsafe numbers, custom percentage
+patterns and ambiguous styles. Never infer a percentage from a heading,
+text or the size of a number.
+
+Use the workbook's 1900 or 1904 date system (1900 when omitted).
+Show recognizable calendar dates as `YYYY-MM-DD`,
 including a 24-hour clock for date-time formats or fractional days. Keep the
-workbook's wall time, independent of the computer's time zone. This applies
-to cached numeric results too. Keep ordinary numbers, clock-only and elapsed
-time values as stored. Do not infer dates from text, magnitude or headings.
+workbook's wall time, independent of the computer's time zone. Keep ordinary
+numbers, clock-only and elapsed time values as stored. Do not infer dates
+from text, magnitude or headings.
 Show the original serial and an explanation for an unknown system, unresolved
 format, out-of-range date or Excel's fictitious leap day (day 60 in 1900).
 Count the actual format records. If a cell or style format list exceeds
 65,430 entries or the number format list exceeds 206 entries, discard the
 partial lookup and show stored values with an unknown format. Reject the
 preview if a cell has duplicate values or formulas.
-Other readers keep the stored values, including after a local cache hit.
 
 For a presentation, follow slide IDs in presentation order. Use numbered
 slide parts in order only for a minimal package without a presentation part.

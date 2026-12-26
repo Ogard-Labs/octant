@@ -141,40 +141,58 @@ describe("Document quotes", () => {
     },
   );
 
-  it("keeps the worksheet number, address and cached result status of a selected cell", async () => {
-    const manifest = buildManifest({
-      kind: "workbook",
-      displayName: "sales.xlsx",
-      bounds: { worksheets: 3, rows: 1, columns: 2 },
-    });
-    fixture("code", manifest, [
-      buildChunk({
+  it.each([
+    ["code", 0],
+    ["code", "-12.50%"],
+    ["work", "-12.50%"],
+  ] as const)(
+    "quotes the displayed %s cell and keeps the formula and stale warning for %s",
+    async (mode, result) => {
+      const manifest = buildManifest({
         kind: "workbook",
-        sequence: 0,
-        isFinal: true,
-        descriptor: {
+        displayName: "sales.xlsx",
+        bounds: { worksheets: 3, rows: 1, columns: 2 },
+      });
+      fixture(mode, manifest, [
+        buildChunk({
           kind: "workbook",
-          worksheet: 3,
-          startRow: 1,
-          endRow: 1,
-          startColumn: 1,
-          endColumn: 2,
-        },
-        payload: {
-          kind: "workbook",
-          worksheetName: "Sales",
-          rows: [["Revenue", 0]],
-          cellDetails: [{ row: 1, column: 2, formula: "C9-42", result: "cached" }],
-        },
-      }),
-    ]);
-    await userEvent.setup().click(await screen.findByRole("gridcell", { name: /0/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Quote B1" }));
-    await waitFor(() => expect(draft().value).toContain("C9-42"));
-    const [quote] = findComposerQuotes(draft().value);
-    expect(quote?.source).toContain("sheet 3, B1 (Sales)");
-    expect(quote?.text).toBe("=C9-42\nCached result (may be stale): 0");
-  });
+          sequence: 0,
+          isFinal: true,
+          descriptor: {
+            kind: "workbook",
+            worksheet: 3,
+            startRow: 1,
+            endRow: 1,
+            startColumn: 1,
+            endColumn: 2,
+          },
+          payload: {
+            kind: "workbook",
+            worksheetName: "Sales",
+            rows: [["35%", result]],
+            cellDetails: [{ row: 1, column: 2, formula: "C9-42", result: "cached" }],
+          },
+        }),
+      ]);
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole("gridcell", { name: "35%" }));
+      expect(screen.getByRole("region", { name: "Cell A1 contents" })).toHaveTextContent("35%");
+      await user.click(screen.getByRole("button", { name: "Quote A1" }));
+      await waitFor(() => expect(findComposerQuotes(draft().value)[0]?.text).toBe("35%"));
+      await user.click(screen.getByRole("gridcell", { name: String(result) }));
+      expect(screen.getByRole("gridcell", { selected: true })).toHaveAccessibleDescription(
+        /out of date/,
+      );
+      expect(screen.getByRole("region", { name: "Cell B1 contents" })).toHaveTextContent(
+        "Cached result " + result,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Quote B1" }));
+      await waitFor(() => expect(draft().value).toContain("C9-42"));
+      const quote = findComposerQuotes(draft().value).find((entry) => entry.text.includes("C9-42"));
+      expect(quote?.source).toContain("sheet 3, B1 (Sales)");
+      expect(quote?.text).toBe("=C9-42\nCached result (may be stale): " + result);
+    },
+  );
 
   it.each([true, false])(
     "rechecks the full merged range and quotes only its stored anchor when it fits (%s)",

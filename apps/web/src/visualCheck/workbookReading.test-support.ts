@@ -105,14 +105,29 @@ export async function verifyWorkbookReading(page: Page, artifacts: string) {
       await page.keyboard.press("ArrowRight");
       await reachable(page, "1:1");
       await probe.getByRole("tab", { name: "Rates" }).click();
-      await probe.getByRole("gridcell", { name: "35", exact: true }).click();
+      await probe.getByRole("gridcell", { name: "35%", exact: true }).click();
+      await page.keyboard.press("ArrowRight");
+      await reachable(page, "0:1");
+      const cached = probe.getByRole("gridcell", { name: "-12.50%", exact: true });
+      expect(await cached.getAttribute("aria-description")).toContain("may be out of date");
+      expect(await probe.getByRole("region", { name: "Cell B1 contents" }).textContent()).toBe(
+        "=-1/8Cached result -12.50%",
+      );
+      await page.screenshot({
+        path: resolve(artifacts, `workbook-percentages-${mode}-${scheme}.png`),
+      });
+      await page.keyboard.press("ArrowLeft");
+      await reachable(page, "0:0");
+      expect(await probe.getByRole("region", { name: "Cell A1 contents" }).textContent()).toBe(
+        "35%",
+      );
       const edit = probe.getByRole("button", { name: "Edit A1" });
       if (mode === "work") {
         await edit.click();
         const dialog = page.getByRole("dialog", { name: "Edit A1 on sheet 2" });
         const field = dialog.getByRole("textbox", { name: "Proposed change" });
-        expect(await field.inputValue()).toBe("35");
-        await field.fill("36");
+        expect(await field.inputValue()).toBe("0.35");
+        await field.fill("0.36");
         expect(await dialog.getByRole("button", { name: "Save", exact: true }).isEnabled()).toBe(
           true,
         );
