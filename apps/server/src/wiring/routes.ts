@@ -57,6 +57,7 @@ export type RoutesDependencies = {
   Pick<
     IntegrationsWiring,
     | "githubRoutes"
+    | "issueActionRoutes"
     | "gitlabRoutes"
     | "integrationRoutes"
     | "safeNetworkRoutes"
@@ -261,6 +262,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     followUpSuggestionRoutes,
     githubCloneRoutes,
     githubRoutes,
+    issueActionRoutes,
     gitlabRoutes,
     goalLoopRoutes,
     goalRoutes,
@@ -418,6 +420,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     { segments: ["side-tasks"], handle: sideTaskRoutes },
     { segments: ["finished-receipts"], handle: finishedReceiptRoutes },
     { segments: ["github"], handle: githubRoutes },
+    { segments: ["issues"], handle: issueActionRoutes },
     { segments: ["gitlab"], handle: gitlabRoutes },
     { segments: ["integrations"], handle: integrationRoutes },
     { segments: ["credential-requests"], handle: credentialRequestRoutes },

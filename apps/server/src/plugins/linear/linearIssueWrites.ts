@@ -1,8 +1,14 @@
 import type { IntegrationExecutionResult } from "@octant/contracts/integration";
 import {
+  decodeLinearIssueActionFacts,
+  type LinearIssueActionFacts,
+} from "@octant/contracts/issue-actions";
+import {
+  decodeLinearIssueAssignInput,
   decodeLinearIssueCommentInput,
   decodeLinearIssueCreateInput,
   decodeLinearIssueGetInput,
+  decodeLinearIssueLabelsInput,
   decodeLinearIssueSetStateInput,
   decodeLinearIssueWorkflow,
   LINEAR_MISSING_WRITE_SCOPE,
@@ -17,6 +23,7 @@ import {
   LINEAR_ISSUE_RATE_LIMITED,
   LINEAR_ISSUE_UNAVAILABLE,
   linearGraphql,
+  readName,
   reconnectReason,
   requestLinearCredential,
   type LinearGraphqlResult,
@@ -38,6 +45,33 @@ const SET_STATE_MUTATION = `mutation SetIssueState($id: String!, $stateId: Strin
 
 const COMMENT_MUTATION = `mutation CommentIssue($issueId: String!, $body: String!) {
   commentCreate(input: { issueId: $issueId, body: $body }) { success }
+}`;
+
+const ASSIGN_MUTATION = `mutation AssignIssue($id: String!, $assigneeId: String) {
+  issueUpdate(id: $id, input: { assigneeId: $assigneeId }) { success }
+}`;
+
+const LABELS_MUTATION = `mutation ChangeIssueLabels($id: String!, $add: [String!], $remove: [String!]) {
+  issueUpdate(id: $id, input: { addedLabelIds: $add, removedLabelIds: $remove }) { success }
+}`;
+
+// A label group cannot be put on an issue, only a label inside it.
+const ACTION_FACTS_QUERY = `query IssueActionFacts($id: String!) {
+  issue(id: $id) {
+    id
+    identifier
+    state { id name type position }
+    assignee { id displayName }
+    labels(first: 50) { nodes { id name } }
+    team {
+      states(first: 100) { nodes { id name type position } }
+      labels(first: 100, filter: { isGroup: { eq: false } }) { nodes { id name } }
+      members(first: 100) { nodes { id displayName active } }
+    }
+  }
+  issueLabels(first: 100, filter: { team: { null: true }, isGroup: { eq: false } }) {
+    nodes { id name }
+  }
 }`;
 
 const CREATE_ISSUE_MUTATION = `mutation CreateIssue($input: IssueCreateInput!) {
@@ -97,6 +131,72 @@ export async function commentLinearIssue(
     "commentCreate",
     signal,
   );
+}
+
+export async function assignLinearIssue(
+  hostPort: IntegrationHostPort,
+  input: unknown,
+  signal?: AbortSignal,
+): Promise<IntegrationExecutionResult> {
+  let request;
+  try {
+    request = decodeLinearIssueAssignInput(input);
+  } catch {
+    return refused("The Linear assignment is invalid.");
+  }
+  return writeWithScope(
+    hostPort,
+    ASSIGN_MUTATION,
+    // Linear clears the assignee on null and ignores a missing one.
+    { id: request.id, assigneeId: request.assigneeId ?? null },
+    "issueUpdate",
+    signal,
+  );
+}
+
+export async function changeLinearIssueLabels(
+  hostPort: IntegrationHostPort,
+  input: unknown,
+  signal?: AbortSignal,
+): Promise<IntegrationExecutionResult> {
+  let request;
+  try {
+    request = decodeLinearIssueLabelsInput(input);
+  } catch {
+    return refused("The Linear label change is invalid.");
+  }
+  return writeWithScope(hostPort, LABELS_MUTATION, request, "issueUpdate", signal);
+}
+
+/** Reads what the person may choose from on one issue. Needs only `read`. */
+export async function readLinearIssueActionFacts(
+  hostPort: IntegrationHostPort,
+  input: unknown,
+  signal?: AbortSignal,
+): Promise<IntegrationExecutionResult> {
+  let request;
+  try {
+    request = decodeLinearIssueGetInput(input);
+  } catch {
+    return refused("The Linear issue request is invalid.");
+  }
+  const credential = await requestLinearCredential(hostPort);
+  if (credential.kind === "unauthorized") return refused(reconnectReason(credential.reconnect));
+  if (credential.kind === "unavailable") return failed(LINEAR_ISSUE_UNAVAILABLE, true);
+  const result = await graphqlWithReference(
+    hostPort,
+    credential.reference,
+    credential.source,
+    ACTION_FACTS_QUERY,
+    { id: request.id },
+    signal,
+  );
+  if (result.kind !== "ok") return failure(result);
+  const facts = readActionFacts(
+    result.body,
+    credential.scopes === undefined || credential.scopes.includes("write"),
+  );
+  return facts === undefined ? refused(LINEAR_ISSUE_NOT_FOUND) : { kind: "ok", value: facts };
 }
 
 export async function createLinearIssue(
@@ -215,6 +315,50 @@ function readWorkflow(body: unknown): LinearIssueWorkflow | undefined {
   } catch {
     return undefined;
   }
+}
+
+function readActionFacts(body: unknown, canWrite: boolean): LinearIssueActionFacts | undefined {
+  if (!isRecord(body) || !isRecord(body.data) || !isRecord(body.data.issue)) return undefined;
+  const issue = body.data.issue;
+  const team = isRecord(issue.team) ? issue.team : {};
+  const teamLabels = new Map(
+    [...readNodes(team.labels), ...readNodes(body.data.issueLabels)].flatMap((node) => {
+      const label = readChoice(node, node.name);
+      return label === undefined ? [] : [[label.id, label] as const];
+    }),
+  );
+  const assignee = isRecord(issue.assignee)
+    ? readChoice(issue.assignee, issue.assignee.displayName)
+    : undefined;
+  try {
+    return decodeLinearIssueActionFacts({
+      id: issue.id,
+      identifier: issue.identifier,
+      canWrite,
+      state: issue.state,
+      states: readNodes(team.states),
+      labels: readNodes(issue.labels).flatMap((node) => readChoice(node, node.name) ?? []),
+      teamLabels: [...teamLabels.values()],
+      ...(assignee === undefined ? {} : { assignee }),
+      members: readNodes(team.members)
+        .filter((node) => node.active === true)
+        .flatMap((node) => readChoice(node, node.displayName) ?? []),
+    });
+  } catch {
+    return undefined;
+  }
+}
+
+function readNodes(value: unknown): ReadonlyArray<Record<string, unknown>> {
+  return isRecord(value) && Array.isArray(value.nodes) ? value.nodes.filter(isRecord) : [];
+}
+
+function readChoice(
+  node: Record<string, unknown>,
+  label: unknown,
+): { readonly id: string; readonly name: string } | undefined {
+  const name = readName(label);
+  return typeof node.id === "string" && name !== undefined ? { id: node.id, name } : undefined;
 }
 
 function failure(

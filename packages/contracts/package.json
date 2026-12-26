@@ -143,6 +143,7 @@
     "./integration": "./src/integration.ts",
     "./linear-issues": "./src/linearIssues.ts",
     "./thread-linked-issues": "./src/threadLinkedIssues.ts",
+    "./issue-actions": "./src/issueActions.ts",
     "./linear-issue-context": "./src/linearIssueContext.ts",
     "./remote-access": "./src/remoteAccess.ts",
     "./tls": "./src/tls.ts",

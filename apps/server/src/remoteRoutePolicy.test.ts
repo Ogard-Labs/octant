@@ -92,6 +92,35 @@ describe("remote route policy", () => {
       expect(remote.inspect(denied).kind).toBe("reject");
   });
 
+  it("forwards the person's issue answers outside the restricted action catalogue", () => {
+    const remote = createRemoteRoutePolicy({ origin });
+    const post = { method: "POST", headers: { "content-type": "application/json" } };
+    for (const [path, maxBodyBytes, maxResponseBytes] of [
+      ["/api/issues/action-context", 4_096, 256 * 1_024],
+      ["/api/issues/actions", 40 * 1_024, 4_096],
+    ] as const) {
+      expect(remote.inspect(request(path, post))).toMatchObject({
+        kind: "allow",
+        surface: "authenticated-product",
+        maxBodyBytes,
+        maxResponseBytes,
+      });
+      expect(classifyProductAction(request(path, post))).toBeUndefined();
+      for (const denied of [
+        request(path),
+        request(path + "?owner=acme", post),
+        request(path + "/1", post),
+        request(path, { method: "POST", headers: { "content-type": "text/plain" }, body: "x" }),
+        request(path, {
+          ...post,
+          headers: { ...post.headers, origin: "https://elsewhere.example" },
+        }),
+      ])
+        expect(remote.inspect(denied).kind).toBe("reject");
+    }
+    expect(remote.inspect(request("/api/issues", post)).kind).toBe("reject");
+  });
+
   it("forwards only the next-message read and keeps follow-up cards and lineage local", () => {
     const threadId = "00000000-0000-4000-8000-000000000001";
     const path = `/api/thread-next-messages?mode=chat&threadId=${threadId}`;

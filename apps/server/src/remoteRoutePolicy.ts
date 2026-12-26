@@ -12,6 +12,11 @@ import {
   PERSON_MEMORY_SYNC_PATH,
 } from "@octant/contracts/person-memory";
 import { THREAD_READ_POSITIONS_PATH } from "@octant/contracts/thread-read-positions";
+import {
+  ISSUE_ACTION_CONTEXT_PATH,
+  ISSUE_ACTIONS_PATH,
+  MAX_ISSUE_ACTION_REQUEST_BYTES,
+} from "@octant/contracts/issue-actions";
 import { AGENT_MENTION_MAX_RESPONSE_BYTES } from "@octant/contracts/agent-mentions";
 import { AGENT_OAUTH_ROUTES, AGENT_PROOF_HEADER } from "@octant/contracts/agent-access";
 import { SPEECH_SYNTHESIS_MAX_AUDIO_BYTES } from "@octant/contracts";
@@ -1512,6 +1517,27 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     methods: ["GET", "HEAD"] as const,
     allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
     maxResponseBytes: 512 * 1_024,
+  },
+  {
+    // The person's own answers to an issue, and what their controls may name
+    // on one. Uncatalogued, so only the host person's Full device gets past
+    // the device gate; the handler refuses everybody else itself.
+    kind: "exact" as const,
+    path: ISSUE_ACTION_CONTEXT_PATH,
+    methods: ["POST"] as const,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    allowedContentTypes: ["application/json"] as const,
+    maxBodyBytes: 4_096,
+    maxResponseBytes: 256 * 1_024,
+  },
+  {
+    kind: "exact" as const,
+    path: ISSUE_ACTIONS_PATH,
+    methods: ["POST"] as const,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+    allowedContentTypes: ["application/json"] as const,
+    maxBodyBytes: MAX_ISSUE_ACTION_REQUEST_BYTES,
+    maxResponseBytes: 4_096,
   },
   {
     kind: "exact" as const,

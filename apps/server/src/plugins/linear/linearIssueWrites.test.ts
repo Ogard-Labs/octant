@@ -1,6 +1,10 @@
 import type { IntegrationHostPort } from "@octant/plugin-api/integration";
 import {
+  LINEAR_HOST_ONLY_OPERATIONS,
+  LINEAR_ISSUE_ACTION_FACTS_OPERATION,
+  LINEAR_ISSUE_ASSIGN_OPERATION,
   LINEAR_ISSUE_COMMENT_OPERATION,
+  LINEAR_ISSUE_LABELS_OPERATION,
   LINEAR_ISSUE_SET_STATE_OPERATION,
   LINEAR_ISSUE_WORKFLOW_OPERATION,
   LINEAR_MISSING_WRITE_SCOPE,
@@ -73,6 +77,89 @@ describe("linear issue writes", () => {
       issueId: "issue-1",
       body: "Merged in https://github.com/acme/app/pull/9.",
     });
+  });
+
+  it("assigns, unassigns and relabels with a write-scoped token, and refuses without one", async () => {
+    const applied = { data: { issueUpdate: { success: true } } };
+    for (const [operation, input, variables] of [
+      [LINEAR_ISSUE_ASSIGN_OPERATION, { id: "i", assigneeId: "u1" }, { id: "i", assigneeId: "u1" }],
+      // Linear ignores a missing assignee and clears it on null.
+      [LINEAR_ISSUE_ASSIGN_OPERATION, { id: "i" }, { id: "i", assigneeId: null }],
+      [
+        LINEAR_ISSUE_LABELS_OPERATION,
+        { id: "i", add: ["l1"], remove: ["l2"] },
+        { id: "i", add: ["l1"], remove: ["l2"] },
+      ],
+    ] as const) {
+      const allowed = hostPort(["read", "write"], applied);
+      expect(await executeLinearIssueOperation(allowed.port, operation, input)).toEqual({
+        kind: "ok",
+        value: { applied: true },
+      });
+      expect((await sentQuery(allowed.fetch)).variables).toEqual(variables);
+      const readOnly = hostPort(["read"], applied);
+      expect(await executeLinearIssueOperation(readOnly.port, operation, input)).toEqual({
+        kind: "refused",
+        reason: LINEAR_MISSING_WRITE_SCOPE,
+      });
+      expect(readOnly.fetch).not.toHaveBeenCalled();
+      expect(LINEAR_HOST_ONLY_OPERATIONS).toContain(operation);
+    }
+  });
+
+  it("reads what the person may choose from: states, labels of the team and workspace, active members", async () => {
+    const body = {
+      data: {
+        issue: {
+          id: "issue-1",
+          identifier: "ENG-4",
+          state: { id: "s1", name: "Todo", type: "unstarted", position: 1 },
+          assignee: { id: "u1", displayName: "ada" },
+          labels: { nodes: [{ id: "l1", name: "Bug" }] },
+          team: {
+            states: { nodes: [{ id: "s1", name: "Todo", type: "unstarted", position: 1 }] },
+            labels: { nodes: [{ id: "l1", name: "Bug" }] },
+            members: {
+              nodes: [
+                { id: "u1", displayName: "ada", active: true },
+                { id: "u2", displayName: "left", active: false },
+              ],
+            },
+          },
+        },
+        issueLabels: { nodes: [{ id: "l2", name: "Customer" }] },
+      },
+    };
+    const writable = hostPort(["read", "write"], body);
+    expect(
+      await executeLinearIssueOperation(writable.port, LINEAR_ISSUE_ACTION_FACTS_OPERATION, {
+        id: "issue-1",
+      }),
+    ).toEqual({
+      kind: "ok",
+      value: {
+        id: "issue-1",
+        identifier: "ENG-4",
+        canWrite: true,
+        state: { id: "s1", name: "Todo", type: "unstarted", position: 1 },
+        states: [{ id: "s1", name: "Todo", type: "unstarted", position: 1 }],
+        labels: [{ id: "l1", name: "Bug" }],
+        teamLabels: [
+          { id: "l1", name: "Bug" },
+          { id: "l2", name: "Customer" },
+        ],
+        assignee: { id: "u1", name: "ada" },
+        members: [{ id: "u1", name: "ada" }],
+      },
+    });
+    expect(
+      await executeLinearIssueOperation(
+        hostPort(["read"], body).port,
+        LINEAR_ISSUE_ACTION_FACTS_OPERATION,
+        { id: "issue-1" },
+      ),
+    ).toMatchObject({ kind: "ok", value: { canWrite: false } });
+    expect(LINEAR_HOST_ONLY_OPERATIONS).toContain(LINEAR_ISSUE_ACTION_FACTS_OPERATION);
   });
 
   it("reads an issue's state and its team's states with a read-only token", async () => {

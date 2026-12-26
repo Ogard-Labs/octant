@@ -65,6 +65,7 @@ import {
 } from "../remoteRequestProofService";
 import { createAuthenticatedProductDispatch } from "../authenticatedProductRoutes";
 import { createCodeRouteHandler, type CodeRouteService } from "../codeRoutes";
+import { createIssueActionRouteHandler } from "../issueActionRoutes";
 import { gitlabPhoneProject } from "./gitlabPhone.test-support";
 import { decodeForgeHost } from "@octant/contracts/forge-identity";
 import { AGENT_ACCESS_LOCAL_ACTOR, AgentAccessService } from "../agentAccess/agentAccessService";
@@ -606,6 +607,67 @@ describe("Forge access from a paired device", () => {
       }
     },
   );
+
+  it("lets only a signed Full pairing of the host's person answer an issue", async () => {
+    const act = vi.fn(async () => ({ status: "done" }) as const);
+    const readContext = vi.fn(
+      async () => ({ status: "refused", reason: "not-connected" }) as const,
+    );
+    const route = createIssueActionRouteHandler({
+      service: { act, readContext },
+      windowAuthorityStore: new WindowAuthorityStore(),
+    });
+    const capturing = createCapturingServe();
+    const { gateway, connection } = setup({
+      serve: capturing.serve,
+      productDispatch: createAuthenticatedProductDispatch({ dispatch: route }),
+    });
+    try {
+      const { deviceId, signedRequest } = seedPairedRequests(connection);
+      await gateway.start();
+      const fetch = capturing.getFetch();
+      const admin = gateway.localDeviceAdministration();
+      if (!fetch || !admin) throw new Error("Expected a started gateway.");
+      const issue = { forge: "github", owner: "acme", name: "app", number: 7 };
+      const command = { ...issue, kind: "comment", requestId: randomUUID(), body: "Thanks" };
+      const request = (path: string, body: object) =>
+        signedRequest(path, nowMs, { method: "POST", body });
+      const both = [
+        ["/api/issues/actions", command],
+        ["/api/issues/action-context", issue],
+      ] as const;
+      for (const [path, body] of both) {
+        const wrongOrigin = request(path, body);
+        wrongOrigin.headers.set("origin", "https://elsewhere.example");
+        expect((await fetch(wrongOrigin, lanFacts)).status, path).toBe(403);
+        expect((await fetch(request(path + "/more", body), lanFacts)).ok, path).toBe(false);
+      }
+      expect(act).not.toHaveBeenCalled();
+      expect(readContext).not.toHaveBeenCalled();
+      for (const [path, body] of both) {
+        expect((await fetch(request(path, body), lanFacts)).status, path).toBe(200);
+      }
+      expect(act).toHaveBeenCalledWith(
+        command,
+        expect.objectContaining({ kind: "remote-device", deviceId }),
+      );
+      for (const accessLevel of ["read-only", "approve-and-steer"] as const) {
+        admin.setDeviceAccessLevel({
+          deviceId,
+          accessLevel,
+          actor: decodeEventActor({ kind: "local-user", actorId: randomUUID() }),
+        });
+        for (const [path, body] of both) {
+          expect((await fetch(request(path, body), lanFacts)).status, path).toBe(403);
+        }
+      }
+      expect(act).toHaveBeenCalledOnce();
+      expect(readContext).toHaveBeenCalledOnce();
+    } finally {
+      await gateway.stop();
+      connection.close();
+    }
+  });
 
   it("shows only enabled forge logins to a signed Full pairing without exposing settings or tokens", async () => {
     const profile = {
