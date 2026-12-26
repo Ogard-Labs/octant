@@ -125,7 +125,6 @@
   "packageManager": "bun@1.5.0",
   "patchedDependencies": {
     "@trycua/cua-driver@0.86.0": "patches/cua-driver-0.86.0.patch",
-    "@opentui/core@0.9.19": "patches/opentui-core-0.9.19.patch",
     "@electron-webauthn/macos@1.4.0": "patches/electron-webauthn-macos-1.4.0.patch"
   }
 }
