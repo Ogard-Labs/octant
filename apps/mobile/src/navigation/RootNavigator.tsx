@@ -82,6 +82,7 @@ import type {
   MobileQuickActionTarget,
 } from "../notifications/deepLinks";
 import { mobileLiveStatusPreferences } from "../notifications/liveStatusPreferences";
+import { awaitReadingClaim } from "../voice/readAloudParking";
 import { threadEntryFocus } from "../notifications/threadEntryFocus";
 import { mobileNotificationPort } from "../notifications/mobileNotificationPort";
 import { useLiveStatusSync } from "../notifications/useLiveStatusSync";
@@ -1768,6 +1769,7 @@ function MobileNavigator(
     props.unlockLocation.current = rememberLocation(stack, hosts);
   });
   useLayoutEffect(() => () => rememberOnLock(), []);
+  useEffect(awaitReadingClaim, []);
   const previousTodoHostId = useRef(transport?.hostId);
   const previousTodoHostIdValue = previousTodoHostId.current;
   const todoHostId =

@@ -1,9 +1,12 @@
 import type { MobileSynthesisResult } from "@octant/client-runtime";
 import { describe, expect, it, vi } from "vitest";
 import { ReadAloud, type ReadAloudView } from "./readAloud";
+import { READ_ALOUD_COPY } from "./readAloudCopy";
+import { awaitReadingClaim, claimReading, parkReading } from "./readAloudParking";
 import type { ReadAloudPlayerPort, ReadAloudPlayback } from "./readAloudPlayerPort";
 
 type Play = {
+  readonly paused: (paused: boolean) => void;
   readonly audio: Uint8Array;
   readonly started: () => void;
   readonly finish: (result: ReadAloudPlayback) => void;
@@ -18,17 +21,21 @@ function fixture(
     readonly synthesize?: (text: string, signal: AbortSignal) => Promise<MobileSynthesisResult>;
     readonly available?: boolean;
     readonly speed?: () => number;
+    readonly title?: () => Promise<string>;
   } = {},
 ) {
   const plays: Play[] = [];
   const player: ReadAloudPlayerPort = {
     available: options.available ?? true,
     play: vi.fn(
-      (audio, _mediaType, onStarted) =>
+      (audio, _mediaType, onStarted, _speed, onPaused) =>
         new Promise<ReadAloudPlayback>((resolve) => {
-          plays.push({ audio, started: onStarted, finish: resolve });
+          plays.push({ audio, started: onStarted, paused: onPaused, finish: resolve });
         }),
     ),
+    pause: vi.fn(() => plays.at(-1)?.paused(true)),
+    resume: vi.fn(() => plays.at(-1)?.paused(false)),
+    name: vi.fn(),
     stop: vi.fn(async () => {
       for (const play of plays.splice(0)) play.finish("stopped");
     }),
@@ -50,6 +57,7 @@ function fixture(
     player,
     speed: options.speed ?? (() => 1),
     synthesize,
+    ...(options.title === undefined ? {} : { title: options.title }),
     onChange: (view, notice) => {
       views.push(view);
       notices.push(notice);
@@ -102,7 +110,7 @@ describe("reading a reply aloud on the phone", () => {
     expect(asked[0]?.text).toBe(first);
   });
 
-  it("stops playback and the pending request on Stop and when the app leaves the foreground", async () => {
+  it("stops playback and the pending request on Stop, and reads on when the computer cannot be asked", async () => {
     let release: (result: MobileSynthesisResult) => void = () => undefined;
     const { readAloud, player, plays, asked, views } = fixture({
       synthesize: () =>
@@ -122,8 +130,8 @@ describe("reading a reply aloud on the phone", () => {
     expect(plays).toHaveLength(0);
     expect(views.at(-1)).toEqual({ kind: "idle" });
 
-    // While a reply plays, the host going not-ready (as on leaving the
-    // foreground) stops it and offers nothing.
+    // While a reply plays, the host going not-ready (as when the app's lock
+    // ends the connection) leaves what is held to be read, and offers no more.
     const playing = fixture();
     playing.readAloud.setReady(true);
     void playing.readAloud.speak("reply-2", "Another reply.");
@@ -132,7 +140,9 @@ describe("reading a reply aloud on the phone", () => {
     await tick();
     playing.readAloud.setReady(false);
     await tick();
-    expect(playing.player.stop).toHaveBeenCalled();
+    expect(playing.views.at(-1)).toEqual({ kind: "speaking", messageKey: "reply-2" });
+    playing.plays[0]?.finish("ended");
+    await tick();
     expect(playing.views.at(-1)).toEqual({ kind: "hidden" });
   });
 
@@ -236,5 +246,144 @@ describe("reading a reply aloud on the phone", () => {
     const noPlayer = fixture({ available: false });
     noPlayer.readAloud.setReady(true);
     expect(noPlayer.readAloud.view()).toEqual({ kind: "hidden" });
+  });
+
+  it("pauses and resumes the piece being read, from the app or from the phone's own controls", async () => {
+    const { readAloud, player, plays, views } = fixture();
+    readAloud.setReady(true);
+    void readAloud.speak("reply-1", "A short reply.");
+    await tick();
+    // Nothing is heard yet, so there is nothing to pause.
+    readAloud.pause();
+    expect(player.pause).not.toHaveBeenCalled();
+    plays[0]?.started();
+    readAloud.pause();
+    expect(player.pause).toHaveBeenCalledOnce();
+    expect(views.at(-1)).toEqual({ kind: "paused", messageKey: "reply-1" });
+    readAloud.resume();
+    expect(player.resume).toHaveBeenCalledOnce();
+    expect(views.at(-1)).toEqual({ kind: "speaking", messageKey: "reply-1" });
+    // The lock screen acts on the player, which tells of it.
+    plays[0]?.paused(true);
+    expect(views.at(-1)).toEqual({ kind: "paused", messageKey: "reply-1" });
+    await readAloud.stop();
+    expect(views.at(-1)).toEqual({ kind: "idle" });
+  });
+
+  it("holds three pieces ahead, one request at a time, and says when they ran out behind the lock", async () => {
+    let connected = true;
+    let open = 0;
+    let most = 0;
+    const { readAloud, player, plays, asked, views, notices } = fixture({
+      synthesize: async () => {
+        open += 1;
+        most = Math.max(most, open);
+        await tick();
+        open -= 1;
+        return connected
+          ? { status: "audio", audio: Uint8Array.from([1]), mediaType: "audio/mpeg" }
+          : { status: "refused", category: "unavailable", message: "Not reached." };
+      },
+    });
+    readAloud.setReady(true);
+    void readAloud.speak("reply-1", "One sentence reads on. ".repeat(1_200));
+    await vi.waitFor(() => expect(plays).toHaveLength(1));
+    expect(asked).toHaveLength(1);
+    plays[0]?.started();
+    await vi.waitFor(() => expect(asked).toHaveLength(4));
+    await tick();
+    await tick();
+    expect(asked).toHaveLength(4);
+    expect(most).toBe(1);
+
+    connected = false;
+    readAloud.setReady(false);
+    readAloud.setAway(true);
+    for (let piece = 0; piece < 4; piece += 1) {
+      await vi.waitFor(() => expect(plays).toHaveLength(piece + 1));
+      plays[piece]?.started();
+      plays[piece]?.finish("ended");
+    }
+    await vi.waitFor(() => expect(views.at(-1)).toEqual({ kind: "hidden" }));
+    expect(player.play).toHaveBeenCalledTimes(4);
+    expect(notices.at(-1)).toBe(READ_ALOUD_COPY.ranOut);
+  });
+
+  it("asks again for a piece the lock kept from it once the computer is back", async () => {
+    let connected = false;
+    const { readAloud, plays, asked } = fixture({
+      synthesize: async () =>
+        connected || asked.length === 1
+          ? { status: "audio", audio: Uint8Array.from([1]), mediaType: "audio/mpeg" }
+          : { status: "refused", category: "unavailable", message: "Not reached." },
+    });
+    readAloud.setReady(true);
+    void readAloud.speak("reply-1", longReply);
+    await tick();
+    readAloud.setReady(false);
+    plays[0]?.started();
+    await tick();
+    expect(asked).toHaveLength(2);
+    connected = true;
+    readAloud.setReady(true);
+    await tick();
+    expect(asked).toHaveLength(3);
+    plays[0]?.finish("ended");
+    await tick();
+    expect(plays).toHaveLength(2);
+  });
+
+  it("names the reading by the thread only once that is allowed, and generically until then", async () => {
+    let allow: (title: string) => void = () => undefined;
+    const { readAloud, player } = fixture({
+      title: () => new Promise((resolve) => (allow = resolve)),
+    });
+    readAloud.setReady(true);
+    void readAloud.speak("reply-1", "Private words.");
+    await tick();
+    expect(vi.mocked(player.name).mock.calls).toEqual([[READ_ALOUD_COPY.lockScreenReply]]);
+    allow("Harbour plan");
+    await tick();
+    expect(player.name).toHaveBeenLastCalledWith("Harbour plan");
+    await readAloud.stop();
+    allow("Too late");
+    expect(player.name).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("a reply still being read when the app locks", () => {
+  it("is taken back by its own thread, with the notice it ended on", async () => {
+    const { readAloud, plays, player } = fixture();
+    readAloud.setReady(true);
+    void readAloud.speak("reply-1", "A short reply.");
+    await tick();
+    plays[0]?.started();
+    readAloud.setReady(false);
+    parkReading("mac:chat:1", readAloud, 1.5);
+    expect(claimReading("mac:chat:2")).toBeUndefined();
+    expect(player.stop).toHaveBeenCalledTimes(1);
+    const claimed = claimReading("mac:chat:1");
+    expect(claimed).toBe(readAloud);
+    const onChange = vi.fn();
+    claimed?.bind({ speed: () => 1, synthesize: vi.fn(), onChange });
+    expect(onChange).toHaveBeenCalledWith({ kind: "speaking", messageKey: "reply-1" }, undefined);
+    expect(claimReading("mac:chat:1")).toBeUndefined();
+  });
+
+  it("ends when no thread takes it back after the app is unlocked", async () => {
+    const { readAloud, plays } = fixture();
+    readAloud.setReady(true);
+    void readAloud.speak("reply-1", "A short reply.");
+    await tick();
+    plays[0]?.started();
+    parkReading("mac:chat:1", readAloud, 1);
+    vi.useFakeTimers();
+    try {
+      awaitReadingClaim();
+      await vi.advanceTimersByTimeAsync(5_000);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(readAloud.reading).toBe(false);
   });
 });

@@ -1877,21 +1877,38 @@ added.
 
 - The action shows only while the host reports synthesis `ready`. The phone
   sends the reply's spoken text (markdown marks dropped) in pieces of at most
-  4,096 characters cut at paragraph or sentence ends, and asks for the next
-  piece only after the previous one starts playing.
+  4,096 characters cut at paragraph or sentence ends. It asks for the second only
+  once the first plays, then one at a time until three are held ahead.
+- **Pause and Resume** stand beside Stop under the reply being read, and the
+  lock screen, Control Center and a headset do the same (maintainer request,
+  2026-12-26). A phone call or another app that takes the sound pauses it.
 - **Reading speed** in Settings › Voice plays a reply at 0.75×, Normal, 1.25×,
   1.5× or 2×, at the voice's own pitch. The device keeps it, and a change holds
   from the next piece. The host is asked for the same audio at every speed.
 - Audio is kept only as a cache file while it plays, deleted when it ends, is
-  stopped or fails, and at launch. Playback stops when the app leaves the
-  foreground, on Stop, on leaving the thread, and when dictation starts. A page
-  pushed over the thread (Settings, a pull request) counts as leaving it,
-  though the thread stays mounted beneath. While dictation records or a page
-  covers the thread, no reply offers Read aloud, and a reply still being set
-  up when either begins does not start (`ReadAloud.setHeld`).
-  Reason for foreground-only: background playback would need an iOS background
-  audio mode and a store disclosure, and voice stays in the foreground as the
-  microphone does (P8).
+  stopped or fails, and at launch. The few pieces held ahead are in memory
+  only. Playback stops on Stop, on leaving the thread, and when dictation
+  starts. A page pushed over the thread (Settings, a pull request) counts as
+  leaving it, though the thread stays mounted beneath. While dictation records
+  or a page covers the thread, no reply offers Read aloud, and a reply still
+  being set up when either begins does not start (`ReadAloud.setHeld`).
+- **It reads on in the background and with the phone locked** (maintainer
+  request, 2026-12-26). The app's own lock still ends every connection the
+  moment the app leaves the front, so the reading goes on from the pieces the
+  phone holds, up to about a quarter of an hour at the voice's own pace, and
+  asks the computer for nothing until the app is unlocked and its screen takes
+  the reading back (`readAloudParking.ts`). If they run out first it stops, and
+  the thread says that the rest had not reached the phone. A reading whose
+  thread is not on screen within five seconds of unlocking stops too.
+  Reason to let the sound outlive the lock: the person started it, hears it and
+  can stop it from the phone's own controls, and it opens nothing.
+- **The lock screen never shows the reply's words.** It says "Reading a reply",
+  or the thread's title where the person turned on Show thread names for that
+  computer and the computer says the thread is not Leave no trace. While that
+  is unknown it stays generic (`readAloudTitle.ts`).
+- iOS carries the audio background mode for this and Android a media playback
+  service, which the store answers name. The microphone never uses either: it
+  records in the foreground only (P8).
 
 #### How the phone records
 
@@ -1907,8 +1924,9 @@ added.
   a microphone use they did not see end.
 - The clip file is written to the app's cache directory and deleted after
   every clip, whether the transcript returned, the host refused it, or the
-  upload failed. The microphone permission string names this one use; there is
-  no background audio mode or foreground recording service.
+  upload failed. The microphone permission string names this one use. The app's
+  background audio is for playback only: there is no background recording and
+  no foreground recording service.
 
 ## Phase E: public store distribution
 
@@ -1986,7 +2004,7 @@ its T2, T7, and T9 residuals are closed by Phase C.
 | P4 | Leaked platform token used to spam or phish a phone | APNs and FCM require the person's own Apple `.p8` or Firebase service-account credential to send; notifications, Live Activities, widgets, and quick actions carry no mutating actions; per-device alert budgets (6/min for approval-needed and waiting, 6/min for everything else, 12/min together) and per-activity live-status limits (priority 10 max 12/hr, priority 5 max every 30s, a start by push at most once a minute and six an hour) bound bursts; a broadcast channel id sends nothing without the same Apple key |
 | P5 | Notification, Live Activity, widget, or quick action used to approve or act without the vault | None of these surfaces carries any approve, deny, send, or mutating action; tapping opens the thread, Snooze picker, Activity dashboard, Inbox, Usage page, or New thread composer behind the ordinary biometric/passcode vault and authenticated session gate |
 | P7 | Photo reveals location or device identity to providers | Host strips image metadata for every paired-device upload; phone requests no location |
-| P8 | Microphone or camera used without the person knowing | Explicit, visible acts only; foreground only; 60-second clip cap; audio not persisted on phone or host; read-aloud plays only on an explicit tap, in the foreground |
+| P8 | Microphone or camera used without the person knowing | Explicit, visible acts only; the microphone and camera in the foreground only; 60-second clip cap; audio not persisted on phone or host; read-aloud starts only on an explicit tap in the app, and may play on behind the lock without words on the lock screen |
 | P9 | Phone spends the host owner's transcription budget | Per-device budget; same `ready` gate; host owner can revoke the device |
 | P10 | Android build weaker than iOS (screenshots, key storage) | Parity adapters are acceptance criteria; missing ones named unavailable, never passed |
 | P11 | Release credential exposed through CI | Manual dispatch from `main`, protected environment, Expo token only; signing material stays in EAS |

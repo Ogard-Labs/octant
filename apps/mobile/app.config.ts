@@ -249,15 +249,16 @@ const config: ExpoConfig = {
         recordAudioAndroid: false,
       },
     ],
-    // Dictation records in the foreground only: no background audio mode on
-    // iOS and no foreground service on Android.
+    // A reply read aloud plays on with the phone locked: the audio background
+    // mode on iOS, a media playback service on Android. Dictation records in
+    // the foreground only.
     [
       "expo-audio",
       {
         microphonePermission: DICTATION_MICROPHONE_PERMISSION,
         recordAudioAndroid: true,
         enableBackgroundRecording: false,
-        enableBackgroundPlayback: false,
+        enableBackgroundPlayback: true,
       },
     ],
   ],

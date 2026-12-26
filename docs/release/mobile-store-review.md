@@ -62,6 +62,16 @@ of an installed build or sender deployment.
 | Permissions            | Camera/pickers, microphone, notifications and local authentication serve explicit client actions                                                                                                                         | Check final permission descriptions and real-device refusal/cancellation paths                                         |
 | Sites from a computer  | A person can open a development site their paired computer runs, in the app's web view; it is served through a port on the phone's own `127.0.0.1` while shown, with no app bridge and no camera, microphone or location | Confirm the in-app web content and Android's plain-HTTP exception, limited to `127.0.0.1`, against current store rules |
 
+### Background audio
+
+The app declares the iOS audio background mode and Android's
+`FOREGROUND_SERVICE_MEDIA_PLAYBACK`, for one use: a reply the person chose
+**Read aloud** on plays on when the phone is locked or another app is in front,
+with Pause and Resume on the lock screen. Answer Google Play's foreground
+service declaration as media playback, started by the person, and record its
+video from a paired phone. The microphone is never used in the background. The
+offline demo has no voice, so a reviewer needs a paired computer to hear it.
+
 For [phone notifications](../design/mobile-maturity.md#direct-delivery-any-host-and-hub),
 the paired computer can send directly or use a linked sender or hub with
 permission. A delegated sender receives the phone token and checked message.

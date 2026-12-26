@@ -172,6 +172,7 @@ import { RewindSheet } from "../ui/RewindSheet";
 import { modelOptionForThread } from "./thread/pendingAttachments";
 import { ComposerAttachments } from "./thread/ComposerAttachments";
 import { ReadAloudStage } from "../voice/ReadAloudStage";
+import { mockReadAloud } from "../dev/mobileMockReadAloud";
 import { useMobileReadAloud } from "../voice/useMobileReadAloud";
 import { useVoiceDictation } from "../voice/useVoiceDictation";
 import { appendTranscript } from "../voice/voiceDictation";
@@ -1726,6 +1727,8 @@ export function ThreadScreen(props: ThreadScreenProps) {
     appendToDraft,
   });
   const readAloud = useMobileReadAloud({
+    demo: environment.kind === "mock" ? mockReadAloud : undefined,
+    thread: selected,
     transport: offlineDemo ? undefined : transport,
     enabled: !historyOnly && standing.actsAsHostPerson,
     recording: voice?.state === "recording",
