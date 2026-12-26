@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { randomUUID } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import {
   CONNECT_PASSKEYS_MAX,
@@ -1001,9 +1001,20 @@ export class ConnectStore {
     if (existsSync(path)) throw new Error("That file exists already.");
     // Readable by nobody else from its first byte.
     const before = process.umask(0o077);
+    const part = `${path}.${randomUUID()}.part`;
     try {
-      this.#db.query("VACUUM INTO ?").run(path);
+      this.#db.query("VACUUM INTO ?").run(part);
+      // What an authenticator app shares with this server stays on this server.
+      const copy = new Database(part);
+      try {
+        copy.exec("PRAGMA secure_delete = ON");
+        copy.exec("DELETE FROM operator_authenticator");
+      } finally {
+        copy.close();
+      }
+      renameSync(part, path);
     } finally {
+      rmSync(part, { force: true });
       process.umask(before);
     }
     this.#db

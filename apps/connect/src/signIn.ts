@@ -664,12 +664,22 @@ export class SignIn {
 
   /** Nothing waits for it, and one that fails is only said in the service's own output. */
   #mail(what: string, mail: Mail): void {
-    void this.#sendMail?.(mail).catch((error: unknown) => {
+    void this.mail(what, mail);
+  }
+
+  /** Whether it was sent. It never is without a mail server. */
+  async mail(what: string, mail: Mail): Promise<boolean> {
+    if (this.#sendMail === undefined) return false;
+    try {
+      await this.#sendMail(mail);
+      return true;
+    } catch (error) {
       const words = `${what} could not be mailed. ${reasonOf(error)}`.trim();
       this.#tally.count("mail-failed");
       this.#tally.problem(`${words.charAt(0).toUpperCase()}${words.slice(1)}`);
       console.error(`octant-connect: ${words}`);
-    });
+      return false;
+    }
   }
 }
 
