@@ -63,13 +63,11 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
 
   return (
     <MenuView
-      actions={props.options.map(
-        (option): MenuAction => ({
-          id: option.id,
-          title: option.label,
-          state: option.id === props.selected ? "on" : "off",
-        }),
-      )}
+      actions={props.options.map((option): MenuAction => ({
+        id: option.id,
+        title: option.label,
+        state: option.id === props.selected ? "on" : "off",
+      }))}
       colorScheme={scheme}
       onPressAction={({ nativeEvent }) => {
         const matched = props.options.find((option) => option.id === nativeEvent.event);

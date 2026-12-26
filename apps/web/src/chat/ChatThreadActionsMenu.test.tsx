@@ -24,11 +24,11 @@ it.each(["browser", "desktop"])(
         configurable: true,
         value: { downloadThreadVideoArchive },
       });
-    const click = vi
-      .spyOn(HTMLAnchorElement.prototype, "click")
-      .mockImplementation(function (this: HTMLAnchorElement) {
-        clicked.push(this.href);
-      });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      clicked.push(this.href);
+    });
     try {
       render(
         <ChatThreadActionsMenu

@@ -325,18 +325,17 @@ function codeBlock(
       tokens === undefined
         ? [{ kind: "text", text }]
         : [
-            ...tokens.map(
-              (token): PlannedNode =>
-                token.className === ""
-                  ? { kind: "text", text: token.text }
-                  : {
-                      kind: "element",
-                      attributes: [
-                        [TOKEN_ATTRIBUTE, ""],
-                        ["class", token.className],
-                      ],
-                      children: [{ kind: "text", text: token.text }],
-                    },
+            ...tokens.map((token): PlannedNode =>
+              token.className === ""
+                ? { kind: "text", text: token.text }
+                : {
+                    kind: "element",
+                    attributes: [
+                      [TOKEN_ATTRIBUTE, ""],
+                      ["class", token.className],
+                    ],
+                    children: [{ kind: "text", text: token.text }],
+                  },
             ),
             ...(end > line.end ? [{ kind: "text", text: "\n" } as const] : []),
           ];

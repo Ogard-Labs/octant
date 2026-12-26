@@ -684,13 +684,11 @@ describe("the phone's navigation", () => {
     context.session = {
       ...session,
       hosts: session.hosts.map((host) => ({ ...host, keyId: "selection" })),
-      transports: session.hosts.map(
-        ({ hostId }): MobileRemoteTransport => ({
-          hostId,
-          authenticatedFetch: async ({ path }) =>
-            path === "/api/remote/auth/device" ? pairedDevice(hostId) : Response.json({}),
-        }),
-      ),
+      transports: session.hosts.map(({ hostId }): MobileRemoteTransport => ({
+        hostId,
+        authenticatedFetch: async ({ path }) =>
+          path === "/api/remote/auth/device" ? pairedDevice(hostId) : Response.json({}),
+      })),
     };
     try {
       context.rows = [
@@ -968,27 +966,25 @@ describe("the phone's navigation", () => {
   it("keeps saved filters through an outage, clears them on denial and skips restricted computers", async () => {
     const reads: string[] = [];
     let failure = 0;
-    const paired = session.hosts.map(
-      ({ hostId }): MobileRemoteTransport => ({
-        hostId,
-        authenticatedFetch: async ({ path }) => {
-          if (path === "/api/remote/auth/device") return pairedDevice(hostId);
-          if (path !== SHELL_SETTINGS_PATH) return Response.json({});
-          reads.push(hostId);
-          if (failure) return new Response(null, { status: failure });
-          return Response.json({
-            version: 4,
-            settings: {
-              ...defaultShellSettings(),
-              mobileThreadViews: {
-                filters: [{ name: "Daily", mode: "code", projectIds: ["notes"] }],
-                hidden: { projects: [], activity: ["mode"] },
-              },
+    const paired = session.hosts.map(({ hostId }): MobileRemoteTransport => ({
+      hostId,
+      authenticatedFetch: async ({ path }) => {
+        if (path === "/api/remote/auth/device") return pairedDevice(hostId);
+        if (path !== SHELL_SETTINGS_PATH) return Response.json({});
+        reads.push(hostId);
+        if (failure) return new Response(null, { status: failure });
+        return Response.json({
+          version: 4,
+          settings: {
+            ...defaultShellSettings(),
+            mobileThreadViews: {
+              filters: [{ name: "Daily", mode: "code", projectIds: ["notes"] }],
+              hidden: { projects: [], activity: ["mode"] },
             },
-          });
-        },
-      }),
-    );
+          },
+        });
+      },
+    }));
     context.session = {
       ...session,
       transports: paired,

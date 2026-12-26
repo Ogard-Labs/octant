@@ -2711,13 +2711,11 @@ describe("App", () => {
   it("starts a thread from New and asks the host for the blank document beside it", async () => {
     const user = userEvent.setup();
     const chatApi = chats();
-    const create = vi.fn(
-      async (_request: CanvasCreateRequest): Promise<CanvasCreateResult> => ({
-        kind: "denied",
-        denialCode: "mode-mismatch",
-        message: "This test stops before the Canvas opens.",
-      }),
-    );
+    const create = vi.fn(async (_request: CanvasCreateRequest): Promise<CanvasCreateResult> => ({
+      kind: "denied",
+      denialCode: "mode-mismatch",
+      message: "This test stops before the Canvas opens.",
+    }));
     const canvasApi: CanvasClient = {
       ...createLazyCanvasClient({
         baseUrl: "http://127.0.0.1:13773",

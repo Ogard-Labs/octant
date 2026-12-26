@@ -137,12 +137,10 @@ export function useCodePathMentions(options: CodePathMentionsOptions): CodePathM
   const paths = useMemo((): ReadonlyArray<PathMentionCandidate> => {
     const seen = new Set<string>();
     return [
-      ...listing.entries.map(
-        (entry): PathMentionCandidate => ({
-          kind: entry.kind === "directory" ? "directory" : "file",
-          path: String(entry.path),
-        }),
-      ),
+      ...listing.entries.map((entry): PathMentionCandidate => ({
+        kind: entry.kind === "directory" ? "directory" : "file",
+        path: String(entry.path),
+      })),
       ...extraFolderPaths,
     ].filter((candidate) => {
       if (seen.has(candidate.path)) return false;

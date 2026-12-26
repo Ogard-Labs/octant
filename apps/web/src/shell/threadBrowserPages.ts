@@ -24,9 +24,8 @@ export function threadBrowserPagesOf(
   const next = new Map<string, ReadonlyArray<ThreadBrowserPage>>();
   for (const [key, state] of states) {
     if (key === shown) continue;
-    const pages = state.tabs.flatMap(
-      (tab): ReadonlyArray<ThreadBrowserPage> =>
-        tab.surface === "browser" ? [{ tabId: tab.id, contextId: tab.browserContextId }] : [],
+    const pages = state.tabs.flatMap((tab): ReadonlyArray<ThreadBrowserPage> =>
+      tab.surface === "browser" ? [{ tabId: tab.id, contextId: tab.browserContextId }] : [],
     );
     if (pages.some((page) => page.contextId !== undefined)) next.set(key, pages);
   }

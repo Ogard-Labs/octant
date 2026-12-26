@@ -132,12 +132,10 @@ describe("second opinion", () => {
 
   it("steps past an Advisor model the harness cannot run and asks the next one", async () => {
     const journal: unknown[] = [];
-    const complete = vi.fn(
-      async (_request: unknown): Promise<OneShotOutcome> => ({
-        status: "completed",
-        text: "Keep it small.",
-      }),
-    );
+    const complete = vi.fn(async (_request: unknown): Promise<OneShotOutcome> => ({
+      status: "completed",
+      text: "Keep it small.",
+    }));
     const ask = createNativeHarnessSecondOpinionPort(
       {
         router: new NativeHarnessRouter({

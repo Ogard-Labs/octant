@@ -1084,7 +1084,7 @@ host that could miss the handoff evidence.
   routine, the interval floor is 1 minute, and each run is a billed turn in a
   growing thread under spend ceilings and capacity admission.
   **Fresh session.** A routine in a thread may set `sessionPolicy:
-"fresh-each-run"` (**Start a fresh session each run**; absent, the session
+  "fresh-each-run"` (**Start a fresh session each run**; absent, the session
   continues), in Code, Work and Chat (maintainer decisions, 2026-12-07 and
   2026-12-08). Each run's turn then carries `freshContext`: it starts a clean
   provider session with no previous turn, no text handoff, and no prior
@@ -1160,7 +1160,7 @@ host that could miss the handoff evidence.
   follow-up host queries `POST /api/computers/threads/state` to capture the
   baseline completed turn id, timestamp, and pre-existing `done` state, refusing
   older members answering 404/405 with `"That computer does not answer this
-yet."`. Armed cross-host waits poll on a 30-second schedule backing off to 15
+  yet."`. Armed cross-host waits poll on a 30-second schedule backing off to 15
   minutes, stay armed while the watched computer is unreachable or awaiting
   its first direct link decision, never fire on
   ambiguous states (`working`, `waiting`, or missing/stale turn facts), and

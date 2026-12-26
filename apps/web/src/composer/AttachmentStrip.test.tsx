@@ -68,11 +68,11 @@ describe("attachment strip", () => {
   it("shows the full action and filename on keyboard focus for both controls", async () => {
     const user = userEvent.setup();
     const name = "quarterly-research-observations-final-2026.xlsx";
-    vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(
-      function (this: HTMLElement) {
-        return this.classList.contains("attachment-chip__name") ? 400 : 0;
-      },
-    );
+    vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains("attachment-chip__name") ? 400 : 0;
+    });
     render(
       <AttachmentStrip
         attachments={[{ id: "a", name }]}

@@ -1509,11 +1509,11 @@ describe("RemoteShellView", () => {
     const downloads: string[] = [];
     URL.createObjectURL = vi.fn(() => "blob:octant");
     URL.revokeObjectURL = vi.fn();
-    const click = vi
-      .spyOn(HTMLAnchorElement.prototype, "click")
-      .mockImplementation(function (this: HTMLAnchorElement) {
-        downloads.push(this.download);
-      });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      downloads.push(this.download);
+    });
     try {
       const { bridge } = await readyBridge(seen, false, true, false, false, () => "full");
       render(<RemoteShellView bridge={bridge} onReset={vi.fn()} />);

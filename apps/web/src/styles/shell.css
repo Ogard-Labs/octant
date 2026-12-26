@@ -1529,8 +1529,8 @@ html[data-octant-density="compact"]
    longer gives the line its height, so a line with nothing else on it keeps
    the mark's. */
 :is(.sidebar-navigation__thread-context, .sidebar-navigation__thread-detail):not(
-  :has(.sidebar-navigation__thread-title)
-):has(> .sidebar-navigation__thread-provider:last-child) {
+    :has(.sidebar-navigation__thread-title)
+  ):has(> .sidebar-navigation__thread-provider:last-child) {
   --thread-provider-mark: 12px;
   position: relative;
   min-block-size: var(--thread-provider-mark);
@@ -1540,8 +1540,8 @@ html[data-octant-density="compact"]
 }
 
 :is(.sidebar-navigation__thread-context, .sidebar-navigation__thread-detail):not(
-  :has(.sidebar-navigation__thread-title)
-):has(> .sidebar-navigation__thread-provider:last-child .coordinator-mark) {
+    :has(.sidebar-navigation__thread-title)
+  ):has(> .sidebar-navigation__thread-provider:last-child .coordinator-mark) {
   --thread-provider-mark: 16px;
 }
 

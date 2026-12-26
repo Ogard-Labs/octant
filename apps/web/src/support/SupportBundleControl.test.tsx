@@ -57,11 +57,11 @@ beforeEach(() => {
   clicked = [];
   URL.createObjectURL = vi.fn(() => "blob:octant");
   URL.revokeObjectURL = vi.fn();
-  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(
-    function (this: HTMLAnchorElement) {
-      clicked.push({ download: this.download });
-    },
-  );
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+    this: HTMLAnchorElement,
+  ) {
+    clicked.push({ download: this.download });
+  });
 });
 afterEach(() => {
   vi.restoreAllMocks();

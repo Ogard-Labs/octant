@@ -156,17 +156,17 @@ describe("Project actions in a narrow header", () => {
     );
     // jsdom lays nothing out: each button and the menu are 80px wide, and the header's
     // spare room and its title's truncation are what the test says they are.
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
-      function (this: HTMLElement) {
-        // The compact menu is the 28px icon button; with its word it is 80px.
-        const width = this.matches("[data-project-actions-menu][data-compact]")
-          ? 28
-          : this.matches("[data-slot='button'], [data-project-actions-menu]")
-            ? 80
-            : 0;
-        return { width, height: 28, left: 0, right: width, top: 0, bottom: 28 } as DOMRect;
-      },
-    );
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      // The compact menu is the 28px icon button; with its word it is 80px.
+      const width = this.matches("[data-project-actions-menu][data-compact]")
+        ? 28
+        : this.matches("[data-slot='button'], [data-project-actions-menu]")
+          ? 80
+          : 0;
+      return { width, height: 28, left: 0, right: width, top: 0, bottom: 28 } as DOMRect;
+    });
     Object.defineProperty(HTMLElement.prototype, "scrollWidth", {
       configurable: true,
       get(this: HTMLElement) {

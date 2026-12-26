@@ -986,16 +986,14 @@ describe("Add endpoint, step by step", () => {
         sentence: "Add its API key in the Octant desktop app on this Mac.",
       },
       // The host answers a keyless check with its generic failure.
-      onCheckModelTools: vi.fn(
-        async (): Promise<ModelToolCheck> => ({
-          outcome: "failed",
-          failure: {
-            category: "unavailable",
-            message: "Octant Provider service is unavailable.",
-            failedAt: "2026-10-09T10:00:00.000Z",
-          },
-        }),
-      ),
+      onCheckModelTools: vi.fn(async (): Promise<ModelToolCheck> => ({
+        outcome: "failed",
+        failure: {
+          category: "unavailable",
+          message: "Octant Provider service is unavailable.",
+          failedAt: "2026-10-09T10:00:00.000Z",
+        },
+      })),
     });
     const form = await connect(user, "Azure AI Foundry", {
       name: "Team Azure",

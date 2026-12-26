@@ -216,11 +216,10 @@ export function markAnthropicModelVerified(
   models: readonly ProviderModel[],
   modelId: string,
 ): readonly ProviderModel[] {
-  return models.map(
-    (model): ProviderModel =>
-      model.id === modelId && model.source === "manual" && model.verification === "unverified"
-        ? { ...model, verification: "verified" }
-        : model,
+  return models.map((model): ProviderModel =>
+    model.id === modelId && model.source === "manual" && model.verification === "unverified"
+      ? { ...model, verification: "verified" }
+      : model,
   );
 }
 

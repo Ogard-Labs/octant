@@ -43,9 +43,9 @@ const initialization = {
 } as const;
 
 class FakeQuery implements ClaudeAgentSdkQueryLike {
-  readonly interrupt = vi.fn(
-    async (): Promise<{ still_queued: string[] } | undefined> => ({ still_queued: [] }),
-  );
+  readonly interrupt = vi.fn(async (): Promise<{ still_queued: string[] } | undefined> => ({
+    still_queued: [],
+  }));
   readonly setPermissionMode = vi.fn(async () => undefined);
   readonly initializationResult = vi.fn(async () => initialization);
   readonly supportedModels = vi.fn(async () => initialization.models);

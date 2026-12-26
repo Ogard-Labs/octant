@@ -38,12 +38,10 @@ function setup(
 ) {
   const store = new WindowAuthorityStore();
   store.register({ windowId, capability, now: 0 });
-  const read = vi.fn(
-    async (): Promise<ThreadMessageQueueReadResult> => ({
-      status: "refused",
-      reason: "unauthorized",
-    }),
-  );
+  const read = vi.fn(async (): Promise<ThreadMessageQueueReadResult> => ({
+    status: "refused",
+    reason: "unauthorized",
+  }));
   const execute = vi.fn(
     async (
       _windowId: typeof windowId,

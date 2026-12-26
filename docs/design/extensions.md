@@ -192,7 +192,7 @@ that is not yet effective for the thread is refused and never reaches the model.
   host filesystem paths. In composer `@`/`$` autocomplete, Octant skills show
   their origin (`Project skill`, `Personal skill`, `Bundled skill`, etc.),
   distinguished from native provider skills (`Codex's own skill`, `Claude
-Code's own skill`), and duplicate entries from a provider's own skill folder
+  Code's own skill`), and duplicate entries from a provider's own skill folder
   are deduplicated when that provider advertises the skill natively.
   The provider folders are Claude Code's `~/.claude/skills` and Codex's
   `$CODEX_HOME/skills` (`~/.codex/skills` without `CODEX_HOME`), each off until
@@ -337,7 +337,7 @@ Code's own skill`), and duplicate entries from a provider's own skill folder
   access or in a Project that lists the provider under Trusted providers when
   the person turned the account off. Built for
   Claude Code: the query reads the account's home settings with `skills:
-"all"`, and a Project's skills, which Claude Code reads only with the
+  "all"`, and a Project's skills, which Claude Code reads only with the
   Project's settings, in a Project trusted for Claude Code. Built for Codex:
   no Project skill is switched off by path, and no listing runs first. Built
   for OpenCode: the launch drops `OPENCODE_DISABLE_CLAUDE_CODE_SKILLS`

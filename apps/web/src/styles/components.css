@@ -1163,8 +1163,8 @@ html[data-octant-increased-contrast="true"] .folder-picker {
 :where(
     .turn-agent > .turn-action-menu:not(:has(> .turn-header:not(.turn-live-line))),
     .turn-action-menu:has(> .turn-agent):not(
-      :has(> .turn-agent > .turn-header:not(.turn-live-line))
-    )
+        :has(> .turn-agent > .turn-header:not(.turn-live-line))
+      )
   )
   > .turn-action-menu__more {
   top: auto;

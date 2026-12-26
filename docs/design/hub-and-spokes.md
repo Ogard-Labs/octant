@@ -839,7 +839,7 @@ otherwise.
     **Introduced by the hub**), such as `Introduced by the hub · Tailscale`.
   - Unconfirmed members stay visible as unconfirmed: a member that refused this
     window with `guest-not-confirmed` shows `Waiting for that computer to
-confirm you`, and a member held locally under Confirm new members shows as
+    confirm you`, and a member held locally under Confirm new members shows as
     unconfirmed.
   - The list identifies two other computers in the same roster as
     `Both in the hub`. The map only draws this device’s own connections.
@@ -1175,7 +1175,7 @@ keys when it has them) and changes nothing anywhere. The sheet states:
   are retired, maintainer decision 2026-12-11);
 - for Linux, unless the login already lingers, the one administrator command
   for starting at boot with no one logged in, `sudo loginctl enable-linger
-<login>`, for the person to copy and run themselves ([decision
+  <login>`, for the person to copy and run themselves ([decision
   H13](#decisions)); until then the service runs while the login has a
   session;
 - the private addresses the server reported, Tailscale first, to pick the one
@@ -1244,7 +1244,7 @@ after it.
 2. **Verify.** The server unpacks it, and the manifest and signature it holds
    must be the very files checked here.
 3. **Install.** The build's own `octant server install --artifact …
---install-root …` installs it, checking its signature again first; Octant
+   --install-root …` installs it, checking its signature again first; Octant
    never passes `--self-built` here. The CLI refuses only a version whose
    folder already exists; a different version already current is not
    refused there, and it is switched to without the upgrade flow, so this is
@@ -1259,7 +1259,7 @@ after it.
 4. **Start.** `octant server enable`, then `octant server start`, from the
    installed copy.
 5. **Listen.** `octant listener enable --hostname <picked address> --port
-8443`.
+   8443`.
 6. **Identify.** Read the selected origin and the listener key pin from
    the installed CLI over the same SSH connection. Require one of each.
    Challenge that exact private listener over pinned TLS. Require a fresh
@@ -1328,7 +1328,7 @@ connection:
    `octant server upgrade` takes its verified backup through the running owner
    and then stops it gracefully itself.
 3. **Swap.** The installed copy's `octant server upgrade --artifact …
---install-root …`, so the user service it rewrites keeps naming the
+   --install-root …`, so the user service it rewrites keeps naming the
    install's `current` link. It checks the signature again, stages the new
    version, takes a verified backup when the store migrates, swaps, starts it,
    and puts the previous version back itself when its health polls fail.
@@ -1392,7 +1392,7 @@ confirmation journals the request and runs:
    disables it, and deletes its unit or launch agent.
 3. **Delete.** `octant server uninstall --install-root …`, and the install's
    work folders. Only when the person ticked it, `--remove-data --confirm
-<data folder>`, where the CLI deletes the data folder only when it is that
+   <data folder>`, where the CLI deletes the data folder only when it is that
    exact canonical folder the sheet named. Service logs inside the data folder go with it;
    logs kept outside it (for example `~/.local/state/octant/logs` on Linux or
    `~/Library/Logs/Octant` on a Mac) stay, and the sheet says so.
@@ -5008,7 +5008,7 @@ self-hosted wake service for spokes whose hub grant includes Wake:
   anything else is ignored and journaled. A standby's nudge also requires
   Standby ticked and hub silence for the full failover time.
 - **The switch is the hub's own, and a stand-in obeys it.** `octant hub wake
-on|off` and Settings › Computers & devices › Hub (loopback window only; desktop bridge allow-lists
+  on|off` and Settings › Computers & devices › Hub (loopback window only; desktop bridge allow-lists
   `wake` and `wake-hardware-address`) control the hub's wake service. Turning
   it off clears held times, tells standbys to clear theirs, and refuses
   reports. The hub sends standbys revisioned copies (`stale-copy` 409 for older

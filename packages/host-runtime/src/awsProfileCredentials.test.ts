@@ -82,17 +82,15 @@ describe("reading the person's AWS profile in the broker", () => {
   });
 
   it("mints the role from the token the AWS CLI cached for an sso-session", async () => {
-    const mint = vi.fn(
-      async (): Promise<AwsSsoMintOutcome> => ({
-        kind: "credentials",
-        credentials: {
-          accessKeyId: KEY_ID,
-          secretAccessKey: SECRET,
-          sessionToken: "session-token",
-          expiresAt: NOW + 3_600_000,
-        },
-      }),
-    );
+    const mint = vi.fn(async (): Promise<AwsSsoMintOutcome> => ({
+      kind: "credentials",
+      credentials: {
+        accessKeyId: KEY_ID,
+        secretAccessKey: SECRET,
+        sessionToken: "session-token",
+        expiresAt: NOW + 3_600_000,
+      },
+    }));
     const cache = createHash("sha1").update("corp").digest("hex");
     const config = [
       "[profile work]",

@@ -524,7 +524,7 @@ hold for every action in it:
     that renewal did not fix) on a recognised address, `gitlab.com` included,
     shows the Project as an unconnected connection with `signedOut` and no rows,
     so the page shows the sign-in group with `glab auth login --hostname
-<host>`; the next successful read clears it. No host is revoked, and
+    <host>`; the next successful read clears it. No host is revoked, and
     GitHub's freshness, revocation and refresh outcome are never GitLab's.
     GitHub's own sign-out never hides GitLab rows.
   - **The merged list.** GitLab rows join GitHub's by last update, newest

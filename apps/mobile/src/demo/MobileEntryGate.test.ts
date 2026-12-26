@@ -371,9 +371,10 @@ describe("public offline entry", () => {
 
 describe("a way back to the welcome choice", () => {
   it("leads from the unlock screen of a phone with no passcode back to the welcome", async () => {
-    const readHosts = vi.fn(
-      async (): Promise<MobileHostRegistryRead> => ({ kind: "ok", hosts: [] }),
-    );
+    const readHosts = vi.fn(async (): Promise<MobileHostRegistryRead> => ({
+      kind: "ok",
+      hosts: [],
+    }));
     const live = createElement(AppVaultGate, {
       authenticator: NO_PASSCODE,
       children: createElement("div", null, "Unlocked workspace"),

@@ -99,16 +99,14 @@ describe("GitHubConnectionSettings", () => {
   });
 
   it("offers setup when unauthorized and renders the returned device-flow handoff", async () => {
-    const executeAuthenticationCommand = vi.fn(
-      async (): Promise<GithubAuthenticationSnapshot> => ({
-        ...unauthorizedSnapshot,
-        interaction: {
-          kind: "device-flow",
-          verificationUri: "https://github.com/login/device",
-          userCode: "ABCD-1234",
-        },
-      }),
-    );
+    const executeAuthenticationCommand = vi.fn(async (): Promise<GithubAuthenticationSnapshot> => ({
+      ...unauthorizedSnapshot,
+      interaction: {
+        kind: "device-flow",
+        verificationUri: "https://github.com/login/device",
+        userCode: "ABCD-1234",
+      },
+    }));
     render(
       <GitHubConnectionSettings
         client={makeClient({

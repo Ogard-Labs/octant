@@ -588,8 +588,8 @@ function selectorTargetsHtmlOrBody(selector: string): boolean {
       (!isAsciiWordChar(before) &&
         before !== 45 /* - */ &&
         before !== 46 /* . */ &&
-        before !== 35) /* # */;
-    const afterOk = after === -1 || (!isAsciiWordChar(after) && after !== 45) /* - */;
+        before !== 35); /* # */
+    const afterOk = after === -1 || (!isAsciiWordChar(after) && after !== 45); /* - */
     if (beforeOk && afterOk) return true;
     pos = matchIdx + 4;
   }

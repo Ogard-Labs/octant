@@ -42,7 +42,7 @@ export function extractConnectorFiles(tarballBytes: Uint8Array): ReadonlyArray<C
     const content = unzipped.subarray(offset, offset + size);
     offset += Math.ceil(size / 512) * 512;
 
-    const isDirectory = typeFlag === 53 /* '5' */;
+    const isDirectory = typeFlag === 53; /* '5' */
     const isFile = typeFlag === 0 || typeFlag === 48; /* '\0' | '0' */
     if (!isDirectory && !isFile) {
       // Symlinks, hardlinks, pax/GNU long-name headers, and specials are

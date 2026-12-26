@@ -29,9 +29,9 @@ async function installInPage() {
       readonly cancel: (requestId?: number) => void;
     }>;
   };
-  const browserCreate = vi.fn(
-    async (_options?: unknown): Promise<unknown> => ({ browser: "create" }),
-  );
+  const browserCreate = vi.fn(async (_options?: unknown): Promise<unknown> => ({
+    browser: "create",
+  }));
   const browserGet = vi.fn(async (_options?: unknown): Promise<unknown> => ({ browser: "get" }));
   const credentials = { create: browserCreate, get: browserGet };
   vi.stubGlobal("navigator", { credentials });

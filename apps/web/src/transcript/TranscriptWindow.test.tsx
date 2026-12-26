@@ -1636,15 +1636,15 @@ describe("TranscriptWindow", () => {
       }) as DOMRect;
     beforeEach(() => {
       const zeroRectangle = HTMLElement.prototype.getBoundingClientRect;
-      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
-        function (this: HTMLElement) {
-          if (this.hasAttribute("data-transcript-window")) return rectangle(0, this.clientHeight);
-          if (this.hasAttribute("data-transcript-row")) {
-            return rectangle(translateY(this) - scroller().scrollTop, this.clientHeight);
-          }
-          return zeroRectangle.call(this);
-        },
-      );
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        if (this.hasAttribute("data-transcript-window")) return rectangle(0, this.clientHeight);
+        if (this.hasAttribute("data-transcript-row")) {
+          return rectangle(translateY(this) - scroller().scrollTop, this.clientHeight);
+        }
+        return zeroRectangle.call(this);
+      });
     });
     afterEach(() => {
       vi.restoreAllMocks();

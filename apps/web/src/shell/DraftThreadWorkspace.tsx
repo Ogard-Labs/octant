@@ -731,14 +731,12 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     (props.mode === "work" || (props.mode === "code" && props.codeDefaultFolderThreads === true));
   const projectEntries: ReadonlyArray<ComposerProjectEntry> = [
     ...serverProjectEntries(offeredServerProjects),
-    ...compatibleProjects.map(
-      (project): ComposerProjectEntry => ({
-        kind: "saved-project",
-        projectId: project.id,
-        displayName: project.name,
-        rootPath: project.type === "chat" ? "" : project.binding.canonicalRoot,
-      }),
-    ),
+    ...compatibleProjects.map((project): ComposerProjectEntry => ({
+      kind: "saved-project",
+      projectId: project.id,
+      displayName: project.name,
+      rootPath: project.type === "chat" ? "" : project.binding.canonicalRoot,
+    })),
     ...(props.mode === "chat"
       ? [{ kind: "unfiled" as const }]
       : [

@@ -57,12 +57,10 @@ export function SelectionAskBar(props: { readonly part: CanvasSelectionPart }) {
     setBusy(true);
     setStatus(undefined);
     const key = attempts.keyFor(about, request);
-    const outcome = await ask(about, request, key).catch(
-      (): CanvasCommentAgentSendResult => ({
-        status: "refused",
-        message: "The thread did not take the message. Try again.",
-      }),
-    );
+    const outcome = await ask(about, request, key).catch((): CanvasCommentAgentSendResult => ({
+      status: "refused",
+      message: "The thread did not take the message. Try again.",
+    }));
     setBusy(false);
     if (outcome.status === "sent") {
       attempts.sent(about, request, key);

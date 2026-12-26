@@ -2109,5 +2109,5 @@ workflow builds a signed APK from `main` in its own protected
 names no install link, and testers are maintainer-chosen
 ([Android runbook](../mobile-android-internal.md)). Push notifications, capture and
 voice input, and store distribution extend this client under
-[Mobile maturity](), which grants the phone no
+[Mobile maturity](#mobile-maturity), which grants the phone no
 authority beyond what the host grants.

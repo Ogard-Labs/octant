@@ -94,13 +94,11 @@ describe("ShieldServersSettings", () => {
   it("keeps server numbers across reorder, distinguishes discovered aliases and hides refusals", async () => {
     const user = userEvent.setup();
     const keyed = { ...DB, signIn: "octant-key" } as const;
-    const command = vi.fn(
-      async (): Promise<ShieldServersCommandResult> => ({
-        kind: "shield-servers-refused",
-        reason: "unavailable",
-        message: "PrivateRelay refused.",
-      }),
-    );
+    const command = vi.fn(async (): Promise<ShieldServersCommandResult> => ({
+      kind: "shield-servers-refused",
+      reason: "unavailable",
+      message: "PrivateRelay refused.",
+    }));
     const preview = (enabled: boolean, servers: ReadonlyArray<ShieldServer>) => (
       <SettingsDisplayMaskContext value={{ enabled }}>
         <ShieldServersSettings
@@ -196,12 +194,10 @@ describe("ShieldServersSettings", () => {
           answer = resolve;
         }),
     );
-    const command = vi.fn(
-      async (): Promise<ShieldServersCommandResult> => ({
-        kind: "shield-servers-updated",
-        view: initial,
-      }),
-    );
+    const command = vi.fn(async (): Promise<ShieldServersCommandResult> => ({
+      kind: "shield-servers-updated",
+      view: initial,
+    }));
     const { container } = render(
       <ShieldServersSettings
         client={{ read, command }}
@@ -633,12 +629,10 @@ describe("ShieldServersSettings", () => {
           ? beacon
           : view(),
     );
-    const command = vi.fn(
-      async (): Promise<ShieldServersCommandResult> => ({
-        kind: "shield-servers-updated",
-        view: view(),
-      }),
-    );
+    const command = vi.fn(async (): Promise<ShieldServersCommandResult> => ({
+      kind: "shield-servers-updated",
+      view: view(),
+    }));
     const user = userEvent.setup();
     render(<ShieldServersSettings client={{ read, command }} projectNames={PROJECTS} />);
 

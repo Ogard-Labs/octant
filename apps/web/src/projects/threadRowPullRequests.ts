@@ -114,14 +114,12 @@ export function threadCardIssues(input: {
   });
   const otherLines = touched
     .filter((issue) => !linked.some((link) => sameIssue(link, issue)))
-    .map(
-      (issue): ThreadCardIssue => ({
-        kind: "touched",
-        issue,
-        linked: false,
-        name: touchedIssueName(issue),
-      }),
-    );
+    .map((issue): ThreadCardIssue => ({
+      kind: "touched",
+      issue,
+      linked: false,
+      name: touchedIssueName(issue),
+    }));
   return [...linkedLines, ...otherLines];
 }
 

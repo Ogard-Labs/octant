@@ -2933,16 +2933,14 @@ export class WorkTurnService {
               },
             ];
       const planCreatedAt = this.#clock();
-      const planLeading = harnessContext.map(
-        (block, index): WorkTurnContextContribution => ({
-          text: block.text,
-          sourceKind: "instruction",
-          referenceId: `native-harness:${index}`,
-          category: "octant-policy",
-          posture: "required",
-          block,
-        }),
-      );
+      const planLeading = harnessContext.map((block, index): WorkTurnContextContribution => ({
+        text: block.text,
+        sourceKind: "instruction",
+        referenceId: `native-harness:${index}`,
+        category: "octant-policy",
+        posture: "required",
+        block,
+      }));
       const contributionsBeforeMemory: ReadonlyArray<WorkTurnContextContribution> = [
         ...(preparedFeedback?.context === undefined
           ? []
@@ -2956,16 +2954,14 @@ export class WorkTurnService {
                 block: { kind: "user-message" as const, text: preparedFeedback.context },
               },
             ]),
-        ...skillContext.map(
-          (block, index): WorkTurnContextContribution => ({
-            text: block.text,
-            sourceKind: "instruction",
-            referenceId: `selected-skill:${index}`,
-            category: "workspace-context",
-            posture: "required",
-            block,
-          }),
-        ),
+        ...skillContext.map((block, index): WorkTurnContextContribution => ({
+          text: block.text,
+          sourceKind: "instruction",
+          referenceId: `selected-skill:${index}`,
+          category: "workspace-context",
+          posture: "required",
+          block,
+        })),
         ...octantInstructionsContributions(
           thread === undefined ? [] : (this.#octantInstructionBlocks?.({ thread }) ?? []),
         ),
@@ -3019,26 +3015,22 @@ export class WorkTurnService {
         ...priorTranscript,
         ...(handoff === undefined
           ? []
-          : handoff.blocks.map(
-              (block, index): WorkTurnContextContribution => ({
-                text: block.text,
-                sourceKind: "message",
-                referenceId: `conversation-handoff:${command.threadId}:${index}`,
-                category: "conversation",
-                posture: "required",
-                block,
-              }),
-            )),
-        ...inputOnlyBlocks.map(
-          (block, index): WorkTurnContextContribution => ({
-            text: block.text,
-            sourceKind: "message",
-            referenceId: `conversation-inputs:${command.threadId}:${index}`,
-            category: "conversation",
-            posture: "required",
-            block,
-          }),
-        ),
+          : handoff.blocks.map((block, index): WorkTurnContextContribution => ({
+              text: block.text,
+              sourceKind: "message",
+              referenceId: `conversation-handoff:${command.threadId}:${index}`,
+              category: "conversation",
+              posture: "required",
+              block,
+            }))),
+        ...inputOnlyBlocks.map((block, index): WorkTurnContextContribution => ({
+          text: block.text,
+          sourceKind: "message",
+          referenceId: `conversation-inputs:${command.threadId}:${index}`,
+          category: "conversation",
+          posture: "required",
+          block,
+        })),
 
         ...(await this.#sideChatReturnContributions(
           command.threadId,
@@ -3053,16 +3045,14 @@ export class WorkTurnService {
         )),
         ...issueContext,
         ...restartNoteContribution,
-        ...agentMessages.map(
-          (message): WorkTurnContextContribution => ({
-            text: message.text,
-            sourceKind: "message",
-            referenceId: `agent-message:${message.messageId}`,
-            category: "workspace-context",
-            posture: "required",
-            block: { kind: "user-message", text: message.text },
-          }),
-        ),
+        ...agentMessages.map((message): WorkTurnContextContribution => ({
+          text: message.text,
+          sourceKind: "message",
+          referenceId: `agent-message:${message.messageId}`,
+          category: "workspace-context",
+          posture: "required",
+          block: { kind: "user-message", text: message.text },
+        })),
         ...(externalData === undefined
           ? []
           : [
@@ -3075,16 +3065,14 @@ export class WorkTurnService {
                 block: { kind: "user-message" as const, text: externalData.content.text },
               },
             ]),
-        ...describedTexts.map(
-          (text, index): WorkTurnContextContribution => ({
-            text,
-            sourceKind: "message",
-            referenceId: `described-image:${command.turnId}:${index}`,
-            category: "workspace-context",
-            posture: "required",
-            block: { kind: "user-message", text },
-          }),
-        ),
+        ...describedTexts.map((text, index): WorkTurnContextContribution => ({
+          text,
+          sourceKind: "message",
+          referenceId: `described-image:${command.turnId}:${index}`,
+          category: "workspace-context",
+          posture: "required",
+          block: { kind: "user-message", text },
+        })),
         {
           text: command.prompt,
           sourceKind: "message",
@@ -5057,16 +5045,14 @@ export class WorkTurnService {
           );
     const summaries = (compacted?.summaries ?? [])
       .filter((summary) => reusable.has(String(summary.id)))
-      .map(
-        (summary): WorkTurnContextContribution => ({
-          text: summary.content,
-          sourceKind: "summary",
-          referenceId: String(summary.id),
-          category: "conversation",
-          posture: "compressible",
-          block: { kind: "conversation-summary", text: summary.content },
-        }),
-      );
+      .map((summary): WorkTurnContextContribution => ({
+        text: summary.content,
+        sourceKind: "summary",
+        referenceId: String(summary.id),
+        category: "conversation",
+        posture: "compressible",
+        block: { kind: "conversation-summary", text: summary.content },
+      }));
     return [
       ...importedContributions,
       ...summaries,
@@ -5122,17 +5108,15 @@ export class WorkTurnService {
               ];
         },
       );
-      const steered = (turn.steeredMessages ?? []).map(
-        (message): SessionConversationMessage => ({
-          source: {
-            kind: "message",
-            referenceId: `${String(turn.requestId)}:steered:${message.messageId}`,
-          },
-          role: "user",
-          exchangeKey,
-          content: message.body,
-        }),
-      );
+      const steered = (turn.steeredMessages ?? []).map((message): SessionConversationMessage => ({
+        source: {
+          kind: "message",
+          referenceId: `${String(turn.requestId)}:steered:${message.messageId}`,
+        },
+        role: "user",
+        exchangeKey,
+        content: message.body,
+      }));
       // After the turn's own prompt; a turn that recorded none has them first.
       const prompt = messages.findIndex((message) => message.role === "user");
       return [...messages.slice(0, prompt + 1), ...steered, ...messages.slice(prompt + 1)];

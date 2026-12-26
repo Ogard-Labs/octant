@@ -182,9 +182,8 @@ describe("the workflow start dialog", () => {
 
   it("shows the host's words when it refuses the start", async () => {
     const user = userEvent.setup();
-    const onStart = vi.fn(
-      (): Promise<WorkflowCommandOutcome> =>
-        Promise.resolve({ status: "refused", reason: "changed-since-review" }),
+    const onStart = vi.fn((): Promise<WorkflowCommandOutcome> =>
+      Promise.resolve({ status: "refused", reason: "changed-since-review" }),
     );
     render(
       <WorkflowStartDialog

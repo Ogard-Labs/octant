@@ -19,12 +19,10 @@ function tools(execute: AppManagedToolSet["execute"]): AppManagedToolSet {
 
 describe("taintAppManagedToolResults", () => {
   it("journals taint for a successful native tool result and keeps the structured answer", async () => {
-    const record = vi.fn(
-      (): ExternalContentIngestionResult => ({
-        kind: "recorded",
-        taint: { externalContentIngested: true, ingestedSources: ["octant_terminal"] },
-      }),
-    );
+    const record = vi.fn((): ExternalContentIngestionResult => ({
+      kind: "recorded",
+      taint: { externalContentIngested: true, ingestedSources: ["octant_terminal"] },
+    }));
     const wrapped = taintAppManagedToolResults({
       tools: tools(async () => ({
         result: { status: "running", transcript: "ok" },
@@ -54,12 +52,10 @@ describe("taintAppManagedToolResults", () => {
 
   describe("Octant Shield's Watcher", () => {
     const recorded = () =>
-      vi.fn(
-        (_input: RecordExternalContentIngestionInput): ExternalContentIngestionResult => ({
-          kind: "recorded",
-          taint: { externalContentIngested: true, ingestedSources: [] },
-        }),
-      );
+      vi.fn((_input: RecordExternalContentIngestionInput): ExternalContentIngestionResult => ({
+        kind: "recorded",
+        taint: { externalContentIngested: true, ingestedSources: [] },
+      }));
     const provenanceOf = (input: RecordExternalContentIngestionInput) =>
       input.provenance as { readonly origin: string; readonly sourceLabel: string };
     const injected = {
@@ -244,9 +240,10 @@ describe("taintAppManagedToolResults", () => {
   });
 
   it("withholds a successful result when taint recording is refused", async () => {
-    const record = vi.fn(
-      (): ExternalContentIngestionResult => ({ kind: "refused", reason: "unauthorized" }),
-    );
+    const record = vi.fn((): ExternalContentIngestionResult => ({
+      kind: "refused",
+      reason: "unauthorized",
+    }));
     const wrapped = taintAppManagedToolResults({
       tools: tools(async () => ({ result: { transcript: "secret" }, isError: false })),
       threadId,
@@ -294,12 +291,10 @@ describe("taintAppManagedToolResults", () => {
   it("records no external content for family help answered outside the taint wrapper", async () => {
     // The host composes Computer use as help around taint, so host-authored
     // guidance never marks the thread and forces fresh app confirmations.
-    const record = vi.fn(
-      (): ExternalContentIngestionResult => ({
-        kind: "recorded",
-        taint: { externalContentIngested: true, ingestedSources: ["octant_computer"] },
-      }),
-    );
+    const record = vi.fn((): ExternalContentIngestionResult => ({
+      kind: "recorded",
+      taint: { externalContentIngested: true, ingestedSources: ["octant_computer"] },
+    }));
     const execute = vi.fn(async () => ({ result: { kind: "apps", apps: [] }, isError: false }));
     const composed = withToolFamilyHelp(
       taintAppManagedToolResults({

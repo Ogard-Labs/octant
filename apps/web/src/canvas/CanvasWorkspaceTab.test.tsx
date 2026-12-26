@@ -1821,11 +1821,11 @@ describe("CanvasWorkspaceTab", () => {
     URL.createObjectURL = createObjectURL;
     URL.revokeObjectURL = revokeObjectURL;
     const clicked: Array<{ readonly download: string; readonly href: string }> = [];
-    const click = vi
-      .spyOn(HTMLAnchorElement.prototype, "click")
-      .mockImplementation(function (this: HTMLAnchorElement) {
-        clicked.push({ download: this.download, href: this.href });
-      });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      clicked.push({ download: this.download, href: this.href });
+    });
     try {
       await openCanvasTool("Save as HTML file");
       await waitFor(() =>

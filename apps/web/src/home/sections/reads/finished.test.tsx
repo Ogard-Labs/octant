@@ -215,14 +215,12 @@ describe("Finished on Home and in the sidebar", () => {
     { activity: "idle" },
   ];
   const window = (["chat", "work", "code"] as const).map((mode) =>
-    FACTS.map(
-      (facts, index): ChatThreadNavigationItem => ({
-        threadId: `${mode}-${String(index)}`,
-        title: `${mode} ${String(index)}`,
-        updatedAt: minutesAgo(index),
-        ...facts,
-      }),
-    ),
+    FACTS.map((facts, index): ChatThreadNavigationItem => ({
+      threadId: `${mode}-${String(index)}`,
+      title: `${mode} ${String(index)}`,
+      updatedAt: minutesAgo(index),
+      ...facts,
+    })),
   );
   const [chat = [], work = [], code = []] = window;
   const hiddenWorker = { threadId: "worker", title: "A worker", unread: true };

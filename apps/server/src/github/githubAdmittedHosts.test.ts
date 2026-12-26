@@ -86,12 +86,10 @@ describe("GithubAdmittedHosts", () => {
 
   it("answers from the last read at once and reads gh again only after thirty seconds", async () => {
     let now = 0;
-    const profiles = vi.fn(
-      async (): Promise<GithubProfileList> => ({
-        status: "ready",
-        profiles: [profile("ghe.example.com", "ready")],
-      }),
-    );
+    const profiles = vi.fn(async (): Promise<GithubProfileList> => ({
+      status: "ready",
+      profiles: [profile("ghe.example.com", "ready")],
+    }));
     const hosts = new GithubAdmittedHosts({ profiles, now: () => now });
     // Until the first answer, nothing beyond the recognised hosts.
     expect(hosts.current().size).toBe(0);

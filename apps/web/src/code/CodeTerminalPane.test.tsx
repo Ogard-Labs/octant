@@ -1290,19 +1290,17 @@ describe("CodeTerminalPane", () => {
     const appendOutput = vi.fn();
     const replaceOutput = vi.fn();
     const setOutput = vi.fn();
-    const loadRuntime = vi.fn(
-      async (): Promise<XtermAdapterRuntime> => ({
-        mount: () => ({
-          appendOutput,
-          dispose: vi.fn(),
-          focus: vi.fn(),
-          readSelection: () => "",
-          replaceOutput,
-          setInteractive: vi.fn(),
-          setOutput,
-        }),
+    const loadRuntime = vi.fn(async (): Promise<XtermAdapterRuntime> => ({
+      mount: () => ({
+        appendOutput,
+        dispose: vi.fn(),
+        focus: vi.fn(),
+        readSelection: () => "",
+        replaceOutput,
+        setInteractive: vi.fn(),
+        setOutput,
       }),
-    );
+    }));
 
     let releaseChunks: (() => void) | undefined;
     const chunksGate = new Promise<void>((resolve) => {
@@ -2136,22 +2134,20 @@ function xtermRuntime(selection = "") {
   const setOutput = vi.fn();
   const find = vi.fn();
   const endFind = vi.fn();
-  const loadRuntime = vi.fn(
-    async (): Promise<XtermAdapterRuntime> => ({
-      mount: (_element, value) => {
-        options = value;
-        return {
-          dispose: vi.fn(),
-          endFind,
-          find,
-          focus: vi.fn(),
-          readSelection: () => selection,
-          setInteractive: vi.fn(),
-          setOutput,
-        };
-      },
-    }),
-  );
+  const loadRuntime = vi.fn(async (): Promise<XtermAdapterRuntime> => ({
+    mount: (_element, value) => {
+      options = value;
+      return {
+        dispose: vi.fn(),
+        endFind,
+        find,
+        focus: vi.fn(),
+        readSelection: () => selection,
+        setInteractive: vi.fn(),
+        setOutput,
+      };
+    },
+  }));
   return {
     endFind,
     find,

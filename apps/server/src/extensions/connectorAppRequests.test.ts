@@ -726,12 +726,10 @@ describe("a connector app's requests", () => {
               : { protocolVersion: "2025-03-26", capabilities: {} },
       });
     }) as typeof fetch;
-    const record = vi.fn(
-      (): ExternalContentIngestionResult => ({
-        kind: "recorded",
-        taint: { externalContentIngested: true, ingestedSources: ["mcp-app-resource"] },
-      }),
-    );
+    const record = vi.fn((): ExternalContentIngestionResult => ({
+      kind: "recorded",
+      taint: { externalContentIngested: true, ingestedSources: ["mcp-app-resource"] },
+    }));
     const manager = new AgentPluginMcpSessionManager({
       store: {
         contentRoot: () => "/tmp/plugin",

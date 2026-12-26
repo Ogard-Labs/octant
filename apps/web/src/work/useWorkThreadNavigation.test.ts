@@ -239,9 +239,8 @@ describe("useWorkThreadNavigation", () => {
 
   it("reads the thread list again when a replacement client arrives after a refused first read", async () => {
     const accepted = vi.fn(async () => decodeWorkThreadBootstrap({ threads: [workThread()] }));
-    const refused = vi.fn(
-      (): ReturnType<typeof accepted> =>
-        Promise.reject(new Error("Work thread request is unauthorized.")),
+    const refused = vi.fn((): ReturnType<typeof accepted> =>
+      Promise.reject(new Error("Work thread request is unauthorized.")),
     );
     const navigation = vi.fn(async () => ({ threads: [workThread()], runtime: [] }));
     const { result, rerender } = renderHook(

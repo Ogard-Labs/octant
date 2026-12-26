@@ -1736,16 +1736,16 @@ describe("a thread header that runs out of room", () => {
     // jsdom lays nothing out: a button is 80px wide, the Project's name 60px,
     // and the header's spare room and its title's truncation are what the
     // test says they are.
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
-      function (this: HTMLElement) {
-        const width = this.matches("[data-slot='button']")
-          ? 80
-          : this.matches(".workspace-pane__context-name")
-            ? 60
-            : 0;
-        return { width, height: 28, left: 0, right: width, top: 0, bottom: 28 } as DOMRect;
-      },
-    );
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const width = this.matches("[data-slot='button']")
+        ? 80
+        : this.matches(".workspace-pane__context-name")
+          ? 60
+          : 0;
+      return { width, height: 28, left: 0, right: width, top: 0, bottom: 28 } as DOMRect;
+    });
     Object.defineProperty(HTMLElement.prototype, "scrollWidth", {
       configurable: true,
       get(this: HTMLElement) {
@@ -1897,16 +1897,16 @@ describe("a thread header that runs out of room", () => {
   });
 
   it("counts the hidden breadcrumb slash and its gap before unfolding the Project's name", () => {
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
-      function (this: HTMLElement) {
-        const width = this.matches(".workspace-pane__context-name")
-          ? 40
-          : this.matches(".workspace-pane__crumb")
-            ? 6
-            : 0;
-        return { width, height: 28, left: 0, right: width, top: 0, bottom: 28 } as DOMRect;
-      },
-    );
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const width = this.matches(".workspace-pane__context-name")
+        ? 40
+        : this.matches(".workspace-pane__crumb")
+          ? 6
+          : 0;
+      return { width, height: 28, left: 0, right: width, top: 0, bottom: 28 } as DOMRect;
+    });
     render(
       <SplitWorkspace
         {...splitCallbacks()}

@@ -2595,13 +2595,11 @@ export function createCodeOperationRuntime(
     }
     return [
       mainTarget,
-      ...discovered.worktrees.map(
-        (worktree): NativeSessionScanTarget => ({
-          kind: "linked-worktree",
-          canonicalPath: worktree.canonicalPath,
-          worktreeBranch: worktree.worktreeBranch,
-        }),
-      ),
+      ...discovered.worktrees.map((worktree): NativeSessionScanTarget => ({
+        kind: "linked-worktree",
+        canonicalPath: worktree.canonicalPath,
+        worktreeBranch: worktree.worktreeBranch,
+      })),
     ];
   };
   const nativeSessionScanTargets = async (target: {
@@ -2879,16 +2877,14 @@ export function createCodeOperationRuntime(
     }
     return {
       kind: "first-run-sessions-listed",
-      accounts: accounts.map(
-        (account): FirstRunSessionAccount => ({
-          providerInstanceId: account.instance.id,
-          displayName: account.instance.displayName.slice(0, 200),
-          driverKind: account.instance.driverKind,
-          ...(unavailable.has(String(account.instance.id))
-            ? { unavailable: unavailable.get(String(account.instance.id)) ?? "" }
-            : {}),
-        }),
-      ),
+      accounts: accounts.map((account): FirstRunSessionAccount => ({
+        providerInstanceId: account.instance.id,
+        displayName: account.instance.displayName.slice(0, 200),
+        driverKind: account.instance.driverKind,
+        ...(unavailable.has(String(account.instance.id))
+          ? { unavailable: unavailable.get(String(account.instance.id)) ?? "" }
+          : {}),
+      })),
       projects,
     };
   };

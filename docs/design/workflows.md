@@ -119,7 +119,7 @@ Run events carry the prefix `scripted-workflow-run-`: `started@1`, `admitted@1`,
     question or wait that timed out gives the script `null` (a `.try` wait gives
     `{ ok: true, value: null }`). A `start` step's result is read from the
     child's own `run-ended` (`{ outcome: "completed", value }`, or `{ outcome,
-reason }`), never copied from the step's settlement.
+    reason }`), never copied from the step's settlement.
   - A receipt's `principal` is a person's principal, or `{ kind: "agent" }` for
     an agent's signal. A signal names its wait by `<seq>:<attempt>`.
   - A thread wait settles by the thread-finish rule: only completed turns
@@ -1518,7 +1518,7 @@ nothing.
   at Full). A device narrowed during a slow Enable is refused there
   (`unauthorized` for Enable and Disable, `not-the-person` for the rest).
 - **The agent caller** is `{ threadId, projectId, liveLevel(), inPlan(),
-fullAccess(), strict(), threadExists(), allowed(), confirm? }`. Every answer is
+  fullAccess(), strict(), threadExists(), allowed(), confirm? }`. Every answer is
   read when needed. A start refuses `thread-gone`, `not-held`,
   `from-workflow-step`, `plan-mode`, `level-exceeds-thread` (the enabled
   revision's level above the thread's live level) and the start outcomes below.
@@ -1991,7 +1991,7 @@ its rules.
   otherwise answers `tool-unavailable` for a name it does not list before an
   inner wrapper sees the call. A driver that refuses an unlisted name before the
   set sees it, as the Octant Harness does (`No tool named "octant_workflows" was
-offered.`), gives its own refusal instead, and that is accepted: the tool is
+  offered.`), gives its own refusal instead, and that is accepted: the tool is
   never listed in a host-run turn, so the safety rule holds either way. A host-run
   turn with no other app-managed tool has no set at all, so there is nothing a
   forced call could reach. A forced call in a workflow's own Code step turn is

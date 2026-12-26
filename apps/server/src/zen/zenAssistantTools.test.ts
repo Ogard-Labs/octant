@@ -72,24 +72,22 @@ function fixture(isAssistant = true) {
     })),
   };
   const zenLayout = {
-    layout: vi.fn(
-      (): ZenLayoutSnapshot => ({
-        status: "ok",
-        version: 4 as ZenSpace["version"],
-        dimming: 20,
-        elementOpacity: 0.9,
-        elements: [
-          {
-            elementId: elementId as ZenElementId,
-            kind: "notes",
-            title: "Release notes",
-            geometry: { x: 10, y: 20, width: 400, height: 300 },
-            zIndex: 1,
-            minimized: false,
-          },
-        ],
-      }),
-    ),
+    layout: vi.fn((): ZenLayoutSnapshot => ({
+      status: "ok",
+      version: 4 as ZenSpace["version"],
+      dimming: 20,
+      elementOpacity: 0.9,
+      elements: [
+        {
+          elementId: elementId as ZenElementId,
+          kind: "notes",
+          title: "Release notes",
+          geometry: { x: 10, y: 20, width: 400, height: 300 },
+          zIndex: 1,
+          minimized: false,
+        },
+      ],
+    })),
   };
   return {
     service,

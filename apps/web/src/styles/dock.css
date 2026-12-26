@@ -2010,9 +2010,9 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 }
 @container scroll-state(scrollable: bottom) {
   .octant-dialog__actions:where(
-    .octant-dialog__popup > :last-child,
-    .octant-dialog__popup > form:last-child > :last-child
-  )::before {
+      .octant-dialog__popup > :last-child,
+      .octant-dialog__popup > form:last-child > :last-child
+    )::before {
     position: absolute;
     inset-inline: 0;
     bottom: 100%;
