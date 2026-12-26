@@ -4,12 +4,13 @@ import { createRoot } from "react-dom/client";
 import * as Clipboard from "expo-clipboard";
 import type { MobileInboxRow, MobileRemoteTransport } from "@octant/client-runtime";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../../design-system/theme";
 import { HomeScreen } from "./HomeScreen";
 import { MobileThreadsProvider } from "./MobileThreadsContext";
 import { NewThreadProvider, useNewThread } from "./NewThreadContext";
 import { NewThreadScreen } from "./NewThreadScreen";
+import { liveThreadDrafts } from "./threadDrafts";
 
 const { listInbox, createChat, createWork, createCode, codeProjects, models, phone } = vi.hoisted(
   () => ({
@@ -94,6 +95,13 @@ vi.mock("./thread/pickAttachment", () => ({
 }));
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __DEV__: true });
+
+// A draft survives a restart within the same test. Each test gets a fresh phone.
+afterEach(() => {
+  liveThreadDrafts.keepOnly(() => false);
+  phone.files.clear();
+  phone.secure.clear();
+});
 
 const hostA = "11111111-1111-4111-8111-111111111111";
 const hostB = "22222222-2222-4222-8222-222222222222";
@@ -523,7 +531,11 @@ it.each([
     await pressNew();
     expect(picker()?.getAttribute("aria-label")).toBe(spoken);
     await act(async () => picker()?.click());
-    await act(async () => element("mobile-home-composer-project-label-atlas")?.click());
+    const atlas = document.querySelector<HTMLElement>(
+      '[data-testid="mobile-home-composer-project-label-atlas"]',
+    );
+    expect(atlas).not.toBeNull();
+    await act(async () => atlas?.click());
     await type("Sort the scans");
     await pressNew();
     expect((element("mobile-composer-input") as HTMLTextAreaElement).value).toBe("Sort the scans");

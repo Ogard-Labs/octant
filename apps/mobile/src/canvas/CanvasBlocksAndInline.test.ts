@@ -686,7 +686,7 @@ describe("Canvas block renderers, inline choices, and library creation on mobile
       },
     };
 
-    const container = await mount(
+    await mount(
       createElement(CanvasLibrarySheet, {
         actsAsHostPerson: true,
         onClose: () => undefined,
@@ -697,12 +697,14 @@ describe("Canvas block renderers, inline choices, and library creation on mobile
       }),
     );
 
-    expect(container.textContent).toContain("Pricing chart");
-    const copyRow = container.querySelector('[data-testid="mobile-canvas-claude-tool-1"]');
+    // Expo renders the sheet in a portal under the document body.
+    const sheet = document.querySelector('[data-testid="mobile-canvas-sheet"]');
+    expect(sheet?.textContent).toContain("Pricing chart");
+    const copyRow = sheet?.querySelector<HTMLElement>(
+      '[data-testid="mobile-canvas-claude-tool-1"]',
+    );
     expect(copyRow).toBeTruthy();
-    await act(async () => {
-      (copyRow as HTMLElement).click();
-    });
+    await act(async () => copyRow?.click());
     expect(copiedRequests).toEqual([
       {
         mode: "work",
