@@ -68,7 +68,10 @@ export class Admissions {
   /** When each of the last day was asked for, as far as they count. */
   #mailed: number[] = [];
   /** The places held for those who asked and did not type a code yet, by request. */
-  readonly #reserved = new Map<string, { readonly email: string; readonly until: number }>();
+  readonly #reserved = new Map<
+    string,
+    { readonly email: string; readonly until: number; readonly round: number }
+  >();
 
   constructor(db: Database, clock: Clock) {
     this.#db = db;
@@ -112,13 +115,29 @@ export class Admissions {
       write("sign-up-mode", mode);
       write("sign-up-per-day", perDay);
       write("sign-up-most-people", mostPeople);
+      if (mode !== undefined && mode !== "open") write("sign-up-round", this.#round() + 1);
     })();
-    this.#endWhenClosed();
   }
 
-  /** Codes that would have signed somebody up do not come back when sign-up is opened again. */
-  #endWhenClosed(): void {
-    if (this.rules().mode !== "open") this.#reserved.clear();
+  /**
+   * How often sign-up was closed. It is written down, since a command may close
+   * and open it again before the service looks, and a code from before then
+   * must not come back.
+   */
+  #round(): number {
+    const kept = this.#db
+      .query<{ value: string }, []>("SELECT value FROM meta WHERE key = 'sign-up-round'")
+      .get();
+    return Number(kept?.value ?? 0);
+  }
+
+  /** Gives back the places of codes that ended, or that sign-up was closed after. */
+  #giveBack(): void {
+    const now = this.#clock();
+    const current = this.#round();
+    for (const [requestId, { round, until }] of this.#reserved) {
+      if (until <= now || round !== current) this.#reserved.delete(requestId);
+    }
   }
 
   // One address that asks.
@@ -146,7 +165,9 @@ export class Admissions {
       this.#db.query("INSERT OR REPLACE INTO meta (key, value) VALUES ('asked', '1')").run();
       const hasPlace = this.#hasPlaceFor(email, rules);
       const mayMail = this.#mayMail(email, network, rules.perDay);
-      if (hasPlace && mayMail) this.#reserved.set(requestId, { email, until });
+      if (hasPlace && mayMail) {
+        this.#reserved.set(requestId, { email, until, round: this.#round() });
+      }
       if (listed || this.isBlocked(email)) return { does: "nothing" };
       // Told once that it waits; asking again changes nothing.
       if (!hasPlace && this.isWaiting(email)) return { does: "nothing" };
@@ -168,14 +189,11 @@ export class Admissions {
 
   #hasPlaceFor(email: string, { mode, mostPeople, perDay }: SignUpRules): boolean {
     if (mode !== "open") return false;
-    const now = this.#clock();
-    for (const [requestId, { until }] of this.#reserved) {
-      if (until <= now) this.#reserved.delete(requestId);
-    }
+    this.#giveBack();
     const held = new Set([...this.#reserved.values()].map((each) => each.email));
     // One that asks again has its place already.
     if (held.has(email)) return true;
-    const taken = [...this.#signedUpSince(now - DAY), ...held];
+    const taken = [...this.#signedUpSince(this.#clock() - DAY), ...held];
     const site = siteOf(email);
     return (
       taken.length < perDay &&
@@ -208,6 +226,7 @@ export class Admissions {
    * place was held for it, but sign-up may have been closed meanwhile.
    */
   admit(requestId: string): boolean {
+    this.#giveBack();
     const held = this.#reserved.get(requestId);
     if (held === undefined || this.rules().mode !== "open" || this.isBlocked(held.email)) {
       return false;
@@ -290,14 +309,10 @@ export class Admissions {
   }
 
   sweep(): void {
-    this.#endWhenClosed();
-    const now = this.#clock();
+    this.#giveBack();
     this.#db
       .query("DELETE FROM waiting_addresses WHERE asked_at <= ?")
-      .run(now - WAITING_LIFETIME_MS);
-    for (const [requestId, { until }] of this.#reserved) {
-      if (until <= now) this.#reserved.delete(requestId);
-    }
+      .run(this.#clock() - WAITING_LIFETIME_MS);
   }
 
   // Those who are kept out.

@@ -353,10 +353,12 @@ describe("sign-up", () => {
     start();
     admin("sign-up", "open");
     const asked = await asks("new@example.org");
+    // At once, so the service itself never sees it closed.
     admin("sign-up", "closed");
-    await new Promise((resolve) => setTimeout(resolve, 1_300));
     admin("sign-up", "open");
     expect((await types(asked)).kind).toBe("code-refused");
+    expect(admin("people").message).toBe(ME);
+    expect(await signsUp("new@example.org")).toBe("signed-in");
   });
 
   test("closed while a code is on its way, that code makes nobody an account", async () => {
