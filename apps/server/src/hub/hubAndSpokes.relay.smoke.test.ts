@@ -751,7 +751,7 @@ describe.each(phoneStreams)("a phone through the hub over $name", ({ runs, comma
   // The app keeps connections through Octant Connect alone. The native stream is
   // the same on either way, so what it does with another request is shown here.
   it.runIf(runs())(
-    "carries several requests on one connection, until its host is out of reach",
+    "carries several requests on a connection, until its host is out of reach",
     async () => {
       const { fetch, kept, opened, pauseHub, pin, spoke } = await phoneFetch();
       const hello = new URL("/api/remote/hello", spoke.origin);
@@ -760,7 +760,9 @@ describe.each(phoneStreams)("a phone through the hub over $name", ({ runs, comma
         randomBytes(32).toString("base64url"),
       );
       expect((await (await fetch(hello.href)).json()) as object).toHaveProperty("hostId");
-      for (const method of ["GET", "POST"]) {
+      // Two more open beside a hello, with nothing written on them.
+      await vi.waitFor(() => expect(kept.waiting).toBe(3), 5_000);
+      for (const method of ["GET", "POST", "GET", "POST"]) {
         const refused = await fetch(`${spoke.origin}/api/projects`, {
           method,
           headers: { "content-type": "application/json" },
@@ -769,7 +771,7 @@ describe.each(phoneStreams)("a phone through the hub over $name", ({ runs, comma
         expect(refused.status).toBe(401);
         expect((await refused.text()).length).toBeGreaterThan(0);
       }
-      expect(opened).toHaveBeenCalledOnce();
+      expect(opened).toHaveBeenCalledTimes(3);
 
       // The relay goes away without a word from the host's TLS.
       pauseHub(true);

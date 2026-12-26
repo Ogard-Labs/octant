@@ -19,7 +19,9 @@ import {
   type ListenerOriginTrust,
   type ListenerTrust,
 } from "./remoteListenerTrust";
+import { RELAYED_PACKING_HEADER, RELAYED_PACKING_MAX_BYTES } from "@octant/contracts";
 import { LISTENER_KEY_TRANSITION_HEADER } from "@octant/domain";
+import { gunzip } from "./gunzip";
 import type { KeepableConnection, KeptListenerConnections } from "./keptListenerConnections";
 import { listenerTrustAfterResponse } from "./listenerKeyTransition";
 
@@ -96,6 +98,14 @@ const READ_AHEAD_BYTES = 64 * 1024;
 const KEPT_ANSWER_MS = 1_500;
 /** A kept connection is given up this long before the computer would close it, or sooner when it says little. */
 const KEPT_MARGIN_MS = 5_000;
+/**
+ * Connections opened beside a hello through Octant Connect. What an app asks
+ * for once it has a session it asks for together, and each would otherwise
+ * wait for a connection of its own.
+ */
+const AHEAD_CONNECTIONS = 2;
+/** How long one of those waits to be used. */
+const AHEAD_MS = 20_000;
 /** Headers the transport writes itself; a caller's value would change the framing. */
 const FRAMING_HEADERS: ReadonlySet<string> = new Set([
   "host",
@@ -104,6 +114,7 @@ const FRAMING_HEADERS: ReadonlySet<string> = new Set([
   "transfer-encoding",
   "keep-alive",
   "upgrade",
+  RELAYED_PACKING_HEADER,
 ]);
 
 /**
@@ -199,6 +210,21 @@ export function createExchangeListenerFetch(options: {
     return undefined;
   };
 
+  /** A connection no request was written on; undefined when it does not open or takes only one. */
+  const openEmpty = async (
+    address: string,
+    pins: ReadonlyArray<string>,
+  ): Promise<ListenerConnection | undefined> => {
+    const request = new Uint8Array(0);
+    const asked = { address, port, serverName: undefined, pins, request, signal: undefined };
+    const opening = await options.port.open(asked);
+    if (opening.status !== "opened") return undefined;
+    const connection = new ListenerConnection(opening);
+    if (connection.reusable) return connection;
+    connection.close();
+    return undefined;
+  };
+
   return async (input, init) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     if (url !== options.origin && !url.startsWith(`${options.origin}/`)) {
@@ -247,6 +273,8 @@ export function createExchangeListenerFetch(options: {
       if (!FRAMING_HEADERS.has(name.toLowerCase())) lines.push(`${name}: ${value}`);
     });
     lines.push(kept === undefined ? "Connection: close" : "Connection: keep-alive");
+    // At home the way is quick, and packing would only cost both ends work.
+    if (options.throughRelay === true) lines.push(`${RELAYED_PACKING_HEADER}: gzip`);
     if (body !== undefined || method === "POST" || method === "PUT" || method === "PATCH") {
       lines.push(`Content-Length: ${body?.byteLength ?? 0}`);
     }
@@ -301,6 +329,10 @@ export function createExchangeListenerFetch(options: {
       signal?.throwIfAborted();
     }
     if (connection === undefined) {
+      if (hello) {
+        const accepted = pins;
+        kept?.openAhead(AHEAD_CONNECTIONS, AHEAD_MS, () => openEmpty(judged.address, accepted));
+      }
       const opening = await options.port.open({
         address: judged.address,
         port,
@@ -682,6 +714,9 @@ async function readHttpResponse(
     return new PinnedListenerResponse(code, headers, null);
   }
   headers.delete("transfer-encoding");
+  const packed = headers.get(RELAYED_PACKING_HEADER);
+  headers.delete(RELAYED_PACKING_HEADER);
+  if (packed !== null && packed !== "gzip") throw unreadable();
   let remaining = chunked ? 0 : lengthText === null ? Number.POSITIVE_INFINITY : Number(lengthText);
   let chunksDone = false;
   const finish = (controller: ReadableStreamDefaultController<Uint8Array<ArrayBuffer>>): void => {
@@ -731,7 +766,52 @@ async function readHttpResponse(
     },
     { highWaterMark: READ_AHEAD_BYTES, size: (chunk) => chunk?.byteLength ?? 0 },
   );
-  return new PinnedListenerResponse(code, headers, body);
+  if (packed === null) return new PinnedListenerResponse(code, headers, body);
+  headers.delete("content-length");
+  return new PinnedListenerResponse(code, headers, unpacked(body));
+}
+
+/** The answer a computer packed, whole: it packs only what it has whole itself. */
+function unpacked(
+  body: ReadableStream<Uint8Array<ArrayBuffer>>,
+): ReadableStream<Uint8Array<ArrayBuffer>> {
+  const reader = body.getReader();
+  return new ReadableStream<Uint8Array<ArrayBuffer>>({
+    pull: async (controller) => {
+      const bytes = gunzip(
+        await everythingFrom(reader, RELAYED_PACKING_MAX_BYTES),
+        RELAYED_PACKING_MAX_BYTES,
+      );
+      if (bytes.byteLength > 0) controller.enqueue(bytes);
+      controller.close();
+    },
+    cancel: (reason) => reader.cancel(reason),
+  });
+}
+
+async function everythingFrom(
+  reader: ReadableStreamDefaultReader<Uint8Array<ArrayBuffer>>,
+  mostBytes = Number.POSITIVE_INFINITY,
+): Promise<Uint8Array<ArrayBuffer>> {
+  const parts: Uint8Array<ArrayBuffer>[] = [];
+  let total = 0;
+  for (;;) {
+    const next = await reader.read();
+    if (next.done) break;
+    parts.push(next.value);
+    total += next.value.byteLength;
+    if (total > mostBytes) {
+      void reader.cancel().catch(() => undefined);
+      throw unreadable();
+    }
+  }
+  const joined = new Uint8Array(total);
+  let offset = 0;
+  for (const part of parts) {
+    joined.set(part, offset);
+    offset += part.byteLength;
+  }
+  return joined;
 }
 
 /**
@@ -819,22 +899,7 @@ class PinnedListenerResponse extends Response {
 
   override async bytes(): Promise<Uint8Array<ArrayBuffer>> {
     if (this.#stream === null) return new Uint8Array(0);
-    const reader = this.#stream.getReader();
-    const parts: Uint8Array<ArrayBuffer>[] = [];
-    let total = 0;
-    for (;;) {
-      const next = await reader.read();
-      if (next.done) break;
-      parts.push(next.value);
-      total += next.value.byteLength;
-    }
-    const joined = new Uint8Array(total);
-    let offset = 0;
-    for (const part of parts) {
-      joined.set(part, offset);
-      offset += part.byteLength;
-    }
-    return joined;
+    return await everythingFrom(this.#stream.getReader());
   }
 
   override async text(): Promise<string> {
