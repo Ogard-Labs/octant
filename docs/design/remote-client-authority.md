@@ -433,7 +433,13 @@
     `GET /api/code/forge-accounts` returns only forge, host and login for
     review matching. A device below Full, a hub-introduced device and an
     agent grant cannot read that account list. GitLab sign-in and its
-    connection diagnostics stay local. The person also approves or
+    connection diagnostics stay local. It answers GitHub and Linear issues
+    with the accounts signed in on the host, each answer journaled as the
+    device (`/api/issues/actions`, at most 40 KiB, and the read its controls
+    choose from, `/api/issues/action-context`; both exact, `POST` only and
+    uncatalogued, so a device below Full, a hub-introduced device and an agent
+    grant are refused both; maintainer request, 2026-12-26;
+    [The person's issue answers](pull-requests.md#git-and-pull-requests)). The person also approves or
     declines a coordinator's proposed worker; reads a coordinator's playbook
     runs and its Project's playbooks, answers, withdraws and stops them,
     deletes a playbook and changes the three playbook limits, journaled as the
