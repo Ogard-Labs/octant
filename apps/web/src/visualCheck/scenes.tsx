@@ -20,6 +20,7 @@ import { REVIEW_FLOWS_RENDERERS } from "./reviewFlowsScenes";
 import { WORKFLOW_PAGE_RENDERERS } from "./workflowPageScenes";
 import { WORKFLOW_QUESTION_RENDERERS } from "./workflowQuestionScenes";
 import { FINISHED_THREAD_RENDERERS } from "./finishedThreadScenes";
+import { DAY_PAGE_RENDERERS } from "./dayPageScenes";
 import { MENU_RENDERERS } from "./menuScenes";
 import { OFFICE_EDIT_RENDERERS } from "./officeEditScenes";
 import { WORKFLOW_RUN_RENDERERS } from "./workflowRunScenes";
@@ -1646,6 +1647,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   ...WORKFLOW_RUN_RENDERERS,
   ...WORKFLOW_SHEET_RENDERERS,
   ...MENU_RENDERERS,
+  ...DAY_PAGE_RENDERERS,
   ...CANVAS_LOOK_RENDERERS,
   ...CANVAS_DECK_RENDERERS,
   ...CANVAS_MAKING_RENDERERS,

@@ -12,6 +12,7 @@ import { CANVAS_WHITEBOARD_SCENES } from "./canvasWhiteboardSceneList";
 import { CLOUD_DOCUMENT_SCENES } from "./cloudDocumentSceneList";
 import { DESIGN_STUDIO_SCENES } from "./designStudioSceneList";
 import { FINISHED_THREAD_SCENES } from "./finishedThreadSceneList";
+import { DAY_PAGE_SCENES } from "./dayPageSceneList";
 import { MENU_SCENES } from "./menuSceneList";
 import { WORKFLOW_PAGE_SCENES } from "./workflowPageSceneList";
 import { WORKFLOW_QUESTION_SCENES } from "./workflowQuestionSceneList";
@@ -254,6 +255,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   ...WORKFLOW_SHEET_SCENES,
   // The everyday menus and small dialogs, each open.
   ...MENU_SCENES,
+  ...DAY_PAGE_SCENES,
   // Each look a Canvas can wear, its light and dark schemes side by side.
   ...CANVAS_LOOK_SCENES,
   // A deck's slides in its layouts, and Present open on one.

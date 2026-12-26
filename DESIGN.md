@@ -3174,6 +3174,14 @@ Surface (measure 960px and centred, or wide)
   right edges in one window. Boards, and pages with a reader beside their list,
   take the pane's full width (`measure="wide"`): the Board, To review, Issues, Linear, Pull requests, the agents graph, workflow
   runs, and Agents and Automations while a detail is open.
+- **One list.** A list page's parts are `PageSection`: the part's name in 14px/600 at the
+  start, its count at the end, and the strong hairline under both. Its rows are a
+  `page-list`: 48px, 60px with a second line, a faint hairline between them, the name on
+  the page's left edge and what places it (Project, state, time) at the end. The wash
+  under the pointer reaches 12px past both edges, so it never cuts into the words. A
+  part that is history (Done, Finished) is folded to its heading, which is then the
+  button that opens it. A page says where things stand with parts, never with a switch
+  between states: a switch hid what it did not show.
 - The header stands over the page's scroller (`Surface`'s `header`), so it never has a
   fill and never moves: rows are cut where it ends and fade out over the 12px gap under
   it ([Window frame](#window-frame)). Where the system draws scroll bars in the layout,
