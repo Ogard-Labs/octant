@@ -26,6 +26,7 @@ import {
   threadStats,
 } from "@octant/domain";
 import { AskAnswer } from "../ui/base/OctantApprovalCard";
+import { useSettingsDisplay } from "../privacy/displayMask";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
@@ -73,6 +74,7 @@ function statusTone(status: NativeHarnessSessionStatus): StatusTone {
  * the thread's on every provider and show over its composer instead.
  */
 export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
+  const { enabled: hideCosts } = useSettingsDisplay();
   const [view, setView] = useState<NativeHarnessSessionView | null>();
   const requestGeneration = useRef(0);
   const [error, setError] = useState<string>();
@@ -229,7 +231,7 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
   // the facts, "Used by this thread", read as the composer's popover and the
   // Environment panel read it. Two token counts for one thread disagreed.
   const stats = threadStats(statsInput).filter(
-    (stat) => stat.key !== "input" && stat.key !== "output",
+    (stat) => stat.key !== "input" && stat.key !== "output" && !(hideCosts && stat.key === "cost"),
   );
   const paused = nativeHarnessSessionHeld(view.session.status);
   const restarts = nativeHarnessRestartsLabel(view.session.cutovers);

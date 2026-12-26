@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { NativeHarnessSessionView } from "@octant/contracts";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { NativeHarnessSessionCard } from "./NativeHarnessSessionCard";
 
 const threadId = "00000000-0000-4000-8000-000000000020";
@@ -74,7 +75,12 @@ describe("NativeHarnessSessionCard", () => {
       session: {
         ...base.session,
         lead: { ...base.session.lead, modelId: "gpt-5.6-luna" },
-        usage: { inputTokens: 48_000, outputTokens: 3_100, cacheReadInputTokens: 44_160 },
+        usage: {
+          inputTokens: 48_000,
+          outputTokens: 3_100,
+          cacheReadInputTokens: 44_160,
+          costUsd: 8.27,
+        },
         metrics: {
           turns: 3,
           measuredTurns: 2,
@@ -92,7 +98,12 @@ describe("NativeHarnessSessionCard", () => {
       answerQuestion: vi.fn(),
       decideApproval: vi.fn(),
     };
-    render(<NativeHarnessSessionCard client={client} threadId={threadId} />);
+    const card = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <NativeHarnessSessionCard client={client} threadId={threadId} />
+      </SettingsDisplayMaskContext>
+    );
+    const { rerender } = render(card(false));
 
     const usage = await screen.findByTestId("native-harness-stats");
     // The session's own token sums give way to the thread's one figure.
@@ -101,6 +112,13 @@ describe("NativeHarnessSessionCard", () => {
     expect(usage).toHaveTextContent("cache 92%");
     expect(usage).toHaveTextContent("~41 tok/s");
     expect(usage).toHaveTextContent("0.9 s first token");
+    expect(usage).toHaveTextContent("$8.27");
+    rerender(card(true));
+    expect(usage).not.toHaveTextContent("$");
+    expect(usage).toHaveTextContent("cache 92%");
+    rerender(card(false));
+    expect(usage).toHaveTextContent("$8.27");
+    expect(client.session).toHaveBeenCalledTimes(1);
   });
 
   it("shows no usage row for a session whose provider reported nothing", async () => {
