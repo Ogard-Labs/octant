@@ -110,6 +110,15 @@ export function QueuedMessages(props: {
           columnGap: space.xs,
           minHeight: transcriptTarget,
         },
+        // They stay together: with a longer state they move under it as one.
+        actions: {
+          flexDirection: "row",
+          flexShrink: 1,
+          flexWrap: "wrap",
+          alignItems: "center",
+          justifyContent: "flex-end",
+          columnGap: space.xs,
+        },
         state: { ...typography.meta, color: colors.textSecondary, paddingHorizontal: space.sm },
         action: {
           minHeight: transcriptTarget,
@@ -283,7 +292,7 @@ export function QueuedMessages(props: {
                         : MOBILE_COPY.queueWaitsForNextTurn}
                 </Text>
                 {actions === undefined || row === undefined || row.actions.length === 0 ? null : (
-                  <>
+                  <View style={styles.actions}>
                     {row.actions.includes("send-now")
                       ? textAction(
                           MOBILE_COPY.queueSendNow,
@@ -340,7 +349,7 @@ export function QueuedMessages(props: {
                         variant="ghost"
                       />
                     ) : null}
-                  </>
+                  </View>
                 )}
               </View>
             </View>

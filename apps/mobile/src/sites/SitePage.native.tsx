@@ -92,6 +92,6 @@ export function SitePage(props: SitePageProps) {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   // A page without a background of its own is drawn on white, as in a browser.
-  page: { flex: 1, backgroundColor: "#ffffff" },
+  page: { flex: 1, backgroundColor: "white" },
   cover: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
 });

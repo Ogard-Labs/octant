@@ -181,6 +181,22 @@ and Android version. A pass reports the screen width, font scale,
 host-named polite live regions. Actual TalkBack speech, visual inspection,
 physical phones and updates on a paired Linux host still require live checks.
 
+## Words and languages
+
+Write what the app says in English, inside `t`: `t("Send")`, or
+``t`${count} files` `` where a value goes in. `tShared` is for a finished
+sentence from a shared package. The [language rules](../../docs/design/mobile-maturity.md#languages)
+say what is translated and what never is. To see what the catalogues in
+`src/language/catalogs` lack or no longer need:
+
+```bash
+bun scripts/mobile-language.ts
+bun scripts/mobile-language.ts --missing nb
+```
+
+A phrase without a translation shows in English, so a missing one never blocks
+a change.
+
 ## Mock UI review
 
 The development-only mock workspace exercises the real mobile screens and

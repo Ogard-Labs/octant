@@ -25,7 +25,7 @@ import { usageWidgetHostRead, type UsageWidgetHostRead } from "./usageWidget";
 import { SegmentedControl } from "../ui/SegmentedControl";
 import { UsageHistory } from "./UsageHistory";
 import { USAGE_HISTORY_COPY } from "./usageHistoryCopy";
-import { t, tShared } from "../language/translate";
+import { t, tParts, tShared } from "../language/translate";
 
 const NEUTRAL_ACCOUNT_NAME = t("Provider account");
 
@@ -227,7 +227,7 @@ export function UsageScreen() {
       >
         <View style={styles.windowHead}>
           <Text style={styles.windowName}>
-            {row.old === true ? `${row.name} (${MOBILE_COPY.usageOld})` : row.name}
+            {row.old === true ? `${tParts(row.name)} (${MOBILE_COPY.usageOld})` : tParts(row.name)}
           </Text>
           <Text
             style={[

@@ -28,7 +28,7 @@ export interface SitePageProps {
   readonly onStopped: (reason: "failed" | "gone" | "elsewhere") => void;
 }
 
-const FRAME: CSSProperties = { border: 0, width: "100%", height: "100%", background: "#fff" };
+const FRAME: CSSProperties = { border: 0, width: "100%", height: "100%", background: "white" };
 
 /**
  * The web build opens no real site (`sitePorts.ts`): it shows the sample
