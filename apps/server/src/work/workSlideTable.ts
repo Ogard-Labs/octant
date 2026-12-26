@@ -68,8 +68,8 @@ function plainProperties(node: OfficeNode): boolean {
   );
 }
 
-// A single ordinary run owns the entire value. Leave its properties, cell
-// formatting and the table's style definition exactly where they are.
+// The whole cell must form one formatting group for editParagraph, even
+// when the proposed change would touch just one of its runs.
 function cellParagraph(cell: OfficeNode) {
   const [body, properties] = cell.children;
   if (
@@ -82,19 +82,24 @@ function cellParagraph(cell: OfficeNode) {
   )
     return;
   const paragraph = body.children.at(-1);
-  if (!paragraph || !/^(a:pPr )?a:r( a:endParaRPr)?$/.test(names(paragraph))) return;
-  const run = paragraph.children.find((child) => child.name === "a:r");
-  if (
-    !run ||
-    run.attributes.size ||
-    !/^(a:rPr )?a:t$/.test(names(run)) ||
-    !paragraph.children.every((child) => child === run || plainProperties(child)) ||
-    !run.children.slice(0, -1).every(plainProperties)
-  )
-    return;
-  const node = run.children.at(-1);
-  if (!node || node.children.length || node.attributes.size) return;
-  const text = officeText(node);
+  if (!paragraph || !/^(a:pPr )?a:r( a:r)*( a:endParaRPr)?$/.test(names(paragraph))) return;
+  let format: string | undefined;
+  let text = "";
+  for (const run of paragraph.children) {
+    if (run.name !== "a:r") {
+      if (!plainProperties(run)) return;
+      continue;
+    }
+    if (run.attributes.size || !/^(a:rPr )?a:t$/.test(names(run))) return;
+    const node = run.children.at(-1);
+    if (!node || node.children.length || node.attributes.size) return;
+    const style = run.children.length === 2 ? run.children[0] : undefined;
+    if (style && !plainProperties(style)) return;
+    const current = style ? style.xml.slice(style.start, style.end) : "";
+    if (format !== undefined && format !== current) return;
+    format = current;
+    text += officeText(node);
+  }
   if (text.trim() && !/[\r\n\u2028\u2029]/.test(text)) return { paragraph, text };
 }
 

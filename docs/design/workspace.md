@@ -2712,13 +2712,16 @@ column. On a conflict only show a current value if all still match.
 
 Allow one nonblank, single-line value per save in a visible, top-level
 native table with a rectangular grid and no merged cells. Require one
-paragraph and one ordinary text run in the selected cell. Keep other cells
-independent. Leave grouped, hidden, locked, linked or character-animated
-frames read-only. Skip cells with fields, links, breaks, multiple runs or
-unsupported formatting. Never infer an edit from repeated text or from
-a grid that did not fit in the preview.
+paragraph with one or more ordinary text runs in the selected cell. Treat
+the runs as one value only when their `a:rPr` properties are byte-for-byte
+identical or all absent. Keep the whole cell read-only if styles differ, even when
+the change would fit in one run. Skip cells with fields, links, breaks
+or unsupported formatting. Keep other cells independent. Leave grouped,
+hidden, locked, linked or character-animated frames read-only. Never infer
+an edit from repeated text or from a grid that did not fit in the preview.
 
-Change only that run's text. Keep run and cell formatting, table style,
+Change only the text in affected runs. Preserve every run, including runs
+left empty by an edit. Keep run and cell formatting, table style,
 geometry, other slides, notes and all unrelated parts intact. Reopen the
 package and require the complete proposed text and the edited grid to
 remain available before writing. Other slide or notes edits may change
