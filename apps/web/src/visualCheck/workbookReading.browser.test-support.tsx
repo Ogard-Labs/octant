@@ -89,12 +89,12 @@ window.showWorkbook = (mode) => {
         workbookCell.sheetId !== 42 ||
         workbookCell.worksheetName !== "Rates" ||
         workbookCell.row !== 1 ||
-        workbookCell.column !== 1
+        (workbookCell.column !== 1 && workbookCell.column !== 3)
       )
         return { kind: "unsupported" };
       return {
         kind: "ready",
-        text: "0.35,-0.125",
+        text: '0.35,-0.125,1234.567,"1,234.57",2469.134',
         revision: "2".repeat(64),
         fileKey: "1".repeat(64),
       };
@@ -185,14 +185,18 @@ window.showWorkbook = (mode) => {
             startRow: 1,
             endRow: 1,
             startColumn: 1,
-            endColumn: 2,
+            endColumn: 5,
           },
           payload: {
             kind: "workbook",
             worksheetName: "Rates",
             sheetId: 42,
-            rows: [["35%", "-12.50%"]],
-            cellDetails: [{ row: 1, column: 2, result: "cached", formula: "-1/8" }],
+            rows: [["35%", "-12.50%", "1,234.57", "1,234.57", "2,469.13"]],
+            numericColumns: [[1, [1, 2, 3, 5]]],
+            cellDetails: [
+              { row: 1, column: 2, result: "cached", formula: "-1/8" },
+              { row: 1, column: 5, result: "cached", formula: "C1*2" },
+            ],
           },
         }),
         sourceVersion,

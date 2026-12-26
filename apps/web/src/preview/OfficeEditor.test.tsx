@@ -317,7 +317,7 @@ inBothModes("%s edits a quoted cell beside multiline text and protects formulas"
   expect(await screen.findByText(/preserve/)).toBeVisible();
 });
 
-function workbookEditor(mode: "work" | "code") {
+function workbookEditor(mode: "work" | "code", display: string | number = 4) {
   const manifest = forMode(
     mode,
     buildManifest({
@@ -343,7 +343,7 @@ function workbookEditor(mode: "work" | "code") {
         kind: "workbook",
         worksheetName,
         ...(index < 2 && { sheetId: 11 + index }),
-        rows: [["Total", 4]],
+        rows: [["Total", display]],
       },
     }),
   );
@@ -358,18 +358,19 @@ function workbookEditor(mode: "work" | "code") {
 }
 
 inBothModes(
-  "%s keeps the selected sheet and cell through a keyboard save and refresh",
+  "%s edits the stored decimal and keeps the selected sheet and cell through save and refresh",
   async (mode) => {
-    const { user, text, client, request } = workbookEditor(mode);
-    text.mockResolvedValueOnce({ ...ready, text: "Total,4" }).mockResolvedValueOnce(saved);
+    const { user, text, client, request } = workbookEditor(mode, "1,234.51");
+    text.mockResolvedValueOnce({ ...ready, text: "Total,1234.5050" }).mockResolvedValueOnce(saved);
     (await screen.findByRole("tab", { name: "Costs" })).focus();
     await user.keyboard("{ArrowRight}");
     await user.click(screen.getByRole("gridcell", { name: "Total" }));
     await user.keyboard("{ArrowRight}");
+    expect(screen.getByRole("gridcell", { selected: true })).toHaveTextContent("1,234.51");
     await user.click(button("Edit B1"));
     expect(await screen.findByRole("dialog", { name: "Edit B1 on sheet 2" })).toBeVisible();
     const field = await edit();
-    expect(field).toHaveValue("4");
+    expect(field).toHaveValue("1234.5050");
     expect(text).toHaveBeenCalledWith(request);
     await user.clear(field);
     await user.type(field, "17");

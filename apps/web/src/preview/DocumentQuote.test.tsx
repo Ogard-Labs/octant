@@ -142,12 +142,14 @@ describe("Document quotes", () => {
   );
 
   it.each([
-    ["code", 0],
-    ["code", "-12.50%"],
-    ["work", "-12.50%"],
+    ["code", "35%", 0],
+    ["code", "35%", "-12.50%"],
+    ["work", "35%", "-12.50%"],
+    ["code", "1,234.51", "2,500.00"],
+    ["work", "1,234.51", "2,500.00"],
   ] as const)(
-    "quotes the displayed %s cell and keeps the formula and stale warning for %s",
-    async (mode, result) => {
+    "quotes the displayed %s cell %s and keeps the formula and stale warning for %s",
+    async (mode, display, result) => {
       const manifest = buildManifest({
         kind: "workbook",
         displayName: "sales.xlsx",
@@ -169,16 +171,16 @@ describe("Document quotes", () => {
           payload: {
             kind: "workbook",
             worksheetName: "Sales",
-            rows: [["35%", result]],
+            rows: [[display, result]],
             cellDetails: [{ row: 1, column: 2, formula: "C9-42", result: "cached" }],
           },
         }),
       ]);
       const user = userEvent.setup();
-      await user.click(await screen.findByRole("gridcell", { name: "35%" }));
-      expect(screen.getByRole("region", { name: "Cell A1 contents" })).toHaveTextContent("35%");
+      await user.click(await screen.findByRole("gridcell", { name: display }));
+      expect(screen.getByRole("region", { name: "Cell A1 contents" })).toHaveTextContent(display);
       await user.click(screen.getByRole("button", { name: "Quote A1" }));
-      await waitFor(() => expect(findComposerQuotes(draft().value)[0]?.text).toBe("35%"));
+      await waitFor(() => expect(findComposerQuotes(draft().value)[0]?.text).toBe(display));
       await user.click(screen.getByRole("gridcell", { name: String(result) }));
       expect(screen.getByRole("gridcell", { selected: true })).toHaveAccessibleDescription(
         /out of date/,

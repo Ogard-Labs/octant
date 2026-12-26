@@ -2110,22 +2110,33 @@ For local Document previews in Work and Code, read the cell's number format
 only from the workbook's internal styles part. Apply it to numeric inputs
 and cached numeric formula results. **Quote** uses the displayed value and keeps
 the formula and stale result warning when present. **Edit** reads the
-stored input. Other readers keep the stored values, including after a local
+stored input. Only local chunks identify formatted amounts and percentages
+by row and column for alignment. Count those coordinates against the chunk
+and render limits. Other readers keep the stored values, including after a local
 cache hit.
 
+Show built-in formats 1 (`0`) and 2 (`0.00`) with zero or two decimal
+places. Formats 3 (`#,##0`) and 4 (`#,##0.00`) also separate thousands
+with commas. Use a period for the decimal point. For example, `1234.505`
+reads as `1235`, `1234.51`, `1,235` or `1,234.51`, respectively.
+Keep General and custom decimal patterns as stored.
+
 Show built-in formats 9 (`0%`) and 10 (`0.00%`) as percentages with zero
-or two decimal places. Scale the stored decimal by 100 and round once,
-with ties away from zero. Omit the minus sign when the result rounds to
-zero. For example, `0.125` reads as `13%` or `12.50%`. Keep the original
-value and explain the fallback for unsafe numbers, custom percentage
-patterns and ambiguous styles. Never infer a percentage from a heading,
-text or the size of a number.
+or two decimal places. Scale the stored decimal by 100 before rounding.
+For example, `0.125` reads as `13%` or `12.50%`.
+
+For all six formats, round once from the stored digits, with ties away
+from zero. Omit the minus sign when the result rounds to zero. Keep the
+original value and explain the fallback for unsafe numbers, inputs longer
+than 128 characters, custom percentage patterns and ambiguous styles,
+including custom overrides of these built-in IDs. Never infer a format
+from a heading, text or the size of a number.
 
 Use the workbook's 1900 or 1904 date system (1900 when omitted).
 Show recognizable calendar dates as `YYYY-MM-DD`,
 including a 24-hour clock for date-time formats or fractional days. Keep the
-workbook's wall time, independent of the computer's time zone. Keep ordinary
-numbers, clock-only and elapsed time values as stored. Do not infer dates
+workbook's wall time, independent of the computer's time zone. Keep
+clock-only and elapsed time values as stored. Do not infer dates
 from text, magnitude or headings.
 Show the original serial and an explanation for an unknown system, unresolved
 format, out-of-range date or Excel's fictitious leap day (day 60 in 1900).
@@ -2617,9 +2628,9 @@ Compare the rows Document can show on each sheet before and after
 the proposed change, with formula caches cleared in the proposed file.
 Each row must fit in a 256 KiB chunk to be shown. All sheets share the
 4 MiB render limit. Use the same accounting as Document, including formatted
-dates, formula details and frozen panes. A partial preview can still be
-edited. Refuse a save that would hide a previously visible row, even on
-another sheet. A change in chunk boundaries alone is safe.
+numbers and dates, formula details and frozen panes. A partial preview
+can still be edited. Refuse a save that would hide a previously visible
+row, even on another sheet. A change in chunk boundaries alone is safe.
 
 The host requires a regular single-link file, the active local window and
 thread, a current Project binding and an authorized folder. Refuse Plan,

@@ -412,6 +412,7 @@ function useSheetGrid(source: WorkbookViewModel["worksheets"][number] | SheetRan
     String(row) +
     (range ? ":" + indexToColumnLetters(range.endColumn - 1) + String(range.endRow) : "");
   const renderBodyRow = (r: number) => {
+    const numericColumns = sheet?.numericColumns.get(r + 1);
     const top = r < pane.rows ? (r + 1) * pane.rowHeight : undefined;
     const frozenRow = frozenMarker(r, pane.rows);
     return (
@@ -457,7 +458,9 @@ function useSheetGrid(source: WorkbookViewModel["worksheets"][number] | SheetRan
               aria-description={
                 detail?.result === "cached" ? "Cached result. It may be out of date." : undefined
               }
-              className={typeof value === "number" ? "num" : undefined}
+              className={
+                typeof value === "number" || numericColumns?.has(c + 1) ? "num" : undefined
+              }
               data-result={detail?.result}
               data-cell-coord={coord}
               data-frozen-row={frozenMarker(r, pane.rows, merge?.endRow)}
