@@ -16,6 +16,15 @@ vi.mock("../ui/ImagePreviewModal", () => ({ ImagePreviewModal: () => null }));
 vi.mock("../ui/octantNativeUi", () => ({ presentNativeFilePreview: vi.fn() }));
 vi.mock("../ui/BottomSheet", () => ({ BottomSheet: () => null }));
 vi.mock("../ui/SegmentedControl", () => ({ SegmentedControl: () => null }));
+vi.mock("../sites/useOpenSite", () => ({
+  useOpenSite: () => ({
+    state: { kind: "none" },
+    hostLabel: "",
+    open: () => undefined,
+    close: () => undefined,
+  }),
+}));
+vi.mock("../sites/SitePage", () => ({ SitePage: () => null }));
 vi.mock("../pulls/ChangedFilePager", () => ({ ChangedFilePager: () => null }));
 vi.mock("../pulls/CreatePullRequestSheet", () => ({ CreatePullRequestSheet: () => null }));
 vi.mock("../../design-system", async () => ({

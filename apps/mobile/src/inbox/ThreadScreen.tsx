@@ -2777,6 +2777,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
           />
         </View>
         <ThreadPanesContent
+          besideThread
           agents={threadAgents}
           onOpenAgents={() => setAgentsOpen(true)}
           hostLabel={hostLabel}

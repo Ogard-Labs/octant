@@ -53,6 +53,9 @@ import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { SegmentedControl } from "../ui/SegmentedControl";
 import { UnifiedDiff } from "../ui/UnifiedDiff";
 import { ChangedFilePager } from "../pulls/ChangedFilePager";
+import { showsSite, ThreadSite } from "../sites/ThreadSite";
+import { ThreadServerRows } from "../sites/ThreadServerRows";
+import { useOpenSite, type ThreadSites } from "../sites/useOpenSite";
 import { AgentCoordinationSection, STAT_NAMES } from "./AgentCoordinationSection";
 import {
   changedFileRow,
@@ -60,7 +63,6 @@ import {
   diffstatText,
   folderName,
   listMobileThreadPanes,
-  localServerRow,
   subagentSummary,
   workingTreeTotals,
   type MobileThreadPaneId,
@@ -125,6 +127,8 @@ export interface ThreadPanesContentProps {
   readonly watchingOnly?: boolean | undefined;
   /** The computer's own person paired this device at Full, so it may move the checkout's branch. */
   readonly actsAsHostPerson?: boolean | undefined;
+  /** The panes stand beside the thread, so a site opened from them may too. */
+  readonly besideThread?: boolean;
   readonly confirmCodeOperation?:
     | ((command: CodeOperationCommand) => Promise<string | undefined>)
     | undefined;
@@ -192,8 +196,17 @@ export function ThreadPanesContent(props: ThreadPanesContentProps) {
     confirmOperation: props.confirmCodeOperation,
   };
 
+  const sites = useOpenSite({
+    hostId: props.transport.hostId,
+    threadId: props.threadId,
+    projectId: scope?.projectId,
+  });
+  const site = <ThreadSite beside={props.besideThread === true} sites={sites} />;
+  if (props.besideThread === true && showsSite(sites)) return site;
+
   return (
     <View style={styles.fill}>
+      {site}
       {props.views.length === 0 ? null : (
         <View style={styles.views}>
           <ListSection title={MOBILE_COPY.threadViews}>
@@ -296,6 +309,7 @@ export function ThreadPanesContent(props: ThreadPanesContentProps) {
                 onOpenReview={() => setPane("review")}
                 onServer={props.onServer === true}
                 scope={scope}
+                sites={sites}
                 transport={props.transport}
                 watchingOnly={props.watchingOnly === true}
               />
@@ -438,6 +452,7 @@ const FETCH_STOPPED_COPY: Readonly<Record<string, string>> = {
 function EnvironmentPane(props: {
   readonly transport: MobileRemoteTransport;
   readonly scope: PaneScope;
+  readonly sites: ThreadSites;
   readonly codeThread: CodeThread | undefined;
   readonly onServer: boolean;
   readonly watchingOnly: boolean;
@@ -703,17 +718,7 @@ function EnvironmentPane(props: {
             }
           />
         ) : (
-          servers.value.currentCheckout.map((listener) => {
-            const row = localServerRow(listener);
-            return (
-              <ListRow
-                detail={row.detail}
-                icon="radio-outline"
-                key={String(listener.listenerId)}
-                label={row.label}
-              />
-            );
-          })
+          <ThreadServerRows listeners={servers.value.currentCheckout} sites={props.sites} />
         )}
         <ListRow
           icon="people-outline"

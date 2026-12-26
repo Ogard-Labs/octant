@@ -54,6 +54,28 @@ export function createMobileReachMemory(): MobileReachMemory {
 }
 
 /**
+ * Keeps a changed listener trust with the pairing it was proved under, and
+ * refuses when that pairing is no longer the one stored for the origin.
+ */
+export function listenerTrustKeeper(
+  deviceKeyStore: RemoteDeviceKeyStore,
+  origin: string,
+  keyId: string,
+): (previous: ListenerOriginTrust, next: ListenerOriginTrust) => Promise<void> {
+  return async (previous, next) => {
+    const current = await deviceKeyStore.findByOrigin(origin);
+    if (current?.keyId !== keyId) {
+      throw new TypeError("The computer's pairing changed.");
+    }
+    if (JSON.stringify(current.listenerTrust) === JSON.stringify(next)) return;
+    if (JSON.stringify(current.listenerTrust) !== JSON.stringify(previous))
+      throw new TypeError("The computer's pairing changed.");
+    if (!(await deviceKeyStore.updateListenerTrust?.(current.keyId, previous, next)))
+      throw new TypeError("The computer's pairing changed.");
+  };
+}
+
+/**
  * The `fetch` every session on the phone uses. A request to an origin whose
  * pairing record holds a pin goes through the pinned transport and nowhere
  * else; a request to any other origin uses the platform `fetch`, which never
@@ -124,17 +146,7 @@ export function createMobileListenerFetch(input: {
       (trust.current.kind === "pinned" || trust.staged?.trust.kind === "pinned");
     if (record === undefined || trust === undefined || !pinned)
       return input.platformFetch(request, init);
-    const onTrust = async (previous: ListenerOriginTrust, next: ListenerOriginTrust) => {
-      const current = await input.deviceKeyStore.findByOrigin(origin);
-      if (current?.keyId !== record.keyId) {
-        throw new TypeError("The computer's pairing changed.");
-      }
-      if (JSON.stringify(current.listenerTrust) === JSON.stringify(next)) return;
-      if (JSON.stringify(current.listenerTrust) !== JSON.stringify(previous))
-        throw new TypeError("The computer's pairing changed.");
-      if (!(await input.deviceKeyStore.updateListenerTrust?.(current.keyId, previous, next)))
-        throw new TypeError("The computer's pairing changed.");
-    };
+    const onTrust = listenerTrustKeeper(input.deviceKeyStore, origin, record.keyId);
     const directFor = (route: string): typeof globalThis.fetch => {
       const transport = input.pinnedTransport({
         origin: route,
