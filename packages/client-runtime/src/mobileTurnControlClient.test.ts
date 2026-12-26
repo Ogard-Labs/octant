@@ -3,8 +3,11 @@ import type { MobileRemoteTransport } from "./mobileInboxClient";
 import {
   editMobileQueuedMessage,
   loadMobileMessageQueue,
+  moveMobileQueuedMessage,
+  pauseMobileMessageQueue,
   queueMobileMessage,
   removeMobileQueuedMessage,
+  resumeMobileMessageQueue,
   sendMobileQueuedMessageNow,
   stopMobileCodeTurn,
   stopMobileWorkTurn,
@@ -207,6 +210,7 @@ describe("sending a message through the thread's queue", () => {
     );
     expect(await sendTo(refusing.transport)).toEqual({
       status: "refused",
+      reason: "queue-full",
       message: "The queue is full.",
     });
     expect((await sendTo(host(() => new Response("", { status: 403 })).transport)).status).toBe(
@@ -236,7 +240,7 @@ describe("sending a message through the thread's queue", () => {
           messageId,
           prompt: "/deck",
         }),
-      ).toEqual({ status: "refused", message });
+      ).toEqual({ status: "refused", reason, message });
       expect(
         await editMobileQueuedMessage({
           transport: refusing.transport,
@@ -244,7 +248,7 @@ describe("sending a message through the thread's queue", () => {
           messageId,
           prompt: "/deck",
         }),
-      ).toEqual({ status: "refused", message });
+      ).toEqual({ status: "refused", reason, message });
     },
   );
 
@@ -368,5 +372,123 @@ describe("sending a message through the thread's queue", () => {
       (entry) => entry.path === "/api/thread-message-queue/commands",
     );
     expect(chatCommand?.body.payload).not.toHaveProperty("fileMentionPaths");
+  });
+});
+
+describe("choosing whether a message steers", () => {
+  const applied = (entry: Sent, prompts: ReadonlyArray<string> = ["And the docs"]) =>
+    Response.json({
+      status: "applied",
+      requestId: entry.body.requestId,
+      snapshot: snapshot(5, prompts),
+    });
+  const isCommand = (sent: Sent) => sent.path.endsWith("/commands");
+  const ready = () => Response.json({ status: "ready", snapshot: snapshot(4) });
+  const message = { scope, messageId, prompt: "And the docs", typedByPerson: true };
+
+  it("says so only for a message kept for the next turn", async () => {
+    const { sent, transport } = host((entry) => (isCommand(entry) ? applied(entry) : ready()));
+    await queueMobileMessage({ transport, ...message });
+    await queueMobileMessage({ transport, ...message, timing: "next-turn" });
+    const [steers, waits] = sent.filter(isCommand);
+    expect(steers?.body).not.toHaveProperty("timing");
+    expect(waits?.body).toMatchObject({ timing: "next-turn" });
+  });
+
+  it("still delivers one to a computer that does not know the choice, as typed", async () => {
+    const { sent, transport } = host((entry) =>
+      !isCommand(entry)
+        ? ready()
+        : "timing" in entry.body
+          ? new Response("{}", { status: 400 })
+          : applied(entry),
+    );
+    const result = await queueMobileMessage({ transport, ...message, timing: "next-turn" });
+    expect(result.status).toBe("queued");
+    const last = sent.filter(isCommand).at(-1);
+    expect(last?.body).toMatchObject({ kind: "enqueue", payload: { typedByPerson: true } });
+    expect(last?.body).not.toHaveProperty("timing");
+  });
+});
+
+describe("managing the queue from the phone", () => {
+  const second = "60000000-0000-4000-8000-000000000011";
+  const held = snapshot(5, ["x", "y"]) as never;
+  const answer = (entry: Sent, status: string, at: object) =>
+    Response.json({ status, requestId: entry.body.requestId, snapshot: at });
+
+  it("moves a message in the order the person saw, pauses and resumes", async () => {
+    const { sent, transport } = host((entry) => answer(entry, "applied", snapshot(6)));
+    await moveMobileQueuedMessage({ transport, snapshot: held, messageId: second, step: -1 });
+    await pauseMobileMessageQueue({ transport, snapshot: held });
+    await resumeMobileMessageQueue({ transport, snapshot: held });
+    expect(sent.map(({ body }) => body)).toMatchObject([
+      { kind: "reorder", messageIds: [second, messageId], expectedVersion: 5 },
+      { kind: "pause", expectedVersion: 5 },
+      { kind: "resume", expectedVersion: 5 },
+    ]);
+  });
+
+  it("shows the queue as it is, and changes nothing, when what the person acted on has moved", async () => {
+    const elsewhere = snapshot(8, ["x"]);
+    const changed = { status: "changed", snapshot: { version: 8, items: [{ messageId }] } };
+    const move = host((entry) => answer(entry, "conflict", elsewhere));
+    expect(
+      await moveMobileQueuedMessage({
+        transport: move.transport,
+        snapshot: held,
+        messageId: second,
+        step: -1,
+      }),
+    ).toMatchObject(changed);
+    expect(move.sent).toHaveLength(1);
+
+    const rewritten = {
+      ...elsewhere,
+      items: elsewhere.items.map((item) => ({ ...item, revision: 3 })),
+    };
+    for (const act of [
+      (transport: MobileRemoteTransport) =>
+        editMobileQueuedMessage({ transport, snapshot: held, messageId, prompt: "Mine" }),
+      (transport: MobileRemoteTransport) => resumeMobileMessageQueue({ transport, snapshot: held }),
+    ]) {
+      const { sent, transport } = host((entry) => answer(entry, "conflict", rewritten));
+      expect(await act(transport)).toMatchObject(changed);
+      expect(sent).toHaveLength(1);
+    }
+  });
+
+  it("makes the change again when only something else in the queue moved", async () => {
+    const { sent, transport } = host((entry) =>
+      entry.body.expectedVersion === 5
+        ? answer(entry, "conflict", snapshot(8, ["x", "y", "z"]))
+        : answer(entry, "applied", snapshot(9)),
+    );
+    const edited = await editMobileQueuedMessage({
+      transport,
+      snapshot: held,
+      messageId,
+      prompt: "Mine",
+    });
+    expect(edited.status).toBe("queued");
+    expect(sent.map(({ body }) => body.expectedVersion)).toEqual([5, 8]);
+  });
+
+  it("says that an older computer needs an update, and passes on its reason for a refusal", async () => {
+    const older = host(() => new Response("{}", { status: 400 }));
+    expect(
+      await pauseMobileMessageQueue({ transport: older.transport, snapshot: held }),
+    ).toMatchObject({ status: "refused", message: expect.stringContaining("needs an update") });
+
+    const refusing = host((entry) =>
+      Response.json({
+        status: "refused",
+        requestId: entry.body.requestId,
+        reason: "binding-changed",
+      }),
+    );
+    expect(
+      await resumeMobileMessageQueue({ transport: refusing.transport, snapshot: held }),
+    ).toMatchObject({ status: "refused", reason: "binding-changed" });
   });
 });

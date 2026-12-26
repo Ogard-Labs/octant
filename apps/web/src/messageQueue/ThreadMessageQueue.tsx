@@ -1,4 +1,5 @@
 import { messageSenderFrom, messageSenderOf } from "@octant/client-runtime/message-sender-words";
+import { isMovableQueueItem, queueOrderAfterMove } from "@octant/client-runtime/thread-queue-rules";
 import { noteTypedComposerText, typedClaimFor } from "@octant/client-runtime/typed-composer-text";
 import {
   ArrowUp,
@@ -54,7 +55,7 @@ function queueControlsDisabled(queue: QueueState, connectionLost: boolean): bool
 }
 
 function isEditable(item: QueueItem): boolean {
-  return item.status === "queued" && item.steering !== true && item.payload !== undefined;
+  return isMovableQueueItem(item) && item.payload !== undefined;
 }
 
 /**
@@ -174,9 +175,7 @@ export function ThreadMessageQueue({
     return null;
   const message = queue.message ?? (queue.available || quiet ? undefined : QUEUE_UNAVAILABLE);
   const disabled = queueControlsDisabled(queue, connectionLost);
-  const queued = snapshot?.items.filter((item) => item.status === "queued") ?? [];
-  // A message the running turn's runtime is still considering keeps its place.
-  const movable = queued.filter((item) => item.steering !== true);
+  const movable = snapshot?.items.filter(isMovableQueueItem) ?? [];
   const held = snapshot !== undefined && (snapshot.paused || snapshot.holdReason !== undefined);
   const dispatching = snapshot?.items.some((item) => item.status === "dispatching") === true;
   const holdReason = snapshot?.holdReason ?? (snapshot?.paused === true ? "paused" : undefined);
@@ -240,18 +239,9 @@ export function ThreadMessageQueue({
         const attachments = item.payload?.attachmentIds?.length ?? 0;
         const prompt = item.payload?.prompt;
         const sender = messageSenderOf(item.sender, prompt);
-        const move = async (offset: number, button: HTMLElement) => {
-          const ids = movable.map((entry) => entry.messageId);
-          const other = ids[position + offset];
-          if (other === undefined) return;
-          ids[position + offset] = item.messageId;
-          ids[position] = other;
-          let queuedIndex = 0;
-          const ordered = snapshot.items.map((entry) =>
-            entry.status === "queued" && entry.steering !== true
-              ? (ids[queuedIndex++] ?? entry.messageId)
-              : entry.messageId,
-          );
+        const move = async (step: -1 | 1, button: HTMLElement) => {
+          const ordered = queueOrderAfterMove(snapshot.items, item.messageId, step);
+          if (ordered === undefined) return;
           const keyboard = button.matches(":focus-visible");
           await queue.change({ kind: "reorder", messageIds: ordered });
           if (!keyboard) return;

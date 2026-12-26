@@ -15,6 +15,7 @@ import {
 } from "@octant/contracts";
 import { executeMobileCodeOperation } from "./mobileCodeOperationsClient";
 import { MobileInboxFailure, type MobileRemoteTransport } from "./mobileInboxClient";
+import { queueOrderAfterMove } from "./threadQueueRules";
 import { postWithTypedClaim } from "./typedClaim";
 
 /*
@@ -29,6 +30,9 @@ export type MobileStopResult =
 
 const STOP_FAILED = "The turn could not be stopped. Nothing changed.";
 const QUEUE_FAILED = "The message queue is unavailable. Your draft stays here.";
+const QUEUE_CHANGE_FAILED = "The message queue did not answer. Check it before you try again.";
+const QUEUE_CHANGED = "The queue changed. Check it and try again.";
+const QUEUE_NEEDS_UPDATE = "Octant on that computer needs an update before you can do this here.";
 
 async function refusalMessage(response: Response, fallback: string): Promise<string> {
   try {
@@ -104,7 +108,25 @@ export interface MobileQueueScope {
 
 export type MobileQueueResult =
   | { readonly status: "queued"; readonly snapshot: ThreadMessageQueueSnapshot }
-  | { readonly status: "refused"; readonly message: string };
+  | {
+      readonly status: "refused";
+      readonly message: string;
+      /** The computer's own reason, where it gave one. */
+      readonly reason?: ThreadMessageQueueRefusalReason;
+    };
+
+/**
+ * What came of changing the queue. `changed`: someone else changed it first in
+ * a way this change does not fit, so nothing was done, and this is the queue as
+ * the computer now holds it.
+ */
+export type MobileQueueChangeResult =
+  | MobileQueueResult
+  | {
+      readonly status: "changed";
+      readonly message: string;
+      readonly snapshot: ThreadMessageQueueSnapshot;
+    };
 
 /**
  * A send also ends with no answer at all, which says nothing of the message, or
@@ -124,7 +146,8 @@ const REFUSAL: Readonly<Partial<Record<ThreadMessageQueueRefusalReason, string>>
   "not-editable": "That message is already being sent.",
   "thread-unavailable": "This thread is unavailable.",
   "storage-unavailable": "The computer could not store the message.",
-  paused: "The queue is paused on the computer. Resume it there first.",
+  paused: "The queue is paused. Resume it first.",
+  "invalid-order": QUEUE_CHANGED,
 };
 
 function heldFor(
@@ -159,21 +182,39 @@ export async function loadMobileMessageQueue(
   return result.status === "refused" ? undefined : heldFor(result.snapshot, scope);
 }
 
+/** The commands an older host does not know, and so refuses as invalid. */
+const NEWER_COMMANDS: ReadonlySet<ThreadMessageQueueCommand["kind"]> = new Set([
+  "send-now",
+  "reorder",
+  "pause",
+  "resume",
+]);
+
 async function send(
   transport: MobileRemoteTransport,
   command: ThreadMessageQueueCommand,
 ): Promise<ThreadMessageQueueResult | string> {
   // A host that predates the typed claim refuses it as invalid, so the same
   // command goes once more without it.
-  const response = await postWithTypedClaim(command, (body) =>
-    transport.authenticatedFetch({
-      method: "POST",
-      path: "/api/thread-message-queue/commands",
-      body: JSON.stringify(body),
-    }),
-  );
+  const post = (body: object) =>
+    postWithTypedClaim(body, (sent) =>
+      transport.authenticatedFetch({
+        method: "POST",
+        path: "/api/thread-message-queue/commands",
+        body: JSON.stringify(sent),
+      }),
+    );
+  let response = await post(command);
+  if (response.status === 400 && command.kind === "enqueue" && command.timing !== undefined) {
+    // So does one that predates keeping a message for the next turn. It never
+    // steers a paired device's message either, so without the field the message
+    // still waits, as was asked.
+    const { timing: _timing, ...untimed } = command;
+    response = await post(untimed);
+  }
   if (response.status >= 500)
     throw new MobileInboxFailure("unavailable", "The message queue did not answer.");
+  if (response.status === 400 && NEWER_COMMANDS.has(command.kind)) return QUEUE_NEEDS_UPDATE;
   if (!response.ok) return refusalMessage(response, QUEUE_FAILED);
   const result = decodeHostAnswer(ThreadMessageQueueResult)(await response.json());
   if (result.requestId !== command.requestId) return QUEUE_FAILED;
@@ -185,16 +226,24 @@ async function send(
   return result;
 }
 
-/** Sends a command on the version read, and once more on the computer's when that moved. */
+type QueueCommandFields = Readonly<Record<string, unknown>>;
+
+/**
+ * Sends a command on the version read. When that moved, it is made again for
+ * the queue the computer now holds and sent once more; one that no longer fits
+ * is not sent, and the person sees the queue as it is.
+ */
 async function change(
   transport: MobileRemoteTransport,
   snapshot: ThreadMessageQueueSnapshot,
-  fields: Readonly<Record<string, unknown>>,
+  fieldsFor: (held: ThreadMessageQueueSnapshot) => QueueCommandFields | undefined,
   stillWanted?: () => boolean,
-): Promise<MobileSendResult> {
+): Promise<MobileQueueChangeResult | { readonly status: "withdrawn" }> {
   let held = snapshot;
   for (let attempt = 0; attempt < 2; attempt += 1) {
     if (stillWanted?.() === false) return { status: "withdrawn" };
+    const fields = fieldsFor(held);
+    if (fields === undefined) break;
     const result = await send(
       transport,
       decodeThreadMessageQueueCommand({
@@ -208,6 +257,7 @@ async function change(
     if (result.status === "refused")
       return {
         status: "refused",
+        reason: result.reason,
         // The host names the artifact a bare `/deck` and its kin open, which
         // a phone cannot open from its queue. It sends a phone that refusal
         // as `invalid-payload`, the reason every app decodes, with the name.
@@ -220,13 +270,30 @@ async function change(
     if (result.status !== "conflict") return { status: "queued", snapshot: result.snapshot };
     held = result.snapshot;
   }
-  return { status: "refused", message: "The queue changed. Try again." };
+  return { status: "changed", message: QUEUE_CHANGED, snapshot: held };
+}
+
+/** One change to what waits; a lost answer is a refusal, since the next read shows what it did. */
+async function changeQueue(
+  transport: MobileRemoteTransport,
+  snapshot: ThreadMessageQueueSnapshot,
+  fieldsFor: (held: ThreadMessageQueueSnapshot) => QueueCommandFields | undefined,
+): Promise<MobileQueueChangeResult> {
+  try {
+    const result = await change(transport, snapshot, fieldsFor);
+    return result.status === "withdrawn"
+      ? { status: "refused", message: QUEUE_CHANGE_FAILED }
+      : result;
+  } catch {
+    return { status: "refused", message: QUEUE_CHANGE_FAILED };
+  }
 }
 
 /**
- * Queues a message behind the running turn, or offers it to that turn where
- * the thread steers: which of the two is the computer's setting. An idle thread
- * starts on it at once.
+ * Sends a message through the thread's queue. While a turn runs the computer
+ * offers it to that turn where it can take it, unless `timing` keeps it for the
+ * next one. An idle thread starts on it at once. The answer is the queue, never
+ * a promise that the turn took the message: the queue says what became of it.
  *
  * The computer keeps the id of every message it accepted, also once the message
  * has left the queue, and answers a second send of it without taking it again.
@@ -242,6 +309,8 @@ export async function queueMobileMessage(input: {
   readonly attachmentIds?: ReadonlyArray<string>;
   readonly fileMentionPaths?: ReadonlyArray<string>;
   readonly canvasSelections?: ReadonlyArray<CanvasContextSelection>;
+  /** Keeps the message out of the turn that runs. */
+  readonly timing?: "next-turn" | undefined;
   /** The person typed these words on this phone. */
   readonly typedByPerson?: boolean;
   /** Asked each time just before the message leaves. */
@@ -278,12 +347,18 @@ export async function queueMobileMessage(input: {
           status: "refused",
           message: "This computer takes no message from this phone here.",
         };
-      return await change(
+      const sent = await change(
         input.transport,
         snapshot,
-        { kind: "enqueue", messageId: input.messageId, payload },
+        () => ({
+          kind: "enqueue",
+          messageId: input.messageId,
+          payload,
+          ...(input.timing === undefined ? {} : { timing: input.timing }),
+        }),
         input.stillWanted,
       );
+      return sent.status === "changed" ? { status: "refused", message: sent.message } : sent;
     } catch {
       // Lost, or an answer this build cannot read: asked again, then left open.
     }
@@ -291,57 +366,95 @@ export async function queueMobileMessage(input: {
   return { status: "unreachable" };
 }
 
-export async function removeMobileQueuedMessage(input: {
+interface QueueChange {
   readonly transport: MobileRemoteTransport;
   readonly snapshot: ThreadMessageQueueSnapshot;
+}
+interface QueuedMessageChange extends QueueChange {
   readonly messageId: string;
-}): Promise<MobileSendResult> {
-  try {
-    return await change(input.transport, input.snapshot, {
-      kind: "remove",
-      messageId: input.messageId,
-    });
-  } catch {
-    return { status: "refused", message: QUEUE_FAILED };
-  }
 }
 
-/** Changes a waiting message's words, while it still waits. */
-export async function editMobileQueuedMessage(input: {
-  readonly transport: MobileRemoteTransport;
-  readonly snapshot: ThreadMessageQueueSnapshot;
-  readonly messageId: string;
-  readonly prompt: string;
-  readonly typedByPerson?: boolean;
-}): Promise<MobileSendResult> {
-  try {
-    return await change(input.transport, input.snapshot, {
-      kind: "edit",
-      messageId: input.messageId,
-      prompt: input.prompt.trim(),
-      ...(input.typedByPerson === true ? { typedByPerson: true } : {}),
-    });
-  } catch {
-    return { status: "refused", message: QUEUE_FAILED };
-  }
+export function removeMobileQueuedMessage(
+  input: QueuedMessageChange,
+): Promise<MobileQueueChangeResult> {
+  return changeQueue(input.transport, input.snapshot, () => ({
+    kind: "remove",
+    messageId: input.messageId,
+  }));
 }
 
 /**
- * Moves a waiting message to the front of the queue. The computer may then
- * steer it into the running turn, never a paired device's own message, which
- * waits at the front for the next turn.
+ * Changes a waiting message's words, while it still waits. Words someone else
+ * has changed since are not written over.
  */
-export async function sendMobileQueuedMessageNow(input: {
-  readonly transport: MobileRemoteTransport;
-  readonly snapshot: ThreadMessageQueueSnapshot;
-  readonly messageId: string;
-}): Promise<MobileSendResult> {
-  try {
-    return await change(input.transport, input.snapshot, {
-      kind: "send-now",
-      messageId: input.messageId,
-    });
-  } catch {
-    return { status: "refused", message: QUEUE_FAILED };
-  }
+export function editMobileQueuedMessage(
+  input: QueuedMessageChange & {
+    readonly prompt: string;
+    readonly typedByPerson?: boolean;
+  },
+): Promise<MobileQueueChangeResult> {
+  const revisionIn = (queue: ThreadMessageQueueSnapshot) =>
+    queue.items.find((item) => String(item.messageId) === input.messageId)?.revision;
+  const revision = revisionIn(input.snapshot);
+  return changeQueue(input.transport, input.snapshot, (held) =>
+    revisionIn(held) !== revision
+      ? undefined
+      : {
+          kind: "edit",
+          messageId: input.messageId,
+          prompt: input.prompt.trim(),
+          ...(input.typedByPerson === true ? { typedByPerson: true } : {}),
+        },
+  );
+}
+
+/**
+ * Moves a waiting message to the front of the queue. The computer then offers
+ * it to the running turn where this phone may steer it, and otherwise the
+ * message starts the next turn.
+ */
+export function sendMobileQueuedMessageNow(
+  input: QueuedMessageChange,
+): Promise<MobileQueueChangeResult> {
+  return changeQueue(input.transport, input.snapshot, () => ({
+    kind: "send-now",
+    messageId: input.messageId,
+  }));
+}
+
+/**
+ * Moves a waiting message one step. The person moved it in the order they saw,
+ * so an order that changed since is shown again instead of moved in.
+ */
+export function moveMobileQueuedMessage(
+  input: QueuedMessageChange & { readonly step: -1 | 1 },
+): Promise<MobileQueueChangeResult> {
+  const order = (queue: ThreadMessageQueueSnapshot) =>
+    queue.items.map((item) => String(item.messageId)).join();
+  const seen = order(input.snapshot);
+  return changeQueue(input.transport, input.snapshot, (held) => {
+    const messageIds =
+      order(held) === seen
+        ? queueOrderAfterMove(held.items, input.messageId, input.step)
+        : undefined;
+    return messageIds === undefined ? undefined : { kind: "reorder", messageIds };
+  });
+}
+
+/** Holds the queue after the running turn, until someone resumes it. */
+export function pauseMobileMessageQueue(input: QueueChange): Promise<MobileQueueChangeResult> {
+  return changeQueue(input.transport, input.snapshot, () => ({ kind: "pause" }));
+}
+
+/**
+ * Lets a held queue continue. Resuming says the person has looked at what
+ * waits, so messages that came in since are shown to them first.
+ */
+export function resumeMobileMessageQueue(input: QueueChange): Promise<MobileQueueChangeResult> {
+  const seen = new Set(input.snapshot.items.map((item) => `${item.messageId}:${item.revision}`));
+  return changeQueue(input.transport, input.snapshot, (held) =>
+    held.items.every((item) => seen.has(`${item.messageId}:${item.revision}`))
+      ? { kind: "resume" }
+      : undefined,
+  );
 }
