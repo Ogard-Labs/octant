@@ -1,6 +1,7 @@
 import { decodeUserEmailAddress } from "@octant/contracts/user-profile";
 import { connectEmailKey } from "@octant/domain/octant-connect-policy";
 import { mintServerCode } from "./keys.ts";
+import { SIGN_UP_MODES, SIGN_UP_NUMBERS, type SignUpMode } from "./admissions.ts";
 import { ConnectStore } from "./store.ts";
 
 const USAGE = `Octant Connect, on the server that runs it:
@@ -12,6 +13,18 @@ const USAGE = `Octant Connect, on the server that runs it:
   octant-connect sign-out <email>          sign out every app and computer of one address
   octant-connect sign-out-everyone         sign out every app and computer
   octant-connect delete-account <email>    delete an address's account, list, links, profile and thread settings
+  octant-connect block <email>             remove an address and keep it from signing up
+  octant-connect unblock <email>           let it ask again; it is not added
+
+  octant-connect sign-up                   whether new people may sign up, and how many
+  octant-connect sign-up <how>             closed, waiting (you let each one in) or open
+  octant-connect sign-up-per-day <n>       how many may sign up in 24 hours
+  octant-connect most-people <n>           how many addresses there may be before sign-up stops
+  octant-connect waiting                   who waits to be let in; add lets one in
+
+  octant-connect panel-code                print a one-use code that adds a passkey to the panel
+  octant-connect panel-reset               take every passkey off the panel
+
   octant-connect backup <file>             write a backup
   octant-connect restore <file>            put a backup back; everyone signs in again
 
@@ -27,6 +40,20 @@ const failed = (message: string, code = 1): AdminAnswer => ({ code, message });
 const count = (number: number, one: string, many = `${one}s`) =>
   `${String(number)} ${number === 1 ? one : many}`;
 
+const SIGN_UP: Readonly<Record<SignUpMode, string>> = {
+  closed: "Sign-up is closed: only addresses you add may sign in.",
+  waiting: "Sign-up has a waiting list: new addresses wait until you let them in.",
+  open: "Sign-up is open: whoever can read a mail to their address may sign in.",
+};
+
+function signUpNow({ admissions }: ConnectStore): string {
+  const { mode, mostPeople, perDay } = admissions.rules();
+  return [
+    SIGN_UP[mode],
+    `At most ${count(perDay, "person", "people")} a day, and ${String(mostPeople)} addresses in all. ${count(admissions.today(), "person", "people")} signed up in the last 24 hours, and ${count(admissions.waiting().length, "address waits", "addresses wait")}.`,
+  ].join("\n");
+}
+
 /** Runs one command against the service's own data, beside the running service. */
 export function runAdmin(args: ReadonlyArray<string>, store: ConnectStore): AdminAnswer {
   const [command, argument, ...rest] = args;
@@ -39,7 +66,45 @@ export function runAdmin(args: ReadonlyArray<string>, store: ConnectStore): Admi
     const ended = count(store.signOutEveryone(), "app or computer", "apps and computers");
     return done(`Signed out ${ended}. Pairings on each computer are untouched.`);
   }
+  if (command === "waiting" && argument === undefined) {
+    const waiting = store.admissions.waiting();
+    const day = (at: number) => new Date(at).toISOString().slice(0, 10);
+    return done(
+      waiting.length === 0
+        ? "Nobody waits."
+        : waiting.map(({ askedAt, email }) => `${day(askedAt)}  ${email}`).join("\n"),
+    );
+  }
+  if (command === "panel-code" && argument === undefined) {
+    const code = mintServerCode();
+    store.operators.setCode(code.replaceAll("-", ""));
+    return done(
+      `${code}\nIt works once, for ten minutes. Type it on the panel to add a passkey. Whoever has it can run this service.`,
+    );
+  }
+  if (command === "panel-reset" && argument === undefined) {
+    const removed = count(store.operators.removePasskeys(), "passkey");
+    return done(`Took ${removed} off the panel. Whoever has it open is signed out.`);
+  }
+  if (command === "sign-up") {
+    if (argument === undefined) return done(signUpNow(store));
+    const mode = SIGN_UP_MODES.find((each) => each === argument);
+    if (mode === undefined) return failed("Sign-up is closed, waiting or open.", 2);
+    store.admissions.setRules({ mode });
+    return done(signUpNow(store));
+  }
   if (argument === undefined) return failed(USAGE, 2);
+  if (command === "sign-up-per-day" || command === "most-people") {
+    const number = /^\d{1,6}$/.test(argument) ? Number(argument) : 0;
+    const { least, most } = SIGN_UP_NUMBERS;
+    if (number < least || number > most) {
+      return failed(`That is a whole number from ${String(least)} to ${String(most)}.`, 2);
+    }
+    store.admissions.setRules(
+      command === "most-people" ? { mostPeople: number } : { perDay: number },
+    );
+    return done(signUpNow(store));
+  }
   if (command === "backup") {
     try {
       store.backup(argument);
@@ -73,6 +138,16 @@ export function runAdmin(args: ReadonlyArray<string>, store: ConnectStore): Admi
             `${email} may no longer sign in, and its apps and computers are signed out. Its passkeys are gone, and its account is kept until you run delete-account.`,
           )
         : failed(`${email} was not on the list.`);
+    case "block":
+      return store.blockAddress(email)
+        ? done(
+            `${email} is blocked: off the list, signed out, and kept from signing up. Its account is kept until you run delete-account.`,
+          )
+        : failed(`${email} was blocked already.`);
+    case "unblock":
+      return store.admissions.unblock(email)
+        ? done(`${email} may ask again. It is not added.`)
+        : failed(`${email} was not blocked.`);
     case "code": {
       const code = mintServerCode();
       return store.setServerCode(email, code.replaceAll("-", ""))

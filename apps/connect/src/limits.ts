@@ -99,8 +99,11 @@ export type NetworkBucket = keyof typeof NETWORK_LIMITS;
 
 export class NetworkLimits {
   readonly #counters: Readonly<Record<NetworkBucket, WindowCounter>>;
+  readonly #waits: () => void;
 
-  constructor(clock: Clock) {
+  /** `waits` hears of each one that has to, and not who it is. */
+  constructor(clock: Clock, waits: () => void = () => {}) {
+    this.#waits = waits;
     const counter = (bucket: NetworkBucket) =>
       new WindowCounter({ clock, ...NETWORK_LIMITS[bucket], capacity: STRANGERS });
     this.#counters = {
@@ -112,7 +115,9 @@ export class NetworkLimits {
   }
 
   take(bucket: NetworkBucket, address: string): number {
-    return this.#counters[bucket].take(networkKey(address));
+    const wait = this.#counters[bucket].take(networkKey(address));
+    if (wait > 0) this.#waits();
+    return wait;
   }
 
   giveBack(bucket: NetworkBucket, address: string): void {

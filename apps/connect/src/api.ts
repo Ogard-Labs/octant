@@ -52,7 +52,7 @@ import { answer, refusal } from "./answers.ts";
 import type { Circles } from "./circles.ts";
 import type { ShareServiceConfig } from "./config.ts";
 import { hmacBase64Url, isP256PublicKey, signatureHolds } from "./keys.ts";
-import type { Clock, NetworkBucket, NetworkLimits } from "./limits.ts";
+import { type Clock, type NetworkBucket, networkKey, type NetworkLimits } from "./limits.ts";
 import { passkeyHost } from "./passkeys.ts";
 import type { Proofs } from "./proofs.ts";
 import type { ConnectRelay } from "./relay.ts";
@@ -149,7 +149,7 @@ export async function handleApi(
   const wait = context.network.take(BUCKETS[url.pathname] ?? "read", client);
   if (wait > 0) return refusal("too-many", wait);
   try {
-    return await route(request, url, context);
+    return await route(request, url, context, networkKey(client));
   } catch (error) {
     if (error instanceof Refused) return refusal(error.kind);
     throw error;
@@ -160,6 +160,8 @@ async function route(
   request: Request,
   url: URL,
   context: ApiContext,
+  /** The network it came from, as limits count one. */
+  from: string,
 ): Promise<Response | undefined> {
   const { circles, signIn, store } = context;
   const { method } = request;
@@ -206,7 +208,7 @@ async function route(
     case `POST ${CONNECT_ROUTES.signInEmail}`: {
       const asked = read(decodeConnectEmailSignInRequest, body);
       if (!isP256PublicKey(asked.registration.publicKey)) throw new Refused("invalid");
-      const started = signIn.startEmail(asked.registration, asked.email);
+      const started = signIn.startEmail(asked.registration, asked.email, from);
       // The mail leaves after the answer, so its time says nothing about the address.
       setTimeout(started.after, 0);
       return answer({

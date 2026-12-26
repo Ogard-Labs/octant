@@ -109,6 +109,7 @@ function start(
       trustProxy: true,
       accountMegabits: 200,
       maxSockets: 6_000,
+      panel: undefined,
       ...overrides,
     },
     {

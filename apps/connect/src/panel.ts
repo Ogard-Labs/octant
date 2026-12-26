@@ -1,0 +1,476 @@
+import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { decodeUserEmailAddress } from "@octant/contracts/user-profile";
+import { connectEmailKey, readConnectTypedCode } from "@octant/domain/octant-connect-policy";
+import { Schema } from "effect";
+import { SIGN_UP_MODES, SIGN_UP_NUMBERS } from "./admissions.ts";
+import { answer, PRIVATE_HEADERS, refusal } from "./answers.ts";
+import type { PanelConfig } from "./config.ts";
+import { mintToken, sha256Hex } from "./keys.ts";
+import { type Clock, WindowCounter } from "./limits.ts";
+import {
+  Assertion,
+  Creation,
+  passkeyHost,
+  makePasskeyOptions,
+  read,
+  usePasskeyOptions,
+} from "./passkeys.ts";
+import type { ConnectRelay } from "./relay.ts";
+import type { SignIn } from "./signIn.ts";
+import type { ConnectStore } from "./store.ts";
+import type { Tally } from "./tally.ts";
+import { CertificateWatch, readVitals } from "./vitals.ts";
+import { checkAssertion, readNewPasskey } from "./webauthn.ts";
+
+const MAX_BODY_BYTES = 16 * 1024;
+const ASKED_LIFETIME_MS = 2 * 60 * 1000;
+const ASKED_MOST = 100;
+/** Left alone this long, or after this long whatever happens, the passkey is asked for again. */
+const IDLE_MS = 15 * 60 * 1000;
+const SESSION_MS = 8 * 60 * 60 * 1000;
+const PEOPLE_SHOWN = 200;
+const LOG_SHOWN = 100;
+const BUSIEST_SHOWN = 10;
+/** Speeds are told over at least this long, so two open panels do not make them jump. */
+const SAMPLE_MS = 5_000;
+/** Every operator's passkeys say they are for the same one, which is no account. */
+const OPERATOR = "octant-connect-operator";
+
+const strict = { onExcessProperty: "error" } as const;
+const text = (most: number) => Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(most));
+const Name = Schema.String.check(Schema.isPattern(/^(?=.*\S)[^\p{Cc}\p{Cf}]{1,40}$/u));
+const People = Schema.Int.check(
+  Schema.isBetween({ minimum: SIGN_UP_NUMBERS.least, maximum: SIGN_UP_NUMBERS.most }),
+);
+
+const decodeCode = Schema.decodeUnknownSync(Schema.Struct({ code: text(64) }), strict);
+const decodeAdd = Schema.decodeUnknownSync(
+  Schema.Struct({ code: text(64), name: Name, askedId: text(64), credential: Creation }),
+  strict,
+);
+const decodeSignIn = Schema.decodeUnknownSync(
+  Schema.Struct({ askedId: text(64), credential: Assertion }),
+  strict,
+);
+const ABOUT_AN_ADDRESS = [
+  "add",
+  "let-in",
+  "decline",
+  "remove",
+  "block",
+  "unblock",
+  "sign-out",
+  "delete-account",
+] as const;
+const decodeAct = Schema.decodeUnknownSync(
+  Schema.Union([
+    Schema.Struct({ act: Schema.Literals(ABOUT_AN_ADDRESS), email: text(320) }),
+    Schema.Struct({
+      act: Schema.Literal("sign-up"),
+      mode: Schema.Literals(SIGN_UP_MODES),
+      perDay: People,
+      mostPeople: People,
+    }),
+    Schema.Struct({ act: Schema.Literal("remove-passkey"), name: Name }),
+  ]),
+  strict,
+);
+type Act = ReturnType<typeof decodeAct>;
+
+const asset = (name: string) => readFileSync(join(import.meta.dirname, "page", name), "utf8");
+const HTML = "text/html; charset=utf-8";
+const SCRIPT = "text/javascript; charset=utf-8";
+const CSS = "text/css; charset=utf-8";
+const ASSETS: ReadonlyMap<string, { readonly type: string; readonly text: string }> = new Map([
+  ["/", { type: HTML, text: asset("panel.html") }],
+  ["/page.css", { type: CSS, text: asset("page.css") }],
+  ["/panel.css", { type: CSS, text: asset("panel.css") }],
+  ["/panel.js", { type: SCRIPT, text: asset("panel.js") }],
+  ["/credentials.js", { type: SCRIPT, text: asset("credentials.js") }],
+]);
+const POLICY = [
+  "default-src 'none'",
+  "script-src 'self'",
+  "style-src 'self'",
+  "connect-src 'self'",
+  "base-uri 'none'",
+  "form-action 'none'",
+  "frame-ancestors 'none'",
+].join("; ");
+
+interface Session {
+  readonly credentialId: string;
+  readonly name: string;
+  readonly until: number;
+  idleAt: number;
+}
+
+export interface PanelDependencies {
+  readonly config: PanelConfig;
+  /** Where the service itself is. */
+  readonly address: () => string;
+  readonly dataDir: string;
+  readonly store: ConnectStore;
+  readonly signIn: SignIn;
+  readonly relay: ConnectRelay;
+  readonly tally: Tally;
+  readonly clock: Clock;
+}
+
+/**
+ * The page for whoever runs the service: who may sign in, how much is used and
+ * what went wrong. It has a listener of its own, so the service's address never
+ * answers for it, and it takes nothing but an operator's passkey. It shows
+ * nothing of what the relay carries, which the service cannot read.
+ */
+export class Panel {
+  readonly #on: PanelDependencies;
+  readonly #host: string;
+  readonly #rpId: string;
+  readonly #cookie: string;
+  readonly #secure: boolean;
+  readonly #startedAt: number;
+  readonly #certificate: CertificateWatch;
+  readonly #tries: WindowCounter;
+  /** What a browser was asked to sign, once each. */
+  readonly #asked = new Map<string, { readonly challenge: string; readonly until: number }>();
+  /** By the digest of what the browser holds. In memory alone, so a restart signs everyone out. */
+  readonly #sessions = new Map<string, Session>();
+  #sample: { readonly at: number; readonly carried: ReadonlyMap<string, number> } | undefined;
+  #speeds: ReadonlyMap<string, number> = new Map();
+
+  constructor(dependencies: PanelDependencies) {
+    this.#on = dependencies;
+    const { address } = dependencies.config;
+    this.#host = new URL(address).host;
+    this.#rpId = passkeyHost(address) ?? "";
+    this.#secure = address.startsWith("https:");
+    this.#cookie = `${this.#secure ? "__Host-" : ""}octant-connect-panel`;
+    this.#startedAt = dependencies.clock();
+    this.#certificate = new CertificateWatch(dependencies.address());
+    // For everyone together: it is a private address, and a few people use it.
+    this.#tries = new WindowCounter({
+      clock: dependencies.clock,
+      windowMs: 60_000,
+      limit: 30,
+      capacity: 1,
+    });
+  }
+
+  async handle(request: Request): Promise<Response> {
+    const url = new URL(request.url);
+    // Another name that leads here is another site's, and no page of it may ask.
+    if (request.headers.get("host") !== this.#host) return refusal("not-found");
+    if (request.method === "GET") {
+      const held = ASSETS.get(url.pathname);
+      if (held !== undefined) {
+        return new Response(held.text, {
+          headers: {
+            ...PRIVATE_HEADERS,
+            "content-security-policy": POLICY,
+            "content-type": held.type,
+          },
+        });
+      }
+      const session = this.#session(request);
+      if (session === undefined) return refusal("not-signed-in");
+      if (url.pathname === "/panel/state") return answer(await this.#state(session));
+      if (url.pathname === "/panel/people") {
+        return answer(this.#people(url.searchParams.get("find") ?? ""));
+      }
+      return refusal("not-found");
+    }
+    if (request.method !== "POST") return refusal("not-found");
+    if (request.headers.get("origin") !== this.#on.config.address) return refusal("not-allowed");
+    if (request.headers.get("content-type") !== "application/json") return refusal("invalid");
+    const body = await request.text();
+    if (Buffer.byteLength(body) > MAX_BODY_BYTES) return refusal("invalid");
+    const open = await this.#open(url.pathname, body);
+    if (open !== undefined) return open;
+    const session = this.#session(request);
+    if (session === undefined) return refusal("not-signed-in");
+    if (url.pathname === "/panel/sign-out") {
+      for (const [digest, each] of this.#sessions) {
+        if (each === session) this.#sessions.delete(digest);
+      }
+      return this.#withCookie(answer({ status: "ok" }), "", 0);
+    }
+    if (url.pathname !== "/panel/act") return refusal("not-found");
+    const act = read(decodeAct, body);
+    return act === undefined ? refusal("invalid") : this.#do(act, session);
+  }
+
+  // Opening it: a passkey, or the code from the server that adds one.
+
+  async #open(path: string, body: string): Promise<Response | undefined> {
+    const { store } = this.#on;
+    if (!path.startsWith("/panel/passkey/")) return undefined;
+    const wait = this.#tries.take("all");
+    if (wait > 0) return refusal("too-many", wait);
+    const site = { origin: this.#on.config.address, rpId: this.#rpId };
+    switch (path) {
+      case "/panel/passkey/ask": {
+        const { askedId, challenge } = this.#ask();
+        return answer({ status: "ok", askedId, options: usePasskeyOptions(challenge, this.#rpId) });
+      }
+      case "/panel/passkey/use": {
+        const said = read(decodeSignIn, body);
+        const challenge = said === undefined ? undefined : this.#spend(said.askedId);
+        const held = said === undefined ? undefined : store.operators.passkey(said.credential.id);
+        if (said === undefined || challenge === undefined || held === undefined) {
+          return refusal("code-refused");
+        }
+        const { credential } = said;
+        const used = checkAssertion({ ...site, challenge, credential, held, accountId: OPERATOR });
+        if (used === undefined) return refusal("code-refused");
+        store.operators.usedPasskey(held.credentialId);
+        return this.#start(held);
+      }
+      case "/panel/passkey/new": {
+        const code = this.#code(read(decodeCode, body)?.code);
+        if (code === undefined || !store.operators.codeStands(code)) return refusal("code-refused");
+        const { askedId, challenge } = this.#ask();
+        const options = makePasskeyOptions({
+          challenge,
+          rpId: this.#rpId,
+          user: { id: OPERATOR, name: "Octant Connect panel" },
+          held: store.operators.passkeys().map(({ credentialId }) => credentialId),
+        });
+        return answer({ status: "ok", askedId, options });
+      }
+      case "/panel/passkey/add": {
+        const said = read(decodeAdd, body);
+        const code = this.#code(said?.code);
+        const challenge = said === undefined ? undefined : this.#spend(said.askedId);
+        if (said === undefined || code === undefined || challenge === undefined) {
+          return refusal("code-refused");
+        }
+        const passkey = readNewPasskey({ ...site, challenge, credential: said.credential });
+        const name = said.name.trim();
+        if (passkey === undefined || !store.operators.addPasskey(code, { ...passkey, name })) {
+          return refusal("code-refused");
+        }
+        store.operators.log({ by: "The server", what: "add-passkey", about: name });
+        return this.#start({ ...passkey, name });
+      }
+      default:
+        return undefined;
+    }
+  }
+
+  #code(typed: string | undefined): string | undefined {
+    const code = readConnectTypedCode(typed ?? "");
+    return code.kind === "server" ? code.code : undefined;
+  }
+
+  #ask(): { readonly askedId: string; readonly challenge: string } {
+    const now = this.#on.clock();
+    for (const [id, { until }] of this.#asked) {
+      if (until <= now || this.#asked.size >= ASKED_MOST) this.#asked.delete(id);
+    }
+    const asked = { askedId: randomUUID(), challenge: mintToken() };
+    this.#asked.set(asked.askedId, {
+      challenge: asked.challenge,
+      until: now + ASKED_LIFETIME_MS,
+    });
+    return asked;
+  }
+
+  #spend(askedId: string): string | undefined {
+    const asked = this.#asked.get(askedId);
+    this.#asked.delete(askedId);
+    return asked !== undefined && asked.until > this.#on.clock() ? asked.challenge : undefined;
+  }
+
+  #start({ credentialId, name }: Pick<Session, "credentialId" | "name">): Response {
+    const token = mintToken();
+    const now = this.#on.clock();
+    this.#sessions.set(sha256Hex(token), {
+      credentialId,
+      name,
+      until: now + SESSION_MS,
+      idleAt: now + IDLE_MS,
+    });
+    return this.#withCookie(answer({ status: "ok" }), token, SESSION_MS / 1000);
+  }
+
+  #withCookie(response: Response, token: string, seconds: number): Response {
+    response.headers.set(
+      "set-cookie",
+      `${this.#cookie}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${String(seconds)}${this.#secure ? "; Secure" : ""}`,
+    );
+    return response;
+  }
+
+  /** Only while its passkey is still one of the panel's. */
+  #session(request: Request): Session | undefined {
+    const now = this.#on.clock();
+    for (const [digest, { idleAt, until }] of this.#sessions) {
+      if (idleAt <= now || until <= now) this.#sessions.delete(digest);
+    }
+    const token = request.headers
+      .get("cookie")
+      ?.split(";")
+      .map((pair) => pair.trim().split("="))
+      .find(([name]) => name === this.#cookie)?.[1];
+    if (token === undefined || token === "") return undefined;
+    const session = this.#sessions.get(sha256Hex(token));
+    if (session === undefined) return undefined;
+    if (this.#on.store.operators.passkey(session.credentialId) === undefined) return undefined;
+    // The page asks for news by itself, and that is nobody being there.
+    if (request.headers.get("octant-panel-news") !== "1") session.idleAt = now + IDLE_MS;
+    return session;
+  }
+
+  // What it shows.
+
+  #speedOf(carried: ReadonlyMap<string, number>): ReadonlyMap<string, number> {
+    const at = performance.now();
+    if (this.#sample === undefined) this.#sample = { at, carried };
+    const since = at - this.#sample.at;
+    if (since < SAMPLE_MS) return this.#speeds;
+    const { carried: before } = this.#sample;
+    this.#speeds = new Map(
+      [...carried].map(([id, bytes]) => {
+        // An account that was forgotten between two samples starts from nothing again.
+        const more = Math.max(0, bytes - (before.get(id) ?? 0));
+        return [id, (more * 1000) / since];
+      }),
+    );
+    this.#sample = { at, carried };
+    return this.#speeds;
+  }
+
+  async #state(session: Session): Promise<object> {
+    const { clock, dataDir, relay, store, tally } = this.#on;
+    const { accounts, ...use } = relay.use();
+    const speeds = this.#speedOf(
+      new Map(accounts.map((each) => [each.accountId, each.carriedBytes])),
+    );
+    const using = new Map(accounts.map((each) => [each.accountId, each]));
+    const met = tally.byAccount();
+    const busiest = [...new Set([...using.keys(), ...met.keys()])]
+      .map((accountId) => {
+        const held = using.get(accountId);
+        return {
+          accountId,
+          sockets: held?.sockets ?? 0,
+          computers: held?.computers ?? 0,
+          connections: held?.connections ?? 0,
+          bytesPerSecond: Math.round(speeds.get(accountId) ?? 0),
+          limitsMet: met.get(accountId) ?? 0,
+        };
+      })
+      .sort(
+        (one, other) =>
+          other.bytesPerSecond - one.bytesPerSecond ||
+          other.sockets - one.sockets ||
+          other.limitsMet - one.limitsMet,
+      )
+      .slice(0, BUSIEST_SHOWN);
+    const emails = store.emailsOf(busiest.map(({ accountId }) => accountId));
+    const { admissions, operators } = store;
+    return {
+      status: "ok",
+      at: clock(),
+      startedAt: this.#startedAt,
+      address: this.#on.address(),
+      you: session.name,
+      signUp: { ...admissions.rules(), today: admissions.today() },
+      people: store.addresses().length,
+      waiting: admissions.waiting(),
+      blocked: admissions.blocked(),
+      use: {
+        ...use,
+        bytesPerSecond: Math.round([...speeds.values()].reduce((sum, each) => sum + each, 0)),
+      },
+      busiest: busiest.map(({ accountId, ...each }) => ({
+        ...each,
+        email: emails.get(accountId) ?? "",
+      })),
+      met: tally.counts(),
+      problems: tally.problems(),
+      server: await readVitals(dataDir),
+      certificateEndsAt: await this.#certificate.end(clock()),
+      backedUpAt: store.backedUpAt(),
+      passkeys: operators.passkeys().map(({ addedAt, lastUsedAt, name }) => ({
+        name,
+        addedAt,
+        lastUsedAt,
+        current: name === session.name,
+      })),
+      log: operators.logged(LOG_SHOWN),
+    };
+  }
+
+  #people(find: string): object {
+    const { relay, store } = this.#on;
+    const online = new Map(relay.use().accounts.map((each) => [each.accountId, each.connections]));
+    // One more than is shown, to say that there are more.
+    const people = store.people(find.trim().toLowerCase().slice(0, 320), PEOPLE_SHOWN + 1);
+    return {
+      status: "ok",
+      more: people.length > PEOPLE_SHOWN,
+      people: people.slice(0, PEOPLE_SHOWN).map(({ accountId, ...person }) => ({
+        ...person,
+        hasAccount: accountId !== undefined,
+        connected: accountId !== undefined && online.has(accountId),
+      })),
+    };
+  }
+
+  // What it does.
+
+  #do(act: Act, session: Session): Response {
+    const { relay, signIn, store } = this.#on;
+    const { admissions, operators } = store;
+    const done = (what: string, about: string, did: boolean): Response => {
+      if (!did) return refusal("not-found");
+      operators.log({ by: session.name, what, about });
+      // Whoever lost the right to be here is out at once.
+      relay.sweep();
+      return answer({ status: "ok" });
+    };
+    if (act.act === "sign-up") {
+      const { mode, mostPeople, perDay } = act;
+      admissions.setRules({ mode, mostPeople, perDay });
+      const about = `${mode}, ${String(perDay)} a day, ${String(mostPeople)} in all`;
+      return done("sign-up", about, true);
+    }
+    if (act.act === "remove-passkey") {
+      // The last one is taken off on the server, so nobody locks the panel by a slip.
+      if (operators.passkeys().length < 2) return refusal("not-allowed");
+      return done(act.act, act.name, operators.removePasskey(act.name));
+    }
+    let email: string;
+    try {
+      email = connectEmailKey(decodeUserEmailAddress(act.email));
+    } catch {
+      return refusal("invalid");
+    }
+    switch (act.act) {
+      case "add":
+        return done(act.act, email, store.addAddress(email));
+      case "let-in": {
+        if (!admissions.isWaiting(email)) return refusal("not-found");
+        store.addAddress(email);
+        signIn.tellLetIn(email);
+        return done(act.act, email, true);
+      }
+      case "decline":
+        return done(act.act, email, admissions.stopWaiting(email));
+      case "remove":
+        return done(act.act, email, store.removeAddress(email));
+      case "block":
+        return done(act.act, email, store.blockAddress(email));
+      case "unblock":
+        return done(act.act, email, admissions.unblock(email));
+      case "sign-out":
+        return done(act.act, email, store.signOutAddress(email) > 0);
+      case "delete-account":
+        return done(act.act, email, store.deleteAccount(email));
+    }
+  }
+}

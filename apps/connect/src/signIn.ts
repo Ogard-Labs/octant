@@ -21,14 +21,18 @@ import { hmacBase64Url, mintDigits, mintReturnCode, mintToken, sameText } from "
 import { AddressLimits, type Clock } from "./limits.ts";
 import {
   codeMail,
+  letInMail,
   type Mail,
   signedInMail,
+  signUpMail,
   type SendMail,
+  waitingMail,
   waysInMail,
   type WayInChange,
 } from "./mail.ts";
 import type { SignInProvider } from "./provider.ts";
 import type { ConnectStore, StoredEntry } from "./store.ts";
+import { Tally } from "./tally.ts";
 import type { NewPasskey } from "./webauthn.ts";
 
 /** How many sign-ins by strangers wait at once. A listed address's own are kept apart from them. */
@@ -71,6 +75,8 @@ interface Waiting {
   readonly passkey: PasskeyOutcome | undefined;
   /** The entry adding a way to sign in to its account, instead of signing in. */
   readonly addFor: StoredEntry | undefined;
+  /** The address is not listed, and a place is held for it until the code is typed. */
+  readonly signsUp: boolean;
 }
 
 /** One trip to the provider, held to the browser that started it by a cookie. */
@@ -102,6 +108,10 @@ class WaitingRoom {
       if (this.#held.size >= this.#capacity && oldest !== undefined) this.#held.delete(oldest);
     }
     this.#held.set(waiting.requestId, waiting);
+  }
+
+  drop(requestId: string): void {
+    this.#held.delete(requestId);
   }
 
   sweep(now: number): void {
@@ -155,6 +165,7 @@ export class SignIn {
   readonly #sendMail: SendMail | undefined;
   readonly #provider: SignInProvider | undefined;
   readonly #limits: AddressLimits;
+  readonly #tally: Tally;
   readonly #codeKey = randomBytes(32);
   readonly #listed = new WaitingRoom(LISTED_WAITING);
   readonly #strangers = new WaitingRoom(STRANGERS_WAITING);
@@ -162,6 +173,7 @@ export class SignIn {
   readonly #trips = new Map<string, Trip>();
   /** By entry. In memory alone: after a restart the person shows who they are again. */
   readonly #proofs = new Map<string, ProofOfPerson>();
+  #stopped = false;
 
   constructor(options: {
     readonly store: ConnectStore;
@@ -169,7 +181,9 @@ export class SignIn {
     readonly address: () => string;
     readonly sendMail: SendMail | undefined;
     readonly provider: SignInProvider | undefined;
+    readonly tally?: Tally;
   }) {
+    this.#tally = options.tally ?? new Tally(options.clock);
     this.#store = options.store;
     this.#clock = options.clock;
     this.#address = options.address;
@@ -180,6 +194,11 @@ export class SignIn {
 
   get providerName(): string | undefined {
     return this.#provider?.name;
+  }
+
+  /** What was to follow an answer that is out already does not any more. */
+  stop(): void {
+    this.#stopped = true;
   }
 
   sweep(): void {
@@ -239,18 +258,20 @@ export class SignIn {
       challenge: undefined,
       passkey: undefined,
       addFor: undefined,
+      signsUp: false,
       ...rest,
     };
   }
 
   /**
    * Starts a sign-in by email. A listed and an unlisted address go through the
-   * same steps and get the same answer; whether a mail follows is settled only
-   * after the caller has it.
+   * same steps and get the same answer; whether a mail follows, and whether an
+   * unlisted one may sign up, is settled only after the caller has it.
    */
   startEmail(
     registration: ConnectRegistration,
     email: string,
+    network: string,
   ): {
     readonly requestId: string;
     readonly expiresAt: number;
@@ -279,13 +300,30 @@ export class SignIn {
       expiresAt: waiting.expiresAt,
       delivery,
       after: () => {
-        if (!listed || delivery !== "mail") return;
-        this.#mail(
-          "a code",
-          codeMail({ to: key, code, address: this.#address(), at: this.#clock() }),
-        );
+        if (delivery !== "mail" || this.#stopped) return;
+        const about = { to: key, code, address: this.#address(), at: this.#clock() };
+        if (listed) return this.#mail("a code", codeMail(about));
+        const { expiresAt: until, requestId } = waiting;
+        switch (this.#store.admissions.ask({ requestId, email: key, network, until })) {
+          case "code":
+            // It has a place of its own now, so no stranger's request ends it.
+            this.#strangers.drop(requestId);
+            this.#listed.put({ ...waiting, signsUp: true }, this.#clock());
+            return this.#mail("a sign-up code", signUpMail(about));
+          case "waits":
+            return this.#mail("a waiting list notice", waitingMail(about));
+          case "nothing":
+            if (this.#store.admissions.rules().mode !== "closed") {
+              this.#tally.count("no-place-to-sign-up");
+            }
+        }
       },
     };
+  }
+
+  /** Tells an address that waited that it may sign in now. */
+  tellLetIn(to: string): void {
+    this.#mail("a notice", letInMail({ to, address: this.#address(), at: this.#clock() }));
   }
 
   /** A provider sign-in whose page shows a code to type, for a computer without a window. */
@@ -461,7 +499,9 @@ export class SignIn {
         verifier: trip.verifier,
       });
     } catch (error) {
-      console.error(`octant-connect: a provider sign-in was refused. ${reasonOf(error)}`);
+      const words = `a provider sign-in was refused. ${reasonOf(error)}`.trim();
+      this.#tally.problem(`A${words.slice(1)}`);
+      console.error(`octant-connect: ${words}`);
       return refused;
     }
     const link = this.#store.providerLink(identity.issuer, identity.subject);
@@ -515,6 +555,10 @@ export class SignIn {
     if (waiting === undefined || waiting.addFor !== undefined) return refused;
     const by = this.#tryCode(waiting, typed);
     if (by === undefined) return refused;
+    // Listed by hand meanwhile, it needs no place any more.
+    if (waiting.signsUp && !this.#store.admissions.admit(requestId)) {
+      if (!this.#store.isListed(waiting.email ?? "")) return refused;
+    }
     const { outcome } = waiting;
     // Read again: it may have been removed while the browser was on its way back.
     const passkey =
@@ -610,7 +654,10 @@ export class SignIn {
   /** Nothing waits for it, and one that fails is only said in the service's own output. */
   #mail(what: string, mail: Mail): void {
     void this.#sendMail?.(mail).catch((error: unknown) => {
-      console.error(`octant-connect: ${what} could not be mailed. ${reasonOf(error)}`);
+      const words = `${what} could not be mailed. ${reasonOf(error)}`.trim();
+      this.#tally.count("mail-failed");
+      this.#tally.problem(`${words.charAt(0).toUpperCase()}${words.slice(1)}`);
+      console.error(`octant-connect: ${words}`);
     });
   }
 }
