@@ -1,0 +1,286 @@
+import type { ExtensionClient } from "@octant/client-runtime/extension-client";
+import type { BundledFeatureSwitchState, ExtensionSnapshot } from "@octant/contracts/extension-rpc";
+import {
+  BOARD_EXTENSION_ID,
+  BUNDLED_BOAT_CLOUD_MACHINE_EXTENSION_ID,
+  BUNDLED_PULL_REQUEST_GUIDE_WRITER_EXTENSION_ID,
+  GITHUB_EXTENSION_ID,
+  GITLAB_EXTENSION_ID,
+  GIT_BRANCH_SHIP_TARGET_EXTENSION_ID,
+  SECOND_MODEL_PULL_REQUEST_REVIEWER_EXTENSION_ID,
+  ZEN_EXTENSION_ID,
+} from "@octant/plugin-host/first-party-plugins";
+import { useCallback, useEffect, useState } from "react";
+import { readSharedExtensionSnapshot } from "../shell/firstPartyPluginsEffective";
+import { OctantSwitch } from "../ui/base/OctantSwitch";
+import { SettingRow, SettingsSection } from "./primitives";
+import { settingId } from "./registry";
+
+const COMMAND_VERSION = 1 as never;
+
+interface SwitchEntry {
+  readonly desired: boolean;
+  readonly stateVersion: number;
+}
+
+function readSwitchMap(snapshot: ExtensionSnapshot): ReadonlyMap<string, SwitchEntry> {
+  const map = new Map<string, SwitchEntry>();
+  for (const item of snapshot.bundledFeatureSwitches ?? []) {
+    map.set(String(item.extensionId), {
+      desired: item.desired,
+      stateVersion: Number(item.stateVersion),
+    });
+  }
+  // Fallback for older test fixtures that still carry bundled packages in `snapshot.packages`.
+  for (const pkg of snapshot.packages) {
+    if (pkg.source.kind !== "bundled") continue;
+    const id = String(pkg.extensionId);
+    if (map.has(id)) continue;
+    map.set(id, {
+      desired: pkg.activation.pluginDesired,
+      stateVersion: Number(pkg.stateVersion),
+    });
+  }
+  return map;
+}
+
+function useBuiltInFeatureSwitches(client: ExtensionClient | undefined) {
+  const [switches, setSwitches] = useState<ReadonlyMap<string, SwitchEntry>>(() => new Map());
+  const [busyId, setBusyId] = useState<string>();
+  const [problem, setProblem] = useState<string>();
+
+  useEffect(() => {
+    if (client === undefined) return;
+    let active = true;
+    void readSharedExtensionSnapshot(client)
+      .then((snapshot) => {
+        if (active) setSwitches(readSwitchMap(snapshot));
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [client]);
+
+  const toggle = useCallback(
+    async (extensionId: string, desired: boolean) => {
+      if (client === undefined) return;
+      setBusyId(extensionId);
+      setProblem(undefined);
+      try {
+        let current = switches.get(extensionId);
+        if (current === undefined) {
+          const fresh = readSwitchMap(await client.snapshot());
+          setSwitches(fresh);
+          current = fresh.get(extensionId);
+        }
+        const expectedStateVersion = (current?.stateVersion ?? 0) as never;
+        const result = await client.execute({
+          kind: "set-plugin-desired",
+          commandVersion: COMMAND_VERSION,
+          extensionId: extensionId as never,
+          expectedStateVersion,
+          desired,
+        });
+        if (result.kind === "extension-state-updated") {
+          setSwitches(readSwitchMap(result.snapshot));
+        } else if (result.kind === "extension-command-failed") {
+          setProblem(result.failure.message);
+        }
+      } catch {
+        setProblem("The setting could not be updated. Try again.");
+      } finally {
+        setBusyId(undefined);
+      }
+    },
+    [client, switches],
+  );
+
+  const stateOf = (extensionId: string): { readonly checked: boolean; readonly busy: boolean } => ({
+    checked: switches.get(extensionId)?.desired ?? true,
+    busy: busyId === extensionId,
+  });
+
+  return { stateOf, toggle, problem };
+}
+
+interface BuiltInFeatureDescriptor {
+  readonly extensionId: string;
+  readonly settingId: string;
+  readonly label: string;
+  readonly description: string;
+  readonly more?: string;
+}
+
+const INTEGRATION_FEATURES: ReadonlyArray<BuiltInFeatureDescriptor> = [
+  {
+    extensionId: GITHUB_EXTENSION_ID,
+    settingId: "feature-github",
+    label: "GitHub",
+    description: "Repositories, pull requests, issues, and GitHub sign-in.",
+    more: "Turning this off hides GitHub panels while keeping your saved data.",
+  },
+  {
+    extensionId: GITLAB_EXTENSION_ID,
+    settingId: "feature-gitlab",
+    label: "GitLab",
+    description: "Repositories, merge requests, and GitLab sign-in.",
+    more: "Turning this off hides GitLab panels while keeping your saved data.",
+  },
+  {
+    extensionId: GIT_BRANCH_SHIP_TARGET_EXTENSION_ID,
+    settingId: "feature-git-branch-delivery",
+    label: "Git branch delivery",
+    description: "Ship changes by pushing a branch directly to a Git remote.",
+  },
+  {
+    extensionId: SECOND_MODEL_PULL_REQUEST_REVIEWER_EXTENSION_ID,
+    settingId: "feature-pr-reviewer",
+    label: "Second-model pull-request reviewer",
+    description: "Optional second-model review pass on pull requests.",
+  },
+  {
+    extensionId: BUNDLED_PULL_REQUEST_GUIDE_WRITER_EXTENSION_ID,
+    settingId: "feature-pr-guide",
+    label: "Pull-request review guide",
+    description: "Structured review guides for pull requests.",
+  },
+];
+
+const WORKSPACE_FEATURES: ReadonlyArray<BuiltInFeatureDescriptor> = [
+  {
+    extensionId: BOARD_EXTENSION_ID,
+    settingId: "feature-board",
+    label: "Thread board",
+    description: "Board view for Work and Code threads.",
+    more: "Turning this off hides the Board view while keeping your threads.",
+  },
+  {
+    extensionId: ZEN_EXTENSION_ID,
+    settingId: "feature-zen",
+    label: "Zen workspace",
+    description: "Focused desk layout for active threads.",
+  },
+];
+
+const BOAT_CLOUD_MACHINE_FEATURE: BuiltInFeatureDescriptor = {
+  extensionId: BUNDLED_BOAT_CLOUD_MACHINE_EXTENSION_ID,
+  settingId: "feature-boat-cloud-machine",
+  label: "Boat.dev cloud machines",
+  description: "Create and wake Boat.dev cloud machines for Server Projects.",
+};
+
+function FeatureSwitchRow(props: {
+  readonly feature: BuiltInFeatureDescriptor;
+  readonly checked: boolean;
+  readonly disabled: boolean;
+  readonly focused: boolean;
+  readonly onCheckedChange: (checked: boolean) => void;
+}) {
+  return (
+    <SettingRow
+      description={props.feature.description}
+      focused={props.focused}
+      label={props.feature.label}
+      {...(props.feature.more === undefined ? {} : { more: props.feature.more })}
+      scope="host"
+      settingId={props.feature.settingId}
+    >
+      <OctantSwitch
+        checked={props.checked}
+        disabled={props.disabled}
+        label={props.feature.label}
+        onCheckedChange={props.onCheckedChange}
+      />
+    </SettingRow>
+  );
+}
+
+/**
+ * Plain Settings toggles for Octant's switchable built-in integrations
+ * (GitHub, GitLab, Git branch delivery, PR reviewer, and PR review guide).
+ * Turning a feature off hides its panels while keeping this switch visible so
+ * it can be turned back on anytime.
+ */
+export function BuiltInIntegrationsSection(props: {
+  readonly client: ExtensionClient | undefined;
+  readonly focusedSetting: string | undefined;
+}) {
+  const { stateOf, toggle, problem } = useBuiltInFeatureSwitches(props.client);
+  return (
+    <SettingsSection title="Built-in integrations">
+      <div className="setgroup">
+        {INTEGRATION_FEATURES.map((feature) => {
+          const state = stateOf(feature.extensionId);
+          return (
+            <FeatureSwitchRow
+              checked={state.checked}
+              disabled={props.client === undefined || state.busy}
+              feature={feature}
+              focused={props.focusedSetting === settingId(feature.settingId)}
+              key={feature.extensionId}
+              onCheckedChange={(checked) => void toggle(feature.extensionId, checked)}
+            />
+          );
+        })}
+      </div>
+      {problem === undefined ? null : (
+        <p className="oct-row-detail" role="status">
+          {problem}
+        </p>
+      )}
+    </SettingsSection>
+  );
+}
+
+/** Plain Settings toggles for Octant's switchable workspace views (Thread board, Zen). */
+export function BuiltInWorkspacesSection(props: {
+  readonly client: ExtensionClient | undefined;
+  readonly focusedSetting: string | undefined;
+}) {
+  const { stateOf, toggle, problem } = useBuiltInFeatureSwitches(props.client);
+  return (
+    <SettingsSection title="Built-in workspaces">
+      <div className="setgroup">
+        {WORKSPACE_FEATURES.map((feature) => {
+          const state = stateOf(feature.extensionId);
+          return (
+            <FeatureSwitchRow
+              checked={state.checked}
+              disabled={props.client === undefined || state.busy}
+              feature={feature}
+              focused={props.focusedSetting === settingId(feature.settingId)}
+              key={feature.extensionId}
+              onCheckedChange={(checked) => void toggle(feature.extensionId, checked)}
+            />
+          );
+        })}
+      </div>
+      {problem === undefined ? null : (
+        <p className="oct-row-detail" role="status">
+          {problem}
+        </p>
+      )}
+    </SettingsSection>
+  );
+}
+
+/** Plain Settings toggle for Boat.dev cloud machines under Settings › Experimental. */
+export function BuiltInBoatCloudMachineRow(props: {
+  readonly client: ExtensionClient | undefined;
+  readonly focusedSetting: string | undefined;
+}) {
+  const { stateOf, toggle } = useBuiltInFeatureSwitches(props.client);
+  const state = stateOf(BOAT_CLOUD_MACHINE_FEATURE.extensionId);
+  return (
+    <FeatureSwitchRow
+      checked={state.checked}
+      disabled={props.client === undefined || state.busy}
+      feature={BOAT_CLOUD_MACHINE_FEATURE}
+      focused={props.focusedSetting === settingId(BOAT_CLOUD_MACHINE_FEATURE.settingId)}
+      onCheckedChange={(checked) => void toggle(BOAT_CLOUD_MACHINE_FEATURE.extensionId, checked)}
+    />
+  );
+}
+
+export type { BundledFeatureSwitchState };

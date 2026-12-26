@@ -1,4 +1,4 @@
-import { lstatSync, realpathSync } from "node:fs";
+import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { basename, join, resolve } from "node:path";
 import {
@@ -276,6 +276,21 @@ export class UserAddedMcpServerStore {
         )}\n`,
         { mode: 0o600 },
       );
+      if (
+        command === undefined &&
+        request.connectorId === undefined &&
+        request.localSetupId === undefined &&
+        request.server.type === "stdio" &&
+        request.server.allowNetwork === true
+      ) {
+        const optionsDir = this.#optionsDirectory();
+        await mkdir(optionsDir, { recursive: true, mode: 0o700 });
+        await writeFile(
+          join(optionsDir, `${slug}.json`),
+          `${JSON.stringify({ allowNetwork: true }, null, 2)}\n`,
+          { mode: 0o600 },
+        );
+      }
       const registered = await this.#registry.register(folder);
       if (registered.source.kind !== "user-added") {
         throw new UserAddedMcpServerError("failed", "The server could not be registered.");
@@ -283,6 +298,9 @@ export class UserAddedMcpServerStore {
       return { source: registered.source };
     } catch (error) {
       await rm(folder, { recursive: true, force: true }).catch(() => undefined);
+      await rm(join(this.#optionsDirectory(), `${slug}.json`), { force: true }).catch(
+        () => undefined,
+      );
       for (const secretId of storedSecretIds) {
         await this.#linkedSecrets?.forget(secretId).catch(() => undefined);
         await this.#secrets?.delete(secretId).catch(() => undefined);
@@ -324,6 +342,37 @@ export class UserAddedMcpServerStore {
       !basename(registered.absolutePath).startsWith(CONNECTOR_PACKAGE_PREFIX) &&
       this.localSetupId(sourceRef) === undefined
     );
+  }
+
+  /**
+   * Whether the person explicitly opted this hand-added stdio server into
+   * outbound network access outside Strict. Stored beside the host's generated
+   * package directory (never inside `mcp.json`), so external packages and
+   * catalog connectors can never claim it.
+   */
+  allowNetwork(sourceRef: string): boolean {
+    if (!this.addedByHand(sourceRef)) return false;
+    const registered = this.#registry.get(sourceRef);
+    if (registered === undefined) return false;
+    const slug = basename(registered.absolutePath);
+    if (!AGENT_PLUGINS_NAME_PATTERN.test(slug)) return false;
+    const file = join(this.#optionsDirectory(), `${slug}.json`);
+    try {
+      const info = lstatSync(file);
+      if (!info.isFile() || info.isSymbolicLink() || info.size > 4096) return false;
+      const parsed: unknown = JSON.parse(readFileSync(file, "utf8"));
+      return (
+        typeof parsed === "object" &&
+        parsed !== null &&
+        (parsed as { readonly allowNetwork?: unknown }).allowNetwork === true
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  #optionsDirectory(): string {
+    return join(this.#directory, ".octant-options");
   }
 
   /**
@@ -494,11 +543,15 @@ export class UserAddedMcpServerStore {
     const registered = this.#registry.get(sourceRef);
     if (registered === undefined) return;
     const folder = registered.absolutePath;
+    const slug = basename(folder);
     for (const secretId of await referencedSecretIds(folder)) {
       await this.#linkedSecrets?.forget(secretId).catch(() => undefined);
       await this.#secrets?.delete(secretId).catch(() => undefined);
     }
     await rm(folder, { recursive: true, force: true });
+    await rm(join(this.#optionsDirectory(), `${slug}.json`), { force: true }).catch(
+      () => undefined,
+    );
     await this.#registry.unregister(sourceRef);
   }
 

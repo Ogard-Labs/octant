@@ -79,9 +79,6 @@ Active planned and remaining tracks live in Linear:
   [per-checkout agent grants and reviewed staging](design/code-worktrees.md#repository-identity)
   with local providers. Check **Tools off** isolation across reconnects.
   Use [Bots](design/bots.md) for ongoing responsibilities.
-- **Plugin extraction** — move remaining separable host features behind typed
-  plugin seams per
-  [Plugin boundaries](design/plugin-boundaries.md#plugin-boundaries-and-remaining-extraction).
 - **Maintainer live smokes and release gates** — run hardware-, account-,
   device-, and signing-gated acceptance checks (macOS sleep/wake reconnect,
   iOS TestFlight and Android internal APK passes, direct APNs/FCM push,
@@ -109,8 +106,8 @@ change:
   administration, and whole-host export stay host-local.
 - **AppContainer-boxing arbitrary Windows shells and non-Codex CLIs below Full
   access** — Windows ships Full access + Job Object tree reaping + packaged
-  installer updates + AppContainer confinement for stdio MCP servers and
-  Strict Codex catalog reads.
+  installer updates + AppContainer confinement for Octant's confined MCP
+  servers and Codex Strict phase 1.
 - **Bespoke per-CLI parity for generic and ACP agents** — OpenCode, Pi, Mistral
   Vibe, and other ACP agents run on their honest generic capabilities; upstream
   SDK/protocol ceilings are documented as upstream limits rather than emulated.
@@ -119,6 +116,6 @@ change:
   capabilities depending on optional extensions, Apple physical devices and App
   Store Connect release, file/event routines in Chat, `readOnlyHint`
   pre-suggestion, multi-repo submodule commits/rewinds, deferred board
-  stack/host badges, a separate Chat background-task origin marker, outside provider
-  drivers, third-party plugin imports, plugin and skill marketplaces, and Octant-managed
+  stack/host badges, a separate Chat background-task origin marker, non-driver
+  package admission through the provider-driver flow, and Octant-managed
   provider subscription sign-in flows.**

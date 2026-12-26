@@ -22,7 +22,7 @@ import type {
   MediaVideoGenerationHostPort,
   MediaVideoSaveOutcome,
   MediaVideoSaveRequest,
-} from "@octant/plugin-api/media-tools";
+} from "@octant/plugin-host/ports/media-tools";
 import { CREATE_VIDEO_MEDIA_TOOL_PLUGIN } from "@octant/plugin-host/media-tools";
 import {
   defaultVideoClipOptions,

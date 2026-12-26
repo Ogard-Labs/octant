@@ -1,11 +1,14 @@
+import type { ExtensionClient } from "@octant/client-runtime/extension-client";
 import type { ShellSettings } from "@octant/contracts/shell";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
+import { BuiltInBoatCloudMachineRow } from "./BuiltInFeatureSwitches";
 import { SettingRow, SettingsSection } from "./primitives";
 import { settingId } from "./registry";
 import { WorkflowsSwitchRow } from "./WorkflowsSettings";
 
 export function ExperimentalSettings(props: {
   readonly settings: ShellSettings;
+  readonly extensionClient?: ExtensionClient | undefined;
   readonly onOpenWorkflowHistory: (() => void) | undefined;
   readonly onSettingsChange: (patch: Partial<ShellSettings>) => void;
   readonly focusedSetting: string | undefined;
@@ -127,6 +130,10 @@ export function ExperimentalSettings(props: {
               }
             />
           </SettingRow>
+          <BuiltInBoatCloudMachineRow
+            client={props.extensionClient}
+            focusedSetting={focusedSetting}
+          />
         </div>
       </SettingsSection>
     </>

@@ -3,7 +3,7 @@ import type {
   ForgeActivityAuthorRole,
   ForgeThread,
   ForgeUnavailable,
-} from "@octant/plugin-api/forge";
+} from "@octant/plugin-host/ports/forge";
 
 type Row = Readonly<Record<string, unknown>>;
 function isRow(value: unknown): value is Row {

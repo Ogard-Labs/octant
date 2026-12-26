@@ -6,7 +6,7 @@ import {
   type CloudMachineHttpsPort,
   type CloudMachineHttpsRequest,
   type CloudMachineHttpsResult,
-} from "@octant/plugin-api/cloud-machine-target";
+} from "@octant/plugin-host/ports/cloud-machine-target";
 import { BOAT_CLOUD_MACHINE_HOSTS, createBoatCloudMachineTarget } from "./boatCloudMachineTarget";
 
 const HANDLE = { handleId: "handle-boat-1" } as const;
@@ -70,7 +70,7 @@ describe("Boat.dev cloud machine target", () => {
         specifier?.startsWith("./") ||
           specifier === "@octant/contracts" ||
           specifier?.startsWith("@octant/contracts/") ||
-          specifier?.startsWith("@octant/plugin-api/"),
+          specifier?.startsWith("@octant/plugin-host/ports/"),
       ).toBe(true);
     }
     expect(source).not.toMatch(/\bfetch\s*\(/);

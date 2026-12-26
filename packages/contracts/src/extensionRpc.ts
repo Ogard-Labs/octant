@@ -247,6 +247,11 @@ export const UserAddedMcpServerRequest = Schema.Struct({
         Schema.isMaxLength(64),
       ),
       env: Schema.Array(userAddedSecretValue).check(Schema.isMaxLength(64)),
+      /**
+       * Opt-in outbound network access for a hand-added stdio server outside
+       * Strict. Ignored under Strict, where the server stays confined offline.
+       */
+      allowNetwork: Schema.optional(Schema.Boolean),
     }),
     Schema.Struct({
       type: Schema.Literal("streamable-http"),
@@ -267,6 +272,7 @@ export const decodeUserAddedMcpServerRequest = Schema.decodeUnknownSync(
  * an opaque id names each item, and the host keeps what it points at.
  */
 export const DiscoveredAgentToolingOrigin = Schema.Literals([
+  "project-mcp-json",
   "claude-code",
   "codex",
   "opencode",
@@ -295,6 +301,8 @@ export const DiscoveredMcpServer = Schema.Struct({
   origin: DiscoveredAgentToolingOrigin,
   /** Where the other tool keeps it: for the person, or for one Project's folder. */
   scope: Schema.Literals(["user", "project"]),
+  /** Name of the local Project whose `.mcp.json` declared this server, when known. */
+  projectName: Schema.optional(boundedText(128)),
   /**
    * Other tools that already know this same server. `origin` and `scope` are
    * the first source; this list never repeats it.
@@ -894,10 +902,29 @@ export const ProjectSkillInUse = Schema.Struct({
 });
 export type ProjectSkillInUse = typeof ProjectSkillInUse.Type;
 
+export const BundledFeatureSwitchState = Schema.Struct({
+  extensionId: ToolExtensionId,
+  slug: ExtensionSlug,
+  displayName: boundedText(128),
+  componentId: ExtensionComponentId,
+  desired: Schema.Boolean,
+  stateVersion: AggregateVersion,
+});
+export type BundledFeatureSwitchState = typeof BundledFeatureSwitchState.Type;
+
 export const ExtensionSnapshot = Schema.Struct({
   sequence: GlobalSequence,
   snapshotAt: UtcTimestamp,
   packages: Schema.Array(ExtensionPackageState).check(Schema.isMaxLength(4096)),
+  /**
+   * Host-owned switches for built-in Octant features (GitHub, GitLab, Board,
+   * Zen, PR review, Boat.dev, Git branch delivery). Backed by the existing
+   * `extension.bundled-plugin-switched@1` journal events rather than synthetic
+   * rows in `packages`.
+   */
+  bundledFeatureSwitches: Schema.optional(
+    Schema.Array(BundledFeatureSwitchState).check(Schema.isMaxLength(64)),
+  ),
   skills: Schema.optional(Schema.Array(StandaloneSkillRecord).check(Schema.isMaxLength(4096))),
   skillRoots: Schema.optional(Schema.Array(SkillRootStatus).check(Schema.isMaxLength(34))),
   collisions: Schema.Array(ExtensionSkillCollision).check(Schema.isMaxLength(4096)),
@@ -1122,6 +1149,42 @@ export const decodeExtensionToolGrantList = Schema.decodeUnknownSync(
   ExtensionToolGrantList,
   STRICT_DECODE_OPTIONS,
 );
+/** Where an in-app created `SKILL.md` is written on this host. */
+export const CreateSkillTarget = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("personal") }),
+  Schema.Struct({ kind: Schema.Literal("project"), projectId: ProjectId }),
+]);
+export type CreateSkillTarget = typeof CreateSkillTarget.Type;
+
+export const CreateSkillRequest = Schema.Struct({
+  name: boundedText(64).check(Schema.isPattern(/^[a-z][a-z0-9-]{0,63}$/)),
+  description: boundedText(512),
+  instructions: boundedText(64 * 1024),
+  target: CreateSkillTarget,
+});
+export type CreateSkillRequest = typeof CreateSkillRequest.Type;
+export const decodeCreateSkillRequest = Schema.decodeUnknownSync(
+  CreateSkillRequest,
+  STRICT_DECODE_OPTIONS,
+);
+
+export const CreateSkillResult = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("skill-created"),
+    skillName: boundedText(64),
+    snapshot: ExtensionSnapshot,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("extension-command-failed"),
+    failure: ExtensionCommandFailure,
+  }),
+]);
+export type CreateSkillResult = typeof CreateSkillResult.Type;
+export const decodeCreateSkillResult = Schema.decodeUnknownSync(
+  CreateSkillResult,
+  STRICT_DECODE_OPTIONS,
+);
+
 export const decodeExtensionToolGrantRequest = Schema.decodeUnknownSync(
   ExtensionToolGrantRequest,
   STRICT_DECODE_OPTIONS,

@@ -45,6 +45,7 @@
     "./code-operation-events": "./src/codeOperationEvents.ts",
     "./code-debug": "./src/codeDebug.ts",
     "./code-language": "./src/codeLanguage.ts",
+    "./code-toolchain": "./src/codeToolchain.ts",
     "./conversation-inputs": "./src/conversationInputs.ts",
     "./thread-board": "./src/threadBoard.ts",
     "./code-test-definitions": "./src/codeTestDefinitions.ts",

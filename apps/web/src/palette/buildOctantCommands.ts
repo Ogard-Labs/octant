@@ -192,6 +192,10 @@ export interface CommandSkill {
    */
   readonly skillId: string;
   readonly displayName: string;
+  /** Short skill slug (`name`), used for search and native-skill deduplication. */
+  readonly skillName?: string;
+  /** Plain source label (Project skill, Personal skill, Bundled skill, etc.). */
+  readonly sourceLabel?: string;
 }
 
 export interface CommandPluginServer {
@@ -329,8 +333,13 @@ export function buildOctantCommands(sources: OctantCommandSources): ReadonlyArra
       id: `skill:${skill.skillId}`,
       title: skill.displayName,
       group: "Skills",
-      detail: "Skill",
-      keywords: ["skill", skill.skillId],
+      detail: skill.sourceLabel ?? "Skill",
+      keywords: [
+        "skill",
+        skill.skillId,
+        ...(skill.skillName === undefined ? [] : [skill.skillName]),
+        ...(skill.sourceLabel === undefined ? [] : [skill.sourceLabel]),
+      ],
       action: { kind: "address", reference: `$${skill.skillId}` },
     });
   }

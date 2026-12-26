@@ -8,7 +8,7 @@ import { decodeDesktopLeaseId } from "@octant/contracts";
 import type {
   DesktopPreviewRelay,
   DesktopPreviewOpened,
-} from "@octant/plugin-api/desktop-provider";
+} from "@octant/plugin-host/ports/desktop-provider";
 import { relayRequestHeaders, relayWebSocketRequestHeaders } from "@octant/domain";
 import {
   DEFAULT_REMOTE_SERVER_RELAY_LIMITS,

@@ -56,7 +56,7 @@ import {
   type DesktopOwnedResource,
   type DesktopPlacement,
   type DesktopProvider,
-} from "@octant/plugin-api/desktop-provider";
+} from "@octant/plugin-host/ports/desktop-provider";
 import {
   CUA_KEY_F1,
   CUA_NAMED_KEYS,

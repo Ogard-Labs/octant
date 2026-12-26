@@ -75,24 +75,28 @@ behind its own approval and confinement rules.
   kinds live in `packages/contracts/src/extensions.ts`
   (`ExtensionComponentKind`). Slice 1 added the `language-server` kind and
   sub-slice 8a the `debug-adapter` kind.
-- **Debugger seam (8a).** `packages/contracts/src/extensions.ts` declares the
-  `debug-adapter` kind and its `debugAdapter` declaration;
-  `@octant/plugin-api/debug-adapter-package` is the public package document;
-  `packages/contracts/src/codeDebug.ts` holds the configuration, proposal, and
-  start refusal schemas; and `packages/domain/src/debugSessionStartPolicy.ts`
-  and `debugLaunchFileImport.ts` decide a start and map a launch file. The
-  rules are under [Debugger seam rules](debugger.md#debugger-seam-rules).
-- **Debugger session host (8b).** `apps/server/src/extensions/debugAdapterPackage.ts`
-  reads an adapter's folder into the package store and the inspection
-  review names it; `apps/server/src/code/installedDebugAdapters.ts` offers
-  the adapters effective in Code; `debugConfigurationApprovals.ts` journals
-  confirmations; `debugAdapterProcess.ts` launches the capsule with its
-  receipt and `debugSessionEgress.ts` its proxy; `debugAdapterConnection.ts`
+- **Debugger seam (8a).** `packages/contracts/src/extensions.ts` keeps the
+  `debug-adapter` declaration schema (for custom adapters and lossless replay);
+  `packages/contracts/src/codeToolchain.ts` holds `CodeToolchainSettings` and
+  `CodeToolchainInventory`; `packages/contracts/src/codeDebug.ts` holds the
+  configuration, proposal, and start refusal schemas; and
+  `packages/domain/src/debugSessionStartPolicy.ts` and
+  `debugLaunchFileImport.ts` decide a start and map a launch file. The rules
+  are under [Debugger seam rules](debugger.md#debugger-seam-rules).
+- **Debugger session host (8b).** `apps/server/src/code/codeToolchainRegistry.ts`
+  detects built-in host PATH presets (Python `debugpy`, Node.js `js-debug`, Go
+  `dlv`, LLDB `lldb-dap`) and resolves host-owner custom debug adapters from
+  `CodeSettings.codeToolchains` (configured in **Settings › Editor & terminal**
+  from a local window only), hashing each binary with SHA-256 on every start so
+  any binary change invalidates prior confirmations; `debugConfigurationApprovals.ts`
+  journals confirmations; `debugAdapterProcess.ts` launches the capsule with
+  its receipt and `debugSessionEgress.ts` its proxy; `debugAdapterConnection.ts`
   holds the protocol; `debugSessionResults.ts` turns answers into contracts;
   `debugSessionRecords.ts` journals each session's start and end; and
-  `codeDebugService.ts` authorizes every request and ends sessions. The
-  local-only routes are `POST /api/code/debug/configurations`, `/approvals`,
-  `/start`, and `/session`. The rules are under
+  `codeDebugService.ts` authorizes every request and ends sessions (including
+  immediately on `code-settings` changes). The local-only routes are
+  `POST /api/code/debug/configurations`, `/approvals`, `/start`, `/attach`,
+  `/session`, and read-only `GET /api/code/toolchains`. The rules are under
   [Debugger session rules](debugger.md#debugger-session-rules).
 - **Agent debug tool.** `packages/contracts/src/codeDebug.ts` holds the
   `octant_debug` definition, its argument schemas, and its bounds;
@@ -101,13 +105,18 @@ behind its own approval and confinement rules.
   `apps/server/src/code/codeDebugAgentTools.ts` the tool, contributed to a
   Code turn as the language tool is. The rules are under
   [Agent debug tool rules](debugger.md#agent-debug-tool-rules).
-- **Language seam (slice 1).** `packages/contracts/src/extensions.ts` declares
-  the `language-server` kind and its `languageServer` declaration;
-  `packages/plugin-host/src/activation.ts` admits it in Code only;
-  `packages/domain/src/languageServerLaunchPolicy.ts` decides a launch;
-  `packages/contracts/src/codeLanguage.ts` holds the read, document, and
-  refusal contracts; and `code.language.read` is remote-approvable in
-  `remoteAccessPolicy.ts`.
+- **Language seam & host toolchains.** `packages/contracts/src/codeToolchain.ts`
+  and `apps/server/src/code/codeToolchainRegistry.ts` detect built-in host PATH
+  language-server presets (`pyright-langserver`, `rust-analyzer`, `gopls`,
+  `sourcekit-lsp`) without auto-installing anything and resolve host-owner
+  custom language servers configured in **Settings › Editor & terminal**
+  (mutating `CodeSettings.codeToolchains` requires a local window on the host).
+  Legacy stored `language-server` extension packages (`octant-language-server.json`)
+  are retired: historical journal records decode losslessly and resolve as
+  `host-prohibited`. `packages/domain/src/languageServerLaunchPolicy.ts`
+  decides a launch; `packages/contracts/src/codeLanguage.ts` holds the read,
+  document, and refusal contracts; and `code.language.read` is remote-approvable
+  in `remoteAccessPolicy.ts`.
 - **Companion (slice 2).** `apps/server/src/code/codeLanguageService.ts`
   authorizes each request and runs one server per checkout and component;
   `languageServerProcess.ts` launches it confined and keeps its receipt;

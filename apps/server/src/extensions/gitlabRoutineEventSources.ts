@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import type { AutomationIntegrationEvent, ProjectId, UtcTimestamp } from "@octant/contracts";
 import { asciiLowerCase } from "@octant/domain/forge-remote-identity";
-import type { ForgeChangeRequest } from "@octant/plugin-api/forge";
-import type { IntegrationEventSourceProvider } from "@octant/plugin-api/integration";
+import type { ForgeChangeRequest } from "@octant/plugin-host/ports/forge";
+import type { IntegrationEventSourceProvider } from "@octant/plugin-host/ports/integration";
 import { mapConcurrentOrdered } from "../code/boundedReads";
 import type { ForgeRouterWrites } from "../forges/forgeRouter";
 import { openedFilterValues, openedItemData } from "./openedItemData";

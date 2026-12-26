@@ -311,7 +311,7 @@ describe("the library model", () => {
     expect(jira.map((item) => item.connectorId)).toEqual(["atlassian"]);
   });
 
-  it("offers what was found in Claude Code and Codex as not yet installed here", () => {
+  it("offers MCP servers found in other tools as not yet connected here and ignores legacy plugin entries", () => {
     const items = buildLibrary({
       snapshot: snapshot(),
       connectors: [],
@@ -396,7 +396,7 @@ describe("the library's lead row and groups", () => {
   it("drops the lead row while a person searches or narrows to another kind", () => {
     const items = buildLibrary({ snapshot: undefined });
     expect(featuredItems(items, { ...all, query: "doop" })).toEqual([]);
-    expect(featuredItems(items, { ...all, kind: "plugin" })).toEqual([]);
+    expect(featuredItems(items, { ...all, kind: "mcp-server" })).toEqual([]);
     expect(featuredItems(items, { ...all, state: "installed" })).toEqual([]);
   });
 
@@ -448,45 +448,5 @@ describe("the library's lead row and groups", () => {
       filter,
     );
     expect(groups.map((group) => group.title)).toEqual(["Results"]);
-  });
-});
-
-describe("a skill's card line", () => {
-  const skillRecord = (name: string, description?: string, instructions?: string) => ({
-    skill: { qualifiedId: `agents-skills-directory:${name}:sha256:x` },
-    source: { kind: "agents-skills-directory" },
-    displayName: name,
-    ...(description === undefined ? {} : { description }),
-    ...(instructions === undefined ? {} : { instructions }),
-    reviewed: true,
-    desiredEnabled: true,
-    effectiveState: { kind: "effective" },
-  });
-
-  it("uses the skill's own description and leaves the line out when the host gives none", () => {
-    const items = buildLibrary({
-      snapshot: {
-        sequence: 1,
-        snapshotAt: "2026-11-02T00:00:00.000Z",
-        collisions: [],
-        packages: [],
-        skills: [
-          skillRecord("with-text", "Reviews diffs."),
-          skillRecord(
-            "found",
-            undefined,
-            '---\nname: found\ndescription: "Plans a release."\n---\nBody',
-          ),
-          skillRecord("bare", undefined, "---\nname: bare\n---\nBody"),
-        ],
-      } as never as ExtensionSnapshot,
-      connectors: [],
-    });
-    expect(items.find((item) => item.name === "with-text")?.summary).toBe("Reviews diffs.");
-    expect(items.find((item) => item.name === "found")?.summary).toBe("Plans a release.");
-    const bare = items.find((item) => item.name === "bare");
-    expect(bare).toBeDefined();
-    expect(bare && "summary" in bare).toBe(false);
-    expect(JSON.stringify(items)).not.toContain("written skill");
   });
 });

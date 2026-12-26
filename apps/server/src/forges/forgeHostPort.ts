@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { asciiLowerCase } from "@octant/domain/forge-remote-identity";
-import type { ForgeHost, ForgeHostPort, ForgeUnavailable } from "@octant/plugin-api/forge";
-import { INTEGRATION_CREDENTIAL_REF_HEADER } from "@octant/plugin-api/integration";
+import type { ForgeHost, ForgeHostPort, ForgeUnavailable } from "@octant/plugin-host/ports/forge";
+import { INTEGRATION_CREDENTIAL_REF_HEADER } from "@octant/plugin-host/ports/integration";
 import type { CiPlan, GitlabCiGate } from "./gitlabCiGate";
 
 const MAX_REDIRECTS = 3;

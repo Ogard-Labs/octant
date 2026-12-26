@@ -1186,4 +1186,52 @@ describe("@model in the composer", () => {
       `a @model(${instanceId}/gpt-5, reasoning=low) b`,
     );
   });
+
+  it("distinguishes Octant skills from native provider skills and deduplicates provider-folder duplicates", async () => {
+    const user = userEvent.setup();
+    const skillCommands = [
+      {
+        id: "skill:agents:provider:codex:tidy",
+        title: "tidy",
+        group: "Skills" as const,
+        detail: "Codex folder · Octant skill",
+        keywords: ["skill", "tidy", "Codex folder · Octant skill"],
+        action: { kind: "address" as const, reference: "$agents:provider:codex:tidy" },
+      },
+      {
+        id: "skill:agents:project:deploy",
+        title: "deploy",
+        group: "Skills" as const,
+        detail: "Project skill",
+        keywords: ["skill", "deploy", "Project skill"],
+        action: { kind: "address" as const, reference: "$agents:project:deploy" },
+      },
+    ];
+    render(
+      <OctantCommandProvider commands={skillCommands}>
+        <Harness
+          resolve={vi.fn(async () => true)}
+          mentions={{
+            label: "Codex",
+            mentions: [
+              { kind: "skill", name: "tidy", description: "Tidy the code" },
+              { kind: "skill", name: "deploy", scope: "project", description: "Deploy app" },
+            ],
+            scopeKey: "code:thread-dedupe:on",
+          }}
+        />
+      </OctantCommandProvider>,
+    );
+    const message = screen.getByRole("textbox", { name: "Message" });
+    await user.type(message, "@");
+    const labels = screen.getAllByRole("option").map((option) => option.textContent);
+    // The provider-folder duplicate (`tidy` from Codex folder) is deduplicated in favor of Codex's own skill.
+    expect(labels).not.toContain("tidyCodex folder · Octant skill");
+    // The distinct Octant Project skill is prefixed with `Octant ·` beside Codex's own skill.
+    expect(labels).toEqual([
+      "deployOctant · Project skill",
+      "$tidyCodex's own skill · Tidy the code",
+      "$deployProject · Codex's own skill · Deploy app",
+    ]);
+  });
 });

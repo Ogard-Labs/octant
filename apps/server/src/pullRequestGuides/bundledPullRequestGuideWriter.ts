@@ -4,11 +4,11 @@ import {
   type PullRequestGuideStopProposal,
   type PullRequestGuideWriteRequest,
   type PullRequestGuideWriter,
-} from "@octant/plugin-api/pull-request-guide-writer";
+} from "@octant/plugin-host/ports/pull-request-guide-writer";
 import {
   MAX_PULL_REQUEST_REVIEW_PROMPT_BYTES,
   type PullRequestReviewDiffSnapshot,
-} from "@octant/plugin-api/pull-request-reviewer";
+} from "@octant/plugin-host/ports/pull-request-reviewer";
 
 const encoder = new TextEncoder();
 

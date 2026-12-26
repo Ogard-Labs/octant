@@ -2,7 +2,7 @@ import { stripVTControlCharacters } from "node:util";
 import type {
   ForgeCiLogsResult as PluginLogs,
   ForgeCiRerunPlan as PluginPlan,
-} from "@octant/plugin-api/forge";
+} from "@octant/plugin-host/ports/forge";
 import type {
   ForgeCiLogEntry,
   ForgeCiLogsResult,

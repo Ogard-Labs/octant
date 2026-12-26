@@ -7,7 +7,7 @@ import {
 import type {
   PlatformStructuredOutputHostPort,
   PlatformToolHostPort,
-} from "@octant/plugin-api/platform-tools";
+} from "@octant/plugin-host/ports/platform-tools";
 import {
   SUBMIT_OUTPUT_TOOL_DEFINITION,
   SUBMIT_OUTPUT_TOOL_NAME,

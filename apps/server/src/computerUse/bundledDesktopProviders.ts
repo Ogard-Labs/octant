@@ -1,5 +1,5 @@
 import type { DesktopProviderSetupReason } from "@octant/contracts";
-import type { DesktopProvider } from "@octant/plugin-api/desktop-provider";
+import type { DesktopProvider } from "@octant/plugin-host/ports/desktop-provider";
 import type { RegisteredDesktopProvider } from "./desktopLeaseService";
 
 export interface BundledDesktopProvidersInput {

@@ -11,7 +11,7 @@
 import {
   PULL_REQUEST_GUIDE_WRITER_CONTRIBUTION_KIND,
   type PullRequestGuideWriter,
-} from "@octant/plugin-api/pull-request-guide-writer";
+} from "./ports/pullRequestGuideWriter";
 
 export interface PullRequestGuideWriterActivationFacts {
   readonly installed: boolean;

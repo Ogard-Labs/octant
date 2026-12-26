@@ -3,7 +3,7 @@ import type {
   IntegrationActivityCard,
   IntegrationActivitySource,
   IntegrationHostPort,
-} from "@octant/plugin-api/integration";
+} from "@octant/plugin-host/ports/integration";
 import type { GithubAuthenticationSnapshot, GithubCapabilityKind } from "@octant/contracts";
 import { decideGithubCatalogueRead } from "@octant/domain";
 import { decodeActivityRecord, type ActivityRecord } from "@octant/contracts/code-home-activity";

@@ -4,7 +4,7 @@ import {
   type PullRequestGuideWriteOutcome,
   type PullRequestGuideWriteRequest,
   type PullRequestGuideWriter,
-} from "@octant/plugin-api/pull-request-guide-writer";
+} from "@octant/plugin-host/ports/pull-request-guide-writer";
 import {
   offeredPullRequestGuideWriters,
   type OfferedPullRequestGuideWriter,

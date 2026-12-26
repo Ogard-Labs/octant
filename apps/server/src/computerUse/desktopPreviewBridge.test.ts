@@ -1,6 +1,6 @@
 import { request } from "node:http";
 import { connect } from "node:net";
-import type { DesktopPreviewRelay } from "@octant/plugin-api/desktop-provider";
+import type { DesktopPreviewRelay } from "@octant/plugin-host/ports/desktop-provider";
 import { mkdtemp, rm, lstat, unlink, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

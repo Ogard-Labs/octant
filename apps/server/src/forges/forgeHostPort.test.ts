@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ForgeHost } from "@octant/plugin-api/forge";
-import { INTEGRATION_CREDENTIAL_REF_HEADER } from "@octant/plugin-api/integration";
+import type { ForgeHost } from "@octant/plugin-host/ports/forge";
+import { INTEGRATION_CREDENTIAL_REF_HEADER } from "@octant/plugin-host/ports/integration";
 import {
   decodeForgeHost,
   decodeForgeKind,

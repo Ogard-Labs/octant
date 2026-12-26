@@ -50,7 +50,7 @@ import {
   replicaInGoodStanding,
   type ReplicaHeldRecord,
 } from "@octant/domain/replica-membership-policy";
-import type { ReplicaStore, ReplicaStorePutResult } from "@octant/plugin-api/replica-store";
+import type { ReplicaStore, ReplicaStorePutResult } from "@octant/plugin-host/ports/replica-store";
 import { AggregateHeadsProjection } from "../persistence/aggregateHeadsProjection";
 import { EventRegistry } from "../persistence/eventRegistry";
 import { Journal } from "../persistence/journal";

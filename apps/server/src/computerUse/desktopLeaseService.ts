@@ -91,7 +91,7 @@ import {
   type DesktopProvider,
   type DesktopScreen,
   type DesktopTeardownPort,
-} from "@octant/plugin-api/desktop-provider";
+} from "@octant/plugin-host/ports/desktop-provider";
 import type { ComputerUseOwner } from "@octant/contracts/computer-use-plugin";
 import { Schema } from "effect";
 import type { Journal } from "../persistence/journal";

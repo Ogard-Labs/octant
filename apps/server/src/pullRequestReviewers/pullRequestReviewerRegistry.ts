@@ -6,7 +6,7 @@ import {
   type PullRequestReviewRequest,
   type PullRequestReviewer,
   type PullRequestReviewerId,
-} from "@octant/plugin-api/pull-request-reviewer";
+} from "@octant/plugin-host/ports/pull-request-reviewer";
 import {
   offeredPullRequestReviewers,
   type OfferedPullRequestReviewer,
