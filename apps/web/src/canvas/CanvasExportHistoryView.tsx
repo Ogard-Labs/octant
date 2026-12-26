@@ -149,6 +149,7 @@ export function CanvasExportHistoryView(props: HistoryProps) {
 
 export type LostExport = Pick<
   CanvasExportApprovalCard,
+  | "canvasId"
   | "approvalId"
   | "versionId"
   | "sequence"
@@ -156,17 +157,26 @@ export type LostExport = Pick<
   | "targetId"
   | "destinationLabel"
   | "destinationPath"
->;
+> & {
+  readonly reason: "lost" | "frame-mismatch";
+  readonly frameCount: number | undefined;
+};
 
 /** This view has no prepare or decide callback. Only the exact approval can settle the question. */
 export function CanvasExportRecovery(
-  props: HistoryProps & {
+  props: Omit<HistoryProps, "canvasId"> & {
     readonly lost: LostExport;
     readonly onClose: (() => void) | undefined;
   },
 ) {
-  const { history, refresh } = useHistory(props);
   const { lost } = props;
+  // History only knows the count. It cannot settle contradictory frame IDs.
+  const loadHistory = lost.reason === "frame-mismatch" ? undefined : props.loadHistory;
+  const { history, refresh } = useHistory({
+    canvasId: lost.canvasId,
+    scope: props.scope,
+    loadHistory,
+  });
   const result = useRef<HTMLParagraphElement>(null);
   const match =
     history === "unavailable"
@@ -178,6 +188,7 @@ export function CanvasExportRecovery(
             entry.sequence === lost.sequence &&
             entry.targetId === lost.targetId &&
             entry.format === lost.format &&
+            entry.frameCount === lost.frameCount &&
             (entry.outcome.kind !== "exported" || lost.targetId !== FOLDER_TARGET) &&
             (entry.outcome.kind !== "saved" ||
               (lost.targetId === FOLDER_TARGET && entry.outcome.path === lost.destinationPath)),
@@ -209,7 +220,7 @@ export function CanvasExportRecovery(
       ) : null}
       <OctantDialogFooter>
         {match?.outcome.kind === "saved" ? <CopySavedPath path={match.outcome.path} /> : null}
-        {!uncertain || props.loadHistory === undefined ? null : (
+        {!uncertain || loadHistory === undefined ? null : (
           <OctantButton
             type="button"
             variant="outline"

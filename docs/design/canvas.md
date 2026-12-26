@@ -6220,11 +6220,19 @@ receipt provides **Copy path** (the first image for a set). The path records
 where the copy was written. It says nothing about its present location or
 contents. History carries no exported body, digest, link or remote identifier.
 
+**Confirming selected frames.** The approval card must name the requested
+design block and frame IDs in order. A returned record for that approval
+must match the card, including whether it names a selection at all. If the
+selections disagree, ask the person to check the destination. History holds
+only a count, so it cannot resolve a conflict between frame IDs.
+
 **Lost replies.** A dispatched intent without a recorded outcome appears as
 unconfirmed, even before restart. An outcome takes that intent’s place. If
 approval loses its reply, the window drops the card and checks history once.
 **Check history** repeats only that read. Match the Canvas, approval, version,
-sequence, destination, format and any saved path against the reviewed copy.
+sequence, destination, format, selected frame count and any saved path
+against the reviewed copy. A missing count matches only a card without a
+frame selection.
 An absent, mismatched or uncertain result cannot confirm delivery. Ask the
 person to check the destination before making another copy. Another delivery
 requires a fresh review and approval. No read resends an export.

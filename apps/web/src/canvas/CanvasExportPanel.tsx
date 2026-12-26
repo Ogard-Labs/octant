@@ -71,6 +71,18 @@ function picturesOfFrames(format: CanvasExportFormat): boolean {
   return format === "png" || format === "pdf";
 }
 
+function sameFrames(
+  left: CanvasExportChosenFrames | undefined,
+  right: CanvasExportChosenFrames | undefined,
+): boolean {
+  if (left === undefined || right === undefined) return left === right;
+  return (
+    left.blockId === right.blockId &&
+    left.frameIds.length === right.frameIds.length &&
+    left.frameIds.every((id, index) => id === right.frameIds[index])
+  );
+}
+
 const FORMAT_OPTIONS = {
   ...FORMAT_LABEL,
   pptx: "PowerPoint (slide pictures, not editable)",
@@ -186,7 +198,7 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
     setLinkPassword("");
     setFormat(undefined);
     setDeckId(undefined);
-  }, [props.offers.versionId, props.offers.sequence, unavailable]);
+  }, [props.offers.canvasId, props.offers.versionId, props.offers.sequence, unavailable]);
   // Notices the host confirmed dismissed in this panel; the next offers read
   // no longer lists them.
   const [dismissed, setDismissed] = useState<ReadonlyArray<string>>([]);
@@ -271,9 +283,7 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
           result.card.format !== chosenFormat ||
           result.card.editableDeck?.blockId !== editableDeck?.blockId ||
           result.card.editableDeck?.title !== editableDeck?.title ||
-          result.card.frames?.blockId !== frames?.blockId ||
-          result.card.frames?.frameIds.length !== frames?.frameIds.length ||
-          result.card.frames?.frameIds.some((id, index) => frames?.frameIds[index] !== id) ||
+          !sameFrames(result.card.frames, frames) ||
           (props.folderOnly &&
             (result.card.destinationPath === undefined ||
               result.card.replacesExisting ||
@@ -330,16 +340,19 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
       );
       return;
     }
-    const { approvalId, versionId, sequence, targetId, destinationLabel, destinationPath } = card;
-    const recover = () =>
+    const { canvasId, approvalId, versionId, sequence, targetId, format } = card;
+    const recover = (reason: LostExport["reason"] = "lost") =>
       setLost({
+        reason,
+        canvasId,
         approvalId,
         versionId,
         sequence,
-        format: card.format,
+        format,
+        frameCount: card.frames?.frameIds.length,
         targetId,
-        destinationLabel,
-        destinationPath,
+        destinationLabel: card.destinationLabel,
+        destinationPath: card.destinationPath,
       });
     setBusy(true);
     setMessage(undefined);
@@ -347,8 +360,8 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
       const result = await props.onDecide({
         schemaVersion: 1,
         kind: "canvas-export-decision",
-        canvasId: props.offers.canvasId,
-        approvalId: card.approvalId,
+        canvasId,
+        approvalId,
         decision,
         // The choice is only sent when the card actually offered one; a
         // destination with no audience never sees an audience field.
@@ -373,12 +386,16 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
           (result.kind === "exported" &&
             (result.record.approvalId !== approvalId ||
               result.record.versionId !== versionId ||
-              result.record.canvasId !== card.canvasId ||
+              result.record.canvasId !== canvasId ||
               result.record.targetId !== targetId ||
               result.record.sequence !== sequence ||
-              result.record.format !== card.format)))
+              result.record.format !== format)))
       ) {
         recover();
+        return;
+      }
+      if (result.kind === "exported" && !sameFrames(result.record.frames, card.frames)) {
+        recover("frame-mismatch");
         return;
       }
       if (result.kind === "exported" || result.kind === "unrecorded") {
@@ -423,7 +440,14 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
   }
 
   if (lost !== undefined) {
-    return <CanvasExportRecovery {...historyProps} lost={lost} onClose={props.onClose} />;
+    return (
+      <CanvasExportRecovery
+        scope={historyProps.scope}
+        loadHistory={props.loadHistory}
+        lost={lost}
+        onClose={props.onClose}
+      />
+    );
   }
 
   if (props.folderOnly && savedPath !== undefined) {

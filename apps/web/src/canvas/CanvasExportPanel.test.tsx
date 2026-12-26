@@ -1,4 +1,6 @@
 import {
+  decodeCanvasExportApprovalCard,
+  decodeCanvasExportDecideResult,
   decodeCanvasExportOfferList,
   decodeCanvasExportHistory,
   decodeCanvasExportPrepareResult,
@@ -9,7 +11,7 @@ import { decodeFolderBrowseResult } from "@octant/contracts/folder-browse";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { CanvasExportPanel } from "./CanvasExportPanel";
+import { CanvasExportPanel, type CanvasExportPanelProps } from "./CanvasExportPanel";
 import { CanvasSaveCopyPanel } from "./CanvasSaveCopyPanel";
 import { folderCopyFixture } from "./folderCopyFixture";
 
@@ -834,6 +836,173 @@ describe("CanvasExportPanel", () => {
       currentSequence: 3,
       entries,
     });
+
+  describe("picture export confirmation", () => {
+    type Selection = { readonly blockId: string; readonly frameIds: readonly string[] };
+    const selection: Selection = { blockId: "site", frameIds: ["home", "pricing"] };
+    const path = "/Users/me/Delivery/Report.pdf";
+    const whole = { ...recorded, format: "pdf", outcome: { kind: "saved", path } };
+    const entry = { ...whole, frameCount: 2 };
+    const identity = {
+      schemaVersion: 1,
+      canvasId,
+      versionId,
+      sequence: 1,
+      targetId: folderTarget,
+      destinationLabel: folderLabel,
+      approvalId,
+      format: "pdf",
+      payloadDigest: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    };
+    function receipt(frames: Selection | undefined) {
+      return decodeCanvasExportDecideResult({
+        kind: "exported",
+        record: {
+          ...identity,
+          kind: "canvas-export",
+          exportId: entry.exportId,
+          frames,
+          outcome: { kind: "receipt", receipt: { kind: "path", path } },
+        },
+      });
+    }
+
+    async function approvePdf(
+      frames: Selection | undefined,
+      onDecide: CanvasExportPanelProps["onDecide"],
+      loadHistory: NonNullable<CanvasExportPanelProps["loadHistory"]>,
+    ) {
+      const user = userEvent.setup();
+      const card = decodeCanvasExportApprovalCard({
+        ...identity,
+        kind: "canvas-export-approval",
+        title: "Report",
+        destinationPath: path,
+        files: [{ name: "Report.pdf", byteLength: 80 }],
+        byteLength: 80,
+        expiresAt: "2026-08-01T21:10:00.000Z",
+        drawsDesignFrames: true,
+        frames,
+      });
+      const onPrepare = vi.fn().mockResolvedValue({ kind: "approval", card });
+      render(
+        <CanvasExportPanel
+          offers={offerFor(folderTarget, "pdf")}
+          {...(card.frames === undefined
+            ? {}
+            : { frames: { ...card.frames, label: "Home and Pricing" } })}
+          onPrepare={onPrepare}
+          onDecide={onDecide}
+          loadHistory={loadHistory}
+        />,
+      );
+      await user.click(screen.getByRole("button", { name: "Review export" }));
+      await user.click(await screen.findByRole("button", { name: "Save a copy" }));
+      return { user, onPrepare };
+    }
+
+    const allHistory = (...entries: readonly unknown[]) => ({
+      ...history(...entries),
+      scope: "all" as const,
+    });
+
+    it("confirms a recorded copy of the exact ordered selection", async () => {
+      const loadHistory = vi.fn().mockResolvedValue(allHistory());
+      const onDecide = vi.fn().mockResolvedValue(receipt(selection));
+      const { onPrepare } = await approvePdf(selection, onDecide, loadHistory);
+      expect(screen.getByRole("status")).toHaveTextContent(
+        `Saved locally. Version 1 · PDF · ${path}`,
+      );
+      expect(screen.getByRole("button", { name: "Copy path" })).toBeVisible();
+      expect(loadHistory).toHaveBeenCalledOnce();
+      expect(onPrepare).toHaveBeenCalledOnce();
+      expect(onDecide).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+      ["another block", selection, { ...selection, blockId: "other" }],
+      ["another frame", selection, { ...selection, frameIds: ["home", "about"] }],
+      ["reordered frames", selection, { ...selection, frameIds: ["pricing", "home"] }],
+      ["fewer frames", selection, { ...selection, frameIds: ["home"] }],
+      ["missing selection", selection, undefined],
+      ["unexpected selection", undefined, selection],
+    ] as const)(
+      "never confirms a contradictory record from its count alone (%s)",
+      async (_, reviewed, returned) => {
+        const onDecide = vi.fn().mockResolvedValue(receipt(returned));
+        const loadHistory = vi
+          .fn()
+          .mockResolvedValueOnce(allHistory())
+          .mockResolvedValue(allHistory(entry));
+        const { onPrepare } = await approvePdf(reviewed, onDecide, loadHistory);
+        expect(screen.getByRole("status")).toHaveTextContent("Check the folder");
+        expect(screen.queryByText(/Saved locally/)).toBeNull();
+        expect(
+          screen.queryByRole("button", {
+            name: /Copy path|Review export|Save a copy|Check history/,
+          }),
+        ).toBeNull();
+        expect(loadHistory).toHaveBeenCalledOnce();
+        expect(onPrepare).toHaveBeenCalledOnce();
+        expect(onDecide).toHaveBeenCalledOnce();
+      },
+    );
+
+    it("checks the selected frame count and approval details after a lost reply without resending", async () => {
+      const onDecide = vi.fn().mockRejectedValue(new Error("Disconnected"));
+      const otherId = "66666666-6666-4666-8666-666666666666";
+      const mismatches = [
+        allHistory(whole),
+        allHistory({ ...entry, frameCount: 1 }),
+        allHistory({ ...entry, versionId: nextFolderOffers.versionId }),
+        allHistory({ ...entry, sequence: 2 }),
+        allHistory({ ...entry, targetId: "other" }),
+        allHistory({ ...entry, format: "png" }),
+        allHistory({ ...entry, approvalId: otherId }),
+        allHistory({ ...entry, outcome: { kind: "saved", path: "/Users/me/Other.pdf" } }),
+        { ...allHistory(entry), canvasId: otherId },
+        history(entry),
+      ];
+      const loadHistory = vi.fn().mockResolvedValueOnce(allHistory());
+      for (const mismatch of mismatches) loadHistory.mockResolvedValueOnce(mismatch);
+      loadHistory.mockResolvedValueOnce(allHistory(entry));
+      const { user, onPrepare } = await approvePdf(selection, onDecide, loadHistory);
+      for (let check = 0; check < mismatches.length; check++) {
+        expect(screen.getByRole("status")).toHaveTextContent(
+          /couldn’t confirm.*PDF · 2 selected frames/,
+        );
+        expect(
+          screen.queryByRole("button", { name: /Copy path|Review export|Save a copy/ }),
+        ).toBeNull();
+        await user.click(screen.getByRole("button", { name: "Check history" }));
+      }
+      expect(screen.getByRole("status")).toHaveTextContent(
+        `Saved locally · Version 1 · PDF · 2 selected frames · ${path}`,
+      );
+      expect(screen.getByRole("button", { name: "Copy path" })).toBeVisible();
+      expect(loadHistory).toHaveBeenCalledTimes(mismatches.length + 2);
+      expect(loadHistory).toHaveBeenLastCalledWith(canvasId, "all");
+      expect(onPrepare).toHaveBeenCalledOnce();
+      expect(onDecide).toHaveBeenCalledOnce();
+    });
+
+    it("recovers a whole PDF only from history without a selection", async () => {
+      const onDecide = vi.fn().mockRejectedValue(new Error("Disconnected"));
+      const loadHistory = vi
+        .fn()
+        .mockResolvedValueOnce(allHistory())
+        .mockResolvedValueOnce(allHistory(entry))
+        .mockResolvedValueOnce(allHistory(whole));
+      const { user, onPrepare } = await approvePdf(undefined, onDecide, loadHistory);
+      expect(screen.getByRole("status")).toHaveTextContent("Check the folder");
+      await user.click(screen.getByRole("button", { name: "Check history" }));
+      expect(screen.getByRole("status")).toHaveTextContent(
+        `Saved locally · Version 1 · PDF · ${path}`,
+      );
+      expect(onPrepare).toHaveBeenCalledOnce();
+      expect(onDecide).toHaveBeenCalledOnce();
+    });
+  });
 
   const unsupported =
     "Slide 2 cannot be made editable. Use Print / Save PDF for a fixed copy of this Canvas.";
