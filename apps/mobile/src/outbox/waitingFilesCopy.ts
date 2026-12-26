@@ -49,6 +49,7 @@ export const WAITING_FILES_COPY = {
       "The branch is checked with your computer. Choose Start right away to let this thread wait.",
     branch: "A linked branch is checked with your computer. Remove it to let this thread wait.",
     todo: "A to-do is linked by your computer. Remove it to let this thread wait.",
+    issue: "Your computer reads the issue. Remove it to let this thread wait.",
     unanswered: "Your computer may already have started this. Send again when it is back.",
   },
 } as const;

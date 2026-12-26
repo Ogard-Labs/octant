@@ -18,7 +18,10 @@ export interface NewThreadDraftToWait {
   readonly workspace: CodeNewThreadWorkspace | undefined;
   /** What the computer has to be asked about before the thread is made. */
   readonly needsComputer: Readonly<
-    Record<"terminal" | "coordinator" | "check" | "branch" | "todo" | "unanswered", boolean>
+    Record<
+      "terminal" | "coordinator" | "check" | "branch" | "todo" | "issue" | "unanswered",
+      boolean
+    >
   >;
 }
 

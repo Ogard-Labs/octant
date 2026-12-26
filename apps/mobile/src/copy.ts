@@ -121,6 +121,7 @@ export const MOBILE_COPY = {
   outboxEdit: "Edit",
   outboxTryAgain: "Send again",
   outboxTooOld: "Written more than a day ago, so it was not sent on its own.",
+  outboxModes: { chat: "Chat", work: "Work", code: "Code" },
   outboxOtherComputer: "This is not the computer it was written for, so it is not sent there.",
   outboxNoComputer: "Your computers could not be read just now. Try again.",
   outboxPairedAgain: "This phone was paired again. Send it again if it still applies.",

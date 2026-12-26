@@ -853,6 +853,7 @@ export function NewThreadProvider(props: {
           check: mode === "code" && codeChecked,
           branch: mode === "code" && linkedBranch !== undefined,
           todo: todoSource !== undefined,
+          issue: mode === "code" && issueSource !== undefined,
           unanswered: codeRetry !== undefined,
         },
       },

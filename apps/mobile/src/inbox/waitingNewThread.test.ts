@@ -14,6 +14,7 @@ const nothing = {
   check: false,
   branch: false,
   todo: false,
+  issue: false,
   unanswered: false,
 };
 const draft = (fields: Partial<NewThreadDraftToWait> = {}): NewThreadDraftToWait => ({

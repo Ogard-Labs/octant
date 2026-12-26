@@ -268,7 +268,6 @@ async function change(
           result.message !== undefined
             ? result.message
             : (REFUSAL[result.reason] ?? QUEUE_FAILED),
-        reason: result.reason,
       };
     if (result.status !== "conflict") return { status: "queued", snapshot: result.snapshot };
     held = result.snapshot;
