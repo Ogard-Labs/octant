@@ -26,6 +26,12 @@ export function phrasesIn(source: string, fileName: string): ReadonlyArray<strin
     if (ts.isCallExpression(node) && node.expression.getText(file) === "t") {
       const [phrase] = node.arguments;
       if (phrase !== undefined && ts.isStringLiteralLike(phrase)) phrases.push(phrase.text);
+    } else if (ts.isCallExpression(node) && node.expression.getText(file) === "tSense") {
+      const [word, sense] = node.arguments;
+      if (word !== undefined && sense !== undefined)
+        phrases.push(
+          `${ts.isStringLiteralLike(word) ? word.text : ""} (${ts.isStringLiteralLike(sense) ? sense.text : ""})`,
+        );
     } else if (
       ts.isTaggedTemplateExpression(node) &&
       ["t", "say"].includes(node.tag.getText(file))

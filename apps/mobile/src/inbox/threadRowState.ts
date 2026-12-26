@@ -9,7 +9,7 @@ import {
 import { PULL_REQUEST_PRESENTATION } from "@octant/theme/status-presentation";
 import { MOBILE_COPY } from "../copy";
 import { mobileThreadShelf, mobileThreadWoke } from "./threadShelf";
-import { t, tShared, tSpan, withinSentence } from "../language/translate";
+import { t, tSense, tShared, tSpan, withinSentence } from "../language/translate";
 
 /**
  * A Code thread whose own lifecycle the host records as `waiting` or
@@ -291,7 +291,7 @@ export function pullRequestSpoken(pullRequests: MobileRowPullRequests): string {
   const { state } = pullRequests;
   return state === "unknown"
     ? t`Pull request ${pullRequests.number}`
-    : t`Pull request ${pullRequests.number}, ${withinSentence(tShared(PULL_REQUEST_PRESENTATION[state].label))}`;
+    : t`Pull request ${pullRequests.number}, ${withinSentence(state === "open" ? tSense("Open", "state") : tShared(PULL_REQUEST_PRESENTATION[state].label))}`;
 }
 
 /**

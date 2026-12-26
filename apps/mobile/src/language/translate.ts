@@ -56,6 +56,16 @@ export function t(phrase: string | TemplateStringsArray, ...values: ReadonlyArra
 }
 
 /**
+ * A word English uses for two things, in the one meant: `tSense("Open", "state")`
+ * for what is not closed, beside `t("Open")` for the button. Its translation
+ * stands under `Open (state)`.
+ */
+export function tSense(word: string, sense: string): string {
+  const found = catalogue?.[`${word} (${sense})`];
+  return typeof found === "string" ? found : word;
+}
+
+/**
  * A sentence from a package that computers share, which the phone holds only as
  * finished English. Its translation is found by its wording; anything else, a
  * computer's own words among them, is returned as it came.

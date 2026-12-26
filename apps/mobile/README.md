@@ -185,7 +185,8 @@ physical phones and updates on a paired Linux host still require live checks.
 
 Write what the app says in English, inside `t`: `t("Send")`, or
 ``t`${count} files` `` where a value goes in. `tShared` is for a finished
-sentence from a shared package. The [language rules](../../docs/design/mobile-maturity.md#languages)
+sentence from a shared package, and `tSense("Open", "state")` for a word English
+uses for two things. The [language rules](../../docs/design/mobile-maturity.md#languages)
 say what is translated and what never is. To see what the catalogues in
 `src/language/catalogs` lack or no longer need:
 

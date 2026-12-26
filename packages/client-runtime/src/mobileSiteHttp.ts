@@ -45,7 +45,6 @@ const MAX_HEADERS = 128;
 const METHOD = /^[A-Z][A-Z0-9-]{0,15}$/;
 const TOKEN = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
 /** Everything but the control characters a header value may never carry. */
-// eslint-disable-next-line no-control-regex
 const HEADER_VALUE = /^[\t\x20-\x7e\x80-\xff]*$/;
 const TARGET = /^\/[\x21-\x7e]*$/;
 

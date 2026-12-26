@@ -1,6 +1,6 @@
 import type { IssueActionRefusal } from "@octant/contracts/issue-actions";
 import type { GithubCatalogueUnavailableReason } from "@octant/contracts";
-import { t } from "../language/translate";
+import { t, tSense } from "../language/translate";
 
 type Tracker = "github" | "linear";
 
@@ -16,7 +16,7 @@ export const ISSUES_COPY = {
   linear: t("Linear"),
   computer: t("Computers"),
   state: t("State"),
-  open: t("Open"),
+  open: tSense("Open", "state"),
   closed: t("Closed"),
   all: t("All"),
   repository: t("Repository"),

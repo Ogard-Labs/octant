@@ -872,6 +872,8 @@ Portuguese, Polish, Russian, Japanese, Korean and Simplified Chinese.
 - **English is in the code.** A phrase is `t("Send")` or ``t`${count} files` ``,
   and a catalogue in `apps/mobile/src/language/catalogs` maps it to its
   translation. A phrase no catalogue has is shown in English, never as a key.
+  A word English uses for two things says which one it is:
+  `tSense("Open", "state")` beside `t("Open")` for the button.
   A shared label that puts values into words takes the client's words (`Say` in
   `packages/domain/src/say.ts`); any other shared sentence is looked up by its
   wording (`tShared`). Every catalogue holds the same phrases, each with the

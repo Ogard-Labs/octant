@@ -1,5 +1,5 @@
 import type { MobileHostHealthKind } from "./session/MobileHostSessionHub";
-import { t, tNumber, tShared } from "./language/translate";
+import { t, tNumber, tSense, tShared } from "./language/translate";
 
 /** User-facing mobile copy. Keep Octant-owned; no third-party product names. */
 export const MOBILE_PRODUCT_NAME = t("Octant");
@@ -65,7 +65,7 @@ export const MOBILE_COPY = {
   // The New tab's caption. UIKit captions a search-role tab "Search" unless it has a title.
   newTab: t("New"),
   /** Before the computer's name under the question: "on Studio Mac". */
-  newThreadOn: t("on"),
+  newThreadOn: tSense("on", "place"),
   newCodeWhere: t("Where it starts"),
   newCodeWorktree: t("New worktree"),
   newCodeCheckout: t("Current checkout"),
@@ -383,7 +383,7 @@ export const MOBILE_COPY = {
     "The widget shows each account's provider and the name you gave it, never an email address. It updates when you open Octant.",
   ),
   todosNew: t("Add a to-do"),
-  todosOpen: t("Open"),
+  todosOpen: tSense("Open", "to-dos"),
   todosDone: t("Done"),
   todosLoading: t("Reading your to-dos…"),
   todosEmpty: t(
@@ -1050,7 +1050,7 @@ export const MOBILE_COPY = {
   pullRequestSwipeThread: t("Thread"),
   pullRequestSwipeRefresh: t("Refresh"),
   pullRequestBackToFiles: t("All changed files"),
-  pullRequestOpen: t("Open"),
+  pullRequestOpen: tSense("Open", "state"),
   pullRequestDraft: t("Draft"),
   pullRequestMerged: t("Merged"),
   pullRequestClosed: t("Closed"),

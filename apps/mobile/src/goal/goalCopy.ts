@@ -1,5 +1,5 @@
 import type { GoalLoopStatus, ThreadGoalEvidenceRef, ThreadGoalStatus } from "@octant/contracts";
-import { t, tNumber } from "../language/translate";
+import { t, tNumber, tSense } from "../language/translate";
 
 /** Every word of a thread's Goal and its loop on the phone, in the computer's own terms. */
 export const GOAL_COPY = {
@@ -14,7 +14,7 @@ export const GOAL_COPY = {
     active: t("Active"),
     paused: t("Paused"),
     "budget-limited": t("Budget spent"),
-    complete: t("Complete"),
+    complete: tSense("Complete", "state"),
   } satisfies Record<ThreadGoalStatus, string>,
   statusSaid: (status: string): string => t`Goal: ${status}`,
   pause: t("Pause"),

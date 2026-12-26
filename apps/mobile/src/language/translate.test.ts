@@ -1,7 +1,17 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { datesFor, languageForPhone, parseLanguageChoice } from "./languages";
 import { routineScheduleLabel } from "@octant/domain/routine-presentation";
-import { pluralForm, speak, spokenLabels, t, tNumber, tParts, tShared, tSpan } from "./translate";
+import {
+  pluralForm,
+  speak,
+  spokenLabels,
+  t,
+  tNumber,
+  tParts,
+  tSense,
+  tShared,
+  tSpan,
+} from "./translate";
 
 afterEach(() => speak("en", undefined));
 
@@ -20,6 +30,16 @@ describe("the app's words", () => {
   it("stay in English where a phrase has no translation", () => {
     speak("nb", {});
     expect(t`Snoozed until ${"Monday"}`).toBe("Snoozed until Monday");
+  });
+
+  it("tell apart what English calls by one word", () => {
+    expect(tSense("Open", "state")).toBe("Open");
+    speak("nb", { Open: "Åpne", "Open (state)": "Åpen" });
+    expect([t("Open"), tSense("Open", "state"), tSense("Open", "door")]).toEqual([
+      "Åpne",
+      "Åpen",
+      "Open",
+    ]);
   });
 
   it("follow the count in a language with more than one plural", () => {
