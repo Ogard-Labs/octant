@@ -955,10 +955,13 @@ draining, and queued helpers wait until the drain lifts.
 Use Node 24 or later with the Bun version pinned in `package.json`. The
 `.node-version` selects Node 24 for local development and CI test jobs. The
 merge queue and manual CI runs repeat the web and server unit suites on
-a pinned Node 26 release, with four parallel shards per suite. Ready pull
-requests repeat affected suites on Node 26 for changes to dependencies,
-tooling, server process, HTTP runtime and SQLite boundaries, host runtime
-or CLI code.
+a pinned Node 26 release. A pull request leaves that to the queue, which
+runs it on the commit that lands.
+
+The long suites are split into shares across machines so that no job takes
+much longer than the others, since the slowest one decides how long a merge
+takes. When a suite outgrows its shares, add shares, and count them against
+the machines the account may run at once.
 
 On a ready pull request, [CI](../../.github/workflows/ci.yml) always runs
 the static checks, typechecks and build. It checks commit identities in a
@@ -981,18 +984,22 @@ shared packages and tooling.
 [Packaged macOS](../../.github/workflows/packaged-macos.yml) builds one
 fresh unsigned app for the selected Browser and Canvas checks. Each uses its
 own copy, data and evidence. A change to shared packaging or the smoke
-launcher runs both checks. A change to the Canvas seed runs Canvas alone.
+launcher runs both checks. A change to the Canvas seed, or to the Canvas and
+Settings screens the check walks through, runs Canvas alone.
 Canvas always drives Settings through the native controller. Manual runs
 can select either check or both. Work confinement retains its own workflow.
 
-Whenever the macOS desktop job runs, it exercises the Nightly client and
-the scripts suite across workspace boundaries. Desktop changes add the
-desktop typecheck, tests and native Browser checks. Server changes add the
-upload, export and macOS server probes. Either runs Canvas containment.
-Changes under `apps/desktop/native/` run both groups because the server
-uses desktop helpers for confinement. The job can restore the Bun dependency
-cache in the merge queue, but only saves it on pull requests and manual runs.
-A cache saved on a temporary queue ref cannot warm the next group.
+The macOS checks run on up to three Macs: the desktop app and Browser
+checks, the scripts suite with the Nightly client, and the confinement and
+export probes. The required check compares all three with the plan. Whenever
+they run, they exercise the Nightly client and the scripts suite across
+workspace boundaries. Desktop changes add the desktop typecheck, tests and
+native Browser checks. Server changes add the upload, export and macOS
+server probes. Either runs Canvas containment. Changes under
+`apps/desktop/native/` run both groups because the server uses desktop
+helpers for confinement. They can restore the Bun dependency cache in the
+merge queue, but only save it on pull requests and manual runs. A cache
+saved on a temporary queue ref cannot warm the next group.
 
 ```sh
 bun install --frozen-lockfile

@@ -60,23 +60,17 @@ describe("CI changes", () => {
 });
 
 describe("pull request checks", () => {
-  it.each([
-    [["apps/web/src/App.test.tsx"], []],
-    [["apps/server/src/server.test.ts"], []],
-    [["apps/web/vitest.config.ts"], ["web"]],
-    [["apps/server/src/nodeServe.ts"], ["server"]],
-    [["apps/server/src/serveRuntime.ts"], ["server"]],
-    [["apps/server/src/persistence/sqlitePort.ts"], ["server"]],
-    [["apps/mobile/src/App.tsx"], []],
-    [
-      ["apps/server/src/process/launch.ts", "apps/web/src/App.tsx"],
-      ["web", "server"],
-    ],
-    [[], ["web", "server"]],
-  ])("runs each affected Node 26 suite independently for %j", (files, suites) => {
-    const scope = selectCiScope(files);
-    expect(scope.nodeSuites).toEqual(suites);
-    expect(scope.jobs.includes("node-compatibility")).toBe(suites.length > 0);
+  it("leaves the second Node to the merge queue, except where the changes cannot be read", () => {
+    for (const path of [
+      "apps/server/src/nodeServe.ts",
+      "apps/server/src/persistence/sqlitePort.ts",
+      "apps/web/vite.config.ts",
+      "scripts/run-verification.ts",
+      "bun.lock",
+    ]) {
+      expect(selectCiScope([path]).jobs, path).not.toContain("node-compatibility");
+    }
+    expect(selectCiScope([]).jobs).toContain("node-compatibility");
   });
 
   it("still runs the affected unit suites when only their tests change", () => {
@@ -145,6 +139,12 @@ describe("pull request checks", () => {
     for (const path of [
       "scripts/native/canvas-smoke-control.swift",
       "scripts/seed-canvas-fixtures.ts",
+      // The screens the Canvas check walks through.
+      "apps/web/src/canvas/CanvasWorkspaceTab.tsx",
+      "apps/web/src/settings/GitHubConnectionSettings.tsx",
+      "apps/web/src/shell/SettingsView.tsx",
+      "apps/web/src/shell/ShellSettingsSurface.tsx",
+      "apps/web/src/shell/ComputersSettingsPage.tsx",
     ]) {
       expect(selectCiScope([path]).packaged, path).toEqual(["canvas"]);
     }
@@ -160,7 +160,14 @@ describe("pull request checks", () => {
     ]) {
       expect(selectCiScope(paths).packaged, paths[0]).toEqual(["browser", "canvas"]);
     }
-    expect(selectCiScope(["docs/architecture.md"]).packaged).toEqual([]);
+    for (const path of [
+      "docs/architecture.md",
+      "apps/web/src/App.tsx",
+      "apps/web/src/canvas/CanvasWorkspaceTab.test.tsx",
+      "apps/web/src/shell/SettingsView.test.tsx",
+    ]) {
+      expect(selectCiScope([path]).packaged, path).toEqual([]);
+    }
   });
 
   it("keeps Windows native probes and tooling, and defaults to both checks on an uncertain diff", () => {
@@ -317,7 +324,89 @@ describe("test selection for a pull request", () => {
       "apps/new-app/src/main.ts",
       "packages/removed/index.ts",
     ]) {
-      expect(selectCiTests(["apps/web/src/App.tsx", file])).toEqual(full);
+      expect(selectCiTests(["apps/web/src/App.tsx", file])).toEqual({
+        ...full,
+        jobs: full.jobs.filter((job) => job !== "node-compatibility"),
+      });
     }
+  });
+});
+
+describe("suites split across machines", () => {
+  const workflow = readFileSync(
+    join(import.meta.dirname, "..", ".github", "workflows", "ci.yml"),
+    "utf8",
+  );
+  const job = (name: string) => {
+    const body = workflow.split(`\n  ${name}:\n`)[1]?.split(/\n {2}[a-z][a-z-]*:\n/)[0];
+    if (!body) throw new Error(`No ${name} job in ci.yml`);
+    return body;
+  };
+  const shards = (name: string) =>
+    job(name)
+      .match(/^ +shard: \[(.+)\]$/m)?.[1]
+      ?.split(",")
+      .map(Number) ?? [];
+
+  it.each([
+    ["web", 1],
+    ["server", 1],
+    ["server-process", 1],
+    ["node-compatibility", 2],
+  ])("gives every share of %s to one machine", (name, suites) => {
+    const count = shards(name).length;
+    expect(count).toBeGreaterThan(1);
+    expect(shards(name)).toEqual(Array.from({ length: count }, (_, index) => index + 1));
+    // The command divides by as many shares as there are machines.
+    const divisors = job(name).match(/--shard=\$\{\{ matrix\.shard \}\}\/\d+/g) ?? [];
+    expect(divisors).toEqual(
+      Array.from({ length: suites }, () => `--shard=\${{ matrix.shard }}/${count}`),
+    );
+    expect(job(name)).toContain(`\${{ matrix.shard }}/${count})\n`);
+  });
+
+  it("deals the packages out to as many machines as it starts", () => {
+    const body = job("packages");
+    const count = shards("packages").length;
+    expect(shards("packages")).toEqual(Array.from({ length: count }, (_, index) => index + 1));
+    expect(body).toContain(`for ((i = SHARD - 1; i < \${#all[@]}; i += ${count})); do`);
+    expect(body).toContain(`const total = ${count};`);
+    // The phone's suite is halved over the first two; the rest go to the third.
+    expect(count).toBe(3);
+    expect(body).toContain('if [[ "$SHARD" == "1" || "$SHARD" == "2" ]]; then');
+    expect(body).toContain("mobile_shard=${SHARD}/2");
+    expect(body).toContain("if (shard === 1 || shard === 2) {");
+    expect(body).toContain("mobileShard = `${shard}/2`;");
+    expect(body).toContain(`/${count})\n`);
+  });
+
+  it("repeats both suites on the second Node", () => {
+    const body = job("node-compatibility");
+    expect(body).toContain("suite: [web, server]\n");
+    expect(body).toMatch(/if: matrix\.suite == 'web'\n +run: bun run --cwd apps\/web test /);
+    expect(body).toMatch(
+      /if: matrix\.suite == 'server'\n[^]*?run: bun run --cwd apps\/server test:unit /,
+    );
+  });
+
+  it.each([
+    ["checks", "Format, lint, typecheck, test, build", "if: always() && "],
+    ["desktop", "Desktop and scripts (macOS)", "!cancelled() &&"],
+  ])("reports %s under the name the branch rules require", (id, name, evenAfterFailure) => {
+    expect(job(id)).toContain(`name: ${name}\n`);
+    expect(job(id)).toContain(evenAfterFailure);
+  });
+
+  it("holds every split suite and every Mac to the plan", () => {
+    const needs = job("checks").match(/needs:\s+\[([^\]]+)\]/)?.[1];
+    for (const name of ["packages", "web", "server", "server-process", "node-compatibility"]) {
+      expect(needs, name).toContain(` ${name},`);
+    }
+    const macs = [...workflow.matchAll(/^ {2}(desktop-[a-z]+):$/gm)]
+      .map((match) => match[1] ?? "")
+      .filter((name) => job(name).includes("runs-on: macos-"));
+    expect(macs).toEqual(["desktop-app", "desktop-client", "desktop-confinement"]);
+    expect(job("desktop")).toContain(`needs: [scope, ${macs.join(", ")}]\n`);
+    for (const name of macs) expect(job("desktop")).toContain(`needs.${name}.result`);
   });
 });

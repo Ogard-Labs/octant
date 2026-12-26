@@ -3,6 +3,8 @@ import {
   publicLinkMenuLabel,
   readyShareTrigger,
   showsFixtureCanvasTab,
+  showsOwnedSharePayload,
+  showsPublicShareKind,
   showsServiceAddress,
 } from "./smoke-packaged-canvas-native";
 
@@ -93,5 +95,30 @@ describe("the packaged export panel", () => {
 
   it("finds no trigger for a destination that is not ready", () => {
     expect(readyShareTrigger([{ text: "sharehtml.org - Not connected" }])).toBeUndefined();
+  });
+});
+
+describe("packaged Canvas approval card", () => {
+  const card = (...lines: string[]) =>
+    ["Weekly signups brief", "Export to Public link", "{", '"schemaVersion": 1,', ...lines].map(
+      (text) => ({ text }),
+    );
+
+  it.each([
+    [['"kind": "canvas-public-share-document",', '"title": "Weekly signups brief",']],
+    [['"kind":', '"canvas-public-share-document",', '"title": "Weekly signups brief",']],
+    [['"kind" : "canvas-public-share-document",', '"title": "Weekly', 'signups brief",']],
+  ])("reads the previewed file however Vision breaks its lines: %j", (lines) => {
+    expect(showsOwnedSharePayload(card(...lines))).toBe(true);
+  });
+
+  it("refuses another kind of file and another Canvas", () => {
+    const title = '"title": "Weekly signups brief",';
+    const kind = '"kind": "canvas-public-share-document",';
+    expect(showsPublicShareKind(card(title))).toBe(false);
+    expect(showsPublicShareKind(card('"kind": "canvas-share-document",', title))).toBe(false);
+    expect(showsOwnedSharePayload(card(title))).toBe(false);
+    expect(showsOwnedSharePayload(card(kind))).toBe(false);
+    expect(showsOwnedSharePayload(card(kind, '"title": "Monthly signups brief",'))).toBe(false);
   });
 });

@@ -9,8 +9,6 @@ on:
         value: ${{ jobs.scope.outputs.filters }}
       macos:
         value: ${{ jobs.scope.outputs.macos }}
-      node_suites:
-        value: ${{ jobs.scope.outputs.node_suites }}
       draw:
         value: ${{ jobs.scope.outputs.draw }}
       paired:
@@ -33,7 +31,6 @@ jobs:
       jobs: ${{ steps.scope.outputs.jobs }}
       filters: ${{ steps.scope.outputs.filters }}
       macos: ${{ steps.scope.outputs.macos }}
-      node_suites: ${{ steps.scope.outputs.node_suites }}
       draw: ${{ steps.scope.outputs.draw }}
       paired: ${{ steps.scope.outputs.paired }}
       native: ${{ steps.scope.outputs.native }}
