@@ -2223,7 +2223,9 @@ describe("WorkspaceView coordinator composer", () => {
   });
   const askingWorker = (
     base: WorkspaceViewProps,
-    requests: ReadonlyArray<ReturnType<typeof workerQuestion>>,
+    requests:
+      | ReadonlyArray<ReturnType<typeof workerQuestion>>
+      | Promise<ReadonlyArray<ReturnType<typeof workerQuestion>>>,
     worker = true,
   ) => (
     <WorkspaceView
@@ -2242,7 +2244,9 @@ describe("WorkspaceView coordinator composer", () => {
         } as never
       }
       workerRequestSource={{
-        pendingRequestClient: { list: async () => ({ requests, truncated: false }) } as never,
+        pendingRequestClient: {
+          list: async () => ({ requests: await requests, truncated: false }),
+        } as never,
         answerClients: {} as never,
         feedRevision: 0,
         modes: ["code"],
@@ -2281,12 +2285,14 @@ describe("WorkspaceView coordinator composer", () => {
       codeIds.thread as never,
       codeController,
     );
-    render(
-      askingWorker({ ...base, codeController }, [
-        workerQuestion("turn-1", "Which host?"),
-        workerQuestion("escalation-1", "Drop the staging table?"),
-      ]),
-    );
+    const listed = Promise.withResolvers<ReadonlyArray<ReturnType<typeof workerQuestion>>>();
+    render(askingWorker({ ...base, codeController }, listed.promise));
+    // The turn's own card is up before the list answers, so a second one can only be the list's.
+    await screen.findByText("Which host?", {}, { timeout: 5_000 });
+    listed.resolve([
+      workerQuestion("turn-1", "Which host?"),
+      workerQuestion("escalation-1", "Drop the staging table?"),
+    ]);
     await screen.findByText("Drop the staging table?", {}, { timeout: 5_000 });
     expect(screen.getAllByText("Which host?")).toHaveLength(1);
   });
