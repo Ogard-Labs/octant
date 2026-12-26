@@ -141,6 +141,10 @@ recorded. On ordinary send, queued delivery, retry and resume, the host checks
 the exact reference and receipt again, refuses missing/purged/unauthorized or
 wrong-destination references, and records inherited outside-content provenance
 before the provider reads. Choosing a reply grants no execution authority.
+A device that acts as the host's person opens a Side Chat and uses a reply in
+its own source draft the same way, through a route that takes only those two
+commands (maintainer request, 2026-12-26;
+[Remote client authority](remote-client-authority.md#goals-and-side-chat-from-a-device)).
 Each turn the host re-resolves the source on the sender's window and
 frames it as the conversation's subject: the newest 40 messages within 32,000
 characters, with truncation stated, plus a current-state section capped at

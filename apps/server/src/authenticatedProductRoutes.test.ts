@@ -407,7 +407,7 @@ describe("authenticated product route dispatch", () => {
     expect(dispatch).not.toHaveBeenCalled();
   });
 
-  const pairedAt = (accessLevel: "approve-and-steer" | "read-only" | "full") =>
+  const pairedAt = (accessLevel?: "approve-and-steer" | "read-only" | "full") =>
     createRemoteDevicePrincipal({
       hostId: principal.hostId,
       deviceId: principal.deviceId,
@@ -417,7 +417,7 @@ describe("authenticated product route dispatch", () => {
       capabilityDigest: principal.capabilityDigest,
       sessionId: principal.sessionId,
       admittedBy: "host-person",
-      accessLevel,
+      ...(accessLevel === undefined ? {} : { accessLevel }),
     });
 
   it("holds a device paired below Full to its level before any route runs", async () => {
@@ -642,6 +642,21 @@ describe("authenticated product route dispatch", () => {
       (await product({ ...handoff("/api/thread-mentions/commands", "POST"), principal: steer }))
         ?.status,
     ).toBe(403);
+
+    // Goals, their loops and Side Chat belong to the host's own person at Full.
+    const full = pairedAt();
+    for (const [path, method] of [
+      ["/api/goals?threadId=1", "GET"],
+      ["/api/goals/commands", "POST"],
+      ["/api/goal-loops?threadId=1", "GET"],
+      ["/api/goal-loops/commands", "POST"],
+      ["/api/side-chats/commands", "POST"],
+    ] as const) {
+      expect((await product({ ...handoff(path, method), principal: full }))?.status).toBe(200);
+      for (const device of [reader, steer, principal]) {
+        expect((await product({ ...handoff(path, method), principal: device }))?.status).toBe(403);
+      }
+    }
 
     // Computer and agent discovery and combined usage stay Full host-person only.
     for (const device of [reader, steer, principal]) {

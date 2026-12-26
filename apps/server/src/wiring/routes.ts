@@ -498,6 +498,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     { segments: ["code"], handle: desktopPaneRoutes },
     { segments: ["server-proxy"], handle: remoteServerGrantLocalRoutes },
     { segments: ["thread-mentions"], handle: threadMentionRoutes },
+    { segments: ["side-chats"], handle: threadMentionRoutes },
     { segments: ["thread-notes"], handle: threadNotesRoutes },
     { segments: ["file-mentions"], handle: fileMentionRoutes },
     { segments: ["spend-ceilings"], handle: spendCeilingRoutes },

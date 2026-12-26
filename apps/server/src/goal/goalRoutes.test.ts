@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
+import { bindPrincipalRouteContext } from "../principalRouteContext";
 import { createGoalRouteHandler } from "./goalRoutes";
 import { GoalService } from "./goalService";
+import { authorizeGoalThread } from "./goalThreadAccess";
 import { InMemoryGoalStore } from "./goalService.test-support";
 import type { WindowAuthorityStore } from "../windowAuthorityStore";
 
@@ -16,6 +18,123 @@ function authStore(): WindowAuthorityStore {
     authenticateAuthority: vi.fn(() => ({ windowId: "w1" })),
   } as unknown as WindowAuthorityStore;
 }
+
+const deviceId = "00000000-0000-4000-8000-000000000299";
+const fullDevice = { kind: "remote-device", deviceId, admittedBy: "host-person" };
+/** Every remote caller that is not the host's own person at Full. */
+const otherCallers = {
+  "a read-only device": { ...fullDevice, accessLevel: "read-only" },
+  "an approve-and-steer device": { ...fullDevice, accessLevel: "approve-and-steer" },
+  "a hub-introduced device": { ...fullDevice, admittedBy: "hub-roster" },
+  "an agent grant": { ...fullDevice, origin: "octant-agent-access" },
+};
+
+function asPrincipal(request: Request, principal: object): Request {
+  bindPrincipalRouteContext(request, {
+    principal: principal as never,
+    scopeId: deviceId as never,
+  });
+  return request;
+}
+
+function createGoal(threadId: string = ids.thread): Request {
+  return new Request("http://127.0.0.1/api/goals/commands", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      kind: "create-thread-goal",
+      threadId,
+      expectedVersion: 0,
+      goalId: ids.goal,
+      revisionId: ids.revision,
+      objective: "Ship Goal API",
+      budget: {},
+    }),
+  });
+}
+
+const readGoal = (threadId: string = ids.thread) =>
+  new Request(`http://127.0.0.1/api/goals?threadId=${threadId}`);
+
+describe("goal routes for a paired device", () => {
+  it("lets the person's own Full device set and read a goal, journaled as that device", async () => {
+    const store = new InMemoryGoalStore();
+    const write = vi.spyOn(store, "write");
+    const handle = createGoalRouteHandler({
+      service: new GoalService({ store, clock: () => "2026-08-01T00:00:00.000Z" }),
+      windowAuthorityStore: authStore(),
+      authorizeThread: () => true,
+    });
+
+    expect((await handle(asPrincipal(createGoal(), fullDevice)))?.status).toBe(200);
+    expect(write).toHaveBeenCalledWith(ids.thread, expect.anything(), {
+      kind: "remote-device",
+      actorId: deviceId,
+      deviceId,
+    });
+    const read = await handle(asPrincipal(readGoal(), fullDevice));
+    expect(read?.status).toBe(200);
+    expect(await read?.json()).toMatchObject({ goal: { objective: "Ship Goal API" } });
+  });
+
+  it.each(Object.entries(otherCallers))(
+    "refuses %s both the read and the command before the thread is looked up",
+    async (_name, principal) => {
+      const store = new InMemoryGoalStore();
+      const authorizeThread = vi.fn(() => true);
+      const handle = createGoalRouteHandler({
+        service: new GoalService({ store }),
+        windowAuthorityStore: authStore(),
+        authorizeThread,
+      });
+
+      expect((await handle(asPrincipal(readGoal(), principal)))?.status).toBe(403);
+      expect((await handle(asPrincipal(createGoal(), principal)))?.status).toBe(403);
+      expect(authorizeThread).not.toHaveBeenCalled();
+      expect(store.read(ids.thread).goal).toBeNull();
+    },
+  );
+
+  it("reaches active threads in active Projects, and only Work where only Work is served", async () => {
+    const work = ids.thread;
+    const code = "00000000-0000-4000-8000-000000000211";
+    const archived = "00000000-0000-4000-8000-000000000212";
+    const inactiveProject = "00000000-0000-4000-8000-000000000213";
+    const windowReaches = vi.fn(() => false);
+    const request = (threadId: string, modes: ReadonlyArray<"work" | "code">, principal: object) =>
+      authorizeGoalThread(
+        { threadId, windowId: "w1" as never, principal: principal as never },
+        {
+          lookup: {
+            readWorkThread: (id) =>
+              id === work
+                ? { projectId: "open", lifecycle: "active" }
+                : id === archived
+                  ? { projectId: "open", lifecycle: "archived" }
+                  : id === inactiveProject
+                    ? { projectId: "closed", lifecycle: "active" }
+                    : undefined,
+            readCodeThread: (id) =>
+              id === code ? { projectId: "open", lifecycle: "active" } : undefined,
+            projectIsActive: (projectId) => projectId === "open",
+          },
+          modes,
+          windowReaches,
+        },
+      );
+
+    expect(request(work, ["work", "code"], fullDevice)).toBe(true);
+    expect(request(code, ["work", "code"], fullDevice)).toBe(true);
+    expect(request(code, ["work"], fullDevice)).toBe(false);
+    expect(request(archived, ["work", "code"], fullDevice)).toBe(false);
+    expect(request(inactiveProject, ["work", "code"], fullDevice)).toBe(false);
+    expect(request("unknown", ["work", "code"], fullDevice)).toBe(false);
+    expect(windowReaches).not.toHaveBeenCalled();
+    // A window keeps its own rule, even for a thread a device would reach.
+    expect(request(work, ["work", "code"], { kind: "local-window" })).toBe(false);
+    expect(windowReaches).toHaveBeenCalledOnce();
+  });
+});
 
 describe("goal routes", () => {
   it("reads and executes goal commands for local authenticated windows", async () => {
@@ -78,6 +197,7 @@ describe("goal routes", () => {
     expect(authorizeThread).toHaveBeenCalledWith({
       threadId: ids.thread,
       windowId: "w1",
+      principal: expect.objectContaining({ kind: "local-window" }),
     });
   });
 

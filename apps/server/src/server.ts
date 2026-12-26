@@ -777,6 +777,7 @@ export function startOctantServer(
     });
     const threadFolderStatusReaderSlot: { current?: ThreadFolderStatusReader } = {};
     const {
+      authorizeGoalLoopThread,
       authorizeWorkThreadForWindow,
       codeBoardPlanProgressSource,
       contextHarness,
@@ -2185,6 +2186,7 @@ export function startOctantServer(
       runningWorkTurns,
       agentRunPersistence,
       agentsManagedToolsFor,
+      authorizeGoalLoopThread,
       authorizeWorkThreadForWindow,
       automationEventStore,
       browserAuthority,

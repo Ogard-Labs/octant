@@ -566,6 +566,17 @@ export function classifyProductAction(request: Request): string | undefined {
   if (path === "/api/plans/commands") {
     return undefined;
   }
+  // A thread's Goal, its loop and its Side Chat are the host's own person's:
+  // a Full device passes without a catalogued action, every other is refused.
+  if (
+    path === "/api/goals" ||
+    path === "/api/goals/commands" ||
+    path === "/api/goal-loops" ||
+    path === "/api/goal-loops/commands" ||
+    path === "/api/side-chats/commands"
+  ) {
+    return undefined;
+  }
   // Read-only `#` pull-request and issue search for the composer; thread-mention
   // commands are never forwarded and stay local-only.
   if (method === "POST" && path === "/api/thread-mentions/trackers") {

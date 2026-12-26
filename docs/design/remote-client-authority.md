@@ -473,7 +473,7 @@
     only; a device below Full, a hub-introduced device and an agent grant are
     refused both); changes
     Canvas public links; asks for a compaction; sets Continue after restart;
-    reads and replaces the host's shell settings through `GET` and `POST /api/shell/settings`, a thread's Reply detail included, journaled as the device (maintainer decision, 2026-11-13; a device has no window on the host, so a window's bootstrap and workspace commands stay a window's); confirms or declines Project memory confirmation cards for its own turns (`/api/projects/memory/proposals`, `/api/projects/memory/proposals/decide`, journaled with the device actor); answers one-use credential cards for its own Code turns (`/api/credential-requests`, transient with no secret echoed back or journaled); reviews, approves, denies, and cancels saved-command credential runs for its own Code turns (`/api/secret-stores/command-bindings`, journaled with the device actor, while saving or removing bindings stays local-window only); reads a thread's active Plan (`GET /api/plans`, catalogued as `project.overview.read`, agent grants refused) and approves, withdraws, or updates a Plan's step status (`POST /api/plans/commands`, uncatalogued so Full host-person and local windows only, agent grants refused); searches pull requests and tracker issues read-only for `#` composer mentions (`POST /api/thread-mentions/trackers`, catalogued as `project.overview.read`, agent grants refused, while `/api/thread-mentions/commands` remains local-window only); reads connected hub spokes' provider plan limits on an acting hub (`GET /api/usage/hub-members`, uncatalogued so Full host-person and local windows only, agent grants refused); reads the pending requests it can answer, fleet activity, provider limits
+    reads and replaces the host's shell settings through `GET` and `POST /api/shell/settings`, a thread's Reply detail included, journaled as the device (maintainer decision, 2026-11-13; a device has no window on the host, so a window's bootstrap and workspace commands stay a window's); confirms or declines Project memory confirmation cards for its own turns (`/api/projects/memory/proposals`, `/api/projects/memory/proposals/decide`, journaled with the device actor); answers one-use credential cards for its own Code turns (`/api/credential-requests`, transient with no secret echoed back or journaled); reviews, approves, denies, and cancels saved-command credential runs for its own Code turns (`/api/secret-stores/command-bindings`, journaled with the device actor, while saving or removing bindings stays local-window only); reads a thread's active Plan (`GET /api/plans`, catalogued as `project.overview.read`, agent grants refused) and approves, withdraws, or updates a Plan's step status (`POST /api/plans/commands`, uncatalogued so Full host-person and local windows only, agent grants refused); reads and changes a thread's goal and its goal loop, and opens and answers from its Side Chat ([Goals and Side Chat from a device](#goals-and-side-chat-from-a-device)); searches pull requests and tracker issues read-only for `#` composer mentions (`POST /api/thread-mentions/trackers`, catalogued as `project.overview.read`, agent grants refused, while `/api/thread-mentions/commands` remains local-window only); reads connected hub spokes' provider plan limits on an acting hub (`GET /api/usage/hub-members`, uncatalogued so Full host-person and local windows only, agent grants refused); reads the pending requests it can answer, fleet activity, provider limits
     (and asks for a refresh), and the protected files list, which it also
     changes; controls the host (status, data map, service lifecycle, backup,
     restore guidance, memory limits, retention, purge); and lists, renames,
@@ -505,6 +505,21 @@
     accepts no caller-selected access level. It grants no actions to an agent
     or a device introduced by a hub. See [linked computers](hub-and-spokes.md)
     for the checks at the destination.
+  - <a id="goals-and-side-chat-from-a-device"></a>**Goals and Side Chat from a
+    device** (maintainer request, 2026-12-26). A device paired by the host's
+    person at Full reads and changes a thread's goal (`GET /api/goals`,
+    `POST /api/goals/commands`) and its loop (`GET /api/goal-loops`,
+    `POST /api/goal-loops/commands`), on a thread it can open whose Project
+    is active. Changes are journaled as the device. All four routes are
+    uncatalogued and check the principal themselves, reads included: a device
+    below Full, one paired by someone else, one a hub introduced and an agent
+    grant are refused. A loop still runs under the thread's own access and the
+    ceiling the person set, so starting one from a device widens nothing.
+    `POST /api/side-chats/commands` takes the same callers and exactly two
+    commands: `open-side-chat`, and `prepare-side-chat-return`, which prepares
+    a chosen reply for the source's draft and sends nothing.
+    `/api/thread-mentions/commands`, which holds the other mention commands,
+    stays a local window's.
   - **Paired setup.** A Full device acting as the host's person can start,
     cancel or finish supported CLI sign-ins, change accounts and sign out.
     The CLI and its credentials stay on the destination. Codex uses device

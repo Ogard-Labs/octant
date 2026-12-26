@@ -391,6 +391,7 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
   Pick<ComputerUseWiring, "computerToolsFor" | "computerUseTools" | "threadDesktopDestination"> &
   Pick<
     WorkspaceWiring,
+    | "authorizeGoalLoopThread"
     | "authorizeWorkThreadForWindow"
     | "contextHarness"
     | "gitObservationPort"
@@ -498,6 +499,7 @@ export function wireWork(deps: WorkDependencies) {
     conversationInputTransfer,
     agentRunPersistence,
     agentsManagedToolsFor,
+    authorizeGoalLoopThread,
     authorizeWorkThreadForWindow,
     automationEventStore,
     browserAuthority,
@@ -3283,7 +3285,7 @@ export function wireWork(deps: WorkDependencies) {
     const goalLoopRoutes = createGoalLoopRouteHandler({
       service: goalLoopService,
       windowAuthorityStore,
-      authorizeThread: authorizeWorkThreadForWindow,
+      authorizeThread: authorizeGoalLoopThread,
     });
     // A goal loop schedules its own rounds, so a person's pause of the
     // thread's harness session must stop it too; it stays paused until a

@@ -5,6 +5,7 @@ import {
   decodeGoalLoopRound,
   GOAL_LOOP_EVENT_NAMES,
   type AgentRunAuthority,
+  type EventActor,
   type GoalLoop,
   type GoalLoopCommand,
   type GoalLoopPauseReason,
@@ -101,6 +102,8 @@ export interface GoalLoopDependencies {
       readonly aggregateId: string;
       readonly eventName: string;
       readonly payload: unknown;
+      /** The person's window or device that asked; absent for the host's own frames. */
+      readonly actor?: EventActor | undefined;
     }) => void;
   };
   /**
@@ -205,7 +208,7 @@ export class GoalLoopService {
     return { loop: record?.loop ?? null, rounds: record?.rounds ?? [] };
   }
 
-  async execute(input: unknown): Promise<GoalLoopResult> {
+  async execute(input: unknown, actor?: EventActor): Promise<GoalLoopResult> {
     let command: GoalLoopCommand;
     try {
       command = decodeGoalLoopCommand(input);
@@ -214,7 +217,7 @@ export class GoalLoopService {
     }
 
     const record = this.#byThread.get(command.threadId);
-    if (command.kind === "start-goal-loop") return this.#start(command, record);
+    if (command.kind === "start-goal-loop") return this.#start(command, record, actor);
     if (record === undefined) {
       return this.#refused("loop-not-found", "There is no loop on this thread.");
     }
@@ -224,7 +227,13 @@ export class GoalLoopService {
 
     switch (command.kind) {
       case "pause-goal-loop":
-        return this.#settle(record, "paused", "paused-by-user", GOAL_LOOP_EVENT_NAMES.paused);
+        return this.#settle(
+          record,
+          "paused",
+          "paused-by-user",
+          GOAL_LOOP_EVENT_NAMES.paused,
+          actor,
+        );
       case "resume-goal-loop": {
         const next = this.#write({
           ...record,
@@ -234,12 +243,19 @@ export class GoalLoopService {
           aggregateId: String(record.loop.id),
           eventName: GOAL_LOOP_EVENT_NAMES.resumed,
           payload: { loopId: String(record.loop.id) },
+          actor,
         });
         this.#dependencies.scheduleFirstRound?.(command.threadId);
         return this.#result(next);
       }
       case "stop-goal-loop":
-        return this.#settle(record, "stopped", "stopped-by-user", GOAL_LOOP_EVENT_NAMES.stopped);
+        return this.#settle(
+          record,
+          "stopped",
+          "stopped-by-user",
+          GOAL_LOOP_EVENT_NAMES.stopped,
+          actor,
+        );
       case "narrow-goal-loop-ceiling": {
         const change = narrowGoalLoopCeiling(record.loop.ceiling, command.ceiling);
         if (change.outcome === "refused") {
@@ -256,6 +272,7 @@ export class GoalLoopService {
           aggregateId: String(record.loop.id),
           eventName: GOAL_LOOP_EVENT_NAMES.ceilingNarrowed,
           payload: { loopId: String(record.loop.id), ceiling: change.ceiling },
+          actor,
         });
         return this.#result(next);
       }
@@ -618,6 +635,7 @@ export class GoalLoopService {
   #start(
     command: Extract<GoalLoopCommand, { readonly kind: "start-goal-loop" }>,
     existing: LoopRecord | undefined,
+    actor: EventActor | undefined,
   ): GoalLoopResult {
     if (existing !== undefined && existing.loop.status === "running") {
       return this.#refused("loop-already-running", "This thread already has a loop running.");
@@ -685,6 +703,7 @@ export class GoalLoopService {
       aggregateId: String(loop.id),
       eventName: GOAL_LOOP_EVENT_NAMES.started,
       payload: { loop },
+      actor,
     });
     this.#dependencies.scheduleFirstRound?.(command.threadId);
     return this.#result(record);
@@ -695,6 +714,7 @@ export class GoalLoopService {
     status: "paused" | "stopped",
     reason: GoalLoopPauseReason,
     eventName: string,
+    actor: EventActor | undefined,
   ): GoalLoopResult {
     const next = this.#write({
       ...record,
@@ -707,6 +727,7 @@ export class GoalLoopService {
         status === "stopped"
           ? { loopId: String(record.loop.id), reason, roundsRun: record.loop.roundsRun }
           : { loopId: String(record.loop.id), reason },
+      actor,
     });
     return this.#result(next);
   }

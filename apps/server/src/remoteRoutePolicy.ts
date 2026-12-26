@@ -2075,6 +2075,43 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     allowedContentTypes: ["application/json"] as const,
     maxBodyBytes: 256 * 1_024,
   },
+  // A thread's Goal and its loop. Uncatalogued, so only a Full host-person
+  // paired device reaches them; each handler re-checks the principal too.
+  {
+    kind: "exact" as const,
+    path: "/api/goals",
+    methods: ["GET"] as const,
+    allowQuery: true as const,
+  },
+  {
+    kind: "exact" as const,
+    path: "/api/goals/commands",
+    methods: ["POST"] as const,
+    allowedContentTypes: ["application/json"] as const,
+    maxBodyBytes: 64 * 1_024,
+  },
+  {
+    kind: "exact" as const,
+    path: "/api/goal-loops",
+    methods: ["GET"] as const,
+    allowQuery: true as const,
+  },
+  {
+    kind: "exact" as const,
+    path: "/api/goal-loops/commands",
+    methods: ["POST"] as const,
+    allowedContentTypes: ["application/json"] as const,
+    maxBodyBytes: 16 * 1_024,
+  },
+  // Opening a thread's Side Chat and preparing a reply for its source draft.
+  // Full host-person only, and uncatalogued like the Goal routes.
+  {
+    kind: "exact" as const,
+    path: "/api/side-chats/commands",
+    methods: ["POST"] as const,
+    allowedContentTypes: ["application/json"] as const,
+    maxBodyBytes: 4 * 1_024,
+  },
   // Read-only `#` pull-request and issue mention lookup; `/api/thread-mentions/commands`
   // remains local-only.
   {
