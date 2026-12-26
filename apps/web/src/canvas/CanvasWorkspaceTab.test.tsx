@@ -3,7 +3,10 @@ import { decodeCanvasExportFolderView } from "@octant/contracts/canvas-export-fo
 import {
   CANVAS_PPTX_MIME_TYPE,
   decodeCanvasExportOfferList,
+  decodeCanvasExportPrepareResult,
 } from "@octant/contracts/canvas-export";
+import { decodeCanvasPublicShareList } from "@octant/contracts/canvas-public-share";
+import { decodeCanvasShareOverview } from "@octant/contracts/canvas-share-access-log";
 import { decodeUtcTimestamp } from "@octant/contracts/events";
 import { readCanvasPowerPointImport } from "@octant/domain/canvas-powerpoint-import";
 import type { CanvasClient } from "@octant/client-runtime/canvas-client";
@@ -2089,23 +2092,139 @@ describe("CanvasWorkspaceTab", () => {
     expect(refine).toHaveAccessibleDescription("Older versions can't be refined.");
   });
 
+  const shareOverview = async () =>
+    decodeCanvasShareOverview({
+      schemaVersion: 1,
+      kind: "canvas-share-overview",
+      canvasId: quarterlyCanvasId,
+      hostId: "local",
+      projectId: canvasInventoryProjectId,
+      sharingEnabled: true,
+      owner: readyVersion.version.createdBy,
+      snapshots: [],
+      accessLog: [],
+    });
+  const publishedUrl = "https://canvas.octant.sh/s/AAAAAAAAAAAAAAAAAAAAAA";
+  const publicShares = async () =>
+    decodeCanvasPublicShareList({
+      schemaVersion: 1,
+      kind: "canvas-public-share-list",
+      canvasId: quarterlyCanvasId,
+      enabled: true,
+      serviceUrl: "https://canvas.octant.sh",
+      shares: [
+        {
+          canvasId: quarterlyCanvasId,
+          publicShareId: "AAAAAAAAAAAAAAAAAAAAAA",
+          url: publishedUrl,
+          serviceUrl: "https://canvas.octant.sh",
+          versionId: earlierVersionId,
+          sequence: 1,
+          publishedAt: readyVersion.version.createdAt,
+          updatedAt: readyVersion.version.createdAt,
+          expiresAt: null,
+          passwordProtected: false,
+          status: "active",
+        },
+      ],
+    });
+
+  it("lists public links against the head while viewing history without sharing that snapshot", async () => {
+    const client = createCanvasClient(
+      versionOf(earlierVersionId, 1),
+      twoVersionHistory(earlierVersionId),
+      {
+        shareOverview,
+        publicShares,
+        revokePublicShare: vi.fn(),
+        exportOffers: folderCopyFixture().exportOffers,
+        prepareExport: vi.fn(),
+        decideExport: vi.fn(),
+      },
+    );
+    render(
+      <CanvasWorkspaceTab
+        tab={{ ...canvasTab, initialVersionId: earlierVersionId }}
+        client={client}
+      />,
+    );
+    await screen.findByText("older");
+    fireEvent.click(await screen.findByRole("button", { name: "Share" }));
+
+    const dialog = await screen.findByRole("dialog", { name: "Share" });
+    expect(
+      await within(dialog).findByText("Published version 1 · Version 2 is newer."),
+    ).toBeVisible();
+    expect(within(dialog).getByRole("button", { name: "Copy link" })).toBeEnabled();
+    expect(within(dialog).getByRole("button", { name: "Revoke" })).toBeEnabled();
+    expect(within(dialog).queryByRole("button", { name: "Update" })).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: "Share snapshot" })).toBeNull();
+    expect(dialog).not.toHaveAttribute("aria-describedby");
+  });
+
+  it("checks the link chosen in Share before offering approval for the current version", async () => {
+    const user = userEvent.setup();
+    const offers = await folderCopyFixture().exportOffers();
+    const { versionId, sequence } = readyVersion.version;
+    const prepareExport = vi.fn(async () =>
+      decodeCanvasExportPrepareResult({
+        kind: "approval",
+        card: {
+          schemaVersion: 1,
+          kind: "canvas-export-approval",
+          approvalId: "44444444-4444-4444-8444-444444444444",
+          canvasId: quarterlyCanvasId,
+          versionId,
+          sequence,
+          targetId: "public-link",
+          destinationLabel: "Public link",
+          format: "share-document",
+          title: quarterlyInventoryEntry.title,
+          payload: "{}",
+          payloadDigest: skillDigest,
+          byteLength: 2,
+          expiresAt: "2026-08-01T21:10:00.000Z",
+          destinationLinkTerms: {
+            defaultExpiryDays: 30,
+            allowsPassword: true,
+            updatesLink: "https://canvas.octant.sh/s/BBBBBBBBBBBBBBBBBBBBBB",
+          },
+        },
+      }),
+    );
+    const client = createCanvasClient(readyVersion, twoVersionHistory(earlierVersionId), {
+      publicShares,
+      exportOffers: async () => ({ ...offers, versionId, sequence }),
+      prepareExport,
+      decideExport: vi.fn(),
+    });
+    render(<CanvasWorkspaceTab tab={canvasTab} client={client} />);
+    await user.click(await screen.findByRole("button", { name: "Share" }));
+    expect(await screen.findByText(publishedUrl)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Update" }));
+    expect(prepareExport).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole("button", { name: "Review export" }));
+    expect(prepareExport).toHaveBeenCalledWith(
+      expect.objectContaining({
+        canvasId: quarterlyCanvasId,
+        versionId,
+        expectedSequence: sequence,
+        targetId: "public-link",
+        format: "share-document",
+      }),
+    );
+    expect(await screen.findByText(/Reopen Share/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Approve export" })).toBeNull();
+    expect(client.decideExport).not.toHaveBeenCalled();
+  });
+
   it("says why an older version cannot be shared instead of offering a share the host refuses", async () => {
     const olderVersionId = "45454545-4545-4545-8545-454545454545";
     const client = createCanvasClient(readyVersion, twoVersionHistory(olderVersionId), {
       get: vi.fn(async (_canvasId, versionId) =>
         versionId === olderVersionId ? versionOf(olderVersionId, 1) : readyVersion,
       ),
-      shareOverview: vi.fn(async () => ({
-        schemaVersion: 1,
-        kind: "canvas-share-overview",
-        canvasId: quarterlyCanvasId,
-        hostId: "local",
-        projectId: canvasInventoryProjectId,
-        sharingEnabled: true,
-        owner: { kind: "local-user", actorId: "88888888-8888-4888-8888-888888888888" },
-        snapshots: [],
-        accessLog: [],
-      })),
+      shareOverview,
     } as unknown as Partial<CanvasClient>);
     render(<CanvasWorkspaceTab tab={canvasTab} client={client} />);
     await screen.findByRole("heading", { name: "Signed Q3 report" });
@@ -2127,17 +2246,7 @@ describe("CanvasWorkspaceTab", () => {
       get: vi.fn((_canvasId, versionId) =>
         versionId === olderVersionId ? new Promise(() => undefined) : Promise.resolve(readyVersion),
       ),
-      shareOverview: vi.fn(async () => ({
-        schemaVersion: 1,
-        kind: "canvas-share-overview",
-        canvasId: quarterlyCanvasId,
-        hostId: "local",
-        projectId: canvasInventoryProjectId,
-        sharingEnabled: true,
-        owner: { kind: "local-user", actorId: "88888888-8888-4888-8888-888888888888" },
-        snapshots: [],
-        accessLog: [],
-      })),
+      shareOverview,
     } as unknown as Partial<CanvasClient>);
     render(<CanvasWorkspaceTab tab={canvasTab} client={client} />);
     await screen.findByRole("heading", { name: "Signed Q3 report" });

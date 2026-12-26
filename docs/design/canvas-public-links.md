@@ -40,8 +40,9 @@ moved into this repository for one-command deploys (see
   first publish.
 - Turning the switch off does not delete links that exist. They live at the
   service until they expire or are revoked, so the Canvas still lists them and
-  **Revoke** still works: withdrawing a link only narrows access. **Update**
-  and a new publish are refused while the switch is off.
+  **Revoke** still works because withdrawing a link only narrows access.
+  The panel hides **Update** while the switch is off. The host refuses both
+  updates and new publications.
 
 ## Thread snapshots
 
@@ -403,8 +404,20 @@ create triggers withdrawal instead of a successful publication.
 Each link is journaled (`canvas.public-share-published@1`, `-updated@1`,
 `-revoked@1`, `-expired@1`, in the `canvas-public-share` aggregate) and projected per Canvas as its id, URL, service origin, the
 Canvas version it carries, publish and update times, expiry, whether it has a
-password, and status (`active`, `expired`, `revoking`, `revoked`). The Canvas
-share panel lists them with **Copy link**, **Update**, and **Revoke**.
+password, and status (`active`, `expired`, `revoking`, `revoked`).
+
+In the desktop and paired browser **Share** panel, each address shows the
+Canvas version number last published there. When a newer version exists,
+show its number beside the published version, even while the person reads
+an older version in history. Opening **Share** reads the links again.
+Only the latest read for this Canvas can supply the rows and their actions.
+
+**Copy link** stays available until revocation completes. Owners can
+**Revoke** an active or expired link from any version. Creating a snapshot
+and **Update** require the current Canvas version. **Update** opens the
+export review for the selected active link. If the approval card omits that
+address or names a different one, withhold approval and direct the person
+back to **Share**.
 
 Purging a Canvas, or a thread with the Canvases it owns, revokes each of their
 active links. A revoke the service cannot answer is kept as `revoking`, with

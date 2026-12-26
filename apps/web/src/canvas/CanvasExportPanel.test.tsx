@@ -1799,7 +1799,6 @@ describe("CanvasExportPanel", () => {
     const linkOffers = (): CanvasExportOfferList => ({
       ...offers(),
       targets: [
-        ...offers().targets,
         {
           targetId: "public-link" as CanvasExportOfferList["targets"][number]["targetId"],
           label: "Public link",
@@ -1808,44 +1807,43 @@ describe("CanvasExportPanel", () => {
         },
       ],
     });
-    const linkCard = (terms: Record<string, unknown>) => ({
-      kind: "approval" as const,
-      card: {
-        schemaVersion: 1 as const,
-        kind: "canvas-export-approval" as const,
-        approvalId,
-        canvasId,
-        versionId,
-        sequence: 1,
-        targetId: "public-link",
-        destinationLabel: "Public link",
-        format: "share-document" as const,
-        title: "Launch plan",
-        destinationLinkTerms: terms,
-        payload: "{}",
-        payloadDigest: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-        byteLength: 2,
-      },
-    });
+    const linkCard = (terms: Record<string, unknown>) =>
+      decodeCanvasExportPrepareResult({
+        kind: "approval" as const,
+        card: {
+          schemaVersion: 1 as const,
+          kind: "canvas-export-approval" as const,
+          approvalId,
+          canvasId,
+          versionId,
+          sequence: 1,
+          targetId: "public-link",
+          destinationLabel: "Public link",
+          format: "share-document" as const,
+          title: "Launch plan",
+          destinationLinkTerms: terms,
+          payload: "{}",
+          payloadDigest: "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+          byteLength: 2,
+          expiresAt: "2026-08-01T21:10:00.000Z",
+        },
+      });
     const refused = async () => ({ kind: "refused" as const, message: "Not sent." });
 
     it("shows the link terms with the default expiry chosen and never expiring left unchosen", async () => {
       const user = userEvent.setup();
       render(
         <CanvasExportPanel
-          initialTargetId="public-link"
           offers={linkOffers()}
           onDecide={vi.fn()}
-          onPrepare={
-            vi.fn(async () =>
-              linkCard({
-                defaultExpiryDays: 30,
-                allowsPassword: true,
-                updatesLink: "https://canvas.octant.sh/s/abc",
-                hasPassword: true,
-              }),
-            ) as never
-          }
+          onPrepare={vi.fn(async () =>
+            linkCard({
+              defaultExpiryDays: 30,
+              allowsPassword: true,
+              updatesLink: "https://canvas.octant.sh/s/abc",
+              hasPassword: true,
+            }),
+          )}
         />,
       );
       await user.click(screen.getByRole("button", { name: "Review export" }));
@@ -1864,12 +1862,9 @@ describe("CanvasExportPanel", () => {
       const onDecide = vi.fn(refused);
       render(
         <CanvasExportPanel
-          initialTargetId="public-link"
           offers={linkOffers()}
           onDecide={onDecide as never}
-          onPrepare={
-            vi.fn(async () => linkCard({ defaultExpiryDays: 30, allowsPassword: true })) as never
-          }
+          onPrepare={vi.fn(async () => linkCard({ defaultExpiryDays: 30, allowsPassword: true }))}
         />,
       );
       await user.click(screen.getByRole("button", { name: "Review export" }));
@@ -1891,12 +1886,9 @@ describe("CanvasExportPanel", () => {
       const onDecide = vi.fn(refused);
       render(
         <CanvasExportPanel
-          initialTargetId="public-link"
           offers={linkOffers()}
           onDecide={onDecide as never}
-          onPrepare={
-            vi.fn(async () => linkCard({ defaultExpiryDays: 30, allowsPassword: true })) as never
-          }
+          onPrepare={vi.fn(async () => linkCard({ defaultExpiryDays: 30, allowsPassword: true }))}
         />,
       );
       await user.click(screen.getByRole("button", { name: "Review export" }));
@@ -1912,12 +1904,9 @@ describe("CanvasExportPanel", () => {
       const onDecide = vi.fn(refused);
       render(
         <CanvasExportPanel
-          initialTargetId="public-link"
           offers={linkOffers()}
           onDecide={onDecide as never}
-          onPrepare={
-            vi.fn(async () => linkCard({ defaultExpiryDays: 30, allowsPassword: true })) as never
-          }
+          onPrepare={vi.fn(async () => linkCard({ defaultExpiryDays: 30, allowsPassword: true }))}
         />,
       );
       await user.click(screen.getByRole("button", { name: "Review export" }));
@@ -1928,19 +1917,55 @@ describe("CanvasExportPanel", () => {
       expect(screen.getByRole("status")).toHaveTextContent("at least 8 characters");
     });
 
-    it("preselects the destination it was opened for", () => {
-      render(
+    const updateLink = "https://canvas.octant.sh/s/abc";
+    it.each([{}, { updatesLink: "https://canvas.octant.sh/s/other" }])(
+      "withholds approval if Update would create a link or replace another address (%o)",
+      async (terms) => {
+        const user = userEvent.setup();
+        const onDecide = vi.fn();
+        render(
+          <CanvasExportPanel
+            updateLink={updateLink}
+            offers={linkOffers()}
+            onDecide={onDecide}
+            onPrepare={vi.fn(async () =>
+              linkCard({ defaultExpiryDays: 30, allowsPassword: true, ...terms }),
+            )}
+          />,
+        );
+        await user.click(screen.getByRole("button", { name: "Review export" }));
+        expect(await screen.findByRole("status")).toHaveTextContent("Reopen Share");
+        expect(screen.queryByRole("button", { name: "Approve export" })).toBeNull();
+        expect(onDecide).not.toHaveBeenCalled();
+      },
+    );
+
+    it("keeps Update on the chosen link and drops the review if the destination goes away", async () => {
+      const user = userEvent.setup();
+      const props = {
+        updateLink,
+        onDecide: vi.fn(),
+        onPrepare: vi.fn(async () =>
+          linkCard({ defaultExpiryDays: 30, allowsPassword: true, updatesLink: updateLink }),
+        ),
+      };
+      const { rerender } = render(
         <CanvasExportPanel
-          initialTargetId="public-link"
-          offers={linkOffers()}
-          onDecide={vi.fn()}
-          onPrepare={vi.fn()}
+          {...props}
+          offers={{ ...offers(), targets: [...offers().targets, ...linkOffers().targets] }}
         />,
       );
-
       expect(screen.getByRole("combobox", { name: "Destination" })).toHaveTextContent(
         "Public link",
       );
+      await user.click(screen.getByRole("button", { name: "Review export" }));
+      expect(await screen.findByTestId("canvas-export-updates-link")).toHaveTextContent(updateLink);
+      expect(screen.getByRole("button", { name: "Approve export" })).toBeEnabled();
+      rerender(<CanvasExportPanel {...props} offers={offers()} />);
+      expect(screen.queryByRole("button", { name: "Approve export" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Review export" })).toBeNull();
+      expect(screen.getByText(/Public link updates are unavailable/)).toBeVisible();
+      expect(props.onDecide).not.toHaveBeenCalled();
     });
   });
 });

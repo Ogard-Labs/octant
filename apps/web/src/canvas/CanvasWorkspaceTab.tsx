@@ -497,10 +497,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // Page setup opens on the paper the page is set to.
   const chosenPaperRef = useRef<HTMLButtonElement>(null);
   const canvasGenerator = useCanvasGenerator();
-  // Update on a public link opens Export on that destination; the menu opens it
-  // on whichever destination is first ready. The revision re-reads the links
-  // each time the Share dialog opens, so an export made meanwhile shows up.
-  const [exportTargetId, setExportTargetId] = useState<string | undefined>(undefined);
+  // Update carries the exact address from Share through the export review.
+  const [updateLink, setUpdateLink] = useState<string>();
   // Studio opens Export on the frames the person chose; any other way in, and
   // closing the dialog, exports the whole Canvas again.
   const [exportFrames, setExportFrames] = useState<CanvasExportPanelFrames | undefined>(undefined);
@@ -508,11 +506,10 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   const frameExportRequest = useRef(0);
   useEffect(() => {
     frameExportRequest.current++;
-    if (dialog !== "export") setExportFrames(undefined);
-  }, [dialog]);
-  const [publicLinksRevision, setPublicLinksRevision] = useState(0);
-  useEffect(() => {
-    if (dialog === "share") setPublicLinksRevision((value) => value + 1);
+    if (dialog !== "export") {
+      setExportFrames(undefined);
+      setUpdateLink(undefined);
+    }
   }, [dialog]);
   const [compare, setCompare] = useState<
     | {
@@ -833,6 +830,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
     setDefinition(undefined);
     setSelectedVersionId(undefined);
     setTipVersionId("");
+    setHistory([]);
     setMessage("Loading canvas…");
     setShares(undefined);
     setExportOffers(undefined);
@@ -2390,12 +2388,14 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       setDialog(undefined);
   }, [dialog, selectedVersionId, htmlFile]);
 
-  // A Share dialog opened while a picked older version was still loading would
-  // otherwise stay open on that version once it arrived.
+  // Existing public links belong to the Canvas. A snapshot can only be
+  // created from the head, even when the reader can inspect links in history.
+  const snapshotOverview = sharingHead ? shares : undefined;
+  const publicShares = props.client?.publicShares;
   useEffect(() => {
-    if (dialog === "share" && shares !== undefined && versionSettled && !sharingHead)
+    if (dialog === "share" && publicShares === undefined && versionSettled && !sharingHead)
       setDialog(undefined);
-  }, [dialog, shares, versionSettled, sharingHead]);
+  }, [dialog, publicShares, versionSettled, sharingHead]);
 
   // The definition on screen: the selected historical snapshot verbatim when
   // browsing history, or the head with any unsaved Studio or editor draft.
@@ -2518,7 +2518,6 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 await loadExportOffers();
                 if (current !== frameExportRequest.current) return;
                 setExportFrames(chosen);
-                setExportTargetId(undefined);
                 setDialog("export");
               })();
             },
@@ -3203,9 +3202,8 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
   // Share stands in the toolbar beside the menu: it is how a Canvas leaves
   // this window, so it is not one row among the file exports.
   const shareItem: { readonly disabled?: boolean; readonly description?: string } | undefined =
-    (shares !== undefined || props.client?.publicShares !== undefined) &&
-    selectedVersionId !== undefined
-      ? shares === undefined || sharingHead
+    (shares !== undefined || publicShares !== undefined) && selectedVersionId !== undefined
+      ? publicShares !== undefined || sharingHead
         ? {}
         : {
             disabled: true,
@@ -3987,10 +3985,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
       {shareItem === undefined || foldsTools ? null : (
         <OctantButton
           disabled={shareItem.disabled === true}
-          onClick={() => {
-            setExportTargetId(undefined);
-            setDialog("share");
-          }}
+          onClick={() => setDialog("share")}
           title={shareItem.description}
           type="button"
           variant="ghost"
@@ -4011,7 +4006,6 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               return;
             }
             if (value === "share") {
-              setExportTargetId(undefined);
               setDialog("share");
               return;
             }
@@ -4045,7 +4039,6 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             }
             const chosen = CANVAS_TOOL_DIALOGS.find((candidate) => candidate === value);
             if (chosen === undefined) return;
-            setExportTargetId(undefined);
             setDialog(chosen);
           }}
           selectionMode="action"
@@ -4619,13 +4612,13 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             labelledBy="canvas-share-title"
             // The panel's sentence describes the dialog only while the panel
             // stands.
-            {...(shares !== undefined && selectedVersionId !== undefined
+            {...(snapshotOverview !== undefined && selectedVersionId !== undefined
               ? { describedBy: "canvas-share-description" }
               : {})}
             onClose={() => setDialog(undefined)}
             open
           >
-            {shares !== undefined && selectedVersionId !== undefined ? (
+            {snapshotOverview !== undefined && selectedVersionId !== undefined ? (
               <CanvasSharePanel
                 canvasId={props.tab.canvasId}
                 expectedSequence={expectedSequence}
@@ -4633,7 +4626,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 onOpen={handleOpenShare}
                 onRevoke={handleRevokeShare}
                 onShare={handleShare}
-                overview={shares}
+                overview={snapshotOverview}
                 versionId={selectedVersionId}
                 {...(props.client?.sharedDesignPageUrl === undefined
                   ? {}
@@ -4645,23 +4638,27 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               // one a person can see.
               <OctantDialogHeader title="Share" titleId="canvas-share-title" />
             )}
-            {props.client?.publicShares !== undefined ? (
+            {publicShares !== undefined && props.client !== undefined ? (
               <CanvasPublicLinksSection
                 canvasId={props.tab.canvasId}
-                onList={props.client.publicShares}
+                headSequence={headSequence}
+                onList={publicShares}
                 {...(props.client.revokePublicShare === undefined
                   ? {}
                   : { onRevoke: props.client.revokePublicShare })}
-                {...(props.client.prepareExport === undefined ||
+                {...(!sharingHead ||
+                props.client.exportOffers === undefined ||
+                props.client.prepareExport === undefined ||
                 props.client.decideExport === undefined
                   ? {}
                   : {
-                      onUpdate: () => {
-                        setExportTargetId("public-link");
+                      onUpdate: (url: string) => {
+                        setUpdateLink(url);
+                        void loadExportOffers();
                         setDialog("export");
                       },
                     })}
-                revision={publicLinksRevision}
+                revision={headSequence}
               />
             ) : null}
           </OctantDialog>
@@ -4757,10 +4754,10 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               props.client?.prepareExport !== undefined &&
               props.client.decideExport !== undefined ? (
               <CanvasExportPanel
-                key={`${String(exportOffers.canvasId)}:${exportTargetId ?? ""}:${exportFrames?.frameIds.join(",") ?? ""}`}
+                key={`${String(exportOffers.canvasId)}:${updateLink ?? ""}:${exportFrames?.frameIds.join(",") ?? ""}`}
                 folder={exportFolder}
                 {...(exportFrames === undefined ? {} : { frames: exportFrames })}
-                {...(exportTargetId === undefined ? {} : { initialTargetId: exportTargetId })}
+                {...(updateLink === undefined ? {} : { updateLink })}
                 offers={exportOffers}
                 refreshing={exportRefresh === "loading"}
                 {...(exportRefresh === "failed"
