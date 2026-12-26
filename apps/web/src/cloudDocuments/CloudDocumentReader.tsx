@@ -417,12 +417,17 @@ function Selection(
                     )
                       return;
                     if (verified || opened.pendingOperationId || result.outcome === "refused") {
-                      // A refused status check proves nothing about the original write.
                       const proposal = draft?.operationId === pendingId ? draft : undefined;
+                      // A refused check cannot settle a local Save. Only the host
+                      // can restore a pending copy after rechecking both grants.
+                      const localSave =
+                        edit.kind !== "bytes" && !copyTarget && !opened.pendingOperationId;
                       props.onReload({
                         ...checkedResult(result, opaqueRef, pendingId, edit.kind),
                         ...(edit.kind === "bytes" ? {} : { anchor: edit.anchor }),
-                        ...(proposal && result.outcome === "refused" ? { draft: proposal } : {}),
+                        ...(proposal && result.outcome === "refused" && localSave
+                          ? { draft: proposal }
+                          : {}),
                         ...(proposal && result.outcome === "write-refused"
                           ? {
                               draft:

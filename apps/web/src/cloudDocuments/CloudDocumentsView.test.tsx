@@ -762,6 +762,56 @@ describe("cloud documents in the Document tool", () => {
     },
   );
 
+  it.each([
+    ["work", "new"],
+    ["code", "reopened"],
+  ] as const)(
+    "drops a %s reader's %s OneDrive proposal when the host hides it",
+    async (mode, state) => {
+      const { user, client, documents, dock } = setup();
+      const edit = { kind: "bytes", base64: btoa("Earlier private bytes") };
+      const current = {
+        outcome: "opened",
+        revision: next,
+        canSave: false,
+        canCopy: false,
+        content: { kind: "bytes", base64: btoa("Current source") },
+      };
+      client.open
+        .mockResolvedValueOnce(
+          state === "new"
+            ? { ...current, revision, canCopy: true, copyFormat: "docx", content: edit }
+            : {
+                ...current,
+                pendingOperationId: next,
+                draft: { operationId: next, outcome: "unconfirmed", edit, revision },
+              },
+        )
+        .mockResolvedValueOnce(current);
+      client.saveCopy.mockResolvedValueOnce({ outcome: "unconfirmed" });
+      client.reconcile.mockResolvedValueOnce({ outcome: "refused" });
+      render(dock(documents, mode));
+      await user.click(button(/^OneDrive/));
+      await user.click(await screen.findByRole("button", { name: file.title }));
+      if (state === "new") {
+        await user.click(await screen.findByRole("button", { name: "Save a copy…" }));
+        await user.click(screen.getByRole("combobox", { name: "Destination" }));
+        await user.click(await screen.findByRole("option", { name: /Reports.*Lea/ }));
+        await user.type(screen.getByRole("textbox", { name: "Name" }), "Report.docx");
+        await user.click(button("Create copy"));
+      }
+      expect(await screen.findByText("Earlier private bytes")).toBeVisible();
+      await user.click(await screen.findByRole("button", { name: "Check result" }));
+      expect(await screen.findByText("Current source")).toBeVisible();
+      expect(screen.queryByText("Earlier private bytes")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Check result" })).toBeNull();
+      expect(screen.queryByText(/unconfirmed|copy saved|couldn't save/i)).toBeNull();
+      expect(client.reconcile).toHaveBeenCalledOnce();
+      expect(client.saveCopy).toHaveBeenCalledTimes(state === "new" ? 1 : 0);
+      expect(client.save).not.toHaveBeenCalled();
+    },
+  );
+
   it("reports a recovered file copy conflict without guessing the cause after a restart", async () => {
     const { user, client, documents, dock } = setup();
     const read = {
