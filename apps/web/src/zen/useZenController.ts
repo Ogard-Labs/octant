@@ -442,6 +442,8 @@ export function useZenController(options: UseZenControllerOptions) {
         return bootstrap.space;
       }
 
+      // The host opens a window's first desk as it creates it.
+      deskClosedOnHost.current = false;
       const created = await client.command({
         command: "create-space",
         windowId,
@@ -536,6 +538,7 @@ export function useZenController(options: UseZenControllerOptions) {
         current = bootstrap.space;
       }
       if (current === null) {
+        deskClosedOnHost.current = false;
         const created = await client.command({ command: "create-space", windowId });
         if (!("result" in created) || created.result !== "create-space")
           throw new Error("Zen recovery failed.");

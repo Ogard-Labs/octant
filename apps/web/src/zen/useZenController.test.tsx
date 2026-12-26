@@ -281,6 +281,36 @@ describe("a window in its workspace whose desk the host still has open", () => {
     expect(client.command).toHaveBeenCalledTimes(1);
   });
 
+  it("closes a first desk the host created when the answer was lost", async () => {
+    let kept: ZenSpace | null = null;
+    let lost = false;
+    const client = createClient({
+      bootstrap: vi.fn(async () => ({ space: kept, focusZone: makeZone(kept), windowId })),
+      command: vi.fn(async (cmd: ZenCommand): Promise<ZenResult> => {
+        if (cmd.command === "create-space") {
+          kept = makeSpace({ active: true });
+          lost = true;
+          await new Promise((resolve) => setTimeout(resolve, 5));
+          throw new Error("The answer was lost.");
+        }
+        if (kept === null || cmd.command !== "set-presentation") throw new Error("Unexpected.");
+        kept = makeSpace({ version: 2 as AggregateVersion, active: cmd.active ?? kept.active });
+        return { result: "mutation", space: kept };
+      }),
+    });
+    const { result } = open(client);
+    // The first check finds a window that never had a desk.
+    await wait(LEFT_OPEN_CHECK_DELAY_MS);
+    act(() => void result.current.enterZen());
+    await wait(10);
+    expect(lost).toBe(true);
+    expect(result.current.active).toBe(false);
+    await wait(LEFT_OPEN_CHECK_DELAY_MS);
+    expect(client.command).toHaveBeenLastCalledWith(
+      expect.objectContaining({ command: "set-presentation", active: false }),
+    );
+  });
+
   it("tries again while the host is silent, and gives up in the end", async () => {
     const { client, host } = deskHost({ active: true });
     host.silent = true;

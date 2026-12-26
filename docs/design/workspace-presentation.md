@@ -2455,7 +2455,8 @@ desk only once the host has recorded it as open, because a card reads its
 thread at once. A closed window has no desk in front of it. A window that shows
 its workspace makes sure the host has the desk closed: after it closed with the
 desk open and started again, after Zen was switched off over an open desk, and
-after an exit the host refused. The desk's thread list also offers a Code
+after an exit the host refused. It tries a few times, with longer waits, while
+the host does not answer. The desk's thread list also offers a Code
 thread whose folder nobody has checked since the host started; opening the
 thread checks it. A thread whose folder is known to be gone stays off the list.
 
