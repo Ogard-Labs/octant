@@ -6218,8 +6218,11 @@ outcome. A newer current version is called out beside the last confirmed
 export even when the person opened an older version. When Canvas or the
 Artifacts library observes a new version while the dialog is open, read the
 visible history again in the same scope. Ignore late replies from earlier
-reads. Refreshing history leaves the version under review and the chosen
-destination alone and never prepares or sends an export. Only a built-in folder
+reads and keep expanded history open. Refreshing history leaves the version
+under review and the chosen destination alone and never prepares or sends an
+export. If the refreshed destinations apply to a different version from the
+one shown in Canvas, block ordinary export review and direct the person to
+**Save a copy** for the version on screen. Only a built-in folder
 receipt provides **Copy path** (the first image for a set). The path records
 where the copy was written. It says nothing about its present location or
 contents. History carries no exported body, digest, link or remote identifier.

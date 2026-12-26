@@ -758,10 +758,10 @@ describe("CanvasWorkspaceTab", () => {
     expect(prepare).toHaveBeenCalledOnce();
   });
 
-  it.each(["current", "pinned"] as const)(
+  it.each(["current", "pinned", "pinned with refreshed offers"] as const)(
     "refreshes open Export history for the %s version and ignores a late reply",
     async (selection) => {
-      const pinned = selection === "pinned";
+      const pinned = selection !== "current";
       const earlier = { ...readyVersion.version, versionId: earlierVersionId, sequence: 1 };
       const offers = await folderCopyFixture().exportOffers();
       let head = readyVersion.version;
@@ -783,7 +783,9 @@ describe("CanvasWorkspaceTab", () => {
         }),
         // The history read can observe a newer head than the offered version.
         exportOffers: async () =>
-          pinned ? offers : { ...offers, versionId: head.versionId, sequence: head.sequence },
+          selection === "pinned" || (pinned && head.sequence === 2)
+            ? offers
+            : { ...offers, versionId: head.versionId, sequence: head.sequence },
         exportHistory,
         prepareExport: vi
           .fn()
@@ -813,7 +815,18 @@ describe("CanvasWorkspaceTab", () => {
           "viewing version 1",
         );
       }
-      await userEvent.setup().click(screen.getByRole("button", { name: "Review export" }));
+      const review = screen.getByRole("button", { name: "Review export" });
+      if (selection === "pinned with refreshed offers") {
+        expect(review).toBeDisabled();
+        expect(screen.getByText(/Choose Save a copy to save the version on screen/)).toBeVisible();
+        const form = review.closest("form");
+        if (form === null) throw new Error("Expected an export form");
+        fireEvent.submit(form);
+        expect(client.prepareExport).not.toHaveBeenCalled();
+        expect(client.decideExport).not.toHaveBeenCalled();
+        return;
+      }
+      await userEvent.setup().click(review);
       expect(client.prepareExport).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
           versionId: pinned ? earlierVersionId : head.versionId,

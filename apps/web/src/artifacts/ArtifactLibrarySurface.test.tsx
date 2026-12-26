@@ -206,6 +206,8 @@ describe("ArtifactLibrarySurface export", () => {
     await user.click(screen.getByRole("button", { name: "More actions for Launch plan" }));
     await user.click(await screen.findByRole("menuitem", { name: "Export…" }));
     expect(await screen.findByText(/Last saved locally.*Version 1/)).toBeVisible();
+    await user.click(screen.getByText("Export history"));
+    expect(screen.getByText(copyPath)).toBeVisible();
     await user.click(screen.getByRole("combobox", { name: "Format" }));
     await user.click(await screen.findByRole("option", { name: "HTML" }));
 
@@ -228,6 +230,7 @@ describe("ArtifactLibrarySurface export", () => {
     expect(await screen.findByText(/Version 3 is newer/)).toBeVisible();
     await act(async () => delayed.resolve(savedCopyHistory(firstCanvasId, 2)));
     expect(screen.getByText(/Version 3 is newer/)).toBeVisible();
+    expect(screen.getByText(copyPath)).toBeVisible();
     expect(exportHistory).toHaveBeenLastCalledWith(firstCanvasId, "all");
     expect(refreshLibrary).not.toHaveBeenCalled();
     expect(exportOffers).toHaveBeenCalledOnce();

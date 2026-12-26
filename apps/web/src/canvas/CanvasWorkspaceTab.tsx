@@ -4759,6 +4759,9 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
                 headVersionId={
                   exportOffers.sequence > headSequence ? exportOffers.versionId : tipVersionId
                 }
+                versionMismatch={
+                  updateLink === undefined && selectedVersionId !== exportOffers.versionId
+                }
                 {...(exportFrames === undefined ? {} : { frames: exportFrames })}
                 {...(updateLink === undefined ? {} : { updateLink })}
                 offers={exportOffers}
