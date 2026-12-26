@@ -141,6 +141,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentProps,
   type ReactNode,
 } from "react";
 import { buildModelPickerGroups, resolveStrict } from "@octant/domain";
@@ -1867,6 +1868,16 @@ function coordinatorWorkersSourceFor(
   };
 }
 
+function WorkerEscalations({
+  controllers,
+  ...props
+}: Omit<ComponentProps<typeof WorkerEscalationCards>, "asked"> & {
+  readonly controllers: WorkspaceViewProps["codeControllers"];
+}) {
+  const asked = useCodeThreadController(controllers, props.threadId)?.providerRequests;
+  return <WorkerEscalationCards {...props} asked={asked} />;
+}
+
 /** What a coordinator's worker asked, in the worker's own stack; no other thread asks this way. */
 function workerEscalationsFor(surface: WorkspaceTab, props: WorkspaceViewProps): ReactNode {
   if (surface.kind !== "code-overview" || props.workerRequestSource === undefined) return null;
@@ -1875,7 +1886,7 @@ function workerEscalationsFor(surface: WorkspaceTab, props: WorkspaceViewProps):
   );
   if (thread?.coordinatorThreadId === undefined) return null;
   return (
-    <WorkerEscalationCards
+    <WorkerEscalations
       controllers={props.codeControllers}
       key={String(surface.threadId)}
       source={props.workerRequestSource}

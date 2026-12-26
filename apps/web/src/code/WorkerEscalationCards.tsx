@@ -8,7 +8,7 @@ import {
 import { useMinuteTick } from "../polling/useMinuteTick";
 import { ProviderQuestionCard } from "../transcript/ProviderQuestionCard";
 import { ThreadConnectionLostContext } from "../transcript/ThreadConnectionNotice";
-import { useCodeThreadController, type CodeThreadControllers } from "./codeThreadControllers";
+import type { CodeController } from "./useCodeController";
 import type { CoordinatorWorkerRequestSource } from "./CoordinatorWorkerRequests";
 
 const CODE_MODE = ["code"] as const;
@@ -23,7 +23,8 @@ const NONE: ReadonlySet<string> = new Set();
  * the thread draws those, so this leaves out every one it has seen the turn ask.
  */
 export function WorkerEscalationCards(props: {
-  readonly controllers: CodeThreadControllers;
+  /** What the thread's own turn asks, handed in so this loads without the thread's controllers. */
+  readonly asked: CodeController["providerRequests"] | undefined;
   readonly source: CoordinatorWorkerRequestSource;
   readonly threadId: CodeThreadId;
 }) {
@@ -34,7 +35,7 @@ export function WorkerEscalationCards(props: {
     [props.source, now],
   );
   const { rows, answer } = usePendingRequestRows(source);
-  const asked = useCodeThreadController(props.controllers, props.threadId)?.providerRequests;
+  const { asked } = props;
   // An answered question leaves the turn before it leaves the list, so the
   // turn's questions are remembered while this thread is open.
   const [turnsOwn, setTurnsOwn] = useState(NONE);

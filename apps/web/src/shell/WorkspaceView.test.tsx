@@ -2210,57 +2210,52 @@ describe("WorkspaceView coordinator composer", () => {
     expect(panel).toHaveTextContent("Fix the parser");
   });
 
+  const workerQuestion = (requestId: string, text: string) => ({
+    mode: "code",
+    kind: "question",
+    projectId: ids.project,
+    threadId: codeIds.thread,
+    threadTitle: "Tidy the address book",
+    text,
+    options: [{ label: "Drop it" }, { label: "Keep it" }],
+    requestedAt: "2026-10-06T09:56:00.000Z",
+    answer: { threadId: codeIds.thread, checkoutId: codeIds.checkout, requestId },
+  });
+  const askingWorker = (
+    base: WorkspaceViewProps,
+    requests: ReadonlyArray<ReturnType<typeof workerQuestion>>,
+    worker = true,
+  ) => (
+    <WorkspaceView
+      {...base}
+      codeController={
+        {
+          ...(base.codeController as object),
+          navigation: [
+            {
+              threadId: codeIds.thread,
+              projectId: ids.project,
+              title: "Tidy the address book",
+              ...(worker ? { coordinatorThreadId: "40000000-0000-4000-8000-0000000000ac" } : {}),
+            },
+          ],
+        } as never
+      }
+      workerRequestSource={{
+        pendingRequestClient: { list: async () => ({ requests, truncated: false }) } as never,
+        answerClients: {} as never,
+        feedRevision: 0,
+        modes: ["code"],
+        settings: {},
+        workspace: {},
+      }}
+    />
+  );
+
   it("asks what a worker escalated above the worker's own composer, and in no other thread", async () => {
-    const coordinatorId = "40000000-0000-4000-8000-0000000000ac";
     const base = propsFor(codeTab("code-overview", "Tidy the address book"));
-    const view = (worker: boolean) => (
-      <WorkspaceView
-        {...base}
-        codeController={
-          {
-            ...(base.codeController as object),
-            navigation: [
-              {
-                threadId: codeIds.thread,
-                projectId: ids.project,
-                title: "Tidy the address book",
-                ...(worker ? { coordinatorThreadId: coordinatorId } : {}),
-              },
-            ],
-          } as never
-        }
-        workerRequestSource={{
-          pendingRequestClient: {
-            list: async () => ({
-              requests: [
-                {
-                  mode: "code",
-                  kind: "question",
-                  projectId: ids.project,
-                  threadId: codeIds.thread,
-                  threadTitle: "Tidy the address book",
-                  text: "Drop the staging table?",
-                  options: [{ label: "Drop it" }, { label: "Keep it" }],
-                  requestedAt: "2026-10-06T09:56:00.000Z",
-                  answer: {
-                    threadId: codeIds.thread,
-                    checkoutId: codeIds.checkout,
-                    requestId: "escalation-1",
-                  },
-                },
-              ],
-              truncated: false,
-            }),
-          } as never,
-          answerClients: {} as never,
-          feedRevision: 0,
-          modes: ["code"],
-          settings: {},
-          workspace: {},
-        }}
-      />
-    );
-    const { rerender } = render(view(true));
+    const requests = [workerQuestion("escalation-1", "Drop the staging table?")];
+    const { rerender } = render(askingWorker(base, requests));
     const card = await screen.findByRole(
       "region",
       { name: "Provider question" },
@@ -2268,10 +2263,32 @@ describe("WorkspaceView coordinator composer", () => {
     );
     expectAskAboveComposer(card);
     expect(card).toHaveTextContent("Drop the staging table?");
-    rerender(view(false));
+    rerender(askingWorker(base, requests, false));
     await waitFor(() =>
       expect(screen.queryByRole("region", { name: "Provider question" })).toBeNull(),
     );
+  });
+
+  it("leaves the worker's running turn to ask its own question once, beside the escalation", async () => {
+    const base = propsFor(codeTab("code-overview", "Tidy the address book"));
+    const codeController = {
+      ...(base.codeController as object),
+      providerRequests: [
+        { kind: "input", requestId: "turn-1", prompt: "Which host?", options: ["One", "Two"] },
+      ],
+    } as never;
+    (base.codeControllers as ReturnType<typeof createCodeThreadControllers>).publish(
+      codeIds.thread as never,
+      codeController,
+    );
+    render(
+      askingWorker({ ...base, codeController }, [
+        workerQuestion("turn-1", "Which host?"),
+        workerQuestion("escalation-1", "Drop the staging table?"),
+      ]),
+    );
+    await screen.findByText("Drop the staging table?", {}, { timeout: 5_000 });
+    expect(screen.getAllByText("Which host?")).toHaveLength(1);
   });
 
   it("lists a worker's approval above its coordinator's composer and opens that worker", async () => {

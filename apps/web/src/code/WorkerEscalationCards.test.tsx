@@ -1,9 +1,8 @@
 import type { ThreadPendingRequest } from "@octant/contracts/pending-requests";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ThreadConnectionLostContext } from "../transcript/ThreadConnectionNotice";
-import type { CodeThreadControllers } from "./codeThreadControllers";
 import type { CoordinatorWorkerRequestSource } from "./CoordinatorWorkerRequests";
 import type { CodeController } from "./useCodeController";
 import { WorkerEscalationCards } from "./WorkerEscalationCards";
@@ -31,29 +30,12 @@ function question(
 
 const escalation = question("escalation-1", "Drop the staging table?");
 
-/** The thread's own controller, reduced to the questions its turn asks. */
-function thread(...requestIds: ReadonlyArray<string>) {
-  const asking = (ids: ReadonlyArray<string>) =>
-    ({
-      providerRequests: ids.map((requestId) => ({ kind: "input", requestId })),
-    }) as unknown as CodeController;
-  let shown = asking(requestIds);
-  const listeners = new Set<() => void>();
-  const controllers = {
-    shown: () => shown,
-    subscribeThread: (_threadId: unknown, listener: () => void) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-  } as unknown as CodeThreadControllers;
-  return {
-    controllers,
-    asks: (...ids: ReadonlyArray<string>) => {
-      shown = asking(ids);
-      for (const listener of listeners) listener();
-    },
-  };
-}
+/** The questions the thread's own turn asks. */
+const asking = (...requestIds: ReadonlyArray<string>) =>
+  requestIds.map((requestId) => ({
+    kind: "input",
+    requestId,
+  })) as unknown as CodeController["providerRequests"];
 
 function source(
   requests: ReadonlyArray<ThreadPendingRequest>,
@@ -95,13 +77,7 @@ describe("what a worker asked, in its own thread", () => {
         answer: { threadId: "worker-2", checkoutId: "checkout-2", requestId: "elsewhere" },
       }),
     ]);
-    render(
-      <WorkerEscalationCards
-        controllers={thread().controllers}
-        source={requests}
-        threadId={threadId}
-      />,
-    );
+    render(<WorkerEscalationCards asked={asking()} source={requests} threadId={threadId} />);
     expect(await screen.findByText("Drop the staging table?")).toBeInTheDocument();
     expect(screen.queryByText("Another worker's question?")).toBeNull();
     await user.click(screen.getByRole("radio", { name: /Keep it/ }));
@@ -121,13 +97,7 @@ describe("what a worker asked, in its own thread", () => {
   it("takes an answer no option covers", async () => {
     const user = userEvent.setup();
     const { source: requests, putEvidence } = source([escalation]);
-    render(
-      <WorkerEscalationCards
-        controllers={thread().controllers}
-        source={requests}
-        threadId={threadId}
-      />,
-    );
+    render(<WorkerEscalationCards asked={asking()} source={requests} threadId={threadId} />);
     await user.click(await screen.findByRole("radio", { name: /Type your own answer/ }));
     await user.type(screen.getByRole("textbox", { name: "Your answer" }), "Ask me on Monday");
     await user.click(screen.getByRole("button", { name: "Submit" }));
@@ -140,13 +110,7 @@ describe("what a worker asked, in its own thread", () => {
       kind: "operation-failed",
       failure: { category: "unavailable", message: "Messages are unavailable on this host." },
     });
-    render(
-      <WorkerEscalationCards
-        controllers={thread().controllers}
-        source={requests}
-        threadId={threadId}
-      />,
-    );
+    render(<WorkerEscalationCards asked={asking()} source={requests} threadId={threadId} />);
     await user.click(await screen.findByRole("radio", { name: /Drop it/ }));
     await user.click(screen.getByRole("button", { name: "Submit" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not send that answer.");
@@ -156,18 +120,14 @@ describe("what a worker asked, in its own thread", () => {
   it("leaves a running turn's own question to the thread, also just after it was answered", async () => {
     const own = question("turn-question", "Which host?");
     const { source: requests } = source([own, escalation]);
-    const worker = thread("turn-question");
-    render(
-      <WorkerEscalationCards
-        controllers={worker.controllers}
-        source={requests}
-        threadId={threadId}
-      />,
+    const cards = (asked: ReturnType<typeof asking>) => (
+      <WorkerEscalationCards asked={asked} source={requests} threadId={threadId} />
     );
+    const { rerender } = render(cards(asking("turn-question")));
     expect(await screen.findByText("Drop the staging table?")).toBeInTheDocument();
     expect(screen.queryByText("Which host?")).toBeNull();
     // The turn took the answer; the window's list has not been read again.
-    act(() => worker.asks());
+    rerender(cards(asking()));
     expect(screen.queryByText("Which host?")).toBeNull();
     expect(screen.getAllByRole("region", { name: "Provider question" })).toHaveLength(1);
   });
@@ -176,11 +136,7 @@ describe("what a worker asked, in its own thread", () => {
     const { source: requests } = source([escalation]);
     render(
       <ThreadConnectionLostContext value={true}>
-        <WorkerEscalationCards
-          controllers={thread().controllers}
-          source={requests}
-          threadId={threadId}
-        />
+        <WorkerEscalationCards asked={asking()} source={requests} threadId={threadId} />
       </ThreadConnectionLostContext>,
     );
     expect(await screen.findByText("Drop the staging table?")).toBeInTheDocument();
