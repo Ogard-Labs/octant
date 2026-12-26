@@ -253,8 +253,17 @@ function ReviewOfficeEdit({
     (selection.kind !== "slides" || !field.speakerNotes || field.value === selection.notes);
   const multiline = selection.kind !== "workbook" && !field?.speakerNotes && /[\r\n]/.test(draft);
   const blankLine = field?.speakerNotes === true && /(^\n|\n\n|\n$)/.test(draft);
+  const emptyBoxLine = field?.textBox !== undefined && draft === "";
   const blocked =
-    !matches || !dirty || saving || conflict || changed || reconnecting || multiline || blankLine;
+    !matches ||
+    !dirty ||
+    saving ||
+    conflict ||
+    changed ||
+    reconnecting ||
+    multiline ||
+    blankLine ||
+    emptyBoxLine;
   const title = "Edit " + selectionLabel(selection);
   const dismiss = () => {
     if (saving) return;
@@ -283,7 +292,9 @@ function ReviewOfficeEdit({
         const current = await text(request).catch(() => undefined);
         if (live.current && current?.kind === "ready")
           setLatest(
-            officeFields(current.text, selection).find((item) => item.label === field.label)?.value,
+            officeFields(current.text, selection).find(
+              (item) => item.label === field.label && item.textBox === field.textBox,
+            )?.value,
           );
       } else if (answer.kind === "unsupported") {
         setNotice({
@@ -319,9 +330,11 @@ function ReviewOfficeEdit({
           ? warning("The file changed. Copy your proposal, then cancel and refresh the preview.")
           : blankLine
             ? warning("Remove blank lines from speaker notes.")
-            : multiline
-              ? warning("Keep the text on one line.")
-              : undefined);
+            : emptyBoxLine
+              ? warning("Keep some text on this line.")
+              : multiline
+                ? warning("Keep the text on one line.")
+                : undefined);
   return (
     <OctantDialog
       className="octant-form-dialog"

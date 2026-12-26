@@ -58,6 +58,7 @@ import {
   packageBytes,
   sharedWorkbookParts,
   speakerNotesParts,
+  textBoxParts,
   substitute,
   wordParts,
   workbookParts,
@@ -711,6 +712,7 @@ it.each([
     ",25,",
     ["xl/worksheets/sheet1.xml", "xl/worksheets/totals.xml", "xl/workbook.xml"],
   ],
+  ["Boxes.pptx", textBoxParts, "@2.3/257.7 Revenue", "@2.3/257.7 Final", ["ppt/slides/slide2.xml"]],
   ["Deck.pptx", speakerNotesParts, "# Last", "# Final", ["ppt/slides/slide1.xml"]],
   [
     "Notes.pptx",

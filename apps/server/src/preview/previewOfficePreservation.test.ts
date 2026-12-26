@@ -9,6 +9,7 @@ import {
   packageBytes,
   sharedWorkbookParts,
   speakerNotesParts,
+  textBoxParts,
   substitute,
   type OfficeFormat,
 } from "../work/workOfficeRevisionFixtures";
@@ -118,4 +119,18 @@ it("keeps duplicate PowerPoint text in a group, table and footer across notes an
   await save(before, revised);
   substitute(parts, slide, "<a:t>enue</a:t>", "<a:t>ised &amp; approved</a:t>");
   await save(revised, revised.replace("- Revenue", "- Revised & approved"));
+});
+
+it("patches only the repeated text in the chosen box and paragraph on consecutive saves", async () => {
+  const parts = textBoxParts();
+  const slide = "ppt/slides/slide2.xml";
+  const save = createOfficeFile("pptx", parts);
+  const before =
+    "# First\n@1.1/257.9 Revenue\n- Revenue\n@2.1/257.7 Revenue\n@2.3/257.7 Revenue\n> Discuss\n> Revenue\n---\n# Last\n- Fixed";
+  const revised = before.replace("@2.3/257.7 Revenue", "@2.3/257.7  R&D <final> 😃 ");
+  substitute(parts, slide, "<a:t>Reve</a:t>", "<a:t> R&amp;D &lt;final&gt; 😃 </a:t>");
+  substitute(parts, slide, "<a:t>nue</a:t>", "<a:t></a:t>");
+  await save(before, revised);
+  substitute(parts, slide, "<a:t>Revenue</a:t>", "<a:t>--- and # heading</a:t>");
+  await save(revised, revised.replace("@1.1/257.9 Revenue", "@1.1/257.9 --- and # heading"));
 });
