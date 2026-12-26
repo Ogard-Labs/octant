@@ -19,7 +19,7 @@ import {
   type ProjectId,
   type ProjectSummary,
 } from "@octant/contracts/projects";
-import type { ServerCodeProject, ServerWorkProject } from "../projects/serverProjectEntries";
+import type { ServerProjectCodeBinding } from "@octant/contracts/server-projects";
 import type {
   AutomationAuthorityProfileOption,
   AutomationEditorCatalog,
@@ -27,6 +27,21 @@ import type {
   AutomationProjectOption,
   AutomationThreadOption,
 } from "./automationCenterModel";
+
+/** A Code Project on one of the person's servers, as much of it as an automation binds. */
+export interface AutomationServerCodeProject {
+  readonly projectId: ProjectId;
+  readonly name: string;
+  /** `alias:folder`, or the folder alone when the server has no known name. */
+  readonly location: string;
+  /** The Project's own folder checkout, as the host derives it. */
+  readonly codeBinding?: ServerProjectCodeBinding;
+}
+
+/** A Work Project on one of the person's servers, with the binding its runs take. */
+export interface AutomationServerWorkProject extends AutomationServerCodeProject {
+  readonly bindingRevisionId: BindingRevisionId;
+}
 
 export interface AutomationProviderChoice {
   readonly providerInstanceId: string;
@@ -73,8 +88,8 @@ export interface BuildAutomationEditorCatalogInput {
    * catalog, so a restricted device passes none and sees none here.
    */
   readonly serverProjects?: {
-    readonly code: ReadonlyArray<ServerCodeProject>;
-    readonly work: ReadonlyArray<ServerWorkProject>;
+    readonly code: ReadonlyArray<AutomationServerCodeProject>;
+    readonly work: ReadonlyArray<AutomationServerWorkProject>;
   };
   /**
    * The models a server Project's turn may run on. Its turns run on the
@@ -430,7 +445,7 @@ const SERVER_PROJECT_VERSION = 1 as AutomationProjectOption["projectVersion"];
 
 function serverWorkProjectOption(
   hostId: string,
-  project: ServerWorkProject,
+  project: AutomationServerWorkProject,
 ): AutomationProjectOption {
   return {
     projectId: project.projectId,
@@ -454,7 +469,7 @@ function serverWorkProjectOption(
 
 function serverCodeProjectOption(
   hostId: string,
-  project: ServerCodeProject,
+  project: AutomationServerCodeProject,
 ): AutomationProjectOption | undefined {
   // A host that does not report the derived checkout offers nothing to bind.
   const derived = project.codeBinding;

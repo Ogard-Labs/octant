@@ -211,3 +211,30 @@ export function automationTotalsLine(totals: {
   }
   return parts.join(" · ");
 }
+
+/**
+ * What a routine's row says about how it is doing.
+ *
+ * A failed last run outranks being enabled: "this is on" is not the useful
+ * sentence when the last thing it did went wrong.
+ */
+export function routineListStatus(
+  summary: Pick<AutomationSummary, "trigger" | "fileSource" | "latestRunLifecycle" | "lifecycle">,
+): "active" | "needs-attention" | "finished" {
+  if (
+    summary.trigger.kind === "file-arrival" &&
+    (summary.fileSource?.phase === "held" ||
+      summary.fileSource?.phase === "unavailable" ||
+      (summary.fileSource?.phase === "needs-rearm" &&
+        summary.fileSource.reason !== "known-activity"))
+  )
+    return "needs-attention";
+  if (
+    summary.latestRunLifecycle === "awaiting-confirmation" ||
+    summary.latestRunLifecycle === "failed" ||
+    summary.latestRunLifecycle === "interrupted"
+  ) {
+    return "needs-attention";
+  }
+  return summary.lifecycle === "enabled" ? "active" : "finished";
+}

@@ -25,7 +25,7 @@ import {
   decodeThreadPendingRequest,
   type ThreadPendingRequest,
 } from "@octant/contracts/pending-requests";
-import { automationSummaryFixture } from "../../automation/automationTestFixtures";
+import { automationSummaryFixture } from "@octant/domain/automation-fixtures";
 import { workApproval } from "../../palette/pendingRequests.test-fixtures";
 import { HomePage } from "../HomePage";
 import type { HomeThreadCounts } from "../homeCounts";

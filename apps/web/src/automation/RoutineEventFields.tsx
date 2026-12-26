@@ -1,32 +1,15 @@
 import { useId } from "react";
+import type { AutomationEventSourceChoice } from "@octant/contracts";
 import {
-  AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX,
-  AUTOMATION_WEBHOOK_INTEGRATION_ID,
-  type AutomationEventSourceChoice,
-} from "@octant/contracts";
+  routineEventFieldNote,
+  routineEventFieldShown,
+  routineEventSourceKey as key,
+  routineWaitingEventsPlaceholder,
+  withRoutineEventSource,
+  type RoutineScheduleFormState,
+} from "@octant/domain/routine-schedule-form";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
-import type { RoutineScheduleFormState } from "./RoutineScheduleFields";
-
-const key = (source: Pick<AutomationEventSourceChoice, "integrationId" | "sourceId">) =>
-  JSON.stringify([source.integrationId, source.sourceId]);
-
-/**
- * A Webhook condition (`when-2`) shows once the one before it is filled, so
- * the conditions open as one empty field. Every other field, of this
- * source or any other, shows as it always has.
- */
-function shown(
-  source: Pick<AutomationEventSourceChoice, "integrationId">,
-  id: string,
-  values: Readonly<Record<string, string>>,
-): boolean {
-  if (source.integrationId !== AUTOMATION_WEBHOOK_INTEGRATION_ID) return true;
-  if (!id.startsWith(AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX)) return true;
-  const index = Number(id.slice(AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX.length));
-  if (!Number.isInteger(index) || index <= 1 || (values[id] ?? "") !== "") return true;
-  return (values[`${AUTOMATION_WEBHOOK_CONDITION_FILTER_PREFIX}${index - 1}`] ?? "").trim() !== "";
-}
 
 export function RoutineEventFields(props: {
   readonly trigger: RoutineScheduleFormState;
@@ -37,10 +20,7 @@ export function RoutineEventFields(props: {
 }) {
   const id = useId();
   const selected = props.sources.find((source) => key(source) === key(props.trigger));
-  // Unknown until the choices load: no default is shown rather than a bound
-  // that may not apply to the routine's source.
-  const waitingPlaceholder =
-    selected === undefined ? "" : selected.readsBack === true ? "No limit" : "32";
+  const waitingPlaceholder = routineWaitingEventsPlaceholder(selected);
   return (
     <>
       <div className="automation-editor__field">
@@ -54,18 +34,7 @@ export function RoutineEventFields(props: {
           onValueChange={(value) => {
             const source = props.sources.find((choice) => key(choice) === value);
             if (source !== undefined)
-              props.onChange((previous) => ({
-                ...previous,
-                integrationId: source.integrationId,
-                sourceId: source.sourceId,
-                sourceLabel: source.label,
-                sourceIdentity: "",
-                eventFilters: {},
-                // A source that reads back starts every new event; others
-                // keep the allowance of eight.
-                automaticStartLimit: source.readsBack === true ? "" : "8",
-                pendingLimit: "",
-              }));
+              props.onChange((previous) => withRoutineEventSource(previous, source));
           }}
         />
         {props.sources.length === 0 ? (
@@ -80,20 +49,15 @@ export function RoutineEventFields(props: {
         )}
       </div>
       {selected?.fields
-        .filter((field) => shown(selected, field.id, props.trigger.eventFilters))
+        .filter((field) => routineEventFieldShown(selected, field.id, props.trigger.eventFilters))
         .map((field) => {
           const listId =
             field.options !== undefined && field.options.length > 0
               ? `${id}-${field.id}-options`
               : undefined;
           const current = props.trigger.eventFilters[field.id] ?? "";
-          const note = field.options?.find((option) => option.value === current)?.note;
-          const noteId =
-            note !== undefined &&
-            (note.untilFilled === undefined ||
-              (props.trigger.eventFilters[note.untilFilled] ?? "").trim() === "")
-              ? `${id}-${field.id}-note`
-              : undefined;
+          const note = routineEventFieldNote(field, props.trigger.eventFilters);
+          const noteId = note === undefined ? undefined : `${id}-${field.id}-note`;
           return (
             <div className="automation-editor__field" key={field.id}>
               <label htmlFor={`${id}-${field.id}`}>{field.label}</label>
@@ -120,9 +84,9 @@ export function RoutineEventFields(props: {
                   ))}
                 </datalist>
               )}
-              {noteId === undefined || note === undefined ? null : (
+              {noteId === undefined ? null : (
                 <p id={noteId} className="automation-editor__note">
-                  {note.text}
+                  {note}
                 </p>
               )}
             </div>

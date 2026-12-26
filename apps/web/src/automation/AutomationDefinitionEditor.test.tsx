@@ -6,12 +6,13 @@ import {
 } from "@octant/contracts";
 import { decodeBindingRevisionId, decodeProjectId } from "@octant/contracts/projects";
 import type { ServerWorkProject } from "../projects/serverProjectEntries";
-import { buildAutomationEditorCatalog } from "./automationEditorCatalog";
+import { buildAutomationEditorCatalog } from "@octant/domain/automation-editor-catalog";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AutomationDefinitionEditor, utcInstantFromLocalInput } from "./AutomationDefinitionEditor";
-import type { AutomationEditorCatalog } from "./automationCenterModel";
+import { utcInstantFromLocalInput } from "@octant/domain/local-date-time";
+import { AutomationDefinitionEditor } from "./AutomationDefinitionEditor";
+import type { AutomationEditorCatalog } from "@octant/domain/automation-center-model";
 import {
   AUTOMATION_UI_TEST_IDS,
   AUTOMATION_UI_TEST_NOW,
@@ -19,7 +20,7 @@ import {
   automationCodeDraftFixture,
   automationWorkDraftFixture,
   automationDefinitionFixture,
-} from "./automationTestFixtures";
+} from "@octant/domain/automation-fixtures";
 
 const workDraft = automationWorkDraftFixture();
 const codeDraft = automationCodeDraftFixture();

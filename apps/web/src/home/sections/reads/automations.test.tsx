@@ -3,7 +3,7 @@ import { decodeProjectId, decodeUtcTimestamp, type AutomationSummary } from "@oc
 import { render, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { automationSummaryFixture } from "../../../automation/automationTestFixtures";
+import { automationSummaryFixture } from "@octant/domain/automation-fixtures";
 import { HomeSectionsView } from "../HomeSectionsView";
 import {
   homeSources,

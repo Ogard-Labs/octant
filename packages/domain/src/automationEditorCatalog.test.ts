@@ -9,7 +9,7 @@ import {
   durableCodeWorktreeReceiptId,
   automationAuthorityDigest,
 } from "./automationEditorCatalog";
-import { AUTOMATION_UI_TEST_IDS } from "./automationTestFixtures";
+import { AUTOMATION_UI_TEST_IDS } from "./automationFixtures";
 
 const now = "2026-08-10T12:00:00.000Z";
 

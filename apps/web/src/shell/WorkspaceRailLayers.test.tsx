@@ -30,7 +30,7 @@ import {
   automationDefinitionFixture,
   automationRunFixture,
   automationSummaryFixture,
-} from "../automation/automationTestFixtures";
+} from "@octant/domain/automation-fixtures";
 import { decodeCodeThreadId } from "@octant/contracts/code";
 
 const codeThreadId = decodeCodeThreadId("00000000-0000-4000-8000-000000000805");

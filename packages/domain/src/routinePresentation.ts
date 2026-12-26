@@ -1,9 +1,9 @@
 import type { AutomationTrigger } from "@octant/contracts/automation";
 import type { AutomationFormatOptions } from "./automationCenterModel";
-import { routineClockTime, routineDayLabel, routineScheduleLabel } from "@octant/domain";
+import { routineClockTime, routineDayLabel, routineScheduleLabel } from "./routineSchedule";
 
 export { routineScheduleLabel };
-export { threadWaitPhrase } from "@octant/domain";
+export { threadWaitPhrase } from "./routineSchedule";
 
 /**
  * How a routine reads on a row.

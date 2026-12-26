@@ -1,7 +1,6 @@
 import { useId, useState } from "react";
 import type {
   AutomationThreadDefinition,
-  AutomationThreadDefinitionDraft,
   AutomationEventSourceCheckpoint,
 } from "@octant/contracts";
 import { AUTOMATION_WEBHOOK_INTEGRATION_ID } from "@octant/contracts/automation";
@@ -10,7 +9,8 @@ import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
-import { automationAuthoritySummary } from "./automationCenterModel";
+import { automationAuthoritySummary } from "@octant/domain/automation-center-model";
+import { automationDraftOfDefinition } from "@octant/domain/automation-editor-form";
 import type { AutomationCenterController } from "./useAutomationCenterController";
 import {
   AutomationWebhookDeliveries,
@@ -69,34 +69,13 @@ export function AutomationEventSourceStatus(props: {
   );
   async function rearm() {
     if (review === undefined || busy || stale || unconfirmed) return;
-    const definition: AutomationThreadDefinitionDraft = {
-      displayName: review.displayName,
-      taskPrompt: review.taskPrompt,
-      hostId: review.hostId,
-      mode: review.mode,
-      projectId: review.projectId,
-      projectVersion: review.projectVersion,
-      binding: review.binding,
-      executionProfile: review.executionProfile,
-      authorityProfile: review.authorityProfile,
-      deliveryTarget: review.deliveryTarget,
-      trigger: review.trigger,
-      missedRunPolicy: review.missedRunPolicy,
-      targetPolicy: review.targetPolicy,
-      ...(review.projectLevel === undefined ? {} : { projectLevel: review.projectLevel }),
-      ...(review.runLevel === undefined ? {} : { runLevel: review.runLevel }),
-      ...(review.quietWhenNothingToDo === true ? { quietWhenNothingToDo: true as const } : {}),
-      ...(review.agentMerge === undefined ? {} : { agentMerge: review.agentMerge }),
-      ...(review.sessionPolicy === undefined ? {} : { sessionPolicy: review.sessionPolicy }),
-      ...(review.playbookName === undefined ? {} : { playbookName: review.playbookName }),
-    };
     setBusy(true);
     const result = await props.execute(
       {
         kind: "update-automation",
         automationId: review.id,
         expectedVersion: review.version,
-        definition,
+        definition: automationDraftOfDefinition(review),
         rearmEvents: true,
       },
       "Held events skipped. The automation is ready again with a fresh baseline.",

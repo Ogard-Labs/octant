@@ -1,6 +1,6 @@
 import type { AutomationMode, AutomationSummary, AutomationTrigger } from "@octant/contracts";
 import { resolveNextAutomationOccurrence } from "@octant/domain";
-import { routineScheduleLabel } from "./routinePresentation";
+import { routineScheduleLabel } from "@octant/domain/routine-presentation";
 
 /**
  * A month of a routine's future, laid out the way a calendar is read.

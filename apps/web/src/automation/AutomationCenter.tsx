@@ -6,7 +6,6 @@ import type {
   AutomationEventSourceChoice,
   AutomationThreadDefinition,
   AutomationThreadDefinitionDraft,
-  AutomationDetailResponse,
   AutomationNotificationDeliveryReceipt,
   AutomationRun,
   AutomationSummary,
@@ -44,14 +43,22 @@ import { OctantSwitch } from "../ui/base/OctantSwitch";
 import {
   automationTotalsLine,
   nextRunCell,
+  routineListStatus,
   routineStateCell,
   runStripCells,
   runStripSummary,
-} from "./automationTable";
+} from "@octant/domain/automation-table";
 import { RoutineCalendar } from "./RoutineCalendar";
 import { RoutineComposer } from "./RoutineComposer";
-import { ROUTINE_REQUEST_SUGGESTIONS, type RoutineRequestDraft } from "./routineRequestDraft";
-import { routineHasCompleted, routineScheduleLabel, threadWaitPhrase } from "./routinePresentation";
+import {
+  ROUTINE_REQUEST_SUGGESTIONS,
+  type RoutineRequestDraft,
+} from "@octant/domain/routine-request-draft";
+import {
+  routineHasCompleted,
+  routineScheduleLabel,
+  threadWaitPhrase,
+} from "@octant/domain/routine-presentation";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { FilterMenu, FilterMenuGroup } from "../surface/FilterMenu";
 import { Surface, SurfaceHeader, SurfaceSection } from "../surface/SurfaceHeader";
@@ -75,15 +82,17 @@ import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggl
 import { AutomationFileSourceStatus } from "./AutomationFileSourceStatus";
 import { AutomationEventSourceStatus } from "./AutomationEventSourceStatus";
 import type { LoadWebhookDeliveries } from "./AutomationWebhookDeliveries";
-import { routineFileSourceLabel } from "./routineFileSourcePresentation";
+import { routineFileSourceLabel } from "@octant/domain/routine-file-source-presentation";
 import { AutomationDefinitionEditor } from "./AutomationDefinitionEditor";
 import {
   automationAuthoritySummary,
   automationBlockedMessage,
+  automationFinishWaitSummary,
   automationLifecycleLabel,
   automationMissedRunPolicyLabel,
   automationModeLabel,
   automationNextRunLabel,
+  automationRunIsActive,
   automationRunResultLabel,
   automationRunStatusLabel,
   AUTOMATION_RUN_PRESENTATION,
@@ -93,7 +102,7 @@ import {
   type AutomationEditorCatalog,
   type AutomationFormatOptions,
   type AutomationThreadTarget,
-} from "./automationCenterModel";
+} from "@octant/domain/automation-center-model";
 import {
   useAutomationCenterController,
   type AutomationCenterController,
@@ -155,15 +164,6 @@ type EditorState =
   | { readonly kind: "closed" }
   | { readonly kind: "create"; readonly requestDraft?: RoutineRequestDraft }
   | { readonly kind: "edit" };
-
-const ACTIVE_RUN_LIFECYCLES = new Set([
-  "queued",
-  "awaiting-confirmation",
-  "dispatching",
-  "recovering-dispatch",
-  "running",
-  "waiting",
-]);
 
 const STATUS_OPTIONS = (
   [
@@ -1115,31 +1115,6 @@ function arrangeableRoutine(
   };
 }
 
-/**
- * What a routine's row says about how it is doing.
- *
- * A failed last run outranks being enabled: "this is on" is not the useful
- * sentence when the last thing it did went wrong.
- */
-function routineListStatus(summary: AutomationSummary): "active" | "needs-attention" | "finished" {
-  if (
-    summary.trigger.kind === "file-arrival" &&
-    (summary.fileSource?.phase === "held" ||
-      summary.fileSource?.phase === "unavailable" ||
-      (summary.fileSource?.phase === "needs-rearm" &&
-        summary.fileSource.reason !== "known-activity"))
-  )
-    return "needs-attention";
-  if (
-    summary.latestRunLifecycle === "awaiting-confirmation" ||
-    summary.latestRunLifecycle === "failed" ||
-    summary.latestRunLifecycle === "interrupted"
-  ) {
-    return "needs-attention";
-  }
-  return summary.lifecycle === "enabled" ? "active" : "finished";
-}
-
 function AutomationDetail(props: {
   readonly controller: AutomationCenterController;
   readonly format: AutomationFormatOptions;
@@ -1180,7 +1155,7 @@ function AutomationDetail(props: {
   const automation = controller.detail.automation;
   const runs = controller.detail.runs;
   const latestRun = runs[0];
-  const activeRun = runs.find((run) => ACTIVE_RUN_LIFECYCLES.has(run.lifecycle));
+  const activeRun = runs.find((run) => automationRunIsActive(run.lifecycle));
 
   return (
     <section aria-label="Automation details" className="automation-detail">
@@ -1370,7 +1345,7 @@ function AutomationDetail(props: {
             const wait = controller.detail.finishWait;
             return (
               <div className="automation-detail__blocked" role="status">
-                <p>{finishWaitDetailSummary(wait, props.format)}</p>
+                <p>{automationFinishWaitSummary(wait, props.format)}</p>
                 {wait.state === "missed" || wait.state === "armed" ? (
                   <div className="automation-detail__actions">
                     {wait.state === "missed" ? (
@@ -1743,30 +1718,4 @@ function triggerKindIcon(trigger: AutomationSummary["trigger"]): IconComponent {
   if (trigger.kind === "file-arrival") return FolderInput;
   if (trigger.kind === "thread-finished") return CalendarClock;
   return trigger.kind === "once" ? CalendarClock : History;
-}
-
-function finishWaitDetailSummary(
-  wait: NonNullable<AutomationDetailResponse["finishWait"]>,
-  format: AutomationFormatOptions | undefined,
-): string {
-  const computerSuffix =
-    wait.targetMemberId === undefined
-      ? ""
-      : ` on ${wait.targetMemberName ?? String(wait.targetMemberId).slice(0, 8)}`;
-  const watched = `thread ${String(wait.targetThreadId).slice(0, 8)}${computerSuffix}`;
-  const condition = threadWaitPhrase(wait.condition);
-  switch (wait.state) {
-    case "armed":
-      return `Waiting for ${watched} (${condition}). Expires ${formatAutomationInstant(wait.expiresAt, format)}.`;
-    case "missed":
-      return `Missed: ${watched} finished past the lateness window. Choose Run now or Cancel wait.`;
-    case "expired":
-      return `Expired: ${watched} did not finish before ${formatAutomationInstant(wait.expiresAt, format)}.`;
-    case "unavailable":
-      return `Cannot be checked: ${watched} is missing, archived, moved, or no longer shared.`;
-    case "fired":
-      return `Triggered when ${watched} finished.`;
-    case "cancelled":
-      return `Wait for ${watched} was cancelled.`;
-  }
 }

@@ -1,6 +1,6 @@
 import { snoozeClockOptions } from "@octant/domain/thread-completion-policy";
 import { useId, useRef, useState, type RefObject } from "react";
-import { localInputFromUtcInstant, utcInstantFromLocalInput } from "../lib/localDateTime";
+import { localInputFromUtcInstant, utcInstantFromLocalInput } from "@octant/domain/local-date-time";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { useSnoozeChoices, useSnoozeMinute } from "./useSnoozeChoices";

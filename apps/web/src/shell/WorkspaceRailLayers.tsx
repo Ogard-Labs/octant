@@ -23,7 +23,7 @@ import type { AgentsCenterThreadTarget } from "../agents/agentsCenterModel";
 import type {
   AutomationEditorCatalog,
   AutomationThreadTarget,
-} from "../automation/automationCenterModel";
+} from "@octant/domain/automation-center-model";
 import type { CodeProjectPullRequestsProps } from "../code/CodeProjectPullRequests";
 import type { CodeThreadOpenTarget, CodeThreadBoardProps } from "../code/CodeThreadBoard";
 import type { LinearIssueThreadStart } from "../linear/LinearIssueBrowser";

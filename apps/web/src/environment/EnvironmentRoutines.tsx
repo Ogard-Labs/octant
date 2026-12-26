@@ -18,12 +18,12 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { automationLifecycleLabel } from "../automation/automationCenterModel";
+import { automationLifecycleLabel } from "@octant/domain/automation-center-model";
 import {
   followUpWhenLabel,
   routineCadence,
   routineScheduleLine,
-} from "../automation/routinePresentation";
+} from "@octant/domain/routine-presentation";
 import {
   THREAD_ACTIVITY_RECOVERY_MS,
   useThreadActivityRevision,

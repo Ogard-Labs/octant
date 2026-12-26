@@ -687,6 +687,9 @@ export class AutomationProjection implements Projection {
       projectId: definition.projectId,
       lifecycle: definition.lifecycle,
       trigger: definition.trigger,
+      ...(definition.blockedReason === undefined
+        ? {}
+        : { blockedReason: definition.blockedReason }),
       definitionRevision: definition.definitionRevision,
       nextDueAt: definition.nextDueAt,
       ...(definition.trigger.kind !== "file-arrival"

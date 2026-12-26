@@ -4,7 +4,7 @@ import { useId, useState } from "react";
 import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
-import { formatAutomationInstant } from "../automationCenterModel";
+import { formatAutomationInstant } from "@octant/domain/automation-center-model";
 import { workflowRefusalWords } from "./workflowPresentation";
 import type { WorkflowCommandOutcome } from "./workflowLoads";
 

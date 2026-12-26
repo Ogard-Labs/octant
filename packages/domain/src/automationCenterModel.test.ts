@@ -18,7 +18,7 @@ import {
   automationChatDraftFixture,
   automationDefinitionFixture,
   automationRunFixture,
-} from "./automationTestFixtures";
+} from "./automationFixtures";
 
 const definition = automationDefinitionFixture();
 

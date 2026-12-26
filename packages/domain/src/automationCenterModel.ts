@@ -12,6 +12,7 @@ import {
   type AutomationThreadDefinition,
   type AutomationThreadDefinitionDraft,
   type AutomationExecutionProfileReceipt,
+  type AutomationFinishWaitRecord,
   type AutomationLifecycle,
   type AutomationMissedRunPolicy,
   type AutomationMode,
@@ -22,10 +23,10 @@ import {
   type AutomationThreadTargetPolicy,
   type AutomationTrigger,
 } from "@octant/contracts";
-import { routineScheduleLabel } from "@octant/domain";
-import { accessLevelName, accessLevelReceiptName } from "@octant/domain/access-level-names";
 import { ASK_PRESENTATION, type StatusPresentation } from "@octant/theme/status-presentation";
 import { RUN_STATUS_PRESENTATION, WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
+import { accessLevelName, accessLevelReceiptName } from "./accessLevelNames";
+import { routineScheduleLabel, threadWaitPhrase } from "./routineSchedule";
 
 /**
  * Pure presentation and form policy for the Automation Center. Everything the
@@ -67,6 +68,20 @@ export const AUTOMATION_RUN_PRESENTATION: Readonly<
 
 export function automationRunStatusLabel(lifecycle: AutomationRunLifecycle): string {
   return AUTOMATION_RUN_PRESENTATION[lifecycle].label;
+}
+
+const ACTIVE_RUN_LIFECYCLES: ReadonlySet<AutomationRunLifecycle> = new Set([
+  "queued",
+  "awaiting-confirmation",
+  "dispatching",
+  "recovering-dispatch",
+  "running",
+  "waiting",
+]);
+
+/** Whether a run is still going, so it can be cancelled and no other starts beside it. */
+export function automationRunIsActive(lifecycle: AutomationRunLifecycle): boolean {
+  return ACTIVE_RUN_LIFECYCLES.has(lifecycle);
 }
 
 const runResultLabels: Record<AutomationRunResultOutcome, string> = {
@@ -216,6 +231,33 @@ export function automationTriggerSummary(
     }
     case "thread-finished":
       return routineScheduleLabel(trigger, options);
+  }
+}
+
+/** What an automation's wait on another thread has come to, in one sentence. */
+export function automationFinishWaitSummary(
+  wait: AutomationFinishWaitRecord,
+  format: AutomationFormatOptions = {},
+): string {
+  const computerSuffix =
+    wait.targetMemberId === undefined
+      ? ""
+      : ` on ${wait.targetMemberName ?? String(wait.targetMemberId).slice(0, 8)}`;
+  const watched = `thread ${String(wait.targetThreadId).slice(0, 8)}${computerSuffix}`;
+  const condition = threadWaitPhrase(wait.condition);
+  switch (wait.state) {
+    case "armed":
+      return `Waiting for ${watched} (${condition}). Expires ${formatAutomationInstant(wait.expiresAt, format)}.`;
+    case "missed":
+      return `Missed: ${watched} finished past the lateness window. Choose Run now or Cancel wait.`;
+    case "expired":
+      return `Expired: ${watched} did not finish before ${formatAutomationInstant(wait.expiresAt, format)}.`;
+    case "unavailable":
+      return `Cannot be checked: ${watched} is missing, archived, moved, or no longer shared.`;
+    case "fired":
+      return `Triggered when ${watched} finished.`;
+    case "cancelled":
+      return `Wait for ${watched} was cancelled.`;
   }
 }
 
