@@ -104,6 +104,11 @@ function useAccountPlan(scope: ComposerContextMeterScopeValue) {
             serviceLimits: {
               ...scope.snapshot.serviceLimits,
               rateLimitWindows: windows,
+              // The status goes with the windows: kept from the thread's own
+              // report, it called a spent plan available, or the reverse.
+              quota: windows.some((window) => window.status === "exhausted")
+                ? ("exhausted" as const)
+                : ("available" as const),
               updatedAt: windows[0]?.observedAt ?? scope.snapshot.serviceLimits.updatedAt,
             },
           },

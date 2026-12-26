@@ -71,7 +71,7 @@ function Harness(props: {
 }
 
 /** One account's plan as the window holds it, and the lines the account menu draws from it. */
-function sharedPlan(account: ProviderInstanceId) {
+function sharedPlan(account: ProviderInstanceId, week: "allowed" | "exhausted" = "allowed") {
   const observedAt = "2026-12-26T11:59:00.000Z";
   const snapshot = decodeProviderUsageLimitsSnapshot({
     version: 1,
@@ -96,8 +96,8 @@ function sharedPlan(account: ProviderInstanceId) {
           rateLimitWindows: [
             {
               window: "seven_day",
-              status: "allowed",
-              utilization: 0.18,
+              status: week,
+              utilization: week === "exhausted" ? 1 : 0.18,
               resetsAt: "2027-01-01T22:00:00.000Z",
               observedAt,
             },
@@ -1409,6 +1409,48 @@ describe("ComposerContextMeter", () => {
       vi.useRealTimers();
     }
   });
+
+  it.each([
+    { thread: "exhausted", week: "allowed", quota: "Available", alert: undefined },
+    { thread: "available", week: "exhausted", quota: "Exhausted", alert: "exhausted" },
+  ] as const)(
+    "takes the quota status from the shared reading: $week over a thread that says $thread",
+    async ({ thread, week, quota, alert }) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-12-26T12:00:00.000Z"));
+      try {
+        const user = userEvent.setup();
+        const account = decodeProviderInstanceId("10000000-0000-4000-8000-000000000001");
+        const base = contextFixture();
+        render(
+          <PlanUsageProvider client={sharedPlan(account, week).client}>
+            <ComposerContextMeterProvider
+              providerInstanceId={String(account)}
+              snapshot={{ ...base, serviceLimits: { ...base.serviceLimits, quota: thread } }}
+              status="ready"
+              subjectKey="code-thread:a"
+            >
+              <ComposerContextMeterGate enabled>
+                <ComposerContextMeter />
+              </ComposerContextMeterGate>
+            </ComposerContextMeterProvider>
+          </PlanUsageProvider>,
+        );
+        await act(async () => {
+          await Promise.resolve();
+        });
+        expect(
+          document.querySelector<HTMLElement>(".composer-context-meter")?.dataset.limitAlert,
+        ).toBe(alert);
+        await user.click(screen.getByRole("button", { name: /Show context usage/i }));
+        const limits = screen.getByRole("region", { name: "Provider account limits" });
+        expect(limits).toHaveTextContent(`Quota${quota}`);
+        expect(limits).toHaveTextContent(alert === undefined ? "82% left" : "Limit reached");
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 
   it("keeps the thread's own report where the shared reading has nothing for its account", async () => {
     const user = userEvent.setup();
