@@ -153,7 +153,7 @@ export function workbookNumberDisplay(
   style: string | undefined,
   raw: string,
   value: unknown,
-): string | undefined {
+): string | { readonly amount: string } | undefined {
   const format = formats[index(style ?? "0")];
   if (format === "number" || !raw) return undefined;
   if (!format || format === "unknown") return raw + " (unknown format)";
@@ -164,11 +164,11 @@ export function workbookNumberDisplay(
     // Match the editor's input length and reject underflow. An actual zero
     // can have an arbitrarily large exponent, so format it without one.
     if (typeof value !== "number" || raw.length > 128) return unavailable;
-    if (value === 0 && !hasFraction(raw)) return formatter.format(0);
+    if (value === 0 && !hasFraction(raw)) return { amount: formatter.format(0) };
     if (Math.abs(value) < 2 ** -1022) return unavailable;
     // storedValue validated the decimal syntax. Give Intl those exact digits
     // so scaling and rounding happen once, even next to a half-way point.
-    return formatter.format(raw as `${number}`);
+    return { amount: formatter.format(raw as `${number}`) };
   }
   if (system === "unknown") return raw + " (unknown date system)";
   const unavailable = raw + " (date unavailable)";

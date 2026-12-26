@@ -876,6 +876,7 @@ for (const mode of ["Work", "Code"] as const) {
       expect(text).toBe(`Label,19,TRUE,${input},${cached}`);
       expect((await preview(fileKey))[0]).toMatchObject({
         rows: [["Label", 19, true, ...display]],
+        numericColumns: [[1, [4, 5]]],
         cellDetails: [{ column: 5, formula: "D1*2", result: "cached" }],
       });
       const edit = (value: string) => send(cell, { revision, text: text.replace(input, value) });
@@ -887,6 +888,7 @@ for (const mode of ["Work", "Code"] as const) {
       expect(reopened.text).toBe(`Label,19,TRUE,${replacement},`);
       expect((await preview(reopened.fileKey))[0]).toMatchObject({
         rows: [["Label", 19, true, after, ""]],
+        numericColumns: [[1, [4]]],
         cellDetails: [{ column: 5, formula: "D1*2", result: "missing" }],
       });
       expect(readWorkZip(readFileSync(editors.path)).get("xl/styles.xml")).toEqual(

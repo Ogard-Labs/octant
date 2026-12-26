@@ -266,14 +266,16 @@ describe("local workbook merges", () => {
     expect(windows[0]?.payload).toHaveProperty("mergedCells", "unsupported");
   });
 
-  it("reserves later sheets' pane counts, formulas and rows before any merge hints", () => {
+  it("reserves later sheets' pane counts, formulas and formatted rows before any merge hints", () => {
     writeFileSync(filePath, buildXlsxFixture(grid, { merges: valid }));
     const sourceVersion = versionOfFile();
     const frozenPane = { rows: 1, columns: 0 };
     const formula = [{ row: 2, column: 1, formula: "1-1", result: "cached" as const }];
-    const cellBytes = 20 + 7 + 8; // First grid, Total plus its blank, and cached zero.
+    const numericColumns = [2, [1]] as const;
+    const cellBytes = 20 + 7 + 5; // First grid, Total plus its blank, and cached 0.00.
     const dataBytes =
       cellBytes +
+      Buffer.byteLength(JSON.stringify([numericColumns])) +
       Buffer.byteLength(JSON.stringify(formula)) +
       Buffer.byteLength(JSON.stringify({ frozenPane }));
     const warningBytes = Buffer.byteLength(JSON.stringify({ mergedCells: "unsupported" }));
@@ -291,7 +293,8 @@ describe("local workbook merges", () => {
               { name: "Budget", rows: grid, mergedCells: [range], details: new Map() },
               {
                 name: "Sales",
-                rows: [["Total", ""], [0]],
+                rows: [["Total", ""], ["0.00"]],
+                numericColumns: new Map([[2, numericColumns]]),
                 frozenPane,
                 mergedCells: [{ ...range, endRow: 1 }],
                 details: new Map([[2, formula]]),
@@ -303,7 +306,8 @@ describe("local workbook merges", () => {
       ];
       expect(windows[1]?.payload).toMatchObject({
         frozenPane,
-        rows: [["Total", ""], [0]],
+        rows: [["Total", ""], ["0.00"]],
+        numericColumns: [numericColumns],
         cellDetails: formula,
       });
       for (const [index, { payload }] of windows.entries()) {
@@ -439,7 +443,22 @@ describe("local workbook number formats", () => {
     const rows = `<row>${cells}</row>`;
     expect(
       chunks({ styles: decimals, rows, properties: '<workbookPr date1904="?"/>' })[0],
-    ).toMatchObject({ rows: [expected] });
+    ).toMatchObject({ rows: [expected], numericColumns: [[1, [1, 2, 3, 4]]] });
+  });
+
+  it("identifies formatted inputs and cached numbers apart from identical text across windows", () => {
+    const rows = `<row><c s="4" t="str"><v>1,234.51</v></c></row>
+      <row><c s="4"><v>1234.505</v></c><c s="4" t="inlineStr"><is><t>1,234.51</t></is></c>
+      <c s="4"><f>A2</f><v>1234.505</v></c><c s="4"><f>A2</f></c>
+      <c s="4"><v>1e600</v></c><c s="4" t="str"><f>A2</f><v>1,234.51</v></c></row>`;
+    const local = chunks({ styles: decimals, rows });
+    expect(local[0]).not.toHaveProperty("numericColumns");
+    expect(local[1]).toMatchObject({
+      rows: [
+        ["1,234.51", "1,234.51", "1,234.51", "", "1e600 (number format unavailable)", "1,234.51"],
+      ],
+      numericColumns: [[2, [1, 3]]],
+    });
   });
 
   it("keeps custom decimal patterns unformatted and flags ambiguous built-in overrides", () => {
@@ -527,11 +546,18 @@ describe("local workbook number formats", () => {
       });
     }
     const rows = '<row><c s="2"><v>100</v></c></row>';
-    expect(chunks({ styles: percentages, rows }, 9)).toEqual([]);
-    expect(chunks({ styles: percentages, rows }, 10)[0]).toMatchObject({ rows: [["10000.00%"]] });
+    const alignment = Buffer.byteLength(JSON.stringify([[1, [1]]]));
+    expect(chunks({ styles: percentages, rows }, alignment + 9)).toEqual([]);
+    expect(chunks({ styles: percentages, rows }, alignment + 10)[0]).toMatchObject({
+      rows: [["10000.00%"]],
+      numericColumns: [[1, [1]]],
+    });
     const grouped = { styles: decimals, rows: '<row><c s="4"><v>9999.995</v></c></row>' };
-    expect(chunks(grouped, 9)).toEqual([]);
-    expect(chunks(grouped, 10)[0]).toMatchObject({ rows: [["10,000.00"]] });
+    expect(chunks(grouped, alignment + 9)).toEqual([]);
+    expect(chunks(grouped, alignment + 10)[0]).toMatchObject({
+      rows: [["10,000.00"]],
+      numericColumns: [[1, [1]]],
+    });
   });
 
   it("does not infer percentage styles from custom codes, literals, overrides or invalid references", () => {

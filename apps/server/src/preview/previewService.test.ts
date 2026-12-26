@@ -573,7 +573,7 @@ describe("PreviewService.readChunks", () => {
           styles: '<cellXfs><xf/><xf numFmtId="4"/></cellXfs>',
           rows: '<row><c s="1"><f>A2/2</f><v>1234.505</v></c></row>',
         }),
-      field: "cellDetails",
+      field: "numericColumns",
       text: "1,234.51",
     },
     {

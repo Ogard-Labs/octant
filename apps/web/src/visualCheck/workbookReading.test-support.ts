@@ -118,6 +118,20 @@ export async function verifyWorkbookReading(page: Page, artifacts: string) {
       });
       await page.keyboard.press("ArrowRight");
       await reachable(page, "0:2");
+      const rates = probe.getByRole("grid", { name: "Rates" });
+      expect(await rates.locator("td.num").allTextContents()).toEqual([
+        "35%",
+        "-12.50%",
+        "1,234.57",
+        "2,469.13",
+      ]);
+      expect(
+        await rates
+          .getByRole("gridcell")
+          .evaluateAll((cells) =>
+            cells.map((cell) => getComputedStyle(cell).textAlign === "right"),
+          ),
+      ).toEqual([true, true, true, false, true]);
       expect(await probe.getByRole("region", { name: "Cell C1 contents" }).textContent()).toBe(
         "1,234.57",
       );

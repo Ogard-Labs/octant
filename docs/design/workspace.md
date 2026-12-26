@@ -2110,7 +2110,9 @@ For local Document previews in Work and Code, read the cell's number format
 only from the workbook's internal styles part. Apply it to numeric inputs
 and cached numeric formula results. **Quote** uses the displayed value and keeps
 the formula and stale result warning when present. **Edit** reads the
-stored input. Other readers keep the stored values, including after a local
+stored input. Only local chunks identify formatted amounts and percentages
+by row and column for alignment. Count those coordinates against the chunk
+and render limits. Other readers keep the stored values, including after a local
 cache hit.
 
 Show built-in formats 1 (`0`) and 2 (`0.00`) with zero or two decimal

@@ -193,8 +193,10 @@ In both Document and its full tab, keep the worksheet tabs and read-only
 formula bar above the scrolling grid. Show the selected address, value or
 formula and any stored result status. Show identical formatted numbers,
 percentages, dates and fallback explanations in the grid and selected
-cell contents. Tell keyboard and screen reader users when a stored
-result may be out of date.
+cell contents. In unmerged cells, right-align amounts and percentages,
+including cached results. Keep text left-aligned even when it looks like
+a number. Tell keyboard and screen reader users when a stored result
+may be out of date.
 Wrap long expressions within a bounded area. Keep lettered columns and
 numbered rows visible while scrolling. Frame the selected cell in the accent
 and keep keyboard focus visible.

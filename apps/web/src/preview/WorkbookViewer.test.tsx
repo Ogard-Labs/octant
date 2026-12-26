@@ -65,6 +65,51 @@ function size(width: number, height = 32) {
   );
 }
 
+it("aligns numbers and cached amounts across windows without reclassifying equal text", () => {
+  const chunks = [0, 1].map((sequence) =>
+    buildChunk({
+      kind: "workbook",
+      sequence,
+      isFinal: sequence === 1,
+      descriptor: {
+        kind: "workbook",
+        worksheet: 1,
+        startRow: sequence + 1,
+        endRow: sequence + 1,
+        startColumn: 1,
+        endColumn: 3,
+      },
+      payload: {
+        kind: "workbook",
+        worksheetName: "Costs",
+        ...(sequence === 0
+          ? { rows: [[1234, "1,234.51", "1,234.51"]] }
+          : {
+              rows: [["1,234.51", "1,234.51", "1,234.51"]],
+              numericColumns: [[2, [1, 3]]] as const,
+              cellDetails: [{ row: 2, column: 3, formula: "A2", result: "cached" as const }],
+            }),
+      },
+    }),
+  );
+  const { rerender } = render(<WorkbookViewer manifest={manifest} chunks={chunks} />);
+  const cells = screen.getAllByRole("gridcell");
+  expect(cells.map((cell) => cell.classList.contains("num"))).toEqual([
+    true,
+    false,
+    false,
+    true,
+    false,
+    true,
+  ]);
+  expect(cells[5]).toHaveAccessibleDescription(/out of date/);
+  // A misplaced window must never give its alignment to another row's text.
+  rerender(<WorkbookViewer manifest={manifest} chunks={chunks.toReversed()} />);
+  for (const cell of screen.getAllByRole("gridcell", { name: "1,234.51" })) {
+    expect(cell).not.toHaveClass("num");
+  }
+});
+
 describe("Workbook merged cells", () => {
   afterEach(() => vi.restoreAllMocks());
   const corner = { startRow: 1, startColumn: 1, endRow: 2, endColumn: 2 };
