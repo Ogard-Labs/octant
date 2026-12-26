@@ -958,6 +958,13 @@ merge queue and manual CI runs repeat the web and server unit suites on
 a pinned Node 26 release. A pull request leaves that to the queue, which
 runs it on the commit that lands.
 
+CI, its shared scope check and the visual checks give checkout one minute.
+A failed or timed-out checkout gets one more attempt with the same inputs
+and a two-minute limit. The retry must succeed before the job can use the
+source. A skipped checkout or a cancelled job gets no retry. These limits
+cover the whole checkout because a slow fetch can keep making progress
+without reaching Git's low-speed threshold. They leave test budgets alone.
+
 The long suites are split into shares across machines so that no job takes
 much longer than the others, since the slowest one decides how long a merge
 takes. The web, server unit and serial server process jobs assign the slowest

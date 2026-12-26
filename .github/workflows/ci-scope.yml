@@ -41,7 +41,10 @@ jobs:
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
       - uses: actions/checkout@v4
-        with:
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+        with: &scope-options
           fetch-depth: 2
           persist-credentials: false
           # The diff reads complete trees. The workspace graph and selection
@@ -54,6 +57,11 @@ jobs:
             /scripts/package.json
             /apps/*/package.json
             /packages/*/package.json
+      - name: Retry checkout
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@v4
+        timeout-minutes: 2
+        with: *scope-options
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
