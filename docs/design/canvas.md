@@ -908,11 +908,16 @@ and every export are unchanged.
 - **Editing.** Double-clicking text opens the editor with a formatting bar:
   bold, italic, strikethrough, code, a link (`http` or `https` only), heading
   and subheading, lists, a checklist, a quote, a code block, a table in the
-  text with row and column tools, undo, redo, **Markdown**, and **Done**. The
+  text, undo, redo, **Markdown**, and **Done**. There is one bar, floating over
+  the text, and the text has no frame: it stands where the reader has it, so
+  opening the editor changes nothing but the bar. What a tool needs opens under it as a
+  small panel: the link's address, and while the caret is in a table, **Table**
+  with Add row, Add column, Delete row and Delete column. The
   bar's tools wrap a group at a time, never a lone button; where the editor is
-  narrower than the whole bar, strikethrough, the quote, the code block, the
-  table, undo, redo, and **Markdown** move to a **More formatting** row the bar
-  opens in place, so the bar stays one line and the editor stays open. A
+  narrower than the whole bar, subheading, strikethrough, the quote, the code block, the
+  table, undo, redo, and **Markdown** move to a **More formatting** panel, each
+  with its name, so the bar stays one line and the editor stays open. Escape
+  closes an open panel first, and only then the editor. A
   checklist item's box is the checkbox the read view draws, on the first line
   of its text, and ticking it ticks the item. The common shortcuts and
   Markdown's own shorthand (`#`, `-`, `1.`, `>`, ` ``` `, `[ ]`, `**`, `*`,
@@ -1909,7 +1914,10 @@ whole phone tall while its mockup is as tall as its content, which left about
 200px empty above and below the cards. Fit never draws a flow's screens below their
 declared size: in a narrower column the board keeps their height, narrows to
 the screens' own width and then scrolls sideways (at 900 wide they drew at
-64%, their words about 8px).
+64%, their words about 8px). Nor does it draw them past a quarter over that
+size, or three phones filled a wide pane at 181%. A screen stands on the same
+raised paper as a whiteboard's note, and the lines between screens draw in the
+secondary ink.
 A person's drag or keyboard nudge on a screen journals a new version through
 the same `/api/canvas/layout-revise` path as a diagram drag, admitted by the
 same policy, whose target is any board — a diagram's nodes or a flow's
@@ -2003,7 +2011,7 @@ leave from. It is hidden until the pointer is over its screen or the screen
 holds focus, stays while its Link here choice is open, and always shows on
 a device whose pointer cannot hover, such as a touch screen
 (`hover: none`). While a link is being drawn, every screen it could end on
-carries a dashed mark and its own handle is hidden. Dragged onto another screen and released, it
+carries a mark in the accent, what it draws steps back to 30% behind its Link here, and its own handle is hidden. Dragged onto another screen and released, it
 writes a link from one to the other; pressed, or reached from the keyboard,
 it offers Link here on every other screen, focus moves to the first, and Esc
 ends the choice and returns to the handle. The board writes a screen-level
@@ -2563,6 +2571,14 @@ policy (`validateWhiteboard`) refuses a repeated item, connector, or section
 id, a connector to an item the board lacks, and a connector from an item to
 itself. Items count toward the Canvas's diagram node budget and connectors
 toward its edge budget.
+
+A note is paper: the surface raised 11% towards white, white on a light page
+and clear of the ground on a dark one, with a tinted note at 34% of its tone
+over that paper and no outline. A section is an 8% wash of its tone, with no outline
+either, so the notes in it are what stands out. At a sixth of the tone over the
+bare surface a dark board's notes could hardly be told from the page. The
+board's name and its controls share one row, and the controls stand alone at
+the start where the document's heading has said the name.
 
 **Pictures on a board** (Canvas schema version 51). A picture item names an
 `image` block of the same Canvas and gives it a box; the board draws that

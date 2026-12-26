@@ -892,9 +892,12 @@ interface size.
   the header on a first page of its own, the title at `--oct-text-2xl`
   ([Canvas](docs/design/canvas.md#finished-documents)).
 - **The document editor** keeps the reader's prose recipe, so editing text
-  and reading it set the same lines. Its formatting bar is a tool's own row:
-  28px ghost icon and text buttons, as every control in a header is, on the
-  surface colour with a hairline, sticky over the text; the `/` and `@` menus
+  and reading it set the same lines, with no frame and no focus edge round the
+  text: the caret and the bar say where the keyboard is. Its formatting bar is one
+  floating row, as wide as its tools: 28px ghost icon and text buttons on the
+  floating ground with the float's hairline and shadow, sticky 8px under the top;
+  a second bar for a table's tools and a frame made a paragraph look like a
+  form. The `/` and `@` menus
   are the composer's typeahead float under the caret, at the menu row's 32px. A
   Canvas or a thread named in text is an inline reference
   ([Canvas](docs/design/canvas.md#the-document-editor-and-inline-references)).

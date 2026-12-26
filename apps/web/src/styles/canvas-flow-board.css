@@ -58,6 +58,17 @@
   }
 }
 
+/* The links are what a flow is read by, so they are drawn in the secondary
+   ink, not in a chart axis's faint one. */
+.canvas-flow-board__edge[data-tone="neutral"],
+.canvas-flow-board__edge:not([data-tone]) {
+  stroke: var(--oct-meta);
+}
+
+.canvas-flow-board .canvas-block__diagram-arrowhead[data-tone="neutral"] path {
+  fill: var(--oct-meta);
+}
+
 .canvas-flow-board[data-linking="true"] .canvas-board__svg {
   cursor: crosshair;
 }
@@ -65,8 +76,17 @@
 /* Every screen a link could end on is marked around what it draws. The mark
    stands outside the screen, whose own box would cut its two sides. */
 .canvas-flow-board__node[data-link-candidate="true"] .canvas-flow-board__screen > :first-child {
-  outline: 2px dashed var(--oct-accent);
-  outline-offset: 3px;
+  outline: 2px solid var(--oct-accent);
+  outline-offset: 2px;
+}
+
+/* Its Link here stands over the middle of what the screen draws, which steps
+   back while the choice is open: over full ink the button and the words under
+   it were both hard to read. */
+.canvas-flow-board__node[data-link-candidate="true"]
+  .canvas-mockup__frame
+  > :not(.canvas-mockup__chrome) {
+  opacity: 0.3;
 }
 
 .canvas-flow-board__node[data-link-candidate="true"]

@@ -1465,6 +1465,9 @@ describe("the public-block visual language", () => {
       ".command-palette__field > input",
       ".artifact-tags__input",
       ".browser-workspace__omnibox input",
+      // A document's own text while it is edited: the caret and the bar over it
+      // say where the keyboard is.
+      ".rich-text-editor .rich-text-editor__content",
       // On the To-dos page the line round it is the field and takes the edge.
       ".todo-quick-add__input",
       // Static cards that draw a fill and no edge; nothing in them takes focus

@@ -3062,6 +3062,10 @@
    surrounding document keeps its height while the picture moves. */
 
 .canvas-board {
+  /* What stands on a board: the surface raised towards white, which leaves it
+     white on a light page and lifts it clear of a dark one. Notes and screens
+     at the surface's own shade were lost there. */
+  --canvas-board-paper: color-mix(in oklab, white 11%, var(--oct-surface));
   position: relative;
   display: grid;
   gap: var(--oct-space-2);
@@ -3153,6 +3157,9 @@
    thread it keeps the picture's own proportions. */
 .canvas-flow-board .canvas-board__svg {
   aspect-ratio: var(--canvas-flow-crop-ratio, 16 / 9);
+  /* Never past a quarter over its own size: two or three phones stretched
+     over a wide pane read as a poster of the flow. */
+  max-height: calc(var(--canvas-flow-picture-height, 100vh) * 1.25);
 }
 
 .canvas-view--thread .canvas-flow-board .canvas-board__svg {
@@ -3320,13 +3327,37 @@
 }
 
 /* A whiteboard draws on the board's frame. Its tints are theme roles mixed
-   into the surface, never colours an author picks, and there is no warning
+   into a note's paper, never colours an author picks, and there is no warning
    tint: a tint groups notes, it is not a status. */
 
 .canvas-whiteboard {
   --canvas-whiteboard-tone: var(--oct-fg);
-  /* A row under the board wraps to the board's width; it never widens it. */
-  grid-template-columns: minmax(0, 1fr);
+  /* The board's name and its controls share the first row; everything else
+     has the whole width. A row under the board wraps to that width and never
+     widens it. */
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.canvas-whiteboard > * {
+  grid-column: 1 / -1;
+}
+
+.canvas-whiteboard > .canvas-whiteboard__title {
+  grid-column: 1;
+  align-self: center;
+}
+
+.canvas-whiteboard > .canvas-whiteboard__title + .canvas-board__controls {
+  grid-column: 2;
+}
+
+/* The document's heading has said the board's name, so the row is the
+   controls' alone and starts where every board's does. */
+.canvas-block[data-title-repeats="true"]
+  > .canvas-whiteboard
+  > .canvas-whiteboard__title
+  + .canvas-board__controls {
+  grid-column: 1 / -1;
 }
 
 .canvas-whiteboard__title {
@@ -3355,9 +3386,8 @@
 }
 
 .canvas-whiteboard__section-area {
-  fill: color-mix(in oklab, var(--canvas-whiteboard-tone) 5%, transparent);
-  stroke: color-mix(in oklab, var(--canvas-whiteboard-tone) 35%, transparent);
-  stroke-width: 1;
+  fill: color-mix(in oklab, var(--canvas-whiteboard-tone) 8%, transparent);
+  stroke: none;
   pointer-events: none;
 }
 
@@ -3373,7 +3403,7 @@
 }
 
 .canvas-whiteboard__connector line {
-  stroke: var(--oct-chart-axis);
+  stroke: var(--oct-meta);
   stroke-width: 1.5;
   pointer-events: none;
 }
@@ -3383,7 +3413,7 @@
 }
 
 .canvas-whiteboard__arrowhead path {
-  fill: var(--oct-chart-axis);
+  fill: var(--oct-meta);
 }
 
 /* The halo is wide enough to close the spaces between the words, so the line
@@ -3400,19 +3430,19 @@
 }
 
 .canvas-whiteboard__note {
-  fill: var(--oct-surface);
+  fill: var(--canvas-board-paper);
   stroke: var(--oct-border);
   stroke-width: 1;
 }
 
 .canvas-whiteboard__item:not([data-tone="neutral"]) .canvas-whiteboard__note {
-  fill: color-mix(in oklab, var(--canvas-whiteboard-tone) 16%, var(--oct-surface));
-  stroke: color-mix(in oklab, var(--canvas-whiteboard-tone) 40%, var(--oct-border));
+  fill: color-mix(in oklab, var(--canvas-whiteboard-tone) 34%, var(--canvas-board-paper));
+  stroke: none;
 }
 
 .canvas-whiteboard__shape {
-  fill: var(--oct-surface);
-  stroke: color-mix(in oklab, var(--canvas-whiteboard-tone) 70%, var(--oct-border));
+  fill: var(--canvas-board-paper);
+  stroke: color-mix(in oklab, var(--canvas-whiteboard-tone) 45%, var(--oct-border));
   stroke-width: 1.5;
 }
 
@@ -3607,6 +3637,13 @@
 .canvas-flow-board__design-frame {
   border-radius: var(--oct-radius-sm);
   overflow: hidden;
+}
+
+/* On the raised paper the page's own hairline would vanish, and with it every
+   button and field the mockup draws. */
+.canvas-flow-board__screen .canvas-mockup__frame {
+  --oct-border: color-mix(in oklab, var(--oct-fg) 18%, var(--canvas-board-paper));
+  background: var(--canvas-board-paper);
 }
 
 .canvas-flow-board__design-frame {
