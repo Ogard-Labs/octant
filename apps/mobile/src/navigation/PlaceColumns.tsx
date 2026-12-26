@@ -18,7 +18,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Platform, StyleSheet, View, useWindowDimensions } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { SafeAreaView, type Edge } from "react-native-safe-area-context";
 import { MOBILE_COPY } from "../copy";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
@@ -26,6 +26,7 @@ import { ThreadScreen, type ThreadInspectorHost } from "../inbox/ThreadScreen";
 import { useSnoozeSeen } from "../inbox/useSnoozeSeen";
 import { hasLiquidGlass } from "../ui/systemVersion";
 import { columnsChange, showsColumns, showsInspectorColumn } from "./columns";
+import { FOOT_EDGES } from "./pageEdges";
 import { PlaceSplitHost } from "./PlaceSplitHost";
 import { StageEmptyState } from "./StageHeaderBar";
 import type { OpenThread, MobilePullRequestRouteParams, MobileStackParams } from "./routes";
@@ -54,8 +55,7 @@ const COLUMN_OPTIONS = {
 } as const;
 
 // The thread column ends above the place bar, as a pushed thread does.
-const THREAD_EDGES: ReadonlyArray<Edge> =
-  Platform.OS === "android" ? ["right"] : ["right", "bottom"];
+const THREAD_EDGES: ReadonlyArray<Edge> = ["right", ...FOOT_EDGES];
 
 function rowKey(row: MobileInboxRow): string {
   return `${row.hostId}:${row.mode}:${row.threadId}`;

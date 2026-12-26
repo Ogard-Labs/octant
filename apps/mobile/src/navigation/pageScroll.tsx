@@ -41,8 +41,15 @@ export function usePageScroll(onScroll?: (event: ScrollEvent) => void) {
   );
 }
 
-/** A page that scrolls under the screen's bar. */
+/** A page that scrolls under the screen's bar, and to the bottom of the screen. */
 export function PageScroll({ onScroll, ...props }: ComponentProps<typeof ScrollView>) {
   const notePage = usePageScroll(onScroll ?? undefined);
-  return <ScrollView scrollEventThrottle={32} {...props} onScroll={notePage} />;
+  return (
+    <ScrollView
+      contentInsetAdjustmentBehavior="automatic"
+      scrollEventThrottle={32}
+      {...props}
+      onScroll={notePage}
+    />
+  );
 }
