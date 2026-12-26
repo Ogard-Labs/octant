@@ -2078,9 +2078,9 @@ In a selectable local workbook, Shift plus an arrow key extends or shrinks
 one rectangle from the first cell. Shift-click sets the opposite corner.
 Stay inside the decoded worksheet and include every merged cell the rectangle
 touches in full. A plain click or navigation key returns to one cell. Keep
-the active cell when moving to the formula bar and back. Clear the rectangle
-when switching worksheets or replacing the file version. **Edit** remains
-a single-input action.
+the active cell when moving to the formula bar and back. Preserve the range
+as more rows load. Clear it when an endpoint disappears, the person switches
+worksheets or the file version changes. **Edit** remains a single-input action.
 
 In Document, **Quote** names the full range in A1 notation and rechecks it
 as one selection. Use worksheet order, including rows outside the viewport.

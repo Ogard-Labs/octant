@@ -110,6 +110,46 @@ it("aligns numbers and cached amounts across windows without reclassifying equal
   }
 });
 
+it("keeps a range while new rows arrive and drops it when an endpoint disappears", async () => {
+  const user = userEvent.setup();
+  const chunks = [
+    ["A1", "B1"],
+    ["A2", "B2", "C2"],
+  ].map((row, sequence) =>
+    buildChunk({
+      kind: "workbook",
+      sequence,
+      isFinal: sequence === 1,
+      descriptor: {
+        kind: "workbook",
+        worksheet: 1,
+        startRow: sequence + 1,
+        endRow: sequence + 1,
+        startColumn: 1,
+        endColumn: row.length,
+      },
+      payload: { kind: "workbook", worksheetName: "Costs", rows: [row] },
+    }),
+  );
+  const first = <WorkbookViewer manifest={manifest} chunks={chunks.slice(0, 1)} />;
+  const complete = <WorkbookViewer manifest={manifest} chunks={chunks} />;
+  const { rerender } = render(first);
+  const selected = () =>
+    screen.getAllByRole("gridcell", { selected: true }).map((cell) => cell.textContent);
+  await user.click(screen.getByRole("gridcell", { name: "A1" }));
+  await user.keyboard("{Shift>}{ArrowRight}{/Shift}");
+  expect(selected()).toEqual(["A1", "B1"]);
+  rerender(complete);
+  expect(selected()).toEqual(["A1", "B1"]);
+  expect(screen.getByRole("gridcell", { name: "B1" })).toHaveFocus();
+  await user.keyboard("{Shift>}{ArrowDown}{/Shift}");
+  expect(selected()).toEqual(["A1", "B1", "A2", "B2"]);
+  rerender(first);
+  expect(selected()).toEqual(["B1"]);
+  rerender(complete);
+  expect(selected()).toEqual(["B1"]);
+});
+
 describe("Workbook merged cells", () => {
   afterEach(() => vi.restoreAllMocks());
   const corner = { startRow: 1, startColumn: 1, endRow: 2, endColumn: 2 };

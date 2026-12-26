@@ -292,9 +292,17 @@ function useSheetGrid(
     canExtend,
     manifest?.target.targetId,
     manifest?.sourceVersion.contentSha256,
-    rows.length,
-    columnCount,
   ]);
+  // A later window can add rows or columns to the same worksheet while a
+  // person is selecting. Only discard a range that no longer fits.
+  useLayoutEffect(() => {
+    if (
+      extension &&
+      (Math.max(extension.anchor.row, extension.end.row) >= rows.length ||
+        Math.max(extension.anchor.col, extension.end.col) >= columnCount)
+    )
+      setExtension(undefined);
+  }, [extension, rows.length, columnCount]);
   const rectangle = useMemo(
     () =>
       extension &&
