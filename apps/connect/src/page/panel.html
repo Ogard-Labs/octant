@@ -42,6 +42,21 @@
         <rect x="4.25" y="1.75" width="7.5" height="12.5" rx="1.75" />
         <path d="M7.25 11.75h1.5" />
       </symbol>
+      <symbol id="i-overview" viewBox="0 0 16 16">
+        <path d="M2.25 13.75h11.5M4 11V8.25M8 11V3.75M12 11V6" />
+      </symbol>
+      <symbol id="i-people" viewBox="0 0 16 16">
+        <circle cx="6" cy="5.25" r="2.5" />
+        <path d="M1.75 13.25c0-2.3 1.9-3.75 4.25-3.75s4.25 1.45 4.25 3.75" />
+        <path d="M10.5 2.95a2.5 2.5 0 0 1 0 4.6M12.25 9.85c1.25.55 2 1.7 2 3.4" />
+      </symbol>
+      <symbol id="i-security" viewBox="0 0 16 16">
+        <path d="M8 1.75 13 3.5v4c0 3.1-2.05 5.55-5 6.75-2.95-1.2-5-3.65-5-6.75v-4Z" />
+        <path d="m5.9 7.9 1.5 1.5 2.7-2.9" />
+      </symbol>
+      <symbol id="i-leave" viewBox="0 0 16 16">
+        <path d="M6.25 2.75h-2.5a1 1 0 0 0-1 1v8.5a1 1 0 0 0 1 1h2.5M10 5l3 3-3 3M13 8H6.25" />
+      </symbol>
     </svg>
     <canvas id="ground" aria-hidden="true"></canvas>
     <header id="bar">
@@ -50,11 +65,24 @@
         Octant <span>Connect</span>
       </a>
       <nav id="views" aria-label="Panel" hidden>
-        <a href="#overview">Overview</a>
-        <a href="#people">People<b id="waiting-many" hidden></b></a>
-        <a href="#security">Security</a>
+        <a href="#overview">
+          <svg class="icon" aria-hidden="true"><use href="#i-overview" /></svg><span>Overview</span>
+        </a>
+        <a href="#people">
+          <svg class="icon" aria-hidden="true"><use href="#i-people" /></svg><span>People</span>
+          <b id="waiting-many" hidden></b>
+        </a>
+        <a href="#security">
+          <svg class="icon" aria-hidden="true"><use href="#i-security" /></svg><span>Security</span>
+        </a>
       </nav>
-      <button id="leave" class="plain" type="button" hidden>Sign out</button>
+      <p id="health" hidden>
+        <i></i>
+        <span><b id="host"></b><small id="health-says"></small></span>
+      </p>
+      <button id="leave" class="plain" type="button" hidden>
+        <svg class="icon" aria-hidden="true"><use href="#i-leave" /></svg>Sign out
+      </button>
     </header>
 
     <main>
@@ -103,7 +131,6 @@
 
       <div id="panel" hidden>
         <section id="overview" class="view" aria-labelledby="overview-title" tabindex="-1">
-          <p class="pill"><i></i><b id="host"></b><span id="since"></span></p>
           <h1 id="overview-title"></h1>
           <ul id="needs" class="card" hidden></ul>
 

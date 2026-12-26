@@ -295,7 +295,9 @@ brings it to their own devices over a private network.
   It shows no names of computers, no network address and nothing the relay
   carries.
 - **How it is laid out:** an overview, the people and the security of the panel
-  itself. The overview begins with what needs a look: somebody waiting, a mailed
+  itself, chosen in a sidebar that also says which service it is and whether
+  something needs a look. Where there is no room for a sidebar the choice is
+  along the top. The overview begins with what needs a look: somebody waiting, a mailed
   code that alone opens the panel, no mail or mails that failed, a missing or late backup, a
   certificate about to end, and a server or a service that is nearly full. When
   nothing does, it says that everything is running. It has the look of octant.sh

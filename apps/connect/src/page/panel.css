@@ -9,6 +9,7 @@
   --edge-light: rgb(255 255 255 / 90%);
   --glass: rgb(255 255 255 / 62%);
   --bar: rgb(250 250 249 / 82%);
+  --side: #f4f4f2;
   --shadow: 0 1px 2px rgb(16 24 40 / 5%), 0 16px 40px -24px rgb(16 24 40 / 22%);
   --ink: #141414;
   --ink-2: #45454a;
@@ -37,6 +38,7 @@
     --edge-light: rgb(255 255 255 / 8%);
     --glass: rgb(30 30 31 / 62%);
     --bar: rgb(21 21 21 / 78%);
+    --side: #101010;
     --shadow: 0 1px 2px rgb(0 0 0 / 24%), 0 16px 40px -24px rgb(0 0 0 / 70%);
     --ink: #f5f5f7;
     --ink-2: #bcbcc2;
@@ -96,7 +98,7 @@ body[data-open] #ground {
   opacity: 0.22;
 }
 
-/* The bar */
+/* The bar: a sidebar where there is room for one, and otherwise along the top. */
 #bar {
   position: sticky;
   top: 0;
@@ -175,12 +177,91 @@ body[data-open] #ground {
   line-height: 20px;
   text-align: center;
 }
+/* Only the sidebar has room for it. The overview says the same. */
+#health {
+  display: none;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+#health span {
+  min-width: 0;
+}
+#health b {
+  display: block;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#health i {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--good);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--good) 22%, transparent);
+}
+#health[data-look] i {
+  background: var(--warn);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--warn) 22%, transparent);
+}
 #leave {
+  gap: 8px;
   margin-left: auto;
+}
+@media (min-width: 60rem) {
+  body[data-open] {
+    display: grid;
+    grid-template-columns: 248px minmax(0, 1fr);
+    align-items: start;
+  }
+  body[data-open] #bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    height: 100svh;
+    padding: 24px 12px 12px;
+    overflow-y: auto;
+    border-right: 1px solid var(--edge);
+    background: var(--side);
+  }
+  body[data-open] #bar::before {
+    display: none;
+  }
+  body[data-open] #home {
+    margin: 0 12px 24px;
+  }
+  body[data-open] #views {
+    flex-direction: column;
+  }
+  body[data-open] #views b {
+    margin-left: auto;
+  }
+  body[data-open] #health {
+    display: flex;
+    margin-top: auto;
+    padding: 16px 12px 12px 17px;
+  }
+  body[data-open] #leave {
+    justify-content: start;
+    margin: 0;
+    min-height: 36px;
+    padding: 0 12px;
+  }
+  body[data-open] main {
+    padding: 48px 40px 96px;
+  }
+  body[data-open] #toast {
+    left: calc(50% + 124px);
+  }
 }
 
 /* Type */
 main {
+  container: page / inline-size;
   flex: 1;
   width: 100%;
   max-width: 1200px;
@@ -196,9 +277,9 @@ dd {
   margin: 0;
 }
 h1 {
-  font-size: clamp(36px, 5vw, 56px);
+  font-size: clamp(34px, 4vw, 44px);
   font-weight: 500;
-  line-height: 1.04;
+  line-height: 1.08;
   letter-spacing: -0.04em;
   text-wrap: balance;
 }
@@ -286,7 +367,7 @@ legend {
 #overview .pair {
   align-items: stretch;
 }
-@media (min-width: 900px) {
+@container page (min-width: 680px) {
   .pair {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -567,37 +648,6 @@ th {
 }
 
 /* Overview */
-.pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  width: fit-content;
-  max-width: 100%;
-  min-height: 32px;
-  padding: 4px 14px 4px 12px;
-  border-radius: 16px;
-  background: var(--glass);
-  box-shadow: inset 0 0 0 1px var(--edge);
-  color: var(--ink-2);
-  font-size: 13px;
-}
-.pill b {
-  color: var(--ink);
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-.pill i {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--good);
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--good) 22%, transparent);
-}
-.pill[data-look] i {
-  background: var(--warn);
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--warn) 22%, transparent);
-}
 #needs {
   padding-block: 8px;
 }
@@ -626,18 +676,26 @@ th {
 }
 #now {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 24px 0;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
 }
 #now div {
   display: grid;
   gap: 4px;
-  padding-inline: 24px;
-  border-left: 1px solid var(--edge);
 }
-#now div:first-child {
-  padding-left: 0;
-  border-left: 0;
+@container page (min-width: 800px) {
+  #now {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0;
+  }
+  #now div {
+    padding-inline: 24px 12px;
+    border-left: 1px solid var(--edge);
+  }
+  #now div:first-child {
+    padding-left: 0;
+    border-left: 0;
+  }
 }
 dt {
   color: var(--ink-2);
@@ -746,6 +804,7 @@ dt {
   font-size: 14px;
 }
 .meter span {
+  text-align: right;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
 }
@@ -944,6 +1003,12 @@ dialog form {
     flex-basis: 100%;
     margin-inline: -4px;
   }
+  #views .icon {
+    display: none;
+  }
+  #day-form {
+    flex: 1 1 100%;
+  }
   #views a {
     flex: 1;
     justify-content: center;
@@ -954,13 +1019,6 @@ dialog form {
   }
   .card {
     padding: 20px;
-  }
-  #now {
-    grid-template-columns: 1fr 1fr;
-  }
-  #now div {
-    padding: 0;
-    border: 0;
   }
   #now dd {
     font-size: 32px;

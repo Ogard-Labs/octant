@@ -190,8 +190,7 @@ async function showAsk() {
   document.body.removeAttribute("data-open");
   document.title = "Octant Connect panel";
   at("panel").hidden = true;
-  at("views").hidden = true;
-  at("leave").hidden = true;
+  for (const name of ["views", "health", "leave"]) at(name).hidden = true;
   sent = undefined;
   hideApp();
   const ways = await get("/panel/ways");
@@ -305,9 +304,9 @@ function showNeeds(state) {
       ? ["Everything is ", make("em", "running.")]
       : [`${many(looks.length, "thing needs", "things need")} a look.`]),
   );
-  document.querySelector(".pill").toggleAttribute("data-look", looks.length > 0);
+  at("health").toggleAttribute("data-look", looks.length > 0);
   at("host").textContent = new URL(state.address).host;
-  at("since").textContent = `running since ${when(state.startedAt)}`;
+  at("health-says").textContent = at("overview-title").textContent.replace(/\.$/, "");
   at("needs").hidden = looks.length === 0;
   at("needs").replaceChildren(
     ...looks.map(({ to, words }) => {
@@ -336,7 +335,8 @@ function meter(name, { total, used }, says, looks) {
 }
 const fact = (name, value) => make("div", make("dt", name), make("dd", value));
 
-function showNow({ at: now, backedUpAt, certificateEndsAt, people, server, signUp, use }) {
+function showNow(state) {
+  const { at: now, backedUpAt, certificateEndsAt, people, server, signUp, use } = state;
   const { disk, load, memory, processors, service } = server;
   at("now").replaceChildren(
     stat("People", people.toLocaleString(), `${signUp.today} signed up in the last day`),
@@ -365,6 +365,8 @@ function showNow({ at: now, backedUpAt, certificateEndsAt, people, server, signU
     ),
   );
   at("facts").replaceChildren(
+    fact("Address", new URL(state.address).host),
+    fact("Running since", when(state.startedAt)),
     fact("Last backup", backedUpAt === undefined ? "None" : when(backedUpAt)),
     fact(
       "Certificate",
@@ -490,8 +492,7 @@ function showState(state) {
     at("ask").hidden = true;
     document.body.setAttribute("data-open", "");
     at("panel").hidden = false;
-    at("views").hidden = false;
-    at("leave").hidden = false;
+    for (const name of ["views", "health", "leave"]) at(name).hidden = false;
     say("");
     showView();
   }
@@ -622,7 +623,7 @@ function showView(isChosen = false) {
     const isHere = link.hash === `#${chosen}`;
     if (isHere) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
-    if (isHere) document.title = `${link.firstChild.textContent} · Octant Connect panel`;
+    if (isHere) document.title = `${link.querySelector("span").textContent} · Octant Connect panel`;
   }
   if (!isChosen) return;
   scrollTo(0, 0);
