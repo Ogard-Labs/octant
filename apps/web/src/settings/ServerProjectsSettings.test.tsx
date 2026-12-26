@@ -28,6 +28,7 @@ import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { ServerAccess, ServerProjectsSettings } from "./ServerProjectsSettings";
+import { ServerNumbersContext } from "./useServerPicker";
 
 const WEB: ShieldServer = {
   serverId: "5e7e0000-0000-4000-8000-000000000001" as ShieldServer["serverId"],
@@ -386,7 +387,9 @@ describe("ServerProjectsSettings", () => {
     const client = { read: vi.fn(async () => ({ projects: [SITE] })), command: vi.fn() };
     const pane = (enabled: boolean) => (
       <SettingsDisplayMaskContext value={{ enabled }}>
-        <ServerProjectsSettings client={client} servers={servers} serverNumbers={numbers} />
+        <ServerNumbersContext value={numbers}>
+          <ServerProjectsSettings client={client} servers={servers} />
+        </ServerNumbersContext>
       </SettingsDisplayMaskContext>
     );
     const { rerender } = render(pane(true));

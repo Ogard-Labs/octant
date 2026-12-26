@@ -248,6 +248,7 @@ const SERVER_NOT_OCTANT_COMPUTER: ReadonlyArray<{ readonly where: RegExp; readon
       text: /\bservers?\b/i,
     },
     { where: /^settings\/(fleetUpdateEngine|octantSettingsRegistry)\.ts:/, text: /\bservers?\b/i },
+    { where: /^settings\/useServerPicker\.ts:/, text: /^(?:Server|Unlisted server) …$/ },
     // User's local and development servers (Local servers panel, Running services, dev server preview).
     {
       where: /^App\.tsx:/,
