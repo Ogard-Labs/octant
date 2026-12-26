@@ -103,6 +103,7 @@ const OWN_DRAWINGS = [
   "loader16",
   "mic16",
   "move16",
+  "navigatorBot16",
   "panelBottom16",
   "panelLeft16",
   "panelLeftOpen16",

@@ -31,6 +31,12 @@ describe("ZenBar", () => {
     // the answer; the bar's copy meant asking in one place and reading in
     // another.
     expect(within(bar).queryByRole("textbox")).not.toBeInTheDocument();
+    // Navigator wears the same robot here as on the rail.
+    expect(
+      within(bar)
+        .getByRole("button", { name: "Navigator" })
+        .querySelector(".octant-icon-bot-sparkle"),
+    ).toBeInTheDocument();
 
     fireEvent.click(within(bar).getByRole("button", { name: "Exit Zen" }));
     expect(onExit).toHaveBeenCalledOnce();
