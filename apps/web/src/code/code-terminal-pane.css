@@ -33,18 +33,6 @@
   position: relative;
 }
 
-/* Under Glass the terminal is a lifted plate, the terminal well with 12% of the
-   ink; the runtime paints the cells the same mix, so the frame and the cells
-   stay one colour. */
-html:not([data-octant-reduced-transparency="true"])
-  .shell--material-translucent
-  :is(
-    .code-terminal-pane > :is([aria-label="Repository terminal"], [aria-label="Project terminal"]),
-    .code-terminal-pane .terminal-status
-  ) {
-  background: color-mix(in srgb, var(--octant-terminal-well), var(--octant-text-strong) 12%);
-}
-
 /* Where the actions menu floats (nothing hosts it), the output keeps clear of
    it: a gutter as wide as the button and its inset, so no line runs under it.
    Without it the button covered the end of the first lines. */

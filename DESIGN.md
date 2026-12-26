@@ -707,10 +707,9 @@ transparent desktop window can skip that blur.
   float, card and chip.
 - **Instrument wells.** Terminal cells and the gutter stand on the page's painted
   colour, including imported palettes. Browser and Device keep an inset a step down
-  from it (`--octant-instrument-well`). Under Glass the terminal
-  draws its cells and frame on its
-  lifted plate (`color-mix` with 12% of the ink) and repaints in place when the
-  material, level or reduced transparency changes.
+  from it (`--octant-instrument-well`). The terminal
+  keeps the page's colour with every Transparency setting, so it reads as part of the
+  page rather than as a slab of its own.
 
 ### Type
 

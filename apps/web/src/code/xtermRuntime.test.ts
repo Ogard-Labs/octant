@@ -804,30 +804,9 @@ describe("Xterm runtime", () => {
     session.dispose();
   });
 
-  it("keeps the Glass plate under the terminal when the theme switches live", () => {
+  it("keeps the page's colour with every Transparency setting", async () => {
     const shell = document.createElement("div");
-    shell.className = "shell--material-translucent";
-    const element = document.createElement("div");
-    shell.append(element);
-    const session = mount(element, {
-      colors: darkColors,
-      interactive: false,
-      onData: vi.fn(),
-      onResize: vi.fn(),
-      output: "",
-    });
-
-    session.setColors?.(lightColors);
-    // The light ground with 12% of the light ink, not the bare ground.
-    expect(mocks.terminalOptions).toMatchObject({
-      theme: expect.objectContaining({ background: "#e5e6e7", cursorAccent: "#e5e6e7" }),
-    });
-    session.dispose();
-  });
-
-  it("moves an open terminal onto the Glass plate and back when the sidebar material changes", async () => {
-    const shell = document.createElement("div");
-    shell.className = "shell shell--material-opaque";
+    shell.className = "shell shell--material-translucent";
     const element = document.createElement("div");
     shell.append(element);
     document.body.append(shell);
@@ -839,85 +818,24 @@ describe("Xterm runtime", () => {
       output: "",
     });
     expect(mocks.terminal).toHaveBeenCalledWith(
-      expect.objectContaining({ theme: expect.objectContaining({ background: "#141519" }) }),
+      expect.objectContaining({
+        theme: expect.objectContaining({ background: "#141519", cursorAccent: "#141519" }),
+      }),
     );
 
-    // The host answers after mount: the shell turns Glass with no theme change.
-    shell.className = "shell shell--material-translucent";
-    await Promise.resolve();
-    expect(mocks.terminalOptions).toMatchObject({
-      theme: expect.objectContaining({ background: "#2d2e32", cursorAccent: "#2d2e32" }),
-    });
-
-    // The live colours are kept: a later material switch does not bring back
-    // the theme the terminal was mounted with.
     session.setColors?.(lightColors);
-    shell.className = "shell shell--material-opaque";
-    await Promise.resolve();
     expect(mocks.terminalOptions).toMatchObject({
       theme: expect.objectContaining({ background: "#ffffff", cursorAccent: "#ffffff" }),
     });
 
+    for (const material of ["shell--sidebar-translucent", "shell--material-opaque"]) {
+      shell.className = `shell ${material}`;
+      await Promise.resolve();
+      expect(mocks.terminalOptions).toMatchObject({
+        theme: expect.objectContaining({ background: "#ffffff" }),
+      });
+    }
     session.dispose();
-    shell.className = "shell shell--material-translucent";
-    await Promise.resolve();
-    expect(mocks.terminalOptions).toMatchObject({
-      theme: expect.objectContaining({ background: "#ffffff" }),
-    });
-    shell.remove();
-  });
-
-  it("moves an open terminal onto the Glass plate when a window with only its sidebar see-through turns its workspace to Glass", async () => {
-    const shell = document.createElement("div");
-    shell.className = "shell shell--sidebar-translucent";
-    const element = document.createElement("div");
-    shell.append(element);
-    document.body.append(shell);
-    const session = mount(element, {
-      colors: darkColors,
-      interactive: false,
-      onData: vi.fn(),
-      onResize: vi.fn(),
-      output: "",
-    });
-    expect(mocks.terminal).toHaveBeenCalledWith(
-      expect.objectContaining({ theme: expect.objectContaining({ background: "#141519" }) }),
-    );
-
-    shell.className = "shell shell--material-translucent";
-    await Promise.resolve();
-    expect(mocks.terminalOptions).toMatchObject({
-      theme: expect.objectContaining({ background: "#2d2e32", cursorAccent: "#2d2e32" }),
-    });
-    session.dispose();
-    shell.remove();
-  });
-
-  it("drops the Glass plate from an open terminal when reduced transparency is turned on", async () => {
-    const shell = document.createElement("div");
-    shell.className = "shell shell--material-translucent";
-    const element = document.createElement("div");
-    shell.append(element);
-    document.body.append(shell);
-    const session = mount(element, {
-      colors: darkColors,
-      interactive: false,
-      onData: vi.fn(),
-      onResize: vi.fn(),
-      output: "",
-    });
-    session.setColors?.(darkColors);
-    expect(mocks.terminalOptions).toMatchObject({
-      theme: expect.objectContaining({ background: "#2d2e32" }),
-    });
-
-    document.documentElement.dataset.octantReducedTransparency = "true";
-    await Promise.resolve();
-    expect(mocks.terminalOptions).toMatchObject({
-      theme: expect.objectContaining({ background: "#141519" }),
-    });
-    session.dispose();
-    delete document.documentElement.dataset.octantReducedTransparency;
     shell.remove();
   });
 

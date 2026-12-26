@@ -197,9 +197,6 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
         });
   observer?.observe(element);
   if (element.clientWidth > 0 && element.clientHeight > 0) fit.fit();
-  const plateWatch = followPlate(element, () => {
-    terminal.options.theme = terminalTheme(element, colors);
-  });
 
   return {
     appendOutput: (chunk, source) => {
@@ -224,7 +221,6 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
         cancelAnimationFrame(fitFrame);
       }
       observer?.disconnect();
-      plateWatch.disconnect();
       data.dispose();
       resize.dispose();
       findResults.dispose();
@@ -600,19 +596,16 @@ function attachGpuRenderer(
 /**
  * The terminal wears the theme's projection instead of xterm's stock palette,
  * which left every terminal navy-on-black inside a warm-graphite workspace.
- * The plate under the cells depends on where the terminal sits, so it is
- * worked out here each time the colours arrive.
+ * Its ground is the page's own, so it reads as part of the page with every
+ * Transparency setting. That depends on where the terminal sits, so it is
+ * read here each time the colours arrive.
  */
 function terminalTheme(element: HTMLElement, colors: TerminalColorProjection): ITheme {
-  const plate = glassPlate(
-    element,
-    wellGround(element) ?? colors.palette.background,
-    colors.palette.foreground,
-  );
+  const ground = wellGround(element) ?? colors.palette.background;
   return {
     ...colors.palette,
-    background: plate,
-    cursorAccent: plate,
+    background: ground,
+    cursorAccent: ground,
     // The engine draws its own scrollbar, out of reach of the one scrollbar
     // rule in styles.css. Its stock thumb is the text colour at a fifth; a
     // pane's is the role that rule names.
@@ -833,7 +826,7 @@ export function withPromptIconFonts(family: string): string {
 
 /**
  * How a find marks its matches: every match on a wash of the theme's yellow
- * over the plate, the current one stronger. The engine takes only #RRGGBB
+ * over the ground, the current one stronger. The engine takes only #RRGGBB
  * here, and reports a find's count only when it draws marks, so a colour
  * written another way is turned into hex first, and one that cannot be falls
  * back to the default terminal colours: without marks, "2 of 7" never showed.
@@ -879,58 +872,6 @@ function wellGround(element: HTMLElement): string | undefined {
   if (typeof getComputedStyle !== "function") return undefined;
   const well = getComputedStyle(element).getPropertyValue("--octant-terminal-well").trim();
   return well === "" ? undefined : asHex(well);
-}
-
-/**
- * Under Glass the terminal is a grey plate rather than the page colour: on an
- * OLED preset that colour is black, and the terminal stood as a black slab in
- * the frosted dock. The plate is the page colour with 12% of the ink, the same
- * mix the stylesheet paints around the cells. The terminal stays opaque so the
- * ground's letters never run behind its text.
- */
-function glassPlate(element: HTMLElement, ground: string, ink: string): string {
-  if (!glassUnder(element)) return ground;
-  return mixHex(ground, ink, 0.12) ?? ground;
-}
-
-/**
- * Repaints when anything the plate is worked out from changes after mount.
- *
- * The sidebar material reaches the shell from the host after the terminal has
- * opened: the shell starts opaque and turns Glass once the host answers, and
- * the person can switch either way at any time. None of that changes the
- * theme, so an open terminal kept the plate it was mounted on. Watching the
- * same class and setting `glassPlate` reads keeps the two in step, wherever in
- * the shell the terminal is mounted.
- */
-function followPlate(
-  element: HTMLElement,
-  repaint: () => void,
-): { readonly disconnect: () => void } {
-  if (typeof MutationObserver === "undefined") return { disconnect: () => undefined };
-  let glass = glassUnder(element);
-  const watcher = new MutationObserver(() => {
-    const next = glassUnder(element);
-    if (next === glass) return;
-    glass = next;
-    repaint();
-  });
-  // The shell by its own class, or by a material class where it has no other:
-  // a window with only its sidebar see-through names no material class, and a
-  // terminal opened there stayed off the plate when the workspace turned Glass.
-  const shell = element.closest('.shell, [class*="shell--material-"]');
-  if (shell !== null) watcher.observe(shell, { attributeFilter: ["class"] });
-  watcher.observe(document.documentElement, {
-    attributeFilter: ["data-octant-reduced-transparency"],
-  });
-  return { disconnect: () => watcher.disconnect() };
-}
-
-function glassUnder(element: HTMLElement): boolean {
-  return (
-    element.closest(".shell--material-translucent") !== null &&
-    document.documentElement.dataset.octantReducedTransparency !== "true"
-  );
 }
 
 function mixHex(base: string, tint: string, amount: number): string | undefined {
