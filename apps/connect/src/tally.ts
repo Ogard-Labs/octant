@@ -15,6 +15,7 @@ export const TALLIED = [
   "slowed",
   "memory-full",
   "no-place-to-sign-up",
+  "sign-up-mail-held",
   "mail-failed",
 ] as const;
 export type Tallied = (typeof TALLIED)[number];

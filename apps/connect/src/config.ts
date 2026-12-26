@@ -1,7 +1,6 @@
 import { readFileSync } from "node:fs";
 import { isConnectAddress } from "@octant/contracts/octant-connect";
-import { decodeUserEmailAddress } from "@octant/contracts/user-profile";
-import { connectEmailKey } from "@octant/domain/octant-connect-policy";
+import { readAddress } from "./address.ts";
 import { DEFAULT_ACCOUNT_MEGABITS } from "./carrier.ts";
 import { passkeyHost } from "./passkeys.ts";
 import { DEFAULT_MAX_SOCKETS } from "./relay.ts";
@@ -128,11 +127,9 @@ function sockets(env: Environment, name: string): number {
 function email(env: Environment, name: string): string | undefined {
   const raw = value(env, name);
   if (raw === undefined) return undefined;
-  try {
-    return connectEmailKey(decodeUserEmailAddress(raw));
-  } catch {
-    throw new Refused(`${name} is not an email address.`);
-  }
+  const address = readAddress(raw);
+  if (address === undefined) throw new Refused(`${name} is not an email address.`);
+  return address;
 }
 
 function smtp(env: Environment, readFile: (path: string) => string): SmtpConfig | undefined {

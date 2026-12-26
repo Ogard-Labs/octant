@@ -60,8 +60,15 @@ const HOUR = 60 * 60 * 1000;
 const STRANGERS = 10_000;
 const ADDRESS_SLOTS = 2 ** 16;
 
+const CODE_WINDOWS = [
+  // The hour first, so asking again within a full hour does not use up the day.
+  { windowMs: HOUR, limit: 5 },
+  { windowMs: 24 * HOUR, limit: 20 },
+];
+
 /**
- * At most 5 codes an hour and 20 a day for one address, listed or not. The
+ * At most 5 codes an hour and 20 a day for one address, listed or not, unless
+ * other windows are given. The
  * count never forgets an address to make room for another: being remembered
  * for longer than a made-up one is how a listed address would show. Instead
  * each address has one of a fixed number of slots, which it shares with any
@@ -71,13 +78,12 @@ export class AddressLimits {
   readonly #key = randomBytes(32);
   readonly #windows: ReadonlyArray<WindowCounter>;
 
-  constructor(clock: Clock) {
+  constructor(
+    clock: Clock,
+    windows: ReadonlyArray<{ readonly windowMs: number; readonly limit: number }> = CODE_WINDOWS,
+  ) {
     const capacity = ADDRESS_SLOTS;
-    this.#windows = [
-      // The hour first, so asking again within a full hour does not use up the day.
-      new WindowCounter({ clock, windowMs: HOUR, limit: 5, capacity }),
-      new WindowCounter({ clock, windowMs: 24 * HOUR, limit: 20, capacity }),
-    ];
+    this.#windows = windows.map((window) => new WindowCounter({ clock, ...window, capacity }));
   }
 
   take(emailKey: string): boolean {

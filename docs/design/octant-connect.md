@@ -185,29 +185,46 @@ that, and back, at any time. It is off on a new server and after a restore.
 
 Whatever it is set to, every address gets the same answer at the same time, as
 [above](#signing-in). What becomes of one that is not listed is settled after
-the answer has left. Only an email code signs somebody up: a provider's word
-and a passkey need an address that is listed.
+the answer has left, and only whoever reads its mail learns it. Only an email
+code signs somebody up: a provider's word and a passkey need an address that is
+listed.
 
-| While it is open or has a waiting list                   | At most                           | Past it                              |
-| -------------------------------------------------------- | --------------------------------- | ------------------------------------ |
-| New people in 24 hours                                   | 50, which can be changed          | The address goes on the waiting list |
-| Of those, from one mail domain                           | Half                              | The address goes on the waiting list |
-| Addresses listed in all                                  | 1,000, which can be changed       | The address goes on the waiting list |
-| Mails to addresses not listed, in 24 hours               | Four for each of the day's places | Nothing is mailed or written down    |
-| Of those, asked for from one network, and to one address | 5, and 3                          | Nothing is mailed or written down    |
+| While it is open or has a waiting list                   | At most                                                            | Past it                                                      |
+| -------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------ |
+| New people in 24 hours                                   | 50, which can be changed                                           | The address goes on the waiting list                         |
+| Of those, from one mail domain and those under it        | Half                                                               | The address goes on the waiting list                         |
+| Addresses listed in all                                  | 1,000, which can be changed                                        | The address goes on the waiting list                         |
+| Mails with a code or about the waiting list, in 24 hours | Four for each of the day's places, and one for each address listed | An address not listed is mailed nothing and not written down |
+| Of those, asked for from one network, and to one mailbox | 10, and 3                                                          | The same                                                     |
 
-A place is held for whoever has a code until it is typed or ends, so what was
-offered is there. **Blocking** an address takes it off the list, signs it out and
-keeps it from signing up. The block outlives a restore; adding the address by
-hand lifts it. Closing sign-up signs nobody out, and ends the codes of those who
-were signing up.
+- **Every address counts.** One that is listed or blocked takes from these limits
+  and holds a place as a new one does, and a listed one gets its code whatever is
+  left. A stranger could otherwise ask for somebody's address, and then see by
+  what their own addresses still get whether it was listed.
+- **One mailbox, many spellings.** For the limit a tag after a plus sign is left
+  out, and so are the dots where the provider does not count them. No address is
+  refused for it, and each is an account of its own.
+- **A place is held** for whoever has a code until it is typed or ends, so what
+  was offered is there, also when somebody is added by hand or a number is
+  lowered meanwhile.
+- **An address shows as it is.** One with characters that show as nothing, or
+  that change how the text around them shows, is refused, since it ends up in
+  front of whoever runs the service.
+- **Blocking** an address takes it off the list, signs it out and keeps it from
+  signing up. The block outlives a restore, and adding the address by hand lifts
+  it. One that was only removed can sign up again while sign-up is open.
+- **Closing** sign-up signs nobody out, and ends the codes of those who were
+  signing up.
 
 _Rationale, limits that slow a flood and do not stop it:_ an address costs
 nothing to make, so somebody with many networks and mail domains can take a
 day's places. They get accounts that see nothing of anyone else's and share what
 [one account may take](#reaching-a-computer-when-away), and the others go on the
-waiting list in the meantime. What must not be possible is to fill the server,
-to fill a stranger's mailbox from it, or to learn who is on the list.
+waiting list in the meantime. They can also use up the day's mails, so that
+nobody new gets one until the next day. Whoever owns a whole mail domain can be
+sent more than three mails a day, one to each of its made-up addresses, within
+what the day has. Somebody who fills the waiting list to its last place could
+tell whether one more address took it. That takes days, and shows on the panel.
 
 ### Passkeys
 
@@ -990,6 +1007,7 @@ decide.
 | A code printed on the server, as a digest                                                                                                            | Used, replaced or ten minutes                                                                     |
 | That an address signed itself up, and when                                                                                                           | The address is removed                                                                            |
 | An address on the waiting list, and when it asked                                                                                                    | It is let in, declined or blocked, or 90 days                                                     |
+| That an address was let in from the waiting list                                                                                                     | It is mailed about it, normally within a second                                                   |
 | A blocked address, and when it was blocked                                                                                                           | It is unblocked or added                                                                          |
 | Each operator's passkey, what it is called, and when it was added and last used                                                                      | It is taken off                                                                                   |
 | What was done on the panel, when and with which passkey, with the address it was about                                                               | A year, or 1,000 later ones                                                                       |
@@ -1013,7 +1031,7 @@ told and answers for their data.
 | Someone with a stolen, unlocked phone                                                                                      | What it could do on each of the person's computers, also from outside the network, and get onto a computer added later; read the names on the account and sign other devices out                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Accept anyone else, sign out a computer that is in, add a way to sign in, or outlast being signed out on one of the computers. With the person's mail too it can start the list over only once no computer on it has a sign-in left                                                                                                                                                                                                                                |
 | Someone at a stolen, unlocked computer                                                                                     | What that computer's window could do on the others; accept further devices, add a passkey, link a provider account of their own and take the others off the list                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Outlast being signed out on another computer, which takes its passkeys along. What it accepted is named there and signed out too. If the others were taken off first, outlast the person starting the list over. Bring back a list everyone was signed out of. A passkey they added stays when the person started over, until they remove it, and can start over in turn. A provider they linked stays until the person unlinks it, and gives a sign-in that waits |
 | Another account on the same service                                                                                        | Use its share of the bandwidth, memory and connections                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | See or reach anything of the person's                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| Someone who signs up under many addresses                                                                                  | Take a day's places, so that others go on the waiting list; get accounts that each have a share of the bandwidth, memory and connections                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Learn who is on the service, have it mail one address more than three times a day, add more people than the day or the service has room for, or see or reach anything of anyone else's                                                                                                                                                                                                                                                                             |
+| Someone who signs up under many addresses                                                                                  | Take a day's places, so that others go on the waiting list; get accounts that each have a share of the bandwidth, memory and connections                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Learn who is on the service, have it mail one mailbox more than three times a day about signing up, as far as the spellings of one can be told and until a restart, add more people than the day or the service has room for, or see or reach anything of anyone else's                                                                                                                                                                                                                                                            |
 | Someone who gets into the panel                                                                                            | See every address on the service, how many apps each has and when they were used, and who waits; let anyone in, sign anyone out, block or delete their account, and open sign-up; add a passkey of their own once they also have the server                                                                                                                                                                                                                                                                                                                                                                                                                             | Sign in as anyone, read a name of a computer, a profile or a relayed connection, reach a computer, or do it without the panel's log saying so. Get to its page from the internet when it is published as described                                                                                                                                                                                                                                                 |
 
 The service can read shared thread settings, withhold edits or remove the
@@ -1091,7 +1109,9 @@ forgets its key at once and says that the service may still list it.
 - A listed, an unlisted, a waiting and a blocked address get the same answer in
   the same time, whatever sign-up is set to. A day with one place left lets one
   person in and puts the next on the waiting list, also when both had asked
-  before either typed a code. One mail domain cannot take the day.
+  before either typed a code. One mail domain cannot take the day. What a
+  stranger's own addresses get after they asked for a listed, a blocked or a new
+  address is the same.
 - Sign-up is closed on a new server and after a restore, and a blocked address
   stays blocked after one. Closing it ends a code that would have signed
   somebody up.
@@ -1100,7 +1120,8 @@ forgets its key at once and says that the service may still list it.
   A panel code works once, within ten minutes, and what the page asks for by
   itself does not keep it open.
 - One address past its share of connections is refused, over IPv4 and IPv6, on a
-  host that publishes a container's port, while another address still gets in.
+  host that publishes a container's port, while another address still gets in,
+  and a container's own connections to others are left alone.
 - A code fails when it is late, used, tried from another app or past five tries,
   and survives another person's request. A provider sign-in fails on a wrong
   issuer, audience, nonce or state, on an unverified email, and when it matches

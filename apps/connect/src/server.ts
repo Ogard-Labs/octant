@@ -182,11 +182,14 @@ export function startConnectService(
           error: () => new Response(null, { status: 503, headers: PRIVATE_HEADERS }),
         });
 
+  signIn.tellLetIn();
   let outside = store.outsideVersion();
   const notice = setInterval(() => {
     const now = store.outsideVersion();
     if (now === outside) return;
     outside = now;
+    store.admissions.sweep();
+    signIn.tellLetIn();
     relay.sweep();
   }, NOTICE_MS);
   const sweep = setInterval(() => {

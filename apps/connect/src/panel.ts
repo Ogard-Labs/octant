@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { decodeUserEmailAddress } from "@octant/contracts/user-profile";
-import { connectEmailKey, readConnectTypedCode } from "@octant/domain/octant-connect-policy";
+import { readConnectTypedCode } from "@octant/domain/octant-connect-policy";
 import { Schema } from "effect";
+import { addressKey, readAddress } from "./address.ts";
 import { SIGN_UP_MODES, SIGN_UP_NUMBERS } from "./admissions.ts";
 import { answer, PRIVATE_HEADERS, refusal } from "./answers.ts";
 import type { PanelConfig } from "./config.ts";
@@ -45,7 +45,7 @@ const People = Schema.Int.check(
   Schema.isBetween({ minimum: SIGN_UP_NUMBERS.least, maximum: SIGN_UP_NUMBERS.most }),
 );
 
-const decodeCode = Schema.decodeUnknownSync(Schema.Struct({ code: text(64) }), strict);
+const decodeCode = Schema.decodeUnknownSync(Schema.Struct({ code: text(64), name: Name }), strict);
 const decodeAdd = Schema.decodeUnknownSync(
   Schema.Struct({ code: text(64), name: Name, askedId: text(64), credential: Creation }),
   strict,
@@ -229,8 +229,13 @@ export class Panel {
         return this.#start(held);
       }
       case "/panel/passkey/new": {
-        const code = this.#code(read(decodeCode, body)?.code);
+        const said = read(decodeCode, body);
+        if (said === undefined) return refusal("invalid");
+        const code = this.#code(said.code);
         if (code === undefined || !store.operators.codeStands(code)) return refusal("code-refused");
+        // Said before the browser makes one that could not be kept.
+        const kind = store.operators.refuses(said.name.trim());
+        if (kind !== undefined) return answer({ status: "refused", kind }, 409);
         const { askedId, challenge } = this.#ask();
         const options = makePasskeyOptions({
           challenge,
@@ -429,6 +434,7 @@ export class Panel {
     const done = (what: string, about: string, did: boolean): Response => {
       if (!did) return refusal("not-found");
       operators.log({ by: session.name, what, about });
+      signIn.tellLetIn();
       // Whoever lost the right to be here is out at once.
       relay.sweep();
       return answer({ status: "ok" });
@@ -444,19 +450,15 @@ export class Panel {
       if (operators.passkeys().length < 2) return refusal("not-allowed");
       return done(act.act, act.name, operators.removePasskey(act.name));
     }
-    let email: string;
-    try {
-      email = connectEmailKey(decodeUserEmailAddress(act.email));
-    } catch {
-      return refusal("invalid");
-    }
+    // One that is here already can be taken off, however it is written.
+    const email = act.act === "add" ? readAddress(act.email) : addressKey(act.email);
+    if (email === undefined) return refusal("invalid");
     switch (act.act) {
       case "add":
         return done(act.act, email, store.addAddress(email));
       case "let-in": {
         if (!admissions.isWaiting(email)) return refusal("not-found");
         store.addAddress(email);
-        signIn.tellLetIn(email);
         return done(act.act, email, true);
       }
       case "decline":

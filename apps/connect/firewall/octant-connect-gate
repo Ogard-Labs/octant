@@ -46,8 +46,12 @@ add() {
     -p tcp -j REJECT --reject-with tcp-reset
   for from in $PLACES; do
     has "$1" "$from" || continue
+    # What containers ask of others passes DOCKER-USER too. Only what Docker
+    # itself hands on to a container has another destination than it asked for.
+    [ "$from" = INPUT ] && state= || state="--ctstate DNAT"
     for port in $PORTS; do
-      "$1" -w -I "$from" -p tcp --syn -m conntrack --ctorigdstport "$port" -j "$CHAIN"
+      # shellcheck disable=SC2086 # Two words, or none.
+      "$1" -w -I "$from" -p tcp --syn -m conntrack $state --ctorigdstport "$port" -j "$CHAIN"
     done
   done
 }

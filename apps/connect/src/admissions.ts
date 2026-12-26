@@ -1,5 +1,7 @@
 import type { Database } from "bun:sqlite";
-import { WindowCounter, type Clock } from "./limits.ts";
+import { mailboxOf, siteOf } from "./address.ts";
+import { AddressLimits, WindowCounter, type Clock } from "./limits.ts";
+import type { Tallied } from "./tally.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 /** An address that waited this long without an answer is forgotten. */
@@ -7,10 +9,10 @@ const WAITING_LIFETIME_MS = 90 * DAY;
 /** Room for those who wait. A flood fills it and no more, and takes nothing from anyone listed. */
 const WAITING_MOST = 1_000;
 /** Mails to addresses that are not listed: a stranger types those, and somebody else may read them. */
-const MAILS_PER_NETWORK = 5;
-const MAILS_PER_ADDRESS = 3;
+const MAILS_PER_NETWORK = 10;
+const MAILS_PER_MAILBOX = 3;
 const MAILS_PER_PLACE = 4;
-const REMEMBERED = 10_000;
+const NETWORKS_REMEMBERED = 10_000;
 
 export const ADMISSION_TABLES = `
   CREATE TABLE IF NOT EXISTS signed_up (email TEXT PRIMARY KEY, at INTEGER NOT NULL) STRICT;
@@ -20,6 +22,7 @@ export const ADMISSION_TABLES = `
   CREATE TABLE IF NOT EXISTS blocked_addresses (
     email TEXT PRIMARY KEY, blocked_at INTEGER NOT NULL
   ) STRICT;
+  CREATE TABLE IF NOT EXISTS let_in (email TEXT PRIMARY KEY) STRICT;
 `;
 
 /** Nobody new; they are written down for whoever runs this to decide; or they sign up themselves. */
@@ -36,16 +39,20 @@ export interface SignUpRules {
 export const SIGN_UP_NUMBERS = { least: 1, most: 100_000 } as const;
 const DEFAULT_RULES: SignUpRules = { mode: "closed", perDay: 50, mostPeople: 1_000 };
 
-/** What becomes of an address that is not listed and asked for a code. */
-export type Admission =
+/** What becomes of an address that asked for a code and is not listed. */
+export type Outcome =
   /** It gets a code, and an account when it is typed. */
   | "code"
   /** It is written down, for the first time, and is told so. */
   | "waits"
-  /** Nothing, and nobody is told. */
+  /** Nothing more than what is so already, and nobody is told. */
   | "nothing";
+export interface Admission {
+  readonly does: Outcome;
+  /** The limit it met, for whoever runs this. */
+  readonly met?: Tallied;
+}
 
-const domainOf = (email: string) => email.slice(email.lastIndexOf("@") + 1);
 const isMode = (text: string): text is SignUpMode => SIGN_UP_MODES.some((mode) => mode === text);
 
 /**
@@ -57,19 +64,22 @@ export class Admissions {
   readonly #db: Database;
   readonly #clock: Clock;
   readonly #byNetwork: WindowCounter;
-  readonly #byAddress: WindowCounter;
-  /** When each mail to an address that was not listed went out, in the last day. */
+  readonly #byMailbox: AddressLimits;
+  /** When each of the last day was asked for, as far as they count. */
   #mailed: number[] = [];
-  /** The places of those who have a code and did not type it yet, by request. */
+  /** The places held for those who asked and did not type a code yet, by request. */
   readonly #reserved = new Map<string, { readonly email: string; readonly until: number }>();
 
   constructor(db: Database, clock: Clock) {
     this.#db = db;
     this.#clock = clock;
-    const counter = (limit: number) =>
-      new WindowCounter({ clock, windowMs: DAY, limit, capacity: REMEMBERED });
-    this.#byNetwork = counter(MAILS_PER_NETWORK);
-    this.#byAddress = counter(MAILS_PER_ADDRESS);
+    this.#byNetwork = new WindowCounter({
+      clock,
+      windowMs: DAY,
+      limit: MAILS_PER_NETWORK,
+      capacity: NETWORKS_REMEMBERED,
+    });
+    this.#byMailbox = new AddressLimits(clock, [{ windowMs: DAY, limit: MAILS_PER_MAILBOX }]);
   }
 
   // The rules.
@@ -103,65 +113,94 @@ export class Admissions {
       write("sign-up-per-day", perDay);
       write("sign-up-most-people", mostPeople);
     })();
+    this.#endWhenClosed();
+  }
+
+  /** Codes that would have signed somebody up do not come back when sign-up is opened again. */
+  #endWhenClosed(): void {
+    if (this.rules().mode !== "open") this.#reserved.clear();
   }
 
   // One address that asks.
 
   /**
-   * Decides for an address that is not listed, and holds a place for one that
-   * gets a code until that code ends. It is asked only once the answer to the
-   * caller has left, so neither the answer nor its time says what came of it.
+   * Decides for an address that asked for a code. One that is listed or
+   * blocked goes through it too, takes from every limit and holds a place: a
+   * stranger who then asks with an address of their own would otherwise see
+   * by what is left whether the one before is on the list. It is asked only
+   * once the answer to the caller has left.
    */
   ask(input: {
     readonly requestId: string;
     readonly email: string;
     readonly network: string;
     readonly until: number;
+    /** It gets its code whatever comes of this. */
+    readonly listed: boolean;
   }): Admission {
-    const { email, network, requestId, until } = input;
-    const { mode, perDay } = this.rules();
-    if (mode === "closed" || this.isBlocked(email)) return "nothing";
-    const hasPlace = this.#hasPlaceFor(email);
-    // Told once that it waits; asking again changes nothing.
-    if (!hasPlace && this.isWaiting(email)) return "nothing";
-    if (!this.#mayMail(email, network, perDay)) return "nothing";
-    if (!hasPlace) return this.#wait(email) ? "waits" : "nothing";
-    this.#reserved.set(requestId, { email, until });
-    return "code";
+    const { email, listed, network, requestId, until } = input;
+    const rules = this.rules();
+    if (rules.mode === "closed") return { does: "nothing" };
+    return this.#db.transaction((): Admission => {
+      // One write for everybody, so the service is no slower after an address that is new.
+      this.#db.query("INSERT OR REPLACE INTO meta (key, value) VALUES ('asked', '1')").run();
+      const hasPlace = this.#hasPlaceFor(email, rules);
+      const mayMail = this.#mayMail(email, network, rules.perDay);
+      if (hasPlace && mayMail) this.#reserved.set(requestId, { email, until });
+      if (listed || this.isBlocked(email)) return { does: "nothing" };
+      // Told once that it waits; asking again changes nothing.
+      if (!hasPlace && this.isWaiting(email)) return { does: "nothing" };
+      if (!mayMail) return { does: "nothing", met: "sign-up-mail-held" };
+      if (hasPlace) return { does: "code" };
+      return {
+        does: this.#wait(email) ? "waits" : "nothing",
+        ...(rules.mode === "open" ? { met: "no-place-to-sign-up" } : {}),
+      };
+    })();
   }
 
-  #hasPlaceFor(email: string): boolean {
-    const { mode, mostPeople, perDay } = this.rules();
-    if (mode !== "open") return false;
-    const now = this.#clock();
-    const domain = domainOf(email);
-    const taken = new Set(this.#signedUpSince(now - DAY));
-    for (const [requestId, held] of this.#reserved) {
-      if (held.until <= now) this.#reserved.delete(requestId);
-      else taken.add(held.email);
-    }
-    // One that asks again has its place already.
-    if (taken.has(email)) return true;
-    const sameDomain = [...taken].filter((each) => domainOf(each) === domain).length;
-    const listed = this.#db
-      .query<{ count: number }, []>("SELECT count(*) AS count FROM listed_addresses")
-      .get();
-    const reserved = new Set([...this.#reserved.values()].map((held) => held.email)).size;
+  #listedCount(): number {
     return (
-      taken.size < perDay &&
-      sameDomain < Math.ceil(perDay / 2) &&
-      (listed?.count ?? 0) + reserved < mostPeople
+      this.#db.query<{ count: number }, []>("SELECT count(*) AS count FROM listed_addresses").get()
+        ?.count ?? 0
     );
   }
 
-  /** Counts one mail to an address that is not listed, unless there were too many. */
+  #hasPlaceFor(email: string, { mode, mostPeople, perDay }: SignUpRules): boolean {
+    if (mode !== "open") return false;
+    const now = this.#clock();
+    for (const [requestId, { until }] of this.#reserved) {
+      if (until <= now) this.#reserved.delete(requestId);
+    }
+    const held = new Set([...this.#reserved.values()].map((each) => each.email));
+    // One that asks again has its place already.
+    if (held.has(email)) return true;
+    const taken = [...this.#signedUpSince(now - DAY), ...held];
+    const site = siteOf(email);
+    return (
+      taken.length < perDay &&
+      taken.filter((each) => siteOf(each) === site).length < Math.ceil(perDay / 2) &&
+      this.#listedCount() + held.size < mostPeople
+    );
+  }
+
+  /** Counts one mail, unless there were too many. Those to listed addresses count, and always leave. */
   #mayMail(email: string, network: string, perDay: number): boolean {
     const now = this.#clock();
     this.#mailed = this.#mailed.filter((at) => at > now - DAY);
-    if (this.#mailed.length >= perDay * MAILS_PER_PLACE) return false;
-    if (this.#byAddress.take(email) > 0 || this.#byNetwork.take(network) > 0) return false;
-    this.#mailed.push(now);
-    return true;
+    const may =
+      this.#byNetwork.take(network) === 0 &&
+      this.#mailed.length < perDay * MAILS_PER_PLACE + this.#listedCount() &&
+      this.#byMailbox.take(mailboxOf(email));
+    if (may) this.#mailed.push(now);
+    return may;
+  }
+
+  /** Its code was typed, so it needs no place held any more. */
+  release(email: string): void {
+    for (const [requestId, held] of this.#reserved) {
+      if (held.email === email) this.#reserved.delete(requestId);
+    }
   }
 
   /**
@@ -170,10 +209,10 @@ export class Admissions {
    */
   admit(requestId: string): boolean {
     const held = this.#reserved.get(requestId);
-    this.#reserved.delete(requestId);
     if (held === undefined || this.rules().mode !== "open" || this.isBlocked(held.email)) {
       return false;
     }
+    this.release(held.email);
     const now = this.#clock();
     this.#db.transaction(() => {
       this.#db
@@ -231,7 +270,27 @@ export class Admissions {
     return this.#db.query("DELETE FROM waiting_addresses WHERE email = ?").run(email).changes > 0;
   }
 
+  /** Remembers that one who waited was let in, until somebody can tell it. */
+  letIn(email: string): void {
+    this.#db.query("INSERT OR IGNORE INTO let_in (email) VALUES (?)").run(email);
+  }
+
+  /** Those let in since this was last asked who may still sign in. */
+  takeLetIn(): ReadonlyArray<string> {
+    return this.#db.transaction(() => {
+      const emails = this.#db
+        .query<{ email: string }, []>(
+          "SELECT email FROM let_in JOIN listed_addresses USING (email)",
+        )
+        .all()
+        .map((row) => row.email);
+      if (emails.length > 0) this.#db.query("DELETE FROM let_in").run();
+      return emails;
+    })();
+  }
+
   sweep(): void {
+    this.#endWhenClosed();
     const now = this.#clock();
     this.#db
       .query("DELETE FROM waiting_addresses WHERE asked_at <= ?")

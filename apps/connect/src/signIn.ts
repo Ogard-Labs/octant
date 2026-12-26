@@ -17,6 +17,7 @@ import {
   tryConnectCode,
 } from "@octant/domain/octant-connect-policy";
 import { Schema } from "effect";
+import type { Admission } from "./admissions.ts";
 import { hmacBase64Url, mintDigits, mintReturnCode, mintToken, sameText } from "./keys.ts";
 import { AddressLimits, type Clock } from "./limits.ts";
 import {
@@ -302,9 +303,19 @@ export class SignIn {
       after: () => {
         if (delivery !== "mail" || this.#stopped) return;
         const about = { to: key, code, address: this.#address(), at: this.#clock() };
-        if (listed) return this.#mail("a code", codeMail(about));
         const { expiresAt: until, requestId } = waiting;
-        switch (this.#store.admissions.ask({ requestId, email: key, network, until })) {
+        let admission: Admission = { does: "nothing" };
+        try {
+          const asks = { requestId, email: key, network, until, listed };
+          admission = this.#store.admissions.ask(asks);
+        } catch {
+          // A full disk keeps new people out, and nobody who is listed.
+          this.#tally.problem("A sign-up could not be written down.");
+        }
+        if (listed) return this.#mail("a code", codeMail(about));
+        const { does, met } = admission;
+        if (met !== undefined) this.#tally.count(met);
+        switch (does) {
           case "code":
             // It has a place of its own now, so no stranger's request ends it.
             this.#strangers.drop(requestId);
@@ -313,17 +324,16 @@ export class SignIn {
           case "waits":
             return this.#mail("a waiting list notice", waitingMail(about));
           case "nothing":
-            if (this.#store.admissions.rules().mode !== "closed") {
-              this.#tally.count("no-place-to-sign-up");
-            }
         }
       },
     };
   }
 
-  /** Tells an address that waited that it may sign in now. */
-  tellLetIn(to: string): void {
-    this.#mail("a notice", letInMail({ to, address: this.#address(), at: this.#clock() }));
+  /** Tells those who waited and were let in, here or by a command, that they may sign in now. */
+  tellLetIn(): void {
+    for (const to of this.#store.admissions.takeLetIn()) {
+      this.#mail("a notice", letInMail({ to, address: this.#address(), at: this.#clock() }));
+    }
   }
 
   /** A provider sign-in whose page shows a code to type, for a computer without a window. */
@@ -559,6 +569,7 @@ export class SignIn {
     if (waiting.signsUp && !this.#store.admissions.admit(requestId)) {
       if (!this.#store.isListed(waiting.email ?? "")) return refused;
     }
+    if (waiting.email !== undefined) this.#store.admissions.release(waiting.email);
     const { outcome } = waiting;
     // Read again: it may have been removed while the browser was on its way back.
     const passkey =

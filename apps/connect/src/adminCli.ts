@@ -1,5 +1,4 @@
-import { decodeUserEmailAddress } from "@octant/contracts/user-profile";
-import { connectEmailKey } from "@octant/domain/octant-connect-policy";
+import { addressKey, readAddress } from "./address.ts";
 import { mintServerCode } from "./keys.ts";
 import { SIGN_UP_MODES, SIGN_UP_NUMBERS, type SignUpMode } from "./admissions.ts";
 import { ConnectStore } from "./store.ts";
@@ -20,7 +19,7 @@ const USAGE = `Octant Connect, on the server that runs it:
   octant-connect sign-up <how>             closed, waiting (you let each one in) or open
   octant-connect sign-up-per-day <n>       how many may sign up in 24 hours
   octant-connect most-people <n>           how many addresses there may be before sign-up stops
-  octant-connect waiting                   who waits to be let in; add lets one in
+  octant-connect waiting                   who waits to be let in; add lets one in, and mails it
 
   octant-connect panel-code                print a one-use code that adds a passkey to the panel
   octant-connect panel-reset               take every passkey off the panel
@@ -123,12 +122,9 @@ export function runAdmin(args: ReadonlyArray<string>, store: ConnectStore): Admi
           `Restored ${count(restored.accounts, "account")}. Every app and computer has to sign in again, and passkeys have to be added again. Sign in on one of your own computers first. If this is a new server and someone signed out everywhere since the backup, ask them to choose Start over on one of their computers, in Settings › Computers & devices.`,
         );
   }
-  let email: string;
-  try {
-    email = connectEmailKey(decodeUserEmailAddress(argument));
-  } catch {
-    return failed("That is not an email address.", 2);
-  }
+  // One that is here already can be taken off, however it is written.
+  const email = command === "add" ? readAddress(argument) : addressKey(argument);
+  if (email === undefined) return failed("That is not an email address.", 2);
   switch (command) {
     case "add":
       return done(store.addAddress(email) ? `${email} may sign in.` : `${email} already may.`);

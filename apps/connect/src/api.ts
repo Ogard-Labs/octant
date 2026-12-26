@@ -48,6 +48,7 @@ import {
   connectSignInMay,
   formatConnectSharePass,
 } from "@octant/domain/octant-connect-policy";
+import { readAddress } from "./address.ts";
 import { answer, refusal } from "./answers.ts";
 import type { Circles } from "./circles.ts";
 import type { ShareServiceConfig } from "./config.ts";
@@ -208,7 +209,9 @@ async function route(
     case `POST ${CONNECT_ROUTES.signInEmail}`: {
       const asked = read(decodeConnectEmailSignInRequest, body);
       if (!isP256PublicKey(asked.registration.publicKey)) throw new Refused("invalid");
-      const started = signIn.startEmail(asked.registration, asked.email, from);
+      const email = readAddress(asked.email);
+      if (email === undefined) throw new Refused("invalid");
+      const started = signIn.startEmail(asked.registration, email, from);
       // The mail leaves after the answer, so its time says nothing about the address.
       setTimeout(started.after, 0);
       return answer({
@@ -240,12 +243,15 @@ async function route(
     case `POST ${CONNECT_ROUTES.signInComplete}`: {
       const asked = read(decodeConnectCompleteRequest, body);
       const key = signIn.keyOf(asked.requestId);
-      if (key === undefined) throw new Refused("code-refused");
       const checked = context.proofs.check(
         { proof: request.headers.get(CONNECT_PROOF_HEADER), method, path, body },
         () => key,
       );
-      if (checked.status === "refused") throw new Refused(checked.kind);
+      // A request that is gone answers as one that is there. A flood ends the
+      // requests of strangers first, so which of the two it is would tell who is listed.
+      if (checked.status === "refused") {
+        throw new Refused(checked.kind === "clock-differs" ? checked.kind : "code-refused");
+      }
       const result = signIn.complete(asked.requestId, asked.code);
       if (result.status === "refused") throw new Refused(result.kind);
       return answer({

@@ -90,10 +90,17 @@ export class Operators {
     );
   }
 
+  /** Why no passkey of that name can be added, whatever the code. */
+  refuses(name: string): "name-taken" | "passkeys-full" | undefined {
+    const held = this.passkeys();
+    if (held.some((passkey) => passkey.name === name)) return "name-taken";
+    return held.length >= PASSKEYS_MOST ? "passkeys-full" : undefined;
+  }
+
   /** Adds the passkey and spends the code, or does neither. */
   addPasskey(code: string, passkey: NewPasskey & { readonly name: string }): boolean {
     return this.#db.transaction(() => {
-      if (!this.codeStands(code) || this.passkeys().length >= PASSKEYS_MOST) return false;
+      if (!this.codeStands(code) || this.refuses(passkey.name) !== undefined) return false;
       const added = this.#db
         .query(
           `INSERT OR IGNORE INTO operator_passkeys

@@ -129,7 +129,6 @@ describe("sign-up", () => {
     admin("sign-up", "open");
     const copy = join(folder, "copy.sqlite");
     admin("backup", copy);
-    admin("sign-up", "closed");
     admin("restore", copy);
     expect(admin("sign-up").message).toContain("closed");
   });
@@ -180,8 +179,14 @@ describe("sign-up", () => {
     expect((await types(asked)).kind).toBe("code-refused");
     expect((await asks("new@example.org")).mail).toBeUndefined();
     expect(admin("waiting").message).toBe("2026-12-26  new@example.org");
+    const before = mails.length;
     admin("add", "new@example.org");
     expect(admin("waiting").message).toBe("Nobody waits.");
+    // The service notices what a command did within a second, and says so once.
+    await new Promise((resolve) => setTimeout(resolve, 1_300));
+    expect(mails.slice(before).map(({ subject, to }) => [to, subject])).toEqual([
+      ["new@example.org", "You can sign in to Octant Connect"],
+    ]);
     expect(await signsUp("new@example.org")).toBe("signed-in");
   });
 
@@ -229,7 +234,9 @@ describe("sign-up", () => {
     admin("sign-up-per-day", "4");
     expect(await signsUp("one@many.example")).toBe("signed-in");
     expect(await signsUp("two@many.example")).toBe("signed-in");
-    expect(await signsUp("three@many.example")).toBe("waits");
+    expect(await signsUp("three@under.many.example")).toBe("waits");
+    const dotted = await asks("four@many.example.");
+    expect(dotted.started.kind).toBe("invalid");
     expect(await signsUp("one@other.example")).toBe("signed-in");
   });
 
@@ -255,13 +262,101 @@ describe("sign-up", () => {
     };
     expect(
       await sent(8, (index) => `n${String(index)}@a${String(index)}.example`, "198.51.100.7"),
-    ).toBe(5);
+    ).toBe(8);
+    expect(
+      await sent(8, (index) => `o${String(index)}@a${String(index)}.example`, "198.51.100.7"),
+    ).toBe(2);
     // A listed address on that network still gets its code.
     expect((await asks(ME, testKey(), "198.51.100.7")).code).not.toBe("");
     expect(await sent(5, () => "same@b.example")).toBe(3);
+    // Spellings of one mailbox are one mailbox.
+    const spellings = ["v.ictim@gmail.com", "victim+1@gmail.com", "vic.tim+2@googlemail.com"];
+    expect(await sent(3, (index) => spellings[index] ?? "")).toBe(3);
+    expect(await sent(1, () => "victim@gmail.com")).toBe(0);
     admin("sign-up-per-day", "3");
     now += DAY + HOUR;
-    expect(await sent(20, (index) => `m${String(index)}@c${String(index)}.example`)).toBe(12);
+    // Four for each place, and one for the address that is listed.
+    expect(await sent(20, (index) => `m${String(index)}@c${String(index)}.example`)).toBe(13);
+  });
+
+  test("leaves nothing to tell a listed or blocked address from a new one by", async () => {
+    // What a stranger's own addresses get after one of the three was asked for.
+    const after = async (email: string, mode: string, own: number) => {
+      service?.stop();
+      service = undefined;
+      rmSync(folder, { recursive: true, force: true });
+      folder = "";
+      mails = [];
+      start();
+      admin("add", "listed@many.example");
+      admin("block", "blocked@many.example");
+      admin("sign-up", mode);
+      admin("sign-up-per-day", "4");
+      await asks(email, testKey(), "198.51.100.7");
+      const got: string[] = [];
+      for (let index = 0; index < own; index += 1) {
+        const site = index < 3 ? "many" : `own${String(index)}`;
+        const { code, mail } = await asks(
+          `o${String(index)}@${site}.example`,
+          testKey(),
+          "198.51.100.7",
+        );
+        got.push(code !== "" ? "code" : mail === undefined ? "nothing" : "waits");
+      }
+      return got;
+    };
+    for (const mode of ["waiting", "open"]) {
+      const fresh = await after("fresh@many.example", mode, 11);
+      expect(fresh.at(-1)).toBe("nothing");
+      expect(fresh).toContain("waits");
+      expect(await after("listed@many.example", mode, 11)).toEqual(fresh);
+      expect(await after("blocked@many.example", mode, 11)).toEqual(fresh);
+    }
+  });
+
+  test("answers a wrong proof the same for a request a flood ended", async () => {
+    start();
+    const asked = await asks(ME);
+    const gone = { ...asked, started: { requestId: crypto.randomUUID() } };
+    for (const each of [asked, gone]) {
+      expect((await types({ ...each, key: testKey() })).kind).toBe("code-refused");
+    }
+    const late = async (requestId: string) => {
+      const body = JSON.stringify({ requestId, code: "12345678" });
+      const path = "/v1/sign-in/complete";
+      const address = service?.address ?? "";
+      const at = now - 4 * 60_000;
+      const proof = proofFor(asked.key, { method: "POST", path, body }, { address, at });
+      const response = await fetch(`${address}${path}`, {
+        method: "POST",
+        headers: { "octant-connect-proof": proof },
+        body,
+      });
+      return ((await response.json()) as { kind: string }).kind;
+    };
+    expect(await late(asked.started.requestId)).toBe("clock-differs");
+    expect(await late(gone.started.requestId)).toBe("clock-differs");
+  });
+
+  test("takes no address that would show as something else to whoever runs it", async () => {
+    start();
+    admin("sign-up", "waiting");
+    for (const hidden of ["\u001b[2J", "\u202e", "\u200b", "\u0007"]) {
+      const { started } = await asks(`x${hidden}y@example.org`);
+      expect(started.kind).toBe("invalid");
+      expect(admin("add", `x${hidden}y@example.org`).code).toBe(2);
+    }
+    expect(admin("waiting").message).toBe("Nobody waits.");
+  });
+
+  test("closed and opened again, an earlier code makes nobody an account", async () => {
+    start();
+    admin("sign-up", "open");
+    const asked = await asks("new@example.org");
+    admin("sign-up", "closed");
+    await new Promise((resolve) => setTimeout(resolve, 1_300));
+    admin("sign-up", "open");
+    expect((await types(asked)).kind).toBe("code-refused");
   });
 
   test("closed while a code is on its way, that code makes nobody an account", async () => {

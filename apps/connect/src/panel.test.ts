@@ -104,7 +104,7 @@ const cookieOf = ({ cookie }: Said) => ({ cookie: cookie.split(";")[0] ?? "" });
 
 const printed = () => admin("panel-code").message.split("\n")[0] ?? "";
 async function add(key: TestAuthenticator, name = "My Mac", code = printed()): Promise<Said> {
-  const asked = await send("/panel/passkey/new", { code });
+  const asked = await send("/panel/passkey/new", { code, name });
   if (asked.body.status !== "ok") return asked;
   const credential = key.create(asked.body.options);
   return await send("/panel/passkey/add", { askedId: asked.body.askedId, code, name, credential });
@@ -279,8 +279,8 @@ describe("the panel", () => {
     admin("sign-up", "waiting");
     const store = new ConnectStore(folder, () => now);
     for (const email of ["one@example.org", "two@example.org"]) {
-      const asked = { requestId: email, email, network: email, until: now + MINUTE };
-      expect(store.admissions.ask(asked)).toBe("waits");
+      const asked = { requestId: email, email, network: email, until: now + MINUTE, listed: false };
+      expect(store.admissions.ask(asked).does).toBe("waits");
     }
     store.close();
     expect((await act({ act: "let-in", email: "one@example.org" })).status).toBe("ok");
@@ -311,6 +311,13 @@ describe("the panel", () => {
     ]);
     expect((await act({ act: "add", email: "not an address" })).kind).toBe("invalid");
     expect((await act({ act: "restore", email: ME })).kind).toBe("invalid");
+  });
+
+  test("says that a passkey's name is taken, and keeps the code for another", async () => {
+    await opened();
+    const code = printed();
+    expect((await add(new TestAuthenticator(panel), "My Mac", code)).body.kind).toBe("name-taken");
+    expect((await add(new TestAuthenticator(panel), "My phone", code)).body.status).toBe("ok");
   });
 
   test("keeps the last passkey, and lets a second take the first one off", async () => {

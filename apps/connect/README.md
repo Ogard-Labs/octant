@@ -144,11 +144,13 @@ connect most-people 1000       # addresses in all
 connect block someone@example.com
 ```
 
-Nobody who asks learns which it is set to, or whether an address is on your
-list. While sign-up is open, one mail domain gets at most half of a day's
-places, and whoever comes when they are taken goes on the waiting list. Only an
-email code signs somebody up. Mails to addresses that are not on your list are
-few, so nobody can use your server to fill somebody's mailbox. The rules are in
+Adding an address that waits mails it that it may sign in. The app answers every
+address the same, so nobody learns from it who is on your list. While sign-up is
+open, one mail domain gets at most half of a day's places, and whoever comes when
+they are taken goes on the waiting list. Only an email code signs somebody up. An
+address you only `remove` can sign up again, so `block` one you want out. A
+restore closes sign-up until you open it. All the rules, and what they do not
+stop, are in
 [Letting people sign up](../../docs/design/octant-connect.md#letting-people-sign-up).
 
 You answer for the data of everyone you let in. Tell them what you keep before

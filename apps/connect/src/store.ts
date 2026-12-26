@@ -108,6 +108,7 @@ const ALL_DATA_TABLES = [
   "passkeys",
   "entries",
   "server_codes",
+  "let_in",
   ...RESTORED_IF_THERE,
   ...[...RESTORED_TABLES].reverse(),
 ] as const;
@@ -369,7 +370,7 @@ export class ConnectStore {
   /** Whoever adds an address by hand has answered it, and lifts a block. */
   addAddress(email: string): boolean {
     return this.#db.transaction(() => {
-      this.admissions.stopWaiting(email);
+      if (this.admissions.stopWaiting(email)) this.admissions.letIn(email);
       this.admissions.unblock(email);
       return (
         this.#db
@@ -446,6 +447,7 @@ export class ConnectStore {
         .run(email);
       this.#db.query("DELETE FROM server_codes WHERE email = ?").run(email);
       this.#db.query("DELETE FROM signed_up WHERE email = ?").run(email);
+      this.#db.query("DELETE FROM let_in WHERE email = ?").run(email);
       return this.#db.query("DELETE FROM listed_addresses WHERE email = ?").run(email).changes > 0;
     })();
   }
@@ -1021,7 +1023,7 @@ export class ConnectStore {
    * Puts a backup's accounts, links, profiles, circles and address list in place of
    * what is here, and brings no key or passkey back: everyone signs in again,
    * so a device signed out since the backup stays out. What this service has
-   * of the circles since then is kept.
+   * of the circles since then is kept, and sign-up is closed.
    */
   restore(path: string): RestoreOutcome {
     if (!existsSync(path)) return { status: "refused", reason: "There is no such file." };
@@ -1065,6 +1067,8 @@ export class ConnectStore {
           this.admissions.stopWaiting(email);
         }
         for (const circle of known) this.#keepAfterRestore(circle);
+        // Whoever puts a backup back looks at it first, and then lets new people in.
+        this.admissions.setRules({ mode: "closed" });
         this.#db.exec("INSERT OR IGNORE INTO meta (key, value) VALUES ('seeded', '1')");
       })();
     } finally {

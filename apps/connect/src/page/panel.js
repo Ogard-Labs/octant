@@ -10,6 +10,8 @@ const WORDS = {
   "not-found": "That was done already, or changed meanwhile.",
   "not-signed-in": "You were signed out. Use your passkey again.",
   "too-many": "Too many tries. Wait a minute, then try again.",
+  "name-taken": "Another passkey has that name. Choose another. The code still works.",
+  "passkeys-full": "The panel has ten passkeys, which is as many as it takes. Remove one first.",
   invalid: "Something there is not right. Check it and try again.",
   unanswered: "The panel did not answer. Check your connection, then try again.",
 };
@@ -35,12 +37,13 @@ const MET = {
   slowed: "An account sent more than its share and was slowed",
   "memory-full": "Too much waited for a slow connection, which ended",
   "no-place-to-sign-up": "Sign-ups that got no place",
+  "sign-up-mail-held": "Mails to new addresses that were held back",
   "mail-failed": "Mails that could not be sent",
 };
 const SURE = {
   remove: [
     "Remove this address?",
-    "Its apps and computers are signed out, and its passkeys are gone. The account is kept.",
+    "Its apps and computers are signed out, and its passkeys are gone. The account is kept. While sign-up is open it can sign up again, so block it if it should not.",
     "Remove",
   ],
   block: [
@@ -376,11 +379,11 @@ at("join").onsubmit = async (event) => {
   event.preventDefault();
   say("");
   const code = at("code").value;
-  const asked = await send("/panel/passkey/new", { code });
+  const name = at("name").value.trim();
+  const asked = await send("/panel/passkey/new", { code, name });
   if (refused(asked)) return;
   const credential = await picked(makePasskey(asked.options));
   if (credential === undefined) return say("No passkey was made.");
-  const name = at("name").value.trim();
   const added = await send("/panel/passkey/add", {
     askedId: asked.askedId,
     code,

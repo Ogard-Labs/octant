@@ -81,6 +81,34 @@ expect "Without it" "30 30 then 5" 10.99.0.2 10.99.0.3
 ./octant-connect-gate on
 expect "Each IPv4 address has its own" "20 20 then 5" 10.99.0.2 10.99.0.3
 expect "One IPv6 network shares, another has its own" "20 0 20 then 5" fd99::2 fd99::3 fd99:0:0:1::2
+# What a container asks of another server on that port is none of its business.
+ip netns exec "$space" python3 -I -c '
+import socket, sys
+server = socket.create_server(("10.99.0.2", int(sys.argv[1])), backlog=64)
+held = []
+while True:
+    held.append(server.accept()[0])
+    held[-1].send(b"hello")
+' "$PORT" &
+far=$!
+sleep 1
+out=$(docker exec "$space" bun -e '
+let count = 0;
+const opened = () => new Promise((done) => {
+  const late = setTimeout(done, 3000);
+  Bun.connect({ hostname: "10.99.0.2", port: Number(process.argv.at(-1)), socket: {
+    data() { count += 1; clearTimeout(late); done(); },
+    connectError() { clearTimeout(late); done(); },
+  } }).catch(() => done());
+});
+for (let i = 0; i < 30; i += 1) await opened();
+console.log(count);
+process.exit();
+' "$PORT")
+kill "$far"
+[ "$out" = 30 ] || { echo "What a container asks of others: expected 30, got $out" >&2; exit 1; }
+echo "What a container asks of others: $out"
+
 ./octant-connect-gate off
 expect "Turned off" "30 30 then 5" 10.99.0.2 10.99.0.3
 if iptables -S | grep OCTANT-CONNECT || ip6tables -S | grep OCTANT-CONNECT; then
