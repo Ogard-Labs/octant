@@ -2220,6 +2220,7 @@ export function startOctantServer(
       videoJobService,
       linearIssueContextService,
       terminalSessionImports,
+      codeActiveTurns,
       liveTurns,
       managedWorktreeReceipts,
       managedWorktreeSetReceipts,
