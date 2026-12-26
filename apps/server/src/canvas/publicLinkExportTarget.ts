@@ -4,12 +4,14 @@ import {
   decodeCanvasExportDelivery,
   decodeCanvasExportReceipt,
   type CanvasExportDelivery,
+  type CanvasExportLinkChoice,
+  type CanvasExportLinkTerms,
   type CanvasExportRefusal,
 } from "@octant/contracts/canvas-export";
 import { decodeCanvasPublicShareDocument } from "@octant/contracts/canvas-public-share";
-import type { CanvasExportTarget } from "@octant/plugin-api/canvas-export";
+import type { CanvasExportDestination, CanvasExportTarget } from "@octant/plugin-api/canvas-export";
 import type { CanvasExportActivationFacts } from "@octant/plugin-host/canvas-export-contributions";
-import type { CanvasPublicShareService } from "./canvasPublicShareService";
+import type { CanvasPublicShareReview, CanvasPublicShareService } from "./canvasPublicShareService";
 
 /**
  * Publishing a Canvas as a public link.
@@ -59,8 +61,33 @@ export function publicLinkActivationFacts(
       };
 }
 
+/** Only the public terms reach the card. The host keeps the reviewed revisions. */
+export class PublicLinkDestination implements CanvasExportDestination {
+  readonly account: string;
+  readonly visibility = "secret";
+  readonly note: string;
+  readonly linkTerms: CanvasExportLinkTerms;
+  readonly review: CanvasPublicShareReview;
+  readonly link?: CanvasExportLinkChoice;
+
+  constructor(review: CanvasPublicShareReview, link?: CanvasExportLinkChoice) {
+    this.review = review;
+    this.account = new URL(review.settings.serviceUrl).host;
+    this.note = publicLinkNote(this.account);
+    const active = review.update?.record;
+    this.linkTerms = {
+      defaultExpiryDays: CANVAS_EXPORT_LINK_DEFAULT_EXPIRY_DAYS,
+      allowsPassword: true,
+      ...(active === undefined
+        ? {}
+        : { updatesLink: active.url, hasPassword: active.passwordProtected }),
+    };
+    if (link !== undefined) this.link = link;
+  }
+}
+
 export function createPublicLinkExportTarget(
-  links: Pick<CanvasPublicShareService, "settings" | "activeFor" | "publish">,
+  links: Pick<CanvasPublicShareService, "reviewFor" | "publish">,
 ): CanvasExportTarget {
   return {
     contribution: decodeCanvasExportContribution({
@@ -72,31 +99,22 @@ export function createPublicLinkExportTarget(
     }),
 
     describeDestination(output) {
-      const settings = links.settings();
-      if (!settings.enabled) return undefined;
-      const serviceHost = new URL(settings.serviceUrl).host;
-      const active = links.activeFor(output.metadata.canvasId);
-      return {
-        account: serviceHost,
-        // Unlisted: no index or profile shows it, but anyone holding the URL
-        // opens it. The note says so in words.
-        visibility: "secret",
-        note: publicLinkNote(serviceHost),
-        linkTerms: {
-          defaultExpiryDays: CANVAS_EXPORT_LINK_DEFAULT_EXPIRY_DAYS,
-          allowsPassword: true,
-          ...(active === undefined
-            ? {}
-            : { updatesLink: active.url, hasPassword: active.passwordProtected }),
-        },
-      };
+      const review = links.reviewFor(output.metadata.canvasId);
+      if (!review.settings.enabled || review.settings.serviceUrl === "") return undefined;
+      if (
+        review.update !== undefined &&
+        review.update.record.serviceUrl !== review.settings.serviceUrl
+      ) {
+        return undefined;
+      }
+      return new PublicLinkDestination(review);
     },
 
     async exportDocument(output, confirmed) {
       if (output.format !== "share-document") {
         return refused("unsupported-format", "A public link carries the Canvas's share document.");
       }
-      if (confirmed?.link === undefined) {
+      if (!(confirmed instanceof PublicLinkDestination) || confirmed.link === undefined) {
         return refused("approval-required", "A public link needs the terms approved on its card.");
       }
       let document;
@@ -118,6 +136,7 @@ export function createPublicLinkExportTarget(
         sequence: output.metadata.sequence,
         document,
         choice: confirmed.link,
+        review: confirmed.review,
       });
       if (outcome.kind === "refused") return refused(outcome.code, outcome.message);
       // The URL always carries the full base64url id. The optional remote id

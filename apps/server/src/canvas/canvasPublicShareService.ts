@@ -95,11 +95,23 @@ interface HeldShare {
   readonly version: number;
 }
 
+/** Held with the approval in memory. No owner proof or credential reference. */
+export interface CanvasPublicShareReview {
+  readonly settings: CanvasPublicLinkSettings;
+  readonly update: Pick<HeldShare, "record" | "version"> | undefined;
+}
+
 interface PendingRevocation {
   readonly publicShareId: CanvasPublicShareId;
   readonly serviceUrl: CanvasPublicShareServiceUrl;
   readonly credentialRef: string;
 }
+
+const staleReview = {
+  kind: "refused",
+  code: "refused",
+  message: "The public link or its settings changed. Review the export again.",
+} as const;
 
 const SETTINGS_AGGREGATE_ID = "00000000-0000-4000-8000-0000000000c6";
 /** A listing retries pending revocations at most this often. */
@@ -216,9 +228,13 @@ export class CanvasPublicShareService {
     });
   }
 
-  /** The one link a new publish of this Canvas would update, if it has one. */
-  activeFor(canvasId: CanvasId): CanvasPublicShareRecord | undefined {
-    return this.#activeHeld(canvasId)?.record;
+  /** Capture the exact link revision and service the card will describe. */
+  reviewFor(canvasId: CanvasId): CanvasPublicShareReview {
+    const active = this.#activeHeld(canvasId);
+    return {
+      settings: this.#settings,
+      update: active === undefined ? undefined : { record: active.record, version: active.version },
+    };
   }
 
   /** What a window is shown for one Canvas. Revocations still owed are retried. */
@@ -250,19 +266,32 @@ export class CanvasPublicShareService {
     readonly sequence: number;
     readonly document: CanvasPublicShareDocument;
     readonly choice: CanvasExportLinkChoice;
+    readonly review: CanvasPublicShareReview;
   }): Promise<CanvasPublicSharePublishOutcome> {
+    // Only first publications already in flight together can share a new link.
+    // A link that appeared while the card was open needs its own review.
+    if (input.review.update === undefined && this.#activeHeld(input.canvasId) !== undefined) {
+      return Promise.resolve(staleReview);
+    }
     return this.#serialized(input.canvasId, () => this.#publishNow(input));
   }
 
-  async #publishNow(
-    input: Parameters<CanvasPublicShareService["publish"]>[0],
-  ): Promise<CanvasPublicSharePublishOutcome> {
-    if (this.#dependencies.planMode?.(input.canvasId) === true) {
+  #publicationRefusal(
+    canvasId: CanvasId,
+    settings: CanvasPublicLinkSettings,
+  ): Extract<CanvasPublicSharePublishOutcome, { readonly kind: "refused" }> | undefined {
+    if (this.#dependencies.planMode?.(canvasId) === true) {
       return {
         kind: "refused",
         code: "refused",
         message: "The Canvas of a thread with Plan access cannot be published as a public link.",
       };
+    }
+    if (
+      this.#settings.version !== settings.version ||
+      this.#settings.serviceUrl !== settings.serviceUrl
+    ) {
+      return staleReview;
     }
     if (!this.#settings.enabled) {
       return {
@@ -278,6 +307,15 @@ export class CanvasPublicShareService {
         message: "Set a service address in Settings › Computers & devices › Public links first.",
       };
     }
+    return undefined;
+  }
+
+  async #publishNow(
+    input: Parameters<CanvasPublicShareService["publish"]>[0],
+  ): Promise<CanvasPublicSharePublishOutcome> {
+    const { settings, update } = input.review;
+    const refusal = this.#publicationRefusal(input.canvasId, settings);
+    if (refusal !== undefined) return refusal;
     const secrets = this.#dependencies.secrets;
     if (secrets === undefined) {
       return {
@@ -287,10 +325,21 @@ export class CanvasPublicShareService {
       };
     }
     const active = this.#activeHeld(input.canvasId);
+    // Concurrent first publications still converge on one link. Once a card
+    // named an update, only that exact revision may be written, never a create.
+    if (
+      (active !== undefined && active.record.serviceUrl !== settings.serviceUrl) ||
+      (update !== undefined &&
+        (active === undefined ||
+          active.record.publicShareId !== update.record.publicShareId ||
+          active.record.url !== update.record.url ||
+          active.version !== update.version))
+    ) {
+      return staleReview;
+    }
     if (active !== undefined) return this.#update(active, input, secrets);
 
-    const serviceUrl = this.#settings.serviceUrl;
-    const settingsVersion = this.#settings.version;
+    const { serviceUrl, version: settingsVersion } = settings;
     const credentialRef = this.#dependencies.uuid().toLowerCase();
     const ownerSecret = randomBytes(32).toString("base64url");
     const publicShareId = decodeCanvasPublicShareId(
@@ -310,13 +359,10 @@ export class CanvasPublicShareService {
         message: "The link's owner secret could not be stored. No document was sent.",
       };
     }
-    if (this.#settings.version !== settingsVersion || !this.#settings.enabled) {
+    const afterStore = this.#publicationRefusal(input.canvasId, settings);
+    if (afterStore !== undefined) {
       await secrets.delete(credentialRef).catch(() => undefined);
-      return {
-        kind: "refused",
-        code: "refused",
-        message: "Public link settings changed. Review the export again.",
-      };
+      return afterStore;
     }
     const pending: PendingRevocation = { publicShareId, serviceUrl, credentialRef };
     try {
@@ -592,6 +638,10 @@ export class CanvasPublicShareService {
         message: "This link's owner secret could not be read, so it cannot be updated.",
       };
     }
+    // Settings, expiry and purge can change outside this Canvas's queue.
+    const refusal = this.#publicationRefusal(input.canvasId, input.review.settings);
+    if (refusal !== undefined) return refusal;
+    if (this.#activeHeld(input.canvasId) !== active) return staleReview;
     const updated = await this.#dependencies.service.update({
       serviceUrl: active.record.serviceUrl,
       shareId: active.record.publicShareId,

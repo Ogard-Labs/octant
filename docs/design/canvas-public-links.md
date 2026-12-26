@@ -329,6 +329,13 @@ that image's bytes ([Stored shares](#stored-shares)). The service serves each ca
 - **Update.** A Canvas has at most one active link. Publishing while one is
   active is an update: the card says which link, the service replaces the
   payload and expiry under the same id, and the URL does not change.
+  Approval covers only the reviewed link revision at the configured service.
+  A change to the link or the service settings requires a fresh review.
+  If the link expires, is being revoked or has been replaced, the host
+  refuses the update. It never creates a link from an update approval.
+  When the configured service differs from the one that holds the link,
+  the person must select the original service to update it. They can still
+  revoke it.
 - **Revoke.** Revoking deletes the payload at the service and leaves a
   content-free tombstone with id, time and, for owned-create, the owner hash, so the viewer answers 410. A tombstone is
   removed after 90 days, after which the link answers 404.
@@ -395,9 +402,13 @@ known id. Restart and listing retries recover it even if no published record
 exists. Withdrawal is reported as complete only for a matching confirmed
 receipt or a response establishing that the intended link is gone. Until then
 the host reports that it keeps trying. Publishes, updates, revokes and expiry
-for one Canvas run one at a time; settings are rechecked after awaited vault
-persistence and before the document is sent, and a changed setting after a
-create triggers withdrawal instead of a successful publication.
+for one Canvas run one at a time. The host holds the settings version and the
+reviewed link's id, URL and journal version in memory with the approval. It
+checks the destination when the operation reaches the front of the queue and
+again after storing or reading the owner secret, before sending the document.
+First publications approved concurrently still share one link. If a link is
+already active by the time the person approves a first publication, they must
+review the update. A settings change during a create triggers withdrawal.
 
 ## The host's record
 
@@ -715,9 +726,11 @@ keeps Update unambiguous; a second link for the same Canvas is a revoke away.
   share document without ids, sources, images, or action blocks, and frames
   leave only with the acknowledgement.
 - `apps/server` `canvasPublicShareService.test.ts`: nothing is offered or sent
-  while off, publish needs the approval and a local window, update reuses the
-  link, revoke and purge revoke at the service, and the owner secret stays out
-  of the journal. `canvasAgentTools.test.ts`: no agent operation shares,
+  while off, publication needs the person's approval, and an update reuses
+  only the reviewed link. Tests change the link or service during review,
+  in the queue and during secret lookup. Revoke and purge revoke at the
+  service, and the owner secret stays out of the journal.
+  `canvasAgentTools.test.ts`: no agent operation shares,
   exports, or publishes.
 - `packages/host-runtime` `credentialBroker.test.ts`: the owner secrets'
   namespace is out of reach of the provider and sync key routes.
