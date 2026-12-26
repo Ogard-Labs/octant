@@ -72,10 +72,6 @@ const HEADING_FOR_KIND: Readonly<Record<MobileTranscriptHandoffKind, string>> = 
   rewind: "Rewound context",
 };
 
-function count(value: number, one: string, many: string): string {
-  return `${value} ${value === 1 ? one : many}`;
-}
-
 function monogram(displayName: string): string {
   const words = displayName.trim().split(/\s+/);
   const first = words[0]?.[0] ?? "?";
@@ -139,31 +135,51 @@ interface HandoffOmissions {
 function omissionsDisclosure(omissions: HandoffOmissions): string {
   const left = [
     omissions.earlierMessages > 0
-      ? count(omissions.earlierMessages, "earlier message", "earlier messages")
+      ? omissions.earlierMessages === 1
+        ? `${omissions.earlierMessages} earlier message`
+        : `${omissions.earlierMessages} earlier messages`
       : undefined,
     omissions.missingBodies > 0
-      ? `${count(omissions.missingBodies, "message", "messages")} no longer stored`
+      ? omissions.missingBodies === 1
+        ? `${omissions.missingBodies} message no longer stored`
+        : `${omissions.missingBodies} messages no longer stored`
       : undefined,
     omissions.oversizedBodies > 0
-      ? `${count(omissions.oversizedBodies, "message", "messages")} too large to read`
+      ? omissions.oversizedBodies === 1
+        ? `${omissions.oversizedBodies} message too large to read`
+        : `${omissions.oversizedBodies} messages too large to read`
       : undefined,
     omissions.emptyBodies > 0
-      ? count(omissions.emptyBodies, "empty message", "empty messages")
+      ? omissions.emptyBodies === 1
+        ? `${omissions.emptyBodies} empty message`
+        : `${omissions.emptyBodies} empty messages`
       : undefined,
     omissions.unfinishedReplies > 0
-      ? count(omissions.unfinishedReplies, "unfinished reply", "unfinished replies")
+      ? omissions.unfinishedReplies === 1
+        ? `${omissions.unfinishedReplies} unfinished reply`
+        : `${omissions.unfinishedReplies} unfinished replies`
       : undefined,
     omissions.attachments > 0
-      ? count(omissions.attachments, "attachment", "attachments")
+      ? omissions.attachments === 1
+        ? `${omissions.attachments} attachment`
+        : `${omissions.attachments} attachments`
       : undefined,
   ].filter((part): part is string => part !== undefined);
+  const characters =
+    omissions.truncatedCharacters === 1
+      ? `${omissions.truncatedCharacters} character`
+      : `${omissions.truncatedCharacters} characters`;
   return [
     left.length === 0 ? "" : ` Left out: ${left.join(", ")}.`,
     omissions.truncatedMessages > 0
-      ? ` ${count(omissions.truncatedMessages, "message was", "messages were")} shortened by ${count(omissions.truncatedCharacters, "character", "characters")}.`
+      ? omissions.truncatedMessages === 1
+        ? ` ${omissions.truncatedMessages} message was shortened by ${characters}.`
+        : ` ${omissions.truncatedMessages} messages were shortened by ${characters}.`
       : "",
     omissions.sourceTruncatedMessages > 0
-      ? ` ${count(omissions.sourceTruncatedMessages, "message was", "messages were")} already cut short when recorded.`
+      ? omissions.sourceTruncatedMessages === 1
+        ? ` ${omissions.sourceTruncatedMessages} message was already cut short when recorded.`
+        : ` ${omissions.sourceTruncatedMessages} messages were already cut short when recorded.`
       : "",
   ].join("");
 }
@@ -199,13 +215,20 @@ export function formatMobileHandoffDisclosure(
       const inherited = "inherited" in handoff ? handoff.inherited : undefined;
       const cause = "accountMoveTextCause" in handoff ? handoff.accountMoveTextCause : undefined;
       return [
-        `Handed over ${count(handoff.messages, "recent message", "recent messages")} from ${label({
-          providerInstanceId: handoff.previousProviderInstanceId,
-          modelId: handoff.previousModelId,
-        })} as text.`,
+        handoff.messages === 1
+          ? `Handed over ${handoff.messages} recent message from ${label({
+              providerInstanceId: handoff.previousProviderInstanceId,
+              modelId: handoff.previousModelId,
+            })} as text.`
+          : `Handed over ${handoff.messages} recent messages from ${label({
+              providerInstanceId: handoff.previousProviderInstanceId,
+              modelId: handoff.previousModelId,
+            })} as text.`,
         inherited === undefined
           ? ""
-          : ` ${count(inherited.messages, "of them comes", "of them come")} from the conversation this was forked from, up to the reply it was forked from.`,
+          : inherited.messages === 1
+            ? ` ${inherited.messages} of them comes from the conversation this was forked from, up to the reply it was forked from.`
+            : ` ${inherited.messages} of them come from the conversation this was forked from, up to the reply it was forked from.`,
         omissionsDisclosure(handoff.omissions),
         handoff.externalContentIngested ? " This thread has taken in outside content." : "",
         inherited?.externalContentIngested === true
@@ -224,7 +247,9 @@ export function formatMobileHandoffDisclosure(
     case "fork": {
       const sourceTaint = "forkedFrom" in handoff;
       return [
-        `Forked with ${count(handoff.messages, "recent message", "recent messages")} of the source conversation as text, up to the reply it was forked from.`,
+        handoff.messages === 1
+          ? `Forked with ${handoff.messages} recent message of the source conversation as text, up to the reply it was forked from.`
+          : `Forked with ${handoff.messages} recent messages of the source conversation as text, up to the reply it was forked from.`,
         omissionsDisclosure(handoff.omissions),
         handoff.externalContentIngested
           ? sourceTaint
@@ -238,7 +263,9 @@ export function formatMobileHandoffDisclosure(
       return "Forked by continuing the source's own session up to the reply it was forked from, with its messages and tool activity. The source's later replies did not transfer.";
     case "branch":
       return [
-        `Branched with ${count(handoff.messages, "recent message", "recent messages")} of the original conversation as text, up to the reply it was branched from.`,
+        handoff.messages === 1
+          ? `Branched with ${handoff.messages} recent message of the original conversation as text, up to the reply it was branched from.`
+          : `Branched with ${handoff.messages} recent messages of the original conversation as text, up to the reply it was branched from.`,
         omissionsDisclosure(handoff.omissions),
         handoff.externalContentIngested ? " The original thread has taken in outside content." : "",
         " Hidden reasoning, tool activity, the original session and its later replies did not transfer.",
@@ -246,10 +273,14 @@ export function formatMobileHandoffDisclosure(
     case "rewind": {
       const inherited = "inherited" in handoff ? handoff.inherited : undefined;
       return [
-        `After the rewind, a fresh session started with ${count(handoff.messages, "recent message", "recent messages")} of the kept conversation as text.`,
+        handoff.messages === 1
+          ? `After the rewind, a fresh session started with ${handoff.messages} recent message of the kept conversation as text.`
+          : `After the rewind, a fresh session started with ${handoff.messages} recent messages of the kept conversation as text.`,
         inherited === undefined
           ? ""
-          : ` ${count(inherited.messages, "of them comes", "of them come")} from the conversation this was forked from, up to the reply it was forked from.`,
+          : inherited.messages === 1
+            ? ` ${inherited.messages} of them comes from the conversation this was forked from, up to the reply it was forked from.`
+            : ` ${inherited.messages} of them come from the conversation this was forked from, up to the reply it was forked from.`,
         omissionsDisclosure(handoff.omissions),
         handoff.externalContentIngested ? " This thread has taken in outside content." : "",
         " The removed turns, hidden reasoning, tool activity and the previous session did not transfer.",

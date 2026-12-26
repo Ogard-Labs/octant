@@ -935,7 +935,9 @@ function ReviewPane(props: {
             <ListRow
               label={
                 line && !stale
-                  ? "Continue on desktop · " + line.side + " line " + line.number
+                  ? line.side === "original"
+                    ? `Continue on desktop · original line ${line.number}`
+                    : `Continue on desktop · modified line ${line.number}`
                   : "Continue on desktop"
               }
               icon="desktop-outline"

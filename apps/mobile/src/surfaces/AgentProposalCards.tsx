@@ -330,10 +330,18 @@ function ProposalText(props: { readonly children: ReactNode; readonly strong?: b
   );
 }
 
+const MEMORY_SAVE = {
+  decision: "Save a decision to Project memory?",
+  fact: "Save a fact to Project memory?",
+  preference: "Save a preference to Project memory?",
+  summary: "Save a summary to Project memory?",
+  outcome: "Save an outcome to Project memory?",
+} as const;
+
 function memorySummary(change: ProjectMemoryProposal["change"]): string {
   switch (change.kind) {
     case "create":
-      return `Save a ${change.memoryKind} to Project memory?`;
+      return MEMORY_SAVE[change.memoryKind];
     case "supersede":
       return "Replace a Project memory entry?";
     case "retract":
@@ -350,10 +358,9 @@ function routineWords(request: RoutineAgentRequest): {
 } {
   if ("kind" in request) {
     if (request.kind === "routine-finish-wait-proposal") {
-      const targetRef = `thread ${String(request.targetThreadId).slice(0, 8)}${
-        request.targetMemberId === undefined ? "" : " on another computer"
-      }`;
-      const conditionText = request.condition === "done" ? "is settled" : "finishes its turn";
+      const id = String(request.targetThreadId).slice(0, 8);
+      const targetRef =
+        request.targetMemberId === undefined ? `thread ${id}` : `thread ${id} on another computer`;
       const effectText =
         request.action === "same-thread"
           ? request.mode === "chat"
@@ -365,7 +372,10 @@ function routineWords(request: RoutineAgentRequest): {
       return {
         summary: `Wait for ${targetRef}? The agent asks.`,
         body: request.taskPrompt,
-        detail: `Once, when ${targetRef} ${conditionText}. ${effectText}`,
+        detail:
+          request.condition === "done"
+            ? `Once, when ${targetRef} is settled. ${effectText}`
+            : `Once, when ${targetRef} finishes its turn. ${effectText}`,
         allowLabel: request.action === "run-routine" ? "Arm wait" : "Arm follow-up",
         denyLabel: "Decline",
       };

@@ -516,11 +516,11 @@ function useGoalStyles() {
         loop: { padding: space.md, gap: space.sm },
         track: {
           height: 4,
-          borderRadius: 2,
+          borderRadius: radii.pill,
           overflow: "hidden",
           backgroundColor: colors.control,
         },
-        fill: { height: 4, borderRadius: 2 },
+        fill: { height: 4, borderRadius: radii.pill },
       }),
     [colors],
   );

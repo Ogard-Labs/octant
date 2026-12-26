@@ -142,7 +142,7 @@ function ExtensionToolApprovalItem(props: {
         <AskCard>
           <AskCardHead kind="permission" />
           <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>
-            {"Share earlier connector data with " + pending.providerLabel + "?"}
+            {`Share earlier connector data with ${pending.providerLabel}?`}
           </Text>
           <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
             Earlier messages can include results from connected services.

@@ -86,7 +86,7 @@ export function WorkspaceContinuityRows(props: {
         accessory="none"
         detail={
           state.lastDevice
-            ? "Last opened on " + formatScreenshotSafeLabel(state.lastDevice)
+            ? `Last opened on ${formatScreenshotSafeLabel(state.lastDevice)}`
             : "Until this host restarts. Turn it on under Continue on phone on your computer too."
         }
         disabled={busy}
@@ -95,7 +95,7 @@ export function WorkspaceContinuityRows(props: {
       />
       {recent && (
         <ListRow
-          label={"Resume " + recent.view + " from " + formatScreenshotSafeLabel(recent.device)}
+          label={`Resume ${recent.view} from ${formatScreenshotSafeLabel(recent.device)}`}
           detail={formatScreenshotSafeLabel(recent.title)}
           disabled={busy}
           onPress={() => void resume(recent.requestId)}

@@ -206,10 +206,9 @@ function OfferCard(props: {
     }
   };
   const rememberLabel =
-    "Don't ask again in this " +
-    ((offer.kind === "generate" || offer.kind === "video-generate") && props.inProject
-      ? "Project"
-      : "thread");
+    (offer.kind === "generate" || offer.kind === "video-generate") && props.inProject
+      ? "Don't ask again in this Project"
+      : "Don't ask again in this thread";
   const subject =
     offer.kind === "generate" || offer.kind === "video-generate"
       ? offer.prompt

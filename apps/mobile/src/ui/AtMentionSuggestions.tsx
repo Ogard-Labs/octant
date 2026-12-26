@@ -193,7 +193,7 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
         icon: "desktop-outline",
         title,
         detail: "Computer",
-        spoken: "Choose a Project on " + title,
+        spoken: `Choose a Project on ${title}`,
         more: true,
         choose: () => open({ computer: choice }),
       };
@@ -206,7 +206,7 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
         driver: choice.driverKind,
         title: provider,
         detail: "Provider",
-        spoken: "Mention provider " + provider,
+        spoken: `Mention provider ${provider}`,
         choose: () => pick(choice),
       };
     const title = safe(choice.modelName);
@@ -217,7 +217,7 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
       driver: choice.driverKind,
       title,
       detail: provider,
-      spoken: "Mention model " + title + " from " + provider,
+      spoken: `Mention model ${title} from ${provider}`,
       more,
       choose: () => (more ? open({ ...step, model: choice }) : pick(choice)),
     };
@@ -231,7 +231,7 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
         id: reasoning ? "reasoning-" + reasoning : "default",
         icon: "options-outline",
         title,
-        spoken: "Reasoning, " + title,
+        spoken: `Reasoning, ${title}`,
         choose: () => pick(model, reasoning),
       });
     }
@@ -245,7 +245,8 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
         icon: "folder-outline",
         title,
         detail,
-        spoken: "Choose " + detail + " Project " + title,
+        spoken:
+          item.mode === "code" ? `Choose Code Project ${title}` : `Choose Work Project ${title}`,
         more: true,
         choose: () => open({ computer, project: item }),
       });
@@ -271,7 +272,7 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
         icon: folder ? "folder-outline" : "document-text-outline",
         title: label.slice(split + 1),
         ...(split > 0 ? { detail: label.slice(0, split) } : {}),
-        spoken: (folder ? "Mention folder " : "Mention file ") + label,
+        spoken: folder ? `Mention folder ${label}` : `Mention file ${label}`,
         choose: () => props.onChoose({ ...applyFileMention(draft, active, path), path }),
       };
     });
@@ -317,11 +318,11 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
 
   if (step.hidden || (root && !rows.length)) return null;
   const heading = model
-    ? "Reasoning · " + safe(model.modelName)
+    ? `Reasoning · ${safe(model.modelName)}`
     : project && computer
       ? safe(computer.name) + " / " + safe(project.name)
       : computer
-        ? "Projects on " + safe(computer.name)
+        ? `Projects on ${safe(computer.name)}`
         : undefined;
   const searchable =
     !model &&
@@ -346,7 +347,7 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
     >
       {heading && (
         <Pressable
-          accessibilityLabel={"Back from " + heading}
+          accessibilityLabel={`Back from ${heading}`}
           accessibilityRole="button"
           style={styles.row}
           onPress={back}

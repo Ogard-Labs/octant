@@ -131,7 +131,7 @@ export function observeRequest(
 }
 
 export function updateSummary(status: HostUpdateStatus, version: string) {
-  const target = status.toVersion === undefined ? "" : " to " + status.toVersion;
+  const target = status.toVersion;
   switch (status.state) {
     case "idle":
       return undefined;
@@ -144,20 +144,17 @@ export function updateSummary(status: HostUpdateStatus, version: string) {
     case "waiting-for-work":
       return "Waiting for active work to finish before restart.";
     case "installing":
-      return "Installing" + target + "…";
+      return target === undefined ? "Installing…" : `Installing to ${target}…`;
     case "running":
-      return "Updating" + target + "…";
+      return target === undefined ? "Updating…" : `Updating to ${target}…`;
     case "updated":
       return status.toVersion === version
-        ? "Updated to " + version + "."
+        ? `Updated to ${version}.`
         : "Check the running version on this computer.";
     case "rolled-back":
       if (status.fromVersion !== version) return "Check the running version on this computer.";
       return (
-        "Rolled back to " +
-        status.fromVersion +
-        "." +
-        (status.storeRestored ? " Data restored." : "")
+        `Rolled back to ${status.fromVersion}.` + (status.storeRestored ? " Data restored." : "")
       );
     case "recovery-required":
       return "Recovery required. Check the installation and backup on this computer before updating again.";

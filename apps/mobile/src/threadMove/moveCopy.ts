@@ -1,5 +1,3 @@
-const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
 /**
  * Every word of moving a thread from the phone. The computer says "here" and
  * "this computer" about itself; the phone names the computer instead.
@@ -53,23 +51,34 @@ export const MOVE_COPY = {
   staysAlways: (host: string) =>
     `The copy on ${host} becomes read-only. Sign-ins, memory and tool activity stay there.`,
   size: (turns: number, size: string, everything: boolean) =>
-    `${count(turns, "turn", "turns")} · ${size} ${everything ? "total" : "of text"}`,
+    everything
+      ? turns === 1
+        ? `${turns} turn · ${size} total`
+        : `${turns} turns · ${size} total`
+      : turns === 1
+        ? `${turns} turn · ${size} of text`
+        : `${turns} turns · ${size} of text`,
   estimatedSpace: (name: string, size: string) => `Estimated space on ${name} · ${size}`,
-  schedules: (routines: number, followUps: number) =>
-    [
-      ...(routines > 0 ? [count(routines, "routine", "routines")] : []),
-      ...(followUps > 0 ? [count(followUps, "follow-up", "follow-ups")] : []),
-    ].join(" and "),
+  schedules: (routines: number, followUps: number) => {
+    const repeated = routines === 1 ? `${routines} routine` : `${routines} routines`;
+    const once = followUps === 1 ? `${followUps} follow-up` : `${followUps} follow-ups`;
+    if (followUps === 0) return routines === 0 ? "" : repeated;
+    return routines === 0 ? once : `${repeated} and ${once}`;
+  },
   schedulesInThread: (n: number) =>
-    `${count(n, "scheduled action", "scheduled actions")} can’t post to the read-only original. Set up any you still need on the other computer.`,
+    n === 1
+      ? `${n} scheduled action can’t post to the read-only original. Set up any you still need on the other computer.`
+      : `${n} scheduled actions can’t post to the read-only original. Set up any you still need on the other computer.`,
   schedulesWatching: (n: number) =>
-    `${count(n, "automation is", "automations are")} still watching the original for completion.`,
+    n === 1
+      ? `${n} automation is still watching the original for completion.`
+      : `${n} automations are still watching the original for completion.`,
   terminal: (name: string) =>
     `A Project terminal or development server. Restart it on ${name} if needed.`,
   artifacts: "Artifact history. Comments and sharing stay behind.",
-  versions: (n: number) => count(n, "version", "versions"),
+  versions: (n: number) => (n === 1 ? `${n} version` : `${n} versions`),
   research: (citations: number, notes: number) =>
-    `Research history · ${count(citations, "citation", "citations")} · ${count(notes, "research note", "research notes")}. No new search runs.`,
+    `Research history · ${citations === 1 ? `${citations} citation` : `${citations} citations`} · ${notes === 1 ? `${notes} research note` : `${notes} research notes`}. No new search runs.`,
   attachments: (project: boolean) =>
     `Attachments are copied with their messages. ${
       project
@@ -89,7 +98,7 @@ export const MOVE_COPY = {
   worktree: (access: string) => `A new worktree starts there with Strict on and ${access}.`,
   filesStay: "Files",
   commits: (n: number, base: string, head: string) =>
-    `${count(n, "commit", "commits")} · ${base} → ${head}`,
+    n === 1 ? `${n} commit · ${base} → ${head}` : `${n} commits · ${base} → ${head}`,
   commitsExplained:
     "Author details, full commit messages and committed changes are copied to the new worktree. Nothing is pushed or overwritten.",
   untitledCommit: "Untitled commit",
@@ -104,7 +113,9 @@ export const MOVE_COPY = {
   newFiles: "New files to copy",
   newFilesFooter: "They’ll stay untracked. Unchecked and ignored files stay behind.",
   excludedFiles: (n: number) =>
-    `${count(n, "other new file", "other new files")} Octant can’t safely copy`,
+    n === 1
+      ? `${n} other new file Octant can’t safely copy`
+      : `${n} other new files Octant can’t safely copy`,
 
   // Confirming
   phoneAsk: (name: string) =>

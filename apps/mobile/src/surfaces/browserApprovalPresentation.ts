@@ -254,19 +254,18 @@ export function browserApprovalNote(
 ): string | undefined {
   if (outcome === "accepted") return undefined;
   if (outcome === "refused") return "The host refused that answer. Nothing was changed.";
-  const ended = "had already been answered or ended";
   switch (view.kind) {
     case "upload":
-      return `The agent's upload to ${view.site} ${ended}, so nothing was sent.`;
+      return `The agent's upload to ${view.site} had already been answered or ended, so nothing was sent.`;
     case "download":
-      return `The agent's download from ${view.site} ${ended}, so nothing was saved.`;
+      return `The agent's download from ${view.site} had already been answered or ended, so nothing was saved.`;
     case "sign-in":
-      return `The agent's sign-in request for ${view.site} ${ended}.`;
+      return `The agent's sign-in request for ${view.site} had already been answered or ended.`;
     case "secret":
-      return `The agent's request to fill a secret on ${view.site} ${ended}, so nothing was typed.`;
+      return `The agent's request to fill a secret on ${view.site} had already been answered or ended, so nothing was typed.`;
     case "terminal":
-      return `The terminal's request to open ${view.site} ${ended}, so nothing was let through.`;
+      return `The terminal's request to open ${view.site} had already been answered or ended, so nothing was let through.`;
     default:
-      return `The request for ${view.site} ${ended}.`;
+      return `The request for ${view.site} had already been answered or ended.`;
   }
 }
