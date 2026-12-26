@@ -9,6 +9,8 @@ import { ShieldServersClientFailure } from "@octant/client-runtime/shield-server
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
+import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
 import { MemberInstallSheet } from "./MemberInstallSheet";
 import { ShieldServersSettings } from "./ShieldServersSettings";
 
@@ -70,6 +72,60 @@ function setup(answers: (command: MemberInstallCommand) => MemberInstallResult) 
 }
 
 describe("Make this an Octant computer", () => {
+  it("withholds the private listener review and restores the selected address for confirmation", async () => {
+    const memberInstall = vi.fn(
+      async (command: MemberInstallCommand): Promise<MemberInstallResult> => {
+        if (command.kind === "list-member-computers")
+          return { kind: "member-computers", members: [] };
+        if (command.kind === "prepare-member-install")
+          return { kind: "member-install-plan", plan: PLAN };
+        return {
+          kind: "member-install-progress",
+          progress: progress("failed", [
+            { step: "listen", state: "failed", message: "PrivateRelay refused." },
+          ]),
+        };
+      },
+    );
+    const client = {
+      read: async () => ({ servers: [SERVER], sshAgent: "available" as const }),
+      command: vi.fn(),
+      memberInstall,
+    };
+    const preview = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <ShieldServersSettings client={client} projectNames={new Map()} />
+      </SettingsDisplayMaskContext>
+    );
+    const user = userEvent.setup();
+    const mounted = render(preview(false));
+    await user.click(
+      await screen.findByRole("button", { name: "Make this an Octant computer: devbox" }),
+    );
+    await chooseSelectFieldOption(
+      user,
+      await screen.findByRole("combobox", { name: "Listens on" }),
+      "192.168.1.20 (private network)",
+    );
+    mounted.rerender(preview(true));
+    expect(screen.getByRole("dialog", { name: "Make Server 1 an Octant computer" })).toBeVisible();
+    expect(document.body.innerHTML).not.toMatch(
+      /devbox|100\.101|192\.168|8443|Studio|loginctl|\/home\/build/,
+    );
+    expect(screen.queryByText("Install and join")).toBeNull();
+    mounted.rerender(preview(false));
+    await user.click(screen.getByRole("button", { name: "Install and join" }));
+    expect(memberInstall).toHaveBeenCalledWith({
+      kind: "confirm-member-install",
+      planId: PLAN.planId,
+      listenAddress: "192.168.1.20",
+    });
+    expect(screen.getByText("PrivateRelay refused.")).toBeVisible();
+    mounted.rerender(preview(true));
+    expect(screen.getByText("Failed")).toBeVisible();
+    expect(document.body.innerHTML).not.toMatch(/PrivateRelay|devbox/);
+  });
+
   it("states that a standalone installation needs separate pairing and never asks for a join", async () => {
     const { user, memberInstall } = setup((command) =>
       command.kind === "prepare-member-install"

@@ -91,6 +91,47 @@ function setup(options: {
 }
 
 describe("ShieldServersSettings", () => {
+  it("keeps server numbers across reorder, distinguishes discovered aliases and hides refusals", async () => {
+    const user = userEvent.setup();
+    const keyed = { ...DB, signIn: "octant-key" } as const;
+    const command = vi.fn(
+      async (): Promise<ShieldServersCommandResult> => ({
+        kind: "shield-servers-refused",
+        reason: "unavailable",
+        message: "PrivateRelay refused.",
+      }),
+    );
+    const preview = (enabled: boolean, servers: ReadonlyArray<ShieldServer>) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <ShieldServersSettings
+          client={{
+            read: async () => view({ servers, discoveredHosts: [{ alias: WEB.serverId }] }),
+            command,
+          }}
+          projectNames={PROJECTS}
+        />
+      </SettingsDisplayMaskContext>
+    );
+    const mounted = render(preview(true, [WEB, keyed]));
+    expect(await screen.findByRole("button", { name: "Show the key for Server 2" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Customize Server 3" })).toBeVisible();
+    mounted.rerender(preview(true, [keyed, WEB]));
+    await waitFor(() =>
+      expect(screen.getAllByRole("group")[0]).toHaveAccessibleName("Server 2 setting"),
+    );
+    await user.click(screen.getByRole("button", { name: "Show the key for Server 2" }));
+    expect(await screen.findByText("The key could not be shown.")).toBeVisible();
+    expect(command).toHaveBeenCalledWith({ kind: "show-server-key", serverId: DB.serverId });
+    await user.click(screen.getByRole("button", { name: "Remove Server 1" }));
+    expect(await screen.findByText("The server settings could not be saved.")).toBeVisible();
+    expect(command).toHaveBeenCalledWith({ kind: "remove-server", serverId: WEB.serverId });
+    expect(document.body.innerHTML).not.toContain("PrivateRelay");
+    expect(document.body.innerHTML).not.toContain(WEB.serverId);
+    expect(document.body.innerHTML).not.toContain(DB.serverId);
+    mounted.rerender(preview(false, [keyed, WEB]));
+    expect(screen.getAllByText("PrivateRelay refused.")).toHaveLength(2);
+  });
+
   it("masks registered and discovered SSH names, logins and runbook paths without editing the registry", async () => {
     const privateServer = {
       ...WEB,
