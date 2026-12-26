@@ -2,6 +2,8 @@ import { gzipSync } from "node:zlib";
 import { describe, expect, it, vi } from "vitest";
 import {
   createExchangeListenerFetch,
+  createExchangeListenerUpgrade,
+  listenerHeaderLines,
   type PinnedListenerExchangeOpening,
   type PinnedListenerExchangePort,
   type PinnedListenerExchangeRequest,
@@ -519,4 +521,126 @@ describe("an answer a computer packed for the way through a relay", () => {
     await expect((await through(packedReply(large)).get()).text()).rejects.toThrow(TypeError);
     await expect(through(packedReply(gzipSync(text), "br")).get()).rejects.toThrow(TypeError);
   });
+});
+
+describe("a WebSocket upgrade over the phone's pinned exchange", () => {
+  const SWITCHED = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n\r\n";
+
+  function upgradable(input: Parameters<typeof listener>[0], canSend = true) {
+    const fake = listener(input);
+    const wrote: string[] = [];
+    const send = vi.fn(async (bytes: Uint8Array) => {
+      wrote.push(Buffer.from(bytes).toString("latin1"));
+      return true;
+    });
+    const port: PinnedListenerExchangePort = {
+      ...fake.port,
+      open: async (request) => {
+        const opening = await fake.port.open(request);
+        return opening.status === "opened" && canSend ? { ...opening, send } : opening;
+      },
+    };
+    let trust = PINNED;
+    const upgrade = createExchangeListenerUpgrade({ origin: ORIGIN, trust: () => trust, port });
+    return {
+      ...fake,
+      send,
+      wrote,
+      upgrade,
+      setTrust: (next: ListenerOriginTrust) => {
+        trust = next;
+      },
+    };
+  }
+
+  it("asks as written under the pinned key, then carries bytes both ways until it is closed", async () => {
+    const { upgrade, sent, wrote, send, closed } = upgradable({
+      served: PIN,
+      response: reply(`${SWITCHED}first frame`),
+    });
+    const answer = await upgrade("/hmr?token=1", [
+      ["Host", "elsewhere"],
+      ["Upgrade", "websocket"],
+    ]);
+    expect(Buffer.from(sent[0]?.request ?? []).toString("latin1")).toBe(
+      "GET /hmr?token=1 HTTP/1.1\r\nHost: 100.101.102.103:8443\r\nUpgrade: websocket\r\n\r\n",
+    );
+    expect(sent[0]).toMatchObject({ address: "100.101.102.103", port: 8443, pins: [PIN] });
+    if (answer.status !== "switched") throw new Error("not switched");
+    expect(answer.headers).toEqual([["Upgrade", "websocket"]]);
+    let received = "";
+    for (let chunk = await answer.socket.read(); chunk; chunk = await answer.socket.read()) {
+      received += Buffer.from(chunk).toString("latin1");
+    }
+    expect(received).toBe("first frame");
+    await expect(answer.socket.write(reply("back"))).resolves.toBe(true);
+    expect(wrote).toEqual(["back"]);
+    answer.socket.close();
+    expect(closed).toHaveBeenCalled();
+    await expect(answer.socket.write(reply("late"))).resolves.toBe(false);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("hands back a refusal as the answer it is", async () => {
+    const { upgrade, closed } = upgradable({
+      served: PIN,
+      response: reply("HTTP/1.1 403 Forbidden\r\nContent-Length: 2\r\n\r\nno"),
+    });
+    const answer = await upgrade("/hmr", []);
+    if (answer.status !== "answered") throw new Error("switched");
+    expect(answer.response.status).toBe(403);
+    await expect(answer.response.text()).resolves.toBe("no");
+    expect(closed).toHaveBeenCalled();
+  });
+
+  it("sends nothing to a listener with another key, and none under a key not yet taken up", async () => {
+    const other = upgradable({ served: OTHER_PIN });
+    await expect(refusalOf(other.upgrade("/hmr", []))).resolves.toBe("pin-mismatch");
+    other.setTrust({
+      ...PINNED,
+      staged: {
+        trust: { kind: "pinned", pin: OTHER_PIN },
+        until: new Date(Date.now() + 60_000).toISOString(),
+      },
+    });
+    await expect(refusalOf(other.upgrade("/hmr", []))).resolves.toBeDefined();
+    expect(other.sent).toEqual([]);
+  });
+
+  it("closes a connection its module cannot write on, and one the page gave up", async () => {
+    const older = upgradable({ served: PIN, response: reply(SWITCHED) }, false);
+    await expect(older.upgrade("/hmr", [])).rejects.toThrow(TypeError);
+    expect(older.closed).toHaveBeenCalled();
+
+    const left = new AbortController();
+    const { upgrade, closed } = upgradable({ served: PIN, response: reply(SWITCHED) });
+    const answer = await upgrade("/hmr", [], left.signal);
+    expect(answer.status).toBe("switched");
+    left.abort();
+    expect(closed).toHaveBeenCalled();
+  });
+
+  it("refuses a path that would write a line of its own", async () => {
+    const { upgrade, sent } = upgradable({ served: PIN });
+    await expect(upgrade("/hmr HTTP/1.1\r\nX: y", [])).rejects.toThrow(TypeError);
+    await expect(upgrade("https://example.com/", [])).rejects.toThrow(TypeError);
+    expect(sent).toEqual([]);
+  });
+});
+
+it("keeps each cookie a listener set on a line of its own", async () => {
+  const { port } = listener({
+    served: PIN,
+    response: reply(
+      "HTTP/1.1 200 OK\r\nSet-Cookie: a=1; Expires=Wed, 01 Jan 2031 00:00:00 GMT\r\nSet-Cookie: b=2\r\nContent-Length: 0\r\n\r\n",
+    ),
+  });
+  const response = await createExchangeListenerFetch({ origin: ORIGIN, trust: PINNED, port })(
+    `${ORIGIN}/`,
+  );
+  expect(
+    listenerHeaderLines(response)
+      .filter(([name]) => name.toLowerCase() === "set-cookie")
+      .map(([, value]) => value),
+  ).toEqual(["a=1; Expires=Wed, 01 Jan 2031 00:00:00 GMT", "b=2"]);
 });
