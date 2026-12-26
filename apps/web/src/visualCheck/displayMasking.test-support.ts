@@ -13,7 +13,16 @@ export async function verifyDisplayMasking(page: Page, artifacts: string) {
   const probe = page.locator("[data-mask-probe]");
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 800 });
-    for (const surface of ["history", "usage", "limits", "setup", "terminal", "ssh"] as const) {
+    for (const surface of [
+      "history",
+      "usage",
+      "billing",
+      "settings",
+      "limits",
+      "setup",
+      "terminal",
+      "ssh",
+    ] as const) {
       for (const state of ["original", "masked", "restored"]) {
         const masked = state === "masked";
         await page.evaluate(({ surface, masked }) => window.showDisplayMask(surface, masked), {
@@ -43,6 +52,66 @@ export async function verifyDisplayMasking(page: Page, artifacts: string) {
               await probe.getByRole("button", { name: "About these costs" }).press("Enter");
               await page.getByText(/Costs are in USD/).waitFor();
             }
+          }
+        } else if (surface === "billing") {
+          const amount = probe.getByLabel("Project money ceiling in US dollars");
+          if (state === "original") {
+            await amount.fill("87.64");
+            await probe.getByRole("button", { name: /Show context usage/ }).click();
+          }
+          // Keep the portal open while the underlying draft changes display.
+          const meter = page.getByRole("dialog", { name: "Context and usage" });
+          await meter.getByText("328", { exact: true }).waitFor();
+          await expect
+            .poll(() => meter.innerHTML())
+            .toSatisfy((html: string) => html.includes("12.37") !== masked);
+          if (masked) {
+            expect(await probe.innerHTML()).not.toContain("87.64");
+            expect(
+              await probe.evaluate((el) =>
+                Array.from(el.querySelectorAll("input"), (field) => field.value),
+              ),
+            ).not.toContain("87.64");
+          } else {
+            expect(await amount.inputValue()).toBe("87.64");
+          }
+        } else if (surface === "settings") {
+          const cap = probe.getByLabel("Monthly cap in US dollars");
+          const item = probe.getByLabel("Item reference in 1Password");
+          const host = probe.getByLabel("Host", { exact: true });
+          const port = probe.getByLabel("Port (optional)", { exact: true });
+          const draft = "op://DraftVault/Service/token";
+          if (state === "original") {
+            await cap.fill("731");
+            await probe.getByText("op://WorkVault/Gateway/token").waitFor();
+            await probe.getByRole("button", { name: "Change the item for Build provider" }).click();
+            await item.fill(draft);
+            await host.fill("draftnode");
+            await port.fill("51274");
+          }
+          await probe.getByText(/7 requests/).waitFor();
+          const trust = probe.getByRole("button", { name: "Trust cdn.example.org:8443" });
+          if (masked) {
+            const hiddenTrust = probe.getByRole("button", { name: "Trust hidden place" });
+            await hiddenTrust.waitFor();
+            expect(await hiddenTrust.isDisabled()).toBe(true);
+            expect(await trust.count()).toBe(0);
+            const details =
+              /32\.17|96\.00|WorkVault|DraftVault|registry\.example\.org|cdn\.example\.org|draftnode|51274/;
+            expect(await probe.innerHTML()).not.toMatch(details);
+            const values = await probe.evaluate((element) =>
+              Array.from(element.querySelectorAll("input"), (field) => field.value),
+            );
+            expect(values).not.toContain("731");
+            expect(values.join("\n")).not.toMatch(details);
+          } else {
+            await trust.waitFor();
+            await probe.getByText("registry.example.org", { exact: true }).waitFor();
+            await probe.getByText(/\$32\.17 of \$96\.00/).waitFor();
+            expect(await cap.inputValue()).toBe("731");
+            expect(await item.inputValue()).toBe(draft);
+            expect(await host.inputValue()).toBe("draftnode");
+            expect(await port.inputValue()).toBe("51274");
           }
         } else if (surface === "limits") {
           const accounts = probe.locator(".provider-limits__accounts");

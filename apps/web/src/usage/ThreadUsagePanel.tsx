@@ -22,11 +22,13 @@ import {
   MONEY_CEILING_NOTE,
   hasMoneyCeiling,
   notMeasuredProvidersNote,
+  spendCeilingControls,
   spendCeilingLimits,
   spendCeilingRemainingPhrases,
   spendCeilingShortReading,
 } from "./spendCeilingLimits";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSettingsDisplay } from "../privacy/displayMask";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantPopover } from "../ui/base/OctantPopover";
@@ -51,6 +53,7 @@ export interface ThreadUsagePanelProps {
  * disagree about which thread is being described.
  */
 export function ThreadUsagePanel(props: ThreadUsagePanelProps) {
+  const display = useSettingsDisplay();
   const filter = useMemo(
     (): UsageQueryFilter =>
       ({
@@ -86,7 +89,7 @@ export function ThreadUsagePanel(props: ThreadUsagePanelProps) {
         controller.status === "unavailable" ||
         controller.status === "failure" ? (
           <OctantAlert className="thread-usage__status" tone="warning">
-            {controller.errorMessage ?? "Thread usage could not be loaded."}
+            {display.label(controller.errorMessage ?? "Thread usage could not be loaded.")}
           </OctantAlert>
         ) : null}
 
@@ -210,13 +213,16 @@ export function ThreadSpendCeiling(props: {
   readonly shown: boolean;
 }) {
   const { client, snapshot, subject } = props.ceiling;
+  const display = useSettingsDisplay();
   const threadType = isThreadType(subject.subjectType) ? subject.subjectType : undefined;
   const [budget, setBudget] = useState("");
   const [turns, setTurns] = useState("");
   const [hours, setHours] = useState("");
   const [dollars, setDollars] = useState("");
   const [refused, setRefused] = useState<string | undefined>(undefined);
-  const message = refused ?? props.ceiling.problem;
+  const problem = refused ?? props.ceiling.problem;
+  const message = problem === undefined ? undefined : display.label(problem);
+  const controls = spendCeilingControls(display.enabled, dollars, snapshot?.thread);
 
   const remaining = displayedSpendRemaining(snapshot);
   const refusal = snapshot?.refusal;
@@ -237,6 +243,7 @@ export function ThreadSpendCeiling(props: {
 
   async function submit(kind: "set" | "raise" | "clear"): Promise<void> {
     if (scope === undefined) return;
+    if (kind === "clear" ? controls.clearDisabled : controls.submitDisabled) return;
     const reading =
       kind === "clear" ? undefined : spendCeilingLimits({ tokens: budget, turns, hours, dollars });
     if (reading?.status === "refused") {
@@ -281,7 +288,11 @@ export function ThreadSpendCeiling(props: {
     ),
   );
   const value =
-    remaining === undefined ? "None" : remaining.length === 0 ? "Cannot be measured" : reading;
+    remaining === undefined
+      ? "None"
+      : remaining.length === 0
+        ? "Cannot be measured"
+        : display.label(reading);
   const [open, setOpen] = useState(false);
   // Hidden by the setting, but the snapshot is still read: a ceiling in effect
   // must stay reachable, or a person who hits an exhausted one has nowhere to
@@ -329,12 +340,12 @@ export function ThreadSpendCeiling(props: {
         <div className="thread-usage__ceiling-sheet">
           {remaining === undefined || remaining.length === 0 ? null : (
             <p className="thread-usage__ceiling-note" role="status">
-              {remaining.join(" · ")}
+              {display.label(remaining.join(" · "))}
             </p>
           )}
           {notMeasured === undefined ? null : (
             <p className="thread-usage__ceiling-note" role="note">
-              {notMeasured}
+              {display.label(notMeasured)}
             </p>
           )}
           {scope === undefined ? null : (
@@ -372,12 +383,12 @@ export function ThreadSpendCeiling(props: {
               <OctantInput
                 aria-label="Money ceiling in US dollars"
                 inputMode="decimal"
-                onChange={(event) => setDollars(event.target.value)}
-                placeholder="$"
-                value={dollars}
+                placeholder={display.enabled ? "Hidden" : "$"}
+                {...display.field(dollars, setDollars, "billing")}
               />
               <OctantButton
                 aria-label={threadCeilingSet ? "Raise spend ceiling" : "Set spend ceiling"}
+                disabled={controls.submitDisabled}
                 size="sm"
                 type="submit"
                 variant="outline"
@@ -387,6 +398,7 @@ export function ThreadSpendCeiling(props: {
               {threadCeilingSet ? (
                 <OctantButton
                   aria-label="Clear ceiling"
+                  disabled={controls.clearDisabled}
                   onClick={() => void submit("clear")}
                   size="sm"
                   type="button"
@@ -397,6 +409,11 @@ export function ThreadSpendCeiling(props: {
               ) : null}
             </form>
           )}
+          {scope !== undefined && controls.note !== undefined ? (
+            <p className="thread-usage__ceiling-note" role="note">
+              {controls.note}
+            </p>
+          ) : null}
           {/* The alert itself stays in the group behind this sheet. A refused
               Set would otherwise go unseen until the sheet closed, so the sheet
               repeats the words as a plain line; the alert has already spoken. */}
@@ -412,7 +429,7 @@ export function ThreadSpendCeiling(props: {
       </OctantPopover>
       {refusal === undefined ? null : (
         <OctantAlert className="thread-usage__status" tone="warning">
-          {refusal.message}
+          {display.label(refusal.message)}
         </OctantAlert>
       )}
       {/* Always here, open or closed: moving it into the popover moved the

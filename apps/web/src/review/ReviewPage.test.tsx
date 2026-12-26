@@ -139,7 +139,7 @@ function decisions(
 }
 
 function current() {
-  return screen.getByRole("region", { name: /^Review (?!finished)/ });
+  return screen.getByRole("region", { name: /^Review / });
 }
 
 describe("ReviewPage decisions", () => {
@@ -253,12 +253,12 @@ describe("ReviewPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("lists the finished threads oldest first with what changed and whether it worked", async () => {
+  it("lists the unread threads oldest first with what changed and whether it worked", async () => {
     render(<ReviewPage {...props()} />);
 
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("To review");
-    expect(screen.getByText("3 finished threads")).toBeVisible();
-    const rows = within(screen.getByRole("navigation", { name: "Finished threads" })).getAllByRole(
+    expect(screen.getByText("3 unread threads")).toBeVisible();
+    const rows = within(screen.getByRole("navigation", { name: "Threads to review" })).getAllByRole(
       "button",
     );
     expect(rows.map((row) => row.querySelector(".review-row__title")?.textContent)).toEqual([
@@ -353,7 +353,7 @@ describe("ReviewPage", () => {
     const page = props();
     const view = render(<ReviewPage {...page} />);
     const rows = () =>
-      within(screen.getByRole("navigation", { name: "Finished threads" })).getAllByRole("button");
+      within(screen.getByRole("navigation", { name: "Threads to review" })).getAllByRole("button");
     act(() => rows()[0]?.focus());
     expect(rows()[0]).toHaveFocus();
 
@@ -368,7 +368,7 @@ describe("ReviewPage", () => {
     const page = props();
     const view = render(<ReviewPage {...page} />);
     const rows = () =>
-      within(screen.getByRole("navigation", { name: "Finished threads" })).getAllByRole("button");
+      within(screen.getByRole("navigation", { name: "Threads to review" })).getAllByRole("button");
     act(() => rows()[0]?.focus());
     expect(rows()[0]).toHaveFocus();
     // A click on a part of the window that takes no focus drops it to the body
@@ -387,7 +387,7 @@ describe("ReviewPage", () => {
     const page = props();
     render(<ReviewPage {...page} />);
     const rows = () =>
-      within(screen.getByRole("navigation", { name: "Finished threads" })).getAllByRole("button");
+      within(screen.getByRole("navigation", { name: "Threads to review" })).getAllByRole("button");
 
     act(() => rows()[1]?.focus());
     expect(within(current()).getByRole("heading", { name: "Add the export route" })).toBeVisible();
@@ -546,12 +546,12 @@ describe("ReviewPage", () => {
 
     view.rerender(<ReviewPage {...page} entries={[third, first]} />);
 
-    expect(screen.getByText("2 finished threads")).toBeVisible();
+    expect(screen.getByText("2 unread threads")).toBeVisible();
     expect(
       within(current()).getByRole("heading", { name: "Tidy the settings copy" }),
     ).toBeVisible();
     view.rerender(<ReviewPage {...page} entries={[]} />);
-    expect(screen.getByRole("status")).toHaveTextContent("No unread finished threads");
+    expect(screen.getByRole("status")).toHaveTextContent("No unread threads to review");
   });
 
   it("keeps the selected thread when board facts re-sort the list after the first paint", async () => {
@@ -574,7 +574,7 @@ describe("ReviewPage", () => {
     render(<ReviewPage {...props({ entries: [first, second], source })} />);
 
     await waitFor(() => {
-      const titles = within(screen.getByRole("navigation", { name: "Finished threads" }))
+      const titles = within(screen.getByRole("navigation", { name: "Threads to review" }))
         .getAllByRole("button")
         .map((row) => row.querySelector(".review-row__title")?.textContent);
       expect(titles).toEqual(["Add the export route", "Fix the sidebar clip"]);
@@ -595,7 +595,7 @@ describe("ReviewPage", () => {
     });
     render(<ReviewPage {...props({ source })} />);
 
-    const row = within(screen.getByRole("navigation", { name: "Finished threads" })).getAllByRole(
+    const row = within(screen.getByRole("navigation", { name: "Threads to review" })).getAllByRole(
       "button",
     )[0];
     await waitFor(() => expect(source.loadFacts).toHaveBeenCalled());

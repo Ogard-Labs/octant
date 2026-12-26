@@ -70,12 +70,12 @@ export type ConnectorAppCall =
 const encoder = new TextEncoder();
 
 /** Reuse the ticket's reply path to notify the live page without reloading it. */
-export function connectorAppDisplayContext(fullScreen: boolean) {
+export function connectorAppDisplayContext(fullScreen: boolean, theme: "light" | "dark") {
   return {
     channel: CONNECTOR_APP_BRIDGE_CHANNEL,
     type: "app-result",
     id: CONNECTOR_APP_CONTEXT_ID,
-    payload: JSON.stringify({ displayMode: fullScreen ? "fullscreen" : "inline" }),
+    payload: JSON.stringify({ displayMode: fullScreen ? "fullscreen" : "inline", theme }),
   } as const;
 }
 

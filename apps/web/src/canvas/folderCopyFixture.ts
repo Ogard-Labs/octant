@@ -31,6 +31,27 @@ const copy = {
 const deck = { blockId: "sales", title: "Quarterly review" };
 const deckFile = { name: "Quarterly review.pptx", byteLength: 24576 };
 
+function savedEntry(details: typeof copy, path: string) {
+  return {
+    ...details,
+    exportId: "55555555-5555-4555-8555-555555555555",
+    recordedAt: now,
+    outcome: { kind: "saved", path },
+  };
+}
+
+/** The same confirmed version-one copy seen from Export as the artifact advances. */
+export function savedCopyHistory(canvasId: string, currentSequence: number) {
+  return decodeCanvasExportHistory({
+    schemaVersion: 1,
+    kind: "canvas-export-history",
+    canvasId,
+    scope: "all",
+    currentSequence,
+    entries: [savedEntry(copy, copyPath)],
+  });
+}
+
 /** The same synthetic host replies for the DOM and rendered picker checks. */
 export function folderCopyFixture(scenario: "report" | "decks" = "report") {
   const decks = scenario === "decks";
@@ -163,16 +184,7 @@ export function folderCopyFixture(scenario: "report" | "decks" = "report") {
         canvasId: quarterlyCanvasId,
         scope: "folder",
         currentSequence: 2,
-        entries: saved
-          ? [
-              {
-                ...details,
-                exportId: "55555555-5555-4555-8555-555555555555",
-                recordedAt: now,
-                outcome: { kind: "saved", path: destinationPath },
-              },
-            ]
-          : [],
+        entries: saved ? [savedEntry(details, destinationPath)] : [],
       }),
   } satisfies Partial<CanvasClient>;
 }

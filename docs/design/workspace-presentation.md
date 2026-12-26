@@ -191,12 +191,18 @@ Return focus to the composer only after a successful [copy to the draft](workspa
 
 In both Document and its full tab, keep the worksheet tabs and read-only
 formula bar above the scrolling grid. Show the selected address, value or
-formula and any stored result status. Show the same percentage, date or
-uncertain value and its explanation in the grid and selected cell contents. Tell
-keyboard and screen reader users when a stored result may be out of date.
+formula and any stored result status. Show identical formatted numbers,
+percentages, dates and fallback explanations in the grid and selected
+cell contents. In unmerged cells, right-align amounts and percentages,
+including cached results. Keep text left-aligned even when it looks like
+a number. Tell keyboard and screen reader users when a stored result
+may be out of date.
 Wrap long expressions within a bounded area. Keep lettered columns and
-numbered rows visible while scrolling. Frame the selected cell in the accent
-and keep keyboard focus visible.
+numbered rows visible while scrolling. Frame the active cell in the accent
+and keep keyboard focus visible. For a [worksheet range](workspace.md#panes-and-content-navigation),
+tint every selected cell and expose the selection to screen readers. Keep
+one tab stop at the moving end. Show the range address beside the active
+cell's address and contents. The full tab has no **Quote** button.
 
 In a [local workbook](workspace.md#panes-and-content-navigation), keep frozen
 rows below the letters and frozen columns beside the row numbers. Their

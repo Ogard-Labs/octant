@@ -1794,9 +1794,12 @@ The shelf's `data-shelf` value stays `completed`, separate from its label.
 
 The **Review page** lists the threads waiting for review, by one predicate
 (`isWaitingForReview`: unread, not working, not on a shelf), so every count of
-them and the page's rows never disagree. Empty, it says so in those terms, "No
-unread finished threads": a thread a person has opened leaves this list and
-still stands under Finished on the Board until it is settled. A Code thread's
+them and the page's rows agree. Count unread threads, including failed and
+limited turns. Opening a thread removes it from Review. A finished thread stays
+under Finished on the Board until it is settled. Use “Unread” for a secondary
+read mark in the sidebar's accessible name. Reserve “Finished” for the primary
+status. A stored Code wait or interruption suppresses the finished notification
+without creating a new approval or waking a snoozed thread. A Code thread's
 checkout diff remembers Unified or Side by side in this window, set from the Review bar's
 **More review actions** menu together with Ignore whitespace (maintainer request,
 2026-11-16; the menu's button wears a dot while either is off its default, and
@@ -2024,12 +2027,13 @@ person has not changed focus or selection in the meantime.
 An access refusal clears both views.
 
 In Document beside an editable local Work or Code thread, **Quote** copies
-one nonempty paragraph, cell, slide body or page of extracted PDF text to
-that thread's current draft. Include the target ID, content digest and
+one nonempty paragraph, cell, worksheet range, slide body or page of extracted
+PDF text to that thread's current draft. Include the target ID, content digest and
 location in the existing fenced quote. Keep formula and stored result
 status together. Leave out speaker notes and the opaque file reference.
-Label excerpts longer than 4,000 code units and cut them at a complete
-character. The quote is draft text the person can review or remove. It
+A selection of several cells must fit in full. For other selections, label
+excerpts longer than 4,000 code units and cut them at a complete character.
+The quote is draft text the person can review or remove. It
 does not send anything, grant access or follow later document changes.
 
 Before copying, recheck the same target through the host and validate the
@@ -2069,11 +2073,35 @@ In a workbook the first row is data. The reader can choose a sheet and select
 one cell by clicking or using the arrow keys. Home and End move across the row,
 Ctrl or Command with Home or End moves to the first or last cell in the grid,
 and Page Up or Page Down moves ten rows. Shift+Tab from the grid reaches the
-scrollable cell contents. Tab returns to the cell. Only **Quote** copies a cell to the draft. The
-formula bar shows the stored expression when available. A shared formula may
-supply only a result. Distinguish cached results, missing results and errors,
-including a stored zero or false. A cached result may be stale. Never calculate
-formulas or follow references.
+scrollable cell contents. Tab returns to the cell. Only **Quote** copies
+the selection to the draft. The formula bar shows the stored expression
+when available. A shared formula may supply only a result. Distinguish
+cached results, missing results and errors, including a stored zero or
+false. A cached result may be stale. Never calculate formulas or follow
+references.
+
+In a selectable local workbook, Shift plus an arrow key extends or shrinks
+one rectangle from the first cell. Shift-click sets the opposite corner.
+Stay inside the decoded worksheet and include every merged cell the rectangle
+touches in full. A plain click or navigation key returns to one cell. Keep
+the active cell when moving to the formula bar and back. Preserve the range
+as more rows load. Clear it when an endpoint disappears, the person switches
+worksheets or the file version changes. **Edit** remains a single-input action.
+
+In Document, **Quote** names the full range in A1 notation and rechecks it
+as one selection. Use worksheet order, including rows outside the viewport.
+Separate columns with tabs and rows with line breaks. Quote fields containing
+tabs, line breaks or double quotes and double any quotes within them. Keep
+blank positions, including those covered by a merge. Copy its top-left
+content once. Keep each formula and its result status in the same field.
+[Display masking](secret-guard.md) leaves the original quote intact.
+
+Withhold **Quote** for empty selections or inconsistent row windows. Count
+separators, field escaping and warnings toward the 4,000 UTF-16 code unit
+limit. A nonempty rectangle needs at least one code unit per cell including
+separators, so reject larger areas before reading their contents. If the
+whole range cannot fit, ask the person to select fewer cells. An excerpt
+would lose the correspondence between the cells and their addresses.
 
 For a local workbook, keep the leading rows and columns frozen when the
 worksheet has one normal left-to-right sheet view and one `frozen` or
@@ -2113,22 +2141,33 @@ For local Document previews in Work and Code, read the cell's number format
 only from the workbook's internal styles part. Apply it to numeric inputs
 and cached numeric formula results. **Quote** uses the displayed value and keeps
 the formula and stale result warning when present. **Edit** reads the
-stored input. Other readers keep the stored values, including after a local
+stored input. Only local chunks identify formatted amounts and percentages
+by row and column for alignment. Count those coordinates against the chunk
+and render limits. Other readers keep the stored values, including after a local
 cache hit.
 
+Show built-in formats 1 (`0`) and 2 (`0.00`) with zero or two decimal
+places. Formats 3 (`#,##0`) and 4 (`#,##0.00`) also separate thousands
+with commas. Use a period for the decimal point. For example, `1234.505`
+reads as `1235`, `1234.51`, `1,235` or `1,234.51`, respectively.
+Keep General and custom decimal patterns as stored.
+
 Show built-in formats 9 (`0%`) and 10 (`0.00%`) as percentages with zero
-or two decimal places. Scale the stored decimal by 100 and round once,
-with ties away from zero. Omit the minus sign when the result rounds to
-zero. For example, `0.125` reads as `13%` or `12.50%`. Keep the original
-value and explain the fallback for unsafe numbers, custom percentage
-patterns and ambiguous styles. Never infer a percentage from a heading,
-text or the size of a number.
+or two decimal places. Scale the stored decimal by 100 before rounding.
+For example, `0.125` reads as `13%` or `12.50%`.
+
+For all six formats, round once from the stored digits, with ties away
+from zero. Omit the minus sign when the result rounds to zero. Keep the
+original value and explain the fallback for unsafe numbers, inputs longer
+than 128 characters, custom percentage patterns and ambiguous styles,
+including custom overrides of these built-in IDs. Never infer a format
+from a heading, text or the size of a number.
 
 Use the workbook's 1900 or 1904 date system (1900 when omitted).
 Show recognizable calendar dates as `YYYY-MM-DD`,
 including a 24-hour clock for date-time formats or fractional days. Keep the
-workbook's wall time, independent of the computer's time zone. Keep ordinary
-numbers, clock-only and elapsed time values as stored. Do not infer dates
+workbook's wall time, independent of the computer's time zone. Keep
+clock-only and elapsed time values as stored. Do not infer dates
 from text, magnitude or headings.
 Show the original serial and an explanation for an unknown system, unresolved
 format, out-of-range date or Excel's fictitious leap day (day 60 in 1900).
@@ -2150,8 +2189,9 @@ The read-only Word, workbook and slide XML readers accept bounded UTF-8 parts wi
 Office namespaces, reject DTDs and use only internal package relationships.
 In previews, Word structure, worksheet edit identities, formula details, frozen panes, merged cells,
 slide table ranges and speaker notes travel only in authorized local file
-chunks, including on a cache hit. The [local Work and Code editor](#powerpoint-text-boxes)
-can also read [speaker notes](#powerpoint-speaker-notes) with the complete slide text. The chunks use the
+chunks, including on a cache hit. The [local Work and Code editor](#editing-local-office-files)
+can also read [table cells](#powerpoint-table-cells) and [speaker notes](#powerpoint-speaker-notes)
+with the complete slide text. The chunks use the
 existing chunk and render budgets. Prefer paragraph text when Word structure
 does not fit. Omit slide table ranges when the slide text is clipped or the
 ranges would displace slide text or notes.
@@ -2574,7 +2614,8 @@ file. Save remains the explicit disk write.
 In **Document** beside the active local Work or Code thread, choose **Edit** for the
 selected Word paragraph, a nonempty unmerged input on any supported visible Excel worksheet or the
 current PowerPoint slide. For a slide, choose a title, a body line, a
-[text box line](#powerpoint-text-boxes) or **Speaker notes**.
+[text box line](#powerpoint-text-boxes), a [table cell](#powerpoint-table-cells)
+or **Speaker notes**.
 A slide without editable text still offers notes. Review
 the original and proposed value together. **Save** or Ctrl/Cmd+Enter applies
 the change. **Cancel** discards it. Escape keeps a changed proposal open.
@@ -2620,9 +2661,9 @@ Compare the rows Document can show on each sheet before and after
 the proposed change, with formula caches cleared in the proposed file.
 Each row must fit in a 256 KiB chunk to be shown. All sheets share the
 4 MiB render limit. Use the same accounting as Document, including formatted
-dates, formula details and frozen panes. A partial preview can still be
-edited. Refuse a save that would hide a previously visible row, even on
-another sheet. A change in chunk boundaries alone is safe.
+numbers and dates, formula details and frozen panes. A partial preview
+can still be edited. Refuse a save that would hide a previously visible
+row, even on another sheet. A change in chunk boundaries alone is safe.
 
 The host requires a regular single-link file, the active local window and
 thread, a current Project binding and an authorized folder. Refuse Plan,
@@ -2669,7 +2710,7 @@ or recovery store. A structural check cannot guarantee native layout.
 #### PowerPoint text boxes
 
 In the local editor, keep the title first, then list subtitle, body and
-text box paragraphs in shape order. Label each nonempty box paragraph
+text box paragraphs and eligible table cells in shape order. Label each nonempty box paragraph
 **Text box N, line M**. Count standalone text boxes on that slide, including
 read-only boxes, and count paragraphs within the box, including empty ones.
 Keep these numbers separate from the placeholder line numbers. On a conflict,
@@ -2690,6 +2731,34 @@ as for placeholders. Only the affected text runs may change. Preserve
 geometry, other shapes, masters, notes and unrelated parts. Reopen the
 result and compare the complete editor text before writing.
 
+#### PowerPoint table cells
+
+In **Edit slide N**, choose **Table N, row R, column C** under **Slide text**.
+Number grids as they appear in the preview, including read-only grids. Count
+rows and columns from one, including headers and blanks. Keep flattened
+tables out of the numbering. Match each grid to the same table element in
+the slide part and check the cell text against its preview range. Bind the
+choice to presentation position, slide ID, frame ID, grid number, row and
+column. On a conflict only show a current value if all still match.
+
+Allow one nonblank, single-line value per save in a visible, top-level
+native table with a rectangular grid and no merged cells. Require one
+paragraph with one or more ordinary text runs in the selected cell. Treat
+the runs as one value only when their `a:rPr` properties are byte-for-byte
+identical or all absent. Keep the whole cell read-only if styles differ, even when
+the change would fit in one run. Skip cells with fields, links, breaks
+or unsupported formatting. Keep other cells independent. Leave grouped,
+hidden, locked, linked or character-animated frames read-only. Never infer
+an edit from repeated text or from a grid that did not fit in the preview.
+
+Change only the text in affected runs. Preserve every run, including runs
+left empty by an edit. Keep run and cell formatting, table style,
+geometry, other slides, notes and all unrelated parts intact. Reopen the
+package and require the complete proposed text and the edited grid to
+remain available before writing. Other slide or notes edits may change
+which optional grids fit. Compare those changes against the original field
+selection. Keep table choices out of the legacy Markdown view.
+
 #### PowerPoint speaker notes
 
 Edit one slide’s notes at a time. The local editor marks each notes paragraph
@@ -2699,7 +2768,7 @@ Markdown exports. Compare the complete notes to the current slide in the
 preview. Refuse clipped input or output. Slide text and notes together must
 fit the 256 KiB slide limit and the host’s cumulative render limit. Optional
 table ranges can be dropped to keep the text. When the slide has more than
-128 projected title, body and text box lines, allow only **Speaker notes**
+128 projected title, body, text box and table cell lines, allow only **Speaker notes**
 in the editor.
 
 Follow presentation order and the selected slide’s internal notes relationship.
@@ -4183,7 +4252,9 @@ decision, 2026-12-01). The settings it may ask about are
 the ones for appearance and thread behaviour; for access levels, limits,
 providers and grants it opens the Settings page instead. Asked to show a
 thread or a Settings page, Navigator opens it in the window at once, with no
-card, stepping out of Navigator's workspace view to show it.
+card, stepping out of Navigator's workspace view to show it. The window
+follows the host's tool approval notices for both proposals and open requests.
+While visible, it checks every 30 seconds to recover a missed notice.
 Above the composer a **Following** list names the threads this window's
 confirmed cards started or messaged, the newest eight, each with its state from
 this computer's active work in the Board's groups and words (or Finished once

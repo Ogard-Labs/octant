@@ -41,7 +41,7 @@ function confirmLink(url: string): Promise<boolean> {
  * documents and declared frame origins.
  */
 export function ConnectorAppPage(props: ConnectorAppPageProps) {
-  const { colors } = useTheme();
+  const { colors, scheme } = useTheme();
   const { frameOrigins, source, stop, ask, askHost, displayMode, permissions } = props;
   const document = useMemo(
     () =>
@@ -75,11 +75,11 @@ export function ConnectorAppPage(props: ConnectorAppPageProps) {
     relay.current = relayed;
     return () => relayed.close();
   }, [ask, askHost, displayMode, touches]);
-  const shareMode = useCallback(() => {
-    const { id, payload } = connectorAppDisplayContext(props.fullScreen);
+  const shareContext = useCallback(() => {
+    const { id, payload } = connectorAppDisplayContext(props.fullScreen, scheme);
     view.current?.injectJavaScript(appResultScript(id, payload));
-  }, [props.fullScreen]);
-  useEffect(shareMode, [shareMode]);
+  }, [props.fullScreen, scheme]);
+  useEffect(shareContext, [shareContext]);
   const grants = connectorAppWebViewGrants(props.permissions);
   const style = useMemo(
     () =>
@@ -110,7 +110,7 @@ export function ConnectorAppPage(props: ConnectorAppPageProps) {
       onContentProcessDidTerminate={() => stop("The app's page went away, so it was stopped.")}
       onError={() => stop("The phone could not load the app's page.")}
       onHttpError={() => stop("The computer refused the app's page.")}
-      onLoad={shareMode}
+      onLoad={shareContext}
       onMessage={(event) => {
         const message = readWebViewMessage(
           source.kind === "paired" ? source : src,

@@ -1,18 +1,30 @@
-import { decodeImportedTerminalSession } from "@octant/contracts";
+import { decodeImportedTerminalSession, decodeProviderInstanceId } from "@octant/contracts";
 import { AggregateId } from "@octant/contracts/events";
+import { decodeSafeNetworksView } from "@octant/contracts/safe-networks";
+import { decodeSecretStoresResult } from "@octant/contracts/secret-stores";
 import type { ShieldServer, MemberInstallResult } from "@octant/contracts/shield-servers";
 import { createRoot } from "react-dom/client";
 import { XtermTerminalAdapter, type TerminalOutputSink } from "../code/XtermTerminalAdapter";
 import { TerminalDisplayMaskContext } from "../code/terminalDisplayMask";
 import "../code/code-terminal-pane.css";
+import { ComposerContextMeter } from "../context/ComposerContextMeter";
+import {
+  ComposerContextMeterGate,
+  ComposerContextMeterProvider,
+} from "../context/composerContextMeterScope";
 import { SettingsDisplayMaskContext } from "../privacy/displayMask";
+import { ProviderLinkedKeyEditor } from "../providers/ProviderLinkedKeyEditor";
+import { DesktopSpendCapSettings } from "../settings/DesktopSpendCapSettings";
 import { RemoteSetupChecks } from "../settings/RemoteSetupChecks";
+import { SafeNetworksSettings } from "../settings/SafeNetworksSettings";
+import { SecretStoresClientContext } from "../settings/SecretStoresClientContext";
 import { SshHostSessionSheet } from "../settings/SshHostSessionSheet";
 import "../styles/extensions-settings.css";
 import { CreateFromTerminalSessionPicker } from "../terminalSessions/CreateFromTerminalSessionPicker";
 import { ImportedTerminalHistory } from "../terminalSessions/ImportedTerminalHistory";
 import { TranscriptDisplayMaskContext } from "../transcript/displayMask";
 import { IconDefaults } from "../ui/IconDefaults";
+import { ProjectSpendCeilingSection } from "../usage/ProjectSpendCeilingSection";
 import { ProviderUsageHistoryWorkspace } from "../usage/ProviderUsageHistoryWorkspace";
 import { ProviderUsageLimitsPanel } from "../usage/ProviderUsageLimitsPanel";
 import {
@@ -64,6 +76,11 @@ const inspect = async (): Promise<MemberInstallResult> => ({
   },
 });
 
+const gateway = decodeProviderInstanceId("80000000-0000-4000-8000-000000000501");
+const unexpectedChange = async (): Promise<never> => {
+  throw new Error("Changing the display must not write settings.");
+};
+
 let terminal: TerminalOutputSink | undefined;
 const surfaces = {
   history: (
@@ -79,6 +96,103 @@ const surfaces = {
   ),
   usage: (
     <ProviderUsageHistoryWorkspace client={{ load: async () => localUsageHistoryFixture() }} />
+  ),
+  billing: (
+    <div className="visual-check__pane visual-check__pane--padded">
+      <ProjectSpendCeilingSection
+        projectId={CODE_PROJECT.id}
+        inSettings
+        client={{
+          snapshot: async () => ({}),
+          execute: async () => {
+            throw new Error("The draft must stay local");
+          },
+        }}
+      />
+      <ComposerContextMeterProvider
+        status="not-planned"
+        fallback={{
+          inputTokens: 400,
+          outputTokens: 25,
+          contextTokens: 328,
+          costUsd: 12.37,
+          limits: [],
+        }}
+      >
+        <ComposerContextMeterGate enabled>
+          <ComposerContextMeter />
+        </ComposerContextMeterGate>
+      </ComposerContextMeterProvider>
+    </div>
+  ),
+  settings: (
+    <div
+      className="visual-check__pane visual-check__pane--padded"
+      style={{ container: "settings-content / inline-size" }}
+    >
+      <div className="setgroup">
+        <DesktopSpendCapSettings
+          client={{
+            request: async (request) =>
+              request.kind === "spend"
+                ? {
+                    status: "spend",
+                    summary: { month: "2026-10", spentUsdCents: 3217, monthlyCapUsdCents: 9600 },
+                  }
+                : unexpectedChange(),
+          }}
+        />
+      </div>
+      <SecretStoresClientContext
+        value={{
+          read: async () =>
+            decodeSecretStoresResult({
+              kind: "secret-stores-view",
+              brokerAvailable: true,
+              stores: [
+                {
+                  kind: "onepassword",
+                  label: "1Password",
+                  linked: true,
+                  linkedAt: VISUAL_NOW,
+                  tool: "ready",
+                },
+              ],
+            }),
+          execute: async (command) =>
+            command.kind === "read-provider-key-reference"
+              ? decodeSecretStoresResult({
+                  kind: "secret-stores-provider-reference",
+                  instanceId: gateway,
+                  reference: { store: "onepassword", reference: "op://WorkVault/Gateway/token" },
+                })
+              : unexpectedChange(),
+        }}
+      >
+        <ProviderLinkedKeyEditor instanceId={gateway} displayName="Build provider" />
+      </SecretStoresClientContext>
+      <SafeNetworksSettings
+        projectNames={new Map()}
+        client={{
+          read: async () =>
+            decodeSafeNetworksView({
+              enforced: true,
+              limitsOn: true,
+              account: [{ kind: "host", host: "registry.example.org", port: 443 }],
+              refused: [
+                {
+                  host: "cdn.example.org",
+                  port: 8443,
+                  runtime: "codex",
+                  requests: 7,
+                  lastRefusedAt: VISUAL_NOW,
+                },
+              ],
+            }),
+          command: unexpectedChange,
+        }}
+      />
+    </div>
   ),
   limits: (
     <div className="visual-check__pane" style={{ container: "settings-content / inline-size" }}>

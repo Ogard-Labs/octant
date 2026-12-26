@@ -127,6 +127,7 @@ import {
 } from "./canvas/canvasExportEventStore";
 import { CanvasExportService } from "./canvas/canvasExportService";
 import { canvasExportTargetBindings } from "./canvas/canvasExportTargets";
+import { createSharehtmlPort } from "./canvas/sharehtmlPort";
 import {
   CANVAS_ACTION_RECEIPT_RECORDED,
   CANVAS_CREATED,
@@ -425,17 +426,17 @@ function createRevisionRoute(
           files: createCanvasExportFilePort(),
           newTempId: () => "temp",
           sharehtml: {
-            pages: {
-              createPage: async (html) => {
-                publishedPages?.push(html);
-                return {
-                  kind: "created",
+            pages: createSharehtmlPort(async (_, request) => {
+              publishedPages?.push(request.body);
+              return Response.json(
+                {
                   id: "2b6f0c1e-7d2a-4d5a-9b1c-4f2e8a9d3c71",
                   url: "https://k3x9q2a.sharehtml.org/",
                   manageUrl: "https://sharehtml.org/m/manage-key",
-                };
-              },
-            },
+                },
+                { status: 201 },
+              );
+            }),
           },
         },
         id,
@@ -4274,9 +4275,13 @@ describe("canvas routes", () => {
 
   it("shares a Canvas owned by a Chat thread outside every Project through a link destination once the person approves, and refuses a window in another mode", async () => {
     const publishedPages: string[] = [];
+    let journal: Journal | undefined;
     const route = createRevisionRoute(new CanvasProjection(), {
       threadOwned: true,
       publishedPages,
+      journal: (opened) => {
+        journal = opened;
+      },
     });
     const headers = { "x-octant-window-capability": windowCapability };
     const post = (handler: typeof route, path: string, body: unknown) =>
@@ -4328,12 +4333,20 @@ describe("canvas routes", () => {
     expect(decided).toMatchObject({
       kind: "exported",
       record: {
+        payloadDigest: prepared.card.payloadDigest,
+        targetId: "sharehtml",
         outcome: {
           kind: "receipt",
           receipt: { kind: "link", href: "https://k3x9q2a.sharehtml.org/" },
         },
       },
     });
+    expect(JSON.stringify(decided)).not.toMatch(/manageUrl|manage-key/);
+    const recorded = JSON.stringify(
+      journal?.replayAggregateType({ aggregateType: "canvas-export", afterSequence: 0, limit: 10 }),
+    );
+    expect(recorded).toContain("https://k3x9q2a.sharehtml.org/");
+    expect(recorded).not.toMatch(/manageUrl|manage-key/);
     expect(publishedPages).toHaveLength(1);
     expect(publishedPages[0]).toContain("A bounded Canvas");
     // The page that leaves names no thread, host, or Canvas.

@@ -33,6 +33,27 @@ export async function verifySlideReading(page: Page, artifacts: string) {
     await page.screenshot({ path: resolve(artifacts, `slide-text-box-${mode}.png`) });
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await dialog.waitFor({ state: "hidden" });
+    const table = page.getByRole("table", { name: "Table 1" });
+    await table.getByText("Draft", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Edit slide 1" }).click();
+    await menu.click();
+    const cell = "Table 1, row 2, column 2";
+    await page.getByRole("option", { name: cell, exact: true }).click();
+    expect(await menu.textContent()).toContain(cell);
+    expect(await proposal.inputValue()).toBe("Draft");
+    await proposal.fill(" ");
+    expect(await dialog.getByRole("button", { name: "Save" }).isDisabled()).toBe(true);
+    await proposal.fill("Ready");
+    expect(await dialog.getByRole("button", { name: "Save" }).isEnabled()).toBe(true);
+    expect(
+      await dialog.evaluate(
+        (el) => el.scrollWidth <= el.clientWidth && el.clientWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await page.screenshot({ path: resolve(artifacts, `slide-table-cell-${mode}.png`) });
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await dialog.waitFor({ state: "hidden" });
+    expect(await table.innerText()).toContain("Draft");
     await page
       .getByRole("region", { name: "Speaker notes" })
       .getByText("Review on Friday")

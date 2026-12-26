@@ -541,6 +541,39 @@ policy, host authorization and saved data intact.
   tooltips, accessible names and table cells that disclose amounts. Sort
   models by tokens instead of spend. Keep the original readings, token
   chart and token shares. Restore the chosen cost source when masking ends.
+- Hide costs in [thread usage](../../apps/web/src/usage/UsageThreadMetrics.tsx),
+  Thread info, Turn details, the [agent session summary](../../apps/web/src/harness/NativeHarnessSessionCard.tsx),
+  expanded turns, [turn diagnostics](../../apps/web/src/usage/TurnDiagnosticsWorkspace.tsx)
+  and the [composer context meter](../../apps/web/src/context/ComposerContextMeter.tsx).
+  Apply the same rule to open popovers, accessible names and tooltips.
+  Keep token counts, timings and cache readings available.
+- For [thread](../../apps/web/src/usage/ThreadUsagePanel.tsx) and
+  [Project](../../apps/web/src/usage/ProjectSpendCeilingSection.tsx) spend
+  ceilings, hide money amounts in summaries, controls and messages. Keep
+  a pending dollar amount in memory while masked. Never submit a hidden
+  amount or its placeholder. Restore the draft when masking ends.
+- Hide the [monthly desktop cap](../../apps/web/src/settings/DesktopSpendCapSettings.tsx),
+  spending, [hourly rate](../../apps/web/src/projects/ProjectDesktopRecipeSection.tsx)
+  and [start estimate](../../apps/web/src/desktop/DesktopPane.tsx), including
+  in an open confirmation. Preserve drafts. Require the person to see the
+  amounts before changing the cap, saving a billed recipe, removing a key
+  that resubmits its rate or confirming a billed start. Restoring an unfinished
+  cap must never submit the previous amount.
+- Hide saved and typed item addresses in [secret stores](../../apps/web/src/settings/SecretStoresSettingsSection.tsx),
+  [provider keys](../../apps/web/src/providers/ProviderLinkedKeyEditor.tsx)
+  and [command bindings](../../apps/web/src/settings/CommandCredentialBindingsSettings.tsx).
+  Hide command details, AWS key references, [Google Cloud account details](../../apps/web/src/settings/GoogleCliAccountSettings.tsx)
+  and messages that could repeat the original values. Keep pending input
+  in memory on the same host without submitting it while hidden.
+- In [Thread secrets settings](../../apps/web/src/settings/ThreadSecretsSettings.tsx),
+  replace names and labels with stable numbers, hide thread titles and keep
+  source and lifetime visible. Close any pending revoke or forget dialog
+  and require a fresh choice once the names are visible again.
+- In [Network limits](../../apps/web/src/settings/SafeNetworksSettings.tsx),
+  hide trusted places, refused addresses, ports, Project names, drafts and
+  host errors, including in open menus and accessible names. Keep request
+  counts and runtime names visible. Make network settings read-only until
+  the person can see the targets again. Restore their drafts and selection.
 - In [Usage limits](../../apps/web/src/usage/ProviderUsageLimitsPanel.tsx),
   number accounts and computers consistently across refreshes. Hide names,
   plan details and billing information in the rows, pooled meters, accessible

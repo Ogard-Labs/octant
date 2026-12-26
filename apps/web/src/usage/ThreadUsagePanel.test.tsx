@@ -1,4 +1,10 @@
-import { render as renderElement, screen, waitFor, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render as renderElement,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import type { ComponentProps, ReactElement } from "react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -9,6 +15,7 @@ import {
   type UsageDashboardClient,
 } from "@octant/client-runtime";
 import { ThreadSpendCeiling, ThreadUsagePanel, useThreadSpendCeiling } from "./ThreadUsagePanel";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 
 /** The usage row and the spend ceiling's row under it, with one ceiling reading for the thread. */
 function ThreadUsageRows(
@@ -291,6 +298,103 @@ describe("ThreadUsagePanel", () => {
     expect(
       await screen.findByRole("button", { name: "Spend ceiling, 2M tokens · $5" }),
     ).toBeInTheDocument();
+  });
+
+  it("masks the ceiling row, refusal and open sheet without sending or losing a money draft", async () => {
+    const user = userEvent.setup();
+    const client = { load: vi.fn().mockResolvedValue(dashboard(4, 0)) };
+    const snapshot = vi.fn().mockResolvedValue({
+      thread: { version: 2, policy: { costBudgetUsdCents: 25_40 } },
+      threadRemaining: { ceilingUsdCents: 25_40, remainingUsdCents: 14_60 },
+      projectRemaining: {
+        ceilingTokens: 900,
+        remainingTokens: 700,
+        ceilingTurns: 18,
+        remainingTurns: 12,
+        ceilingRunTimeSeconds: 7200,
+        remainingRunTimeSeconds: 3600,
+      },
+      refusal: {
+        dimension: "monetary",
+        message:
+          "This thread's money ceiling has $14.60 remaining of $25.40. This request needs $19.35. Open Usage.",
+      },
+    });
+    const execute = vi.fn().mockResolvedValue({ kind: "raised" });
+    const spendCeilingClient = { snapshot, execute };
+    const pane = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <ThreadUsageRows
+          client={client}
+          spendCeilingClient={spendCeilingClient}
+          subjectId="73000000-0000-4000-8000-000000000001"
+          subjectType="chat-thread"
+        />
+      </SettingsDisplayMaskContext>
+    );
+    const { rerender } = renderElement(pane(true));
+    const name = "Spend ceiling, 900 tokens · 18 turns · 2h · ••••";
+    const trigger = await screen.findByRole("button", { name });
+    expect(trigger).toHaveAttribute("title", name);
+    expect(screen.getByRole("alert")).toHaveTextContent("This request needs ••••. Open Usage.");
+    expect(document.body.innerHTML).not.toMatch(/14\.60|25\.40|19\.35/);
+    await user.click(trigger);
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "700 of 900 tokens remaining · 12 of 18 turns remaining · 1h of 2h agent run time remaining · •••• of •••• remaining",
+    );
+
+    rerender(pane(false));
+    expect(trigger).toHaveAccessibleName("Spend ceiling, 900 tokens · 18 turns · 2h · $25.40");
+    expect(screen.getByRole("status")).toHaveTextContent("$14.60 of $25.40 remaining");
+    expect(screen.getByRole("alert")).toHaveTextContent("This request needs $19.35.");
+    const money = screen.getByLabelText("Money ceiling in US dollars");
+    await user.type(money, "83.71");
+    rerender(pane(true));
+    expect(money).toHaveValue("••••");
+    expect(money).toHaveAttribute("readonly");
+    expect(document.body.innerHTML).not.toMatch(/14\.60|25\.40|19\.35|83\.71/);
+    const raise = screen.getByRole("button", { name: "Raise spend ceiling" });
+    expect(raise).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Clear ceiling" })).toBeDisabled();
+    fireEvent.submit(raise.closest("form")!);
+    expect(execute).not.toHaveBeenCalled();
+    expect(snapshot).toHaveBeenCalledOnce();
+    expect(client.load).toHaveBeenCalledOnce();
+
+    rerender(pane(false));
+    expect(money).toHaveValue("83.71");
+    expect(money).not.toHaveAttribute("readonly");
+    await user.click(raise);
+    expect(execute).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "raise-spend-ceiling", costBudgetUsdCents: 83_71 }),
+    );
+  });
+
+  it("lets a thread set a token budget under a masked Project ceiling and masks host errors in both places", async () => {
+    const snapshot = vi.fn().mockResolvedValue({
+      project: { version: 2, policy: { costBudgetUsdCents: 66_80 } },
+      projectRemaining: { ceilingUsdCents: 66_80 },
+    });
+    const execute = vi.fn().mockRejectedValue(new Error("Budget changed to $67.90."));
+    renderElement(
+      <SettingsDisplayMaskContext value={{ enabled: true }}>
+        <ThreadUsageRows
+          client={undefined}
+          spendCeilingClient={{ snapshot, execute }}
+          subjectId="73000000-0000-4000-8000-000000000001"
+          subjectType="chat-thread"
+        />
+      </SettingsDisplayMaskContext>,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "Spend ceiling, ••••" }));
+    expect(await screen.findByRole("status")).toHaveTextContent("money cannot be measured");
+    await userEvent.type(screen.getByLabelText("Token spend ceiling"), "750");
+    await userEvent.click(screen.getByRole("button", { name: "Set spend ceiling" }));
+    expect(execute).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "set-spend-ceiling", policy: { tokenBudget: 750 } }),
+    );
+    expect(await screen.findAllByText("Budget changed to ••••.")).toHaveLength(2);
+    expect(document.body.innerHTML).not.toMatch(/66\.80|67\.90/);
   });
 
   it("keeps a ceiling error under its row, once, whether the popover is open or closed", async () => {

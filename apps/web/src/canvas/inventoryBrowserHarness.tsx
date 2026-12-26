@@ -19,6 +19,8 @@ import { StrictMode, useCallback, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { IconDefaults } from "../ui/IconDefaults";
 import { CanvasWorkspaceTab } from "./CanvasWorkspaceTab";
+import { CanvasExportPanel } from "./CanvasExportPanel";
+import { publishingFixture } from "./publishingFixture";
 import { CanvasSaveCopyPanel } from "./CanvasSaveCopyPanel";
 import { useCanvasExportFolder } from "./useCanvasExportFolder";
 import { earlierVersionId, folderCopyFixture } from "./folderCopyFixture";
@@ -376,7 +378,9 @@ function OfficeDownloadHarness() {
   );
 }
 
-function FolderCopyHarness() {
+function ExportHarness() {
+  const publishing = params.has("publishing") ? publishingFixture() : undefined;
+  const title = publishing ? "Export" : "Save a copy";
   const client = useMemo(
     () => ({
       ...createHarnessCanvasClient(),
@@ -392,33 +396,47 @@ function FolderCopyHarness() {
       rememberMode={false}
       settings={{
         ...DEFAULT_THEME_SETTINGS,
-        mode: params.get("folder-copy") === "light" ? "light" : "dark",
+        mode:
+          (params.get("folder-copy") ?? params.get("publishing")) === "light" ? "light" : "dark",
         reducedMotion: true,
       }}
     >
       <OctantButton type="button" onClick={() => setOpen(true)}>
-        Save a copy…
+        {title}…
       </OctantButton>
       {open ? (
         <OctantDialog
           className="canvas-workspace-tab__share-dialog"
           describedBy="canvas-export-description"
-          label="Save a copy"
+          label={title}
           labelledBy="canvas-export-title"
           onClose={close}
           open
         >
-          <CanvasSaveCopyPanel
-            canvasId={quarterlyCanvasId}
-            versionId={earlierVersionId}
-            sequence={1}
-            folder={folder}
-            loadOffers={client.exportOffers}
-            loadHistory={client.exportHistory}
-            onPrepare={client.prepareExport}
-            onDecide={client.decideExport}
-            onClose={close}
-          />
+          {publishing ? (
+            <CanvasExportPanel
+              offers={publishing.offers}
+              onPrepare={async () => ({ kind: "approval", card: publishing.card })}
+              onDecide={async ({ decision }) =>
+                decision === "approved"
+                  ? { kind: "exported", record: publishing.record }
+                  : { kind: "denied", message: "Export was not approved." }
+              }
+              onClose={close}
+            />
+          ) : (
+            <CanvasSaveCopyPanel
+              canvasId={quarterlyCanvasId}
+              versionId={earlierVersionId}
+              sequence={1}
+              folder={folder}
+              loadOffers={client.exportOffers}
+              loadHistory={client.exportHistory}
+              onPrepare={client.prepareExport}
+              onDecide={client.decideExport}
+              onClose={close}
+            />
+          )}
         </OctantDialog>
       ) : null}
     </ThemeSettingsProvider>
@@ -434,8 +452,8 @@ createRoot(root).render(
     <IconDefaults>
       {params.has("word") || params.has("excel") || params.has("powerpoint") ? (
         <OfficeDownloadHarness />
-      ) : params.has("folder-copy") ? (
-        <FolderCopyHarness />
+      ) : params.has("folder-copy") || params.has("publishing") ? (
+        <ExportHarness />
       ) : params.has("public-links") ? (
         <PairedCanvasHarness />
       ) : (

@@ -567,6 +567,16 @@ describe("PreviewService.readChunks", () => {
       text: "1904-01-01",
     },
     {
+      fileName: "decimals.xlsx",
+      build: () =>
+        buildStyledWorkbookFixture({
+          styles: '<cellXfs><xf/><xf numFmtId="4"/></cellXfs>',
+          rows: '<row><c s="1"><f>A2/2</f><v>1234.505</v></c></row>',
+        }),
+      field: "numericColumns",
+      text: "1,234.51",
+    },
+    {
       fileName: "percentages.xlsx",
       build: () =>
         buildStyledWorkbookFixture({

@@ -8,6 +8,8 @@ import {
   nestedWordParts,
   packageBytes,
   sharedWorkbookParts,
+  slideTableParts,
+  splitSlideTableParts,
   speakerNotesParts,
   textBoxParts,
   substitute,
@@ -113,7 +115,8 @@ it("keeps duplicate PowerPoint text in a group, table and footer across notes an
   const notes = "ppt/notesSlides/notesSlide1.xml";
   substitute(parts, slide, "<a:t>First</a:t>", "<a:t>Revenue</a:t>");
   const save = createOfficeFile("pptx", parts);
-  const before = "# Revenue\n- Revenue\n> Discuss\n> Revenue\n---\n# Last\n- Fixed";
+  const before =
+    "# Revenue\n- Revenue\n|1.1.1/257.6 Revenue\n> Discuss\n> Revenue\n---\n# Last\n- Fixed";
   const revised = before.replace("> Revenue", "> R&D");
   substitute(parts, notes, "<a:t>Revenue</a:t>", "<a:t>R&amp;D</a:t>");
   await save(before, revised);
@@ -126,11 +129,61 @@ it("patches only the repeated text in the chosen box and paragraph on consecutiv
   const slide = "ppt/slides/slide2.xml";
   const save = createOfficeFile("pptx", parts);
   const before =
-    "# First\n@1.1/257.9 Revenue\n- Revenue\n@2.1/257.7 Revenue\n@2.3/257.7 Revenue\n> Discuss\n> Revenue\n---\n# Last\n- Fixed";
+    "# First\n@1.1/257.9 Revenue\n- Revenue\n|1.1.1/257.6 Revenue\n@2.1/257.7 Revenue\n@2.3/257.7 Revenue\n> Discuss\n> Revenue\n---\n# Last\n- Fixed";
   const revised = before.replace("@2.3/257.7 Revenue", "@2.3/257.7  R&D <final> 😃 ");
   substitute(parts, slide, "<a:t>Reve</a:t>", "<a:t> R&amp;D &lt;final&gt; 😃 </a:t>");
   substitute(parts, slide, "<a:t>nue</a:t>", "<a:t></a:t>");
   await save(before, revised);
   substitute(parts, slide, "<a:t>Revenue</a:t>", "<a:t>--- and # heading</a:t>");
   await save(revised, revised.replace("@1.1/257.9 Revenue", "@1.1/257.9 --- and # heading"));
+});
+
+const tableText =
+  "# First\n- Revenue\n|1.1.1/257.6 Revenue\n|2.1.1/257.7 Revenue\n|2.2.1/257.7 Revenue\n|2.2.2/257.7 Revenue" +
+  "\n> Discuss\n> Revenue\n---\n# Last\n- Fixed";
+
+it("keeps all XML outside the selected table run byte-for-byte across two cell saves", async () => {
+  const parts = slideTableParts();
+  const slide = "ppt/slides/slide2.xml";
+  const save = createOfficeFile("pptx", parts);
+  const after = tableText.replace("|2.2.2/257.7 Revenue", "|2.2.2/257.7  R&D <final> 😃 ");
+  substitute(parts, slide, "<a:t>Reve&#110;ue</a:t>", "<a:t> R&amp;D &lt;final&gt; 😃 </a:t>");
+  await save(tableText, after);
+  substitute(
+    parts,
+    slide,
+    "<a:t> R&amp;D &lt;final&gt; 😃 </a:t>",
+    "<a:t>--- and &gt; notes</a:t>",
+  );
+  await save(after, after.replace(" R&D <final> 😃 ", "--- and > notes"));
+});
+
+it("preserves styled table runs through a boundary insertion and a change across three runs", async () => {
+  const parts = splitSlideTableParts();
+  const slide = "ppt/slides/slide2.xml";
+  const save = createOfficeFile("pptx", parts);
+  const inserted = tableText.replace("|2.2.2/257.7 Revenue", "|2.2.2/257.7 Re🔹venue");
+  substitute(parts, slide, "<a:t>Re</a:t>", "<a:t>Re🔹</a:t>");
+  await save(tableText, inserted);
+  substitute(parts, slide, "<a:t>Re🔹</a:t>", "<a:t> R&amp;D &lt;Q1&gt; val</a:t>");
+  substitute(parts, slide, "<a:t>ve</a:t>", "<a:t></a:t>");
+  substitute(parts, slide, "<a:t>&#110;ue</a:t>", "<a:t>ue</a:t>");
+  await save(inserted, inserted.replace("Re🔹venue", " R&D <Q1> value"));
+});
+
+it("keeps complete Unicode characters and empty runs in a cell without run properties", async () => {
+  const parts = slideTableParts();
+  const slide = "ppt/slides/slide2.xml";
+  substitute(
+    parts,
+    slide,
+    "<a:tc><a:txBody><a:bodyPr/><a:p><a:r><a:t>Revenue</a:t>",
+    "<a:tc><a:txBody><a:bodyPr/><a:p><a:r><a:t/></a:r><a:r><a:t>A</a:t></a:r><a:r><a:t>😀</a:t>",
+  );
+  const save = createOfficeFile("pptx", parts);
+  const before = tableText.replace("|1.1.1/257.6 Revenue", "|1.1.1/257.6 A😀");
+  // Only the low surrogates match, so no part of the old emoji may stay behind.
+  substitute(parts, slide, "<a:t>A</a:t>", "<a:t>B\u{1F200}</a:t>");
+  substitute(parts, slide, "<a:t>😀</a:t>", "<a:t></a:t>");
+  await save(before, before.replace("A😀", "B\u{1F200}"));
 });

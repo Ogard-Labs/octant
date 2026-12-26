@@ -1,13 +1,15 @@
-import { threadStats, threadStatsInputOf, turnDetail, type TurnDetailRow } from "@octant/domain";
+import { turnDetail, type TurnDetailRow } from "@octant/domain";
 import type { TurnMetricsRecord } from "@octant/contracts";
 import { ChevronLeft, ChevronRight } from "../ui/icons";
 import { useEffect, useId, useMemo, useState } from "react";
+import { useSettingsDisplay } from "../privacy/displayMask";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { formatClockTime, type TimestampFormatPreference } from "../theme/timestampFormat";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import type { useThreadStatsScope } from "./threadStatsScope";
+import { useVisibleThreadStats } from "./useVisibleThreadStats";
 import "./threadStatsDetail.css";
 
 export function ThreadStatsDetail(props: {
@@ -15,7 +17,7 @@ export function ThreadStatsDetail(props: {
   readonly summary: NonNullable<ReturnType<typeof useThreadStatsScope>["summary"]>;
 }) {
   const titleId = useId();
-  const stats = useMemo(() => threadStats(threadStatsInputOf(props.summary)), [props.summary]);
+  const stats = useVisibleThreadStats(props.summary);
   const { turns, turnCount } = props.summary;
   const [index, setIndex] = useState(turns.length - 1);
   useEffect(() => {
@@ -92,15 +94,18 @@ export function ThreadStatsDetail(props: {
 
 function TurnSections(props: { readonly turn: TurnMetricsRecord }) {
   const timestampFormat = useTimestampFormat();
+  const display = useSettingsDisplay();
   const detail = useMemo(() => turnDetail(props.turn), [props.turn]);
   return (
     <>
       <p className="thread-stats-detail__subject">
-        {String(props.turn.modelId)} · {formatClock(props.turn.endedAt, timestampFormat)}
+        {display.label(props.turn.modelId)} · {formatClock(props.turn.endedAt, timestampFormat)}
       </p>
       {detail.tokens.length === 0 ? null : <DetailSection rows={detail.tokens} title="Tokens" />}
       <DetailSection rows={detail.timing} title="Timing" />
-      {detail.cost === undefined ? null : <DetailSection rows={[detail.cost]} title="Cost" />}
+      {display.enabled || detail.cost === undefined ? null : (
+        <DetailSection rows={[detail.cost]} title="Cost" />
+      )}
       {detail.notes.map((note) => (
         <p className="thread-stats-detail__note" key={note}>
           {note}

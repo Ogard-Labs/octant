@@ -2,9 +2,8 @@ import { Schema } from "effect";
 
 /**
  * The sharehtml.org API port: one POST that turns a rendered HTML page into
- * an unlisted link. Anonymous uploads need no token. The response's manage
- * URL is shown once and is the only way to delete the page later, so the
- * export receipt surfaces it; Octant stores nothing.
+ * an unlisted link. Anonymous uploads need no token. Decode only the public
+ * page and its id. The one-time management URL must never leave this port.
  *
  * API: POST {SHAREHTML_API_BASE_URL}/pages with `Content-Type: text/html`.
  * 201 answers {id, url, manageUrl?}; errors answer {error: {code, message}}
@@ -16,9 +15,9 @@ export const SHAREHTML_API_BASE_URL = "https://sharehtml.org/api/v1";
 const REQUEST_TIMEOUT_MS = 30_000;
 
 const SharehtmlPage = Schema.Struct({
-  id: Schema.String,
-  url: Schema.String,
-  manageUrl: Schema.optional(Schema.String),
+  id: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/)),
+  // A page lives on its own origin. Never accept a management page in url.
+  url: Schema.String.check(Schema.isPattern(/^https:\/\/[a-z0-9-]+\.sharehtml\.org\/?$/i)),
 });
 
 const SharehtmlFailure = Schema.Struct({
@@ -43,7 +42,6 @@ export type SharehtmlCreateOutcome =
       readonly kind: "created";
       readonly id: string;
       readonly url: string;
-      readonly manageUrl: string | undefined;
     }
   | { readonly kind: "refused"; readonly message: string }
   | { readonly kind: "unavailable"; readonly message: string };
@@ -90,17 +88,26 @@ export function createSharehtmlPort(
       if (response.status === 201) {
         try {
           const page = Schema.decodeUnknownSync(SharehtmlPage)(json);
-          return { kind: "created", id: page.id, url: page.url, manageUrl: page.manageUrl };
+          return { kind: "created", id: page.id, url: page.url };
         } catch {
           return {
             kind: "unavailable",
-            message: "sharehtml.org answered 201 with an unreadable page.",
+            message:
+              "Octant could not verify the page link. Check sharehtml.org before exporting again.",
           };
         }
       }
       try {
         const failure = Schema.decodeUnknownSync(SharehtmlFailure)(json);
         const { code, message } = failure.error;
+        // A service diagnostic can echo a management address too.
+        if (/(?:https?:\/\/|\/m\/)/i.test(message)) {
+          return {
+            kind: REFUSED_CODES.has(code) ? "refused" : "unavailable",
+            message:
+              "Octant could not verify the upload. Check sharehtml.org before exporting again.",
+          };
+        }
         if (REFUSED_CODES.has(code)) return { kind: "refused", message };
         if (RETRYABLE_CODES.has(code)) {
           return { kind: "unavailable", message: `${message} Try again later.` };

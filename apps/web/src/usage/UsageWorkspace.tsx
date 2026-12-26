@@ -1,7 +1,8 @@
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
-import { UsageName } from "./UsageName";
-import { readableModelId } from "../providers/providerModelLabel";
+import { UsageName, useUsageModelFilter } from "./UsageName";
+import { useSettingsDisplay } from "../privacy/displayMask";
+import { displayModelName } from "../providers/providerModelLabel";
 import { UsageQualityLine } from "./UsageQualityLine";
 import { formatCacheHit } from "@octant/domain";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -199,6 +200,9 @@ function RecordedUsageWorkspace(
   }, [filter, preset]);
 
   const controller = useUsageDashboardController({ client: props.client, request });
+  const display = useSettingsDisplay();
+  const visibleDimension = ({ dimension }: { readonly dimension: UsageAttributionDimension }) =>
+    !display.enabled || dimension !== "cost";
   const dashboard = controller.dashboard;
   const turnMetrics = useUsageTurnMetrics(props.usageQuery, request.filter);
 
@@ -248,7 +252,9 @@ function RecordedUsageWorkspace(
         controller.status === "unavailable" ||
         controller.status === "failure" ? (
           <OctantAlert onRetry={controller.reload} tone="danger">
-            <p>{controller.errorMessage ?? "The usage dashboard could not be loaded."}</p>
+            <p>
+              {display.label(controller.errorMessage ?? "The usage dashboard could not be loaded.")}
+            </p>
           </OctantAlert>
         ) : null}
 
@@ -276,7 +282,10 @@ function RecordedUsageWorkspace(
               <EmptySection scanTruncated={dashboard.scanTruncated} />
             ) : (
               <>
-                <BreakdownSection groups={dashboard.breakdown} isNarrow={props.isNarrow ?? false} />
+                <BreakdownSection
+                  groups={dashboard.breakdown.filter(visibleDimension)}
+                  isNarrow={props.isNarrow ?? false}
+                />
                 <DetailSection
                   rows={dashboard.detail}
                   truncated={dashboard.detailTruncated}
@@ -288,7 +297,9 @@ function RecordedUsageWorkspace(
             )}
             <CacheSection stats={dashboard.cacheStats} />
             <HostSection hosts={dashboard.hosts} />
-            <AttributionSourceSection sources={dashboard.dimensionSources} />
+            <AttributionSourceSection
+              sources={dashboard.dimensionSources.filter(visibleDimension)}
+            />
             <LatencyStatsSection
               className="usage-workspace__section"
               connectionLatencyMs={controller.connectionLatencyMs}
@@ -347,6 +358,7 @@ function UsageWorkspaceFilters(props: UsageWorkspaceFiltersProps) {
   };
 
   const { providerInstanceId, modelId, hostId } = props.filter;
+  const model = useUsageModelFilter(modelId);
   const activeCount = [providerInstanceId, modelId, hostId].filter(Boolean).length;
   const [expanded, setExpanded] = useState(activeCount > 0);
   const identifiers = (
@@ -365,10 +377,14 @@ function UsageWorkspaceFilters(props: UsageWorkspaceFiltersProps) {
         <span>Model</span>
         <OctantInput
           aria-label="Filter usage by model id"
-          onChange={(event) => update("modelId", event.currentTarget.value.trim())}
+          onChange={
+            model.readOnly
+              ? undefined
+              : (event) => update("modelId", event.currentTarget.value.trim())
+          }
           placeholder="Model ID"
           type="search"
-          value={props.filter.modelId ?? ""}
+          {...model}
         />
       </label>
       <label className="usage-workspace__field">
@@ -423,6 +439,7 @@ function UsageWorkspaceFilters(props: UsageWorkspaceFiltersProps) {
 }
 
 function SummarySection({ dashboard }: { readonly dashboard: UsageDashboardResponse }) {
+  const display = useSettingsDisplay();
   const { summary } = dashboard;
   return (
     <SurfaceSection label="Summary">
@@ -472,15 +489,15 @@ function SummarySection({ dashboard }: { readonly dashboard: UsageDashboardRespo
             "Unavailable"
           ) : (
             <>
-              <span title={summary.peakModel.modelId}>
-                {readableModelId(summary.peakModel.modelId)}
+              <span title={display.label(summary.peakModel.modelId)}>
+                {displayModelName(summary.peakModel.modelId, display.label)}
               </span>{" "}
               on <UsageName kind="provider" id={summary.peakModel.providerInstanceId} /> ·{" "}
               {summary.peakModel.totalTokens.toLocaleString("en")} tokens
             </>
           )}
         </li>
-        <li>Cost: unavailable. No pricing is set.</li>
+        {display.enabled ? null : <li>Cost: unavailable. No pricing is set.</li>}
       </ul>
 
       {summary.excludedRecordCount > 0 ? (
@@ -678,6 +695,7 @@ function BreakdownSection(props: {
   readonly groups: ReadonlyArray<UsageBreakdownGroup>;
   readonly isNarrow: boolean;
 }) {
+  const display = useSettingsDisplay();
   if (props.groups.length === 0) return null;
   return (
     <SurfaceSection label="Breakdown">
@@ -710,9 +728,9 @@ function BreakdownSection(props: {
                         <UsageName kind={group.dimension} id={row.key} />
                       ) : group.dimension === "mode" ? (
                         (THREAD_TYPE_OPTIONS.find((option) => option.id === row.key)?.label ??
-                        row.label)
+                        display.label(row.label))
                       ) : (
-                        row.label
+                        display.label(row.label)
                       )}
                     </th>
                     <td>{row.requestCount}</td>
@@ -747,6 +765,7 @@ function DetailSection(props: {
   readonly truncated: boolean;
   readonly onOpenSubject?: (subjectType: string, subjectId: string) => void;
 }) {
+  const display = useSettingsDisplay();
   if (props.rows.length === 0) return null;
   return (
     <SurfaceSection label="Request detail">
@@ -778,7 +797,9 @@ function DetailSection(props: {
                 <td>
                   <UsageName kind="provider" id={row.providerInstanceId} />
                 </td>
-                <td title={row.modelId}>{readableModelId(row.modelId)}</td>
+                <td title={display.label(row.modelId)}>
+                  {displayModelName(row.modelId, display.label)}
+                </td>
                 <td>{row.mode === undefined ? "Unavailable" : THREAD_LABEL[row.mode]}</td>
                 <td>
                   {row.projectId === undefined ? (
@@ -870,6 +891,8 @@ function AttributionSourceSection({
 }: {
   readonly sources: ReadonlyArray<UsageDimensionSource>;
 }) {
+  const display = useSettingsDisplay();
+  if (display.enabled && sources.length === 0) return null;
   return (
     <SurfaceSection label="What this computer can attribute">
       <dl className="usage-workspace__sources">
@@ -881,7 +904,7 @@ function AttributionSourceSection({
                 {SOURCE_STATUS_WORDS[source.status]}
               </span>
             </dt>
-            <dd>{source.detail}</dd>
+            <dd>{display.label(source.detail)}</dd>
           </div>
         ))}
       </dl>
