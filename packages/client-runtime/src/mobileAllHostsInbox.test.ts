@@ -248,7 +248,15 @@ describe("listAllHostsMobileInbox", () => {
     const chatId = "00000000-0000-4000-8000-0000000000c1";
     const resetsAt = "2026-08-05T15:00:00.000Z";
     const host = hostWithArchivedThreads({
-      codeRuntime: [{ threadId: codeThreadIds.active, executing: false, limited: { resetsAt } }],
+      codeRuntime: [
+        {
+          threadId: codeThreadIds.active,
+          executing: false,
+          limited: { resetsAt },
+          waitingSince: later,
+          waitingForCoordinator: true,
+        },
+      ],
       workRuntime: [
         {
           threadId: workThreadIds.active,
@@ -293,7 +301,11 @@ describe("listAllHostsMobileInbox", () => {
     };
     const { rows } = await listAllHostsMobileInbox([withChat]);
     const row = (title: string) => rows.find((entry) => entry.title === title);
-    expect(row("Code active")).toMatchObject({ limited: { resetsAt } });
+    expect(row("Code active")).toMatchObject({
+      limited: { resetsAt },
+      waitingSince: later,
+      waitingForCoordinator: true,
+    });
     expect(row("Code active")).not.toHaveProperty("latestTurnFailed");
     expect(row("Work active")).toMatchObject({ waitingSince: later, latestTurnFailed: true });
     expect(row("Chat")).toMatchObject({ latestTurnFailed: true, limited: {} });

@@ -634,6 +634,46 @@ describe("Octant MCP Events: stopped turns, settled asks and pull request wakes"
     ]);
   });
 
+  it("publishes a worker's request to the person, and its end, but nothing of one only its coordinator saw", async () => {
+    const host = setup();
+    const toPerson = randomUUID();
+    const passedOn = randomUUID();
+    const toCoordinator = randomUUID();
+    const commit = () => {
+      const raise = (escalationId: string, asks: "person" | "coordinator") =>
+        host.append(threadId, "coordinator.escalation-raised@1", {
+          escalationId,
+          asks,
+          summary: "Drop the staging table?",
+        });
+      const settle = (escalationId: string, asked: "person" | "coordinator") =>
+        host.append(threadId, "coordinator.escalation-settled@1", {
+          escalationId,
+          outcome: "coordinator-answered",
+          asked,
+        });
+      raise(toPerson, "person");
+      raise(passedOn, "coordinator");
+      raise(toCoordinator, "coordinator");
+      host.append(threadId, "coordinator.escalation-passed-on@1", {
+        escalationId: passedOn,
+        reason: "coordinator-did-not-answer",
+      });
+      settle(toPerson, "person");
+      settle(passedOn, "person");
+      settle(toCoordinator, "coordinator");
+    };
+    const asked = await pollAll(host, { name: "thread.input_required" }, commit);
+    const ended = await pollAll(host, { name: "thread.input_resolved" }, commit);
+    for (const events of [asked, ended]) {
+      expect(events.map((event) => event.data)).toEqual([
+        { threadId, requestId: toPerson, kind: "question" },
+        { threadId, requestId: passedOn, kind: "question" },
+      ]);
+      expect(JSON.stringify(events)).not.toContain("staging table");
+    }
+  });
+
   it("publishes an answered Work request, a settled Code approval and a settled harness ask as resolved input", async () => {
     const host = setup();
     const events = await pollAll(host, { name: "thread.input_resolved" }, () => {

@@ -1179,7 +1179,10 @@ of its first line after the word (its tooltip "Waiting 6m"), as Working gives it
 time. It ranks last because a watch or wake-up stays on after it wakes the
 thread: ranked higher, every turn it started would hide behind "Waiting" and
 drop out of a view saved for Finished, so the row says Finished until the
-person reads it. `@octant/contracts`
+person reads it. A worker that asked its coordinator and has no answer yet waits
+too, and is the exception: its turn ended without its work being done, so it
+reads Waiting and never Finished
+([Worker escalation](coordinator-threads.md#worker-escalation)). `@octant/contracts`
 (`SidebarThreadStatus`) declares the legal set because a saved Project View
 persists it; `@octant/domain` (`sidebarThreadStatusPolicy`) owns the order,
 labels, roll-up, and comparison, and its label record is typed over the

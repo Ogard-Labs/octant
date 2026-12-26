@@ -9,6 +9,7 @@ import {
 } from "@octant/contracts";
 import { Option, Schema } from "effect";
 import type { Journal } from "../persistence/journal";
+import { COORDINATOR_ESCALATION_EVENT_NAMES } from "../coordinator/coordinatorEscalationJournal";
 import { threadNotificationFactOf } from "../remote/threadNotificationDeliveryService";
 
 const SCAN_LIMIT = 128;
@@ -454,6 +455,8 @@ const CodeOperation = Schema.Struct({
 // asked row carries.
 const HarnessApprovalSettled = Schema.Struct({ approvalId: Id });
 const HarnessQuestionSettled = Schema.Struct({ questionId: Id });
+// A worker's request its coordinator answered never asked for the person's input.
+const EscalationSettled = Schema.Struct({ escalationId: Id, asked: Schema.Literal("person") });
 const WatchSignalKind = Schema.Literals(
   Object.keys(WAKE_SIGNALS) as [WakeSignal, ...ReadonlyArray<WakeSignal>],
 );
@@ -578,6 +581,12 @@ function stoppedAndResolvedOf(row: EventEnvelope, earlier: EarlierRows): Readonl
       return settled === undefined
         ? []
         : [resolved(row.aggregateId, settled.questionId, "question")];
+    }
+    case COORDINATOR_ESCALATION_EVENT_NAMES.settled: {
+      const settled = read(EscalationSettled, row.payload);
+      return settled === undefined
+        ? []
+        : [resolved(row.aggregateId, settled.escalationId, "question")];
     }
     default:
       return [];

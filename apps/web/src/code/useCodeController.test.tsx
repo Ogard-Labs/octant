@@ -6027,6 +6027,33 @@ describe("useCodeController", () => {
     expect(result.current.navigation[0]?.checkWait).toBeUndefined();
   });
 
+  it("does not call a worker finished while it waits for its coordinator's answer", async () => {
+    const waiting = { waitingSince: now, waitingForCoordinator: true as const };
+    for (const [facts, unread] of [
+      [waiting, false],
+      [{ waitingSince: now }, true],
+      [{}, true],
+    ] as const) {
+      const client = fakeClient({
+        bootstrap: async () =>
+          ({
+            ...bootstrap(),
+            activity: [
+              { threadId: ids.thread, lastSequence: 9, readThrough: 4, markedUnread: true },
+            ],
+            runtime: [{ threadId: ids.thread, executing: false, ...facts }],
+          }) as never,
+      });
+      const { result, unmount } = renderHook(() => useCodeController({ client }));
+      await waitFor(() => expect(result.current.status).toBe("ready"));
+      expect(result.current.navigation[0]?.unread).toBe(unread);
+      expect(result.current.navigation[0]?.waitingForCoordinator).toBe(
+        "waitingForCoordinator" in facts ? true : undefined,
+      );
+      unmount();
+    }
+  });
+
   it("completes, reopens, snoozes, and wakes a thread with the version it last saw", async () => {
     const execute = vi.fn(async (_command: { kind: string }) => {
       const current = bootstrap().threads[0]!;

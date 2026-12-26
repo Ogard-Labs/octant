@@ -2669,6 +2669,12 @@ export const CodeNavigationRuntime = Schema.Struct({
    * runs or waits on the person, and from an older host.
    */
   waitingSince: Schema.optional(UtcTimestamp),
+  /**
+   * The wait is for the thread's coordinator, which it asked something: its
+   * ended turn is no finished one, so a client does not say Finished for it.
+   * Carried only beside `waitingSince`, and absent from an older host.
+   */
+  waitingForCoordinator: Schema.optional(Schema.Literal(true)),
   /** The latest turn's start and latest step while it runs; absent otherwise. */
   ...ThreadLiveTurnFields,
   /** The latest turn's current usage-limit stop; absent otherwise. */

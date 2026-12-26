@@ -673,6 +673,33 @@ describe("thread purge sweep", () => {
     expect(remaining.map((row) => row.aggregate_id)).toEqual([keptWakeup]);
   });
 
+  it("erases what a purged worker asked and keeps another worker's request", async () => {
+    const harness = openHarness();
+    seedControlThread(harness);
+    seedCodeProjection(harness, threads.code.id);
+    for (const [workerThreadId, summary] of [
+      [threads.code.id, threads.code.marker],
+      [controlThreadId, "kept request"],
+    ] as const) {
+      insertEvent(
+        harness.connection,
+        "coordinator-escalation",
+        workerThreadId,
+        { escalationId: randomUUID(), summary },
+        "coordinator.escalation-raised@1",
+      );
+    }
+
+    await purgeThread(harness, "code", threads.code.id);
+
+    const remaining = harness.connection
+      .prepare(
+        `SELECT aggregate_id FROM event_journal WHERE aggregate_type = 'coordinator-escalation'`,
+      )
+      .all() as ReadonlyArray<{ readonly aggregate_id: string }>;
+    expect(remaining.map((row) => row.aggregate_id)).toEqual([controlThreadId]);
+  });
+
   it("deleting or purging a thread removes its apps and their notes", async () => {
     const harness = openHarness();
     seedControlThread(harness);

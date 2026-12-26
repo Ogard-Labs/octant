@@ -18,6 +18,7 @@ import {
   RUN_STATUS_PRESENTATION,
   WORKER_STATE_PRESENTATION,
 } from "@octant/theme/work-presentation";
+import type { StatusPresentation } from "@octant/theme/status-presentation";
 import { PROJECT_COORDINATOR_INTRO } from "../agents/coordinatorWorkers";
 import { coordinatorWorkerState } from "../code/coordinatorWorkerPanel";
 import { PullRequestChip } from "../code/PullRequestChip";
@@ -315,6 +316,22 @@ export function CodeProjectWork(props: {
   const workers = projectThreads.filter((thread) => thread.coordinatorThreadId !== undefined);
   const needsPerson = (worker: CodeThreadNavigationItem | undefined): boolean =>
     worker !== undefined && coordinatorWorkerState(worker) === "needs-you";
+  /**
+   * What a report says it came to. A worker that ended its turn to ask has not
+   * finished, so its newest report says whom it waits for instead.
+   */
+  const reportStanding = (
+    report: CodeProjectReportPage["reports"][number],
+    worker: CodeThreadNavigationItem | undefined,
+  ): StatusPresentation | undefined => {
+    if (report.state === "ambiguous") return undefined;
+    const newest = reports.find((candidate) => candidate.workerId === report.workerId);
+    if (report.state === "completed" && worker?.executing !== true && newest === report) {
+      if (worker?.awaitingInput === true) return WORKER_STATE_PRESENTATION["needs-you"];
+      if (worker?.waitingForCoordinator === true) return RUN_STATUS_PRESENTATION.waiting;
+    }
+    return RUN_STATUS_PRESENTATION[report.state];
+  };
   const needsYou = workers.filter(needsPerson).length;
   const working = workers.filter((worker) => coordinatorWorkerState(worker) === "working").length;
   const filteredReports = reports.filter((report) => {
@@ -533,9 +550,12 @@ export function CodeProjectWork(props: {
             filteredReports.map((report, index) => {
               const reportId = String(report.operationId);
               const worker = byId.get(report.workerId);
+              const standing = reportStanding(report, worker);
               const settled = worker?.completedAt !== undefined || worker?.markedDone === true;
               const answers = [
-                ...(needsPerson(worker) ? [WORKER_STATE_PRESENTATION["needs-you"].label] : []),
+                ...(needsPerson(worker) && standing !== WORKER_STATE_PRESENTATION["needs-you"]
+                  ? [WORKER_STATE_PRESENTATION["needs-you"].label]
+                  : []),
                 ...(settled ? [WORKER_STATE_PRESENTATION.settled.label] : []),
                 ...(reviewRequested.has(reportId) ? ["Review requested"] : []),
               ];
@@ -578,12 +598,8 @@ export function CodeProjectWork(props: {
                   </header>
                   <div className="project-work__facts">
                     <span aria-live="polite" className="project-work__outcome">
-                      {report.state === "ambiguous" ? null : (
-                        <StatusMark state={RUN_STATUS_PRESENTATION[report.state]} />
-                      )}
-                      {report.state === "ambiguous"
-                        ? "Outcome unknown"
-                        : RUN_STATUS_PRESENTATION[report.state].label}
+                      {standing === undefined ? null : <StatusMark state={standing} />}
+                      {standing?.label ?? "Outcome unknown"}
                       {answers.map((answer) => ` · ${answer}`).join("")}
                     </span>
                     <ReportChanges evidence={report.evidence} />
