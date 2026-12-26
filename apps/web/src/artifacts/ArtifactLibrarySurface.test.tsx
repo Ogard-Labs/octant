@@ -2,11 +2,12 @@ import type { ArtifactLibraryListing } from "@octant/contracts/artifact-library"
 import type { ArtifactMirrorSettings } from "@octant/contracts/artifact-mirror";
 import type { CanvasTagCommandResult } from "@octant/contracts/canvas-tags";
 import type { CanvasExportOfferList } from "@octant/contracts/canvas-export";
+import { decodeCanvasVersionId } from "@octant/contracts/canvas";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { INITIAL_ARTIFACT_FILTERS } from "./useArtifactLibrary";
-import { copyPath, folderCopyFixture } from "../canvas/folderCopyFixture";
+import { copyPath, folderCopyFixture, savedCopyHistory } from "../canvas/folderCopyFixture";
 
 const exportOffers = vi.fn<(canvasId: string) => Promise<CanvasExportOfferList>>();
 
@@ -139,7 +140,12 @@ function offersFor(
 }
 
 describe("ArtifactLibrarySurface export", () => {
+  afterEach(() => {
+    delete shown.listing;
+  });
+
   beforeEach(() => {
+    refreshLibrary.mockClear();
     exportOffers.mockReset();
     exportHistory.mockReset().mockImplementation(async (canvasId, scope) => ({
       canvasId,
@@ -177,6 +183,62 @@ describe("ArtifactLibrarySurface export", () => {
     });
   });
 
+  it("refreshes only the open artifact's export history and keeps the reviewed selection", async () => {
+    const user = userEvent.setup();
+    const offers = offersFor(firstCanvasId, "Reading copy", ["markdown", "html"]);
+    exportOffers.mockResolvedValue(offers);
+    const delayed = Promise.withResolvers<ReturnType<typeof savedCopyHistory>>();
+    exportHistory
+      .mockResolvedValueOnce(savedCopyHistory(firstCanvasId, 1))
+      .mockReturnValueOnce(delayed.promise)
+      .mockResolvedValue(savedCopyHistory(firstCanvasId, 3));
+    prepareExport.mockResolvedValue({ kind: "refused", code: "refused", message: "Not now." });
+    const revisions = new Map<string, { versionId: string }>();
+    const view = () => (
+      <ArtifactLibrarySurface
+        canvasRevisionsById={new Map(revisions)}
+        onOpen={vi.fn()}
+        serverUrl="http://127.0.0.1:1"
+        windowCapability="capability"
+      />
+    );
+    const { rerender } = render(view());
+    await user.click(screen.getByRole("button", { name: "More actions for Launch plan" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Export…" }));
+    expect(await screen.findByText(/Last saved locally.*Version 1/)).toBeVisible();
+    await user.click(screen.getByRole("combobox", { name: "Format" }));
+    await user.click(await screen.findByRole("option", { name: "HTML" }));
+
+    revisions.set(secondCanvasId, { versionId: crypto.randomUUID() });
+    rerender(view());
+    expect(exportHistory).toHaveBeenCalledOnce();
+    shown.listing = {
+      ...listing,
+      entries: listing.entries.map((item) =>
+        item.canvasId === firstCanvasId
+          ? { ...item, currentSequence: 2, currentVersionId: crypto.randomUUID() }
+          : item,
+      ),
+    };
+    rerender(view());
+    await waitFor(() => expect(exportHistory).toHaveBeenCalledTimes(2));
+    // A settled turn can move the head again without a new library listing.
+    revisions.set(firstCanvasId, { versionId: crypto.randomUUID() });
+    rerender(view());
+    expect(await screen.findByText(/Version 3 is newer/)).toBeVisible();
+    await act(async () => delayed.resolve(savedCopyHistory(firstCanvasId, 2)));
+    expect(screen.getByText(/Version 3 is newer/)).toBeVisible();
+    expect(exportHistory).toHaveBeenLastCalledWith(firstCanvasId, "all");
+    expect(refreshLibrary).not.toHaveBeenCalled();
+    expect(exportOffers).toHaveBeenCalledOnce();
+    expect(prepareExport).not.toHaveBeenCalled();
+    expect(decideExport).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Review export" }));
+    expect(prepareExport).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ versionId: offers.versionId, expectedSequence: 1, format: "html" }),
+    );
+  });
+
   async function chooseFolderWithPendingOffers(status: "ready" | "not-connected") {
     const publisher = offersFor(firstCanvasId, "Publisher");
     const folder = (await folderCopyFixture().exportOffers()).targets[0];
@@ -203,6 +265,26 @@ describe("ArtifactLibrarySurface export", () => {
     await waitFor(() => expect(exportOffers).toHaveBeenCalledTimes(2));
     return { user, publisher, folder, offers, refreshed };
   }
+
+  it("reads history again when a folder refresh sees a new version before the listing", async () => {
+    exportHistory
+      .mockResolvedValueOnce(savedCopyHistory(firstCanvasId, 1))
+      .mockResolvedValueOnce(savedCopyHistory(firstCanvasId, 2));
+    const { offers, refreshed } = await chooseFolderWithPendingOffers("ready");
+    await act(async () =>
+      refreshed.resolve({
+        ...offers,
+        versionId: decodeCanvasVersionId(crypto.randomUUID()),
+        sequence: 2,
+      }),
+    );
+    expect(await screen.findByText(/Version 2 is newer/)).toBeVisible();
+    expect(screen.getByRole("combobox", { name: "Destination" })).toHaveTextContent(
+      "A folder on this computer",
+    );
+    expect(prepareExport).not.toHaveBeenCalled();
+    expect(decideExport).not.toHaveBeenCalled();
+  });
 
   it("keeps a selected folder when it becomes unavailable and a publisher is ready", async () => {
     const { publisher, folder, refreshed } = await chooseFolderWithPendingOffers("not-connected");

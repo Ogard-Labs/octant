@@ -48,6 +48,8 @@ export interface CanvasExportPanelProps {
   readonly folderOnly?: boolean;
   readonly loadHistory?: CanvasClient["exportHistory"];
   readonly headVersionId?: string;
+  /** A thread card can change while the Artifacts listing stays on the same version. */
+  readonly threadVersionId?: string | undefined;
   readonly onPrepare: (request: CanvasExportPrepareRequest) => Promise<CanvasExportPrepareResult>;
   readonly onDecide: (request: CanvasExportDecideRequest) => Promise<CanvasExportDecideResult>;
   /** Clears an unconfirmed-export notice without exporting again. Absent hides the action. */
@@ -551,7 +553,10 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
         </div>
       )}
       {card === undefined && message === undefined && props.loadHistory !== undefined ? (
-        <CanvasExportHistoryView key={props.headVersionId} {...historyProps} />
+        <CanvasExportHistoryView
+          key={`${props.headVersionId ?? props.offers.versionId}:${props.threadVersionId ?? ""}`}
+          {...historyProps}
+        />
       ) : null}
       {notices.length > 0 ? (
         <ul className="canvas-export__statuses" data-testid="canvas-export-unconfirmed">

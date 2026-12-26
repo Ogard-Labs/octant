@@ -4756,6 +4756,9 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
               <CanvasExportPanel
                 key={`${String(exportOffers.canvasId)}:${updateLink ?? ""}:${exportFrames?.frameIds.join(",") ?? ""}`}
                 folder={exportFolder}
+                headVersionId={
+                  exportOffers.sequence > headSequence ? exportOffers.versionId : tipVersionId
+                }
                 {...(exportFrames === undefined ? {} : { frames: exportFrames })}
                 {...(updateLink === undefined ? {} : { updateLink })}
                 offers={exportOffers}

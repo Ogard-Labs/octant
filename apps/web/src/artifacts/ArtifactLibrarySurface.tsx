@@ -41,6 +41,7 @@ import {
 export interface ArtifactLibrarySurfaceProps {
   readonly serverUrl?: string;
   readonly windowCapability?: string;
+  readonly canvasRevisionsById?: ReadonlyMap<string, { readonly versionId: string }> | undefined;
   /** Transport fetch; defaults to `globalThis.fetch` for a local window. */
   readonly fetch?: typeof globalThis.fetch;
   readonly onOpen: (entry: ArtifactLibraryEntry) => void;
@@ -117,6 +118,11 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
   const [exportOffers, setExportOffers] = useState<CanvasExportOfferList | undefined>(undefined);
   const [exportMessage, setExportMessage] = useState<string | undefined>(undefined);
   const [exportEntry, setExportEntry] = useState<ArtifactLibraryEntry | undefined>(undefined);
+  // The listing and a folder pick's refreshed offers can each see a new
+  // version first. Only history follows it while the old offer is under review.
+  const listedExport =
+    exportOffers &&
+    library.listing?.entries.find((entry) => entry.canvasId === exportOffers.canvasId);
   const exportFolder = useCanvasExportFolder({
     client: exportClient,
     canvasId: exportEntry?.canvasId,
@@ -354,6 +360,12 @@ export function ArtifactLibrarySurface(props: ArtifactLibrarySurfaceProps) {
               <CanvasExportPanel
                 key={String(exportOffers.canvasId)}
                 folder={exportFolder}
+                headVersionId={
+                  listedExport && listedExport.currentSequence > exportOffers.sequence
+                    ? listedExport.currentVersionId
+                    : exportOffers.versionId
+                }
+                threadVersionId={props.canvasRevisionsById?.get(exportOffers.canvasId)?.versionId}
                 offers={exportOffers}
                 refreshing={refreshingExport}
                 loadHistory={exportClient.exportHistory}
