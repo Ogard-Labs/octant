@@ -65,6 +65,8 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".device-dot",
   ".canvas-block__summary-dot",
   ".canvas-workspace-tab__agent-dot",
+  // Who wrote a comment: a person's or the agent's mark.
+  ".canvas-comments__face",
   ".design-studio__agent-dot",
   ".canvas-block__note::before",
   // A callout's tone dot before its first line, as the frame kit draws it.

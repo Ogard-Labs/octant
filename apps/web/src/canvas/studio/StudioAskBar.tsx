@@ -1,5 +1,6 @@
 import { useId, useState } from "react";
 import {
+  ArrowUp,
   ArrowUpRight,
   Circle,
   MessageSquare,
@@ -64,7 +65,7 @@ export function studioPickLabel(pick: StudioPick, frameTitle: (frameId: string) 
 }
 
 /**
- * The bar where the person points at parts of the design and asks the agent
+ * The composer where the person points at parts of the design and asks the agent
  * to change them. Shift-click adds layers and frames, the lasso adds a region,
  * and marks are drawn over a frame; all of it travels with the prompt to the
  * Canvas's owning thread and none of it is saved into the design.
@@ -125,47 +126,6 @@ export function StudioAskBar({
       data-testid="design-studio-ask"
     >
       <div className="design-studio__ask-row">
-        <div aria-label="Point at the design" className="design-studio__ask-tools" role="group">
-          <OctantTooltip label="Select a region (L)" side="top">
-            <OctantButton
-              aria-label="Lasso"
-              aria-pressed={tool === "lasso"}
-              data-testid="design-studio-tool-lasso"
-              onClick={() => onSetTool(tool === "lasso" ? "select" : "lasso")}
-              size="icon-sm"
-              type="button"
-              variant={tool === "lasso" ? "secondary" : "ghost"}
-            >
-              <Target aria-hidden="true" size={16} />
-            </OctantButton>
-          </OctantTooltip>
-          {MARK_TOOLS.map((entry) => {
-            const active = tool === "mark" && markKind === entry.kind;
-            const Icon = entry.icon;
-            return (
-              <OctantTooltip key={entry.kind} label={entry.label} side="top">
-                <OctantButton
-                  aria-label={entry.label}
-                  aria-pressed={active}
-                  data-testid={`design-studio-mark-${entry.kind}`}
-                  onClick={() => {
-                    if (active) {
-                      onSetTool("select");
-                      return;
-                    }
-                    onSetMarkKind(entry.kind);
-                    onSetTool("mark");
-                  }}
-                  size="icon-sm"
-                  type="button"
-                  variant={active ? "secondary" : "ghost"}
-                >
-                  <Icon aria-hidden="true" size={16} />
-                </OctantButton>
-              </OctantTooltip>
-            );
-          })}
-        </div>
         <ul aria-label="Picked" className="design-studio__ask-picks">
           {picks.map((pick, index) => (
             <li className="design-studio__ask-chip" key={`${pick.kind}:${String(index)}`}>
@@ -211,40 +171,8 @@ export function StudioAskBar({
           <X aria-hidden="true" size={16} />
         </OctantButton>
       </div>
-      {picks.length === 0 ? null : (
-        <div
-          aria-label="Ask about what you picked"
-          className="design-studio__ask-row design-studio__ask-actions"
-          role="toolbar"
-        >
-          {PICK_ACTIONS.map((action) => (
-            <OctantButton
-              disabled={busy}
-              key={action.id}
-              onClick={() => {
-                if ("request" in action) {
-                  void send(action.request);
-                  return;
-                }
-                setPrompt(action.draft);
-                queueMicrotask(() => {
-                  const input = document.getElementById(promptId);
-                  if (!(input instanceof HTMLTextAreaElement)) return;
-                  input.focus();
-                  input.setSelectionRange(action.draft.length, action.draft.length);
-                });
-              }}
-              size="sm"
-              type="button"
-              variant="ghost"
-            >
-              {action.label}
-            </OctantButton>
-          ))}
-        </div>
-      )}
       <form
-        className="design-studio__ask-row"
+        className="design-studio__ask-form"
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
@@ -256,7 +184,6 @@ export function StudioAskBar({
         </label>
         <OctantTextarea
           aria-describedby={status === undefined ? undefined : statusId}
-          className="design-studio__ask-input"
           data-testid="design-studio-ask-input"
           id={promptId}
           maxLength={STUDIO_ASK_MAX_CHARS}
@@ -271,15 +198,91 @@ export function StudioAskBar({
           rows={1}
           value={prompt}
         />
-        <OctantButton
-          data-testid="design-studio-ask-send"
-          disabled={busy || empty}
-          size="sm"
-          type="submit"
-          variant="default"
-        >
-          {busy ? "Sending…" : "Send"}
-        </OctantButton>
+        <div className="design-studio__ask-foot">
+          <div aria-label="Point at the design" className="design-studio__ask-tools" role="group">
+            <OctantTooltip label="Select a region (L)" side="top">
+              <OctantButton
+                aria-label="Lasso"
+                aria-pressed={tool === "lasso"}
+                data-testid="design-studio-tool-lasso"
+                onClick={() => onSetTool(tool === "lasso" ? "select" : "lasso")}
+                size="icon-sm"
+                type="button"
+                variant={tool === "lasso" ? "secondary" : "ghost"}
+              >
+                <Target aria-hidden="true" size={16} />
+              </OctantButton>
+            </OctantTooltip>
+            {MARK_TOOLS.map((entry) => {
+              const active = tool === "mark" && markKind === entry.kind;
+              const Icon = entry.icon;
+              return (
+                <OctantTooltip key={entry.kind} label={entry.label} side="top">
+                  <OctantButton
+                    aria-label={entry.label}
+                    aria-pressed={active}
+                    data-testid={`design-studio-mark-${entry.kind}`}
+                    onClick={() => {
+                      if (active) {
+                        onSetTool("select");
+                        return;
+                      }
+                      onSetMarkKind(entry.kind);
+                      onSetTool("mark");
+                    }}
+                    size="icon-sm"
+                    type="button"
+                    variant={active ? "secondary" : "ghost"}
+                  >
+                    <Icon aria-hidden="true" size={16} />
+                  </OctantButton>
+                </OctantTooltip>
+              );
+            })}
+          </div>
+          {picks.length === 0 ? null : (
+            <div
+              aria-label="Ask about what you picked"
+              className="design-studio__ask-actions"
+              role="toolbar"
+            >
+              {PICK_ACTIONS.map((action) => (
+                <OctantButton
+                  disabled={busy}
+                  key={action.id}
+                  onClick={() => {
+                    if ("request" in action) {
+                      void send(action.request);
+                      return;
+                    }
+                    setPrompt(action.draft);
+                    queueMicrotask(() => {
+                      const input = document.getElementById(promptId);
+                      if (!(input instanceof HTMLTextAreaElement)) return;
+                      input.focus();
+                      input.setSelectionRange(action.draft.length, action.draft.length);
+                    });
+                  }}
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  {action.label}
+                </OctantButton>
+              ))}
+            </div>
+          )}
+          <OctantButton
+            aria-label={busy ? "Sending…" : "Send"}
+            data-testid="design-studio-ask-send"
+            disabled={busy || empty}
+            size="icon"
+            type="submit"
+            variant="default"
+          >
+            <ArrowUp aria-hidden="true" size={16} />
+          </OctantButton>
+        </div>
       </form>
       {status === undefined ? null : (
         <p className="design-studio__ask-status" id={statusId} role="status">

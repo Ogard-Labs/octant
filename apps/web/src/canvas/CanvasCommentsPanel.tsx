@@ -22,7 +22,7 @@ import {
 } from "@octant/contracts/canvas";
 import type { CanvasVersionHistoryEntry } from "@octant/contracts/canvas-revision";
 import { decodeUtcTimestamp } from "@octant/contracts/events";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
 import { canvasBlockLabel } from "./canvasBlockLabel";
 import { canvasTableRowLabel } from "./blocks/TableBlock";
@@ -33,13 +33,14 @@ import {
   canvasMarkOfAnchor,
   type CanvasCommentMark,
 } from "./canvasTools";
-import { OctantButton } from "../ui/base/OctantButton";
+import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import { Bot, Check, Trash2, User, X } from "../ui/icons";
 
 export interface CanvasCommentsPanelProps {
   readonly canvasId: CanvasId;
@@ -126,6 +127,29 @@ export interface AnchorChoice {
   readonly anchor: CanvasCommentAnchor;
 }
 
+const OPENING_LENGTH = 48;
+
+/**
+ * A text's first words, as a comment on it names it: a document has many texts
+ * and "Rich text" said nothing about which. Marks, links and line starts are
+ * left out, and a long opening ends at a word.
+ */
+function openingWords(text: string): string | undefined {
+  for (const raw of text.split("\n")) {
+    const line = raw
+      .replace(/^\s*(?:#+|>|[-*+]|\d+[.)])\s+/u, "")
+      .replace(/!?\[([^\]]*)\]\([^)]*\)/gu, "$1")
+      .replace(/[*_`~]/gu, "")
+      .replace(/\s+/gu, " ")
+      .trim();
+    if (!/[\p{L}\p{N}]/u.test(line)) continue;
+    if (line.length <= OPENING_LENGTH) return line;
+    const cut = line.lastIndexOf(" ", OPENING_LENGTH);
+    return `${line.slice(0, cut > 0 ? cut : OPENING_LENGTH)}…`;
+  }
+  return undefined;
+}
+
 /**
  * Every place the Canvas takes a comment by name: each block, and the nodes,
  * edges, and rows the comment contract can anchor to.
@@ -135,7 +159,9 @@ export function canvasCommentAnchorChoices(
 ): ReadonlyArray<AnchorChoice> {
   const choices: AnchorChoice[] = [];
   for (const block of definition.blocks) {
-    const blockLabel = canvasBlockLabel(block);
+    const blockLabel =
+      (block.kind === "rich-text" ? openingWords(block.text) : undefined) ??
+      canvasBlockLabel(block);
     choices.push({
       id: `block:${String(block.blockId)}`,
       label: blockLabel,
@@ -410,6 +436,27 @@ function WrittenAt(props: { readonly at: string }) {
     <time dateTime={props.at} title={absoluteTimeFormatter.format(new Date(props.at))}>
       {relativeTimeLabel(props.at)}
     </time>
+  );
+}
+
+/** Who wrote a message and when, with what can be done to it at the line's end. */
+function MessageHead(props: {
+  readonly item: Pick<CanvasCommentThread["comment"], "author" | "origin">;
+  readonly at: string;
+  readonly children?: ReactNode;
+}) {
+  const Face = props.item.author.kind === "agent" ? Bot : User;
+  return (
+    <div className="canvas-comments__head">
+      <span aria-hidden="true" className="canvas-comments__face">
+        <Face size={16} />
+      </span>
+      <span className="canvas-comments__author">{authorLabel(props.item)}</span>
+      <WrittenAt at={props.at} />
+      {props.children === undefined ? null : (
+        <span className="canvas-comments__tools">{props.children}</span>
+      )}
+    </div>
   );
 }
 
@@ -748,8 +795,6 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
               >
                 <p className="canvas-comments__meta">
                   <span>{onLabel}</span>
-                  <span>{authorLabel(thread.comment)}</span>
-                  <WrittenAt at={thread.comment.createdAt} />
                   {resolved ? <span>Resolved</span> : null}
                   {agentState.kind === "sent" ? <span>Sent to agent</span> : null}
                   {agentState.kind === "addressed" ? (
@@ -786,15 +831,46 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
                     </OctantButton>
                   ) : null}
                 </p>
-                <p className="canvas-comments__body">{thread.comment.body}</p>
+                <div className="canvas-comments__message">
+                  <MessageHead at={thread.comment.createdAt} item={thread.comment}>
+                    {resolved ? null : (
+                      <OctantIconButton
+                        disabled={working}
+                        label="Resolve"
+                        onClick={() =>
+                          void dispatch(
+                            (expectedSequence) => ({
+                              kind: "canvas-comment-resolve",
+                              canvasId: props.canvasId,
+                              commentId: thread.comment.commentId,
+                              resolvedBy: props.author,
+                              expectedSequence,
+                              issuedAt: now(),
+                            }),
+                            () => undefined,
+                          )
+                        }
+                        size="icon-sm"
+                      >
+                        <Check aria-hidden="true" size={16} />
+                      </OctantIconButton>
+                    )}
+                    <OctantIconButton
+                      disabled={working}
+                      label="Delete"
+                      onClick={() => setDeletingThread(thread)}
+                      size="icon-sm"
+                    >
+                      <Trash2 aria-hidden="true" size={16} />
+                    </OctantIconButton>
+                  </MessageHead>
+                  <p className="canvas-comments__body">{thread.comment.body}</p>
+                </div>
                 {thread.replies.map((reply) => (
-                  <p className="canvas-comments__reply" key={String(reply.replyId)}>
-                    <span className="canvas-comments__meta">
-                      <span>{authorLabel(reply)}</span>
-                      <WrittenAt at={reply.createdAt} />
-                    </span>
-                    {reply.body}
-                  </p>
+                  <div className="canvas-comments__message" key={String(reply.replyId)}>
+                    <MessageHead at={reply.createdAt} item={reply} />
+                    <p className="canvas-comments__body">{reply.body}</p>
+                  </div>
                 ))}
                 <div className="canvas-comments__actions">
                   <OctantTextarea
@@ -810,87 +886,56 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
                     rows={1}
                     value={replyBodies.get(commentId) ?? ""}
                   />
-                  <OctantButton
-                    disabled={working || (replyBodies.get(commentId) ?? "").trim() === ""}
-                    onClick={() =>
-                      void dispatch(
-                        (expectedSequence) => ({
-                          kind: "canvas-comment-reply",
-                          canvasId: props.canvasId,
-                          commentId: thread.comment.commentId,
-                          replyId: decodeCanvasCommentReplyId(globalThis.crypto.randomUUID()),
-                          author: props.author,
-                          body: (replyBodies.get(commentId) ?? "").trim(),
-                          expectedSequence,
-                          issuedAt: now(),
-                        }),
-                        () =>
-                          setReplyBodies((current) => {
-                            const next = new Map(current);
-                            next.delete(commentId);
-                            return next;
-                          }),
-                      )
-                    }
-                    size="sm"
-                    type="button"
-                    variant="secondary"
-                  >
-                    Reply
-                  </OctantButton>
-                  {/* What is done to the thread itself, on a row of its own
-                      under the reply. */}
-                  <div className="canvas-comments__thread-actions">
-                    {/* A request already with the agent is not sent twice; once
-                        a revision answered it, the thread can go again. */}
-                    {resolved ||
-                    props.onSendToAgent === undefined ||
-                    agentState.kind === "sent" ? null : (
-                      <OctantButton
-                        aria-label={`Send comment on ${onLabel} to the agent`}
-                        disabled={working}
-                        onClick={() => void sendToAgent(thread, onLabel)}
-                        size="sm"
-                        type="button"
-                        variant="ghost"
-                      >
-                        Send to agent
-                      </OctantButton>
-                    )}
-                    {resolved ? null : (
-                      <OctantButton
-                        disabled={working}
-                        onClick={() =>
-                          void dispatch(
-                            (expectedSequence) => ({
-                              kind: "canvas-comment-resolve",
-                              canvasId: props.canvasId,
-                              commentId: thread.comment.commentId,
-                              resolvedBy: props.author,
-                              expectedSequence,
-                              issuedAt: now(),
-                            }),
-                            () => undefined,
-                          )
-                        }
-                        size="sm"
-                        type="button"
-                        variant="ghost"
-                      >
-                        Resolve
-                      </OctantButton>
-                    )}
+                  {/* Offered once there is something to send: at rest the field
+                      alone says a reply is written there. */}
+                  {(replyBodies.get(commentId) ?? "").trim() === "" ? null : (
                     <OctantButton
                       disabled={working}
-                      onClick={() => setDeletingThread(thread)}
+                      onClick={() =>
+                        void dispatch(
+                          (expectedSequence) => ({
+                            kind: "canvas-comment-reply",
+                            canvasId: props.canvasId,
+                            commentId: thread.comment.commentId,
+                            replyId: decodeCanvasCommentReplyId(globalThis.crypto.randomUUID()),
+                            author: props.author,
+                            body: (replyBodies.get(commentId) ?? "").trim(),
+                            expectedSequence,
+                            issuedAt: now(),
+                          }),
+                          () =>
+                            setReplyBodies((current) => {
+                              const next = new Map(current);
+                              next.delete(commentId);
+                              return next;
+                            }),
+                        )
+                      }
                       size="sm"
                       type="button"
-                      variant="ghost"
+                      variant="secondary"
                     >
-                      Delete
+                      Reply
                     </OctantButton>
-                  </div>
+                  )}
                 </div>
+                {/* A request already with the agent is not sent twice; once a
+                    revision answered it, the thread can go again. */}
+                {resolved ||
+                props.onSendToAgent === undefined ||
+                agentState.kind === "sent" ? null : (
+                  <OctantButton
+                    aria-label={`Send comment on ${onLabel} to the agent`}
+                    className="canvas-comments__send"
+                    disabled={working}
+                    onClick={() => void sendToAgent(thread, onLabel)}
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                  >
+                    Send to agent
+                  </OctantButton>
+                )}
               </li>
             );
           })}
@@ -931,8 +976,10 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
             );
           }}
         >
-          <label className="canvas-comments__field">
-            <span>On</span>
+          {/* What the comment is on, as the box's first line: the part picked,
+              then the further ones, then the picker that adds another. */}
+          <div className="canvas-comments__targets">
+            <span aria-hidden="true">On</span>
             <OctantSelectField
               aria-label="Comment anchor"
               disabled={working}
@@ -945,59 +992,50 @@ export function CanvasCommentsPanel(props: CanvasCommentsPanelProps) {
                 (choice) => ({ id: choice.id, label: choice.label }),
               )}
               value={selectedAnchor.id}
+              variant="bare"
             />
-          </label>
-          {firstPart === undefined ? null : (
-            <div className="canvas-comments__parts">
-              {/* Read in order: Also on, the parts added, then the picker that
-                  adds another. The list and the picker each carry the words
-                  in their own names. */}
-              <span aria-hidden="true" className="canvas-comments__parts-label">
-                Also on
-              </span>
-              {alsoChoices.length === 0 ? null : (
-                <ul aria-label="Also on" className="canvas-comments__part-list">
-                  {alsoChoices.map((choice) => (
-                    <li className="canvas-comments__part" key={choice.id}>
-                      <span>{choice.label}</span>
-                      <OctantButton
-                        aria-label={`Remove ${choice.label}`}
-                        disabled={working}
-                        onClick={() =>
-                          setAlsoIds((current) => current.filter((id) => id !== choice.id))
-                        }
-                        size="sm"
-                        type="button"
-                        variant="ghost"
-                      >
-                        Remove
-                      </OctantButton>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {1 + alsoChoices.length >= CANVAS_COMMENT_MAX_PARTS ? null : (
-                <OctantSelectField
-                  aria-label="Also on another part"
-                  disabled={working}
-                  onValueChange={(id) => {
-                    if (id === "") return;
-                    setAlsoIds((current) => (current.includes(id) ? current : [...current, id]));
-                  }}
-                  options={choices
-                    .filter(
-                      (choice) =>
-                        choice.id !== selectedAnchor?.id &&
-                        !alsoChoices.some((also) => also.id === choice.id) &&
-                        partOf(choice.anchor) !== undefined,
-                    )
-                    .map((choice) => ({ id: choice.id, label: choice.label }))}
-                  placeholder="Add a part…"
-                  value=""
-                />
-              )}
-            </div>
-          )}
+            {alsoChoices.length === 0 ? null : (
+              <ul aria-label="Also on" className="canvas-comments__part-list">
+                {alsoChoices.map((choice) => (
+                  <li className="canvas-comments__part" key={choice.id}>
+                    <span>{choice.label}</span>
+                    <OctantIconButton
+                      disabled={working}
+                      label={`Remove ${choice.label}`}
+                      onClick={() =>
+                        setAlsoIds((current) => current.filter((id) => id !== choice.id))
+                      }
+                      size="icon-xs"
+                    >
+                      <X aria-hidden="true" size={12} />
+                    </OctantIconButton>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {firstPart === undefined ||
+            1 + alsoChoices.length >= CANVAS_COMMENT_MAX_PARTS ? null : (
+              <OctantSelectField
+                aria-label="Also on another part"
+                disabled={working}
+                onValueChange={(id) => {
+                  if (id === "") return;
+                  setAlsoIds((current) => (current.includes(id) ? current : [...current, id]));
+                }}
+                options={choices
+                  .filter(
+                    (choice) =>
+                      choice.id !== selectedAnchor?.id &&
+                      !alsoChoices.some((also) => also.id === choice.id) &&
+                      partOf(choice.anchor) !== undefined,
+                  )
+                  .map((choice) => ({ id: choice.id, label: choice.label }))}
+                placeholder="Add a part"
+                value=""
+                variant="bare"
+              />
+            )}
+          </div>
           <OctantTextarea
             aria-label="New comment"
             disabled={working}

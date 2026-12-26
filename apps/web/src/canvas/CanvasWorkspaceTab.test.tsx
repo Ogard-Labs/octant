@@ -2119,9 +2119,8 @@ describe("CanvasWorkspaceTab", () => {
     // version history name blocks and versions by those titles.
     for (const grid of [
       ".canvas-comments",
+      ".canvas-comments__thread",
       ".canvas-comments__compose",
-      ".canvas-comments__field",
-      ".canvas-comments__parts",
       ".canvas-workspace-tab__versions",
     ]) {
       expect(cssDeclarations(grid)["grid-template-columns"], grid).toBe("minmax(0, 1fr)");

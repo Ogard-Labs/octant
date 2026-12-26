@@ -102,6 +102,12 @@ body,
 
 /* A Canvas drawer at the width it takes beside a wide Canvas, on the page's
    own ground as in the app. */
+.visual-check__canvas-tab {
+  height: 100%;
+  overflow: auto;
+  background: var(--oct-bg);
+}
+
 .visual-check__drawer {
   width: 360px;
   height: 100%;

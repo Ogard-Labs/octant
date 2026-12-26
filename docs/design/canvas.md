@@ -522,6 +522,22 @@ targets, bars on their side on a log scale with the budget drawn across them,
 a bar list, and the review's screenshots), and a static document design
 carries a bespoke look when the blocks cannot.
 
+### A document's column
+
+A Canvas that sets text is read as a document: its title, its contents list, its
+prose and what is read with it (facts, metrics, lists, charts, code, a decision
+form) stand in one 46rem column centred in the tab. A sheet, a table or a
+comparison matrix is at least as wide as that column and grows out from its
+middle to its own width. A board, a deck, a design or a map takes the whole
+width under it. A Canvas without text, such as a board under its title, starts
+at the pane's left edge, where its board does. A thread, Design Studio and an
+export keep their own widths. Everything stood at the left edge of the pane
+before, so in a wide window a page of text ran down one side of an empty one.
+
+A chart's legend, an axis, a date, a table's figures and a block's kind are set
+in the interface face with even figures; the code face is for code, paths and
+formulas.
+
 ### Looks
 
 A **look** is a brand that names its `color-scheme`, `light` or `dark`
@@ -3205,7 +3221,9 @@ nudge is journaled through `/api/canvas/layout-revise` as a new immutable
 stamps itself, whatever actor the request names, admitted by the
 pure `admitCanvasDiagramLayoutRevision` policy (the target must be a board —
 a diagram's nodes or a flow's screens — every moved node must exist, the
-sequence must be the head, budgets stand).
+sequence must be the head, budgets stand). Outside a thread a diagram is never
+drawn past a quarter over its own size, as a flow is not: two boxes and an arrow
+filled a wide window at 245%.
 A diagram holds at most 512 nodes and 1,024 edges (`CANVAS_MAX_DIAGRAM_NODES`
 and `CANVAS_MAX_DIAGRAM_EDGES`), re-checked by domain policy before it persists
 or renders. Boards embed no third-party canvas engine and run no markup or
@@ -3408,16 +3426,25 @@ over it as a sheet, and the board keeps its size and can be panned out from
 under it: sharing a 600px Canvas, a flow's screens drew at 55% with their
 words about 6px tall. The drawer's filter (Open, Resolved, All) is the shared
 segmented control, and its groups (the filter, the list or its empty line, the
-comment form) stand 12px apart, one rhythm with Comment under the box. Its one action, Comment, is a solid 28px button of its own
-width at the end of the comment box's row, 12px under the box, held back while
-the box is empty. A thread reads what it is on, its
-author, when it was written (its age, the whole date in its title) and its state
-in the meta ink of the interface face, then its words and its replies, each with
-its author and age; its reply field, one line tall until something is typed, shares its
-row with Reply, and Send to agent, Resolve and Delete follow on a row of their
-own, each button at its own width (stacked at the drawer's width each read as
-a bar of its own, and all four in one row left Delete alone on a second line in
-the 300px drawer). The version popover lists each version
+comment box) stand 12px apart.
+
+A thread is a short conversation on a card of its own (the surface fill, a 12px
+corner and 12px of padding, no outline or edge line). Its first line says what
+it is on and where it stands, in the meta ink of the interface face; a text is
+named by its opening words, since a document has many texts and "Rich text" said
+nothing about which. Each
+message follows under its writer: a round 24px mark (a person or the agent), the
+name in the medium weight, and when it was written (its age, the whole date in
+its title), then the words. Resolve and Delete are a tick and a bin at the end
+of the first message's name line. The reply field is one line tall until
+something is typed, and Reply comes with the first word, since a button that can
+never be pressed at rest is noise. Send to agent stands last, at its own width.
+
+A new comment is one box, as a message is everywhere else in the app: what it is
+on in the first line, the words under it without a field of their own, and
+Comment, a solid 28px button, at the end inside the box, held back while the box
+is empty. A labelled picker, a list, a second picker, a field and a button on
+five rows read as a form to fill in. The version popover lists each version
 as a menu row: its name in the ordinary face, its number, "Current" and any
 checkpoint in the meta ink under it, washed on the version shown.
 
@@ -3425,7 +3452,7 @@ In the workspace tab a Canvas that takes comments shows a tool rail: a vertical
 toggle group floating over the document's left gutter, which is widened under
 it, with six tools of which exactly one is chosen. The rail sits 16px left of
 the content's own edge in a tab, in the Artifacts tool and at every width: a
-document of prose alone is a centred column, and the rail follows that
+document of prose alone is one centred column, and the rail follows that
 column in rather than standing in the pane's margin. A Design Studio document
 shows no rail and no gutter: the Studio's floating bar is its one tool bar
 (a second column of the same tools beside it read as a duplicate and pushed
@@ -3495,9 +3522,9 @@ layers that should line up. Its anchor, the `parts` kind, names two to eight
 of the named parts (a block, node, edge, row, or frame), each once; a drawn
 mark is not a part, since its area or line is drawn over one block. The
 anchor's `blockId` is its first part's, so anything that places a comment by
-its block places this one where its first part is. In the drawer, under the
-**On** picker, **Also on** adds further parts one at a time and lists each
-with **Remove**; the picked anchor stays the first part, and a drawn mark
+its block places this one where its first part is. In the comment box's first
+line, after the **On** picker, each further part is a chip with **Remove**, and
+**Add a part** adds one at a time; the picked anchor stays the first part, and a drawn mark
 waiting for its comment offers no further parts. The thread reads every part
 it names ("Revenue, Board · Report, and a part no longer on the canvas"),
 counts once on each block it names in the margin, and is listed when the
@@ -5674,7 +5701,9 @@ agent co-editing cues without widening frame isolation.
 - **Working with the agent from Studio.** Where the Canvas can reach its owning
   thread, Studio's **Agent** menu offers **Ask** (shift-click layers or frames,
   draw a region with the lasso `L`, or mark the frame `M` with an arrow, a
-  circle, a scribble, or a note, then prompt), **Critique**, **Explore
+  circle, a scribble, or a note, then prompt; the box is a small composer: what
+  is picked as chips in its first line, the words, then the pointing tools, the
+  text actions, and Send at the end), **Critique**, **Explore
   directions**, and, in Work and Code, **Start from a picture**. Each saves the
   person's Studio edits first and is then the person's ordinary message in the
   owning thread's queue, like **Send to agent**, run under that thread's own

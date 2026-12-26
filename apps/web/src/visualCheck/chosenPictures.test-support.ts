@@ -164,7 +164,7 @@ export const CHOSEN_PICTURES: ReadonlyArray<string> = [
   "canvas-sheet-tools-light-1280",
   "canvas-change-charts-dark-1280",
   "canvas-suggestion-review-light-1280",
-  "canvas-comment-parts-light-1280",
+  "canvas-tab-light-1600",
   "canvas-create-starts-light-1280",
   "canvas-deck-present-light-1280",
   "canvas-whiteboard-light-1280",

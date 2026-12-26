@@ -45,6 +45,53 @@
   margin-inline: auto;
 }
 
+/* A document that sets text among other things is the same centred column,
+   where it began at the pane's left edge with the rest of a wide window
+   empty beside it. What is read stands in the column; a sheet or a table is
+   at least as wide as the column and grows out from its middle to its own
+   width; a board, a deck or a design still takes the whole width. A Canvas
+   without text, a board under its title, starts where the board does. */
+.canvas-view:not(.canvas-view--thread, .canvas-view--studio):has(
+  > .canvas-view__body > .canvas-block[data-block-kind="rich-text"]
+) {
+  > :is(.canvas-view__header, .canvas-view__contents, .canvas-view__notes),
+  > .canvas-view__body
+    > .canvas-block:is(
+      [data-block-kind="heading"],
+      [data-block-kind="rich-text"],
+      [data-block-kind="callout"],
+      [data-block-kind="link"],
+      [data-block-kind="divider"],
+      [data-block-kind="citation"],
+      [data-block-kind="summary"],
+      [data-block-kind="key-value"],
+      [data-block-kind="metric"],
+      [data-block-kind="progress"],
+      [data-block-kind="list"],
+      [data-block-kind="bar-list"],
+      [data-block-kind="math"],
+      [data-block-kind="code-excerpt"],
+      [data-block-kind="pseudocode"],
+      [data-block-kind="choice"],
+      [data-block-kind="chart"]
+    ) {
+    max-width: 46rem;
+    margin-inline: auto;
+  }
+
+  > .canvas-view__body
+    > .canvas-block:is(
+      [data-block-kind="spreadsheet"],
+      [data-block-kind="table"],
+      [data-block-kind="comparison-matrix"]
+    ) {
+    width: fit-content;
+    min-width: min(46rem, 100%);
+    max-width: 100%;
+    margin-inline: auto;
+  }
+}
+
 /* The page an agent's preview is screenshotted from: the workspace backdrop
    the thread draws a Canvas on, and nothing else. */
 
@@ -464,7 +511,7 @@
 
 .canvas-block__citation figcaption {
   font-size: var(--oct-text-xs);
-  font-family: var(--oct-font-mono);
+  font-variant-numeric: tabular-nums;
   color: var(--oct-meta);
   margin-top: var(--oct-space-1);
 }
@@ -1336,7 +1383,7 @@
   background: transparent;
   color: var(--oct-fg-2);
   font: inherit;
-  font-family: var(--oct-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: var(--oct-text-xs);
   cursor: default;
 }
@@ -1558,7 +1605,7 @@
 
 .canvas-block__treemap-group-label {
   fill: var(--oct-meta);
-  font-family: var(--oct-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: var(--oct-text-xs);
   /* A group reads as a heading over its cells, not as one more cell label. */
   font-weight: 600;
@@ -1584,7 +1631,7 @@
 
 .canvas-block__treemap-label {
   fill: var(--oct-fg);
-  font-family: var(--oct-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: var(--oct-text-xs);
   pointer-events: none;
   /* A label sits on a cell whose colour is the data, so it keeps a surface
@@ -1618,7 +1665,7 @@
   align-items: center;
   gap: var(--oct-space-2);
   margin-top: var(--oct-space-2);
-  font-family: var(--oct-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: var(--oct-text-xs);
   color: var(--oct-fg-2);
 }
@@ -1775,7 +1822,7 @@
 
 .canvas-block__heatmap-axis {
   fill: var(--oct-meta);
-  font-family: var(--oct-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: var(--oct-text-xs);
 }
 
@@ -1810,7 +1857,7 @@
   flex-wrap: wrap;
   gap: var(--oct-space-2);
   margin-top: var(--oct-space-2);
-  font-family: var(--oct-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: var(--oct-text-xs);
   color: var(--oct-fg-2);
 }
@@ -2840,7 +2887,6 @@
 .canvas-block__timeline-item time {
   display: block;
   font-size: var(--oct-text-xs);
-  font-family: var(--oct-font-mono);
   font-variant-numeric: tabular-nums;
   color: var(--oct-meta);
 }
@@ -3145,6 +3191,14 @@
   cursor: grab;
 }
 
+/* Never past a quarter over its own size, as a flow: two boxes and an arrow
+   stretched over a wide window read as a poster. */
+.canvas-view:not(.canvas-view--thread) .canvas-block__diagram-svg {
+  --canvas-board-most: calc(var(--canvas-diagram-picture-height, 100vh) * 1.25);
+
+  max-height: var(--canvas-board-most);
+}
+
 /* A conversation reads a flow from top to bottom. Match the diagram's
    proportions so a tall flow is not reduced into a widescreen thumbnail. */
 
@@ -3159,7 +3213,9 @@
   aspect-ratio: var(--canvas-flow-crop-ratio, 16 / 9);
   /* Never past a quarter over its own size: two or three phones stretched
      over a wide pane read as a poster of the flow. */
-  max-height: calc(var(--canvas-flow-picture-height, 100vh) * 1.25);
+  --canvas-board-most: calc(var(--canvas-flow-picture-height, 100vh) * 1.25);
+
+  max-height: var(--canvas-board-most);
 }
 
 .canvas-view--thread .canvas-flow-board .canvas-board__svg {
@@ -3196,19 +3252,23 @@
   gap: var(--oct-space-3);
 }
 
+/* A thread is a short conversation on a card of its own: what it is on and
+   where it stands, then each message under its writer's name, then a reply. */
 .canvas-comments__thread {
   display: grid;
-  gap: var(--oct-space-1);
-  padding-left: var(--oct-space-3);
-  border-left: 2px solid var(--oct-border);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--oct-space-3);
+  padding: var(--oct-space-3);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-surface);
 }
 
 .canvas-comments__thread[data-resolved="true"] {
   color: var(--oct-muted);
 }
 
-/* What a thread is on and who wrote it are read, not copied, so they take
-   the interface face; in the mono face they read as code. */
+/* What a thread is on is read, not copied, so it takes the interface face; in
+   the mono face it read as code. */
 .canvas-comments__meta {
   display: flex;
   flex-wrap: wrap;
@@ -3219,35 +3279,65 @@
   color: var(--oct-meta);
 }
 
-.canvas-comments__body,
-.canvas-comments__reply {
+.canvas-comments__message {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--oct-space-1);
+}
+
+.canvas-comments__head {
+  display: flex;
+  min-height: 24px;
+  align-items: center;
+  gap: var(--oct-space-2);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+.canvas-comments__face {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--octant-control);
+  color: var(--oct-fg-2);
+}
+
+.canvas-comments__author {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvas-comments__head > time {
+  flex: none;
+}
+
+.canvas-comments__tools {
+  display: flex;
+  flex: none;
+  margin-inline-start: auto;
+}
+
+.canvas-comments__body {
   margin: 0;
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-leading-body);
   white-space: pre-wrap;
 }
 
-.canvas-comments__reply {
-  padding-left: var(--oct-space-3);
-  display: grid;
-  gap: var(--oct-space-1);
-}
-
-.canvas-comments__compose {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--oct-space-2);
-}
-
-/* A thread's reply field shares its row with Reply, one line tall until
-   something is typed, and what is done to the thread itself (Send to agent,
-   Resolve, Delete) follows on a row of its own, each button at its own
-   width. Stacked at the drawer's width each read as a bar of its own, and all
-   four in one row left Delete alone on a second line in the 300px drawer. */
+/* A thread's reply field is one line tall until something is typed, and its
+   Reply comes with the first word. */
 .canvas-comments__actions {
   display: flex;
-  flex-wrap: wrap;
   align-items: end;
-  gap: var(--oct-space-1);
+  gap: var(--oct-space-2);
 }
 
 .canvas-comments__actions > textarea {
@@ -3257,60 +3347,76 @@
 }
 
 /* The row starts a button's padding early, so its first word stands on the
-   line the comment's words and the reply field start on. */
+   line the filter starts on. */
 .canvas-comments__thread-actions {
   display: flex;
-  flex: 1 0 100%;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--oct-space-1);
   margin-inline-start: calc(-1 * var(--oct-space-2) - 1px);
 }
 
-/* The sheet's one action: a solid button of its own width at the end of the
-   comment box's row, held back (and so quiet) while the box is empty. */
-.canvas-comments__submit {
-  justify-self: end;
-  margin-top: var(--oct-space-1);
+.canvas-comments__send {
+  justify-self: start;
 }
 
-.canvas-comments__field {
+/* A new comment is one box, as a message is everywhere: what it is on, the
+   words, and Comment at its end. A picker, a label, a list and a second
+   picker over the box read as a form to fill in. */
+.canvas-comments__compose {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--oct-space-1);
-  font-size: var(--oct-text-xs);
-  color: var(--oct-muted);
+  padding: var(--oct-space-2);
+  border: 1px solid var(--oct-border);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-surface);
 }
 
-/* The further parts a new comment is also on: under its label, a line each,
-   its name in the ordinary ink and Remove at its end, then the picker that
-   adds another. */
-.canvas-comments__parts {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+.canvas-comments__compose:focus-within {
+  border-color: var(--oct-hairline-strong);
+}
+
+.canvas-comments__compose > textarea {
+  min-width: 0;
+  padding: var(--oct-space-1);
+  border: 0;
+  background: transparent;
+}
+
+.canvas-comments__targets {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--oct-space-1);
+  padding-inline-start: var(--oct-space-1);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
 }
 
-.canvas-comments__parts-label {
-  font-size: var(--oct-text-xs);
-  color: var(--oct-muted);
+/* The parts chosen are the box's facts and stand on one ground each; the
+   picker that adds another stays quiet beside them. */
+.canvas-comments__targets > span[aria-hidden] + span > button {
+  min-width: 0;
+  max-width: calc(100% - var(--oct-space-8));
+  background: var(--octant-control);
+  color: var(--oct-fg);
 }
 
 .canvas-comments__part-list {
+  display: contents;
   list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: var(--oct-space-1);
 }
 
 .canvas-comments__part {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--oct-space-2);
   min-width: 0;
-  font-size: var(--oct-text-xs);
+  align-items: center;
+  padding-inline-start: var(--oct-space-2);
+  border-radius: var(--oct-radius-sm);
+  background: var(--octant-control);
+  color: var(--oct-fg);
 }
 
 .canvas-comments__part > span {
@@ -3320,10 +3426,8 @@
   white-space: nowrap;
 }
 
-.canvas-board__message {
-  margin: 0;
-  font-size: var(--oct-text-xs);
-  color: var(--oct-danger-fg);
+.canvas-comments__submit {
+  justify-self: end;
 }
 
 /* A whiteboard draws on the board's frame. Its tints are theme roles mixed
@@ -4984,7 +5088,7 @@
 .canvas-block__code-head {
   display: flex;
   justify-content: space-between;
-  font-family: var(--oct-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: var(--oct-text-xs);
   color: var(--oct-meta);
   margin-bottom: var(--oct-space-1);
@@ -5047,7 +5151,7 @@
 }
 
 .canvas-block__image-badge {
-  font-family: var(--oct-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: var(--oct-text-xs);
 }
 
@@ -5068,7 +5172,7 @@
 }
 
 .canvas-block__reference-kind {
-  font-family: var(--oct-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: var(--oct-text-xs);
   letter-spacing: 0;
   text-transform: none;
@@ -5144,7 +5248,7 @@
 
 .canvas-workspace-tab__older,
 .canvas-workspace-tab__count {
-  font-family: var(--oct-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: var(--oct-text-xs);
   color: var(--oct-meta);
 }
@@ -5351,7 +5455,7 @@
     aspect-ratio: auto;
     width: 100%;
     min-width: var(--canvas-flow-picture-width, 0);
-    max-height: 70svh;
+    max-height: min(70svh, var(--canvas-board-most, 100vh));
   }
 }
 
@@ -5763,7 +5867,7 @@
 
 .canvas-compare__kind {
   min-width: 64px;
-  font-family: var(--oct-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: var(--oct-text-xs);
   color: var(--oct-meta);
 }
@@ -7584,7 +7688,6 @@
 .decision-form__progress {
   margin: 0;
   color: var(--oct-meta);
-  font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
   font-variant-numeric: tabular-nums;
 }
@@ -7789,7 +7892,7 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
 
 .canvas-map__grid-label {
   fill: var(--oct-muted);
-  font-family: var(--oct-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: var(--oct-text-2xs);
 }
 
@@ -7955,7 +8058,7 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
 }
 
 .canvas-map__scale-label {
-  font-family: var(--oct-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: var(--oct-text-2xs);
   color: var(--oct-fg);
 }

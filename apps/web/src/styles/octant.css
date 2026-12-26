@@ -1621,7 +1621,6 @@ html[data-octant-theme-mode="light"] .octant-switch[data-slot="switch"][data-unc
   background: var(--oct-fg-soft);
 }
 .ds-table .num-col {
-  font-family: var(--oct-font-mono);
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
@@ -6400,7 +6399,6 @@ html[data-octant-increased-contrast="true"] .thread-pill {
   margin-top: var(--oct-space-3);
   padding: 0;
   list-style: none;
-  font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
   color: var(--oct-fg-2);
 }

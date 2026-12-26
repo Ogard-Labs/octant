@@ -5,6 +5,14 @@
   margin: var(--oct-space-6);
 }
 
+/* One line of a notice, not a page's title. */
+.canvas-view__denied-title {
+  margin: 0;
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
+  line-height: var(--oct-leading-body);
+}
+
 .canvas-view__loading {
   color: var(--oct-muted);
   padding: var(--oct-space-4) var(--oct-space-5);
