@@ -335,8 +335,8 @@ cards; general Azure CLI credentials remain unavailable by design.
 Broadcast is off by default. No window enables it or offers a switch.
 [Account hiding](settings.md#groups-and-pages) continues to work independently.
 The [domain policy](../../packages/domain/src/displayMaskingPolicy.ts) and
-the opt-in transcript, diff, file preview and Settings renderers use local,
-deterministic detection.
+the opt-in transcript, terminal, diff, file preview, Usage and Settings
+renderers use local, deterministic detection.
 Detection requires no network, model, telemetry, credential lookup or
 persistent state. It may miss sensitive details.
 
@@ -402,6 +402,17 @@ the existing renderers receive the original text.
 - Recompute from the original on each change. Never replace the thread
   view, draft or tool data with the display copy. Rewind, retry, history
   and export keep their existing sources and redaction rules.
+- In the [terminal session picker](../../apps/web/src/terminalSessions/CreateFromTerminalSessionPicker.tsx)
+  and [imported conversation](../../apps/web/src/terminalSessions/ImportedTerminalHistory.tsx),
+  project titles, working folders and message text, including hover text,
+  the selected session and folded history. Check both folded whitespace
+  and Markdown in titles derived from prompts. Withhold titles and entries
+  marked as clipped by the reader. The [native session view](../../apps/web/src/code/CodeNativeSession.tsx)
+  also projects import progress, session IDs and branches. Withhold native
+  titles and branches at their length limits and tool names close enough
+  to the byte limit that another character might have been clipped. An
+  earlier cut without a marker can still escape detection. Keep the original
+  session, copy action and the selection passed to the handoff intact.
 
 The [transcript test](../../apps/web/src/chat/ChatTranscript.test.tsx)
 uses a key split across stored fragments in a fenced diff. The
@@ -413,6 +424,33 @@ compares the original, masked and restored reply at wide and narrow widths. The
 stored content and the prompt the provider receives. These checks cover
 specific text paths. A diff in a reply does not establish coverage of a
 file editor or a review pane.
+
+### Terminal rendering
+
+The [terminal scope](../../apps/web/src/code/terminalDisplayMask.ts) opts in
+separately. Project the launch folder and the text the terminal draws. Leave
+the PTY stream, parsed buffer, input, selection and scrollback intact.
+
+- Read the cells after the terminal has applied control sequences and cursor
+  edits. Join soft wraps before scanning and map UTF-16 matches back to
+  whole cells, including wide glyphs and combining marks. Recompute when
+  rows change, reflow or return from scrollback. Withhold the line under the
+  cursor because an incomplete value can look harmless. Withhold logical
+  lines with concealed characters and wraps missing their beginning.
+- Keep track of open private-key blocks on the normal and alternate screens
+  across line feeds and scope changes. A single write can scroll a header
+  out of retention before the next paint. Keep only the delimiter state
+  and withhold the screen while the block is open. If the beginning of
+  a line has already scrolled away when it ends, this can withhold output
+  until a complete closing delimiter or a reset. History that arrived
+  without a header may have lost this context. Also withhold the screen
+  beyond 131,072 UTF-16 units or two million physical cells.
+- The WebGL renderer draws directly from the original buffer. While masking
+  is enabled, switch to the DOM renderer and project its rows before paint.
+  Withhold output if the renderer cannot apply the projection. Switching
+  back restores the original display from the same terminal session. This
+  scope covers output. It does not project the Find input or text composed
+  by an input method, or change clipboard behavior.
 
 ### Diff previews
 
@@ -490,6 +528,21 @@ policy, host authorization and saved data intact.
   still identify the same computer. Actions use the original IDs.
   Display projected drafts as read-only and retain the underlying draft
   so blurring a field cannot save its placeholder.
+- In the [SSH session sheet](../../apps/web/src/settings/SshHostSessionSheet.tsx),
+  use the server number from the registry, including when opening an
+  installation or upkeep review. Keep those numbers in the folder binding
+  picker. Number Projects separately in the registry and keep their original
+  IDs for changes. Hide logins, addresses, computer IDs,
+  fingerprints and host messages that can repeat them. Do not allow an
+  approval when the person cannot check its target. Keep existing sessions
+  bound to their original server and allow disconnection.
+- In [Usage history](../../apps/web/src/usage/ProviderUsageHistoryWorkspace.tsx),
+  hide costs and savings, including provider shares, chart geometry,
+  tooltips, accessible names and table cells that disclose amounts. Sort
+  models by tokens instead of spend. Keep the original readings, token
+  chart and token shares. Restore the chosen cost source when masking ends.
+  This covers local history. Limits and separate remote setup checks still
+  need review.
 - In [Computers & devices](../../apps/web/src/host/ComputersSettings.tsx),
   number paired devices, paired computers, Octant Connect entries, pairing
   requests and found computers apart from each other and from the computers
@@ -570,7 +623,10 @@ policy, host authorization and saved data intact.
 The [scope tests](../../apps/web/src/privacy/displayMask.test.tsx) check
 source bytes, split matches and profile drafts. The
 [server tests](../../apps/web/src/settings/ServerProjectsSettings.test.tsx)
-check machine identity through refresh and confirmation. This is partial
+check machine identity through refresh and confirmation. The
+[Chromium check](../../apps/web/src/visualCheck/displayMasking.test-support.ts)
+switches masking on and off in mounted terminal, import, Usage and SSH
+views at narrow and wide widths. This is partial
 coverage. Other pages, dialogs and surfaces still need review before any
 window offers Broadcast.
 

@@ -364,7 +364,9 @@ for coordinator threads ([Octant instructions](octant-instructions.md#settings))
 open Instructions. **Hide account emails and usernames** remains
 independent of the [Broadcast display policy](secret-guard.md#broadcast-display-masking).
 Broadcast is off by default. Its [transcript](secret-guard.md#transcript-rendering),
-[diff preview](secret-guard.md#diff-previews), [file preview and Settings](secret-guard.md#file-previews-and-settings)
+[terminal](secret-guard.md#terminal-rendering),
+[diff preview](secret-guard.md#diff-previews) and
+[file preview, Usage and Settings](secret-guard.md#file-previews-and-settings)
 rendering scopes have no Settings control, saved preference or effect on
 the existing reveal action. Threads has a **Settled threads** group with **Settle threads automatically** (the master switch, setting id
 `put-away-when-done`, on by default; it was labelled **Settle threads when they're done** before the
