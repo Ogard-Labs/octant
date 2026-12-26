@@ -12,7 +12,7 @@ import {
   Pin,
   Play,
   Plug,
-  Puzzle,
+  Box,
   Search,
   Settings,
   SquareCheck,
@@ -69,9 +69,9 @@ export function commandIcon(command: OctantCommand): IconComponent | undefined {
     case "dock-tool":
       return dockIcon(first);
     case "skill":
-      return Puzzle;
+      return Box;
     case "plugin":
-      return command.group === "Connectors" ? Plug : Puzzle;
+      return command.group === "Connectors" ? Plug : Box;
     case "project-action":
       return Play;
     case "needs-you":

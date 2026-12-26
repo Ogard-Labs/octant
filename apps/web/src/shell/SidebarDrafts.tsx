@@ -12,7 +12,7 @@ import { useMinuteTick } from "../polling/useMinuteTick";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantMenu } from "../ui/base/OctantMenu";
-import { Ellipsis, FileText, Paperclip, PencilLine, Plus, Trash2 } from "../ui/icons";
+import { Ellipsis, FileText, Paperclip, Pencil, Plus, Trash2 } from "../ui/icons";
 import { SidebarFoldButton } from "./SidebarGroup";
 import { SAVED_DRAFTS_GROUP_ID, useSidebarFolds } from "./sidebarFolds";
 import "./sidebarDrafts.css";
@@ -184,7 +184,7 @@ export function SidebarDrafts(props: SidebarDraftsProps) {
                 variant="bare"
               >
                 {row.kind === "open" ? (
-                  <PencilLine aria-hidden="true" size={16} />
+                  <Pencil aria-hidden="true" size={16} />
                 ) : (
                   <FileText aria-hidden="true" size={16} />
                 )}

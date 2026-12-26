@@ -2231,7 +2231,7 @@ textarea.settings-view__text-input {
 }
 
 .settings-appearance-preview__body[data-glass="window"] .settings-appearance-preview__conversation {
-  background: color-mix(in srgb, var(--octant-glass-workspace) var(--preview-ground), transparent);
+  background: color-mix(in srgb, var(--octant-workspace-base) var(--preview-ground), transparent);
 }
 
 .settings-appearance-preview__threads {
@@ -2252,7 +2252,7 @@ textarea.settings-view__text-input {
 
 .settings-appearance-preview__body:is([data-glass="sidebar"], [data-glass="window"])
   .settings-appearance-preview__threads {
-  background: color-mix(in srgb, var(--preview-glass-sidebar) var(--preview-ground), transparent);
+  background: color-mix(in srgb, var(--octant-sidebar) var(--preview-ground), transparent);
 }
 
 .settings-appearance-preview__conversation {

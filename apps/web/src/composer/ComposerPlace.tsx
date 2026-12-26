@@ -1,7 +1,7 @@
 import { decodePaneId } from "@octant/contracts/shell";
 import { useContext, type ReactNode } from "react";
 import { PaneDockToolsContext } from "../shell/PaneDockTools";
-import { HostTower } from "../ui/icons";
+import { Monitor } from "../ui/icons";
 import { ComposerMark } from "./ComposerMark";
 
 /** How many frames a press waits for Environment to be drawn. */
@@ -82,7 +82,7 @@ export function ComposerServerPlace(props: { readonly location: string }) {
   const said = `On a server: ${props.location}`;
   return (
     <span aria-label={said} className="composer-place" data-place="true" role="img" title={said}>
-      <HostTower aria-hidden="true" size={16} />
+      <Monitor aria-hidden="true" size={16} />
       <span className="composer-mark__name">{props.location}</span>
     </span>
   );

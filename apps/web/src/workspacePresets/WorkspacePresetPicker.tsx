@@ -4,7 +4,7 @@ import type {
 } from "@octant/contracts/workspace-presets";
 import {
   Code,
-  Files,
+  Folder,
   Globe,
   type IconComponent,
   LayoutTemplate,
@@ -28,7 +28,7 @@ const PANE_FACES: Readonly<Record<WorkspacePreset["panes"][number], PaneFace>> =
   "code-overview": { label: "Overview", Icon: Code },
   browser: { label: "Browser", Icon: Globe },
   "side-chat": { label: "Side chat", Icon: MessageCircle },
-  files: { label: "Files", Icon: Files },
+  files: { label: "Files", Icon: Folder },
   "code-terminal": { label: "Terminal", Icon: Terminal },
 };
 

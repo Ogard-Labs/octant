@@ -192,7 +192,7 @@ describe("SidebarRail", () => {
     ).toBeNull();
   });
 
-  it("draws the selected destination Filled at 24 and the others Regular at 24", () => {
+  it("keeps every destination one drawing at 16, selected or not", () => {
     const props = {
       onOpenSettings: vi.fn(),
       projects: [],
@@ -221,11 +221,11 @@ describe("SidebarRail", () => {
     );
     const homeSelected = glyph("Home");
     const boardAtRest = glyph("Board");
-    expect(homeSelected.size).toEqual(["24", "24"]);
+    expect(homeSelected.size).toEqual(["16", "16"]);
     expect(homeSelected.style).toBeNull();
-    expect(boardAtRest.size).toEqual(["24", "24"]);
+    expect(boardAtRest.size).toEqual(["16", "16"]);
     expect(boardAtRest.style).toBeNull();
-    expect(glyph("Pull requests").size).toEqual(["24", "24"]);
+    expect(glyph("Pull requests").size).toEqual(["16", "16"]);
 
     rerender(
       <SidebarRail
@@ -234,10 +234,10 @@ describe("SidebarRail", () => {
         home={{ onOpen: vi.fn(), active: false }}
       />,
     );
-    // Selecting swaps the drawing (Regular for Filled), never its size.
-    expect(glyph("Home").paths).not.toEqual(homeSelected.paths);
-    expect(glyph("Board").paths).not.toEqual(boardAtRest.paths);
-    expect(glyph("Board").size).toEqual(["24", "24"]);
+    // The face and the strong ink say which place is open; the drawing never moves.
+    expect(glyph("Home").paths).toEqual(homeSelected.paths);
+    expect(glyph("Board").paths).toEqual(boardAtRest.paths);
+    expect(glyph("Board").size).toEqual(["16", "16"]);
   });
 
   describe("pinned Projects", () => {

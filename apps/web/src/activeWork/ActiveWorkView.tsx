@@ -107,7 +107,7 @@ export function ActiveWorkView(props: ActiveWorkViewProps) {
       ) : (
         <OctantEmpty
           detail="Threads that are working, need you or have finished show here."
-          icon={<Bot size={20} />}
+          icon={<Bot size={24} />}
           layout="line"
           title={
             notes.length === 0 ? "No active work" : "No active work on the computers that answered"

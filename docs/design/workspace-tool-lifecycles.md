@@ -666,7 +666,7 @@ moves focus to the address field too
 A page is Private unless the person picks the Project or Personal profile from
 the profile icon after the address field, which names a signed-in profile beside
 itself (a Private page stays an icon) and whose menu also signs out of a
-stored profile. A puzzle-piece extensions button precedes it when an extension is
+stored profile. A box-shaped extensions button precedes it when an extension is
 enabled in the page's profile: it lists them, opens a popup or options page, and
 carries a count while the agent drives the page; the status icon and the
 Browser card name a stored profile while the agent drives it. **Take over.**

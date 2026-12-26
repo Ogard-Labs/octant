@@ -914,7 +914,7 @@ work without it, and takes no extension-support package:
 
 ### Showing it
 
-- The Browser toolbar shows an extensions button (a puzzle-piece icon between the address field and the profile icon) when at
+- The Browser toolbar shows an extensions button (a box icon between the address field and the profile icon) when at
   least one extension is enabled in the page's profile. It lists them, opens an
   extension's options page, and has "Manage extensions…", which opens Settings.
 - When the agent drives a page whose profile has extensions enabled, the

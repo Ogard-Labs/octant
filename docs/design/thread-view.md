@@ -374,7 +374,7 @@ padding preserves the last row's position, and scroll padding keeps keyboard
 targets clear of the composer. The transcript stops above requests, queues,
 handoffs, visible progress and notices. The find bar sits below the top fade.
 The fade also dims the scrollbar thumb at the two extremes, which is accepted. A person's message is a right-aligned bubble (`turn-user`,
-`bubble`: ink 6% over the page, no hairline, `--oct-radius-md`, no shadow) with its time beneath
+`bubble`: 75% of the control colour over the page, no hairline, `--oct-radius-md`, no shadow) with its time beneath
 it (`turn-time`: detail size, muted, right edge), and carries 12px more air
 above it than the reply before it. Unambiguous inline prompt tokens in a sent
 message (`/command`, `@file`, and `$skill`) render as soft semantic-tinted
@@ -397,8 +397,8 @@ with no band behind the text column (maintainer request, 2026-12-07), so the
 ground stays a whisper behind the transcript. The pane's header row lies on it
 too. Replies remain bare prose, including on translucent
 workspaces; a person's bubble keeps 84% of its fill over the ground, and the composer
-its tint. The veil is the painted page's colour with the window opaque and the colour
-the page is tinted with under Glass, so the ground needs no step-down there while a
+its tint. The veil is the page's colour, with the window opaque and under Glass
+alike, so the ground needs no step-down there while a
 thread is on screen. It has no blur. A split that holds a tool pane keeps the solid pane
 fill under the stage. Reduced transparency and increased contrast keep the
 reading background opaque: the veil's keep is 100% and the pane's own fill stays under
@@ -975,8 +975,8 @@ with the mode or a clear, never while the person types. Both open one dialog,
 "Outside content in this thread". Under the flush-left title, the grouped
 source list headed "Read in this thread" has hairline dividers between rows.
 It names each source with
-its own glyph (the globe only for the web, a terminal for command output, a
-ticket for issues, and the outside-content glyph for a source with none), a
+its own glyph (a terminal for command output, a dot in a ring for issues, and
+the globe for the web and for a source with none of its own), a
 quiet tabular read count (`1 read`, `2 reads`) at the trailing edge of the
 title line, and recorded timestamps full-width underneath. Directly below
 the sources, a note explains that clearing confirms review without undoing
@@ -2384,13 +2384,23 @@ when reported and **Used by this thread**. It
 opens an opaque 320px popover, 8px above the composer's top edge: a header with the used and
 maximum figures and share, one 4px segmented bar whose empty track is the free
 space, a breakdown folded behind a chevron each time the popover opens, the
-provider's limits as a name, a reset countdown or weekday, the share left, and a thin
-bar each, and a footer action to the fuller surface (the context inspector, or
+account's plan limits under the account's name, each a name, when it resets, what is
+left and a thin bar, and a footer action to the fuller surface (the context inspector, or
 Usage for a provider the host does not plan). The footer's rows (that action,
 **Compact session** and **Turn details**) are one group under one rule: 28px
 ghost rows, each with a trailing chevron, since each opens something further. If all buckets and the quota
 are unknown or unavailable and there are no windows, one line says **No
 account limits reported.** A retry deadline still appears independently.
+
+The account's limits are the window's one plan reading, the one the account menu,
+Environment and the start screen draw, in the same words: **Week**, **82% left**,
+**Resets in 6d 10h**, or **Limit reached**. The ring's dot reads it too, from 80% used;
+a provider's early warning over a plan with room lights nothing. What the thread's own
+last turn reported answers only where the shared reading has nothing for the account,
+or the thread runs on another computer. _Why:_ a rested thread's own report grew old
+beside the menu's current figure, so one account had two shares and two reset times
+(maintainer report, 2026-12-26).
+
 Until a window size or an account reading has arrived at all, the popover is
 the header's used figure and its footer alone, with no empty bar or
 placeholder rows.

@@ -1,6 +1,6 @@
 import type { ScaffoldEntry, ScaffoldRun } from "@octant/contracts/scaffolds";
 import { planScaffold } from "@octant/domain";
-import { Puzzle, ChevronDown, Code, Globe, type IconComponent, Smartphone } from "../ui/icons";
+import { Box, ChevronDown, Code, Globe, type IconComponent, Smartphone } from "../ui/icons";
 import { useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -64,7 +64,7 @@ export function ScaffoldPicker(props: ScaffoldPickerProps) {
   const anyRunnable = props.entries.some(
     (candidate) => props.runnable.get(String(candidate.id)) === true,
   );
-  const EntryIcon = entry === undefined ? Puzzle : KIND_ICONS[entry.target];
+  const EntryIcon = entry === undefined ? Box : KIND_ICONS[entry.target];
 
   return (
     <section aria-label="Start from a template" className="empty-start__group">

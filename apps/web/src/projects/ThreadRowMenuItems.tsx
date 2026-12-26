@@ -21,11 +21,11 @@ import {
   FolderInput,
   FolderPlus,
   Hash,
-  ListChecks,
+  CircleCheck,
   Mail,
   MailOpen,
   PanelRight,
-  Rename,
+  Pencil,
   Pin,
   PinOff,
   RotateCcw,
@@ -164,7 +164,7 @@ export function ThreadRowMenu(props: {
               label="Rename"
               onClick={() => props.actions.onStartRenameThread?.(projectThreadRowKey(props.thread))}
             >
-              <MenuContent icon={Rename}>Rename</MenuContent>
+              <MenuContent icon={Pencil}>Rename</MenuContent>
             </OctantContextMenuItem>
           )}
           {props.actions.folderMove === undefined ? null : (
@@ -264,7 +264,7 @@ export function ThreadRowMenu(props: {
             ) : props.actions.onCompleteThread === undefined ? null : (
               <DescribedMenuItem
                 detail="Put away under Settled"
-                icon={ListChecks}
+                icon={CircleCheck}
                 label="Settle"
                 onClick={() => props.actions.onCompleteThread?.(threadId)}
               />

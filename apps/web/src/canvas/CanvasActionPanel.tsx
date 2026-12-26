@@ -4,7 +4,7 @@ import {
   safeCanvasActionDenialReason,
   type CanvasActionAvailability,
 } from "@octant/domain/canvas-action-availability-policy";
-import { Ban, Check, Eye, Lock, Pencil, ShieldAlert } from "../ui/icons";
+import { Ban, Check, Eye, Lock, Pencil, Shield } from "../ui/icons";
 import { useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
@@ -188,7 +188,7 @@ function CanvasActionItem(props: {
         </span>
         {availability.requiresApproval ? (
           <span className="canvas-action__approval">
-            <ShieldAlert aria-hidden="true" size={16} />
+            <Shield aria-hidden="true" size={16} />
             <span>Needs approval</span>
           </span>
         ) : null}

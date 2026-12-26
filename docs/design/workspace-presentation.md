@@ -470,7 +470,10 @@ title's line instead.
 2. The title has the middle line, which the provider's mark ends when no third
    line stands under it. A selected row keeps the
    same title lines as the others, so selecting a row never changes its height
-   or moves the rows under it. An explicit title choice always wins.
+   or moves the rows under it. An explicit title choice always wins. An idle
+   thread's title is regular weight; one that is running, waiting for the person
+   or has an unread result takes the medium weight, so the threads with something
+   to say stand out before their colour is read.
 3. Another computer starts the last line: a server Project's alias or the
    remote computer's name, on a row layout the person saved that lists
    Computer too. This computer is never named on a row. Let the name shorten
@@ -1141,9 +1144,8 @@ profile row is not drawn beside the rail, whose account face is the same
 control, so nothing is offered twice. Where no rail shows (a narrow window),
 the sidebar's foot holds that same round face, not a row with the name
 beside it: the person control keeps one form at every width, and its tooltip
-and the account menu's first line name the person. Rail icons use native 24px drawings with about 18–20px of visible ink on a 36px rounded-square face (`--oct-radius-sm`; a Project's mark at 20px),
-Regular at rest and Filled when selected, larger than the 16px of a row's icon,
-which has a label beside it. The button is its face, and faces sit 4px apart,
+and the account menu's first line name the person. Rail icons are the 16px drawings a row draws, on a 36px rounded-square face (`--oct-radius-sm`; a Project's mark at 20px),
+in strong ink when selected. The button is its face, and faces sit 4px apart,
 40px from one destination to the next. A
 selected place keeps its glyph and takes the borderless
 face fill and strong ink; an unread/waiting count shows as a 6px accent dot tucked cleanly inside the face's
@@ -1795,7 +1797,7 @@ the last 24px fade, and the fade goes once the panel fits or reaches its end.
 The whole summary, including running servers, stays one sentence for assistive
 technology.
 
-1. **Computer** leads with the tower glyph and the host's name, because where a
+1. **Computer** leads with the screen glyph and the host's name, because where a
    thread runs decides what the rest of the list is about. On this computer's own
    thread, in the desktop app, it ends with two buttons: **Open in** the
    application last chosen (the first in Settings order until one is), and a

@@ -193,8 +193,8 @@ surface that shows text or information softens it beneath one uniform
 edge-to-edge reading veil, the page's colour at 82% (`--octant-reading-surface-keep`), with no vertical center-column reading plate or gradient seam so backgrounds flow cleanly behind threads and shine softly through the translucent composer field (maintainer request, 2026-12-07): a thread (a Chat, Work or Code thread, a
 side chat, an agent's own thread), a Project's page, and every destination page
 (Home, Inbox, Board, Archive, Review, Projects, Agents, Automations, Artifacts, Image
-generator). A pane's veil is the colour of what it lies on at 82%: the painted page's with the window
-opaque, the colour the page is tinted with under Glass. It starts at the stage's top edge, under
+generator). A pane's veil is the colour of what it lies on at 82%, with the window
+opaque and under Glass alike. It starts at the stage's top edge, under
 the pane's header, because a veil that started below the header drew it as a band; a destination page under Glass
 takes the page's own see-through ground ([Translucency](../../DESIGN.md#translucency)) at 82%, and the application ground steps down to an eighth while a page is
 up. A veil of the coat alone would leave 15% of a white picture and desktop behind a page's rows in dark Strong, where the page's ground leaves 10%. A start screen (a welcome or a new thread) is the one exception and

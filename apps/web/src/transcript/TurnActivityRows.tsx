@@ -19,7 +19,7 @@ import {
   Circle,
   Clock,
   Search,
-  ShieldAlert,
+  Shield,
   ShieldCheck,
   ShieldX,
   Wrench,
@@ -920,7 +920,7 @@ function ExploreGroup(props: {
   );
 }
 
-const SHIELD_VERDICT_ICONS = { allow: ShieldCheck, ask: ShieldAlert, deny: ShieldX } as const;
+const SHIELD_VERDICT_ICONS = { allow: ShieldCheck, ask: Shield, deny: ShieldX } as const;
 
 /**
  * One approval a reviewer answered: the call, its verdict, and why. Shield's
@@ -1118,7 +1118,7 @@ function OutsideContentTag(props: { readonly mark: ToolOutsideContentMark }) {
       data-quiet={recordedOnly === true || labels.length === 0 ? "true" : "false"}
       title={recordedOnly === true ? `${text}. Recorded only at Full access.` : text}
     >
-      {labels.length === 0 ? null : <ShieldAlert aria-hidden="true" size={16} />}
+      {labels.length === 0 ? null : <Shield aria-hidden="true" size={16} />}
       <span className="turn-activity__outside-text">{text}</span>
     </span>
   );

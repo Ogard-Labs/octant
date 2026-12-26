@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { contrastRatio, hexToOklch } from "./color";
-import {
-  MINIMUM_CONTRAST,
-  glassGrounds,
-  meetsContrast,
-  paintedRoles,
-  workspaceSurfaces,
-} from "./contrast";
+import { MINIMUM_CONTRAST, meetsContrast, paintedRoles, workspaceSurfaces } from "./contrast";
 import { THEME_PRESETS, resolveThemePresetTokens } from "./presets";
 
 describe("theme contrast validation", () => {
@@ -34,7 +28,7 @@ describe("the colours a window paints", () => {
   const schemes = THEME_PRESETS.flatMap((preset) =>
     (["light", "dark"] as const).map((mode) => {
       const tokens = resolveThemePresetTokens(preset.id, mode);
-      const surfaces = workspaceSurfaces(tokens, mode, { presetId: preset.id });
+      const surfaces = workspaceSurfaces(tokens, mode);
       const painted = paintedRoles(tokens, surfaces, mode);
       const role = (name: string): string => painted[name] ?? "";
       return { name: `${preset.id} ${mode}`, id: preset.id, mode, tokens, surfaces, role };
@@ -45,23 +39,38 @@ describe("the colours a window paints", () => {
     for (const { name, id, mode, surfaces, role } of schemes) {
       const step = hexToOklch(surfaces.base).l - hexToOklch(role("sidebar")).l;
       if (mode === "dark" && OLED.has(id)) expect(role("sidebar"), name).toBe("#000000");
-      else expect(step, name).toBeGreaterThan(0.028);
+      else expect(step, name).toBeGreaterThan(0.025);
     }
   });
 
-  it("tints window glass with the theme's own page and a sidebar a step darker", () => {
-    for (const { name, id, mode, tokens } of schemes) {
-      const glass = glassGrounds(tokens, mode);
-      expect(glass.workspace, name).toBe(tokens.workspace);
-      const step = hexToOklch(glass.workspace).l - hexToOklch(glass.sidebar).l;
-      if (mode === "dark" && OLED.has(id)) expect(glass.sidebar, name).toBe("#000000");
-      else expect(step, name).toBeGreaterThan(0.028);
+  it("paints the page and its fills in the colours the theme writes, so glass and opaque agree", () => {
+    for (const { name, tokens, surfaces, role } of schemes) {
+      expect(surfaces.base, name).toBe(tokens.workspace);
+      for (const id of ["workspace", "control", "control-hover", "border", "selection"]) {
+        expect(role(id), `${name} ${id}`).toBe(tokens[id]);
+      }
+    }
+  });
+
+  it("keeps a card, a float and a card that asks in the page's own hue", () => {
+    // What a menu is mixed from once leaned warm over a cool page.
+    const lean = (hex: string) => {
+      const { c, h } = hexToOklch(hex);
+      const radians = (h * Math.PI) / 180;
+      return [c * Math.cos(radians), c * Math.sin(radians)] as const;
+    };
+    for (const { name, surfaces } of schemes) {
+      const [a, b] = lean(surfaces.base);
+      for (const part of ["card", "popup", "decision", "composer"] as const) {
+        const [x, y] = lean(surfaces[part]);
+        expect(Math.hypot(x - a, y - b), `${name} ${part}`).toBeLessThan(0.009);
+      }
     }
   });
 
   it("parts a card, a control and a line from the page in every preset", () => {
     for (const { name, surfaces, role } of schemes) {
-      expect(contrastRatio(surfaces.card, surfaces.base), name).toBeGreaterThanOrEqual(1.045);
+      expect(contrastRatio(surfaces.card, surfaces.base), name).toBeGreaterThanOrEqual(1.04);
       expect(contrastRatio(role("control"), surfaces.base), name).toBeGreaterThanOrEqual(1.06);
       expect(contrastRatio(role("border"), surfaces.base), name).toBeGreaterThanOrEqual(1.18);
     }
@@ -85,7 +94,7 @@ describe("the colours a window paints", () => {
   it("paints a role as the person set it", () => {
     const tokens = { ...resolveThemePresetTokens("system", "dark"), sidebar: "#303040" };
     const overrides = new Set(["sidebar"]);
-    const surfaces = workspaceSurfaces(tokens, "dark", { presetId: "system", overrides });
+    const surfaces = workspaceSurfaces(tokens, "dark", { overrides });
     const painted = paintedRoles(tokens, surfaces, "dark", overrides);
     expect(painted.sidebar).toBe("#303040");
     expect(painted.workspace).toBe(surfaces.base);

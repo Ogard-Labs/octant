@@ -254,7 +254,7 @@ describe("outside content notice", () => {
     expect(icon(page)).toHaveClass("octant-icon-globe");
     expect(terminal).toHaveTextContent("Terminal output");
     expect(icon(terminal)).toHaveClass("octant-icon-terminal");
-    expect(icon(issue)).toHaveClass("octant-icon-ticket");
+    expect(icon(issue)).toHaveClass("octant-icon-issue");
     expect(icon(unnamed)).toHaveClass("octant-icon-outside-content");
   });
 

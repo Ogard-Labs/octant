@@ -635,8 +635,8 @@ function approvalPaletteCss(palette: CodeOperationApprovalPalette | undefined): 
   // theme it resolved; a reported palette is absolute, so no media query.
   if (palette === undefined) {
     return (
-      ":root{color-scheme:light dark;--approval-bg:#fdfdfc;--approval-fg:#141414;--approval-muted:#45454a;--approval-border:#e0e0de;--approval-control:#f0f0ef;--approval-hover:#e2e2e1;--approval-primary:#141414;--approval-primary-fg:#ffffff}\n" +
-      "@media(prefers-color-scheme:dark){:root{--approval-bg:#232323;--approval-fg:#f5f5f7;--approval-muted:#bcbcc2;--approval-border:#303030;--approval-control:#2b2b2b;--approval-hover:#333333;--approval-primary:#f5f5f7;--approval-primary-fg:#1b1b1b}}"
+      ":root{color-scheme:light dark;--approval-bg:#ffffff;--approval-fg:#16181d;--approval-muted:#4a4f5a;--approval-border:#dfe1e7;--approval-control:#eceef2;--approval-hover:#e2e4ea;--approval-primary:#16181d;--approval-primary-fg:#ffffff}\n" +
+      "@media(prefers-color-scheme:dark){:root{--approval-bg:#212228;--approval-fg:#f3f4f6;--approval-muted:#b9bcc5;--approval-border:#393b44;--approval-control:#2f3038;--approval-hover:#393b44;--approval-primary:#f3f4f6;--approval-primary-fg:#16181d}}"
     );
   }
   return `:root{color-scheme:${palette.mode};--approval-bg:${palette.surface};--approval-fg:${palette.text};--approval-muted:${palette.muted};--approval-border:${palette.border};--approval-control:${palette.control};--approval-hover:${palette.controlHover};--approval-primary:${palette.accent};--approval-primary-fg:${palette.accentForeground}}`;

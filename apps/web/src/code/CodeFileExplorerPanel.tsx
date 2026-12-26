@@ -10,7 +10,7 @@ import { CheckoutUnreadable } from "./CheckoutUnreadable";
 import type { CodeFileListingClient } from "@octant/client-runtime";
 import { useEffect } from "react";
 import { ToolUnavailable, toolCannotOpen } from "../shell/ToolUnavailable";
-import { FolderTree } from "../ui/icons";
+import { ListTree } from "../ui/icons";
 import {
   CodeFileExplorer,
   type CodeFileChange,
@@ -179,7 +179,7 @@ function ExtraFolderExplorer(
   return (
     <section aria-label={`${name} (extra folder)`} className="code-file-explorer-panel__folder">
       <h3 className="code-file-explorer-panel__folder-name">
-        <FolderTree aria-hidden="true" size={16} />
+        <ListTree aria-hidden="true" size={16} />
         {name}
       </h3>
       {directory === undefined || controller.status === "error" ? (

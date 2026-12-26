@@ -4,7 +4,7 @@ import type { IntegrationClient } from "@octant/client-runtime/integration-clien
 import type { LinearIssueContextRequest, ProjectLinearTarget } from "@octant/contracts";
 import type { IntegrationAccountEntry } from "@octant/contracts/integration";
 import type { LinearIssueListPage, LinearIssueRow } from "@octant/contracts/linear-issues";
-import { Check, Circle, CircleCheck, CircleDashed, CircleDot, Search } from "../ui/icons";
+import { Check, Circle, CircleCheck, CircleDashed, Issue, Search } from "../ui/icons";
 import { peekList } from "../composer/createFromCache";
 import {
   linearFilterForTarget,
@@ -379,7 +379,7 @@ function linearStateGlyph(type: string) {
     case "completed":
       return CircleCheck;
     case "started":
-      return CircleDot;
+      return Issue;
     case "backlog":
     case "triage":
       return CircleDashed;

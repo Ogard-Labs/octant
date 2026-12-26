@@ -17,7 +17,7 @@ import {
 import {
   ChevronLeft,
   ChevronRight,
-  CircleDot,
+  Issue,
   Maximize,
   Minimize,
   Pencil,
@@ -1720,7 +1720,7 @@ function RunningDesignBlock({
               type="button"
               variant={inlineVisual ? "ghost" : "secondary"}
             >
-              <CircleDot aria-hidden="true" size={16} />
+              <Issue aria-hidden="true" size={16} />
               {block.motion === undefined ? "Record" : "Record video"}
             </OctantButton>
           )}

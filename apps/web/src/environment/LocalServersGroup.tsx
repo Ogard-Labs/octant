@@ -4,7 +4,7 @@ import type {
   LocalServerListenerId,
   LocalServerOpenTarget,
 } from "@octant/contracts";
-import { Copy, Ellipsis, Globe, HostTower, Stop } from "../ui/icons";
+import { Copy, Ellipsis, Globe, Monitor, Stop } from "../ui/icons";
 import { useEffect, useId, useState } from "react";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -114,7 +114,7 @@ export function LocalServersGroup(props: LocalServersGroupProps) {
         <EnvironmentGroup
           body="rows"
           hint="Servers running elsewhere on this computer"
-          icon={HostTower}
+          icon={Monitor}
           summary={String(other.length)}
           title="Other servers"
         >

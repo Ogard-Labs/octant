@@ -15,13 +15,13 @@ export interface UserAvatarProps {
 }
 
 /**
- * The glyph sits on the icon scale at a step the person glyph is drawn at: 20
+ * The glyph sits on the icon scale at a step the person glyph is drawn at: 24
  * in an avatar from 36px up (the 56px profile avatar), 16 below that. Half the
  * avatar drew a 28px glyph in the profile and a 10px one in the sidebar,
  * neither a size the family draws.
  */
-function glyphSize(avatar: number): 16 | 20 {
-  return avatar >= 36 ? 20 : 16;
+function glyphSize(avatar: number): 16 | 24 {
+  return avatar >= 36 ? 24 : 16;
 }
 
 /**

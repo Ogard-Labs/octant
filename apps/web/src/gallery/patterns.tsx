@@ -1,5 +1,5 @@
 import "../styles/surface-table.css";
-import { Inbox, Play, Settings as SettingsIcon, Terminal } from "../ui/icons";
+import { Inbox, Play, Settings as SettingsIcon, Layers } from "../ui/icons";
 import { useState } from "react";
 import { SettingGroup, SettingRow, SettingsPageScope } from "../settings/primitives";
 import { IconButton } from "../shell/IconButton";
@@ -246,7 +246,7 @@ export function PatternSections() {
         <OctantEmpty
           action={<OctantButton type="button">Start a thread</OctantButton>}
           eyebrow="Nothing yet"
-          icon={<Inbox aria-hidden="true" size={20} />}
+          icon={<Inbox aria-hidden="true" size={24} />}
           message="Threads that need you appear here."
           title="The inbox is empty"
         />
@@ -289,7 +289,7 @@ export function PatternSections() {
             </OctantButton>
           }
           detail="Open one from the dock."
-          icon={<Terminal aria-hidden="true" size={20} />}
+          icon={<Layers aria-hidden="true" size={24} />}
           layout="line"
           title="No terminals open"
         />

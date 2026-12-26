@@ -38,7 +38,7 @@
 
 .code-board .board[data-grouping="status"] .board-col-head {
   position: static;
-  gap: var(--oct-space-1);
+  gap: var(--oct-icon-gap);
   padding: 0 0 var(--oct-space-3);
   border-bottom: 1px solid var(--oct-hairline);
   background: none;
@@ -542,7 +542,7 @@ ul.board-col-body {
    count: the row of active filters under the toolbar names each one, and a
    count beside it said the same thing twice. */
 .code-board__filters-toggle {
-  gap: var(--oct-space-1);
+  gap: var(--oct-icon-gap);
   height: var(--oct-rail-button-h);
   padding: 0 12px;
 }

@@ -5,7 +5,7 @@ import {
   type ThemeSettings,
 } from "@octant/contracts/theme";
 import { meetsContrast, mixHex } from "./contrast";
-import { THEME_PRESETS } from "./presets";
+import { getThemePreset, THEME_PRESETS } from "./presets";
 import { DEFAULT_DARK_TOKENS, DEFAULT_LIGHT_TOKENS, MONO_STYLE_TOKENS } from "./tokens";
 import {
   applySemanticOverrides,
@@ -311,7 +311,7 @@ describe("theme fallback policy", () => {
   });
 
   describe("presetContrast", () => {
-    it("keeps popups in the workspace palette and labels readable across desktop backgrounds", () => {
+    it("keeps popups in the workspace palette and their labels readable at every contrast", () => {
       for (const { id, supportedModes } of THEME_PRESETS) {
         for (const mode of supportedModes) {
           for (const presetContrast of [0, 50, 100]) {
@@ -320,12 +320,15 @@ describe("theme fallback policy", () => {
               false,
             );
             const label = `${id} ${mode} ${presetContrast}`;
-            const popup = mixHex(surfaces.base, "#ffffff", mode === "light" ? 0.75 : 0.04);
+            // The preset's own control fill sets the hue of every step.
+            const step = getThemePreset(id)?.tokens[mode]?.control ?? "";
+            const popup =
+              mode === "light"
+                ? mixHex(surfaces.base, "#ffffff", 0.75)
+                : mixHex(surfaces.base, step, 0.72);
             expect(surfaces.popup, label).toBe(popup);
-            const limit = mixHex(popup, mode === "light" ? "#000000" : "#ffffff", 0.04);
-            expect(surfaces.popupLimit, label).toBe(limit);
             const control = mixHex(popup, tokens["text-strong"] ?? "", 0.04);
-            for (const fill of [popup, limit, control]) {
+            for (const fill of [popup, control]) {
               expect(
                 meetsContrast(tokens["text-secondary"] ?? "", fill, "normal-text"),
                 label,
@@ -345,23 +348,21 @@ describe("theme fallback policy", () => {
         semanticOverrides: [{ role: "floating", mode: "dark", color: "#312728" }],
       });
       expect(resolveEffectiveTokens(settings, true).surfaces.popup).toBe("#312728");
-      expect(resolveEffectiveTokens(settings, false).surfaces.popup).toBe("#fefefe");
+      expect(resolveEffectiveTokens(settings, false).surfaces.popup).toBe("#ffffff");
     });
 
     it("keeps enabled text readable on the painted workspace, card, composer, selected tab and popup at Soft", () => {
-      // The popup column includes the brightest or darkest background
-      // showing through the 96% desktop material.
       for (const [mode, id, base, card, composer, selected, popup] of [
-        ["dark", "system", "#232322", "#2b2b2a", "#313130", "#383838", "#343433"],
-        ["dark", "moss", "#202420", "#282c28", "#2e322e", "#313431", "#323532"],
-        ["dark", "norway", "#1c232b", "#242b32", "#2a3138", "#2d343b", "#2e343b"],
-        ["dark", "ink", "#020405", "#0b0d0e", "#121415", "#161819", "#161819"],
-        ["light", "system", "#fcfcfb", "#f4f4f3", "#ffffff", "#e5e5e4", "#f4f4f4"],
-        ["light", "octant", "#f2f1ed", "#ebeae6", "#fefefd", "#e0dfda", "#f2f2f1"],
+        ["dark", "system", "#141519", "#1b1c21", "#1b1c21", "#2b2c30", "#212228"],
+        ["dark", "moss", "#151a15", "#1b211b", "#1b211b", "#272b27", "#212721"],
+        ["dark", "norway", "#111921", "#172029", "#172029", "#232b32", "#1d2630"],
+        ["dark", "ink", "#020405", "#080c0e", "#080c0e", "#161819", "#0d1215"],
+        ["light", "system", "#ffffff", "#f5f6f8", "#ffffff", "#e8e8e9", "#ffffff"],
+        ["light", "octant", "#f2f1ed", "#ecebe6", "#fefefd", "#e0dfda", "#fcfcfb"],
       ] as const) {
         const settings = makeSettings({ mode, [mode + "PresetId"]: id, presetContrast: 0 });
         const { tokens, surfaces } = resolveEffectiveTokens(settings, false);
-        expect(surfaces, id).toMatchObject({ base, card, composer, selected, popupLimit: popup });
+        expect(surfaces, id).toMatchObject({ base, card, composer, selected, popup });
         expect(meetsContrast(tokens["text-muted"] ?? "", base, "normal-text"), id).toBe(true);
         for (const surface of [card, composer, selected, popup]) {
           expect(meetsContrast(tokens["text-secondary"] ?? "", surface, "normal-text"), id).toBe(

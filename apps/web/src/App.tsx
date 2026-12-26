@@ -13233,6 +13233,13 @@ function LaunchedShell(
                         onOpenWorktrees={setPreparationTarget}
                         activeCodeThreadUsageFallback={activeCodeThreadUsageFallback}
                         activeMode={activeMode}
+                        {...(activeThreadProviderInstanceId === undefined
+                          ? {}
+                          : {
+                              activeThreadProviderInstanceId: String(
+                                activeThreadProviderInstanceId,
+                              ),
+                            })}
                         {...(activeThreadUsageReporting === undefined
                           ? {}
                           : { activeThreadUsageReporting })}

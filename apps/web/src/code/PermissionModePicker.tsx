@@ -18,9 +18,9 @@ import {
   ChevronRight,
   Eye,
   Lightning,
-  PencilLine,
+  Pencil,
   ShieldCheck,
-  ShieldQuestionMark,
+  Shield,
   SlidersHorizontal,
   type IconComponent,
 } from "../ui/icons";
@@ -131,8 +131,8 @@ export const PERMISSION_MODE_OPTIONS: ReadonlyArray<{
 /** One semantic icon per mode, shared between the composer trigger and menu cards. */
 const PERMISSION_MODE_ICON: Readonly<Record<PermissionMode, IconComponent>> = {
   auto: ShieldCheck,
-  "ask-first": ShieldQuestionMark,
-  "accept-edits": PencilLine,
+  "ask-first": Shield,
+  "accept-edits": Pencil,
   plan: Eye,
   "full-access": Lightning,
 };

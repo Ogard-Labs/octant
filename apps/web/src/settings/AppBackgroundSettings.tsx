@@ -655,7 +655,7 @@ export function AppBackgroundSettings(props: AppBackgroundSettingsProps) {
                         ) : null}
                         {selectedPresetId === preset.id ? (
                           <span aria-hidden="true" className="settings-app-background__preset-mark">
-                            <Check size={12} weight="fill" />
+                            <Check size={12} />
                           </span>
                         ) : null}
                       </OctantRadioGroupItem>

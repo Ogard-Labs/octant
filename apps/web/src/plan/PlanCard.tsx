@@ -1,6 +1,6 @@
 import "../styles/thread-plan.css";
 import type { ThreadPlan, ThreadPlanStepId, ThreadPlanStepStatus } from "@octant/contracts";
-import { CircleCheck, Circle, CircleDot, CircleSlash } from "../ui/icons";
+import { CircleCheck, Circle, Issue, CircleSlash } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCard } from "../ui/base/OctantCard";
 
@@ -167,7 +167,7 @@ function StepIcon(props: { readonly status: ThreadPlanStepStatus }) {
     case "done":
       return <CircleCheck aria-hidden="true" size={size} />;
     case "in-progress":
-      return <CircleDot aria-hidden="true" size={size} />;
+      return <Issue aria-hidden="true" size={size} />;
     case "dropped":
       return <CircleSlash aria-hidden="true" size={size} />;
     case "pending":

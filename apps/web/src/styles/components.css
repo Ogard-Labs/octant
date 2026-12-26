@@ -73,7 +73,7 @@ html[data-octant-increased-contrast="true"] .octant-card {
   flex: 0 0 auto;
   height: 20px;
   align-items: center;
-  gap: var(--oct-space-1);
+  gap: var(--oct-icon-gap);
   padding: 0 var(--oct-space-2);
   border: 0;
   border-radius: var(--oct-radius-sm);
@@ -227,23 +227,8 @@ html[data-octant-increased-contrast="true"] .octant-card {
   text-wrap: wrap;
 }
 
-/* Desktop windows cannot blur text behind a menu. Even the dense fill
-   lets a large start heading or the Home toolbar show through the choices.
-   A hover card lands on a thread's text or on the rows under its own, and
-   at 96% their words read through its facts. */
-html:is([data-octant-desktop-window="true"], [data-octant-host-vibrancy="active"])
-  :is(
-    [data-slot="dropdown-menu-content"],
-    [data-slot="context-menu-content"],
-    [data-slot="popover-content"],
-    [data-slot="select-content"],
-    [data-slot="combobox-content"],
-    .octant-preview-card,
-    .home-gallery,
-    .chat-composer__command-typeahead,
-    .thread-mention__typeahead,
-    .palette
-  ),
+/* Reduced transparency and increased contrast take the frost off a browser's
+   floats; the desktop app's are solid already (styles.css). */
 html[data-octant-reduced-transparency="true"]
   :is(
     .octant-dialog__popup,
@@ -396,7 +381,7 @@ html[data-octant-reduced-motion="true"] .ask-card:not(.canvas-choice *) {
    a step past a card's. Forced colours and increased contrast draw their own
    borders below. */
 .turn-user .bubble {
-  --turn-bubble: color-mix(in srgb, var(--octant-text-strong) 6%, var(--octant-workspace));
+  --turn-bubble: color-mix(in srgb, var(--octant-surface-muted) 75%, var(--octant-workspace));
   background: var(--turn-bubble);
   outline: 0;
 }
@@ -417,9 +402,10 @@ html[data-octant-reduced-motion="true"] .ask-card:not(.canvas-choice *) {
   background: var(--octant-control-pressed);
 }
 
-/* Shared field paint (`ui/shadcn/field-paint.ts`). A light float's meta is
-   7:1; its placeholder keeps the page's muted ink, a hint. */
-html[data-octant-theme-mode="light"] {
+/* Shared field paint (`ui/shadcn/field-paint.ts`). A float restates its meta
+   in the secondary ink, 7:1; a placeholder keeps the page's muted ink, a hint,
+   so it is resolved on the root in both modes. */
+:root {
   --oct-field-hint: var(--octant-text-muted);
 }
 .oct-field {
@@ -1456,10 +1442,15 @@ html[data-octant-increased-contrast="true"] .turn-action-menu__more .shell-icon-
   text-overflow: ellipsis;
 }
 
-/* The kind mark leads every row in one 14px column so the names line up. */
+/* The kind mark leads every row in one 16px column so the names line up. */
 .turn-activity__kind-icon {
   flex: none;
   color: var(--oct-meta);
+}
+
+/* The row's own gap is the chevron's; the mark stands off its name like any other. */
+.turn-activity__disclosure > summary > .turn-activity__kind-icon {
+  margin-inline-end: calc(var(--oct-icon-gap) - var(--oct-space-1));
 }
 
 /* The collapsed group names what ran: a mark and a count per kind. */

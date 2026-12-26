@@ -5,7 +5,7 @@ import type { HostId } from "@octant/contracts/host";
 import type { ProjectId } from "@octant/contracts/projects";
 import type { RunningProjectShell } from "@octant/contracts/project-terminals";
 import { MIN_ZEN_RESEARCH_DOCK_WIDTH } from "@octant/contracts/zen";
-import { ArrowLeft, Globe, Terminal, type IconComponent } from "../ui/icons";
+import { ArrowLeft, Terminal, type IconComponent, AppWindow } from "../ui/icons";
 import { createContext, Suspense, useContext, useEffect, useRef, useState } from "react";
 import { ZenProjectResearchDock, ZenProjectTerminalCard } from "./deferredSurfaces";
 import type { OctantHostBridge } from "./hostBridge";
@@ -251,7 +251,7 @@ export function StartQuickTools(props: {
           {onServer ? null : (
             <QuickToolRow
               disabled={starting}
-              icon={Globe}
+              icon={AppWindow}
               label="Browser"
               onSelect={() => {
                 setMessage(undefined);
