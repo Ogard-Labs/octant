@@ -475,6 +475,7 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
   // The full read replaces the page's first steps once it arrives.
   const source = allSteps?.status === "read" ? allSteps.activity : props.activity;
   const mask = useTranscriptDisplayMask();
+  const markdown = useTranscriptDisplayMask("markdown");
   const activity = mask
     ? { ...source, rows: source.rows.map((row) => displayRow(row, mask)) }
     : source;
@@ -624,9 +625,15 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
 
   const thinkingOpen = disclosures.isOpen(THINKING_ID, opening.thinking);
   const thinkingLabel = thinkingDurationLabel(activity.reasoningMs);
-  const reasoning = mask?.(activity.reasoning) ?? activity.reasoning;
+  const withholdReasoning = markdown !== undefined && running;
+  const reasoning =
+    !hasReasoning || withholdReasoning || thinkingOpen
+      ? ""
+      : (markdown?.(activity.reasoning) ?? activity.reasoning);
   const thinkingPreview =
-    opening.thinkingPreview && !thinkingOpen ? thinkingPreviewLine(reasoning) : "";
+    opening.thinkingPreview && !thinkingOpen
+      ? thinkingPreviewLine(reasoning, markdown ? "plain" : "markdown")
+      : "";
   const thinkingDisclosure = hasReasoning ? (
     <details
       className="turn-activity__disclosure turn-activity__disclosure--thinking"
@@ -651,11 +658,13 @@ export const TurnActivityRows = memo(function TurnActivityRows(props: TurnActivi
           </span>
         )}
       </summary>
-      {/* A closed disclosure shows no body, so it does not parse one: long
-          reasoning was re-parsed as Markdown on every streamed delta. The raw
-          text stays in place so find-in-page and the opened state still have it. */}
+      {/* While masked, no streamed prefix is safe even for Find. */}
       <div className="turn-activity__thinking-body">
-        {thinkingOpen ? <ChatRichText body={activity.reasoning} /> : reasoning}
+        {thinkingOpen && !withholdReasoning ? (
+          <ChatRichText body={activity.reasoning} />
+        ) : (
+          reasoning
+        )}
       </div>
     </details>
   ) : hasReasoningTiming ? (

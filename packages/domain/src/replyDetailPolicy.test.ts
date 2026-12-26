@@ -67,6 +67,7 @@ describe("a thread's Reply detail level", () => {
 describe("the thinking preview line", () => {
   it("reads the first non-empty line as plain words", () => {
     expect(thinkingPreviewLine("\n## **Check** the `suite`\nthen more")).toBe("Check the suite");
+    expect(thinkingPreviewLine("\n  Check a__b\nthen more", "plain")).toBe("Check a__b");
   });
 
   it("bounds a long line", () => {
