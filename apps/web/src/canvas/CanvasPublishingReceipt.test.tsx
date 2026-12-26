@@ -4,12 +4,14 @@ import {
   decodeCanvasExportHistory,
   decodeCanvasExportOfferList,
   decodeCanvasExportPrepareResult,
+  decodeCanvasExportReceipt,
   type CanvasExportOfferList,
 } from "@octant/contracts/canvas-export";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { CanvasExportPanel, type CanvasExportPanelProps } from "./CanvasExportPanel";
+import { matchesPublishingReceipt } from "./CanvasPublishingReceipt";
 import { publishedUrl, publishingFixture } from "./publishingFixture";
 
 const { offers, card, record } = publishingFixture();
@@ -71,6 +73,41 @@ async function review(
 }
 
 describe("Canvas publishing receipts", () => {
+  it.each([
+    ["public-link", "share-document", "https://other.example.test/s/BBBBBBBBBBBBBBBBBBBBBB"],
+    ["github-gist", "markdown", "https://gist.github.com/other/123"],
+  ] as const)(
+    "requires the reviewed account for %s before approval or copying",
+    async (targetId, format, href) => {
+      const prepared = decodeCanvasExportPrepareResult({
+        kind: "approval",
+        card: {
+          ...card,
+          targetId,
+          format,
+          destinationAccount: undefined,
+          destinationLinkTerms:
+            targetId === "public-link"
+              ? { defaultExpiryDays: 30, allowsPassword: true }
+              : undefined,
+        },
+      });
+      if (prepared.kind !== "approval") throw new Error("Expected a review card.");
+      const receipt = decodeCanvasExportReceipt({ kind: "link", href });
+      expect(matchesPublishingReceipt(prepared.card, receipt)).toBe(false);
+      const { onDecide } = await review(vi.fn(), {
+        offers: decodeCanvasExportOfferList({
+          ...offers,
+          targets: [{ targetId, label: card.destinationLabel, formats: [format], status: "ready" }],
+        }),
+        onPrepare: vi.fn().mockResolvedValue(prepared),
+      });
+      expect(screen.queryByRole("button", { name: "Approve export" })).toBeNull();
+      expect(screen.getByText(/destination changed/)).toBeVisible();
+      expect(onDecide).not.toHaveBeenCalled();
+    },
+  );
+
   it.each([
     [
       "sharehtml",

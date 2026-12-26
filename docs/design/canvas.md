@@ -6232,7 +6232,9 @@ contents. History carries no exported body, digest, link or remote identifier.
 immediate publishing record against the approved Canvas, approval ID, version
 ID and number, format, destination ID and label, ordered frame selection and
 payload digest. A link publisher must return a page link for the reviewed
-destination. An update must return the exact URL on the card, including when
+destination. Require the reviewed host for a public link and the reviewed
+login for a Gist before offering approval or accepting the receipt.
+An update must return the exact URL on the card, including when
 the person started from **Export…**. If the reply contradicts the review,
 withhold the result and ask the person to check the destination. History
 lacks the digest, frame IDs and link and cannot resolve a contradiction.
@@ -6321,7 +6323,9 @@ call happens at host start. A GitHub refusal other than a rejected credential
 as GitHub being unreachable. A remote destination can describe more than a file:
 `describeDestination` names the account the export acts as and the audience the
 result will have, and a destination's own note, which the approval card shows
-verbatim. The person chooses `secret` or `public` on the card, the choice
+verbatim. Before posting, the host requires the reviewed login to match its
+current connection. Approval to post under one account cannot authorize a
+post under another. The person chooses `secret` or `public` on the card, the choice
 travels back through the `canvas-export-decision` request into `exportDocument`,
 and the card states plainly that a public result is visible to anyone. A gist is
 Markdown only and one file named from the Canvas title with a `.md` extension;

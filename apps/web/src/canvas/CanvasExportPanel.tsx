@@ -327,6 +327,8 @@ function ExportForm(props: CanvasExportPanelProps) {
         }
         if (
           result.card.targetId !== selected.targetId ||
+          ((selected.targetId === "github-gist" || selected.targetId === "public-link") &&
+            !result.card.destinationAccount?.trim()) ||
           result.card.canvasId !== props.offers.canvasId ||
           result.card.versionId !== props.offers.versionId ||
           result.card.sequence !== props.offers.sequence ||

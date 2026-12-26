@@ -37,7 +37,7 @@ export function matchesPublishingReceipt(
       const id = /^\/s\/([A-Za-z0-9_-]{22})$/.exec(url.pathname)?.[1];
       return (
         id !== undefined &&
-        (destinationAccount === undefined || url.host === destinationAccount) &&
+        url.host === destinationAccount &&
         (remoteId === undefined || remoteId === id)
       );
     }
@@ -45,8 +45,8 @@ export function matchesPublishingReceipt(
       const gist = /^https:\/\/gist\.github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9]+)$/.exec(href);
       return (
         gist !== null &&
-        (destinationAccount === undefined ||
-          gist[1]?.toLowerCase() === destinationAccount.toLowerCase()) &&
+        destinationAccount !== undefined &&
+        gist[1]?.toLowerCase() === destinationAccount.toLowerCase() &&
         (remoteId === undefined || gist[2] === remoteId)
       );
     }
