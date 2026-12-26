@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "./Text";
-import { typography, useTheme } from "../../design-system";
+import { radii, typography, useTheme } from "../../design-system";
 import { ComposerSurface } from "./ComposerSurface";
 import { turnElapsed } from "./turnTime";
 
@@ -39,7 +39,7 @@ export function WorkingPill(props: {
   const clock = since === undefined ? "" : turnElapsed(since, now);
   return (
     <View pointerEvents="none" style={styles.place}>
-      <ComposerSurface interactive={false} contentStyle={styles.content} radius={18}>
+      <ComposerSurface interactive={false} contentStyle={styles.content} radius={radii.pill}>
         {/* The clock ticks for the eye; a screen reader hears the state once. */}
         <Text
           accessibilityLabel={spoken ?? label}

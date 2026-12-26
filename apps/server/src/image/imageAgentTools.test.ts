@@ -35,7 +35,6 @@ import type {
   ImageGenerationOfferOutcome,
 } from "./imageGenerationOfferService";
 import { ImageJobService } from "./imageJobService";
-import { imageOfferDecisionRules } from "./imageOfferDecisionRules";
 
 const now = "2026-08-28T12:00:00.000Z";
 const scopeId = "a3000000-0000-4000-8000-000000000002" as never;

@@ -17,7 +17,7 @@ import {
   validateAgentPluginsMcpDocument,
 } from "@octant/plugin-host/agent-plugins";
 import { approvedWindowsMcpHostDirectories } from "./agentPluginMcpRuntime";
-import type { HostJsRuntime } from "../process/hostJsRuntime";
+import { isRetiredStoredComponent } from "@octant/plugin-host/activation";
 import type { ExtensionProcessSandbox } from "./extensionSupervisor";
 import type { InspectedExtensionPackage } from "./packageInspector";
 import { calculateExtensionPackageDigest, type ExtensionArchiveEntry } from "./packageInspector";
@@ -77,16 +77,16 @@ export class ExtensionPackageStore {
   readonly #quarantine: string;
   readonly #metadata: string;
   readonly #pluginData: string;
-  readonly #hostJsRuntime: HostJsRuntime | undefined;
+  readonly #hostRuntimePath: string | undefined;
 
   constructor(options: {
     readonly dataDirectory: string;
     readonly uuid: () => string;
-    /** The server's own JS runtime executable (used to validate Windows MCP launches). */
-    readonly hostJsRuntime?: HostJsRuntime;
+    /** The host's own JS executable is also an approved stdio command on Windows. */
+    readonly hostRuntimePath?: string | undefined;
   }) {
     this.#uuid = options.uuid;
-    this.#hostJsRuntime = options.hostJsRuntime;
+    this.#hostRuntimePath = options.hostRuntimePath;
     this.#root = join(options.dataDirectory, "extensions");
     this.#staging = join(this.#root, "staging");
     this.#versions = join(this.#root, "versions");
@@ -271,48 +271,6 @@ export class ExtensionPackageStore {
     }
   }
 
-  /**
-   * An outside provider driver's package root and its one entry module, only
-   * after the whole stored version is verified against its digest. Undefined
-   * unless the component is a provider driver whose entry exists and is not
-   * executable, which is the only launch `authorizeRuntimeLaunch` admits.
-   */
-  async verifiedDriverEntry(
-    target: ExtensionVersionReference,
-    componentId: string,
-  ): Promise<{ readonly packageRoot: string; readonly entryPoint: string } | undefined> {
-    return this.verifiedModuleEntry(target, componentId, "provider-driver");
-  }
-
-  async verifiedModuleEntry(
-    target: ExtensionVersionReference,
-    componentId: string,
-    kind: "provider-driver" | "canvas-export-target" | "cloud-machine-target" | "media-tool",
-  ): Promise<{ readonly packageRoot: string; readonly entryPoint: string } | undefined> {
-    try {
-      validateTarget(target);
-      if (!(await this.verifyVersion(target))) return undefined;
-      const directory = this.#versionPath(target);
-      const receipt = await readReceipt(directory);
-      const component = receipt.manifest.components.find(
-        (candidate) => candidate.id === componentId,
-      );
-      const relativeEntryPoint = receipt.entryPoints[componentId];
-      const entry = receipt.files.find((file) => file.path === relativeEntryPoint);
-      if (
-        component?.kind !== kind ||
-        relativeEntryPoint === undefined ||
-        entry?.executable !== false
-      ) {
-        return undefined;
-      }
-      const packageRoot = join(directory, "content");
-      return { packageRoot, entryPoint: safeContentPath(packageRoot, relativeEntryPoint) };
-    } catch {
-      return undefined;
-    }
-  }
-
   contentRoot(target: ExtensionVersionReference): string {
     validateTarget(target);
     return join(this.#versionPath(target), "content");
@@ -401,14 +359,7 @@ export class ExtensionPackageStore {
       const component = receipt.manifest.components.find(
         (candidate) => candidate.id === input.componentId,
       );
-      if (
-        component?.kind === "canvas-export-target" ||
-        component?.kind === "cloud-machine-target" ||
-        component?.kind === "media-tool" ||
-        component?.kind === "provider-driver"
-      ) {
-        return false;
-      }
+      if (!component || isRetiredStoredComponent(component)) return false;
       if (relativeEntryPoint !== undefined) {
         const entry = receipt.files.find((file) => file.path === relativeEntryPoint);
         if (entry?.executable !== true) return false;
@@ -424,7 +375,7 @@ export class ExtensionPackageStore {
       const expectedConfigPath = safeContentPath(contentRoot, configurationReference);
       if (
         input.entryPoint === expectedConfigPath &&
-        isApprovedHostExecutable(input.command, this.#hostJsRuntime)
+        isApprovedHostExecutable(input.command, this.#hostRuntimePath)
       ) {
         return cwdAllowed;
       }
@@ -845,20 +796,14 @@ function opaqueVersionId(extensionId: string, packageId: string, version: string
   return `${extensionId.slice(0, 8)}:${packageId.slice(0, 8)}:${version.slice(0, 24)}`;
 }
 
-function isApprovedHostExecutable(
-  command: string,
-  hostJsRuntime: HostJsRuntime | undefined,
-): boolean {
-  if (hostJsRuntime !== undefined && isAbsolute(command) && command === hostJsRuntime.path) {
-    return true;
-  }
+function isApprovedHostExecutable(command: string, hostRuntimePath: string | undefined): boolean {
   if (isAbsolute(command) && APPROVED_HOST_EXECUTABLE_DIRECTORIES.has(dirname(command))) {
     return true;
   }
   const windowsCommand = windowsNativePath(command);
   if (windowsCommand === undefined || !/\.exe$/iu.test(windowsCommand)) return false;
-  if (hostJsRuntime !== undefined) {
-    const runtimePath = windowsNativePath(hostJsRuntime.path);
+  if (hostRuntimePath !== undefined) {
+    const runtimePath = windowsNativePath(hostRuntimePath);
     if (runtimePath !== undefined && windowsCommand.toLowerCase() === runtimePath.toLowerCase()) {
       return true;
     }

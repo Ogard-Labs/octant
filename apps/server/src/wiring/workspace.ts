@@ -104,7 +104,6 @@ export type WorkspaceDependencies = Pick<ServerStart, "options" | "persistence">
     | "githubAdmittedHosts"
     | "githubCapabilityService"
     | "projectGithubAccounts"
-    | "githubExtensionSnapshot"
     | "githubIntegrationIsEffective"
   > &
   Pick<
@@ -123,7 +122,6 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
     desktopRecipeKeys,
     githubAdmittedHosts,
     githubCapabilityService,
-    githubExtensionSnapshot,
     githubIntegrationIsEffective,
     imageGenerationOffers,
     videoOffers,

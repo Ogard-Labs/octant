@@ -929,6 +929,17 @@ describe("AppBackgroundSettings", () => {
       );
     });
 
+    it("keeps a saved character set alongside the built-in starters", async () => {
+      const user = userEvent.setup();
+      const copy = { ...characters, characterSet: "AB", characterDensity: 60 };
+      render(<AppBackgroundSettings background={copy} onChange={vi.fn()} />);
+      await openAdjust(user);
+      await user.click(screen.getByRole("combobox", { name: "Starter character set" }));
+      await screen.findByRole("option", { name: "Binary" });
+      expect(screen.queryByText("From plugins")).toBeNull();
+      expect(screen.getByRole("textbox", { name: "Characters" })).toHaveValue("AB");
+    });
+
     it("previews slider and typing changes and saves once when the person lets go", async () => {
       const user = userEvent.setup();
       const onChange = vi.fn();

@@ -1,7 +1,5 @@
 /** Canonical Agent Plugins 1.0.0 identifiers and patterns. */
 
-export const AGENT_PLUGINS_SPEC_VERSION = "1.0.0" as const;
-
 export const AGENT_PLUGINS_PLUGIN_SCHEMA =
   "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json" as const;
 

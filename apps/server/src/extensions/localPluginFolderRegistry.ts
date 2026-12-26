@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { ExtensionSource } from "@octant/contracts/extensions";
+import { fail } from "@octant/plugin-host/agent-plugins";
 import { localPluginSourceRefForPath } from "./agentPluginFilesystem";
 import type { PluginPackageInput } from "./extensionPackageResolver";
 import type { ExtensionArchiveEntry } from "./packageInspector";
@@ -98,6 +99,9 @@ export class LocalPluginFolderRegistry {
     absolutePath: string,
     options: { readonly persist?: boolean } = {},
   ): Promise<RegisteredLocalPluginFolder> {
+    if (this.#sourceKind !== "user-added") {
+      fail("manifest-schema", "Importing local plugin folders is no longer supported.");
+    }
     const loaded = await loadPluginDirectory(absolutePath);
     const sourceRef = localPluginSourceRefForPath(loaded.pluginRoot);
     const source = {

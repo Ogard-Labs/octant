@@ -1,7 +1,7 @@
 import type { ExtensionClient } from "@octant/client-runtime/extension-client";
-import {
-  isOutsideDriverProviderInstance,
-  type AccountCompactionRules,
+import { isOutsideDriverProviderInstance } from "@octant/contracts/providers";
+import type {
+  AccountCompactionRules,
   ClaudeQuietCompaction,
   ProviderInstance,
   ProviderInstanceId,

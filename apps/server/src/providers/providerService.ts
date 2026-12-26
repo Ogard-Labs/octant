@@ -20,11 +20,6 @@ import {
   isIsolatedAcpAuthentication,
   isOutsideDriverProviderInstance,
   type AcpAgentKind,
-  type OutsideDriverProviderInstance,
-  type OutsideImageProviderConfiguration,
-  type OutsideVideoProviderConfiguration,
-  type OutsideProviderDriverListing,
-  type OutsideProviderDriverReference,
   type ProviderDriverKind,
   type ProviderFailure,
   type ProviderInstance,
@@ -74,9 +69,6 @@ import {
   claudeChangeKeepsRuntime,
   changeGeminiImageConfiguration,
   changeOllamaConfiguration,
-  changeOutsideHarnessEndpointConfiguration,
-  changeOutsideImageConfiguration,
-  changeOutsideVideoConfiguration,
   changePiConfiguration,
   changeOpenAiCompatibleConfiguration,
   changeOpenAiImageConfiguration,
@@ -102,12 +94,6 @@ import {
   createOpenAiImageProvider,
   createCodexProvider,
   createOllamaProvider,
-  createOutsideHarnessEndpointProvider,
-  createOutsideImageProvider,
-  createOutsideVideoProvider,
-  rebindOutsideProviderDriver,
-  isOutsideDriverQuarantined,
-  quarantineOutsideProviderDriver,
   createPiProvider,
   createOhMyPiProvider,
   changeOhMyPiConfiguration,
@@ -268,33 +254,6 @@ export interface ProviderServiceOptions {
   readonly probe?: (instance: ProviderInstance) => Promise<unknown>;
   readonly driver?: (instance: ProviderInstance) => ProviderDriver;
   readonly isDriverPluginEffective?: (driverKind: ProviderDriverKind) => boolean;
-  /**
-   * Whether an outside instance's driver is effective at the digest it binds.
-   * Absent on a host that admits no outside driver, where every outside
-   * instance is blocked.
-   */
-  readonly isOutsideDriverAdmitted?: (instance: OutsideDriverProviderInstance) => boolean;
-  /**
-   * The digest an outside instance moves to because its person trusted it, or
-   * nothing. Absent on a host that admits no outside driver.
-   */
-  readonly outsideDriverRebindTarget?: (
-    instance: OutsideDriverProviderInstance,
-  ) => OutsideProviderDriverReference | undefined;
-  /**
-   * The image model ids an outside image driver's package declares at the
-   * exact digest named, or nothing for any other driver. Absent on a host
-   * that admits no outside driver.
-   */
-  readonly outsideImageDriverModelIds?: (
-    driver: OutsideProviderDriverReference,
-  ) => ReadonlyArray<string> | undefined;
-  /** The same for an outside video driver's package. */
-  readonly outsideVideoDriverModelIds?: (
-    driver: OutsideProviderDriverReference,
-  ) => ReadonlyArray<string> | undefined;
-  /** The outside drivers the provider catalog lists. Reading them starts nothing. */
-  readonly outsideDriverListings?: () => ReadonlyArray<OutsideProviderDriverListing>;
   readonly clearResumeIdentities?: (instanceId: ProviderInstanceId) => Promise<void>;
   /**
    * Deletes the API key stored for a provider instance. Called before an
@@ -370,17 +329,6 @@ export class ProviderService implements ProviderServiceApi {
   readonly #clock: () => string;
   readonly #driverProvider: ProviderServiceOptions["driver"];
   readonly #isDriverPluginEffective: (driverKind: ProviderDriverKind) => boolean;
-  readonly #isOutsideDriverAdmitted: (instance: OutsideDriverProviderInstance) => boolean;
-  readonly #outsideImageDriverModelIds: NonNullable<
-    ProviderServiceOptions["outsideImageDriverModelIds"]
-  >;
-  readonly #outsideVideoDriverModelIds: NonNullable<
-    ProviderServiceOptions["outsideVideoDriverModelIds"]
-  >;
-  readonly #outsideDriverRebindTarget: NonNullable<
-    ProviderServiceOptions["outsideDriverRebindTarget"]
-  >;
-  readonly #outsideDriverListings: () => ReadonlyArray<OutsideProviderDriverListing>;
   readonly #clearResumeIdentities: ProviderServiceOptions["clearResumeIdentities"];
   readonly #clearRuntimeUsageLimits: ProviderServiceOptions["clearRuntimeUsageLimits"];
   readonly #ensureAccountDirectory: (directory: string) => Promise<void>;
@@ -422,11 +370,6 @@ export class ProviderService implements ProviderServiceApi {
     this.#isDriverPluginEffective =
       options.isDriverPluginEffective ??
       ((driverKind) => admittedBundledProviderDriverKinds().has(driverKind));
-    this.#isOutsideDriverAdmitted = options.isOutsideDriverAdmitted ?? (() => false);
-    this.#outsideDriverRebindTarget = options.outsideDriverRebindTarget ?? (() => undefined);
-    this.#outsideDriverListings = options.outsideDriverListings ?? (() => []);
-    this.#outsideImageDriverModelIds = options.outsideImageDriverModelIds ?? (() => undefined);
-    this.#outsideVideoDriverModelIds = options.outsideVideoDriverModelIds ?? (() => undefined);
     this.#clearResumeIdentities = options.clearResumeIdentities;
     this.#clearRuntimeUsageLimits = options.clearRuntimeUsageLimits;
     this.#acpHome = options.acpHome;
@@ -625,7 +568,8 @@ export class ProviderService implements ProviderServiceApi {
         .filter(
           (instance) =>
             !observedIds.has(String(instance.id)) &&
-            bundledProviderDriverWithheldReason(instance.driverKind) !== undefined &&
+            (isOutsideDriverProviderInstance(instance) ||
+              bundledProviderDriverWithheldReason(instance.driverKind) !== undefined) &&
             !this.#isInstanceDriverAvailable(instance),
         )
         .map((instance) =>
@@ -643,7 +587,6 @@ export class ProviderService implements ProviderServiceApi {
           (providerIndex.get(String(left.instanceId)) ?? Number.MAX_SAFE_INTEGER) -
           (providerIndex.get(String(right.instanceId)) ?? Number.MAX_SAFE_INTEGER),
       );
-      const outsideDrivers = this.#outsideDriverListings();
       return decodeProviderRegistrySnapshot({
         instances: orderedInstances.map((instance) => this.#forSettings(instance)),
         defaults,
@@ -651,114 +594,10 @@ export class ProviderService implements ProviderServiceApi {
         ...(persistedCatalogs === undefined || persistedCatalogs.length === 0
           ? {}
           : { catalogs: persistedCatalogs }),
-        ...(outsideDrivers.length === 0 ? {} : { outsideDrivers }),
       });
     } catch (error) {
       throw this.#mapFailure(error);
     }
-  }
-
-  /**
-   * Moves every outside instance whose person has trusted another digest of
-   * its driver to that digest, as a journaled configuration change. Trust is
-   * the only way there: an update or rollback clears it and holds the
-   * package, so neither moves an instance by itself. What was learned at the
-   * old digest goes with the move: the Verify tools record and model evidence
-   * in the catalogue, the observation, and the runtime, so the next use
-   * starts the new digest's process unverified, under its own crash limit.
-   * Idempotent, so a host that stopped between the trust and the move makes
-   * it on its next pass.
-   */
-  async rebindOutsideDrivers(): Promise<ReadonlyArray<ProviderInstanceId>> {
-    const moved: Array<ProviderInstanceId> = [];
-    for (const candidate of this.#persistence.readProviderInstances()) {
-      if (!isOutsideDriverProviderInstance(candidate)) continue;
-      if (this.#outsideDriverRebindTarget(candidate) === undefined) continue;
-      const rebound = await this.#withInstanceOperation(candidate.id, async () => {
-        this.#assertReady();
-        // Read again inside the instance's queue: a change that landed while
-        // this waited is the one to move.
-        const current = this.#persistence.readProviderInstance(candidate.id);
-        if (current === undefined || !isOutsideDriverProviderInstance(current)) return false;
-        const driver = this.#outsideDriverRebindTarget(current);
-        if (driver === undefined) return false;
-        const updatedAt = decodeTimestamp(this.#clock());
-        const instance = rebindOutsideProviderDriver(current, driver, updatedAt);
-        // A turn still holding the old digest's runtime keeps it until it
-        // ends; that process is already stopped, so the turn fails at once.
-        await this.#runtime.invalidateRuntime(current.id).catch((error: unknown) => {
-          if (!(error instanceof ProviderRuntimeInvalidationRejected)) throw error;
-        });
-        this.#appendInstance(current.version, "provider.instance-driver-rebound@1", instance);
-        this.#authoritativeInstance(instance);
-        this.#invalidateCatalog(
-          instance.id,
-          { kind: "driver" },
-          "provider driver moved to a newly trusted version",
-          updatedAt,
-        );
-        this.#runtime.clearObservedState(instance.id);
-        this.#clearRuntimeUsageLimits?.(instance.id);
-        return true;
-      });
-      if (rebound) moved.push(candidate.id);
-    }
-    return moved;
-  }
-
-  /**
-   * Clears what every outside instance added from a package learned under its
-   * previous publisher, when the person re-trusts a new one: the catalogue is
-   * invalidated with its Verify tools record removed, and the observation is
-   * cleared. The package is held, so nothing restarts until the person trusts
-   * it; the move to its new digest then clears them again, as for any digest.
-   */
-  async forgetOutsideDriverVerification(extensionId: string): Promise<void> {
-    for (const candidate of this.#persistence.readProviderInstances()) {
-      if (!isOutsideDriverProviderInstance(candidate)) continue;
-      if (String(candidate.configuration.driver.extensionId) !== extensionId) continue;
-      await this.#withInstanceOperation(candidate.id, async () => {
-        this.#assertReady();
-        await this.#runtime.invalidateRuntime(candidate.id).catch((error: unknown) => {
-          if (!(error instanceof ProviderRuntimeInvalidationRejected)) throw error;
-        });
-        this.#invalidateCatalog(
-          candidate.id,
-          { kind: "driver" },
-          "provider driver's publisher changed",
-          decodeTimestamp(this.#clock()),
-        );
-        this.#runtime.clearObservedState(candidate.id);
-      });
-    }
-  }
-
-  /**
-   * Journals that an outside instance's driver crashed past its limit at the
-   * digest it binds, so the hold outlives this host. The process owner calls
-   * it the moment the limit is crossed. A report for a digest the instance no
-   * longer binds, or for one already held, journals nothing. Nothing a person
-   * or client sends reaches this: only binding another digest lifts the hold.
-   */
-  async quarantineOutsideDriver(
-    instanceId: ProviderInstanceId,
-    digest: OutsideProviderDriverReference["digest"],
-  ): Promise<void> {
-    await this.#withInstanceOperation(instanceId, async () => {
-      this.#assertReady();
-      const current = this.#persistence.readProviderInstance(instanceId);
-      if (current === undefined || !isOutsideDriverProviderInstance(current)) return;
-      if (String(current.configuration.driver.digest) !== String(digest)) return;
-      const instance = quarantineOutsideProviderDriver(current, decodeTimestamp(this.#clock()));
-      if (instance === current) return;
-      this.#appendInstance(current.version, "provider.instance-driver-quarantined@1", instance);
-      this.#authoritativeInstance(instance);
-      if (instance.enabled) {
-        this.#runtime.setObservedState(
-          outsideDriverQuarantinedObservation(instance.id, instance.updatedAt),
-        );
-      }
-    });
   }
 
   pendingInstanceOperationCount(): number {
@@ -806,9 +645,6 @@ export class ProviderService implements ProviderServiceApi {
       // Nothing to warm: an image profile is a generation endpoint, not a
       // runtime the probe path can start.
       if (isMediaProfileDriverKind(instance.driverKind)) continue;
-      // An outside driver's process starts on a person's check or a turn,
-      // never because the host started.
-      if (instance.driverKind === "outside-harness-endpoint") continue;
       if (this.#unusableConfigurationObservation(instance) !== undefined) continue;
       try {
         await this.#probeConfiguredInstance(instance.id);
@@ -1233,10 +1069,7 @@ export class ProviderService implements ProviderServiceApi {
             command.kind === "create-ideogram-image-provider" ||
             command.kind === "create-gemini-video-provider" ||
             command.kind === "create-runway-video-provider" ||
-            command.kind === "create-fal-video-provider" ||
-            command.kind === "create-outside-harness-endpoint-provider" ||
-            command.kind === "create-outside-image-provider" ||
-            command.kind === "create-outside-video-provider"
+            command.kind === "create-fal-video-provider"
           ) {
             if (current !== undefined || command.expectedVersion !== 0) {
               throw this.#invalid("Provider configuration changed; reload and retry.");
@@ -1398,10 +1231,6 @@ export class ProviderService implements ProviderServiceApi {
                   configuration: command.configuration,
                 });
                 break;
-              case "create-outside-harness-endpoint-provider":
-              case "create-outside-image-provider":
-              case "create-outside-video-provider":
-                throw this.#unsupported("Outside provider drivers are no longer supported.");
               default:
                 // Every other create command left is an ACP agent's.
                 instance = createAcpAgentProvider({
@@ -1842,12 +1671,6 @@ export class ProviderService implements ProviderServiceApi {
             );
             await this.#runtime.invalidateRuntime(current.id);
             eventName = "provider.instance-configuration-changed@1";
-          } else if (
-            command.kind === "change-outside-harness-endpoint-configuration" ||
-            command.kind === "change-outside-image-configuration" ||
-            command.kind === "change-outside-video-configuration"
-          ) {
-            throw this.#unsupported("Outside provider drivers are no longer supported.");
           } else if (command.kind === "install-acp-agent") {
             if (!isAddedAcpAgentInstance(current)) {
               throw this.#unsupported("Only an added ACP agent is installed this way.");
@@ -1922,6 +1745,9 @@ export class ProviderService implements ProviderServiceApi {
             eventName = "provider.instance-configuration-changed@1";
           } else {
             if (command.kind === "set-provider-enabled" && command.enabled) {
+              if (isOutsideDriverProviderInstance(current)) {
+                throw this.#unsupported("This provider driver is not available.");
+              }
               const limited = isAddedAcpAgentInstance(current)
                 ? addedAcpAgentLimitedProfile(current.configuration.source)
                 : undefined;
@@ -2094,17 +1920,6 @@ export class ProviderService implements ProviderServiceApi {
             bundledProviderDriverWithheldReason(instance.driverKind) ??
               "This provider driver is not available.",
           );
-        }
-        if (isOutsideDriverProviderInstance(instance) && isOutsideDriverQuarantined(instance)) {
-          // Decided from the journal before the driver is asked to start.
-          this.#runtime.setObservedState(
-            outsideDriverQuarantinedObservation(instanceId, decodeTimestamp(this.#clock())),
-          );
-          this.#clearRuntimeUsageLimits?.(instanceId);
-          throw new ProviderServiceError({
-            category: "unavailable",
-            message: OUTSIDE_DRIVER_QUARANTINED_MESSAGE,
-          });
         }
         if (isMediaProfileDriverKind(instance.driverKind)) {
           // Image profiles are generation endpoints with a stored credential,
@@ -2352,18 +2167,10 @@ export class ProviderService implements ProviderServiceApi {
         instance.configuration.kind === "amazon-bedrock-converse-http"
           ? instance.configuration.manualModelIds.map((id) => String(id))
           : [];
-      // An outside instance offers only the models the person listed that its
-      // last check also reported, which is what its observation holds.
       const knownIds =
         instance.driverKind === "azure-foundry" || instance.driverKind === "amazon-bedrock"
           ? configuredIds
-          : instance.driverKind === "outside-harness-endpoint"
-            ? observed.models
-                .map((model) => String(model.id))
-                .filter((id) =>
-                  instance.configuration.modelIds.some((listed) => String(listed) === id),
-                )
-            : [...configuredIds, ...observed.models.map((model) => String(model.id))];
+          : [...configuredIds, ...observed.models.map((model) => String(model.id))];
       if (!knownIds.includes(String(modelId))) {
         throw this.#invalid(
           instance.driverKind === "azure-foundry"
@@ -2445,20 +2252,13 @@ export class ProviderService implements ProviderServiceApi {
       this.#runtime.clearObservedState(instance.id);
       return undefined;
     }
-    // Decided before the factory runs: a driver the activation ladder does not
-    // admit (every outside driver, until its package is admitted) is never
-    // built, so no driver code runs to describe its own block.
+    // Resolve admission before constructing a driver, including for historical rows.
     if (!this.#isInstanceDriverAvailable(instance)) {
       return driverNotAdmittedObservation(
         instance.id,
         decodeTimestamp(this.#clock()),
         instance.driverKind,
       );
-    }
-    // A journaled crash-limit hold is reported without starting the driver,
-    // so a restarted host shows it before anyone checks the connection.
-    if (isOutsideDriverProviderInstance(instance) && isOutsideDriverQuarantined(instance)) {
-      return outsideDriverQuarantinedObservation(instance.id, decodeTimestamp(this.#clock()));
     }
     if (this.#claudeAccountNeedsOwnConfigDirectory(instance)) {
       return decodeProviderObservedState({
@@ -3166,47 +2966,14 @@ export class ProviderService implements ProviderServiceApi {
       throw this.#invalid("Provider configuration changed; reload and retry.");
   }
 
-  /**
-   * Every model an outside image profile lists must be one its package
-   * declares at the digest it binds: only a declared model has a price the
-   * host can reserve before a job, or a refusal when it states none.
-   */
-  #assertOutsideImageModelsDeclared(configuration: OutsideImageProviderConfiguration): void {
-    const declared = this.#outsideImageDriverModelIds(configuration.driver);
-    if (
-      declared === undefined ||
-      !configuration.modelAllowlist.every((id) => declared.includes(String(id)))
-    ) {
-      throw this.#invalid("List only image models this driver declares.");
-    }
-  }
-
-  /** The same for a video profile: only a declared model has a price and limits to check. */
-  #assertOutsideVideoModelsDeclared(configuration: OutsideVideoProviderConfiguration): void {
-    const declared = this.#outsideVideoDriverModelIds(configuration.driver);
-    if (
-      declared === undefined ||
-      !configuration.modelAllowlist.every((id) => declared.includes(String(id)))
-    ) {
-      throw this.#invalid("List only video models this driver declares.");
-    }
-  }
-
   #assertDriverPluginEffective(instance: ProviderInstance): void {
     if (!this.#isInstanceDriverAvailable(instance)) {
       throw this.#unsupported("This provider driver is not available.");
     }
   }
 
-  /**
-   * A bundled driver is admitted by kind. An outside driver is admitted per
-   * instance, at the package and digest that instance binds: one family kind
-   * covers every outside driver, so the kind alone admits none of them.
-   */
   #isInstanceDriverAvailable(instance: ProviderInstance): boolean {
-    if (isOutsideDriverProviderInstance(instance)) {
-      return this.#isOutsideDriverAdmitted(instance);
-    }
+    if (isOutsideDriverProviderInstance(instance)) return false;
     return (
       isMediaProfileDriverKind(instance.driverKind) ||
       this.#isDriverPluginEffective(instance.driverKind)
@@ -3343,14 +3110,6 @@ function credentialBinding(instance: ProviderInstance): string | undefined {
         String(cloudIam.accountId),
         String(cloudIam.roleName),
       ].join("\n");
-    }
-    case "outside-harness-endpoint":
-    case "outside-image":
-    case "outside-video": {
-      // The key is sent to one address, and a provider that stops sending one
-      // has no use for what the host holds.
-      const { baseUrl, key } = instance.configuration;
-      return [baseUrl, key === undefined ? "no-key" : "key"].join("\n");
     }
     case "claude":
       // A gateway token is entered for one gateway: moving the address, or
@@ -3842,29 +3601,6 @@ function driverNotAdmittedObservation(
   });
 }
 
-const OUTSIDE_DRIVER_QUARANTINED_MESSAGE =
-  "The provider driver stopped too often, so Octant holds this version until you trust another version.";
-
-/**
- * What an outside instance reports while its driver is held at the digest it
- * binds: unavailable, Octant's own words, and nothing it could offer.
- */
-function outsideDriverQuarantinedObservation(
-  instanceId: ProviderInstanceId,
-  observedAt: ProviderObservedState["observedAt"],
-): ProviderObservedState {
-  return decodeProviderObservedState({
-    instanceId,
-    readiness: "unavailable",
-    processState: "stopped",
-    models: [],
-    capabilities: unavailableCapabilities,
-    message: OUTSIDE_DRIVER_QUARANTINED_MESSAGE,
-    reason: "runtime-unavailable",
-    observedAt,
-  });
-}
-
 function probeFailureMessage(
   readiness: Exclude<ProviderObservedState["readiness"], "ready" | "checking">,
   reason?: ProviderObservedState["reason"],
@@ -3874,9 +3610,6 @@ function probeFailureMessage(
   if (reason === "runtime-unavailable") return "Provider runtime is unavailable.";
   if (reason === "no-usable-model") return "No usable model is available.";
   if (reason === "driver-not-admitted") return "This provider driver is not available.";
-  if (reason === "driver-incompatible") {
-    return "This provider driver does not speak a protocol Octant can use.";
-  }
   if (readiness === "unauthenticated") return "Provider authentication is required.";
   if (readiness === "unavailable") return "Provider runtime is unavailable.";
   if (readiness === "incompatible") return "Provider configuration is incompatible.";

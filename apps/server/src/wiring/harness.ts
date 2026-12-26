@@ -435,10 +435,8 @@ export function wireHarness(deps: HarnessDependencies) {
     },
     isPersonPairedDeviceCurrent,
   });
-  // Machines in the person's own cloud account, each bound as a server
-  // Project. Targets arrive only from cloud machine target plugins the person
-  // installed, trusted and enabled; Octant runs no machines of its own to fall
-  // back to.
+  // Boat.dev machines run in the person's own cloud account. Each binds
+  // as a server Project, and each act rechecks the bundled integration.
   const cloudMachineCredentials =
     options.credentialBrokerUrl === undefined || options.credentialBrokerToken === undefined
       ? undefined
@@ -472,27 +470,23 @@ export function wireHarness(deps: HarnessDependencies) {
     clock: () => new Date().toISOString(),
     now: Date.now,
     targets: () => {
-      if (cloudMachineHandles === undefined) return [];
-      const bundled =
-        boatCloudMachineTarget === undefined
-          ? []
-          : [
-              {
-                targetId: BOAT_CLOUD_MACHINE_TARGET_ID,
-                displayName: BOAT_CLOUD_MACHINE_DISPLAY_NAME,
-                facts: {
-                  installed: true,
-                  trusted: true,
-                  enabled: isFirstPartyIntegrationEffective(
-                    extensionApiService.snapshot(),
-                    BUNDLED_BOAT_CLOUD_MACHINE_COMPONENT_ID,
-                    { missingRow: "effective" },
-                  ),
-                },
-                target: boatCloudMachineTarget,
-              },
-            ];
-      return offeredCloudMachineTargets(bundled);
+      if (boatCloudMachineTarget === undefined) return [];
+      return offeredCloudMachineTargets([
+        {
+          targetId: BOAT_CLOUD_MACHINE_TARGET_ID,
+          displayName: BOAT_CLOUD_MACHINE_DISPLAY_NAME,
+          facts: {
+            installed: true,
+            trusted: true,
+            enabled: isFirstPartyIntegrationEffective(
+              extensionApiService.snapshot(),
+              BUNDLED_BOAT_CLOUD_MACHINE_COMPONENT_ID,
+              { missingRow: "effective" },
+            ),
+          },
+          target: boatCloudMachineTarget,
+        },
+      ]);
     },
     credentialHandle: async (input) => cloudMachineHandles?.issue(input),
     ...(cloudMachineHandles === undefined
@@ -1183,7 +1177,6 @@ export function wireHarness(deps: HarnessDependencies) {
         const instance = persistence.readProviderInstance(scope.providerInstanceId);
         if (
           instance === undefined ||
-          instance.driverKind === "outside-harness-endpoint" ||
           !(
             isNativeHarnessDriverKind(instance.driverKind) ||
             isAcpAgentKind(instance.driverKind) ||

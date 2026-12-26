@@ -19,6 +19,7 @@ import type { PendingThreadLink } from "./navigation/mobileDeepLinkCaptureState"
 import { colorsForScheme, resolveThemeScheme, typography, useTheme } from "../design-system";
 import { PairedTheme } from "./appearance/PairedTheme";
 import { AppearanceProvider } from "./appearance/AppearanceContext";
+import { ShellGround } from "./appearance/ShellGround";
 import { resolveMobileMockScenario, type MobileMockScenario } from "./dev/mobileMockScenarioId";
 import { MobileDeepLinkCapture } from "./navigation/mobileDeepLinkCapture";
 import type {
@@ -27,6 +28,7 @@ import type {
   MobileQuickActionTarget,
 } from "./notifications/deepLinks";
 import { RootNavigator } from "./navigation/RootNavigator";
+import { createMobileReachMemory } from "./runtime/mobileListenerFetch";
 import type { UnlockLocation } from "./navigation/unlockLocation";
 import { LiquidGlassSurface } from "./ui/LiquidGlassSurface";
 import { AppVaultGate } from "./security/AppVaultGate";
@@ -59,6 +61,7 @@ function ThemedShell(props: {
   readonly onShareSignalConsumed?: (() => void) | undefined;
 }) {
   const { colors, scheme } = useTheme();
+
   // Keep the Android edge-to-edge window background aligned with the active
   // light/dark theme so system bars and predictive back reveals never flash.
   useEffect(() => {
@@ -68,10 +71,7 @@ function ThemedShell(props: {
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        safeArea: {
-          flex: 1,
-          backgroundColor: colors.canvas,
-        },
+        shell: { flex: 1 },
         mockBannerWrap: {
           alignSelf: "center",
           marginTop: 2,
@@ -103,66 +103,70 @@ function ThemedShell(props: {
     [colors],
   );
 
+  const mockBanner =
+    props.mockScenario === undefined ? undefined : (
+      <SafeAreaView edges={["top"]}>
+        <View accessibilityRole="text" style={styles.mockBannerWrap}>
+          <LiquidGlassSurface
+            contentStyle={styles.mockBanner}
+            interactive
+            radius={999}
+            testID="mobile-mock-banner"
+          >
+            <Text maxFontSizeMultiplier={1.3} style={styles.mockBannerText}>
+              {props.onLeaveDemo === undefined
+                ? `Mock data · ${props.mockScenario.label}`
+                : "Offline demo · sample data"}
+            </Text>
+            {props.onLeaveDemo === undefined ? null : (
+              <Pressable
+                accessibilityRole="button"
+                onPress={props.onLeaveDemo}
+                style={styles.demoLeave}
+                testID="mobile-demo-leave"
+              >
+                <Text maxFontSizeMultiplier={1.3} style={[styles.mockBannerText, styles.demoExit]}>
+                  Leave demo
+                </Text>
+              </Pressable>
+            )}
+          </LiquidGlassSurface>
+        </View>
+      </SafeAreaView>
+    );
+
+  const shellContent = (
+    <View style={styles.shell}>
+      <StatusBar barStyle={scheme === "dark" ? "light-content" : "dark-content"} />
+      <RootNavigator
+        unlockLocation={props.unlockLocation}
+        onDeepLinkConsumed={props.onDeepLinkConsumed}
+        {...(mockBanner === undefined ? {} : { stageBanner: mockBanner })}
+        {...(props.pendingDeepLinkRow === undefined
+          ? {}
+          : { pendingDeepLinkRow: props.pendingDeepLinkRow })}
+        {...(props.pendingComputersLink === undefined
+          ? {}
+          : { pendingComputersLink: props.pendingComputersLink })}
+        {...(props.pendingQuickAction === undefined
+          ? {}
+          : { pendingQuickAction: props.pendingQuickAction })}
+        {...(props.pendingPromptLink === undefined
+          ? {}
+          : { pendingPromptLink: props.pendingPromptLink })}
+        {...(props.pendingShareSignal === undefined
+          ? {}
+          : { pendingShareSignal: props.pendingShareSignal })}
+        {...(props.onShareSignalConsumed === undefined
+          ? {}
+          : { onShareSignalConsumed: props.onShareSignalConsumed })}
+      />
+    </View>
+  );
+
   return (
     <GestureRoot>
-      <View style={styles.safeArea}>
-        <StatusBar barStyle={scheme === "dark" ? "light-content" : "dark-content"} />
-        {props.mockScenario !== undefined ? (
-          <SafeAreaView edges={["top"]}>
-            <View accessibilityRole="text" style={styles.mockBannerWrap}>
-              <LiquidGlassSurface
-                contentStyle={styles.mockBanner}
-                interactive
-                radius={999}
-                testID="mobile-mock-banner"
-              >
-                <Text maxFontSizeMultiplier={1.3} style={styles.mockBannerText}>
-                  {props.onLeaveDemo === undefined
-                    ? `Mock data · ${props.mockScenario.label}`
-                    : "Offline demo · sample data"}
-                </Text>
-                {props.onLeaveDemo === undefined ? null : (
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={props.onLeaveDemo}
-                    style={styles.demoLeave}
-                    testID="mobile-demo-leave"
-                  >
-                    <Text
-                      maxFontSizeMultiplier={1.3}
-                      style={[styles.mockBannerText, styles.demoExit]}
-                    >
-                      Leave demo
-                    </Text>
-                  </Pressable>
-                )}
-              </LiquidGlassSurface>
-            </View>
-          </SafeAreaView>
-        ) : null}
-        <RootNavigator
-          unlockLocation={props.unlockLocation}
-          onDeepLinkConsumed={props.onDeepLinkConsumed}
-          {...(props.pendingDeepLinkRow === undefined
-            ? {}
-            : { pendingDeepLinkRow: props.pendingDeepLinkRow })}
-          {...(props.pendingComputersLink === undefined
-            ? {}
-            : { pendingComputersLink: props.pendingComputersLink })}
-          {...(props.pendingQuickAction === undefined
-            ? {}
-            : { pendingQuickAction: props.pendingQuickAction })}
-          {...(props.pendingPromptLink === undefined
-            ? {}
-            : { pendingPromptLink: props.pendingPromptLink })}
-          {...(props.pendingShareSignal === undefined
-            ? {}
-            : { pendingShareSignal: props.pendingShareSignal })}
-          {...(props.onShareSignalConsumed === undefined
-            ? {}
-            : { onShareSignalConsumed: props.onShareSignalConsumed })}
-        />
-      </View>
+      <ShellGround>{shellContent}</ShellGround>
     </GestureRoot>
   );
 }
@@ -189,6 +193,7 @@ export default function App() {
   const [offlineScenario, setOfflineScenario] = useState<MobileMockScenario | undefined>();
   const unlockLocation = useRef<UnlockLocation | undefined>(undefined);
   const [refusals] = useState<MobilePairingRefusals>(() => new Map());
+  const [reach] = useState(createMobileReachMemory);
   const authenticator = useMemo(() => createExpoBiometricAuthenticator(), []);
   // The Android module starts with the secure window set; this applies the
   // session's choice again at launch, so a module that loaded after its
@@ -221,7 +226,7 @@ export default function App() {
           pendingPromptLink,
         ) => (
           <AppVaultGate authenticator={authenticator}>
-            <MobileSessionProvider refusals={refusals}>
+            <MobileSessionProvider refusals={refusals} reach={reach}>
               <AppShell
                 unlockLocation={unlockLocation}
                 onDeepLinkConsumed={onDeepLinkConsumed}

@@ -22,7 +22,7 @@ import {
   AGENT_PLUGINS_MCP_SCHEMA,
   AGENT_PLUGINS_PLUGIN_SCHEMA,
 } from "@octant/plugin-host/agent-plugins";
-import { loadAgentPluginDirectory, readVerifiedPluginFile } from "./agentPluginFilesystem";
+import { readPluginDirectory, readVerifiedPluginFile } from "./agentPluginFilesystem";
 import { createConnectorAppToolCalls } from "./connectorAppToolCalls";
 import { createConnectorAppToolCallAuthorizer } from "./extensionToolCallAuthorizer";
 import { connectAgentPluginMcpSession } from "./agentPluginMcpClient";
@@ -84,16 +84,16 @@ Hello
   );
 }
 
-describe("Agent Plugins filesystem loader", () => {
+describe("local package filesystem loader", () => {
   it("loads a real directory with realpath containment", async () => {
     const root = await mkdtemp(join(tmpdir(), "octant-agent-plugins-"));
     try {
       await writeAgentPlugin(root);
-      const loaded = await loadAgentPluginDirectory(root);
+      const loaded = await readPluginDirectory(root);
       expect(loaded.pluginRoot).toBe(await realpath(root));
-      expect(loaded.plugin.manifest.name).toBe("hello-plugin");
-      expect(loaded.plugin.skills.map((skill) => skill.name)).toEqual(["greet"]);
-      expect(loaded.plugin.servers.map((server) => server.name)).toEqual(["remote"]);
+      expect(loaded.entries.map((entry) => entry.path)).toEqual(
+        expect.arrayContaining(["plugin.json", "mcp.json"]),
+      );
     } finally {
       await rm(root, { recursive: true, force: true });
     }
@@ -106,7 +106,7 @@ describe("Agent Plugins filesystem loader", () => {
       await writeAgentPlugin(root);
       await writeFile(join(outside, "secret.txt"), "secret");
       await symlink(join(outside, "secret.txt"), join(root, "leak.txt"));
-      await expect(loadAgentPluginDirectory(root)).rejects.toThrow(/escapes/i);
+      await expect(readPluginDirectory(root)).rejects.toThrow(/escapes/i);
     } finally {
       await rm(root, { recursive: true, force: true });
       await rm(outside, { recursive: true, force: true });
@@ -163,7 +163,7 @@ describe("Agent Plugins filesystem loader", () => {
     const root = await mkdtemp(join(tmpdir(), "octant-agent-plugins-"));
     try {
       await writeAgentPlugin(root);
-      await expect(loadAgentPluginDirectory(root, { maximumEntries: 5 })).rejects.toThrow(
+      await expect(readPluginDirectory(root, { maximumEntries: 5 })).rejects.toThrow(
         /entry count/i,
       );
     } finally {
@@ -172,52 +172,44 @@ describe("Agent Plugins filesystem loader", () => {
   });
 });
 
-describe("Local Agent Plugins folder registry + resolver", () => {
-  it("registers a disk folder and inspects it through the package resolver", async () => {
-    const root = await mkdtemp(join(tmpdir(), "octant-agent-plugins-"));
+describe("registered package sources", () => {
+  it("resolves a generated MCP server after restart but never imports it as a local plugin", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "octant-registered-mcp-"));
     try {
-      await writeAgentPlugin(root);
-      const registry = new LocalPluginFolderRegistry({ platform: "darwin" });
-      const registered = await registry.register(root);
-      const resolver = new ExtensionPackageResolver({
-        localFolderRegistry: registry,
+      const statePath = join(directory, "registry.json");
+      const registry = new LocalPluginFolderRegistry({ sourceKind: "user-added", statePath });
+      const servers = new UserAddedMcpServerStore({
+        directory: join(directory, "servers"),
+        registry,
       });
-      const resolved = await resolver.resolve({
-        kind: "inspect-package",
-        source: registered.source,
+      const { source } = await servers.add({
+        name: "Remote",
+        server: { type: "streamable-http", url: "https://example.test/mcp", headers: [] },
       });
-      const inspected = inspectExtensionPackage(resolved);
-      expect(inspected.manifest.slug).toBe("hello-plugin");
-      expect(inspected.manifest.components).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ id: "skill-greet", kind: "skill-instructions" }),
-          expect.objectContaining({ id: "mcp-remote", kind: "mcp-server" }),
-        ]),
-      );
-    } finally {
-      await rm(root, { recursive: true, force: true });
-    }
-  });
-
-  it("persists registered paths and rehydrates them on initialize", async () => {
-    const root = await mkdtemp(join(tmpdir(), "octant-agent-plugins-"));
-    const stateDir = await mkdtemp(join(tmpdir(), "octant-agent-plugins-state-"));
-    try {
-      await writeAgentPlugin(root);
-      const statePath = join(stateDir, "local-plugin-folders.json");
-      const registry = new LocalPluginFolderRegistry({ platform: "darwin", statePath });
-      const registered = await registry.register(root);
-      const restored = new LocalPluginFolderRegistry({ platform: "darwin", statePath });
+      const restored = new LocalPluginFolderRegistry({ sourceKind: "user-added", statePath });
       await restored.initialize();
-      expect(restored.get(registered.source.sourceRef)?.absolutePath).toBe(await realpath(root));
+      const folder = restored.get(source.sourceRef);
+      if (folder === undefined) throw new Error("Expected the registered folder.");
+      const local = new LocalPluginFolderRegistry();
+      await expect(local.register(folder.absolutePath)).rejects.toThrow(/no longer supported/i);
+      const resolver = new ExtensionPackageResolver({
+        userAddedRegistry: restored,
+        localFolderRegistry: local,
+      });
+      const inspected = inspectExtensionPackage(
+        await resolver.resolve({ kind: "inspect-package", source }),
+      );
+      expect(inspected.manifest.components).toMatchObject([{ kind: "mcp-server" }]);
+      await expect(
+        resolver.resolve({ kind: "inspect-package", source: { ...source, kind: "local-folder" } }),
+      ).rejects.toThrow(/unavailable/);
     } finally {
-      await rm(root, { recursive: true, force: true });
-      await rm(stateDir, { recursive: true, force: true });
+      await rm(directory, { recursive: true, force: true });
     }
   });
 });
 
-describe("Agent Plugins MCP streamable-http connection", () => {
+describe("MCP streamable-http connection", () => {
   it("refuses a Streamable HTTP redirect without contacting its target", async () => {
     let targetRequests = 0;
     const target = createServer((_request, response) => {
@@ -454,7 +446,7 @@ describe("Agent Plugins MCP streamable-http connection", () => {
   });
 });
 
-describe("Agent Plugins MCP stdio connection", () => {
+describe("MCP stdio connection", () => {
   it("rejects an oversized individual JSON-RPC message and stops the process", async () => {
     const stdin = new PassThrough();
     const stdout = new PassThrough();
@@ -4169,7 +4161,7 @@ describe("MCP servers added by hand, launched through the session manager", () =
   });
 });
 
-describe("Agent Plugins MCP protocol headers", () => {
+describe("MCP protocol headers", () => {
   it("sends the negotiated MCP protocol version on subsequent Streamable HTTP requests", async () => {
     const seen: string[] = [];
     const fetchImpl = (async (_input, init) => {

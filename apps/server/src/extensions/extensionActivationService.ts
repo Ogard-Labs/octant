@@ -39,8 +39,6 @@ export interface ExtensionScopeAuthorityPort {
 
 export function createLocalExtensionActivationPolicy(
   authority: ExtensionScopeAuthorityPort,
-  platform: string = process.platform,
-  options?: { readonly windowsConfinementAvailable?: boolean },
 ): ExtensionActivationPolicyPort {
   return {
     resolve: ({ scope, packageState, component }) => {
@@ -50,9 +48,7 @@ export function createLocalExtensionActivationPolicy(
         revision: 0,
         projectRevision: project.revision,
         threadRevision: thread.revision,
-        hostAllowed:
-          scope.hostId === LOCAL_HOST_ID &&
-          isExtensionComponentHostAdmitted(platform, component, options),
+        hostAllowed: scope.hostId === LOCAL_HOST_ID && isExtensionComponentHostAdmitted(component),
         modeAllowed:
           packageState.compatibility.modes.includes(scope.mode) &&
           isExtensionComponentModeSafe(scope.mode, component),
@@ -113,7 +109,7 @@ export class ExtensionActivationService {
     const stale =
       query.expectedCatalogEpoch !== undefined && query.expectedCatalogEpoch !== catalogEpoch;
     const packages = evaluated.map(({ packageState, environmentCompatible, components }) => ({
-      // An outside driver's publisher keys, an npm package's source, the
+      // A package's publisher keys, an npm package's source, the
       // mark for a server added in Settings and the notice of an update kept
       // from its trusted source are lifecycle facts for Settings, not part of
       // what a scope may use. The effective schema refuses excess fields, so

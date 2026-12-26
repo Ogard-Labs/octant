@@ -1102,15 +1102,15 @@ describe("Home's numbers", () => {
     expect(ok?.querySelector<HTMLElement>(".home-meter__fill")?.style.width).toBe("65%");
   });
 
-  /** A personal widget that draws the day by hour; Octant's own strip says it as one line. */
   const TURNS_CHART: HomeCustomWidget = {
     id: "custom:turns",
     kind: "read",
     title: "Turns by hour",
     icon: "chart",
-    read: "turns-by-hour",
     sizes: ["wide"],
     defaultSize: "wide",
+    read: "turns-by-hour",
+    view: { piece: "chart", series: "turns" },
   };
 
   it("draws today's turns in the person's own hours for a widget that asks for a chart", async () => {
@@ -1122,11 +1122,9 @@ describe("Home's numbers", () => {
         { at: todayAt(14, 5), stopReason: "end-of-turn" },
       ]),
     );
-    render(
-      sectionsView([TURNS_CHART.id], homeSources({ turns: { client: { diagnostics } } }), {
-        customWidgets: [TURNS_CHART],
-      }),
-    );
+    renderSections([TURNS_CHART.id], homeSources({ turns: { client: { diagnostics } } }), {
+      customWidgets: [TURNS_CHART],
+    });
 
     const chart = await screen.findByRole("region", { name: /^Turns by hour/ });
     const table = within(chart).getByRole("table", { name: "Turns today by hour" });

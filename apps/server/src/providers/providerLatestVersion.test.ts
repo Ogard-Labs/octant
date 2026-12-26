@@ -47,7 +47,7 @@ describe("provider latest-version check", () => {
     ).resolves.toBeUndefined();
   });
 
-  it("sends nothing while marketplace fetches are turned off", async () => {
+  it("sends nothing while package downloads are turned off", async () => {
     const { fetch, requests } = fixture({ latest: "1.0.0" });
     let allowed = false;
     const check = createProviderLatestVersionCheck({ fetch, isAllowed: () => allowed });

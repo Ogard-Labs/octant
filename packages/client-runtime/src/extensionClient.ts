@@ -71,7 +71,7 @@ export interface ExtensionClient {
     request: ConnectorAccessRequest,
     signal?: AbortSignal,
   ): Promise<ConnectorAccessView>;
-  /** Consume one native-picker receipt to register and inspect an Agent Plugins directory. */
+  /** Consume one native-picker receipt to register and inspect a local Code package. */
   importLocalPluginReceipt(receiptId: string): Promise<ExtensionCommandResult>;
   /** Adds an MCP server by hand; the host installs, trusts and enables its package. */
   addUserMcpServer(request: UserAddedMcpServerRequest): Promise<ExtensionCommandResult>;
@@ -532,7 +532,7 @@ export function createExtensionClient(options: ExtensionClientOptions): Extensio
     },
     async importLocalPluginReceipt(receiptId) {
       if (typeof receiptId !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(receiptId)) {
-        throw new ExtensionClientFailure("invalid", "Local plugin receipt is required.");
+        throw new ExtensionClientFailure("invalid", "Local folder receipt is required.");
       }
       const { ExtensionCommandResult } = await loadExtensionRpc();
       return request(
@@ -570,22 +570,12 @@ function notOnThisHost(): ExtensionClientFailure {
 
 function routeFor(command: ExtensionCommand): string {
   switch (command.kind) {
-    case "search-catalog":
-      return "/api/extensions/catalog";
     case "preview-package":
       return "/api/extensions/preview";
     case "inspect-package":
       return "/api/extensions/inspect";
     case "query-effective-state":
       return "/api/extensions/state";
-    case "resolve-npm-package":
-    case "check-npm-update":
-      return "/api/extensions/npm";
-    case "search-skills":
-    case "preview-skill":
-    case "install-skill":
-    case "update-skill":
-    case "remove-skill":
     case "reconcile-skills":
       return "/api/extensions/skills";
     default:

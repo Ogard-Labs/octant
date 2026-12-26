@@ -5,6 +5,7 @@ import {
   PROVIDER_NATIVE_SETUP_FEATURES,
   ProviderCapabilities,
   ProviderDriverKind,
+  isRetiredProviderDriverKind,
 } from "@octant/contracts";
 import { isMediaProfileDriverKind, providerCatalogCapabilities } from "@octant/domain";
 import { unsupportedChatCapabilities } from "@octant/provider-sdk/chat-conformance";
@@ -17,7 +18,7 @@ import { describe, expect, it } from "vitest";
  * driver kind, would leave the matrix quietly wrong.
  *
  * What this proves: every `ProviderCapabilities` field has a row, every
- * non-image driver kind sits in exactly one column, the first token of each cell
+ * turn driver kind sits in exactly one column, the first token of each cell
  * equals what that driver's static capability block declares, and the mode
  * columns equal the provider catalog policy. What it does not prove: the words
  * after the first token, which describe what a probe or a first reply
@@ -190,9 +191,6 @@ const COLUMN_SOURCES: Readonly<Record<string, ReadonlyArray<ColumnSource>>> = {
       anchors: ["const initialCapabilities: ProviderCapabilities = {"],
     },
   ],
-  // Outside provider drivers are retired; the column remains in the matrix for
-  // historical provider-kind accounting with no active runtime ceiling module.
-  "Outside harness endpoints": [],
   "Oh My Pi": [{ file: "piDriver.ts", anchors: ["const capabilities = {"] }],
 };
 
@@ -281,12 +279,12 @@ describe("provider capability matrix", () => {
     expect(disagreements).toEqual([]);
   });
 
-  it("places every turn driver kind in exactly one column and no image or video kind", () => {
+  it("places every turn driver kind in exactly one column and no media or retired kind", () => {
     const listed = columnRows.flatMap((row) =>
       (row[1] ?? "").split(",").map((kind) => kind.replace(/`/g, "").trim()),
     );
     const turnDrivers = ProviderDriverKind.literals.filter(
-      (kind) => !isMediaProfileDriverKind(kind),
+      (kind) => !isMediaProfileDriverKind(kind) && !isRetiredProviderDriverKind(kind),
     );
     expect([...listed].sort()).toEqual([...turnDrivers].sort());
   });

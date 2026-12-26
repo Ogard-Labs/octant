@@ -1,7 +1,6 @@
 import type { EventActor } from "@octant/contracts";
 import { createHash } from "node:crypto";
 import {
-  MAX_SKILL_PREVIEW_INSTRUCTIONS_LENGTH,
   type ExtensionPackageReviewComponent,
   type ExtensionPackageReviewDebugAdapter,
   type ExtensionPackageReviewLanguageServer,
@@ -9,7 +8,6 @@ import {
   decodeExtensionPackageReviewLanguageServer,
   ExtensionCommand,
   ExtensionCommandResult,
-  ExtensionCatalogEntry,
   ExtensionEffectiveSnapshot,
   ExtensionEffectiveStateQuery,
   ExtensionSnapshot,
@@ -25,8 +23,8 @@ import {
   ExtensionLifecycleServiceError,
   type ExtensionLifecycleService,
 } from "./extensionLifecycleService";
-import { MarketplaceFetchesDisabledError } from "./marketplaceHttps";
 import type { ExtensionDebugAdapterDeclaration } from "@octant/contracts/extensions";
+import { PackageFetchesDisabledError } from "./packageHttps";
 import { StandaloneSkillService } from "./standaloneSkillService";
 import type { BundledPluginSwitchStore } from "./bundledPluginSwitchStore";
 
@@ -35,18 +33,6 @@ export interface ExtensionPackageResolverPort {
     command: Extract<ExtensionCommand, { readonly kind: "inspect-package" }>,
     signal?: AbortSignal,
   ): Promise<ResolvedExtensionPackage>;
-  searchCatalog?(
-    command: Extract<ExtensionCommand, { readonly kind: "search-catalog" }>,
-    signal?: AbortSignal,
-  ):
-    | {
-        readonly entries: ReadonlyArray<ExtensionCatalogEntry>;
-        readonly nextCursor?: string;
-      }
-    | Promise<{
-        readonly entries: ReadonlyArray<ExtensionCatalogEntry>;
-        readonly nextCursor?: string;
-      }>;
 }
 
 export interface ExtensionActivationServicePort {
@@ -140,7 +126,7 @@ export class ExtensionApiService {
   /**
    * A plugin built into Octant has one command: its switch. Everything else
    * that names one (install, update, rollback, uninstall, trust, a component
-   * switch, an npm check) is refused before it reaches the installed-package
+   * switch) is refused before it reaches the installed-package
    * lifecycle, which assumes package files on disk.
    */
   #bundledPluginCommand(
@@ -149,12 +135,7 @@ export class ExtensionApiService {
   ): ExtensionCommandResult | undefined {
     const bundled = this.#bundledPlugins;
     if (bundled === undefined) return undefined;
-    const target =
-      "extensionId" in command
-        ? String(command.extensionId)
-        : command.kind === "resolve-npm-package" && command.updateOf !== undefined
-          ? String(command.updateOf)
-          : undefined;
+    const target = "extensionId" in command ? String(command.extensionId) : undefined;
     if (target === undefined || !bundled.holds(target)) return undefined;
     if (command.kind !== "set-plugin-desired") {
       return failure("invalid", "A plugin built into Octant can only be switched on or off.");
@@ -215,15 +196,6 @@ export class ExtensionApiService {
       const bundled = this.#bundledPluginCommand(command, actor);
       if (bundled !== undefined) return bundled;
       switch (command.kind) {
-        case "search-catalog": {
-          if (this.#resolver.searchCatalog === undefined) return unsupportedCommand();
-          const result = await this.#resolver.searchCatalog(command, signal);
-          return {
-            kind: "catalog-search-results",
-            entries: result.entries,
-            ...(result.nextCursor === undefined ? {} : { nextCursor: result.nextCursor }),
-          };
-        }
         case "inspect-package": {
           const inspection = await this.#inspect(command, signal);
           return {
@@ -241,9 +213,6 @@ export class ExtensionApiService {
           );
           return { kind: "package-preview", preview: previewFor(inspection) };
         }
-        case "resolve-npm-package":
-        case "check-npm-update":
-          return unsupportedCommand();
         case "install-package": {
           const inspection = this.#inspections.get(commandKey(command));
           if (inspection === undefined) return inspectionRequired();
@@ -340,11 +309,6 @@ export class ExtensionApiService {
                 : { expectedCatalogEpoch: command.expectedCatalogEpoch }),
             }),
           };
-        case "search-skills":
-        case "preview-skill":
-        case "install-skill":
-        case "update-skill":
-        case "remove-skill":
         case "reconcile-skills":
         case "review-skill":
         case "trust-skill-source":
@@ -352,7 +316,7 @@ export class ExtensionApiService {
         case "select-skill-collision":
           if (this.#skills === undefined) return unavailableSkills();
           {
-            const result = await this.#skills.execute(command, signal);
+            const result = await this.#skills.execute(command);
             return result.kind === "extension-state-updated"
               ? await this.#stateUpdated(result.snapshot, command)
               : result;
@@ -362,7 +326,7 @@ export class ExtensionApiService {
       if (isAbortError(error)) {
         return failure("interrupted", "Extension inspection was interrupted.");
       }
-      if (error instanceof MarketplaceFetchesDisabledError) {
+      if (error instanceof PackageFetchesDisabledError) {
         return failure("blocked", error.message);
       }
       if (error instanceof ExtensionInspectionError || error instanceof AgentPluginIngestionError) {
@@ -403,7 +367,6 @@ export class ExtensionApiService {
   async #stateUpdated(
     snapshot: ExtensionSnapshot,
     command: ExtensionCommand,
-    stoppedAt?: "trust" | "enable",
   ): Promise<ExtensionCommandResult> {
     if (this.#onStateChanged !== undefined) {
       await this.#onStateChanged(snapshot, command);
@@ -411,7 +374,6 @@ export class ExtensionApiService {
     return {
       kind: "extension-state-updated",
       snapshot: this.#markAddedInSettings(this.#withBundledPlugins(snapshot)),
-      ...(stoppedAt === undefined ? {} : { stoppedAt }),
     };
   }
 }
@@ -469,10 +431,6 @@ function previewFor(inspection: InspectedExtensionPackage) {
       compatibility: manifest.compatibility,
       declaredCapabilities: manifest.declaredCapabilities,
       components: manifest.components.map((component) => {
-        const instructions =
-          component.kind === "skill-instructions"
-            ? previewComponentInstructions(inspection, component.id)
-            : undefined;
         const languageServer =
           component.languageServer === undefined
             ? undefined
@@ -486,37 +444,13 @@ function previewFor(inspection: InspectedExtensionPackage) {
           kind: component.kind,
           displayName: component.displayName,
           declaredCapabilities: component.declaredCapabilities,
-          ...(instructions === undefined ? {} : { instructions }),
           ...(languageServer === undefined ? {} : { languageServer }),
           ...(debugAdapter === undefined ? {} : { debugAdapter }),
-          ...(component.homeWidget === undefined ? {} : { homeWidget: component.homeWidget }),
         } satisfies ExtensionPackageReviewComponent;
       }),
     },
     diagnostics: inspection.diagnostics ?? [],
   };
-}
-
-function previewComponentInstructions(
-  inspection: InspectedExtensionPackage,
-  componentId: string,
-): string {
-  const reference = inspection.contentReferences[componentId];
-  const file =
-    reference === undefined
-      ? undefined
-      : inspection.files.find((candidate) => candidate.path === reference);
-  if (file === undefined) throw new Error("Skill instructions are unavailable for review.");
-  let instructions: string;
-  try {
-    instructions = new TextDecoder("utf-8", { fatal: true }).decode(file.content).trim();
-  } catch {
-    throw new Error("Skill instructions are unavailable for review.");
-  }
-  if (instructions === "" || instructions.length > MAX_SKILL_PREVIEW_INSTRUCTIONS_LENGTH) {
-    throw new Error("Skill instructions are unavailable for review.");
-  }
-  return instructions;
 }
 
 /**

@@ -4240,7 +4240,7 @@ export class CodeOperationService {
       frames.length > 0 ||
       signal === undefined ||
       events.waitForFrame === undefined ||
-      this.#options.turns.holdsOperation?.(operationId) !== true
+      !this.holdsRead(operationId)
     ) {
       return frames;
     }
@@ -4248,6 +4248,18 @@ export class CodeOperationService {
     // between them cannot be missed.
     await events.waitForFrame(operationId, signal, CODE_OPERATION_READ_WAIT_MS);
     return this.#replay(threadId, operationId, afterCursor, limit).frames;
+  }
+
+  /**
+   * Whether `subscribe` waits when it finds no new frame: a turn still runs
+   * under the operation and will journal more. Once it is false, the journal
+   * already holds the last frame the operation gets from its turn.
+   */
+  holdsRead(operationId: CodeOperationId): boolean {
+    return (
+      this.#options.events.waitForFrame !== undefined &&
+      this.#options.turns.holdsOperation?.(operationId) === true
+    );
   }
 
   /**

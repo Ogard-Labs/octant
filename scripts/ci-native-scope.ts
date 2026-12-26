@@ -67,6 +67,7 @@ const windowsPaths = {
     "apps/server/src/process/secretGuard.ts",
     "apps/server/src/extensions/nodeExtensionProcessPort.ts",
     "apps/server/src/extensions/windowsExtensionConfinement.windows.test.ts",
+    "apps/server/src/process/hostJsRuntime.ts",
     "packages/domain/src/windowsConfinementPolicy*",
     "packages/domain/src/secretGuardPolicy.ts",
     "packages/plugin-host/src/activation.ts",

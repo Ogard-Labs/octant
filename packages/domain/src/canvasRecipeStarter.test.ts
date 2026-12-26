@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CANVAS_SCHEMA_VERSION, decodeCanvasDefinition } from "@octant/contracts/canvas";
-import { decodeCanvasDocumentRecipe } from "@octant/contracts/canvas-skill";
+import { decodeCanvasDocumentRecipe } from "@octant/contracts/canvas-document-recipe";
 import { validateCanvasDefinition } from "./canvasPolicy";
 import { canvasRecipeStarterBlocks } from "./canvasRecipeStarter";
 
@@ -79,7 +79,7 @@ describe("canvasRecipeStarterBlocks", () => {
     const hostile = decodeCanvasDocumentRecipe({
       id: "hostile",
       title: 'Notes <img src=x onerror="alert(1)">',
-      whenToUse: "When a skill offers notes.",
+      whenToUse: "For notes.",
       skeleton: [{ kind: "design", size: "document", role: "<script>alert(1)</script> & more" }],
     });
     const [block] = canvasRecipeStarterBlocks(hostile);
@@ -95,7 +95,7 @@ describe("canvasRecipeStarterBlocks", () => {
     const long = decodeCanvasDocumentRecipe({
       id: "long-title",
       title: "A long title ".repeat(19).trim(),
-      whenToUse: "When a skill names its recipe at length.",
+      whenToUse: "For a long recipe title.",
       skeleton: [{ kind: "design", size: "document", role: "The article." }],
     });
     const [block] = canvasRecipeStarterBlocks(long);

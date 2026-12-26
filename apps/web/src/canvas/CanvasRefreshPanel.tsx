@@ -10,13 +10,11 @@ import type {
   CanvasRefreshResult,
   CanvasRefreshSkillOption,
 } from "@octant/contracts/canvas-refresh";
-import type { CanvasSkillContribution } from "@octant/contracts/canvas-skill";
 import { Ban, Check, RefreshCw, TriangleAlert } from "../ui/icons";
 import { useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantSelectField } from "../ui/base/OctantSelect";
-import { CanvasSkillProvenance } from "./CanvasSkillProvenance";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
 
 /**
@@ -115,7 +113,7 @@ export interface CanvasRefreshPanelProps {
    * Skills the host published as eligible to present this canvas. A derived
    * recipe names no skill of its own and a renderer cannot mint a digest-pinned
    * identity, so this list is the only way a refresh can carry one. Empty or
-   * absent means refresh proceeds without a skill contribution.
+   * absent means refresh proceeds without a skill.
    */
   readonly skillOptions?: ReadonlyArray<CanvasRefreshSkillOption>;
   /** Mint a request id; defaults to `crypto.randomUUID`. Injectable for tests. */
@@ -124,7 +122,6 @@ export interface CanvasRefreshPanelProps {
 
 export function CanvasRefreshPanel(props: CanvasRefreshPanelProps) {
   const [run, setRun] = useState<RefreshRun>({ kind: "idle" });
-  const [contribution, setContribution] = useState<CanvasSkillContribution | undefined>(undefined);
   const [selectedSkillId, setSelectedSkillId] = useState("");
   // A monotonic token lets a cancellation or a newer refresh supersede a stale
   // in-flight dispatch, so a late resolution can never clobber the UI.
@@ -144,9 +141,6 @@ export function CanvasRefreshPanel(props: CanvasRefreshPanelProps) {
         ? (crypto.randomUUID() as CanvasRefreshRequestId)
         : props.newRequestId();
     inFlightRequestId.current = requestId;
-    // Provenance describes the refresh that produced the current canvas; a new
-    // run invalidates it until an accepted result carries one again.
-    setContribution(undefined);
     setRun({ kind: "running" });
     try {
       const result = await props.onRefresh({
@@ -162,9 +156,6 @@ export function CanvasRefreshPanel(props: CanvasRefreshPanelProps) {
         ...props.requestBase,
       });
       if (token.current !== current) return;
-      if (result.kind === "accepted" && result.contribution !== undefined) {
-        setContribution(result.contribution);
-      }
       setRun(interpretResult(result));
     } catch {
       if (token.current !== current) return;
@@ -191,9 +182,6 @@ export function CanvasRefreshPanel(props: CanvasRefreshPanelProps) {
       // a `ready` receipt means the refresh completed and a new version was
       // saved, so the outcome is interpreted like any other refresh result
       // rather than blindly claiming a cancellation that never happened.
-      if (result.kind === "accepted" && result.contribution !== undefined) {
-        setContribution(result.contribution);
-      }
       setRun(interpretResult(result));
     } catch {
       if (token.current !== current) return;
@@ -257,7 +245,6 @@ export function CanvasRefreshPanel(props: CanvasRefreshPanelProps) {
         ) : null}
       </div>
       <RefreshStatus run={run} />
-      {contribution === undefined ? null : <CanvasSkillProvenance contribution={contribution} />}
     </section>
   );
 }

@@ -24,6 +24,8 @@
 // when the direct connection failed before sending anything. Main runs the relay and its TLS, held to the same pin; the window
 // signs the relay's admission, and nothing else, with its device key.
 
+import type { KeptListenerConnections } from "@octant/client-runtime/kept-listener-connections";
+import type { ListenerConnection } from "@octant/client-runtime/pinned-listener-exchange";
 import {
   createListenerFetch,
   createRelayedListenerFetch,
@@ -442,8 +444,8 @@ export async function requestPairedComputer(input: {
    * absent, this request never relays.
    */
   readonly admitRelay?: (origin: string, payload: string) => Promise<RelayAdmissionSignature>;
-  /** Whether this app is signed in to Octant Connect; asked only when the direct way fails. */
-  readonly signedInToConnect?: () => Promise<boolean>;
+  /** This app's sign-in to Octant Connect, told from any other; asked only when the direct way fails. */
+  readonly connectSignIn?: () => Promise<string | undefined>;
   /** Starts a connection to that computer through Octant Connect. */
   readonly openConnect?: (origin: string, hostId: string) => Promise<ConnectOpening | undefined>;
   /** The Node relay transport; replaced only by tests. */
@@ -451,6 +453,8 @@ export async function requestPairedComputer(input: {
     origin: string,
     trust: ListenerOriginTrust,
     route: RelayRoute,
+    /** Connections that wait for another request; absent where each opens its own. */
+    kept?: KeptListenerConnections<ListenerConnection>,
   ) => ListenerFetch;
 }): Promise<PairedComputerAnswer> {
   const decoded = decodeRequest(input.request, input.pins);
@@ -491,15 +495,16 @@ export async function requestPairedComputer(input: {
           input.pins.rememberTrust(origin, previous, next);
   const relayedFetchFor =
     input.relayedFetchFor ??
-    ((o: string, t: ListenerOriginTrust, route: RelayRoute) =>
+    ((o, t, route, kept) =>
       createRelayedListenerFetch({
         origin: o,
         trust: t,
         relay: route,
+        ...(kept === undefined ? {} : { kept }),
         ...(hostId === undefined ? {} : { hostId }),
         ...(onTrust === undefined ? {} : { onTrust }),
       }));
-  const { admitRelay, openConnect, signedInToConnect } = input;
+  const { admitRelay, connectSignIn, openConnect } = input;
   // A pairing never relays: the computer refuses pairing through its hub, and
   // a computer not yet recorded has no known way in. The hello does: it is a
   // live session's first call as much as a pairing's.
@@ -519,17 +524,28 @@ export async function requestPairedComputer(input: {
     neverRelayed || admitRelay === undefined || hostId === undefined
       ? undefined
       : async (): Promise<ReadonlyArray<ListenerFetch>> => {
-          const viaConnect = openConnect !== undefined && (await signedInToConnect?.()) === true;
-          return relayRoutesFor({
+          const signIn = openConnect === undefined ? undefined : await connectSignIn?.();
+          const { connections } = input.pins;
+          connections.signedInAs(signIn);
+          const relayTrust = input.pins.trustFor(origin, false) ?? trust;
+          const fetches: ListenerFetch[] = [];
+          for (const route of relayRoutesFor({
             entrance: input.pins.entranceFor(origin),
             signer: {
               targetMemberId: hostId,
               admit: (payload) => admitRelay(origin, payload),
             },
-            ...(viaConnect ? { connect: () => openConnect(origin, hostId) } : {}),
-          }).map((route) =>
-            relayedFetchFor(origin, input.pins.trustFor(origin, false) ?? trust, route),
-          );
+            ...(openConnect === undefined || signIn === undefined
+              ? {}
+              : { connect: () => openConnect(origin, hostId) }),
+          })) {
+            const kept =
+              "open" in route && signIn !== undefined
+                ? connections.to(origin, JSON.stringify([hostId, relayTrust]), signIn)
+                : undefined;
+            fetches.push(relayedFetchFor(origin, relayTrust, route, kept));
+          }
+          return fetches;
         };
   // The relay runs inside the route fallback, so a failure still names how
   // each of the computer's addresses failed before the hub was tried.
@@ -581,6 +597,8 @@ export async function requestPairedComputer(input: {
       ...withFailure,
     };
   }
+  // The key it changed from opened the connections there are.
+  if (pathname === "/api/remote/auth/rotate-key") input.pins.connections.forget(origin);
   const relayed = carriedByRelay(response);
   const eventBatch =
     path.split("?", 1)[0]?.endsWith("/events") === true ||

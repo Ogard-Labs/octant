@@ -18,6 +18,7 @@ import type { MobileIconName } from "../ui/IconButton";
 import { hasLiquidGlass } from "../ui/systemVersion";
 import { systemSymbol } from "../ui/symbols";
 import { typography, useTheme } from "../../design-system";
+import { useRunsUnderBar } from "./pageScroll";
 import { BAR_TEXT_SCALE, OnWorkbenchStage } from "./stageBar";
 
 // What Back and the bar's margins take from its one line, and what each item at
@@ -121,6 +122,7 @@ export function ScreenHeader(props: {
   const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
   const { colors } = useTheme();
   const { title, subtitle, actions, search } = props;
+  useRunsUnderBar(search !== undefined);
   const ios = Platform.OS === "ios";
   const leading = props.place === true && hasLiquidGlass();
   // Beside Back, where a long title keeps its room as actions join the bar. On
@@ -274,10 +276,6 @@ export function ScreenHeader(props: {
       title,
       ...(leading
         ? {
-            // The list runs under a place's large name, where the system's soft
-            // edge is faintest: a group's label read through "Threads" (iOS
-            // 27.2). The hard edge sets the list off behind the name.
-            scrollEdgeEffects: { top: "hard" },
             headerTitle: "",
             unstable_headerLeftItems: () => [
               {

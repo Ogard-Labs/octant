@@ -20,6 +20,7 @@ import {
   type ListenerTrust,
 } from "./remoteListenerTrust";
 import { LISTENER_KEY_TRANSITION_HEADER } from "@octant/domain";
+import type { KeepableConnection, KeptListenerConnections } from "./keptListenerConnections";
 import { listenerTrustAfterResponse } from "./listenerKeyTransition";
 
 export interface PinnedListenerExchangeRequest {
@@ -53,6 +54,8 @@ export type PinnedListenerExchangeOpening =
       /** The pin of the leaf the handshake accepted. */
       readonly servedPin: string;
       readonly read: () => Promise<PinnedListenerExchangeRead>;
+      /** Writes the next request, after the last one's answer was read whole; absent where a connection takes one. */
+      readonly write?: (request: Uint8Array) => void;
       /** Closes the connection; a pending read then ends or fails. */
       readonly close: () => void;
     }
@@ -71,10 +74,28 @@ export interface PinnedListenerExchangePort {
   readonly open: (request: PinnedListenerExchangeRequest) => Promise<PinnedListenerExchangeOpening>;
 }
 
+/**
+ * The `fetch` shape a listener connection answers. It is spelled out rather
+ * than `typeof globalThis.fetch` because Bun's `fetch` type adds members
+ * (`preconnect`) that no listener connection has, and the host and the CLI
+ * compile this under Bun's types.
+ */
+export type ListenerFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+
 const HTTPS_ORIGIN = /^https:\/\/(\[[0-9A-Fa-f:]+\]|[A-Za-z0-9.-]+)(?::([0-9]{1,5}))?$/;
 const IPV4_LITERAL = /^[0-9]{1,3}(?:\.[0-9]{1,3}){3}$/;
 /** The most a reply's status line and headers may hold. */
 const MAX_HEAD_BYTES = 64 * 1024;
+/**
+ * How much of a reply's body is read before anyone asks for it. A short answer
+ * nobody reads, as after a sent message, then still comes to its end and frees
+ * its connection.
+ */
+const READ_AHEAD_BYTES = 64 * 1024;
+/** How long a kept connection has to answer before a request goes on a new one. */
+const KEPT_ANSWER_MS = 1_500;
+/** A kept connection is given up this long before the computer would close it, or sooner when it says little. */
+const KEPT_MARGIN_MS = 5_000;
 /** Headers the transport writes itself; a caller's value would change the framing. */
 const FRAMING_HEADERS: ReadonlySet<string> = new Set([
   "host",
@@ -91,8 +112,8 @@ const FRAMING_HEADERS: ReadonlySet<string> = new Set([
  * is written; an unreachable listener or an unreadable reply throws a
  * `TypeError`, as the platform `fetch` does. It refuses a URL on any other
  * origin, never follows a redirect, and never uses the platform `fetch`.
- * Request bodies are text or bytes; the reply arrives whole once the
- * listener closes the connection.
+ * Request bodies are text or bytes. With `kept`, a connection whose reply was
+ * read to its end carries the next request; without, each carries one.
  */
 export function createExchangeListenerFetch(options: {
   readonly origin: string;
@@ -116,7 +137,12 @@ export function createExchangeListenerFetch(options: {
    * here. The pin rule is the same.
    */
   readonly throughRelay?: true;
-}): typeof globalThis.fetch {
+  /**
+   * Connections to this computer, on this way to it, that wait for another
+   * request. The caller owns them, since it knows when they must be dropped.
+   */
+  readonly kept?: KeptListenerConnections<ListenerConnection>;
+}): ListenerFetch {
   const match = HTTPS_ORIGIN.exec(options.origin);
   const host = match?.[1];
   if (match === null || host === undefined) {
@@ -149,6 +175,30 @@ export function createExchangeListenerFetch(options: {
         ? "relay"
         : "reach";
 
+  const hostHeader = `Host: ${host}${match[2] === undefined ? "" : `:${match[2]}`}`;
+  /** A waiting connection that still reaches the computer; undefined when a new one is needed. */
+  const takeKept = async (
+    kept: KeptListenerConnections<ListenerConnection>,
+    pins: ReadonlyArray<string>,
+    signal: AbortSignal | undefined,
+  ): Promise<ListenerConnection | undefined> => {
+    const waiting = kept.take(pins);
+    if (waiting === undefined) return undefined;
+    const { connection, sure } = waiting;
+    const { generation } = kept;
+    if (
+      (sure ||
+        (await stillAnswers(connection, encoder.encode(healthRequest(hostHeader)), signal))) &&
+      generation === kept.generation
+    ) {
+      return connection;
+    }
+    connection.close();
+    // What silenced this one has silenced the others that wait.
+    if (!givenUp(signal) && generation === kept.generation) kept.drop();
+    return undefined;
+  };
+
   return async (input, init) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     if (url !== options.origin && !url.startsWith(`${options.origin}/`)) {
@@ -164,6 +214,9 @@ export function createExchangeListenerFetch(options: {
     const body = await requestBody(init, fromRequest, encoder);
 
     const previous = trust;
+    // A key on its way in is judged at a handshake, so meanwhile each request
+    // opens its own connection, and one kept would only take up a place.
+    const kept = previous.staged === undefined ? options.kept : undefined;
     let pins = acceptedPins(previous, now());
     if (pins.length === 0) {
       // Nothing this exchange may accept: a platform trust, or only pins
@@ -189,14 +242,11 @@ export function createExchangeListenerFetch(options: {
       judged = judgement;
     }
 
-    const lines = [
-      `${method} ${path} HTTP/1.1`,
-      `Host: ${host}${match[2] === undefined ? "" : `:${match[2]}`}`,
-    ];
+    const lines = [`${method} ${path} HTTP/1.1`, hostHeader];
     headers.forEach((value, name) => {
       if (!FRAMING_HEADERS.has(name.toLowerCase())) lines.push(`${name}: ${value}`);
     });
-    lines.push("Connection: close");
+    lines.push(kept === undefined ? "Connection: close" : "Connection: keep-alive");
     if (body !== undefined || method === "POST" || method === "PUT" || method === "PATCH") {
       lines.push(`Content-Length: ${body?.byteLength ?? 0}`);
     }
@@ -208,7 +258,15 @@ export function createExchangeListenerFetch(options: {
     // Resolving and reading the body awaited; an abort meanwhile must stop
     // the request before anything is dialled, not discard its answer after.
     signal?.throwIfAborted();
+    const hello = path.split("?", 1)[0] === "/api/remote/hello";
     let connectionTrust = previous;
+    // A hello asks who answers there now, so it opens a connection too.
+    let connection = kept === undefined || hello ? undefined : await takeKept(kept, pins, signal);
+    if (givenUp(signal)) {
+      connection?.close();
+      throw signal?.reason;
+    }
+    const generation = kept?.generation ?? 0;
     if (previous.staged !== undefined) {
       // Native open writes its supplied bytes before returning. Probe with no
       // HTTP bytes so promotion is durable before a request can leave. The
@@ -242,52 +300,61 @@ export function createExchangeListenerFetch(options: {
       await remember(previous, connectionTrust);
       signal?.throwIfAborted();
     }
-    const opening = await options.port.open({
-      address: judged.address,
-      port,
-      serverName: undefined,
-      pins,
-      request,
-      signal,
-    });
-    // Only a failure before the request was written leaves it unsent.
-    if (opening.status === "failed") {
-      throw opening.reason === "connection-failed"
-        ? new TypeError("The listener could not be reached.")
-        : new ListenerUnreachable(unreachableStage(opening.reason));
+    if (connection === undefined) {
+      const opening = await options.port.open({
+        address: judged.address,
+        port,
+        serverName: undefined,
+        pins,
+        request,
+        signal,
+      });
+      // Only a failure before the request was written leaves it unsent.
+      if (opening.status === "failed") {
+        throw opening.reason === "connection-failed"
+          ? new TypeError("The listener could not be reached.")
+          : new ListenerUnreachable(unreachableStage(opening.reason));
+      }
+      if (opening.status === "refused") {
+        throw new ListenerTrustRefused(refusalFor(options.trust, opening.servedPin, now()));
+      }
+      // The exchange already refused any other key; a reply under a key the
+      // rule does not accept is never read.
+      if (!pins.includes(opening.servedPin)) {
+        opening.close();
+        throw new ListenerTrustRefused(refusalFor(options.trust, opening.servedPin, now()));
+      }
+      connection = new ListenerConnection(opening);
+    } else {
+      connection.write(request);
     }
-    if (opening.status === "refused") {
-      throw new ListenerTrustRefused(refusalFor(options.trust, opening.servedPin, now()));
-    }
-    // The exchange already refused any other key; a reply under a key the
-    // rule does not accept is never read.
-    if (!pins.includes(opening.servedPin)) {
-      opening.close();
-      throw new ListenerTrustRefused(refusalFor(options.trust, opening.servedPin, now()));
-    }
-    const reply = new ReplyReader(opening);
+    const reply = connection;
+    /** Until its reply was read to the end; after that another request may have the connection. */
+    let ours = true;
     const abort = (): void => reply.close();
     signal?.addEventListener("abort", abort, { once: true });
     try {
-      if (signal?.aborted === true) throw signal.reason;
+      if (givenUp(signal)) throw signal?.reason;
       const judgedTrust = judgeListenerCertificate({
         trust: connectionTrust,
-        servedPin: opening.servedPin,
+        servedPin: reply.servedPin,
         platformTrusted: false,
         now: now(),
       });
       if (judgedTrust.status !== "accepted") throw new ListenerTrustRefused(judgedTrust.reason);
       await remember(connectionTrust, judgedTrust.trust);
-      const response = await readHttpResponse(reply, method, () => {
+      const response = await readHttpResponse(reply, method, (keepMs) => {
         signal?.removeEventListener("abort", abort);
+        ours = false;
+        if (kept !== undefined && keepMs !== undefined && reply.reusable) {
+          kept.keep(reply, keepMs, generation);
+        } else reply.close();
       });
       await remember(
         judgedTrust.trust,
         await listenerTrustAfterResponse({
           header:
-            method === "GET" && path.split("?", 1)[0] === "/api/remote/hello"
-              ? response.headers.get(LISTENER_KEY_TRANSITION_HEADER)
-              : null,
+            method === "GET" && hello ? response.headers.get(LISTENER_KEY_TRANSITION_HEADER) : null,
           origin: options.pairedOrigin ?? options.origin,
           ...(options.hostId === undefined ? {} : { hostId: options.hostId }),
           trust: judgedTrust.trust,
@@ -297,11 +364,16 @@ export function createExchangeListenerFetch(options: {
       return response;
     } catch (error) {
       signal?.removeEventListener("abort", abort);
-      reply.close();
-      if (signal?.aborted === true) throw signal.reason;
+      if (ours) reply.close();
+      if (givenUp(signal)) throw signal?.reason;
       throw error;
     }
   };
+}
+
+/** Whether the caller gave up, read afresh: it may at any wait. */
+function givenUp(signal: AbortSignal | undefined): boolean {
+  return signal?.aborted === true;
 }
 
 /** The pins a handshake may accept now: the current trust and a staged one still in its window. */
@@ -350,29 +422,72 @@ async function requestBody(
 const UTF8_DECODER = new TextDecoder();
 const LATIN1_DECODER = new TextDecoder("latin1");
 
-/** Bytes of an opened exchange, buffered only as far as framing needs. */
-class ReplyReader {
+/** An opened exchange: its bytes, buffered only as far as framing needs, and what it may carry next. */
+export class ListenerConnection implements KeepableConnection {
   readonly #opening: Extract<PinnedListenerExchangeOpening, { readonly status: "opened" }>;
+  #heardAt = Date.now();
   #chunks: Uint8Array<ArrayBuffer>[] = [];
   #headOffset = 0;
   #available = 0;
   #ended = false;
   #closed = false;
+  /** The read that waits while nothing is asked, which the next reply then starts with. */
+  #ahead: Promise<PinnedListenerExchangeRead> | undefined;
+  #resting = false;
 
   constructor(opening: Extract<PinnedListenerExchangeOpening, { readonly status: "opened" }>) {
     this.#opening = opening;
+  }
+
+  get heardAt(): number {
+    return this.#heardAt;
+  }
+
+  get servedPin(): string {
+    return this.#opening.servedPin;
+  }
+
+  /** Whether another request may follow the reply just read; bytes past its end belong to nothing. */
+  get reusable(): boolean {
+    return (
+      this.#opening.write !== undefined && !this.#closed && !this.#ended && this.#available === 0
+    );
+  }
+
+  write(request: Uint8Array): void {
+    this.#opening.write?.(request);
+  }
+
+  rest(gone: () => void): void {
+    this.#resting = true;
+    const ahead = this.#opening
+      .read()
+      .catch((): PinnedListenerExchangeRead => ({ status: "failed" }));
+    this.#ahead = ahead;
+    // Anything that comes while nothing was asked ends the connection: the
+    // computer closed it, or it says what no request called for.
+    void ahead.then(() => {
+      if (this.#resting) gone();
+    });
+  }
+
+  wake(): boolean {
+    this.#resting = false;
+    return !this.#closed;
   }
 
   /** Reads more bytes into the chunk queue; false once the listener closed the connection. */
   async #fill(): Promise<boolean> {
     // A closed exchange is read no further, whatever the module would answer.
     if (this.#ended || this.#closed) return false;
-    const next = await this.#opening.read();
+    const next = await (this.#ahead ?? this.#opening.read());
+    this.#ahead = undefined;
     if (next.status === "failed") throw new TypeError("The listener connection failed.");
     if (next.status === "end") {
       this.#ended = true;
       return false;
     }
+    this.#heardAt = Date.now();
     if (next.chunk.byteLength > 0) {
       const chunk: Uint8Array<ArrayBuffer> =
         next.chunk.buffer instanceof ArrayBuffer
@@ -518,6 +633,7 @@ class ReplyReader {
   close(): void {
     if (this.#closed) return;
     this.#closed = true;
+    this.#resting = false;
     this.#chunks = [];
     this.#headOffset = 0;
     this.#available = 0;
@@ -529,13 +645,23 @@ class ReplyReader {
  * Reads one HTTP/1.1 reply's head, then hands its body over as a stream that
  * delivers bytes as the listener sends them. A head, length, or chunking that
  * does not add up fails the response or its stream, so a truncated body never
- * reads as a complete one.
+ * reads as a complete one. `end` is told once when nothing more will be
+ * read, with how long the connection may then wait for another request, and
+ * closes or keeps it.
  */
 async function readHttpResponse(
-  reply: ReplyReader,
+  reply: ListenerConnection,
   method: string,
-  settled: () => void,
+  end: (keepMs: number | undefined) => void,
 ): Promise<Response> {
+  let ended = false;
+  // A reader may still cancel a body that arrived whole, when the connection
+  // already carries someone else's request.
+  const settled = (keepMs: number | undefined): void => {
+    if (ended) return;
+    ended = true;
+    end(keepMs);
+  };
   const head = latin1(await reply.until([13, 10, 13, 10], MAX_HEAD_BYTES));
   const [statusLine, ...headerLines] = head.split("\r\n");
   const status = /^HTTP\/1\.[01] ([1-5][0-9]{2})(?: .*)?$/.exec(statusLine ?? "");
@@ -547,66 +673,114 @@ async function readHttpResponse(
     if (colon <= 0) throw unreadable();
     headers.append(line.slice(0, colon).trim(), line.slice(colon + 1).trim());
   }
+  const keepMs = keptFor(statusLine ?? "", headers);
   const chunked = /(?:^|,)\s*chunked\s*$/i.test(headers.get("transfer-encoding") ?? "");
   const lengthText = headers.get("content-length");
   if (!chunked && lengthText !== null && !/^[0-9]+$/.test(lengthText)) throw unreadable();
   if (method === "HEAD" || code === 204 || code === 205 || code === 304) {
-    reply.close();
-    settled();
+    settled(keepMs);
     return new PinnedListenerResponse(code, headers, null);
   }
   headers.delete("transfer-encoding");
   let remaining = chunked ? 0 : lengthText === null ? Number.POSITIVE_INFINITY : Number(lengthText);
   let chunksDone = false;
   const finish = (controller: ReadableStreamDefaultController<Uint8Array<ArrayBuffer>>): void => {
-    reply.close();
-    settled();
+    // A reply that ends with its connection leaves nothing to keep.
+    settled(remaining === 0 ? keepMs : undefined);
     controller.close();
   };
-  const body = new ReadableStream<Uint8Array<ArrayBuffer>>({
-    pull: async (controller) => {
-      try {
-        if (chunked) {
-          if (chunksDone) return finish(controller);
-          if (remaining === 0) {
-            const sizeLine = latin1(await reply.until([13, 10], 1024));
-            const size = /^([0-9A-Fa-f]{1,8})(?:;.*)?$/.exec(sizeLine)?.[1];
-            if (size === undefined) throw unreadable();
-            remaining = Number.parseInt(size, 16);
+  const body = new ReadableStream<Uint8Array<ArrayBuffer>>(
+    {
+      pull: async (controller) => {
+        try {
+          if (chunked) {
+            if (chunksDone) return finish(controller);
             if (remaining === 0) {
-              // Trailers, if any, end with an empty line.
-              while ((await reply.until([13, 10], MAX_HEAD_BYTES)).byteLength > 0);
-              chunksDone = true;
-              return finish(controller);
+              const sizeLine = latin1(await reply.until([13, 10], 1024));
+              const size = /^([0-9A-Fa-f]{1,8})(?:;.*)?$/.exec(sizeLine)?.[1];
+              if (size === undefined) throw unreadable();
+              remaining = Number.parseInt(size, 16);
+              if (remaining === 0) {
+                // Trailers, if any, end with an empty line.
+                while ((await reply.until([13, 10], MAX_HEAD_BYTES)).byteLength > 0);
+                chunksDone = true;
+                return finish(controller);
+              }
             }
+            const data = await reply.some(remaining);
+            if (data === undefined) throw unreadable();
+            remaining -= data.byteLength;
+            if (remaining === 0) await reply.exactly(2).then(requireCrlf);
+            controller.enqueue(data);
+            return;
           }
-          const data = await reply.some(remaining);
-          if (data === undefined) throw unreadable();
+          if (remaining === 0) return finish(controller);
+          const data = await reply.some(Math.min(remaining, 64 * 1024));
+          if (data === undefined) {
+            if (Number.isFinite(remaining)) throw unreadable();
+            return finish(controller);
+          }
           remaining -= data.byteLength;
-          if (remaining === 0) await reply.exactly(2).then(requireCrlf);
           controller.enqueue(data);
-          return;
+        } catch (error) {
+          settled(undefined);
+          controller.error(error);
         }
-        if (remaining === 0) return finish(controller);
-        const data = await reply.some(Math.min(remaining, 64 * 1024));
-        if (data === undefined) {
-          if (Number.isFinite(remaining)) throw unreadable();
-          return finish(controller);
-        }
-        remaining -= data.byteLength;
-        controller.enqueue(data);
-      } catch (error) {
-        reply.close();
-        settled();
-        controller.error(error);
-      }
+      },
+      cancel: () => settled(undefined),
     },
-    cancel: () => {
-      reply.close();
-      settled();
-    },
-  });
+    { highWaterMark: READ_AHEAD_BYTES, size: (chunk) => chunk?.byteLength ?? 0 },
+  );
   return new PinnedListenerResponse(code, headers, body);
+}
+
+/**
+ * How long a connection may wait for another request after this reply. Only a
+ * computer that says so keeps it, and the wait here ends well before its own:
+ * a request that crosses its closing would be lost without an answer.
+ */
+function keptFor(statusLine: string, headers: Headers): number | undefined {
+  if (
+    !statusLine.startsWith("HTTP/1.1") ||
+    /(?:^|,)\s*close\s*(?:,|$)/i.test(headers.get("connection") ?? "")
+  )
+    return undefined;
+  const seconds = /(?:^|,)\s*timeout=([0-9]{1,5})\s*(?:,|$)/i.exec(
+    headers.get("keep-alive") ?? "",
+  )?.[1];
+  if (seconds === undefined) return undefined;
+  const until = Number(seconds) * 1_000;
+  return until - Math.min(KEPT_MARGIN_MS, until * 0.4);
+}
+
+/** The question that proves a waiting connection: every computer answers it, and it changes nothing. */
+function healthRequest(hostHeader: string): string {
+  return `GET /health HTTP/1.1\r\n${hostHeader}\r\nConnection: keep-alive\r\n\r\n`;
+}
+
+/** Whether a connection that waited a while still brings an answer back in time. */
+async function stillAnswers(
+  connection: ListenerConnection,
+  question: Uint8Array,
+  signal: AbortSignal | undefined,
+): Promise<boolean> {
+  const giveUp = (): void => connection.close();
+  const timer = setTimeout(giveUp, KEPT_ANSWER_MS);
+  signal?.addEventListener("abort", giveUp, { once: true });
+  let keeps = false;
+  try {
+    connection.write(question);
+    const response = await readHttpResponse(connection, "GET", (keepMs) => {
+      keeps = keepMs !== undefined;
+    });
+    await response.arrayBuffer();
+    return keeps && connection.reusable;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", giveUp);
+  }
 }
 
 function requireCrlf(bytes: Uint8Array): void {

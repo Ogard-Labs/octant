@@ -488,7 +488,9 @@ out.
   refusal in place. The person can try again. If the phone cannot reach the
   computer during that attempt, automatic retries stay off for that pairing
   until the computer accepts it. Locking the phone closes live connections.
-  During the same app run, unlocking keeps the refusal for the same pairing.
+  During the same app run, unlocking keeps the refusal for the same pairing,
+  and which way last reached each computer, so the first request does not wait
+  again for an address that was silent.
   The phone forgets the refusal on removal or replacement of that pairing.
   Reconnecting never repeats a write whose answer was lost.
 - **A computer away from its own address stays reachable.** A laptop that starts
@@ -516,13 +518,41 @@ out.
   must be the session of the device whose key opened the connection. Pairing,
   listener administration and changes to the device list are refused. At most 32
   connections are open for one computer.
-- **Counted for the sign-in.** Every request an app sends this way is a
-  connection of its own. One signed-in device or computer may ask for 1,200 a
-  minute, whoever else is on its network. What shows no sign-in, or one past its
-  own limit, counts for the network address, which may have 240 a minute.
+- **Connections are used again.** Opening one costs a device several round trips
+  before it carries anything, about half a second on a mobile network, so the
+  phone and the desktop app send the next request on one that has finished its
+  answer. They keep up to eight for each computer, for two minutes. A connection
+  carries one request at a time. Each request still shows its own session and
+  proof, and the computer checks the session, its device, the access level and
+  the pause for each, as on a new connection. A computer's hello always opens a
+  connection of its own, since it asks who answers there now. So does every
+  request while the computer is changing its certificate, and every request
+  through a [public entrance](hub-and-spokes.md#public-entrance).
+  - _A silent one is asked first._ A phone that left Wi-Fi may not hear that its
+    connections are gone. When the computer has said nothing on a kept connection
+    for three seconds, the app asks it there whether it is still in reach. An
+    answer on another connection does not count, since that one may be new.
+    Without an answer within a second and a half, the app closes them all and
+    opens a new one. The question changes nothing, so no request is lost or sent
+    twice. A request that was written and got no answer is never sent again by the
+    connection.
+  - _They end with what opened them._ The app closes them when it is locked or put
+    away, when its sign-in to Connect changes, and when the computer is forgotten
+    or paired again.
+  - _They leave room._ While a computer carries more than 16, it ends those that
+    have waited five seconds or more, the longest waiting first. That leaves half
+    of its 32 places free, so what one device keeps never keeps another out for
+    longer than that. The app asks first on one that has been quiet for three
+    seconds, so a request does not cross the closing. A connection waits only once
+    its answer is out, however long the device takes over it.
+- **Counted for the sign-in.** One signed-in device or computer may ask for 1,200
+  connections a minute, whoever else is on its network. What shows no sign-in, or
+  one past its own limit, counts for the network address, which may have 240 a
+  minute.
 - **What ends it.** Turning the switch off, revoking or signing out the device,
-  pausing remote access, signing either end out or removing the address from the
-  service's list closes open connections within a second.
+  pausing remote access or turning it off, signing either end out or removing the
+  address from the service's list closes open connections within a second, those
+  that wait for a request included.
   A device that changes its own pairing key still gets the answer that says so.
   The old key opens nothing from that moment, and the connection closes behind
   the answer.
@@ -985,8 +1015,12 @@ forgets its key at once and says that the service may still list it.
   computer, replays bytes, invents a device or presents another device's key is
   refused by the device or the computer. Its recorded traffic holds no
   plaintext.
-- Each thing that ends a connection closes one that is open and refuses the
-  next.
+- Each thing that ends a connection closes one that is open, or that waits for
+  its next request, and refuses the next.
+- A paired device sends one request after another on one connection, over the
+  phone's own TLS on both platforms and the desktop's. When the relay goes away
+  without a word, the connection is not used again. A write goes out once, also
+  when its connection is lost before the answer.
 - With the switch off, an accepted device adds the computer, and no byte is
   carried to it. A device that knew an old address learns the new one.
 - A device asks for 1,200 connections in a minute from one network and gets each

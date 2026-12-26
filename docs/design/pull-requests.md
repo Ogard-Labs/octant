@@ -2037,8 +2037,7 @@ first-party pull request reviewer plugin (`pull-request-reviewer`, component
 `second-model-pull-request-reviewer`, registered under
 `octant/second-model-pull-request-reviewer`) built strictly on top of the
 `@octant/plugin-api/pull-request-reviewer` and
-`@octant/plugin-host/pull-request-reviewers` seams, taking no shortcut a
-third-party reviewer plugin could not take.
+`@octant/plugin-host/pull-request-reviewers` seams.
 
 - **Settings and authority.** Off by default. Turned on per Code Project in the
   Project overview (`POST /api/code/pull-request-reviews/project`), with a

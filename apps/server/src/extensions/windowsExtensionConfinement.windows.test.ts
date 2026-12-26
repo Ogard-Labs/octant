@@ -17,7 +17,6 @@ import { ProcessConfinementError } from "../process/seatbeltProfile";
 import { WindowsConfinementLeaseStore } from "../process/windowsConfinementRecovery";
 import {
   approvedWindowsMcpHostDirectories,
-  buildWindowsExtensionBaseEnvironment,
   buildWindowsMcpConfinementInput,
   buildWindowsMcpEnvironment,
   prepareWindowsMcpConfinedLaunch,
@@ -180,26 +179,6 @@ describe("Windows executable-extension confinement plans and environment boundar
   });
 
   it("strips dangerous runtime and host-secret variables from Windows extension environments", () => {
-    const canvasEnv = buildWindowsExtensionBaseEnvironment({
-      temporaryDirectory: "C:\\OctantTemp\\export-1",
-      hostEnvironment: {
-        SystemRoot: "C:\\Windows",
-        OPENAI_API_KEY: "sk-secret",
-        OCTANT_API_TOKEN: "token-secret",
-      },
-      electronRunAsNode: true,
-    });
-    expect(canvasEnv).toEqual({
-      SYSTEMROOT: "C:\\Windows",
-      WINDIR: "C:\\Windows",
-      PATH: "C:\\Windows\\System32;C:\\Windows",
-      TEMP: "C:\\OctantTemp\\export-1",
-      TMP: "C:\\OctantTemp\\export-1",
-      HOME: "C:\\OctantTemp\\export-1",
-      USERPROFILE: "C:\\OctantTemp\\export-1",
-      ELECTRON_RUN_AS_NODE: "1",
-    });
-
     const mcpEnv = buildWindowsMcpEnvironment({
       temporaryDirectory: "C:\\OctantTemp\\mcp-1",
       pluginData: "C:\\OctantData\\plugin-data\\demo",

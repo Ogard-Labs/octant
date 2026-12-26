@@ -4,7 +4,7 @@ This topic specification owns short video clips that an agent or a person
 generates with a video provider the person set up. It covers:
 
 - the provider seam every video provider plugs into;
-- which providers ship with Octant and which are left to plugins;
+- which video providers ship with Octant;
 - what the person sees and confirms before money is spent;
 - the limits;
 - where a clip is stored and for how long, and who can watch it;
@@ -15,11 +15,8 @@ Image generation, which this design follows wherever it can, stays in
 [Architecture: Providers](../architecture.md#providers). The agent tool table
 in [Agent tools](agent-tools.md) gains a row only when this is built.
 
-Status: approved, being built (maintainer decision, 2026-11-22). The maintainer
-approved the design and asked for two things: video works like image
-generation, as provider plugins, and it supports more than one provider. He
-approved the three first-party drivers below the same day: the Gemini API's
-Gemini Omni Flash, Runway, and fal.
+Video generation follows the image generation model. Octant ships three
+drivers for the Gemini API's Gemini Omni Flash, Runway and fal.
 
 It is built as one stack of layers:
 
@@ -139,8 +136,7 @@ Sources:
 ### First-party drivers
 
 Octant ships three video drivers in-tree (maintainer decision, 2026-11-22).
-Each imports only the seam, as a third-party plugin would, and passes the same
-activation ladder.
+All three use the same provider SDK and activation rules.
 
 1. **Google Gemini API (Gemini Omni Flash).**
    - It reuses the Gemini API key a person already set up for Gemini images.
@@ -195,14 +191,13 @@ activation ladder.
 Between them, these three reach every live model family in the survey except
 Pika's own models. Runway also resells MiniMax H3, which fal does not host.
 
-### Left to plugins
+### Providers without a bundled driver
 
 - **Replicate.** The second aggregator. Its one-hour default retention is
   attractive, but it has no delete endpoint. Its prices are per model and
   partly by hardware time, so an estimate before the call is weaker.
 - **MiniMax, xAI and Kling.** Each is reachable through fal or Runway
-  already. A direct driver is worth adding as a plugin for direct billing or a
-  model the aggregators lag on.
+  already.
 - **ByteDance Seedance, Alibaba Wan, Luma and Pika.** The same reasons apply,
   and some of their facts could only be read from search excerpts.
 - **Vertex AI Veo.** It needs cloud IAM signing rather than an API key. It is
@@ -211,9 +206,6 @@ Pika's own models. Runway also resells MiniMax H3, which fal does not host.
 - **No driver for OpenAI, Stability or Bedrock Nova Reel.** Their video APIs
   are shut down. No OpenAI-compatible custom video source is designed either,
   since no compatible video API exists to be compatible with.
-
-Video generation drivers are bundled in-tree over `@octant/provider-sdk`;
-third-party outside media-driver packages are retired.
 
 ## Native first
 
@@ -506,9 +498,8 @@ call.
 The pure rules every driver and the host run (the default options, the check
 of a request against a model's declaration, the estimate and the settlement)
 live in the seam package itself (`@octant/provider-sdk/video-generation-policy`,
-re-exported from the seam). The seam depends only on `@octant/contracts`, so a
-third-party driver needs no other Octant package, and the host imports the same
-rules from the seam rather than keeping a second copy.
+re-exported from the seam). It depends only on `@octant/contracts`.
+The host and all three drivers use the same rules.
 
 ### What a driver declares
 
@@ -793,9 +784,7 @@ agent workspaces where they have a rule:
    aspect ratios, audio, inputs, price basis, cancel, removal and resume
    window. The host builds every shared behaviour from those facts.
 2. **First-party providers.** Google Gemini API (Gemini Omni
-   Flash), Runway and fal, shipped in-tree as plugin-shaped drivers.
-   Replicate, MiniMax, xAI, Kling, Seedance, Wan, Luma, Pika and Vertex Veo are
-   left to plugins.
+   Flash), Runway and fal ship with Octant.
 3. **Native first.** a runtime's own native media output is shown
    in the thread with no Octant gate, as the peers do. Octant's tool serves the
    providers without it.

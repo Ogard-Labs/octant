@@ -1471,7 +1471,7 @@ computer and a matching receive grant on the destination. The sender also
 turns on Send setup offers in Settings or with `octant setup on`. Start with
 `octant setup status` to see eligible targets, sent offers and incoming
 proposals. Pick a computer in Settings for stable or preview, or use
-`octant setup offer <computer-id>` with the same five offer shapes below.
+`octant setup offer <computer-id>` with the supported offer shapes below.
 Every direct offer names one computer. A group broadcast skips any computer
 with a direct decision, including a revoked one.
 
@@ -1480,7 +1480,7 @@ permission. The receiver sees the sender's name, reviews the proposal
 locally and uses Apply or Dismiss. The equivalent commands are
 `octant setup apply <id>` (add `--project <id>` for a routine) and
 `octant setup dismiss <id>`. An automatic action needs its own opt-in for
-that sender on that link. The three eligible kinds, local safeguards,
+that sender on that link. The eligible kinds, local safeguards,
 expiration and inbox limit below also apply here. A changed grant invalidates
 its pending proposals. Even with Strict off, only the chosen computer under
 the original grant may fetch an offered feed. Check the local release
@@ -1494,14 +1494,12 @@ from membership across restarts.
 behind the hub's own window-only switch (`octant hub provision on|off`,
 Settings › Computers & devices › Hub, off by default; turning it off forgets offers and stops any
 mirror). Only the hub offers (never a standing-in standby, peer, or guest),
-and a spoke without **Provision** ticked refuses `provision-not-granted`. Five
-strict offer shapes exist: an update channel (the hub may mirror the signed
+and a spoke without **Provision** ticked refuses `provision-not-granted`.
+Supported offers include an update channel (the hub may mirror the signed
 update feed, verified via `@octant/host-runtime`'s release public keys—desktop
 maintains a test-verified copy, though the desktop updater does not read the
 mirrored feed yet; the candidate channel is followed only by a spoke already on
-it), a plugin or skill from the hub's catalog (digest checked against the
-catalog, arriving installed-but-untrusted under the ordinary activation
-ladder), an agent profile without secrets (refused if it asks for Full access
+it), an agent profile without secrets (refused if it asks for Full access
 or a remembered permission), a model endpoint row without secrets (HTTPS only,
 no key field, user/password/query/fragment, or credential-shaped free text;
 created switched off requiring the person's key), and a routine definition.
@@ -1509,9 +1507,10 @@ Proposals lapse after seven days, a spoke holds at most 32, unsupported kinds
 refuse `kind-unsupported`, and unticking **Provision** drops them. Apply and
 Dismiss run via loopback window routes or an owner device with an unlock or
 administration session (`owner-unlock`; no Settings row or phone screen yet).
-Auto-apply ([decision H5](#decisions)) covers only update channels, untrusted
-plugin installs, and secret-free profiles; endpoint rows and routines always
-ask. Applying a routine binds it to an active Work Project on the spoke
+Auto-apply ([decision H5](#decisions)) covers only update channels and
+secret-free profiles. Endpoint rows and routines always ask. A legacy
+plugin offer cannot install a package or skill, even with auto-apply enabled.
+Applying a routine binds it to an active Work Project on the spoke
 (`octant hub apply <id> --project <id>`; Code routines refuse
 `kind-unsupported`), uses the first approval-gated Work profile and Work
 default model, and journals it paused from its first event under the host's own
@@ -4716,14 +4715,16 @@ between hosts on loopback; what is not built is listed below.
   a relay. A first hello gives the direct routes three seconds. After that the
   relay is asked beside a direct route that is still answering, and the first
   answer wins, since a hello carries no authority.
-  After the relay answers, requests keep going through it. Every 30 seconds
-  one look at the private network runs beside them, and they move home once it
-  answers. At home, a request goes straight there while the last answer is
-  under 10 seconds old. After a pause the device looks first, for 2.5 seconds
-  at most, then takes the way that answers. A look asks only for `/health`, so
-  it carries nothing and can be given up on, while a request that was cut off
-  may have arrived. A relay that cannot be reached, or a change to the pairing
-  or the stored address, makes the device look home at once.
+  After the relay answers, requests keep going through it. Every 30 seconds one
+  look at the private network runs beside them, and they move home once it
+  answers. A hello always has such a look beside it, and goes home itself when
+  the look is answered before the relay is, so coming home never waits for a
+  relay that has gone silent. At home, a request goes straight there while the
+  last answer is under 10 seconds old. After a pause the device looks first, for
+  2.5 seconds at most, then takes the way that answers. A look asks only for
+  `/health`, so it carries nothing and can be given up on, while a request that
+  was cut off may have arrived. A relay that cannot be reached, or a change to
+  the pairing or the stored address, makes the device look home at once.
   Revoking the phone from the phone itself, or removing the computer there,
   forgets the address.
 - **How a device learns the relay address.** The acting hub works out its
@@ -5179,7 +5180,7 @@ choice to the design, the design's recommendation was taken.
 | H2  | Does a spoke accept new roster members automatically?                                                           | Yes, as full members: delegation into every Project up to Code approval-gated, and for a guest paired-device authority. Every spoke and owner device alerts on each new member; an optional per-spoke setting holds new members until an owner confirms them. The spoke's person can narrow or revoke any member                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | H3  | When a member leaves or is removed, are its peer grants dropped?                                                | Dropped on leave and on a removal seen in a newer roster; kept while the hub is merely unreachable                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | H4  | One hub per spoke, or several?                                                                                  | One active hub. A standby takes over the roster and coordination only while the hub is down                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| H5  | May the hub's provisioning offers apply on a spoke without asking?                                              | Per kind (update channel, untrusted plugin install, profile without secrets), off by default; a routine always asks                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| H5  | May the hub's provisioning offers apply on a spoke without asking?                                              | Per kind (update channel or profile without secrets), off by default; a routine always asks                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | H6  | Can a subscription sign-in held by a provider's own app be copied?                                              | Never; these tokens refresh, so a copy and its source would log each other out, and the provider's terms are unchecked. Each machine signs in itself, and the hub can ask a spoke to start that sign-in (hub-started sign-in); the person finishes it on the spoke. API keys copy already                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | H7  | Which push path does the hub support?                                                                           | Direct delivery from the hub to Apple and Google with the person's own push credentials (shared with any-host direct push in Settings › General; no Octant-hosted push gateway exists, maintainer decision 2026-11-28). Spokes that grant Push hand checked v2 push messages to the hub, which re-checks every free-text field before sending; standbys send only with their own credentials ([Mobile maturity](mobile-maturity.md#phase-c-host-originated-push))                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | H8  | Where do the hub's services live?                                                                               | In the Octant server (`apps/server`). The roster and failover are on with the hub role; the wake service and push sender are each off until turned on                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -5424,7 +5425,11 @@ inspection when ready. No connection starts from inspection alone.
   `confirm-member-install` with the plan and an offered private address can
   start work. Check the registered SSH login, sign-in method and pinned host
   keys again before dispatch. Recheck the system, state directory, address and
-  signed build at confirmation. Replacing another installation or user service
+  signed build at confirmation. Separate SSH commands can inherit different
+  login environments. Bind adoption and retry to the same state, data,
+  configuration and service paths. Recheck them before installation, service
+  creation, status and listener enablement so a reviewed plan cannot configure
+  a different profile. Replacing another installation or user service
   would transfer control of a persistent host. Refuse a fresh adoption when
   the install root, service descriptor, Linux system package or runtime
   receipts already exist, including when they appear during upload. An

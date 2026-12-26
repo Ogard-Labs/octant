@@ -53,6 +53,7 @@ export * from "./pushNotificationPolicy";
 export * from "./automationNotificationPolicy";
 export * from "./automationThreadFinishPolicy";
 export * from "./mobileHardeningPolicy";
+export * from "./codeOperationEndPolicy";
 export * from "./codeThreadActivityPolicy";
 export * from "./codeWorktreeCleanupPolicy";
 export * from "./codeCheckoutFetchPolicy";

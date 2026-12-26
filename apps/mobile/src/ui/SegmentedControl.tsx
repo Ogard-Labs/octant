@@ -33,21 +33,24 @@ export function SegmentedControl<Id extends string>(props: SegmentedControlProps
           paddingVertical: 4,
           borderRadius: radii.sm - 2,
         },
-        // In dark the raised fill matched the track, so the thumb takes the
-        // strong border grey there, as the system's dark thumb is lighter.
+        // A raised pill with a crisp hairline edge reads clearly on deep obsidian
+        // and tinted dark themes instead of blending into a flat mid-grey slab.
         selected: {
           backgroundColor: glass
             ? colors.glassThumb
             : scheme === "dark"
-              ? colors.hairlineStrong
+              ? colors.controlPressed
               : colors.surfaceElevatedSolid,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: glass ? colors.glassStrokeStrong : colors.hairline,
           shadowColor: colors.shadow,
-          shadowOpacity: 0.12,
+          shadowOpacity: scheme === "dark" ? 0.24 : 0.1,
           shadowRadius: 3,
           shadowOffset: { width: 0, height: 1 },
           elevation: 1,
         },
-        label: { fontSize: typography.detail.fontSize, color: colors.textPrimary },
+        label: { fontSize: typography.detail.fontSize, color: colors.textSecondary },
+        labelSelected: { color: colors.textStrong, fontWeight: "600" },
       }),
     [colors, glass, scheme],
   );
@@ -65,10 +68,7 @@ export function SegmentedControl<Id extends string>(props: SegmentedControlProps
             style={[styles.segment, selected ? styles.selected : null]}
             testID={props.optionTestID?.(option.id)}
           >
-            <Text
-              numberOfLines={1}
-              style={[styles.label, { fontWeight: selected ? "600" : "400" }]}
-            >
+            <Text numberOfLines={1} style={[styles.label, selected ? styles.labelSelected : null]}>
               {option.label}
             </Text>
           </Pressable>

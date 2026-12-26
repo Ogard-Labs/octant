@@ -1,30 +1,20 @@
 import { createHash } from "node:crypto";
-import type { ExtensionNpmSource, ExtensionSource } from "@octant/contracts/extensions";
+import type { ExtensionSource } from "@octant/contracts/extensions";
 import {
   AGENT_PLUGINS_MCP_SCHEMA,
   AgentPluginsError,
-  loadAgentPluginFromEntries,
-  type AgentPluginsPackageEntry,
-  type LoadedAgentPlugin,
+  loadUserAddedMcpPackage,
+  type LoadedUserAddedMcpPackage,
 } from "@octant/plugin-host/agent-plugins";
 import {
   calculateExtensionPackageDigest,
   type ExtensionArchiveEntry,
   type ResolvedExtensionPackage,
 } from "./packageInspector";
-import { readPackagePublisherSignature } from "./packagePublisherSignature";
 
 const semverPattern =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 const slugPattern = /^[a-z][a-z0-9-]{0,63}$/;
-
-export interface AgentPluginCurationBinding {
-  readonly catalogId: string;
-  readonly entryId: string;
-  readonly sourceCommit: string;
-  readonly reviewedAt: string;
-  readonly expectedDigest: string;
-}
 
 export interface AgentPluginPackageInput {
   readonly source: ExtensionSource;
@@ -32,9 +22,6 @@ export interface AgentPluginPackageInput {
   readonly archiveBytes: number;
   readonly entries: ReadonlyArray<ExtensionArchiveEntry>;
   readonly expectedDigest?: ResolvedExtensionPackage["expectedDigest"];
-  readonly curationBinding?: AgentPluginCurationBinding;
-  /** Where the host fetched the bytes from when the source is an npm registry. */
-  readonly npm?: ExtensionNpmSource;
   readonly appVersion: string;
   readonly platform: NodeJS.Platform;
 }
@@ -50,19 +37,19 @@ export class AgentPluginIngestionError extends Error {
   }
 }
 
-/**
- * Normalize an Agent Plugins 1.0.0 package into the provider-neutral Octant
- * extension package model used by the extension store and activation pipeline.
- */
+/** Normalize an MCP server written by UserAddedMcpServerStore for the lifecycle service. */
 export function normalizeAgentPluginPackage(
   input: AgentPluginPackageInput,
 ): ResolvedExtensionPackage {
-  const packageEntries = toPackageEntries(input.entries);
-  let loaded: LoadedAgentPlugin;
+  if (input.source.kind !== "user-added") {
+    throw new AgentPluginIngestionError(
+      "unsupported-source",
+      "Only user-added MCP servers are supported.",
+    );
+  }
+  let loaded: LoadedUserAddedMcpPackage;
   try {
-    loaded = loadAgentPluginFromEntries(packageEntries, {
-      allowAbsoluteStdioCommand: input.source.kind === "user-added",
-    });
+    loaded = loadUserAddedMcpPackage(input.entries);
   } catch (error) {
     if (error instanceof AgentPluginsError) {
       throw new AgentPluginIngestionError(error.code, error.message);
@@ -73,19 +60,6 @@ export function normalizeAgentPluginPackage(
   const name = loaded.manifest.name;
   const slug = toOctantSlug(name);
   const version = toOctantVersion(loaded.manifest.version);
-  // Checked against the files as they arrived, before the host rewrites the
-  // MCP configuration below. A signature names the plugin as its source
-  // does: the npm package's name, or the plugin's own.
-  const signature = readPackagePublisherSignature(input.entries, {
-    name: input.npm?.packageName ?? name,
-    version,
-  });
-  if (signature.status === "invalid") {
-    throw new AgentPluginIngestionError(
-      "signature-invalid",
-      "Agent Plugin signature does not match its files, name, or version, or does not verify.",
-    );
-  }
   const components: Array<Record<string, unknown>> = [];
   const packageCapabilities = new Set<string>();
   const entries = [...input.entries];
@@ -97,7 +71,7 @@ export function normalizeAgentPluginPackage(
           .replaceAll(String.fromCharCode(0), " ")
           .replace(/[\\/]+/g, " ")
           .trim()
-          .slice(0, 1024) || "Agent Plugin component was skipped.",
+          .slice(0, 1024) || "MCP server was skipped.",
     }),
   );
   const servers = loaded.servers.filter((server) => {
@@ -112,19 +86,6 @@ export function normalizeAgentPluginPackage(
     }
     return present;
   });
-
-  for (const skill of loaded.skills) {
-    components.push({
-      id: skillComponentId(skill.name),
-      kind: "skill-instructions",
-      skillName: skill.name,
-      displayName: skill.name,
-      description: skill.description.slice(0, 2048),
-      declaredCapabilities: ["instructions"],
-      contentReference: skill.skillMdPath,
-    });
-    packageCapabilities.add("instructions");
-  }
 
   if (servers.length > 0) {
     // Persist a normalized mcp.json snapshot so configuration references stay
@@ -193,33 +154,14 @@ export function normalizeAgentPluginPackage(
   }
 
   if (components.length === 0) {
-    throw new AgentPluginIngestionError(
-      "component-missing",
-      "Agent Plugin does not contribute a supported skill, MCP server or Code tool.",
-    );
+    throw new AgentPluginIngestionError("component-missing", "No supported MCP server was found.");
   }
 
-  const sourceRef = sourceReference(input.source);
-  const binding = input.curationBinding;
-  const isReviewed =
-    binding !== undefined &&
-    input.expectedDigest !== undefined &&
-    input.expectedDigest === binding.expectedDigest &&
-    input.source.kind === "catalog" &&
-    input.source.catalogId === binding.catalogId &&
-    input.source.entryId === binding.entryId;
-
-  const publisher = loaded.manifest.author?.name ?? "local";
-  const canonicalUrl = firstUrl(loaded.manifest.repository, loaded.manifest.homepage);
+  const sourceRef = input.source.sourceRef;
   const license =
     loaded.manifest.license === undefined
       ? { kind: "unreported" as const }
       : spdxOrCustom(loaded.manifest.license);
-  const syntheticCommit =
-    canonicalUrl === undefined
-      ? createHash("sha256").update(`agent-plugins:${name}`).digest("hex").slice(0, 16)
-      : undefined;
-
   const [onlyComponent] = components;
   const normalizedManifest = {
     manifestVersion: 1,
@@ -234,14 +176,9 @@ export function normalizeAgentPluginPackage(
     digest: "sha256:" + "0".repeat(64),
     source: { kind: "plugin-package", sourceRef },
     provenance: {
-      ...(canonicalUrl === undefined ? {} : { canonicalUrl }),
-      ...(input.npm === undefined ? {} : { npm: input.npm }),
-      publisher: publisher.slice(0, 256),
-      ...(signature.status === "signed" ? { publisherKey: signature.publisherKey } : {}),
-      ...(syntheticCommit === undefined ? {} : { sourceCommit: syntheticCommit }),
-      ...(isReviewed && binding ? { sourceCommit: binding.sourceCommit } : {}),
-      reviewed: isReviewed,
-      ...(isReviewed && binding ? { reviewedAt: binding.reviewedAt } : {}),
+      publisher: "local",
+      sourceCommit: createHash("sha256").update(`agent-plugins:${name}`).digest("hex").slice(0, 16),
+      reviewed: false,
     },
     license,
     compatibility: {
@@ -272,25 +209,6 @@ export function normalizeAgentPluginPackage(
   };
 }
 
-export function agentPluginExtensionId(source: ExtensionSource, name: string): string {
-  return stableUuid(`extension:${sourceReference(source)}:${name}`);
-}
-
-export function agentPluginPackageId(source: ExtensionSource, name: string): string {
-  return stableUuid(`package:${sourceReference(source)}:${name}`);
-}
-
-function toPackageEntries(
-  entries: ReadonlyArray<ExtensionArchiveEntry>,
-): AgentPluginsPackageEntry[] {
-  return entries.map((entry) => ({
-    path: entry.path,
-    kind: entry.kind,
-    ...(entry.content === undefined ? {} : { content: entry.content }),
-    ...(entry.linkTarget === undefined ? {} : { linkTarget: entry.linkTarget }),
-  }));
-}
-
 function toOctantSlug(name: string): string {
   const slug = name
     .toLowerCase()
@@ -301,19 +219,6 @@ function toOctantSlug(name: string): string {
   return slugPattern.test(slug)
     ? slug
     : `plugin-${createHash("sha256").update(name).digest("hex").slice(0, 16)}`;
-}
-
-function skillComponentId(name: string): string {
-  const token = name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
-  if (name === token && slugPattern.test(token) && `skill-${token}`.length <= 64) {
-    return `skill-${token}`;
-  }
-  const readable = token.slice(0, 38).replace(/-+$/g, "") || "skill";
-  const suffix = createHash("sha256").update(name).digest("hex").slice(0, 12);
-  return `skill-${readable}-${suffix}`;
 }
 
 function mcpComponentId(name: string): string {
@@ -340,31 +245,6 @@ function compatibilityPlatforms(platform: NodeJS.Platform): Array<"macos" | "lin
   if (platform === "darwin") return ["macos", "linux", "windows"];
   if (platform === "win32") return ["windows", "macos", "linux"];
   return ["linux", "macos", "windows"];
-}
-
-function sourceReference(source: ExtensionSource): string {
-  return source.kind === "catalog"
-    ? `catalog:${source.catalogId}:${source.entryId}`
-    : source.sourceRef;
-}
-
-function firstUrl(...values: Array<string | undefined>): string | undefined {
-  for (const value of values) {
-    if (value === undefined) continue;
-    try {
-      const url = new URL(value);
-      if (
-        (url.protocol === "https:" || url.protocol === "http:") &&
-        !url.username &&
-        !url.password
-      ) {
-        return value;
-      }
-    } catch {
-      continue;
-    }
-  }
-  return undefined;
 }
 
 function spdxOrCustom(value: string) {

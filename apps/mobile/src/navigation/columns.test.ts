@@ -10,6 +10,7 @@ import {
   showsColumns,
   showsInspectorColumn,
   sidebarOverlaysStage,
+  workbenchTopInset,
 } from "./columns";
 
 const appSource = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -27,6 +28,19 @@ describe("list, thread, and inspector columns", () => {
     expect(listColumnWidth(669)).toBe(300);
     expect(listColumnWidth(951)).toBe(304);
     expect(listColumnWidth(1366)).toBe(380);
+  });
+
+  it("aligns unfolded iPhone Duo top chrome with the native header baseline while keeping iPad and short landscape intact", () => {
+    // Unfolded iPhone Duo landscape (951x669) reports insets.top = 0 while native bars sit at a 48pt centerline.
+    expect(workbenchTopInset({ insetsTop: 0, height: 669, isMock: false, isIos: true })).toBe(16);
+    // iPad already reports 24pt top safe area.
+    expect(workbenchTopInset({ insetsTop: 24, height: 744, isMock: false, isIos: true })).toBe(24);
+    // Short landscape phones keep tight vertical headroom.
+    expect(workbenchTopInset({ insetsTop: 0, height: 393, isMock: false, isIos: true })).toBe(0);
+    // Demo banner already clears the top safe area.
+    expect(workbenchTopInset({ insetsTop: 24, height: 669, isMock: true, isIos: true })).toBe(0);
+    // Android keeps its own safe area.
+    expect(workbenchTopInset({ insetsTop: 0, height: 669, isMock: false, isIos: false })).toBe(0);
   });
 
   it("fits a remembered width around the rail, cutout and inspector without taking room from a reply", () => {

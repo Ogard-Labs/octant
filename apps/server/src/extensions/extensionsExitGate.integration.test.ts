@@ -1,5 +1,5 @@
 import { randomUUID, createHash } from "node:crypto";
-import { chmod, mkdtemp, readdir, rm, stat, writeFile, mkdir } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, readdir, rm, stat, writeFile, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { EventEmitter } from "node:events";
 import { join } from "node:path";
@@ -42,6 +42,7 @@ import { ProviderRuntimeRegistry } from "../providers/providerRuntimeRegistry";
 import { AppleToolchainService } from "../apple/appleToolchainService";
 import { ExtensionPackageResolver } from "./extensionPackageResolver";
 import { LocalPluginFolderRegistry } from "./localPluginFolderRegistry";
+import { UserAddedMcpServerStore } from "./userAddedMcpServers";
 import { inspectExtensionPackage } from "./packageInspector";
 import {
   ExtensionActivationService,
@@ -60,37 +61,6 @@ import {
 } from "./extensionSupervisor";
 import { SkillDiscoveryService } from "./skillDiscoveryService";
 import { StandaloneSkillService } from "./standaloneSkillService";
-
-/**
- * Extensions marketplace integrated exit gate.
- *
- * This vertical slice exercises the extension-system invariants that are not
- * already covered by the focused foundation tests (plugin ingest, skills
- * marketplace, trust/activation projection, Build iOS Apps catalog parity).
- * It adds focused tests only for the integration gaps those suites leave:
- *
- * - Update/rollback/interrupted-transaction recovery through the shared
- *   lifecycle (foundation tests cover these individually; this exercises them
- *   in the integrated flow).
- * - Provenance/secret-absence gate: extension evidence, manifests, and journal
- *   events carry provenance fields and no secrets/tokens/private keys.
- * - Standalone skill discovery with a user-global skill containing actual
- *   content, cross-source collision visibility, and successful explicit
- *   `$skill` selection (not just ambiguous).
- * - Executable lifecycle: active-operation cancellation, no-new-work
- *   admission during drain, and no residual process after stop.
- * - Core Apple build/run/test with Build iOS Apps absent: the core path works
- *   with no extension installed.
- *
- * The remaining invariants (hostile archive, immutable store, exhaustive
- * activation truth table, authority checks, zero-context enforcement,
- * provider-neutral driver, crash-loop quarantine, restart recovery, browser
- * UI states) are covered by the mapped foundation tests listed in the coverage
- * ledger and are not duplicated here.
- *
- * No packaged Electron or Apple Silicon evidence is claimed here; that remains
- * a manual acceptance residual for the maintainer.
- */
 
 const directories: Array<string> = [];
 const now = "2026-07-30T16:00:00.000Z";
@@ -153,11 +123,10 @@ function scopeFor(providerFamily: string): ExtensionActivationScope {
 function effectiveSnapshot(
   snapshot: ExtensionSnapshot,
   scope: ReturnType<typeof scopeFor>,
-  catalogStatus: () => "available" | "offline" = () => "available",
 ): ExtensionEffectiveSnapshot {
   const activation = new ExtensionActivationService({
     policy: LOCAL_EXTENSION_ACTIVATION_POLICY,
-    catalogStatus,
+    catalogStatus: () => "offline",
   });
   return activation.resolve(snapshot, { scope: scope as never });
 }
@@ -172,49 +141,9 @@ async function execute(api: ExtensionApiService, command: ExtensionCommand) {
   return api.execute(command);
 }
 
-const FIXTURE_SKILL_CONTENT = `---
-name: swiftui-ui-patterns
-description: SwiftUI UI patterns guide.
----
-# SwiftUI UI Patterns
-
-Choose a track based on your goal.
-`;
-
-async function writeFixturePluginFolder(
-  folderPath: string,
-  version: string,
-  skillContent: string = FIXTURE_SKILL_CONTENT,
-): Promise<void> {
-  await mkdir(join(folderPath, "skills", "swiftui-ui-patterns"), { recursive: true });
-  await mkdir(join(folderPath, "skills", "swift-concurrency"), { recursive: true });
-  await writeFile(
-    join(folderPath, "plugin.json"),
-    JSON.stringify({
-      $schema: "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-      name: "build-ios-apps",
-      version,
-      description: "iOS development skill fixture.",
-      license: "MIT",
-      repository: "https://example.com/build-ios-apps",
-    }),
-  );
-  await writeFile(join(folderPath, "skills", "swiftui-ui-patterns", "SKILL.md"), skillContent);
-  await writeFile(
-    join(folderPath, "skills", "swift-concurrency", "SKILL.md"),
-    `---
-name: swift-concurrency
-description: Swift concurrency guide.
----
-# Swift Concurrency
-`,
-  );
-}
-
 interface IntegratedContext {
+  readonly registry: LocalPluginFolderRegistry;
   readonly dataDirectory: string;
-  readonly pluginFolder: string;
-  readonly localFolderRegistry: LocalPluginFolderRegistry;
   readonly connection: ReturnType<typeof openSqlite>;
   readonly journal: Journal;
   readonly store: ExtensionPackageStore;
@@ -233,7 +162,6 @@ async function setupIntegrated(
   options: {
     readonly dataDirectory?: string;
     readonly discoveryRoots?: SkillDiscoveryService;
-    readonly catalogStatus?: () => "available" | "offline";
   } = {},
 ): Promise<IntegratedContext> {
   const dataDirectory =
@@ -273,19 +201,13 @@ async function setupIntegrated(
     uuid: randomUUID,
     clock: () => now,
   });
-  const catalogStatus = options.catalogStatus ?? (() => "available");
   const activation = new ExtensionActivationService({
     policy: LOCAL_EXTENSION_ACTIVATION_POLICY,
-    catalogStatus,
+    catalogStatus: () => "offline",
     compatibility: () => true,
   });
-  const pluginFolder = join(dataDirectory, "fixture-plugin");
-  await writeFixturePluginFolder(pluginFolder, "0.1.2");
-  const localFolderRegistry = new LocalPluginFolderRegistry({ platform: "darwin" });
-  await localFolderRegistry.register(pluginFolder);
-  const resolver = new ExtensionPackageResolver({
-    localFolderRegistry,
-  });
+  const registry = new LocalPluginFolderRegistry({ sourceKind: "user-added" });
+  const resolver = new ExtensionPackageResolver({ userAddedRegistry: registry });
   const discovery =
     options.discoveryRoots ??
     new SkillDiscoveryService({
@@ -301,11 +223,11 @@ async function setupIntegrated(
       },
     });
   const skills = new StandaloneSkillService({
+    lifecycle,
     discovery: {
       snapshot: () => discovery.snapshot(),
       reconcile: async () => discovery.reconcile(),
     },
-    lifecycle,
   });
   const api = new ExtensionApiService({
     lifecycle,
@@ -315,9 +237,8 @@ async function setupIntegrated(
   });
   const scope = scopeFor("openai-compatible");
   return {
+    registry,
     dataDirectory,
-    pluginFolder,
-    localFolderRegistry,
     connection,
     journal,
     store,
@@ -333,7 +254,7 @@ async function setupIntegrated(
   };
 }
 
-async function installAndEnableFixturePlugin(context: IntegratedContext): Promise<{
+async function installAndEnableServer(context: IntegratedContext): Promise<{
   readonly entry: {
     readonly extensionId: string;
     readonly packageId: string;
@@ -343,13 +264,17 @@ async function installAndEnableFixturePlugin(context: IntegratedContext): Promis
   readonly effective: ExtensionEffectiveSnapshot;
   readonly disabledEffective: ExtensionEffectiveSnapshot;
 }> {
-  const registered = await context.localFolderRegistry.register(context.pluginFolder);
-  const inspected = await execute(context.api, {
-    kind: "inspect-package",
-    source: registered.source,
+  const servers = new UserAddedMcpServerStore({
+    directory: join(context.dataDirectory, "servers"),
+    registry: context.registry,
   });
-  if (inspected.kind !== "package-inspected") throw new Error("Expected package inspection.");
-  const entry = inspected.preview.entry;
+  const { source } = await servers.add({
+    name: "example",
+    server: { type: "streamable-http", url: "https://example.test/mcp", headers: [] },
+  });
+  const inspection = await execute(context.api, { kind: "inspect-package", source });
+  if (inspection.kind !== "package-inspected") throw new Error("Expected a server preview.");
+  const entry = inspection.preview.entry;
   const installed = await execute(context.api, {
     kind: "install-package",
     extensionId: entry.extensionId,
@@ -380,7 +305,7 @@ async function installAndEnableFixturePlugin(context: IntegratedContext): Promis
     kind: "set-component-desired",
     commandVersion: 1 as never,
     extensionId: entry.extensionId,
-    componentId: "skill-swiftui-ui-patterns" as never,
+    componentId: "mcp-example" as never,
     desired: true,
     expectedStateVersion: onlyPackage(enabled.snapshot).stateVersion,
   });
@@ -415,7 +340,7 @@ function startInput(
   return {
     extensionId: manifest.extensionId,
     packageId: manifest.packageId,
-    componentId: "server",
+    componentId: "mcp-example",
     version: manifest.version,
     digest: manifest.digest,
     entryPoint,
@@ -443,95 +368,6 @@ function currentStateVersion(context: IntegratedContext, snapshot: ExtensionSnap
   const pkg = snapshot.packages[0];
   if (pkg === undefined) throw new Error("Expected one installed package.");
   return pkg.stateVersion as never;
-}
-
-/**
- * Mirror the server chat-resolver catalog projection for the selected skill
- * component: only effective components receive capability identifiers.
- */
-function catalogsFor(
-  effective: ExtensionEffectiveSnapshot,
-  entry: { readonly extensionId: string; readonly packageId: string },
-): {
-  readonly addressing: ExtensionAddressingCatalog;
-  readonly capabilityEntries: ReadonlyArray<CapabilityCatalogEntry>;
-} {
-  const activeScope: CapabilityActiveScope = {
-    mode: { referenceId: "mode:code", revision: 1 },
-    project: { referenceId: "project:none", revision: 1 },
-    host: { referenceId: "host:local", revision: 1 },
-    model: { referenceId: `model:${modelId}`, revision: 1 },
-  };
-  const capabilityEntries: Array<CapabilityCatalogEntry> = [];
-  const packageState = effective.packages[0];
-  if (packageState === undefined) throw new Error("Expected an effective package.");
-  const plugins = [
-    {
-      extensionId: packageState.extensionId,
-      packageId: packageState.packageId,
-      slug: packageState.slug!,
-      packageVersion: packageState.version,
-      packageDigest: packageState.digest,
-      components: packageState.components.map((componentState) => {
-        const effectiveComponent = componentState.effectiveState.kind === "effective";
-        const capabilityIds =
-          componentState.component.kind !== "skill-instructions" || !effectiveComponent
-            ? []
-            : [
-                (() => {
-                  const capability: CapabilityCatalogEntry = {
-                    id: contextEntryId(`plugin:${entry.packageId}:${componentState.component.id}`),
-                    source: {
-                      kind: "plugin-package",
-                      referenceId: `extension:${entry.extensionId}:${entry.packageId}`,
-                      packageId: entry.packageId,
-                      componentId: componentState.component.id,
-                    },
-                    componentKind: "plugin-instruction",
-                    label: componentState.component.displayName,
-                    schemaCost: { kind: "known", tokens: 64, accuracy: "exact-tokenizer" },
-                    availability: "available",
-                    trust: "trusted",
-                    enablement: "enabled",
-                    policy: "allowed",
-                    providerEligibility: {
-                      providerInstanceId,
-                      status: "eligible",
-                      reason: "selected-provider",
-                    },
-                    scopeEligibility: {
-                      mode: { ...activeScope.mode, status: "eligible" },
-                      project: { ...activeScope.project, status: "eligible" },
-                      host: { ...activeScope.host, status: "eligible" },
-                      model: { ...activeScope.model, status: "eligible" },
-                    },
-                    posture: "optional",
-                    selectionMode: "explicit",
-                    taskKeywords: [],
-                    epoch: 1,
-                    invalidationFacts: [],
-                  };
-                  capabilityEntries.push(capability);
-                  return capability.id;
-                })(),
-              ];
-        return {
-          componentId: componentState.component.id,
-          label: componentState.component.displayName,
-          effectiveState: componentState.effectiveState,
-          capabilityIds,
-        };
-      }),
-    },
-  ];
-  return {
-    addressing: {
-      epoch: effective.catalogEpoch,
-      plugins: plugins as never,
-      skills: [],
-    },
-    capabilityEntries,
-  };
 }
 
 function contextEntryId(value: string): string {
@@ -570,143 +406,18 @@ function chatStream(text: string): Response {
   );
 }
 
-async function sendSelectedSkillToGenericProvider(
-  effective: ExtensionEffectiveSnapshot,
-  entry: { readonly extensionId: string; readonly packageId: string },
-): Promise<unknown[]> {
-  const catalogs = catalogsFor(effective, entry);
-  const draft = resolveDraftExtensionReference(
-    "@build-ios-apps/skill-swiftui-ui-patterns",
-    catalogs.addressing,
-    "phase10-draft",
-  );
-  if (draft.kind !== "selected") throw new Error("Expected a structured plugin selection.");
-  const skillContent = FIXTURE_SKILL_CONTENT;
-  const activeScope: CapabilityActiveScope = {
-    mode: { referenceId: "mode:code", revision: 1 },
-    project: { referenceId: "project:none", revision: 1 },
-    host: { referenceId: "host:local", revision: 1 },
-    model: { referenceId: `model:${modelId}`, revision: 1 },
-  };
-  const composed = await composeSelectedExtensionCapabilities({
-    phase: "send",
-    selections: [draft.selection],
-    addressingCatalog: catalogs.addressing,
-    authoritativeCatalogEpoch: effective.catalogEpoch,
-    capabilityCatalog: {
-      entries: catalogs.capabilityEntries,
-      epoch: deriveCatalogEpoch({
-        entries: catalogs.capabilityEntries,
-        activeFacts: { providerInstanceId, activeScope },
-        invalidationFacts: [],
-      }),
-    },
-    capabilityRequest: {
-      providerInstanceId,
-      activeScope,
-      nativeToolSearch: "unsupported",
-      taskKeywords: [],
-      explicitSelections: [],
-    },
-    loadMaterial: async (capabilityEntry) => ({
-      context: {
-        kind: "skill-instructions" as const,
-        text:
-          capabilityEntry.source.kind === "plugin-package" &&
-          capabilityEntry.source.componentId === "skill-swiftui-ui-patterns"
-            ? skillContent.trim()
-            : "unused",
-      },
-      tools: [],
-    }),
-  });
-  if (composed.status !== "selected") {
-    throw new Error(`Expected selected capabilities, received ${composed.reasons.join(", ")}.`);
-  }
-
-  const requestBodies: unknown[] = [];
-  const fetch = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
-    if (String(url).endsWith("/models")) return Response.json({ data: [{ id: modelId }] });
-    requestBodies.push(JSON.parse(String(init?.body)) as unknown);
-    return chatStream("generic provider answer");
-  });
-  const runtimeRegistry = new ProviderRuntimeRegistry();
-  const configuration: OpenAiCompatibleProviderConfiguration = {
-    kind: "openai-compatible-http",
-    baseUrl: "https://generic-provider.example/v1",
-    authentication: "bearer",
-    protocol: "chat-completions",
-    manualModelIds: [modelId],
-  };
-  const driver = runOnNativeHarness(
-    makeOpenAiCompatibleDriver({
-      instanceId: providerInstanceId,
-      configuration,
-      runtimeRegistry,
-      credentialResolver: { has: async () => true, resolve: async () => "private-key" },
-      fetch,
-      clock: () => "2026-07-30T00:00:00.000Z",
-    }),
-    {
-      instanceId: providerInstanceId,
-      runtimeRegistry,
-      conversationOwnership: "host-resumable",
-      clock: () => "2026-07-30T00:00:00.000Z",
-      correlationId: () => "42000000-0000-4000-8000-000000000103",
-    },
-  );
-  const observed = await Effect.runPromise(
-    Effect.scoped(driver.probe({ instanceId: providerInstanceId })),
-  );
-  runtimeRegistry.setVerifiedToolModels(
-    observed.instanceId,
-    observed.models.map((model) => model.id),
-  );
-  await Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const connection = yield* driver.acquire({
-          instanceId: providerInstanceId,
-          projectRoot: "/tmp/octant-phase10-generic-provider",
-          mode: "chat",
-        });
-        yield* connection.start({
-          sessionId: providerSessionId,
-          modelId,
-          executionPolicy: "approval-gated",
-        });
-        const terminal = yield* Effect.forkChild(
-          Stream.runCollect(
-            (yield* connection.subscribe).pipe(
-              Stream.filter((event) => event.sessionId === providerSessionId),
-              Stream.takeUntil(
-                (event) =>
-                  event.kind === "completed" ||
-                  event.kind === "interrupted" ||
-                  event.kind === "failed",
-              ),
-            ),
-          ),
-        );
-        yield* connection.send({
-          sessionId: providerSessionId,
-          prompt: "Refactor the SwiftUI screen with the selected extension",
-          context: composed.providerContext,
-          attachments: [],
-          tools: composed.tools,
-        });
-        expect(Array.from(yield* Fiber.join(terminal)).at(-1)?.kind).toBe("completed");
-        yield* connection.stop(providerSessionId);
-      }),
-    ),
-  );
-  return requestBodies;
+async function updateServerVersion(context: IntegratedContext, version: string) {
+  const folder = join(context.dataDirectory, "servers", "example");
+  const manifestPath = join(folder, "plugin.json");
+  const previous = JSON.parse(await readFile(manifestPath, "utf8"));
+  await writeFile(manifestPath, JSON.stringify({ ...previous, version }));
+  return (await context.registry.register(folder)).source;
 }
 
-describe("extensions marketplace integrated exit gate", () => {
-  it("exercises the provider-neutral plugin lifecycle: install disabled → trust → enable → effective use → disable/drain → remove → restart recovery", async () => {
+describe("local extensions integrated exit gate", () => {
+  it("exercises the user-added MCP server lifecycle: install disabled → trust → enable → effective use → disable/drain → remove → restart recovery", async () => {
     const context = await setupIntegrated();
-    const { entry, effective, disabledEffective } = await installAndEnableFixturePlugin(context);
+    const { entry, effective, disabledEffective } = await installAndEnableServer(context);
 
     // Install is disabled and untrusted by default: zero context.
     const disabledComponent = disabledEffective.packages[0]?.components[0];
@@ -716,21 +427,7 @@ describe("extensions marketplace integrated exit gate", () => {
     });
     expect(disabledComponent?.contextContribution).toMatchObject({ kind: "zero" });
 
-    // Structured @plugin selection on a non-Codex/non-Claude provider family
-    // sends only the verified skill instruction through the real driver.
-    const requestBodies = await sendSelectedSkillToGenericProvider(effective, entry);
-    expect(requestBodies).toHaveLength(1);
-    expect(JSON.stringify(requestBodies[0])).toContain("SwiftUI UI Patterns");
-    expect(JSON.stringify(requestBodies[0])).toContain("Choose a track based on your goal");
-
-    // Disabled/unselected components contribute zero context: a bare
-    // @build-ios-apps reference has no unambiguous primary capability and fails
-    // closed with `component-required`.
-    const catalogs = catalogsFor(effective, entry);
-    expect(resolveDraftExtensionReference("@build-ios-apps", catalogs.addressing, "bare")).toEqual({
-      kind: "blocked",
-      reason: "component-required",
-    });
+    expect(effective.packages[0]?.components[0]?.effectiveState).toEqual({ kind: "effective" });
 
     // Disable drains the supervisor and blocks new activation.
     const disabled = await context.lifecycle.disable(entry.extensionId);
@@ -760,31 +457,10 @@ describe("extensions marketplace integrated exit gate", () => {
     expect(restartedSnapshot.packages.filter((pkg) => pkg.activation.installed)).toHaveLength(0);
   });
 
-  it("keeps disabled/untrusted/unselected components at zero context and preserves installed content when the marketplace goes offline", async () => {
-    let catalogStatus: "available" | "offline" = "available";
-    const context = await setupIntegrated({ catalogStatus: () => catalogStatus });
-    const { entry, snapshot } = await installAndEnableFixturePlugin(context);
-
-    const enabledComponentId = "skill-swiftui-ui-patterns";
-    const online = effectiveSnapshot(snapshot, context.scope, () => catalogStatus);
-    const onlineComponent = online.packages[0]?.components.find(
-      (component) => component.component.id === enabledComponentId,
-    );
-    expect(onlineComponent?.effectiveState).toMatchObject({ kind: "effective" });
-
-    // Marketplace outage does not evict installed verified content: the
-    // effective state stays admissible and the catalog epoch is preserved.
-    catalogStatus = "offline";
-    const offline = effectiveSnapshot(snapshot, context.scope, () => catalogStatus);
-    expect(offline.catalogStatus).toBe("offline");
-    const offlineComponent = offline.packages[0]?.components.find(
-      (component) => component.component.id === enabledComponentId,
-    );
-    expect(offlineComponent?.effectiveState).toMatchObject({ kind: "effective" });
-    expect(offline.catalogEpoch).toBe(online.catalogEpoch);
-
-    // An untrusted component never contributes context even when the catalog
-    // is online: trust is independent of installation and desired state.
+  it("revokes access to a user-added server when trust is withdrawn", async () => {
+    const context = await setupIntegrated();
+    const { entry, snapshot } = await installAndEnableServer(context);
+    const enabledComponentId = "mcp-example";
     const untrustedSnapshot = await context.lifecycle.setSourceTrust({
       extensionId: entry.extensionId as never,
       expectedStateVersion: currentStateVersion(context, snapshot) as never,
@@ -803,7 +479,7 @@ describe("extensions marketplace integrated exit gate", () => {
 
   it("records supervisor crash-loop quarantine, reconciles it idempotently on restart, and never auto-clears it", async () => {
     const context = await setupIntegrated();
-    const { entry } = await installAndEnableFixturePlugin(context);
+    const { entry } = await installAndEnableServer(context);
     const cwd = "/tmp/octant-phase10-quarantine";
     await context.supervisor.start(
       startInput(
@@ -811,7 +487,7 @@ describe("extensions marketplace integrated exit gate", () => {
           manifest: {
             extensionId: entry.extensionId,
             packageId: entry.packageId,
-            version: "0.1.2",
+            version: "1.0.0",
             digest: entry.digest,
           },
         },
@@ -1025,7 +701,7 @@ describe("extensions marketplace integrated exit gate", () => {
       approval: { kind: "approved", approvalId: "42000000-0000-4000-8000-000000000011" as never },
     };
 
-    // A trusted extension (for example an installed Build iOS Apps plugin) can
+    // A trusted extension can
     // never own the core Apple capability: discovery and build fail closed.
     const extensionContext = { ...executionContext, authority: extensionAuthority };
     const extensionDiscovery = await service.discover(
@@ -1052,26 +728,16 @@ describe("extensions marketplace integrated exit gate", () => {
 
   it("exercises update → rollback → interrupted-update recovery through the integrated lifecycle", async () => {
     const context = await setupIntegrated();
-    const { entry } = await installAndEnableFixturePlugin(context);
+    const { entry } = await installAndEnableServer(context);
 
-    // Update the fixture folder to 0.1.3 and re-register + inspect.
-    await writeFixturePluginFolder(
-      context.pluginFolder,
-      "0.1.3",
-      `---\nname: swiftui-ui-patterns\ndescription: Updated for 0.1.3.\n---\n# SwiftUI UI Patterns\n\nUpdated for 0.1.3.\n`,
-    );
-    const updatedFolder = await context.localFolderRegistry.register(context.pluginFolder);
-    const inspectedUpdate = await execute(context.api, {
+    const updateApi = context.api;
+    const result = await execute(updateApi, {
       kind: "inspect-package",
-      source: updatedFolder.source,
+      source: await updateServerVersion(context, "1.0.1"),
     });
-    if (inspectedUpdate.kind !== "package-inspected") {
-      throw new Error("Expected inspected update.");
-    }
-    const updateEntry = inspectedUpdate.preview.entry;
-    expect(updateEntry.version).toBe("0.1.3");
-
-    const updated = await execute(context.api, {
+    if (result.kind !== "package-inspected") throw new Error("Expected an updated server preview.");
+    const updateEntry = result.preview.entry;
+    const updated = await execute(updateApi, {
       kind: "update-package",
       extensionId: updateEntry.extensionId,
       packageId: updateEntry.packageId,
@@ -1079,23 +745,23 @@ describe("extensions marketplace integrated exit gate", () => {
       digest: updateEntry.digest,
     });
     if (updated.kind !== "extension-state-updated") throw new Error("Expected an update.");
-    expect(updated.snapshot.packages[0]?.version).toBe("0.1.3");
+    expect(updated.snapshot.packages[0]?.version).toBe("1.0.1");
 
-    // The previous version (0.1.2) is retained in the store.
+    // The previous version (1.0.0) is retained in the store.
     const inventory = await context.store.inventory();
     expect(inventory.filter((item) => item.kind === "version")).toHaveLength(2);
 
-    // Rollback to the retained 0.1.2 version. Trust and enablement are not
+    // Rollback to the retained 1.0.0 version. Trust and enablement are not
     // restored by rollback (they must be explicitly re-established).
-    const rolledBack = await execute(context.api, {
+    const rolledBack = await execute(updateApi, {
       kind: "rollback-package",
       extensionId: entry.extensionId as never,
       packageId: entry.packageId as never,
-      version: "0.1.2" as never,
+      version: "1.0.0" as never,
       digest: entry.digest as never,
     });
     if (rolledBack.kind !== "extension-state-updated") throw new Error("Expected a rollback.");
-    expect(rolledBack.snapshot.packages[0]?.version).toBe("0.1.2");
+    expect(rolledBack.snapshot.packages[0]?.version).toBe("1.0.0");
     expect(rolledBack.snapshot.packages[0]?.activation).toMatchObject({
       trusted: false,
       pluginDesired: false,
@@ -1104,25 +770,14 @@ describe("extensions marketplace integrated exit gate", () => {
     // Interrupted update: a fault during promotion leaves the old version
     // visible and the candidate quarantined; restart reconciliation is
     // idempotent and preserves the last-known-good version.
-    await writeFixturePluginFolder(
-      context.pluginFolder,
-      "0.1.4",
-      `---\nname: swiftui-ui-patterns\ndescription: Updated for 0.1.4.\n---\n# SwiftUI UI Patterns\n\nUpdated for 0.1.4.\n`,
+    // Use a third version (1.0.2) to avoid collision with the already-
+    // retained 1.0.1.
+    const interruptInspection = inspectExtensionPackage(
+      await new ExtensionPackageResolver({ userAddedRegistry: context.registry }).resolve({
+        kind: "inspect-package",
+        source: await updateServerVersion(context, "1.0.2"),
+      }),
     );
-    const interruptFolder = await context.localFolderRegistry.register(context.pluginFolder);
-    const interruptResolver = new ExtensionPackageResolver({
-      localFolderRegistry: context.localFolderRegistry,
-    });
-    const interruptResolved = await interruptResolver.resolve({
-      kind: "inspect-package",
-      source: interruptFolder.source,
-    });
-    const interruptInspection = inspectExtensionPackage({
-      ...interruptResolved,
-      ...(interruptResolved.expectedDigest === undefined
-        ? {}
-        : { expectedDigest: interruptResolved.expectedDigest }),
-    });
     const faultedLifecycle = new ExtensionLifecycleService({
       connection: context.connection,
       journal: context.journal,
@@ -1139,16 +794,16 @@ describe("extensions marketplace integrated exit gate", () => {
     );
 
     // The old version is still visible.
-    expect(context.lifecycle.snapshot().packages[0]?.version).toBe("0.1.2");
+    expect(context.lifecycle.snapshot().packages[0]?.version).toBe("1.0.0");
 
-    // Restart reconciliation is idempotent and preserves 0.1.2.
+    // Restart reconciliation is idempotent and preserves 1.0.0.
     await context.lifecycle.reconcileStartup();
-    expect(context.lifecycle.snapshot().packages[0]?.version).toBe("0.1.2");
+    expect(context.lifecycle.snapshot().packages[0]?.version).toBe("1.0.0");
   });
 
   it("proves provenance fields are present and a sentinel secret canary is excluded/redacted from extension evidence, manifests, journal events, and snapshot", async () => {
     const context = await setupIntegrated();
-    const { entry, snapshot } = await installAndEnableFixturePlugin(context);
+    const { entry, snapshot } = await installAndEnableServer(context);
 
     // Every installed package state carries source and digest provenance
     // fields (the manifest provenance is verified at inspection time and
@@ -1181,7 +836,7 @@ describe("extensions marketplace integrated exit gate", () => {
         manifest: {
           extensionId: entry.extensionId,
           packageId: entry.packageId,
-          version: "0.1.2",
+          version: "1.0.0",
           digest: entry.digest,
         },
       },
@@ -1238,20 +893,6 @@ describe("extensions marketplace integrated exit gate", () => {
     expect(snapshotJson).not.toMatch(/private[_-]?key/i);
     expect(snapshotJson).not.toMatch(/bearer\s+[a-z0-9]{20}/i);
     expect(snapshotJson).not.toMatch(/password/i);
-
-    // The canary secrets must NOT appear in the provider request body
-    // when the skill content is sent through the non-Codex provider. The
-    // provider context is composed from the skill instructions, not from
-    // the process environment.
-    const requestBodies = await sendSelectedSkillToGenericProvider(
-      effectiveSnapshot(context.api.snapshot(), context.scope),
-      entry,
-    );
-    expect(requestBodies).toHaveLength(1);
-    const providerBodyJson = JSON.stringify(requestBodies[0]);
-    expect(providerBodyJson).not.toContain(canaryCredential);
-    expect(providerBodyJson).not.toContain(canaryApiKey);
-    expect(providerBodyJson).not.toContain(canaryBearer);
   });
 
   it("proves explicit $skill selection fails closed before trust, then resolves with exact qualified identity and provider-context delivery after trust/enable through the non-Codex provider", async () => {
@@ -1556,7 +1197,7 @@ describe("extensions marketplace integrated exit gate", () => {
 
   it("cancels an active supervised process, drains it, and leaves no residual process after disable", async () => {
     const context = await setupIntegrated();
-    const { entry } = await installAndEnableFixturePlugin(context);
+    const { entry } = await installAndEnableServer(context);
     const cwd = "/tmp/octant-phase10-cancellation";
 
     // Start a supervised process.
@@ -1566,7 +1207,7 @@ describe("extensions marketplace integrated exit gate", () => {
           manifest: {
             extensionId: entry.extensionId,
             packageId: entry.packageId,
-            version: "0.1.2",
+            version: "1.0.0",
             digest: entry.digest,
           },
         },
@@ -1603,7 +1244,7 @@ describe("extensions marketplace integrated exit gate", () => {
     expect(context.processes[0]?.stop).toHaveBeenCalledTimes(1);
   });
 
-  it("proves core Apple build/run/test succeed with no Build iOS Apps extension installed", async () => {
+  it("proves core Apple build/run/test succeed with no extension installed", async () => {
     // No extension is installed — the core Apple capability must work
     // independently.
     const artifactDirectory = await mkdtemp(join(tmpdir(), "octant-phase10-apple-"));

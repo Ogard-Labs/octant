@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  displayLabelMaskSpans,
   displayLabelText,
   displayMaskSpans,
   displayText,
@@ -27,6 +28,11 @@ describe("display mask boundaries", () => {
   it("unions label matches across whitespace folds and preserves the original offsets", () => {
     const text = "🚀  Ada\t  Smith, alert\r\nBo   Yang about a@example.test";
     const identities = ["Ada", "Ada Smith", "Bo   Yang"];
+    expect(displayLabelMaskSpans(text, { ...enabled, identities })).toEqual([
+      [4, text.indexOf(",")],
+      [text.indexOf("Bo"), text.indexOf(" about")],
+      [text.indexOf("a@"), text.length],
+    ]);
     expect(displayLabelText(text)).toBe(text);
     expect(displayLabelText(text, { ...enabled, identities })).toBe(
       "🚀  ••••, alert\r\n•••• about ••••",

@@ -1,5 +1,6 @@
 import { useState, type ComponentProps } from "react";
 import { ScrollView } from "react-native";
+import { usePageScroll } from "../navigation/pageScroll";
 
 /**
  * A page of fields under the screen's bar, which the keyboard makes room on.
@@ -13,17 +14,18 @@ import { ScrollView } from "react-native";
  */
 export function KeyboardScroll({ onScroll, ...props }: ComponentProps<typeof ScrollView>) {
   const [atTop, setAtTop] = useState(true);
+  const notePage = usePageScroll(onScroll ?? undefined);
   return (
     <ScrollView
       automaticallyAdjustKeyboardInsets
       contentInsetAdjustmentBehavior="automatic"
       keyboardShouldPersistTaps="handled"
-      scrollEventThrottle={100}
+      scrollEventThrottle={32}
       scrollToOverflowEnabled={atTop}
       {...props}
       onScroll={(event) => {
         setAtTop(event.nativeEvent.contentOffset.y < 0);
-        onScroll?.(event);
+        notePage(event);
       }}
     />
   );

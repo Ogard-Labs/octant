@@ -108,6 +108,16 @@ class OctantPinnedTlsModule : Module() {
       stream.begin()
     }
 
+    Function("streamWrite") { id: String, request: String ->
+      val bytes =
+        try {
+          Base64.decode(request, Base64.DEFAULT)
+        } catch (error: IllegalArgumentException) {
+          return@Function
+        }
+      streams[id]?.write(bytes)
+    }
+
     Function("streamPush") { id: String, chunk: String ->
       val bytes =
         try {

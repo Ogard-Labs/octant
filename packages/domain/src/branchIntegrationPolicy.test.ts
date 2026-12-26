@@ -82,6 +82,16 @@ describe("branch integration order", () => {
   const third = { ...first, commit: examples.commit };
   const alias = { state: "included", commit: parser.commit, dependsOn: [] } as const;
 
+  it("refuses a repeated commit marked included with a leftover merge tree", () => {
+    expect(order(first, alias, third)).toMatchObject({ kind: "checked" });
+    const ambiguous = { ...first, state: "included" as const };
+    expect(order(first, ambiguous, third)).toMatchObject({
+      kind: "refused",
+      reason: "invalid-order",
+      step: 2,
+    });
+  });
+
   it("refuses a cycle introduced through two repeated commits", () => {
     expect(
       order(

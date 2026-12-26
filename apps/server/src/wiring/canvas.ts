@@ -97,7 +97,6 @@ import {
   type CanvasDesignFontResolutionTarget,
 } from "../canvas/canvasFontCatalogService";
 import { createCanvasMapTileService } from "../canvas/canvasMapTileService";
-import { inTreeCanvasDocumentRecipes } from "../canvas/canvasDocumentRecipes";
 import { resolveConfinedPath } from "../preview/previewTargetRegistry";
 import { isProtectedSecretPath } from "../process/secretGuard";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
@@ -207,11 +206,7 @@ export type CanvasDependencies = Pick<ServerStart, "options" | "persistence"> &
   Pick<CodeWiring, "folderBrowseService"> &
   Pick<
     ProvidersWiring,
-    | "chatDataDirectory"
-    | "extensionApiService"
-    | "imageJobService"
-    | "videoJobService"
-    | "extensionActivationService"
+    "chatDataDirectory" | "extensionApiService" | "imageJobService" | "videoJobService"
   > &
   Pick<
     FoundationsWiring,
@@ -755,7 +750,6 @@ export function wireCanvas(deps: CanvasDependencies) {
       // Reauthorize every source against authoritative server state; the
       // resolver fails closed (missing/revoked/offline/unauthorized/failed)
       // when a source is gone, deleted, offline, or not refreshable.
-      documentRecipes: () => inTreeCanvasDocumentRecipes(),
       libraryTemplate: (templateId) => canvasLibrary.template(templateId),
       refreshSource: createCanvasRefreshSourceResolver({
         clock: () => new Date().toISOString() as never,
@@ -1104,7 +1098,6 @@ export function wireCanvas(deps: CanvasDependencies) {
     uuid: randomUUID,
     hostId: LOCAL_HOST_ID,
     resolveWorkspace: resolveCanvasWorkspace,
-    documentRecipes: () => inTreeCanvasDocumentRecipes(),
     keepImageFile: keepCanvasImageFile,
   };
   // A managed child writes into a Canvas through the same port, inside the
@@ -1308,11 +1301,6 @@ export function wireCanvas(deps: CanvasDependencies) {
     sharehtml: { pages: createSharehtmlPort() },
     publicLinks: canvasPublicShareService,
   };
-  // Destinations arrive through the export contribution and are offered
-  // through the same activation policy a plugin's contribution passes. The
-  // folder destination ships in-tree on that seam; a third-party destination
-  // reaches this list the same way, so it is granted nothing a plugin could
-  // not have.
   const canvasExportService = new CanvasExportService({
     load: (canvasId, versionId) => {
       const entry = persistence.canvasProjection.getById(canvasId);

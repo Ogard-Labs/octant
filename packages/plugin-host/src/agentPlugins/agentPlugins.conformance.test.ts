@@ -3,9 +3,8 @@ import {
   AGENT_PLUGINS_MCP_SCHEMA,
   AGENT_PLUGINS_PLUGIN_SCHEMA,
   AgentPluginsError,
-  discoverAgentPluginSkills,
   expandPluginPlaceholders,
-  loadAgentPluginFromEntries,
+  loadUserAddedMcpPackage,
   mapAgentPluginsMcpServerToLaunchSpec,
   resolveStdioCommand,
   resolveStdioCwd,
@@ -24,38 +23,16 @@ function dir(path: string): AgentPluginsPackageEntry {
   return { path, kind: "directory" };
 }
 
-function minimalPlugin(
+function mcpPackage(
   overrides: {
-    readonly manifest?: Record<string, unknown>;
-    readonly skill?: boolean;
     readonly mcp?: Record<string, unknown> | false;
-    readonly extraEntries?: AgentPluginsPackageEntry[];
   } = {},
 ): AgentPluginsPackageEntry[] {
   const manifest = {
     $schema: AGENT_PLUGINS_PLUGIN_SCHEMA,
     name: "hello-plugin",
-    ...overrides.manifest,
   };
-  const entries: AgentPluginsPackageEntry[] = [
-    file("plugin.json", JSON.stringify(manifest)),
-    dir("skills"),
-  ];
-  if (overrides.skill !== false) {
-    entries.push(
-      dir("skills/greet"),
-      file(
-        "skills/greet/SKILL.md",
-        `---
-name: greet
-description: Greet the user and offer help.
----
-
-Greet the user and offer help.
-`,
-      ),
-    );
-  }
+  const entries: AgentPluginsPackageEntry[] = [file("plugin.json", JSON.stringify(manifest))];
   if (overrides.mcp !== false) {
     const mcp =
       overrides.mcp ??
@@ -78,43 +55,36 @@ Greet the user and offer help.
     entries.push(file("mcp.json", JSON.stringify(mcp)));
     entries.push(dir("bin"), file("bin/server", "#!/bin/sh\necho ok\n"));
   }
-  if (overrides.extraEntries) entries.push(...overrides.extraEntries);
   return entries;
 }
 
-describe("Agent Plugins 1.0.0 client conformance", () => {
-  describe("plugin loader", () => {
-    it("ignores extensions.octant namespaces as unimplemented", () => {
-      const loaded = loadAgentPluginFromEntries(
-        minimalPlugin({
-          skill: false,
-          mcp: false,
-          manifest: {
-            extensions: {
-              octant: {
-                codeTools: [
-                  {
-                    id: "account-check",
-                    label: "Check account",
-                    description: "Request a person-approved account check.",
-                    operationIds: ["linear-account-check"],
-                    savedCommandIds: [],
-                  },
-                ],
-              },
-            },
-          },
-        }),
-      );
-      expect(
-        loaded.diagnostics.some((entry) => entry.code === "extension-namespace-unimplemented"),
-      ).toBe(true);
-      expect(loaded.diagnostics.some((entry) => entry.code === "component-missing")).toBe(true);
+describe("generated MCP packages", () => {
+  describe("MCP package reader", () => {
+    it("requires the host MCP document even when a skill file is present", () => {
+      expect(() =>
+        loadUserAddedMcpPackage([
+          ...mcpPackage({ mcp: false }),
+          file("skills/demo/SKILL.md", "ignored"),
+        ]),
+      ).toThrow(/mcp.json/);
     });
-    it("loads a plugin from a directory entry set and validates plugin.json", () => {
-      const loaded = loadAgentPluginFromEntries(minimalPlugin());
+    it("reads only server settings from an MCP package", () => {
+      const loaded = loadUserAddedMcpPackage([
+        ...mcpPackage(),
+        file("skills/demo/SKILL.md", "ignored"),
+      ]);
+      expect(loaded).not.toHaveProperty("skills");
+      expect(loaded).not.toHaveProperty("codeTools");
+      expect(loaded.diagnostics).toEqual([]);
+    });
+    it("refuses entries outside the package boundary", () => {
+      expect(() => loadUserAddedMcpPackage([...mcpPackage(), file("../escape", "")])).toThrow(
+        /unsafe|relative|package/i,
+      );
+    });
+    it("reads both MCP transports and validates the stored server manifest", () => {
+      const loaded = loadUserAddedMcpPackage(mcpPackage());
       expect(loaded.manifest.name).toBe("hello-plugin");
-      expect(loaded.skills).toHaveLength(1);
       expect(loaded.servers.map((server) => server.name).sort()).toEqual([
         "local-tools",
         "remote-tools",
@@ -140,44 +110,18 @@ describe("Agent Plugins 1.0.0 client conformance", () => {
       expect(result.manifest.name).toBe("hello");
     });
 
-    it("ignores a non-object extensions field and unimplemented namespaces", () => {
-      const ignored = validateAgentPluginsManifest({
-        $schema: AGENT_PLUGINS_PLUGIN_SCHEMA,
-        name: "hello",
-        extensions: "nope",
-      });
-      expect(ignored.diagnostics.some((d) => d.code === "extensions-ignored")).toBe(true);
-
-      const namespaces = validateAgentPluginsManifest({
-        $schema: AGENT_PLUGINS_PLUGIN_SCHEMA,
-        name: "hello",
-        extensions: { "com.example.client": { hooks: true } },
-      });
-      expect(
-        namespaces.diagnostics.some((d) => d.code === "extension-namespace-unimplemented"),
-      ).toBe(true);
-    });
-
     it("rejects other fatal manifest violations before component discovery", () => {
       expect(() =>
-        loadAgentPluginFromEntries([
+        loadUserAddedMcpPackage([
           file(
             "plugin.json",
             JSON.stringify({ $schema: AGENT_PLUGINS_PLUGIN_SCHEMA, name: "BAD NAME" }),
-          ),
-          file(
-            "skills/greet/SKILL.md",
-            `---
-name: greet
-description: ok
----
-`,
           ),
         ]),
       ).toThrow(/name/i);
     });
 
-    it.each(["version", "description", "homepage", "repository", "license"])(
+    it.each(["version", "description", "license"])(
       "rejects a non-string optional %s field",
       (field) => {
         expect(() =>
@@ -189,107 +133,6 @@ description: ok
         ).toThrow(AgentPluginsError);
       },
     );
-  });
-
-  describe("discovery and isolation", () => {
-    it("treats missing component locations as valid absence", () => {
-      const loaded = loadAgentPluginFromEntries([
-        file(
-          "plugin.json",
-          JSON.stringify({ $schema: AGENT_PLUGINS_PLUGIN_SCHEMA, name: "skills-only" }),
-        ),
-        file(
-          "skills/greet/SKILL.md",
-          `---
-name: greet
-description: Greet the user.
----
-Hi
-`,
-        ),
-      ]);
-      expect(loaded.mcp).toBeUndefined();
-      expect(loaded.skills).toHaveLength(1);
-    });
-
-    it("skips an invalid skill and continues loading siblings", () => {
-      const loaded = loadAgentPluginFromEntries(
-        minimalPlugin({
-          skill: false,
-          mcp: false,
-          extraEntries: [
-            file(
-              "skills/bad/SKILL.md",
-              `---
-name: mismatched
-description: Bad name.
----
-`,
-            ),
-            file(
-              "skills/good/SKILL.md",
-              `---
-name: good
-description: A valid sibling skill.
----
-Body
-`,
-            ),
-          ],
-        }),
-      );
-      expect(loaded.skills.map((skill) => skill.name)).toEqual(["good"]);
-      expect(loaded.diagnostics.some((d) => d.code === "skill-skipped")).toBe(true);
-    });
-
-    it("parses folded YAML descriptions in valid SKILL.md frontmatter", () => {
-      const loaded = loadAgentPluginFromEntries(
-        minimalPlugin({
-          skill: false,
-          mcp: false,
-          extraEntries: [
-            file(
-              "skills/folded/SKILL.md",
-              `---
-name: folded
-description: >
-  Review the change carefully
-  and report actionable findings.
----
-Body
-`,
-            ),
-          ],
-        }),
-      );
-
-      expect(loaded.skills).toEqual([
-        expect.objectContaining({
-          name: "folded",
-          description: "Review the change carefully and report actionable findings.\n",
-        }),
-      ]);
-    });
-
-    it("does not recursively search nested descendants for skills", () => {
-      const loaded = loadAgentPluginFromEntries(
-        minimalPlugin({
-          skill: false,
-          mcp: false,
-          extraEntries: [
-            file(
-              "skills/nested/deeper/SKILL.md",
-              `---
-name: deeper
-description: Should not be discovered.
----
-`,
-            ),
-          ],
-        }),
-      );
-      expect(loaded.skills).toHaveLength(0);
-    });
   });
 
   describe("MCP support", () => {
@@ -381,7 +224,7 @@ description: Should not be discovered.
     });
 
     it("maps servers into launch specs with PLUGIN_ROOT and PLUGIN_DATA applied last", () => {
-      const loaded = loadAgentPluginFromEntries(minimalPlugin());
+      const loaded = loadUserAddedMcpPackage(mcpPackage());
       const stdio = loaded.servers.find((server) => server.type === "stdio")!;
       const spec = mapAgentPluginsMcpServerToLaunchSpec(
         stdio,
@@ -446,19 +289,18 @@ description: Should not be discovered.
       expect(doc.diagnostics).toEqual([]);
     });
 
-    it("disables MCP for the plugin when top-level mcp.json is invalid without dropping skills", () => {
-      const loaded = loadAgentPluginFromEntries(
-        minimalPlugin({
-          mcp: {
-            $schema: AGENT_PLUGINS_MCP_SCHEMA,
-            mcpServers: {},
-            extra: true,
-          } as Record<string, unknown>,
-        }),
-      );
-      expect(loaded.skills).toHaveLength(1);
-      expect(loaded.servers).toHaveLength(0);
-      expect(loaded.mcp?.topLevelInvalid).toBe(true);
+    it("refuses a malformed top-level mcp.json", () => {
+      expect(() =>
+        loadUserAddedMcpPackage(
+          mcpPackage({
+            mcp: {
+              $schema: AGENT_PLUGINS_MCP_SCHEMA,
+              mcpServers: {},
+              extra: true,
+            } as Record<string, unknown>,
+          }),
+        ),
+      ).toThrow(/mcp.json/);
     });
 
     it("rejects unsafe stdio commands and backslash/NUL cwds during MCP validation", () => {
@@ -508,27 +350,10 @@ description: Should not be discovered.
         userAdded.diagnostics.filter((entry) => entry.code === "mcp-entry-invalid"),
       ).toHaveLength(2);
     });
-
-    it("marks skills invalid for non-directory kind 'other' and warns on symlink SKILL.md", () => {
-      const invalidRoot = discoverAgentPluginSkills([{ path: "skills", kind: "other" }]);
-      expect(invalidRoot.componentInvalid).toBe(true);
-      expect(invalidRoot.diagnostics).toContainEqual(
-        expect.objectContaining({ code: "skills-location-invalid" }),
-      );
-
-      const symlinked = discoverAgentPluginSkills([
-        { path: "skills", kind: "directory" },
-        { path: "skills/linked/SKILL.md", kind: "symlink", linkTarget: "../../outside.md" },
-      ]);
-      expect(symlinked.skills).toEqual([]);
-      expect(symlinked.diagnostics).toContainEqual(
-        expect.objectContaining({ code: "skill-skipped", path: "skills/linked/SKILL.md" }),
-      );
-    });
   });
 });
 
-describe("Agent Plugins optional field typing", () => {
+describe("MCP package optional fields", () => {
   it("rejects mistyped optional scalar fields", () => {
     expect(() =>
       validateAgentPluginsManifest({
@@ -544,12 +369,5 @@ describe("Agent Plugins optional field typing", () => {
         description: ["nope"],
       }),
     ).toThrow(/description must be a string/);
-    expect(() =>
-      validateAgentPluginsManifest({
-        $schema: AGENT_PLUGINS_PLUGIN_SCHEMA,
-        name: "demo",
-        homepage: 12,
-      }),
-    ).toThrow(/homepage must be a string/);
   });
 });

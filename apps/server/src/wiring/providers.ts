@@ -1,4 +1,3 @@
-import { fileURLToPath } from "node:url";
 import { codeProjectAgentsMayMerge } from "@octant/domain/project-policy";
 import { hostReadsProviderCatalogUnconfined } from "@octant/domain/guardrail-policy";
 import { resolveAccountCompactionRules } from "@octant/domain/context-compaction";
@@ -33,10 +32,11 @@ import {
   makeProviderCliInstaller,
   makeProviderCliInstallLivePorts,
 } from "../providers/providerCliInstall";
+import { resolveHostJsRuntime } from "../process/hostJsRuntime";
 import { makeProcessConfinementLive } from "../process/seatbeltProfile";
 import { resolvePackagedWindowsConfineLauncher } from "../process/windowsConfinement";
 import { WindowsConfinementLeaseStore } from "../process/windowsConfinementRecovery";
-import { homedir, tmpdir } from "node:os";
+import { homedir } from "node:os";
 import { claudeChromeInstalled } from "../providers/claudeChrome";
 import {
   makeAccountSessionCarrier,
@@ -55,6 +55,7 @@ import {
   decodeWorkThreadId,
   type DiscoveryCandidate,
   type EventActor,
+  isOutsideDriverProviderInstance,
   LOCAL_HOST_ID,
   type PermissionPersistence,
   type ProviderDriverKind,
@@ -114,7 +115,6 @@ import { openAiCloudSessionDriver } from "../providers/openAiCloudSessions";
 import { makeAnthropicCompatibleDriver } from "../providers/anthropicCompatibleDriver";
 import { makeAzureFoundryDriver } from "../providers/azureFoundryDriver";
 import { runOnNativeHarness } from "../harness/nativeHarnessEndpointDriver";
-import { resolveHostJsRuntime } from "../process/hostJsRuntime";
 import {
   makeCredentialBrokerClient,
   makeMcpServerCredentialBrokerClient,
@@ -487,7 +487,7 @@ export function makeConfiguredProviderDriver(
     throw new ProviderDriverConfigurationError();
   }
   const admitted = options.admittedDriverKinds ?? admittedBundledProviderDriverKinds();
-  if (instance.driverKind === "outside-harness-endpoint" || !admitted.has(instance.driverKind)) {
+  if (isOutsideDriverProviderInstance(instance) || !admitted.has(instance.driverKind)) {
     throw new Error("Provider driver plugin is not effective.");
   }
   let driver: ProviderDriver;
@@ -1015,15 +1015,14 @@ export function wireProviders(deps: ProvidersDependencies) {
       makeAcpProcessLive({ runtimeNetwork, serverAccess, windowsCatalogUnconfined });
     const piProcess = options.piProcess ?? makePiProcessLive({ runtimeNetwork, serverAccess });
     const ohMyPiProcess = options.ohMyPiProcess ?? piProcess;
-    const hostJsRuntime = resolveHostJsRuntime({
-      versions: process.versions,
-      execPath: process.execPath,
-      type: "type" in process && typeof process.type === "string" ? process.type : undefined,
-    });
     const extensionPackageStore = new ExtensionPackageStore({
+      hostRuntimePath: resolveHostJsRuntime({
+        versions: process.versions,
+        execPath: process.execPath,
+        type: "type" in process && typeof process.type === "string" ? process.type : undefined,
+      })?.path,
       dataDirectory: providerDataDirectory,
       uuid: randomUUID,
-      ...(hostJsRuntime === undefined ? {} : { hostJsRuntime }),
     });
     let recordExtensionRuntimeEvidence: ((event: ExtensionRuntimeEvidence) => void) | undefined;
     let allowTrustedHostStdio:
@@ -1124,13 +1123,12 @@ export function wireProviders(deps: ProvidersDependencies) {
       },
     };
     const skillDiscoveryService = new SkillDiscoveryService({ roots: extensionSkillRoots });
-    const isMarketplaceFetchAllowed = () =>
+    const isPackageFetchAllowed = () =>
       (persistence.readShellSettings()?.settings ?? defaultShellSettings())
         .marketplaceFetchesEnabled;
     const standaloneSkillService = new StandaloneSkillService({
       discovery: skillDiscoveryService,
       lifecycle: extensionLifecycleService,
-      ...(options.skillMarketplace === undefined ? {} : { marketplace: options.skillMarketplace }),
       activationStore: new ShellSettingsStandaloneSkillActivationStore({ persistence }),
     });
     const refreshStandaloneSkills: () => Promise<void> = async () => {
@@ -1193,7 +1191,7 @@ export function wireProviders(deps: ProvidersDependencies) {
       registry: userAddedPluginRegistry,
       installPackage: createConnectorPackageInstaller({
         fetch: globalThis.fetch,
-        isFetchAllowed: isMarketplaceFetchAllowed,
+        isFetchAllowed: isPackageFetchAllowed,
       }),
       ...(options.credentialBrokerUrl === undefined || options.credentialBrokerToken === undefined
         ? {}
@@ -1324,7 +1322,6 @@ export function wireProviders(deps: ProvidersDependencies) {
     const extensionPackageResolver =
       options.extensionPackageResolver ??
       new ExtensionPackageResolver({
-        ...(options.extensionPackageSources ?? {}),
         localFolderRegistry: localPluginFolderRegistry,
         userAddedRegistry: userAddedPluginRegistry,
       });
@@ -1529,23 +1526,17 @@ export function wireProviders(deps: ProvidersDependencies) {
           ? { stdioSupervisor: extensionSupervisor }
           : {}),
       });
-    const persistedExtensionActivationPolicy = createPersistedExtensionActivationPolicy(
-      {
-        readProject: (projectId) => persistence.readProject(projectId),
-        readChatThread: (threadId) => persistence.readChatThread(threadId),
-        readWorkThread: (threadId) => workThreadProjection.read(threadId),
-        readCodeThread: (threadId) => persistence.readCodeThread(threadId),
-      },
-      process.platform,
-      { windowsConfinementAvailable: packagedWindowsLauncher !== undefined },
-    );
+    const persistedExtensionActivationPolicy = createPersistedExtensionActivationPolicy({
+      readProject: (projectId) => persistence.readProject(projectId),
+      readChatThread: (threadId) => persistence.readChatThread(threadId),
+      readWorkThread: (threadId) => workThreadProjection.read(threadId),
+      readCodeThread: (threadId) => persistence.readCodeThread(threadId),
+    });
     const extensionActivationService = new ExtensionActivationService({
       policy: options.extensionActivationPolicy ?? persistedExtensionActivationPolicy,
       compatibility: (packageState) =>
         isExtensionCompatibilityCompatible(packageState.compatibility, version, process.platform),
-      catalogStatus:
-        options.extensionCatalogStatus ??
-        (() => (extensionPackageResolver.searchCatalog === undefined ? "offline" : "available")),
+      catalogStatus: () => "offline",
     });
     const extensionApiService = new ExtensionApiService({
       lifecycle: extensionLifecycleService,
@@ -2438,14 +2429,14 @@ export function wireProviders(deps: ProvidersDependencies) {
         root: acpAgentRoot(instance.id),
       });
     const acpAgentInstallPorts = makeAcpAgentInstallPorts({
-      fetchesAllowed: isMarketplaceFetchAllowed,
+      fetchesAllowed: isPackageFetchAllowed,
       confinement: makeProcessConfinementLive(),
       clock: () => new Date().toISOString(),
     });
     const cliInstaller = makeProviderCliInstaller(
       makeProviderCliInstallLivePorts({
         dataDirectory: providerDataDirectory,
-        isFetchAllowed: isMarketplaceFetchAllowed,
+        isFetchAllowed: isPackageFetchAllowed,
         scan: async () => (await discoveryService.scan()).candidates,
         log: (line) => console.info(`[providers] ${line}`),
       }),
@@ -2456,7 +2447,7 @@ export function wireProviders(deps: ProvidersDependencies) {
     const providerService = new ProviderService({
       acpHome,
       ...(acpProcess.prepareAccountSignIn ? { acpSignInPlatform: process.platform } : {}),
-      latestNpmVersion: createProviderLatestVersionCheck({ isAllowed: isMarketplaceFetchAllowed }),
+      latestNpmVersion: createProviderLatestVersionCheck({ isAllowed: isPackageFetchAllowed }),
       cliInstaller,
       acpAgentInstall: {
         install: (instance) =>

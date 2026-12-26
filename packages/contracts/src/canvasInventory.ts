@@ -52,7 +52,7 @@ export type CanvasGetRequest = typeof CanvasGetRequest.Type;
  * this Canvas. It is the Canvas's only source of authorized skill identity: a
  * derived refresh recipe carries no skill of its own, and a renderer cannot
  * mint a digest-pinned `qualifiedId`. An absent or empty list simply means a
- * refresh proceeds without a skill contribution.
+ * refresh proceeds without a skill.
  */
 export const CanvasGetOutcome = Schema.Union([
   Schema.Struct({

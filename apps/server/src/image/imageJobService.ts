@@ -36,7 +36,6 @@ import {
   type ImageJobStatus,
   type ImageJobThreadKind,
   type OpenAiCompatibleProviderInstance,
-  type OutsideImageProviderInstance,
   type OpenAiImageQuality,
   type OpenAiImageSize,
   type ProviderInstance,
@@ -54,7 +53,6 @@ import {
   type ImageAdapterRequest,
   type ImageGenerationAdapter,
   type ImageGenerationDriver,
-  type ImageGenerationPorts,
 } from "@octant/provider-sdk/image-generation";
 import {
   assertCustomImageSourceEligible,
@@ -244,11 +242,6 @@ export class ImageJobService {
     }
   }
 
-  /** Outside provider drivers are retired; historical outside-image instances are never admitted. */
-  admitsOutsideDriver(_instance: OutsideImageProviderInstance): boolean {
-    return false;
-  }
-
   get(jobId: ImageJobId): ImageJob | undefined {
     return this.#projection.getById(jobId);
   }
@@ -386,12 +379,6 @@ export class ImageJobService {
       throw new ImageJobServiceError(
         "ineligible",
         error instanceof Error ? error.message : "The image profile is not eligible.",
-      );
-    }
-    if (instance.driverKind === "outside-image") {
-      throw new ImageJobServiceError(
-        "ineligible",
-        "This image provider's driver is no longer supported.",
       );
     }
 
@@ -627,7 +614,7 @@ export class ImageJobService {
       providerAnswered();
       return response;
     };
-    return this.#defaultAdapter(instance, fetch, providerAnswered);
+    return this.#defaultAdapter(instance, fetch);
   }
 
   /**
@@ -659,14 +646,7 @@ export class ImageJobService {
     };
   }
 
-  #defaultAdapter(
-    instance: ProviderInstance,
-    fetch: ImageHttpFetch,
-    _providerAnswered: () => void,
-  ): ImageGenerationAdapter {
-    if (instance.driverKind === "outside-image") {
-      return unavailableImageAdapter;
-    }
+  #defaultAdapter(instance: ProviderInstance, fetch: ImageHttpFetch): ImageGenerationAdapter {
     if (
       isImageProfileDriverKind(instance.driverKind) &&
       !this.#admittedImageDriverKinds.has(instance.driverKind)
@@ -1086,7 +1066,6 @@ export class ImageJobService {
     pricingContext:
       | {
           readonly driverKind: ProviderDriverKind;
-          readonly declaredUsdMicrosPerImage?: number;
           readonly quality?: OpenAiImageQuality;
           readonly size?: OpenAiImageSize;
           readonly resolution?: GeminiImageResolution;
@@ -1106,9 +1085,6 @@ export class ImageJobService {
             driverKind: pricingContext.driverKind,
             modelId: String(job.modelId),
             variantCount: imageCount,
-            ...(pricingContext.declaredUsdMicrosPerImage === undefined
-              ? {}
-              : { declaredUsdMicrosPerImage: pricingContext.declaredUsdMicrosPerImage }),
             ...(settledQuality === undefined ? {} : { quality: settledQuality }),
             ...(settledSize === undefined ? {} : { size: settledSize }),
             ...(pricingContext.resolution === undefined
@@ -1389,7 +1365,6 @@ interface BilledImageUsage {
   };
   readonly pricingContext: {
     readonly driverKind: ProviderDriverKind;
-    readonly declaredUsdMicrosPerImage?: number;
     readonly quality?: OpenAiImageQuality;
     readonly size?: OpenAiImageSize;
     readonly resolution?: GeminiImageResolution;

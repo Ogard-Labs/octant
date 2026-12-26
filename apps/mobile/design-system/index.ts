@@ -3,12 +3,25 @@ export {
   lightColors,
   darkColors,
   colorsForScheme,
+  CUSTOM_ACCENT_OPTIONS,
+  CUSTOM_SURFACE_TONES,
+  hasActiveGroundPicture,
+  isCustomAccentId,
+  isCustomSurfaceToneId,
+  isCustomTintStrength,
+  isMobileThemePresetId,
+  MOBILE_PRESET_SIGNATURE_GROUND,
+  MOBILE_THEME_PRESETS,
   space,
   radii,
   typography,
   LARGE_TEXT,
   fonts,
+  type CustomAccentOption,
+  type CustomSurfaceToneOption,
   type GlassMaterial,
+  type SignatureGroundLook,
+  type ThemeColorOptions,
   type ThemeColors,
   type ThemeScheme,
 } from "./tokens";
@@ -31,17 +44,29 @@ export {
   resolveThemeScheme,
   type AccentStylePreference,
   type ColorSchemePreference,
+  type MobileCustomTheme,
+  type MobileThemePresetId,
   type SurfaceStylePreference,
   type ThemeContextValue,
 } from "./theme";
+export type {
+  CustomAccentId,
+  CustomSurfaceToneId,
+  CustomTintStrength,
+  MobileExtendedPresetId,
+} from "./themeTypes";
 export { themeAtmosphereSources, themeAtmosphereOpacity } from "./themeAtmospheres";
-export { ScreenCanvas, type ScreenCanvasProps } from "./ScreenCanvas";
+export { Ground, ScreenCanvas, type ScreenCanvasProps } from "./ScreenCanvas";
+export { pictureSource } from "./groundPictures";
 export {
   clampEffect,
   DEFAULT_EFFECT,
   EFFECT_MAX,
   EFFECT_MIN,
+  GROUND_PATTERNS,
+  isGroundPattern,
   type GroundEffect,
+  type GroundPattern,
   type GroundPicture,
 } from "./groundPrint";
 export { GlassSurface, type GlassSurfaceProps } from "./GlassSurface";

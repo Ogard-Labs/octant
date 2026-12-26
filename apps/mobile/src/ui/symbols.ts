@@ -19,6 +19,7 @@ export const SYSTEM_SYMBOLS: Readonly<Partial<Record<MobileIconName, SystemSymbo
   "archive-outline": "archivebox",
   "arrow-undo-outline": "arrow.uturn.backward",
   "arrow-up": "arrow.up",
+  "arrow-up-circle": "arrow.up.circle.fill",
   "arrow-up-circle-outline": "arrow.up.circle",
   "bookmark-outline": "bookmark",
   "briefcase-outline": "briefcase",
@@ -125,6 +126,7 @@ export const SYSTEM_SYMBOLS: Readonly<Partial<Record<MobileIconName, SystemSymbo
   "settings-outline": "gearshape",
   "shield-checkmark-outline": "checkmark.shield",
   "shield-outline": "shield",
+  "shuffle-outline": "shuffle",
   sparkles: "sparkles",
   "sparkles-outline": "sparkles",
   "speedometer-outline": "gauge",
@@ -135,6 +137,7 @@ export const SYSTEM_SYMBOLS: Readonly<Partial<Record<MobileIconName, SystemSymbo
   "terminal-outline": "terminal",
   "ticket-outline": "ticket",
   "time-outline": "clock",
+  "trash-outline": "trash",
   "warning-outline": "exclamationmark.triangle",
   "wifi-outline": "wifi",
 };

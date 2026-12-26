@@ -1,9 +1,8 @@
 import {
-  MARKETPLACE_FETCH_USER_AGENT,
-  createMarketplaceFetch,
-  createMarketplaceRequestSignal,
-  type MarketplaceFetch,
-} from "../extensions/marketplaceRequestSignal";
+  PACKAGE_FETCH_USER_AGENT,
+  createPackageFetch,
+  type PackageFetch,
+} from "../extensions/packageHttps";
 import { readBoundedResponseBody } from "../extensions/boundedResponseBody";
 import { NPM_VERSION_PATTERN } from "../extensions/npmRegistry";
 
@@ -14,8 +13,8 @@ const FOUND_TTL_MS = 24 * 60 * 60 * 1000;
 const MISS_TTL_MS = 60 * 60 * 1000;
 
 export interface ProviderLatestVersionOptions {
-  readonly fetch?: MarketplaceFetch;
-  /** False when the person turned marketplace fetches off; then nothing leaves the host. */
+  readonly fetch?: PackageFetch;
+  /** False when the person turned package downloads off; then nothing leaves the host. */
   readonly isAllowed?: () => boolean;
   readonly now?: () => number;
 }
@@ -23,13 +22,13 @@ export interface ProviderLatestVersionOptions {
 /**
  * Reads a CLI's newest release from its npm `latest` dist-tag. The request is a
  * plain GET for the package name: no task data, instance or account identifier,
- * and only the constrained marketplace User-Agent. Results are cached for a day
+ * and only the constrained package User-Agent. Results are cached for a day
  * and every failure (offline, refused, malformed) answers `undefined`.
  */
 export function createProviderLatestVersionCheck(
   options: ProviderLatestVersionOptions = {},
 ): (packageName: string) => Promise<string | undefined> {
-  const fetchImpl = createMarketplaceFetch({
+  const fetchImpl = createPackageFetch({
     ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
     ...(options.isAllowed === undefined ? {} : { isAllowed: options.isAllowed }),
   });
@@ -39,11 +38,10 @@ export function createProviderLatestVersionCheck(
     { readonly version: string | undefined; readonly expires: number }
   >();
   const lookup = async (packageName: string): Promise<string | undefined> => {
-    const request = createMarketplaceRequestSignal(undefined, 10_000);
     try {
       const response = await fetchImpl(`${NPM_REGISTRY_URL}/-/package/${packageName}/dist-tags`, {
-        headers: { accept: "application/json", "user-agent": MARKETPLACE_FETCH_USER_AGENT },
-        signal: request.signal,
+        headers: { accept: "application/json", "user-agent": PACKAGE_FETCH_USER_AGENT },
+        signal: AbortSignal.timeout(10_000),
       });
       if (!response.ok) return undefined;
       const bytes = await readBoundedResponseBody(
@@ -57,8 +55,6 @@ export function createProviderLatestVersionCheck(
       return typeof latest === "string" && NPM_VERSION_PATTERN.test(latest) ? latest : undefined;
     } catch {
       return undefined;
-    } finally {
-      request.dispose();
     }
   };
   return async (packageName) => {

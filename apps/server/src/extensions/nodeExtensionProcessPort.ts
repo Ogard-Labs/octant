@@ -73,10 +73,10 @@ export interface NodeExtensionProcessPortOptions {
   readonly sandboxPath?: string;
   /**
    * Linux only: override the static `octant-sandbox-launch` helper mounted for
-   * `--exec-only` Landlock executable admission on outside drivers and workers.
+   * `--exec-only` Landlock executable admission for the workflow worker.
    */
   readonly execOnlyHelperPath?: string;
-  /** The home folder whose private paths the driver profile denies; the host's by default. */
+  /** The home folder whose private paths the workflow profile denies; the host's by default. */
   readonly homeDirectory?: string;
   /**
    * Windows AppContainer + Job Object confinement options (`octant-windows-confine.exe`
@@ -442,7 +442,7 @@ async function prepareProcessLaunch(
     );
   }
   if (input.sandbox.kind === "scripted-workflow-worker") {
-    const launch = await prepareScriptedWorkflowWorkerLaunch(
+    const launch = await prepareWorkflowWorkerLaunch(
       input,
       input.sandbox,
       platform,
@@ -450,7 +450,7 @@ async function prepareProcessLaunch(
       execOnlyHelperPath,
       homeDirectory,
     );
-    return { ...launch, env: scriptedWorkflowWorkerEnvironment(input.sandbox) };
+    return { ...launch, env: workflowWorkerEnvironment(input.sandbox) };
   }
   if (input.sandbox.kind === "linux-bubblewrap") {
     if (platform !== "linux") {
@@ -588,7 +588,9 @@ async function prepareTrustedHostStdioLaunch(
       command: sandboxPath,
       args: [
         "--unshare-user",
+        "--unshare-pid",
         "--unshare-net",
+        "--new-session",
         "--dev-bind",
         "/",
         "/",
@@ -709,23 +711,16 @@ function resolveWindowsNativePath(path: string): string {
   }
 }
 
-async function assertWindowsTemporaryDirectoryOnDisk(
-  folder: string,
-  options: { readonly mustBeEmpty: boolean },
-): Promise<void> {
+async function assertWindowsTemporaryDirectoryOnDisk(folder: string): Promise<void> {
   if (process.platform !== "win32") return;
   const status = await lstat(folder).catch(() => undefined);
   if (status === undefined || !status.isDirectory() || status.isSymbolicLink()) {
     throw new Error("Windows extension temporary folder is not its own.");
   }
-  if (options.mustBeEmpty && (await readdir(folder).catch(() => undefined))?.length !== 0) {
-    throw new Error("Windows extension temporary folder is not empty.");
-  }
 }
 
 /**
- * Node.js (and Electron under `ELECTRON_RUN_AS_NODE=1`) resolves its entry
- * script with `fs.realpathSync`, which calls `lstat("C:\\")` up to the drive
+ * Node.js resolves its entry script with `fs.realpathSync`, which calls `lstat("C:\\")` up to the drive
  * root and fails with `EPERM` inside a deny-by-default Windows AppContainer.
  * Paths have already been canonicalized and verified link-free on the host by
  * `octant-windows-confine.exe`, so prepending `--preserve-symlinks` and
@@ -734,9 +729,8 @@ async function assertWindowsTemporaryDirectoryOnDisk(
 function windowsNodeAppContainerArgs(
   executable: string,
   args: ReadonlyArray<string>,
-  electronRunAsNode: boolean,
 ): ReadonlyArray<string> {
-  const isNode = electronRunAsNode || win32.basename(executable).toLowerCase() === "node.exe";
+  const isNode = win32.basename(executable).toLowerCase() === "node.exe";
   if (!isNode) return args;
   const prefix: string[] = [];
   if (!args.includes("--preserve-symlinks")) prefix.push("--preserve-symlinks");
@@ -754,7 +748,7 @@ async function prepareWindowsMcpLaunch(
   if (windowsConfinement === undefined) {
     throw new Error("Windows confinement launcher octant-windows-confine.exe is unavailable.");
   }
-  await assertWindowsTemporaryDirectoryOnDisk(sandbox.temporaryDirectory, { mustBeEmpty: false });
+  await assertWindowsTemporaryDirectoryOnDisk(sandbox.temporaryDirectory);
   const runtime = resolveWindowsNativePath(input.command);
   const effectiveConfinement: WindowsConfinementOptions =
     homeDirectory !== undefined && windowsConfinement.homeDirectory === undefined
@@ -763,7 +757,7 @@ async function prepareWindowsMcpLaunch(
   const confined = prepareWindowsMcpConfinedLaunch(
     {
       executable: runtime,
-      args: windowsNodeAppContainerArgs(runtime, input.args, false),
+      args: windowsNodeAppContainerArgs(runtime, input.args),
       cwd: input.cwd,
       allowRead: sandbox.allowRead,
       allowWrite: sandbox.allowWrite,
@@ -792,14 +786,10 @@ async function prepareWindowsMcpLaunch(
   };
 }
 
-/**
- * The system roots an isolated worker reads to start on macOS.
- */
-const OUTSIDE_DRIVER_SYSTEM_READ_ROOTS = [
-  "/usr/lib",
-  "/usr/share",
-  "/private/var/db/timezone",
-] as const;
+// Electron loads its frameworks from the app bundle and the shared cache.
+// The worker needs system libraries, ICU and time zone data, and no other
+// programs, terminals or user-installed files under the system roots.
+const WORKFLOW_SYSTEM_READ_ROOTS = ["/usr/lib", "/usr/share", "/private/var/db/timezone"] as const;
 /**
  * The data volume. Since macOS 10.15 the person's files live on a volume
  * mounted at `/System/Volumes/Data`, and every folder the sealed system volume
@@ -811,32 +801,23 @@ const OUTSIDE_DRIVER_SYSTEM_READ_ROOTS = [
  * `/System` grant restored for some runtime cannot reopen the home folder
  * by that spelling.
  */
-const OUTSIDE_DRIVER_DENIED_SYSTEM_ROOTS = ["/System/Volumes/Data"];
-const OUTSIDE_DRIVER_DEVICE_READS = ["/dev/null", "/dev/zero", "/dev/random", "/dev/urandom"];
+const WORKFLOW_DENIED_SYSTEM_ROOTS = ["/System/Volumes/Data"];
+const WORKFLOW_DEVICE_READS = ["/dev/null", "/dev/zero", "/dev/random", "/dev/urandom"];
 /**
  * Of `/private/etc`, only the link naming the host's time zone, which a
- * runtime follows to give the driver local time. The rest (the host's user
+ * runtime follows to give the worker local time. The rest (the host's user
  * and group lists, its hosts and name-service files, its SSH and sudo
- * configuration) is nothing a driver with no network or exec has a use for.
+ * configuration) is unavailable to the offline worker.
  * A runtime opens that link as `/etc/localtime`, through the root link `/etc`;
- * without a read of that link itself, Bun and Electron's Node both fell back
+ * without a read of that link itself, Electron's Node fell back
  * to UTC. The link is granted alone, never as a folder, so every other name
  * through it still resolves into the denied `/private/etc`.
  */
-const OUTSIDE_DRIVER_SYSTEM_FILE_READS = ["/etc", "/private/etc/localtime"];
+const WORKFLOW_SYSTEM_FILE_READS = ["/etc", "/private/etc/localtime"];
 
-/**
- * The whole environment an outside driver gets, whatever the caller passed:
- * the system search path, a fixed locale, and its own temporary folder as both
- * `TMPDIR` and `HOME`, so a runtime that keeps a cache under its home writes
- * only into the folder removed at stop and learns no path of the person's.
- * Nothing is inherited: no provider or cloud key, no broker coordinates, no
- * Project or checkout path. Electron's executable runs as Node only with
- * `ELECTRON_RUN_AS_NODE=1`, so that runtime gets that one switch and nothing
- * else: no `NODE_OPTIONS`, which would reach its Node through the default
- * fuses, and no flag, since the entry is the command line's one argument.
- */
-function scriptedWorkflowWorkerEnvironment(
+// Only the host runtime switch and fixed paths reach the worker. Its private
+// scratch folder doubles as HOME, so no host secrets or cache paths leak.
+function workflowWorkerEnvironment(
   sandbox: ScriptedWorkflowWorkerProcessSandbox,
 ): Readonly<Record<string, string>> {
   return {
@@ -914,19 +895,13 @@ function isSafeLinuxRuntimeRoot(candidate: string, effectiveHome: string): boole
 }
 
 /**
- * What a driver's runtime reads to start. Bun reads its own folder and
- * nothing beside it: it is one self-contained executable linking only the
- * system's libraries, so neither the folder above it (`~/.bun`, which holds
- * its install cache) nor, for a Homebrew Bun, the prefix's other formulae
- * and OpenSSL config are read. Those grants were the extension profile's,
- * whose Node loads modules from beside its folder and Homebrew libraries.
  * Electron's Node loads Electron's framework, ICU data, and V8 snapshot from
  * the app bundle that holds its executable (`<name>.app/Contents/MacOS/<name>`
  * on macOS, or the Electron install directory beside the executable on Linux),
  * so that folder is the read root, taken from the runtime's own path. An
  * unrecognized or overly broad layout is refused rather than guessed at.
  */
-function scriptedWorkflowRuntimeReadRoots(
+function workflowRuntimeReadRoots(
   runtime: string,
   platform: NodeJS.Platform,
   homeDirectory: string | undefined,
@@ -952,6 +927,14 @@ function scriptedWorkflowRuntimeReadRoots(
   return [bundle];
 }
 
+/**
+ * The temporary folder is the one place a workflow worker may write, and the profile
+ * grants it whole, so it is checked here rather than trusted to the caller:
+ * a real folder (not a link to somewhere else), owned by this user and
+ * closed to everyone else, empty, and apart from the package it may only
+ * read and from the home folder whose private paths the profile denies. The
+ * workflow launcher makes exactly such a folder for every start.
+ */
 async function assertOwnTemporaryFolder(
   sandbox: ScriptedWorkflowWorkerProcessSandbox,
   homeDirectory: string | undefined,
@@ -981,13 +964,14 @@ function isInsideOrEqual(path: string, root: string): boolean {
 }
 
 /**
- * Host-owned workflow workers run under the shared confinement builder's
- * deny-default profile: macOS Seatbelt on `darwin` or Linux Bubblewrap +
- * Landlock (`LANDLOCK_ACCESS_FS_EXECUTE`) + process-deny seccomp on `linux`.
- * Both enforce no network, no exec beyond the runtime itself, no fork, writes
- * only into the process's own temporary folder, and a fixed minimal environment.
+ * The workflow worker runs under the shared deny-default profile: macOS
+ * Seatbelt on `darwin` or Linux Bubblewrap + Landlock (`LANDLOCK_ACCESS_FS_EXECUTE`)
+ * + process-deny seccomp on `linux`. Both enforce no network, no exec beyond
+ * the runtime itself, no fork, the package read-only, writes only into the
+ * process's own temporary folder, and a fixed minimal environment. Any other
+ * platform refuses before a process exists.
  */
-async function prepareScriptedWorkflowWorkerLaunch(
+async function prepareWorkflowWorkerLaunch(
   input: ExtensionProcessStartInput,
   sandbox: ScriptedWorkflowWorkerProcessSandbox,
   platform: NodeJS.Platform,
@@ -1002,22 +986,21 @@ async function prepareScriptedWorkflowWorkerLaunch(
     throw new Error("Extension process sandbox is unavailable on this host.");
   }
   await assertOwnTemporaryFolder(sandbox, homeDirectory);
-  let args = input.args;
   // The workflow worker takes no argument of its own: its source and input
   // arrive over IPC, so anything else on the command line is refused.
   if (
-    args.length !== SCRIPTED_WORKFLOW_WORKER_ARGS.length + 1 ||
-    SCRIPTED_WORKFLOW_WORKER_ARGS.some((arg, index) => args[index] !== arg) ||
-    args[SCRIPTED_WORKFLOW_WORKER_ARGS.length] !== sandbox.workerEntryPoint
+    input.args.length !== SCRIPTED_WORKFLOW_WORKER_ARGS.length + 1 ||
+    SCRIPTED_WORKFLOW_WORKER_ARGS.some((arg, index) => input.args[index] !== arg) ||
+    input.args[SCRIPTED_WORKFLOW_WORKER_ARGS.length] !== sandbox.workerEntryPoint
   ) {
     throw new Error("Worker bootstrap does not match its launch.");
   }
   const stagedWorker = join(sandbox.temporaryDirectory, "scripted-workflow-bootstrap.mjs");
   await copyFile(sandbox.workerEntryPoint, stagedWorker, constants.COPYFILE_EXCL);
   await chmod(stagedWorker, 0o400);
-  args = [...SCRIPTED_WORKFLOW_WORKER_ARGS, stagedWorker];
+  const args = [...SCRIPTED_WORKFLOW_WORKER_ARGS, stagedWorker];
   const runtime = await realpath(input.command).catch(() => input.command);
-  const runtimeReadRoots = scriptedWorkflowRuntimeReadRoots(runtime, platform, homeDirectory);
+  const runtimeReadRoots = workflowRuntimeReadRoots(runtime, platform, homeDirectory);
   if (platform === "linux") {
     const helperPath =
       execOnlyHelperPath ?? prepareLinuxExecOnlyHelper(sandboxAuthorityDirectory());
@@ -1051,15 +1034,15 @@ async function prepareScriptedWorkflowWorkerLaunch(
   const readRoots = uniqueAbsolutePaths([
     sandbox.packageRoot,
     ...runtimeReadRoots,
-    ...OUTSIDE_DRIVER_SYSTEM_READ_ROOTS,
+    ...WORKFLOW_SYSTEM_READ_ROOTS,
   ]);
   // As for the extension profile: the runtime reads "/" and stats every parent
   // folder of what it loads, and starts through a PATH link that must itself
   // be readable. Names and metadata only, never a parent folder's contents.
   const readLiterals = uniqueAbsolutePaths([
     "/",
-    ...OUTSIDE_DRIVER_DEVICE_READS,
-    ...OUTSIDE_DRIVER_SYSTEM_FILE_READS,
+    ...WORKFLOW_DEVICE_READS,
+    ...WORKFLOW_SYSTEM_FILE_READS,
     ...(runtime === input.command ? [] : [input.command]),
   ]);
   const metadataLiterals = uniqueAbsolutePaths([
@@ -1082,18 +1065,11 @@ async function prepareScriptedWorkflowWorkerLaunch(
     temporaryDirectory: sandbox.temporaryDirectory,
     readRoots,
     networkEgress: "none",
-    // The builder lets every launch read the system's public TLS files so
-    // that an offline one fails at the socket rather than before it. A
-    // driver never opens a socket, so it reads none of them. The workflow
-    // worker also names the hosts file, which the deny-default profile
-    // already leaves unread, so its own profile says so on both platforms.
-    additionalDenyReadPaths:
-      sandbox.kind === "scripted-workflow-worker"
-        ? ["/private/etc/ssl", "/private/etc/hosts"]
-        : ["/private/etc/ssl"],
+    // The workflow worker never opens sockets and needs neither TLS nor host names.
+    additionalDenyReadPaths: ["/private/etc/ssl", "/private/etc/hosts"],
     // Denied after the read roots, not among the denials above: those come
     // before the roots, so a later `/System` grant would open the volume again.
-    isolatedRoots: OUTSIDE_DRIVER_DENIED_SYSTEM_ROOTS,
+    isolatedRoots: WORKFLOW_DENIED_SYSTEM_ROOTS,
     allowProcessExec: false,
     allowProcessFork: false,
     interpreterSearchPath: SAFE_PATH,

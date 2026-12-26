@@ -35,7 +35,7 @@
 
 /* The feedback line sits at the end of the view. Empty, its reserved height
    and the grid gap before it opened a blank band above whatever Settings put
-   next (Marketplace). Out of flow it takes no track, and it stays mounted so
+   next. Out of flow it takes no track, and it stays mounted so
    the live region still announces a failure. */
 .extensions-settings > .settings-feedback-slot:empty {
   position: absolute;
@@ -229,7 +229,6 @@
   color: var(--octant-warning-text);
 }
 
-.extensions-settings__search,
 .extensions-settings__local-import {
   display: flex;
   align-items: center;
@@ -280,11 +279,6 @@
   .mcp-server-values__row > :last-child {
     justify-self: end;
   }
-}
-
-.extensions-settings__search-input {
-  flex: 1;
-  min-width: 0;
 }
 
 /* octant.css only reserves the top-right slot; installed cards put the whole
@@ -393,13 +387,6 @@
   justify-self: start;
 }
 
-/* Matches the Library detail actions: one row that wraps at narrow widths. */
-.extensions-settings__preview-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--oct-space-2);
-}
-
 .extensions-settings__preview-heading {
   margin: 0;
   font-family: var(--oct-font-mono);
@@ -465,46 +452,6 @@
 
 .extensions-settings__publisher > button {
   justify-self: start;
-}
-
-/* An installed npm package: where it came from, then a check for a newer version. */
-.extcard > .extensions-settings__npm-source {
-  grid-column: 2 / -1;
-  display: grid;
-  gap: var(--oct-space-2);
-  margin-top: var(--oct-space-3);
-}
-
-.extensions-settings__npm-source > button {
-  justify-self: start;
-}
-
-/* The integrity is one long unbroken string, so it breaks at any character. */
-.extensions-settings__integrity {
-  word-break: break-all;
-}
-
-/* Install from npm: the name takes the row, the version and the button follow. */
-.extensions-settings__npm-lookup {
-  display: grid;
-  gap: var(--oct-space-2);
-}
-
-.extensions-settings__npm-fields {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--oct-space-3);
-}
-
-.extensions-settings__npm-name {
-  flex: 2 1 14rem;
-  min-width: 0;
-}
-
-.extensions-settings__npm-range {
-  flex: 1 1 8rem;
-  min-width: 0;
 }
 
 /* A failure is one sentence in the warning colour: "code: message". */
@@ -625,7 +572,7 @@
   font-size: var(--oct-text-xs);
 }
 
-/* The Installed / Marketplace / Connectors toggle drops under the title when
+/* The Installed / Connectors toggle drops under the title when
    both do not fit: at 390px "Connectors" beside it ran 9px past the column. */
 .extensions-settings__section > .settings-section-head {
   flex-wrap: wrap;

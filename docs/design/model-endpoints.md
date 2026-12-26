@@ -64,10 +64,6 @@ install or trust action, because a bundled driver needs neither. Opening the
 page or a setup runs nothing; at phone width a fact's value moves under its
 name.
 
-### Outside drivers in the catalog
-
-An outside provider driver the host admits (a package from a folder on this
-
 ### A runtime whose saved binary is gone
 
 A scan repairs what it can prove. When a runtime's saved binary no longer

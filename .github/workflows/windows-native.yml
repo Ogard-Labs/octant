@@ -59,6 +59,7 @@ on:
       - apps/server/src/process/secretGuard.ts
       - apps/server/src/extensions/nodeExtensionProcessPort.ts
       - apps/server/src/extensions/windowsExtensionConfinement.windows.test.ts
+      - apps/server/src/process/hostJsRuntime.ts
       - packages/domain/src/windowsConfinementPolicy*
       - packages/domain/src/secretGuardPolicy.ts
       - packages/plugin-host/src/activation.ts
@@ -105,7 +106,7 @@ jobs:
           bun install --frozen-lockfile --ignore-scripts
           --filter @octant/monorepo --filter @octant/scripts --filter @octant/cli
           --filter @octant/server --filter @octant/host-runtime --filter @octant/contracts
-          --filter @octant/domain --filter @octant/plugin-host
+          --filter @octant/domain --filter @octant/plugin-api --filter @octant/plugin-host
           --filter @octant/provider-sdk --filter @octant/theme
       # The CLI and the server it starts from a source run both load their
       # native binding and credential helper from `native` beside the checkout.
@@ -276,7 +277,7 @@ jobs:
           --filter @octant/monorepo --filter @octant/scripts --filter @octant/desktop
           --filter @octant/server --filter @octant/web --filter @octant/client-runtime
           --filter @octant/cli --filter @octant/host-runtime --filter @octant/contracts
-          --filter @octant/domain --filter @octant/plugin-host
+          --filter @octant/domain --filter @octant/plugin-api --filter @octant/plugin-host
           --filter @octant/provider-sdk --filter @octant/theme
       - name: Prepare the public Node-API SDK
         run: |

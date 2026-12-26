@@ -1,5 +1,5 @@
 import { inflateRawSync } from "node:zlib";
-import type { CanvasDocumentRecipe } from "@octant/contracts/canvas-skill";
+import type { CanvasDocumentRecipe } from "@octant/contracts/canvas-document-recipe";
 import { admitCanvasDesignSystemApply } from "@octant/domain/canvas-design-system-policy";
 import {
   CANVAS_SUGGESTION_PROMPT_MAX_CHARS,
@@ -241,40 +241,20 @@ export interface CanvasServiceDependencies {
   /**
    * List the skills eligible to present this Canvas, for the client to offer as
    * a refresh choice. The host is the only source of a digest-pinned skill
-   * identity; selection grants nothing, because `skillAuthorized` and the
-   * contribution resolver re-check the chosen skill on the refresh itself.
+   * identity; selection grants nothing, because `skillAuthorized`
+   * rechecks the chosen skill on the refresh itself.
    */
   readonly listRefreshSkills?: (
     provenance: CanvasProvenance,
     workspace: CanvasWorkspaceScope,
   ) => CanvasRefreshSkillOptions;
   readonly skillAuthorized?: (skill: CanvasRefreshSkill, request: CanvasRefreshRequest) => boolean;
-  /**
-   * The document recipes a person may start a Canvas from: the in-tree
-   * catalog and what admitted skills add, the list describe gives an agent.
-   * Absent means the in-tree catalog.
-   */
-  readonly documentRecipes?: () => ReadonlyArray<CanvasDocumentRecipe>;
-  /**
-   * One of the person's saved templates, or one a trusted, enabled skill
-   * offers, by id, read on the host. Absent, no Canvas is made from a
-   * template.
-   */
+  /** Read the person's saved template by id on this host. */
   readonly libraryTemplate?: (
     templateId: string,
   ) =>
     | Pick<CanvasLibraryTemplate, "blocks" | "presentation" | "designSystem" | "outsideContent">
     | undefined;
-  /**
-   * Resolve a trusted skill contribution (layouts/presentation rules) for a
-   * refresh recipe skill. A denied resolution fails the refresh closed; the
-   * contribution never grants authority beyond the reauthorized sources.
-   */
-  readonly resolveSkillContribution?: (
-    skill: CanvasRefreshSkill,
-    request: CanvasRefreshRequest,
-    currentDefinition: CanvasDefinition,
-  ) => import("@octant/contracts/canvas-skill").CanvasSkillContributionResolution | undefined;
   readonly parameterAuthorized?: (
     parameter: CanvasRefreshRequest["recipe"]["parameters"][number],
     request: CanvasRefreshRequest,
@@ -329,9 +309,7 @@ export class CanvasService {
   readonly #resolveWorkspace: CanvasServiceDependencies["resolveWorkspace"];
   readonly #listRefreshSkills: CanvasServiceDependencies["listRefreshSkills"];
   readonly #skillAuthorized: CanvasServiceDependencies["skillAuthorized"];
-  readonly #documentRecipes: () => ReadonlyArray<CanvasDocumentRecipe>;
   readonly #libraryTemplate: CanvasServiceDependencies["libraryTemplate"];
-  readonly #resolveSkillContribution: CanvasServiceDependencies["resolveSkillContribution"];
   readonly #parameterAuthorized: CanvasServiceDependencies["parameterAuthorized"];
   readonly #refreshResults = new Map<string, CanvasRefreshResult>();
   readonly #refreshInFlight = new Map<string, Promise<CanvasRefreshResult>>();
@@ -373,9 +351,7 @@ export class CanvasService {
     this.#resolveWorkspace = dependencies.resolveWorkspace;
     this.#listRefreshSkills = dependencies.listRefreshSkills;
     this.#skillAuthorized = dependencies.skillAuthorized;
-    this.#documentRecipes = dependencies.documentRecipes ?? inTreeCanvasDocumentRecipes;
     this.#libraryTemplate = dependencies.libraryTemplate;
-    this.#resolveSkillContribution = dependencies.resolveSkillContribution;
     this.#parameterAuthorized = dependencies.parameterAuthorized;
     this.#actor =
       options.actor ??
@@ -420,7 +396,7 @@ export class CanvasService {
 
   /** The recipes a person may start a Canvas from. A recipe grants nothing. */
   documentRecipes(): ReadonlyArray<CanvasDocumentRecipe> {
-    return this.#documentRecipes();
+    return inTreeCanvasDocumentRecipes();
   }
 
   get(
@@ -1901,9 +1877,7 @@ export class CanvasService {
       };
     }
     // A Canvas started from a recipe opens with the recipe's starter document.
-    // The id is resolved against what this host offers now, so a renderer
-    // cannot name a recipe from a skill that is no longer enabled. An author
-    // who wrote blocks keeps them: the recipe was only their starting shape.
+    // Resolve only built-in recipe ids and preserve any blocks the author wrote.
     let starter = blocks;
     // A quick start (a blank document, sheet, or presentation) is named by a
     // template id the host keeps for itself, and the host builds its blocks.
@@ -1914,7 +1888,7 @@ export class CanvasService {
     if (quickStart !== undefined) {
       starter = canvasQuickStartBlocks(quickStart.kind, request.title);
     } else if (request.intent === "template" && starter === undefined) {
-      const recipe = this.#documentRecipes().find(
+      const recipe = inTreeCanvasDocumentRecipes().find(
         (candidate) => String(candidate.id) === String(request.templateId),
       );
       if (recipe === undefined) {
@@ -2064,9 +2038,6 @@ export class CanvasService {
     context: CanvasAuthorizationContext,
     project: CanvasProjectRecord | undefined,
   ): Promise<CanvasRefreshResult> {
-    let acceptedContribution:
-      | import("@octant/contracts/canvas-skill").CanvasSkillContribution
-      | undefined;
     let decoded: CanvasRefreshRequest;
     try {
       decoded = decodeCanvasRefreshRequest(requestInput);
@@ -2134,31 +2105,6 @@ export class CanvasService {
           denialCode: "unauthorized",
           message: "The selected refresh skill is no longer authorized.",
         });
-      }
-      // Resolve the skill's trusted layout/presentation contribution. Only a
-      // trusted, enabled, effective skill contributes; a contribution never
-      // widens authority beyond the reauthorized sources, so an unsupported
-      // source or an untrusted skill fails the refresh closed here.
-      if (decoded.recipe.skill !== undefined && this.#resolveSkillContribution !== undefined) {
-        const contribution = this.#resolveSkillContribution(
-          decoded.recipe.skill,
-          decoded,
-          entry.currentVersion.definition,
-        );
-        if (contribution !== undefined && contribution.kind === "denied") {
-          return decodeCanvasRefreshResult({
-            kind: "denied",
-            denialCode:
-              contribution.denialCode === "unsupported-source" ? "incompatible" : "unauthorized",
-            message: contribution.message,
-          });
-        }
-        // Retain the authorized contribution so the accepted receipt can carry
-        // auditable provenance. It stays presentation metadata: the refresh was
-        // already authorized above, and echoing it grants nothing.
-        if (contribution !== undefined && contribution.kind === "admitted") {
-          acceptedContribution = contribution.contribution;
-        }
       }
       const request = validateCanvasRefreshRequest({
         request: decoded,
@@ -2344,7 +2290,6 @@ export class CanvasService {
         });
         const receipt = decodeCanvasRefreshResult({
           kind: "accepted",
-          ...(acceptedContribution === undefined ? {} : { contribution: acceptedContribution }),
           receipt: {
             schemaVersion: 1,
             kind: "canvas-refresh-receipt",
@@ -2377,7 +2322,6 @@ export class CanvasService {
       }
       const receipt = decodeCanvasRefreshResult({
         kind: "accepted",
-        ...(acceptedContribution === undefined ? {} : { contribution: acceptedContribution }),
         receipt: {
           schemaVersion: 1,
           kind: "canvas-refresh-receipt",

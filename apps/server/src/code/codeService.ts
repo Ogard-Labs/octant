@@ -4080,7 +4080,7 @@ export class CodeService {
       )
         throw this.#failure(
           "invalid",
-          "Choose another working subfolder in a new task; this conversation keeps its original provider session.",
+          "Choose another working subfolder in a new thread; this conversation keeps its original provider session.",
         );
       if (
         command.workingFolderId !== undefined &&
@@ -4088,7 +4088,7 @@ export class CodeService {
       )
         throw this.#failure(
           "invalid",
-          "Choose a different approved working folder in a new task; this conversation keeps its original provider session.",
+          "Choose a different approved working folder in a new thread; this conversation keeps its original provider session.",
         );
       const checkout = this.#persistence.readCodeCheckout(current.checkoutId);
       if (
@@ -4156,7 +4156,10 @@ export class CodeService {
     // The choice takes effect when the next turn launches its provider; a
     // running turn keeps the launch it started with.
     if (command.kind === "change-code-thread-browser-profile" && current.lifecycle !== "active") {
-      throw this.#failure("invalid", "Only an active task can choose its default Browser profile.");
+      throw this.#failure(
+        "invalid",
+        "Only an active thread can choose its default Browser profile.",
+      );
     }
     if (
       command.kind === "change-code-thread-document-delivery" &&
@@ -4224,7 +4227,7 @@ export class CodeService {
       if (!executionContext.commitBrowserProfile(persist))
         throw this.#failure(
           "stale",
-          "The task or Browser changed before its profile could be saved.",
+          "The thread or Browser changed before its profile could be saved.",
         );
     } else persist();
     if (checkWait) executionContext?.checkWaits?.follow(checkWait);
@@ -5296,7 +5299,7 @@ export class CodeService {
         )
           throw this.#failure(
             "invalid",
-            "The selected working folder changed while the task was being created.",
+            "The selected working folder changed while the thread was being created.",
           );
 
         const bindThread = () =>
@@ -5402,7 +5405,7 @@ export class CodeService {
     if (command.thread.browserTaskProfile !== undefined) {
       throw this.#failure(
         "unauthorized",
-        "Choose a default Browser profile from this task after creating it.",
+        "Choose a default Browser profile from this thread after creating it.",
       );
     }
     if (command.thread.documentDelivery === "native-artifacts") {
@@ -7808,7 +7811,7 @@ export class CodeService {
     )
       throw this.#failure(
         "invalid",
-        "This task's working folder is bound to its current Project. Start a new task in the destination Project.",
+        "This thread's working folder is bound to its current Project. Start a new thread in the destination Project.",
       );
     const signals = boardRuntimeActivityFromWorks(
       this.#persistence.readCodeRuntimeWorks(current.id),

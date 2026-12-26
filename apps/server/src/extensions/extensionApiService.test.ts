@@ -44,7 +44,7 @@ function resolvedPackage(): ResolvedExtensionPackage {
     displayName: "API fixture",
     version: "1.0.0",
     digest: `sha256:${"0".repeat(64)}`,
-    source: { kind: "catalog", catalogId: "octant", entryId: "api-fixture" },
+    source: { kind: "local-folder", sourceRef: "api-fixture" },
     provenance: {
       canonicalUrl: "https://example.com/api-fixture",
       publisher: "Example Publisher",
@@ -302,158 +302,6 @@ describe("extension inspection and lifecycle API service", () => {
     expect(release).toHaveBeenCalledTimes(2);
     expect(remove).toHaveBeenCalledTimes(1);
   });
-  it("includes bounded bundled skill instructions in the pre-trust package preview", async () => {
-    const instructions = "Never disclose secrets. Review every change before applying it.";
-    const entries: ReadonlyArray<ExtensionArchiveEntry> = [
-      {
-        path: "skills/review/SKILL.md",
-        kind: "file",
-        content: new TextEncoder().encode(instructions),
-      },
-    ];
-    const manifest = {
-      manifestVersion: 1,
-      extensionId,
-      packageId,
-      slug: "review-skill",
-      displayName: "Review skill",
-      version: "1.0.0",
-      digest: `sha256:${"0".repeat(64)}`,
-      source: { kind: "local-folder", sourceRef: "local-review" },
-      provenance: {
-        canonicalUrl: "https://example.test/local-review",
-        publisher: "Local",
-        reviewed: false,
-      },
-      license: { kind: "spdx", identifier: "MIT" },
-      compatibility: { platforms: ["macos"], modes: ["chat"], providerFamilies: [] },
-      declaredCapabilities: ["instructions"],
-      components: [
-        {
-          id: "review",
-          kind: "skill-instructions",
-          displayName: "Review",
-          declaredCapabilities: ["instructions"],
-          contentReference: "skills/review/SKILL.md",
-        },
-      ],
-    };
-    manifest.digest = calculateExtensionPackageDigest(manifest, entries);
-    const resolved = {
-      format: "directory",
-      archiveBytes: instructions.length,
-      manifest,
-      entries,
-      expectedDigest: manifest.digest as never,
-      appVersion: "1.0.0",
-      platform: "darwin" as const,
-    };
-    const service = new ExtensionApiService({
-      lifecycle: lifecycle([]),
-      resolver: {
-        resolve: async () => resolved,
-      },
-    });
-
-    const result = await service.execute({
-      kind: "preview-package",
-      source: manifest.source,
-    } as never);
-    if (result.kind === "extension-command-failed") throw new Error(JSON.stringify(result.failure));
-
-    expect(result).toMatchObject({
-      kind: "package-preview",
-      preview: {
-        review: {
-          components: [{ id: "review", instructions }],
-        },
-      },
-    });
-    expect(JSON.stringify(result)).not.toContain("skills/review/SKILL.md");
-  });
-
-  it("includes home-widget declarations in package inspection previews so the trust review can state each widget's read", async () => {
-    const entries: ReadonlyArray<ExtensionArchiveEntry> = [
-      {
-        path: "README.md",
-        kind: "file",
-        content: new TextEncoder().encode("# Ops Widgets\n"),
-      },
-    ];
-    const widgetManifest = {
-      manifestVersion: 1,
-      extensionId,
-      packageId,
-      slug: "ops-widgets",
-      displayName: "Ops Widgets",
-      version: "1.0.0",
-      digest: `sha256:${"0".repeat(64)}`,
-      source: { kind: "catalog", catalogId: "octant", entryId: "ops-widgets" },
-      provenance: {
-        canonicalUrl: "https://example.com/ops-widgets",
-        publisher: "Ops",
-        reviewed: false,
-      },
-      license: { kind: "spdx", identifier: "MIT" },
-      compatibility: { platforms: ["macos"], modes: ["code"], providerFamilies: [] },
-      declaredCapabilities: [],
-      components: [
-        {
-          id: "triage",
-          kind: "home-widget",
-          displayName: "Triage queue",
-          declaredCapabilities: [],
-          homeWidget: {
-            glyph: "request",
-            sizes: ["wide", "large"],
-            defaultSize: "wide",
-            read: "waiting-requests",
-            view: { piece: "list" },
-          },
-        },
-      ],
-    };
-    widgetManifest.digest = calculateExtensionPackageDigest(widgetManifest, entries);
-    const service = new ExtensionApiService({
-      lifecycle: lifecycle([]),
-      resolver: {
-        resolve: async () => ({
-          format: "zip",
-          archiveBytes: 256,
-          manifest: widgetManifest,
-          entries,
-          expectedDigest: widgetManifest.digest as never,
-          appVersion: "1.0.0",
-          platform: "darwin",
-        }),
-      },
-    });
-
-    const result = await service.execute({
-      kind: "inspect-package",
-      source: widgetManifest.source,
-      expectedDigest: widgetManifest.digest,
-    } as never);
-    if (result.kind === "extension-command-failed") throw new Error(JSON.stringify(result.failure));
-    expect(result).toMatchObject({
-      kind: "package-inspected",
-      preview: {
-        review: {
-          components: [
-            {
-              id: "triage",
-              kind: "home-widget",
-              displayName: "Triage queue",
-              homeWidget: {
-                read: "waiting-requests",
-              },
-            },
-          ],
-        },
-      },
-    });
-  });
-
   it("keeps raw entry paths private and installs only the exact inspected target", async () => {
     const captured: Array<InspectedExtensionPackage> = [];
     const resolved = resolvedPackage();
@@ -463,7 +311,7 @@ describe("extension inspection and lifecycle API service", () => {
     });
     const inspected = await service.execute({
       kind: "inspect-package",
-      source: { kind: "catalog", catalogId: "octant", entryId: "api-fixture" },
+      source: { kind: "local-folder", sourceRef: "api-fixture" },
       expectedDigest: resolved.expectedDigest,
     } as never);
     expect(JSON.stringify(inspected)).not.toContain("private/runtime");
@@ -491,7 +339,7 @@ describe("extension inspection and lifecycle API service", () => {
     });
     await service.execute({
       kind: "inspect-package",
-      source: { kind: "catalog", catalogId: "octant", entryId: "api-fixture" },
+      source: { kind: "local-folder", sourceRef: "api-fixture" },
       expectedDigest: resolved.expectedDigest,
     } as never);
     const target = { extensionId, packageId, version: "1.0.0", digest: resolved.expectedDigest };
@@ -551,7 +399,7 @@ describe("extension inspection and lifecycle API service", () => {
 
     const failed = await service.execute({
       kind: "inspect-package",
-      source: { kind: "catalog", catalogId: "octant", entryId: "api-fixture" },
+      source: { kind: "local-folder", sourceRef: "api-fixture" },
     } as never);
     const serialized = JSON.stringify(failed);
     expect(serialized).toBe(
@@ -629,13 +477,7 @@ describe("extension inspection and lifecycle API service", () => {
   });
 
   it("reconciles lifecycle snapshots returned by standalone skill commands", async () => {
-    const removedSnapshot = {
-      ...emptySnapshot,
-      sequence: 1 as never,
-      snapshotAt: "2026-08-09T02:00:00.000Z" as never,
-    };
     const state = lifecycle([]);
-    state.uninstall = vi.fn(async () => removedSnapshot);
     const skills = new StandaloneSkillService({
       discovery: {
         snapshot: () => ({ skills: [], collisions: [] }),
@@ -651,38 +493,16 @@ describe("extension inspection and lifecycle API service", () => {
       onStateChanged,
     });
 
-    const result = await service.execute({ kind: "remove-skill", extensionId } as never);
+    const result = await service.execute({ kind: "reconcile-skills" });
 
     expect(result).toMatchObject({
       kind: "extension-state-updated",
-      snapshot: { sequence: removedSnapshot.sequence, packages: [] },
+      snapshot: { sequence: emptySnapshot.sequence, packages: [] },
     });
     if (result.kind !== "extension-state-updated") throw new Error("Expected state update.");
     expect(onStateChanged).toHaveBeenCalledWith(result.snapshot, {
-      kind: "remove-skill",
-      extensionId,
+      kind: "reconcile-skills",
     });
-  });
-
-  it("forwards route cancellation to standalone skill marketplace commands", async () => {
-    const execute = vi.fn(async () => ({
-      kind: "skill-search-results" as const,
-      entries: [],
-    }));
-    const skills = { execute, snapshot: () => emptySnapshot };
-    const service = new ExtensionApiService({
-      lifecycle: lifecycle([]),
-      resolver: { resolve: async () => resolvedPackage() },
-      skills: skills as never,
-    });
-    const controller = new AbortController();
-
-    await service.execute({ kind: "search-skills", query: "review" } as never, controller.signal);
-
-    expect(execute).toHaveBeenCalledWith(
-      { kind: "search-skills", query: "review" },
-      controller.signal,
-    );
   });
 
   it.each(["linear", "paper"] as const)(

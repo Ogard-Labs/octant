@@ -26,18 +26,24 @@ export interface PlaceSplitHostProps {
   readonly stageInsetLeft?: number | undefined;
   /** Closes an overlaid sidebar from the dimmed stage. */
   readonly onDismissSidebar?: (() => void) | undefined;
+  /**
+   * When true, an outer full-window ScreenCanvas sits behind the workbench so
+   * docked sidebar, stage, and inspector paint calibrated translucent veils
+   * over the continuous ground instead of opaque slabs. An overlaid sidebar
+   * stays opaque so stage content never bleeds through the drawer.
+   */
+  readonly backgroundVisible?: boolean | undefined;
 }
 
 const SLIDE_MS = 260;
 
 /**
  * The list, the open thread and, where it fits, the inspector, drawn side by
- * side on every platform, with no rule between them: the sidebar and the
- * inspector stand apart by their tone. UIKit's split view through the
- * experimental native split in `react-native-screens` was tried on iOS 26 and
- * later: unbuilt, its native side threw as an iPad opened Threads or Inbox and
- * took the app down, and built, its columns came up empty (iPad mini
- * Simulator, iOS 27.2, 2026-11-29).
+ * side on every platform, separated by a crisp hairline and distinct tonal
+ * ground. UIKit's split view through the experimental native split in
+ * `react-native-screens` was tried on iOS 26 and later: unbuilt, its native
+ * side threw as an iPad opened Threads or Inbox and took the app down, and
+ * built, its columns came up empty (iPad mini Simulator, iOS 27.2, 2026-11-29).
  *
  * The sidebar stays mounted across hide/show and docked/overlay switches so
  * nested list state and search focus survive; when hidden after its slide it
@@ -45,12 +51,23 @@ const SLIDE_MS = 260;
  * translateX on the native driver, while docked mode animates column width.
  */
 export function PlaceSplitHost(props: PlaceSplitHostProps) {
-  const { colors } = useTheme();
+  const { colors, reduceTransparency } = useTheme();
   const reduceMotion = useReduceMotion();
   const listWidth = props.sidebarWidth ?? listColumnWidth(props.width);
   const inspectorWidth = inspectorColumnWidth(props.width);
   const hidden = props.sidebarHidden === true;
   const overlays = props.sidebarOverlays === true;
+  const transparentGround = props.backgroundVisible === true;
+  const dockedSidebarFill = transparentGround
+    ? reduceTransparency
+      ? colors.sidebarVeilDense
+      : colors.sidebarVeil
+    : colors.sidebar;
+  const stageFill = transparentGround
+    ? reduceTransparency
+      ? colors.stageVeilDense
+      : colors.stageVeil
+    : colors.canvas;
   const stageInset = props.stageInsetLeft ?? 0;
   const dockedShown = useRef(new Animated.Value(hidden ? 0 : 1)).current;
   const overlayShown = useRef(new Animated.Value(hidden ? 0 : 1)).current;
@@ -82,7 +99,10 @@ export function PlaceSplitHost(props: PlaceSplitHostProps) {
   }, [dockedShown, hidden, overlayShown, overlays, reduceMotion]);
 
   return (
-    <View style={[styles.row, { backgroundColor: colors.canvas }]} testID="mobile-place-columns">
+    <View
+      style={[styles.row, { backgroundColor: transparentGround ? "transparent" : colors.canvas }]}
+      testID="mobile-place-columns"
+    >
       <Animated.View
         accessibilityElementsHidden={hidden}
         aria-hidden={hidden}
@@ -94,7 +114,7 @@ export function PlaceSplitHost(props: PlaceSplitHostProps) {
             ? { width: listWidth }
             : {
                 width: dockedShown.interpolate({ inputRange: [0, 1], outputRange: [0, listWidth] }),
-                backgroundColor: colors.sidebar,
+                backgroundColor: "transparent",
               },
           settledHidden ? styles.hidden : null,
         ]}
@@ -102,7 +122,12 @@ export function PlaceSplitHost(props: PlaceSplitHostProps) {
         <Animated.View
           style={[
             styles.sidebarInner,
-            { width: listWidth, backgroundColor: colors.sidebar },
+            {
+              width: listWidth,
+              backgroundColor: overlays ? colors.sidebar : dockedSidebarFill,
+              borderRightWidth: StyleSheet.hairlineWidth,
+              borderRightColor: colors.hairline,
+            },
             overlays
               ? [
                   styles.overlaySheet,
@@ -132,7 +157,7 @@ export function PlaceSplitHost(props: PlaceSplitHostProps) {
         style={[
           styles.fill,
           {
-            backgroundColor: colors.canvas,
+            backgroundColor: stageFill,
             paddingLeft: overlays
               ? stageInset
               : dockedShown.interpolate({ inputRange: [0, 1], outputRange: [stageInset, 0] }),
@@ -143,7 +168,12 @@ export function PlaceSplitHost(props: PlaceSplitHostProps) {
       </Animated.View>
       {props.showInspector ? (
         <View
-          style={{ width: inspectorWidth, backgroundColor: colors.sidebar }}
+          style={{
+            width: inspectorWidth,
+            backgroundColor: dockedSidebarFill,
+            borderLeftWidth: StyleSheet.hairlineWidth,
+            borderLeftColor: colors.hairline,
+          }}
           testID="mobile-thread-inspector-column"
         >
           {props.inspector}

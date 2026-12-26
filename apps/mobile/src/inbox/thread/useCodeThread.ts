@@ -22,7 +22,7 @@ import {
   rereadsCodeThread,
 } from "./codeConversationPage";
 import { growRunningReply, keepUnchangedTurns } from "./codeLiveTurn";
-import { runCodeOperationFollow } from "./codeOperationFollow";
+import { runCodeOperationFollow, type CodeFollowPlace } from "./codeOperationFollow";
 import type { LoadEarlierState } from "./LoadEarlier";
 import { createQuietReads } from "./quietReads";
 import { runLoad, runMutation, sendThenReload } from "./runMutation";
@@ -131,6 +131,13 @@ export function useCodeThread(
   // Whether the newest turn's operation frames are arriving, which stands in
   // for the window reads that otherwise follow a running turn.
   const [following, setFollowing] = useState(false);
+  // The computer went silent under the frames, until a read lands.
+  const [outOfReach, setOutOfReach] = useState(false);
+  // How far each running turn was followed, so one that waited for the person,
+  // or a new connection, goes on from there and not from its first word.
+  const followPlace = useRef<{ readonly operationId: string; readonly place: CodeFollowPlace }>(
+    undefined,
+  );
   const attachments = useThreadAttachments("code", input);
   // What the last reads of this thread showed, so a live tick reads the
   // conversation alone and the record only when it can have changed.
@@ -166,6 +173,7 @@ export function useCodeThread(
     setConversation(undefined);
     setEarlier("idle");
     setFollowing(false);
+    setOutOfReach(false);
     setToolsChanged(false);
     codeThreadRef.current = held?.thread;
     lastRecordReadAt.current = 0;
@@ -236,6 +244,7 @@ export function useCodeThread(
           return [view as CodeThreadView | undefined, page] as const;
         },
         onLoaded: ([view, { loaded, anchoredAt }]) => {
+          setOutOfReach(false);
           if (view !== undefined && started > shownRecordRead.current) {
             shownRecordRead.current = started;
             lastRecordReadAt.current = Date.now();
@@ -447,14 +456,19 @@ export function useCodeThread(
     }
   }, [earlier, enabled, guard, identity, show, threadId, transport]);
 
-  // A running newest turn grows from its operation frames, read after a
-  // cursor, instead of the conversation window re-read every few hundred
-  // milliseconds. The window is read when a frame changed something the
-  // frames do not carry, when the turn ends, and when the host cannot
-  // continue the replay.
+  // A running newest turn grows from its operation frames, which the computer
+  // sends as they are journaled, instead of the conversation window re-read
+  // every few hundred milliseconds. The window is read when a frame changed
+  // something the frames do not carry, when the turn ends, and when the host
+  // cannot continue the replay. A covered screen follows nothing, and goes on
+  // from the same frame when it is in front again.
   const newestTurn = conversation?.turns.at(-1);
   const followedOperation =
-    enabled && !held && conversation?.hasLater === false && newestTurn?.status === "incomplete"
+    enabled &&
+    input.shown !== false &&
+    !held &&
+    conversation?.hasLater === false &&
+    newestTurn?.status === "incomplete"
       ? newestTurn.operationId
       : undefined;
   const refreshRef = useRef(refresh);
@@ -474,6 +488,12 @@ export function useCodeThread(
       threadId,
       operationId: followedOperation,
       signal: controller.signal,
+      ...(followPlace.current?.operationId === followedOperation
+        ? { from: followPlace.current.place }
+        : {}),
+      onPlace: (place) => {
+        followPlace.current = { operationId: followedOperation, place };
+      },
       onText: (text) => {
         if (!guard.isSelected(identity)) return;
         const held = shown.current;
@@ -484,8 +504,10 @@ export function useCodeThread(
       onNeedsRead: () => void refreshRef.current({ quiet: true, transcriptOnly: true }),
       onEnded: () => undefined,
       onUnsupported: () => undefined,
-      onFollowing: (value) => {
-        if (guard.isSelected(identity)) setFollowing(value);
+      onFollowing: (value, silent) => {
+        if (!guard.isSelected(identity)) return;
+        setFollowing(value);
+        setOutOfReach(silent);
       },
     });
     return () => {
@@ -523,6 +545,7 @@ export function useCodeThread(
       !held &&
       rereadsCodeThread(turns ?? []) &&
       !(following && !(turns ?? []).some((turn) => turn.status === "waiting")),
+    outOfReach,
     earlier,
     loadEarlier,
     looksForNewTurn: !held && looksForTurnStartedElsewhere(conversation),

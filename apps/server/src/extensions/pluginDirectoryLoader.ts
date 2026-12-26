@@ -1,8 +1,4 @@
-import {
-  fail,
-  looksLikeAgentPlugin,
-  type AgentPluginsPackageEntry,
-} from "@octant/plugin-host/agent-plugins";
+import { fail, type AgentPluginsPackageEntry } from "@octant/plugin-host/agent-plugins";
 import {
   readPluginDirectory,
   type LoadAgentPluginDirectoryOptions,
@@ -22,7 +18,9 @@ export interface LoadedPluginDirectory extends ReadPluginDirectory {
 export function detectPluginDirectoryFormat(
   entries: ReadonlyArray<AgentPluginsPackageEntry>,
 ): PluginDirectoryFormat | undefined {
-  if (looksLikeAgentPlugin(entries)) return "agent-plugins";
+  if (entries.some((entry) => entry.kind === "file" && entry.path === "plugin.json")) {
+    return "agent-plugins";
+  }
   return undefined;
 }
 

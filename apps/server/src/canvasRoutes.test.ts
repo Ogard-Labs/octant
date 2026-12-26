@@ -1,5 +1,5 @@
 import { createCanvasClient } from "@octant/client-runtime/canvas-client";
-import { decodeCanvasDocumentRecipeCatalog } from "@octant/contracts/canvas-skill";
+import { decodeCanvasDocumentRecipeCatalog } from "@octant/contracts/canvas-document-recipe";
 import { decodeCanvasDocumentImportResult } from "@octant/contracts/canvas-document-import";
 import {
   CANVAS_HTML_FILE_IMAGES_MAX_BYTES,

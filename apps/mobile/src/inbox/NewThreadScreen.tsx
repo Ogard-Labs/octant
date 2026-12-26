@@ -109,6 +109,8 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
           gap: 6,
           paddingHorizontal: 10,
           borderRadius: radii.pill,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.hairline,
           backgroundColor: colors.control,
         },
         notice: { gap: 4 },
@@ -124,12 +126,12 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
           fontWeight: "500",
         },
         confirmCard: {
-          padding: space.sm,
+          padding: space.md,
           borderRadius: radii.md,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.hairlineStrong,
           backgroundColor: colors.surface,
-          gap: space.xs,
+          gap: space.sm,
         },
         confirmActions: {
           flexDirection: "row",
@@ -137,34 +139,44 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
           gap: space.sm,
         },
         confirmPrimary: {
-          paddingHorizontal: space.sm,
-          paddingVertical: 6,
+          minHeight: 44,
+          justifyContent: "center",
+          paddingHorizontal: space.md,
+          paddingVertical: space.xs,
           borderRadius: radii.sm,
           backgroundColor: colors.proceedFill,
         },
         confirmPrimaryLabel: {
           color: colors.proceedLabel,
-          fontSize: typography.caption.fontSize,
+          fontSize: typography.detail.fontSize,
           fontWeight: "600",
         },
         confirmSecondary: {
-          paddingHorizontal: space.sm,
-          paddingVertical: 6,
+          minHeight: 44,
+          justifyContent: "center",
+          paddingHorizontal: space.md,
+          paddingVertical: space.xs,
           borderRadius: radii.sm,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.hairline,
           backgroundColor: colors.control,
         },
         confirmSecondaryLabel: {
           color: colors.textPrimary,
-          fontSize: typography.caption.fontSize,
+          fontSize: typography.detail.fontSize,
           fontWeight: "500",
         },
+        confirmPressed: { opacity: 0.72 },
         savedDraftRow: {
+          minHeight: 44,
           flexDirection: "row",
           alignItems: "center",
           gap: space.xs,
           paddingHorizontal: space.sm,
-          paddingVertical: 6,
+          paddingVertical: space.xs,
           borderRadius: radii.sm,
+          borderWidth: StyleSheet.hairlineWidth,
+          borderColor: colors.hairline,
           backgroundColor: colors.control,
         },
         error: { color: colors.danger, fontSize: typography.caption.fontSize, lineHeight: 18 },
@@ -435,7 +447,14 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
                     accessibilityRole="button"
                     disabled={page.creating}
                     onPress={page.pendingPromptLink.onReplace}
-                    style={[styles.confirmPrimary, page.creating ? { opacity: 0.5 } : undefined]}
+                    style={({ pressed }) => [
+                      styles.confirmPrimary,
+                      page.creating
+                        ? { opacity: 0.5 }
+                        : pressed
+                          ? styles.confirmPressed
+                          : undefined,
+                    ]}
                     testID="mobile-new-thread-prompt-link-replace"
                   >
                     <Text style={styles.confirmPrimaryLabel}>Replace draft</Text>
@@ -444,7 +463,14 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
                     accessibilityRole="button"
                     disabled={page.creating}
                     onPress={page.pendingPromptLink.onKeep}
-                    style={[styles.confirmSecondary, page.creating ? { opacity: 0.5 } : undefined]}
+                    style={({ pressed }) => [
+                      styles.confirmSecondary,
+                      page.creating
+                        ? { opacity: 0.5 }
+                        : pressed
+                          ? styles.confirmPressed
+                          : undefined,
+                    ]}
                     testID="mobile-new-thread-prompt-link-keep"
                   >
                     <Text style={styles.confirmSecondaryLabel}>Keep current draft</Text>

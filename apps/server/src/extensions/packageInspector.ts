@@ -5,6 +5,7 @@ import type {
   ExtensionDiagnostic,
   ExtensionPackageManifest,
 } from "@octant/contracts/extensions";
+import { isRetiredStoredComponent } from "@octant/plugin-host/activation";
 import {
   decodeExtensionContentDigest,
   decodeExtensionPackageManifest,
@@ -134,6 +135,10 @@ export function inspectExtensionPackage(
     fail("manifest-invalid", "Package manifest is invalid.");
   }
 
+  if (manifest.components.some(isRetiredStoredComponent)) {
+    fail("unsupported-component", "This package contains a component Octant no longer supports.");
+  }
+
   validateProvenanceAndLicense(manifest);
   validateCompatibility(manifest.compatibility, input.appVersion, input.platform);
 
@@ -211,14 +216,7 @@ export function inspectExtensionPackage(
       }
       const entryPoint = normalizeArchivePath(rawEntryPoint, limits.maximumPathBytes);
       const entry = filesByPath.get(entryPoint);
-      // A provider driver's entry is a module the host loads on its own
-      // runtime, never a program of the package's own, so it must not be one.
-      const runsAsModule =
-        component.kind === "provider-driver" ||
-        component.kind === "canvas-export-target" ||
-        component.kind === "cloud-machine-target" ||
-        component.kind === "media-tool";
-      if (entry === undefined || (entry.executable === true) === runsAsModule) {
+      if (entry?.executable !== true) {
         fail("entry-point-missing", "Declared package entry point is unavailable.");
       }
       declaredEntryPoints.add(entryPoint);

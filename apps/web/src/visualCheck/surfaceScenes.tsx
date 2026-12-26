@@ -1113,8 +1113,7 @@ function HomeEmptyScene() {
 
 /**
  * The widget gallery as it floats over Home while the person arranges it: the
- * widgets Home does not show first, each with a line saying what it shows, and
- * a plugin's widget named with its plugin.
+ * widgets Home does not show first, each with a line saying what it shows.
  */
 function HomeWidgetGalleryScene() {
   return (

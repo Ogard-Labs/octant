@@ -61,7 +61,7 @@ import {
 import { resolveInstalledCliVersion } from "./installedArtifact";
 import { spawn } from "node:child_process";
 import { lstat, readFile } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { join } from "node:path";
 import {
   openLocalControlSession,
   type LocalControlSession,

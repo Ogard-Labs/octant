@@ -154,8 +154,8 @@ import { saveGeneratedImageUnder, writeConfinedNewFileUnder } from "../image/gen
 import { hostIconSetsUnder } from "../image/iconSetRenderer";
 import { createThreadImageAgentTools } from "../image/imageAgentTools";
 import { createThreadVideoAgentTools } from "../video/videoAgentTools";
-import type { NarrationForTurn, NarrationPortForTurn } from "../speech/narrationTool";
-import type { TranscriptionForTurn, TranscriptionPortForTurn } from "../speech/transcriptionTool";
+import type { NarrationForTurn } from "../speech/narrationTool";
+import type { TranscriptionForTurn } from "../speech/transcriptionTool";
 import { attachedImageSources, workspaceImageSources } from "../image/threadImageSourcePorts";
 import { INHERITED_MARK_REFUSAL } from "../context/inheritedExternalContentMark";
 import {
@@ -365,6 +365,9 @@ export function withCodeOperationRuntime(
       );
       yield* frames;
     },
+    ...(runtime.holdsRead === undefined
+      ? {}
+      : { holdsOperationRead: runtime.holdsRead.bind(runtime) }),
     conversation: (windowId, threadId, afterCursor, limit) =>
       runtime.conversation(windowId, threadId, afterCursor, limit),
     conversationWindow: (windowId, threadId, request) =>
@@ -496,6 +499,9 @@ export function withCodeBoard(
     ...(service.subscribeOperation === undefined
       ? {}
       : { subscribeOperation: service.subscribeOperation.bind(service) }),
+    ...(service.holdsOperationRead === undefined
+      ? {}
+      : { holdsOperationRead: service.holdsOperationRead.bind(service) }),
     ...(service.conversation === undefined
       ? {}
       : { conversation: service.conversation.bind(service) }),
@@ -558,9 +564,7 @@ export type CodeRuntimeDependencies = Pick<ServerStart, "options" | "persistence
   /** Sees images; absent on a host started without one. */
   readonly imageDescriber?: ImageDescriber;
   readonly narrationForTurn: NarrationForTurn;
-  readonly narrationPortForTurn: NarrationPortForTurn;
   readonly transcriptionForTurn: TranscriptionForTurn;
-  readonly transcriptionPortForTurn: TranscriptionPortForTurn;
   readonly hostSiblingThreadsSlot?: HostSiblingThreadsSlot;
 } & Pick<
     HarnessStateWiring,
@@ -1303,8 +1307,6 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             ? ("ask" as const)
             : ("allow" as const);
       };
-      const codeInPlan = () =>
-        (readThread()?.executionPolicy ?? thread.executionPolicy) === "plan" || level() === "plan";
       const codeToolConstraints = () =>
         readThread()?.toolConstraints ?? thread.toolConstraints ?? [];
       const transcriptionInput = {
@@ -1363,9 +1365,6 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         fullAccess: () => level() === "full-access",
         strict: () => resolveThreadStrict(String(thread.id)),
         jobs: imageJobService,
-        admitsOutsideImageDriver: (
-          instance: Parameters<typeof imageJobService.admitsOutsideDriver>[0],
-        ) => imageJobService.admitsOutsideDriver(instance),
         imageSources: codeImageSources,
         listInstances: () => persistence.readProviderInstances(),
         readImageGenerationCustomSources: () =>

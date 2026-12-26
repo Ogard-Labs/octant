@@ -5,6 +5,9 @@ import {
   createRouteFallbackFetch,
   relayRoutesFor,
   type HostRouteMemory,
+  type KeptComputerConnections,
+  type KeptListenerConnections,
+  type ListenerConnection,
   type ListenerOriginTrust,
   type PairedHostEntrance,
   type PinnedListenerTransportPort,
@@ -23,11 +26,32 @@ export type RelayedListenerTransportPort = (input: {
   readonly hostId: string;
   readonly onTrust: (previous: ListenerOriginTrust, next: ListenerOriginTrust) => Promise<void>;
   readonly route: RelayRoute;
+  /** The connections to this computer that wait for another request; absent where each opens its own. */
+  readonly kept?: KeptListenerConnections<ListenerConnection>;
 }) =>
   | { readonly status: "available"; readonly fetch: typeof globalThis.fetch }
   | { readonly status: "unavailable" };
 
 const ORIGIN_OF_URL = /^(https:\/\/[^/?#]+)/;
+
+/**
+ * Which way last reached each computer, by its primary origin. Whoever outlives
+ * the lock keeps this, so the first request after unlocking does not wait again
+ * for an address that was silent a moment ago. It only orders the ways to try:
+ * every request still proves the computer, and asks what may relay it.
+ */
+export interface MobileReachMemory {
+  /**
+   * Whether requests go through the relay. `basis` is the pairing and the
+   * entrance it was learned under.
+   */
+  readonly away: Map<string, { readonly basis: string; readonly memory: RelayAwayMemory }>;
+  readonly lastRoute: Map<string, HostRouteMemory>;
+}
+
+export function createMobileReachMemory(): MobileReachMemory {
+  return { away: new Map(), lastRoute: new Map() };
+}
 
 /**
  * The `fetch` every session on the phone uses. A request to an origin whose
@@ -52,9 +76,11 @@ export function createMobileListenerFetch(input: {
       origin: string,
       payload: string,
     ) => Promise<RelayAdmissionSignature | undefined>;
+    /** Whoever opens and locks the app's sessions owns these and ends them. */
+    readonly connections: KeptComputerConnections<ListenerConnection>;
     readonly connect?: {
-      /** Asked only when the direct way fails. */
-      readonly signedIn: () => Promise<boolean>;
+      /** Tells this sign-in from any other; undefined while signed out. Asked only when the direct way fails. */
+      readonly signedInAs: () => Promise<string | undefined>;
       /** Starts a connection through Octant Connect. */
       readonly open: (origin: string, hostId: StableHostId) => Promise<ConnectOpening | undefined>;
     };
@@ -66,13 +92,10 @@ export function createMobileListenerFetch(input: {
   readonly routesFor?: (
     origin: string,
   ) => Promise<{ readonly primary: string; readonly routes: ReadonlyArray<string> } | undefined>;
+  /** Absent, this fetch keeps its own. */
+  readonly reach?: MobileReachMemory | undefined;
 }): typeof globalThis.fetch {
-  // Per computer, whether its requests go through the relay. `basis` is
-  // the pairing and the entrance it was learned under.
-  const awayByOrigin = new Map<
-    string,
-    { readonly basis: string; readonly memory: RelayAwayMemory }
-  >();
+  const { away: awayByOrigin, lastRoute } = input.reach ?? createMobileReachMemory();
   const awayFor = (origin: string, basis: string): RelayAwayMemory => {
     const held = awayByOrigin.get(origin);
     if (held?.basis === basis) return held.memory;
@@ -80,7 +103,6 @@ export function createMobileListenerFetch(input: {
     awayByOrigin.set(origin, { basis, memory });
     return memory;
   };
-  const lastRoute = new Map<string, HostRouteMemory>();
   const routeMemoryFor = (primary: string): HostRouteMemory => {
     const held = lastRoute.get(primary) ?? createHostRouteMemory();
     lastRoute.set(primary, held);
@@ -129,19 +151,23 @@ export function createMobileListenerFetch(input: {
     if (requested !== origin) return directFor(requested)(request, init);
     const relay = input.relay;
     const entrance = await relay?.entranceFor(origin);
+    const basis = JSON.stringify([record.keyId, record.hostId, trust, entrance]);
     return createRouteFallbackFetch({
       primary: origin,
       routes: known?.routes ?? [origin],
       directFor,
       memory: routeMemoryFor(origin),
-      away: awayFor(origin, JSON.stringify([record.keyId, record.hostId, trust, entrance])),
+      away: awayFor(origin, basis),
       relays: async () => {
         if (relay === undefined) return [];
         const { connect } = relay;
-        const viaConnect = connect !== undefined && (await connect.signedIn());
+        const signIn = await connect?.signedInAs();
+        relay.connections.signedInAs(signIn);
         const routes = relayRoutesFor({
           entrance,
-          ...(viaConnect ? { connect: () => connect.open(origin, record.hostId) } : {}),
+          ...(connect === undefined || signIn === undefined
+            ? {}
+            : { connect: () => connect.open(origin, record.hostId) }),
           signer: {
             targetMemberId: String(record.hostId),
             admit: async (payload) => {
@@ -159,6 +185,9 @@ export function createMobileListenerFetch(input: {
             hostId: String(record.hostId),
             onTrust,
             route,
+            ...("open" in route && signIn !== undefined
+              ? { kept: relay.connections.to(origin, basis, signIn) }
+              : {}),
           });
           if (relayed.status === "available") fetches.push(relayed.fetch);
         }

@@ -15,9 +15,9 @@ import {
 import { decodeExtensionSnapshot, type ExtensionSnapshot } from "@octant/contracts/extension-rpc";
 import { AggregateVersion, UtcTimestamp, type EventEnvelope } from "@octant/contracts/events";
 import {
-  outsideDriverPublisherStanding,
+  extensionPublisherStanding,
   updateAwaitsPublisherTrust,
-} from "@octant/domain/outside-driver-publisher-policy";
+} from "@octant/domain/extension-publisher-policy";
 import {
   isRetiredStoredComponent,
   resolveExtensionActivation,
@@ -401,7 +401,7 @@ function applyLifecycle(
           : { grantsEnded: { sequence: lastSequence, reason: "trust-revoked" as const } }),
       };
       return next.current !== undefined && !next.tombstoned && holdsProviderDriver(next.current)
-        ? admitOutsideDriver(trusted, payload.trusted)
+        ? replayDriverTrust(trusted, payload.trusted)
         : trusted;
     }
     case "publisher-pinned":
@@ -412,7 +412,7 @@ function applyLifecycle(
       const pinned = { ...next, publisherPin: payload.publisherKey, trusted: false };
       return withPublisherStanding(
         next.current !== undefined && !next.tombstoned && holdsProviderDriver(next.current)
-          ? admitOutsideDriver(pinned, false)
+          ? replayDriverTrust(pinned, false)
           : pinned,
       );
     }
@@ -497,10 +497,8 @@ function applyLifecycle(
           : { ...next, diagnostics: appendDiagnostic(next.diagnostics, payload.reason) };
       }
 
-      // One package serves every instance added from it, each with its own
-      // process and crash limit (`outsideDriverProcess.ts`). A crash of one
-      // is that instance's to count, so it does not break the package for
-      // the others; the evidence is still kept.
+      // Historical driver crashes belonged to a single instance. Preserve
+      // the recorded package state when replaying its diagnostic.
       if (payload.state === "crashed" && isProviderDriverComponent(next, payload.componentId)) {
         return payload.reason === undefined
           ? next
@@ -561,7 +559,7 @@ function projectPackageState(record: ProjectedExtensionRecord): ExtensionPackage
     record,
     installed,
     false,
-    manifest.components.length > 0 && manifest.components.every(isRetiredStoredComponent),
+    manifest.components.every(isRetiredStoredComponent),
   );
   return {
     extensionId: manifest.extensionId,
@@ -835,8 +833,8 @@ function withPublisherStanding(record: ProjectedExtensionRecord): ProjectedExten
   const { publisherChanged: _previous, ...rest } = record;
   const changed =
     record.current !== undefined &&
-    outsideDriverPublisherStanding(record.publisherPin, record.current.provenance.publisherKey)
-      .kind === "publisher-changed";
+    extensionPublisherStanding(record.publisherPin, record.current.provenance.publisherKey).kind ===
+      "publisher-changed";
   const diagnostics = changed
     ? appendDiagnostic(record.diagnostics, OUTSIDE_DRIVER_PUBLISHER_CHANGED)
     : record.diagnostics.filter(
@@ -869,7 +867,7 @@ function publisherState(record: ProjectedExtensionRecord): ExtensionPackageState
  * quarantine from a failed integrity check or the supervisor is not this hold
  * and stays.
  */
-function admitOutsideDriver(
+function replayDriverTrust(
   record: ProjectedExtensionRecord,
   trusted: boolean,
 ): ProjectedExtensionRecord {

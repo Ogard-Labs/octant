@@ -1,5 +1,5 @@
 import { ACP_AGENT_KINDS, acpAgentProfile } from "@octant/contracts/acp-agent-profiles";
-import type { ProviderDriverKind } from "@octant/contracts/providers";
+import { isRetiredProviderDriverKind, type ProviderDriverKind } from "@octant/contracts/providers";
 import type {
   ExtensionActivationState,
   ExtensionEffectiveState,
@@ -303,6 +303,9 @@ export function resolveBundledProviderDriverActivation(
   plugin: BundledProviderDriverPlugin,
   patch: BundledProviderDriverActivationPatch = {},
 ) {
+  if (plugin.manifest.source.kind !== "bundled" || isRetiredProviderDriverKind(plugin.driverKind)) {
+    return { kind: "blocked" as const, reason: "incompatible" as const };
+  }
   const component = bundledProviderDriverComponent(plugin);
   const activation = bundledProviderDriverActivation({
     ...withheldPatch(plugin.driverKind),

@@ -1,6 +1,6 @@
 import type { ImageSourcePropType } from "react-native";
 import type { ThemeScheme } from "./tokens";
-import type { GroundPicture } from "./groundPrint";
+import { isGroundPattern, type GroundPicture } from "./groundPrint";
 import { themeAtmosphereSources } from "./themeAtmospheres";
 
 const SOFT_PICTURES = {
@@ -18,12 +18,12 @@ const SOFT_PICTURES = {
   },
 } as const;
 
-/** The bundled print for a picture in a scheme; custom and plain have none. */
+/** The bundled print for a picture in a scheme; patterns, custom, and plain have none. */
 export function pictureSource(
   picture: GroundPicture,
   scheme: ThemeScheme,
 ): ImageSourcePropType | undefined {
   if (picture === "atmosphere") return themeAtmosphereSources[scheme];
-  if (picture === "custom" || picture === "plain") return undefined;
+  if (picture === "custom" || picture === "plain" || isGroundPattern(picture)) return undefined;
   return SOFT_PICTURES[picture][scheme];
 }

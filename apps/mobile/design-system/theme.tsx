@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   AccessibilityInfo,
+  Platform,
   View,
   useColorScheme,
   type LayoutChangeEvent,
@@ -8,20 +9,48 @@ import {
   type ViewStyle,
 } from "react-native";
 import type { ThemeSettings } from "@octant/contracts/theme";
-import { buildGlassMaterials, materialsForScheme, type GlassMaterialRecipe } from "./materials";
+import { buildGlassMaterials, type GlassMaterialRecipe } from "./materials";
 import { resolveThemeScheme, type ColorSchemePreference } from "./resolveThemeScheme";
-import type { AccentStylePreference, SurfaceStylePreference } from "./themeTypes";
+import type {
+  AccentStylePreference,
+  MobileCustomTheme,
+  MobileThemePresetId,
+  SurfaceStylePreference,
+} from "./themeTypes";
+import { topTone } from "./groundLegibility";
+import type { GroundPicture } from "./groundPrint";
 import { canvasLookThemeSettings } from "./lookTheme";
-import { colorsForScheme, type GlassMaterial, type ThemeColors, type ThemeScheme } from "./tokens";
+import {
+  colorsForScheme,
+  hasActiveGroundPicture,
+  type GlassMaterial,
+  type ThemeColors,
+  type ThemeScheme,
+} from "./tokens";
 
 export type { ColorSchemePreference } from "./resolveThemeScheme";
-export type { AccentStylePreference, SurfaceStylePreference } from "./themeTypes";
+export type {
+  AccentStylePreference,
+  MobileCustomTheme,
+  MobileThemePresetId,
+  SurfaceStylePreference,
+} from "./themeTypes";
 
 export interface ThemeContextValue {
   readonly preference: ColorSchemePreference;
   readonly scheme: ThemeScheme;
   readonly surfaceStyle: SurfaceStylePreference;
   readonly accentStyle: AccentStylePreference;
+  readonly themePresetId: MobileThemePresetId;
+  readonly customTheme?: MobileCustomTheme | undefined;
+  readonly reduceTransparency: boolean;
+  readonly increasedContrast: boolean;
+  /** Whether a background picture is active after accessibility checks (Increase Contrast). */
+  readonly backgroundActive: boolean;
+  /** That picture, or the plain page. */
+  readonly background: GroundPicture;
+  /** The paint for a cover at the top of the stage that passes for the background there. */
+  readonly topTone: string;
   readonly colors: ThemeColors;
   readonly materials: Record<GlassMaterial, GlassMaterialRecipe>;
 }
@@ -35,44 +64,114 @@ export function ThemeProvider(props: {
   readonly preference: ColorSchemePreference;
   readonly surfaceStyle?: SurfaceStylePreference;
   readonly accentStyle?: AccentStylePreference;
+  readonly themePresetId?: MobileThemePresetId;
+  readonly customTheme?: MobileCustomTheme | undefined;
+  readonly backgroundPicture?: GroundPicture | undefined;
+  readonly customBackgroundUri?: string | undefined;
+  /** Override for tests; live apps observe system Reduce Transparency automatically. */
+  readonly reduceTransparencyOverride?: boolean | undefined;
+  /** Override for tests; live apps observe system Increase Contrast automatically. */
+  readonly increasedContrastOverride?: boolean | undefined;
 }) {
   const systemScheme = useColorScheme();
-  const [reduceTransparency, setReduceTransparency] = useState(false);
+  const [systemReduceTransparency, setSystemReduceTransparency] = useState(false);
+  const [systemIncreasedContrast, setSystemIncreasedContrast] = useState(false);
+
   useEffect(() => {
     let active = true;
     if (typeof AccessibilityInfo?.isReduceTransparencyEnabled === "function") {
       void AccessibilityInfo.isReduceTransparencyEnabled()
         .then((enabled) => {
-          if (active) setReduceTransparency(enabled);
+          if (active) setSystemReduceTransparency(enabled);
         })
         .catch(() => undefined);
     }
-    const subscription =
+    const transparencySub =
       typeof AccessibilityInfo?.addEventListener === "function"
         ? AccessibilityInfo.addEventListener("reduceTransparencyChanged", (enabled) => {
-            if (active) setReduceTransparency(enabled);
+            if (active) setSystemReduceTransparency(enabled);
           })
         : undefined;
+
+    const android = Platform.OS === "android";
+    const contrastPromise = android
+      ? AccessibilityInfo?.isHighTextContrastEnabled?.()
+      : AccessibilityInfo?.isDarkerSystemColorsEnabled?.();
+    void contrastPromise
+      ?.then((enabled) => {
+        if (active) setSystemIncreasedContrast(enabled);
+      })
+      .catch(() => undefined);
+    const contrastSub =
+      typeof AccessibilityInfo?.addEventListener === "function"
+        ? AccessibilityInfo.addEventListener(
+            android ? "highTextContrastChanged" : "darkerSystemColorsChanged",
+            (enabled) => {
+              if (active) setSystemIncreasedContrast(enabled);
+            },
+          )
+        : undefined;
+
     return () => {
       active = false;
-      subscription?.remove();
+      transparencySub?.remove();
+      contrastSub?.remove();
     };
   }, []);
-  const surfaceStyle: SurfaceStylePreference = reduceTransparency
-    ? "flat"
-    : (props.surfaceStyle ?? "glass");
-  const accentStyle: AccentStylePreference = props.accentStyle ?? "colour";
+
+  const reduceTransparency = props.reduceTransparencyOverride ?? systemReduceTransparency;
+  const increasedContrast = props.increasedContrastOverride ?? systemIncreasedContrast;
+  const surfaceStyle: SurfaceStylePreference =
+    reduceTransparency || increasedContrast ? "flat" : (props.surfaceStyle ?? "glass");
+  const accentStyle: AccentStylePreference = increasedContrast
+    ? "mono"
+    : (props.accentStyle ?? "colour");
+  const themePresetId: MobileThemePresetId = props.themePresetId ?? "system";
+  const backgroundActive = hasActiveGroundPicture({
+    picture: props.backgroundPicture,
+    customImageUri: props.customBackgroundUri,
+    increasedContrast,
+  });
+
+  const background = backgroundActive ? (props.backgroundPicture ?? "plain") : "plain";
+
+  const customTheme = props.customTheme;
   const value = useMemo(() => {
     const scheme = resolveThemeScheme(props.preference, systemScheme);
+    const colors = colorsForScheme(scheme, accentStyle, undefined, {
+      presetId: themePresetId,
+      customTheme,
+      increasedContrast,
+      surfaceStyle,
+      overPicture: backgroundActive,
+    });
     return {
       preference: props.preference,
       scheme,
       surfaceStyle,
       accentStyle,
-      colors: colorsForScheme(scheme, accentStyle),
-      materials: materialsForScheme(scheme),
+      themePresetId,
+      ...(customTheme === undefined ? {} : { customTheme }),
+      reduceTransparency,
+      increasedContrast,
+      backgroundActive,
+      background,
+      topTone: topTone(background, colors, scheme),
+      colors,
+      materials: buildGlassMaterials(colors, scheme),
     } satisfies ThemeContextValue;
-  }, [accentStyle, props.preference, surfaceStyle, systemScheme]);
+  }, [
+    accentStyle,
+    background,
+    backgroundActive,
+    customTheme,
+    increasedContrast,
+    props.preference,
+    reduceTransparency,
+    surfaceStyle,
+    systemScheme,
+    themePresetId,
+  ]);
 
   return <ThemeContext.Provider value={value}>{props.children}</ThemeContext.Provider>;
 }
@@ -85,9 +184,28 @@ export function PairedPalette(props: {
   const value = useMemo<ThemeContextValue>(() => {
     const settings = props.settings;
     if (!settings) return local;
-    const accentStyle = settings.style === "mono" || settings.increasedContrast ? "mono" : "colour";
-    const colors = colorsForScheme(local.scheme, accentStyle, settings);
-    return { ...local, accentStyle, colors, materials: buildGlassMaterials(colors, local.scheme) };
+    const increasedContrast = local.increasedContrast || settings.increasedContrast;
+    const accentStyle = settings.style === "mono" || increasedContrast ? "mono" : "colour";
+    const surfaceStyle: SurfaceStylePreference =
+      local.reduceTransparency || increasedContrast ? "flat" : local.surfaceStyle;
+    const backgroundActive = increasedContrast ? false : local.backgroundActive;
+    const background = backgroundActive ? local.background : "plain";
+    const colors = colorsForScheme(local.scheme, accentStyle, settings, {
+      increasedContrast,
+      surfaceStyle,
+      overPicture: backgroundActive,
+    });
+    return {
+      ...local,
+      accentStyle,
+      surfaceStyle,
+      increasedContrast,
+      backgroundActive,
+      background,
+      topTone: topTone(background, colors, local.scheme),
+      colors,
+      materials: buildGlassMaterials(colors, local.scheme),
+    };
   }, [local, props.settings]);
   return <ThemeContext.Provider value={value}>{props.children}</ThemeContext.Provider>;
 }
@@ -110,7 +228,10 @@ export function CanvasLookPalette(props: {
   const look = useMemo(() => canvasLookThemeSettings(props.brand), [props.brand]);
   const value = useMemo<ThemeContextValue | undefined>(() => {
     if (look === undefined) return undefined;
-    const colors = colorsForScheme(look.scheme, "colour", look.settings);
+    const colors = colorsForScheme(look.scheme, "colour", look.settings, {
+      increasedContrast: local.increasedContrast,
+      surfaceStyle: local.surfaceStyle,
+    });
     return {
       ...local,
       scheme: look.scheme,

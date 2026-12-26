@@ -101,8 +101,7 @@ specified in [Canvas: Looks](canvas.md#looks),
 ### Look and template generator
 
 **Built in phase 3.** [Canvas: Your looks and templates](canvas.md#your-looks-and-templates)
-specifies your looks, look files, templates, and the looks and templates
-skills offer.
+specifies your looks, look files and templates.
 [Canvas: Making a look or a template with an agent](canvas.md#making-a-look-or-a-template-with-an-agent)
 specifies the generator dialog: its ways in (the **Look** panel, the New
 Canvas chooser, and the Artifacts header), its provider picker, Chat or the
@@ -110,8 +109,7 @@ current Work or Code Project, reference pictures, the authoring guides, and
 keeping one the person chose in a choice block, whose `candidates` arrive
 with Canvas schema version 36 and no new share version
 ([Canvas: Choice block](canvas.md#choice-block)).
-[Extensions and skills: A skill's Canvas contribution](extensions.md#a-skills-canvas-contribution)
-specifies what a skill may contribute. The library stays on the host.
+The library stays on the host.
 
 ### Public links
 
@@ -958,8 +956,8 @@ that changes what people can do links a user guide PR.
 3. **Generator and library (built).** Templates, your looks, look files,
    cached and Project faces in a look, the generator dialog with its provider
    picker, authoring guides, reference pictures, and the current Project, the
-   Artifacts header's ways in, keeping from a choice, and looks and templates
-   from skills ([Look and template generator](#look-and-template-generator)).
+   Artifacts header's ways in and keeping a look or template from a choice
+   ([Look and template generator](#look-and-template-generator)).
    No new dependency.
 4. **Documents without a new dependency (built).** The document header,
    figures and cross-references, footnotes, coloured code, reading view, page

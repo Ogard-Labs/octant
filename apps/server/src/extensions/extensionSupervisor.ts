@@ -79,7 +79,6 @@ export interface ExtensionTrustedHostStdioSandbox {
   readonly allowNetwork: boolean;
   readonly hostPath: string;
 }
-
 export interface ExtensionWindowsAppContainerSandbox {
   readonly kind: "windows-appcontainer";
   readonly scope: {

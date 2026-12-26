@@ -4,7 +4,7 @@ import {
   isAcpAgentKind,
   type AcpAgentKind,
 } from "@octant/contracts/acp-agent-profiles";
-import type { ProviderDriverKind } from "@octant/contracts/providers";
+import { isRetiredProviderDriverKind, type ProviderDriverKind } from "@octant/contracts/providers";
 import type { HiddenProviderModelRef, ProviderInstance } from "@octant/contracts/providers";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts/providers";
 import type { ProviderModelOptionValues } from "@octant/contracts/providers";
@@ -398,6 +398,10 @@ export function buildModelPickerGroups(input: ModelPickerInput): ReadonlyArray<P
   );
   const groups: PickerGroup[] = [];
   for (const instance of ordered) {
+    if (isRetiredProviderDriverKind(instance.driverKind)) {
+      maybeAppendUnavailableCurrent(groups, instance, input, undefined);
+      continue;
+    }
     if (isMediaProfileDriverKind(instance.driverKind)) continue;
     const observed = input.observedByInstance.get(instance.id);
     if (observed === undefined) {

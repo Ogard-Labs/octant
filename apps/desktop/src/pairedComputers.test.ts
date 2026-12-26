@@ -746,6 +746,57 @@ describe("forgetting a paired computer", () => {
   });
 });
 
+describe("the connections that wait for another request", () => {
+  /** One that waits, opened to a computer under its present pairing. */
+  function waits(pins: PairedComputerPins, origin: string) {
+    const close = vi.fn();
+    const kept = pins.connections.to(origin, "pairing", "own");
+    const connection = {
+      servedPin: "sha256-a",
+      heardAt: 0,
+      rest: () => undefined,
+      wake: () => true,
+      close,
+    } as unknown as Parameters<typeof kept.keep>[0];
+    kept.keep(connection, 60_000, kept.generation);
+    expect(close).not.toHaveBeenCalled();
+    return close;
+  }
+
+  it("end when the computer is added again, since the window has a new key for it", () => {
+    const pins = freshPins();
+    const added = {
+      origin: ORIGIN,
+      displayName: "Laptop",
+      pin: "sha256-a",
+      hostId: HOST_ID,
+      routes: [ORIGIN],
+    };
+    pins.recordAdded(added);
+    const closed = waits(pins, ORIGIN);
+    pins.recordAdded(added);
+    expect(closed).toHaveBeenCalledOnce();
+  });
+
+  it("end when the computer leaves the ones this window is introduced to", () => {
+    const pins = freshPins();
+    const other = "https://100.101.102.104:8443";
+    const member = (origin: string, hostId: string) => ({
+      origin,
+      displayName: "Laptop",
+      pin: "sha256-a",
+      hostId,
+    });
+    const stays = member(ORIGIN, HOST_ID);
+    pins.replaceHubMembers([stays, member(other, "22222222-2222-4222-8222-222222222222")]);
+    const kept = waits(pins, ORIGIN);
+    const closed = waits(pins, other);
+    pins.replaceHubMembers([stays]);
+    expect(closed).toHaveBeenCalledOnce();
+    expect(kept).not.toHaveBeenCalled();
+  });
+});
+
 describe("a window's introduction to its hub", () => {
   const member = (origin: string, name: string) => ({
     memberId: "22222222-2222-4222-8222-222222222222",

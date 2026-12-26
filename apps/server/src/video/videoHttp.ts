@@ -7,7 +7,6 @@ import {
 } from "@octant/provider-sdk/video-generation";
 import {
   fetchApprovedImageUrl,
-  makePinnedImageFetch,
   performImageHttpRequest,
   type ImageHttpFetch,
   type ImageHttpLimits,

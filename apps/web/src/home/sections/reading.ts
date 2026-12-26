@@ -216,7 +216,7 @@ export function figuresReading(
 
 /**
  * What every widget reading one source says when it has nothing: the read
- * supplies it, so a plugin's widget and Octant's say the same thing.
+ * supplies it, so a personal widget and Octant's say the same thing.
  */
 export const HOME_READ_EMPTY_SENTENCES: { readonly [Read in HomeWidgetRead]: string } = {
   "waiting-requests": "Nothing is waiting for you.",

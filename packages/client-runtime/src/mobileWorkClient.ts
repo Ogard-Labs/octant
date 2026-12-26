@@ -1,6 +1,7 @@
 import type { MobileCodeProjectOption } from "./mobileCodeCreateClient";
 import { postWithTypedClaim } from "./typedClaim";
 import {
+  HELD_STREAM_MEDIA_TYPE,
   APPROVAL_ANSWERS_READ,
   decodeBindingRevisionId,
   decodeProjectCommand,
@@ -31,6 +32,7 @@ import {
   WorkThreadTranscript,
   WorkThreadTranscriptWindow,
   type WorkTurnState,
+  type WorkTurnStreamFrame,
   type ProjectSummary,
   WorkThreadBootstrap,
   WorkThreadView,
@@ -54,6 +56,7 @@ import {
   type MobileRemoteTransport,
 } from "./mobileInboxClient";
 import { fetchMobileServerProjects, type ServerProjectEntry } from "./mobileServerProjectsClient";
+import { iterateWorkTurnNdjson } from "./workTurnNdjsonStream";
 
 export interface MobileWorkProjectOption {
   readonly projectId: string;
@@ -558,6 +561,12 @@ export const MOBILE_WORK_WINDOW_TURNS = 30;
 export interface MobileWorkTurns {
   readonly turns: ReadonlyArray<WorkTurnState>;
   readonly hasEarlier: boolean;
+  /**
+   * The live frame these turns are current to: what `followMobileWorkTurns`
+   * asks after. Absent for a page of earlier turns and for a host without the
+   * window read, whose turns are followed by reading them again.
+   */
+  readonly liveCursor?: number;
 }
 
 /**
@@ -569,12 +578,16 @@ export interface MobileWorkTurns {
 export async function loadMobileWorkTurns(
   transport: MobileRemoteTransport,
   threadId: string,
-  options: { readonly before?: string } = {},
+  options: {
+    readonly before?: string;
+    /** How many turns at the most; a whole window when it is left out. */
+    readonly limit?: number;
+  } = {},
 ): Promise<MobileWorkTurns> {
   const response = await transport.authenticatedFetch({
     method: "GET",
     path: `/api/work/turns/window/${encodeURIComponent(threadId)}`,
-    query: `?limit=${MOBILE_WORK_WINDOW_TURNS}${
+    query: `?limit=${String(options.limit ?? MOBILE_WORK_WINDOW_TURNS)}${
       options.before === undefined ? "" : `&before=${encodeURIComponent(options.before)}`
     }`,
   });
@@ -593,7 +606,63 @@ export async function loadMobileWorkTurns(
   if (String(window.threadId) !== threadId) {
     throw new MobileInboxFailure("unavailable", "Work transcript identity mismatch.");
   }
-  return { turns: window.turns, hasEarlier: window.hasEarlier };
+  return {
+    turns: window.turns,
+    hasEarlier: window.hasEarlier,
+    ...(options.before === undefined ? { liveCursor: window.liveCursor } : {}),
+  };
+}
+
+/** How a live read of a Work thread's turns ended. */
+export type MobileWorkFollow =
+  /** The stream was open, and the host or the way to it closed it. */
+  | { readonly status: "closed" }
+  /** A host without the stream: the turns are read again instead. */
+  | { readonly status: "unsupported" };
+
+/**
+ * Follows a Work thread's running turn over one held answer. The host sends
+ * each change as it happens, and `onFrames` gets those that arrived together
+ * at once. A `snapshot-required` frame says the frames no longer follow the
+ * turns held: the caller reads them again. `onHeard` is told each time
+ * anything arrives, the host's blank lines too, so a caller can tell a quiet
+ * turn from a connection that went silent. A broken stream throws; what came
+ * before it was handed over.
+ */
+export async function followMobileWorkTurns(input: {
+  readonly transport: MobileRemoteTransport;
+  readonly threadId: string;
+  /** The live frame the held turns are current to. */
+  readonly afterSequence: number;
+  readonly signal: AbortSignal;
+  readonly onFrames: (frames: ReadonlyArray<WorkTurnStreamFrame>) => void;
+  readonly onHeard?: () => void;
+}): Promise<MobileWorkFollow> {
+  const response = await input.transport.authenticatedFetch({
+    method: "GET",
+    path: `/api/work/turns/stream/${encodeURIComponent(input.threadId)}`,
+    query: `?afterSequence=${String(input.afterSequence)}`,
+    headers: { accept: `application/x-ndjson, ${HELD_STREAM_MEDIA_TYPE}` },
+    signal: input.signal,
+  });
+  if (response.status === 404) return { status: "unsupported" };
+  if (!response.ok) {
+    throw new MobileInboxFailure(
+      response.status === 403 ? "rejected" : "unavailable",
+      "Could not follow the Work turn on the host.",
+    );
+  }
+  input.onHeard?.();
+  for await (const frames of iterateWorkTurnNdjson(response, {
+    threadId: input.threadId,
+    afterSequence: input.afterSequence,
+    signal: input.signal,
+    invalid: (message) => new MobileInboxFailure("unavailable", message),
+    ...(input.onHeard === undefined ? {} : { onBytes: input.onHeard }),
+  })) {
+    input.onFrames(frames);
+  }
+  return { status: "closed" };
 }
 
 /**

@@ -193,13 +193,20 @@ describe("CodeThreadControllerSlots", () => {
     const registry = createCodeThreadControllers();
     const setPendingDraft = vi.fn();
     const showTurnRefusal = vi.fn();
-    registry.restoreDraft(threadA, "Retry this prompt", "Provider unavailable");
+    const refusedTurn = "70000000-0000-4000-8000-000000000001" as never;
+    registry.restoreDraft(
+      threadA,
+      "Retry this prompt",
+      "Provider unavailable",
+      undefined,
+      refusedTurn,
+    );
     registry.publish(threadA, { status: "loading", setPendingDraft, showTurnRefusal } as never);
     expect(showTurnRefusal).not.toHaveBeenCalled();
     registry.publish(threadA, { status: "ready", setPendingDraft, showTurnRefusal } as never);
     registry.publish(threadA, { status: "ready", setPendingDraft, showTurnRefusal } as never);
     expect(setPendingDraft).toHaveBeenCalledExactlyOnceWith("Retry this prompt");
-    expect(showTurnRefusal).toHaveBeenCalledExactlyOnceWith("Provider unavailable");
+    expect(showTurnRefusal).toHaveBeenCalledExactlyOnceWith("Provider unavailable", refusedTurn);
   });
 
   it("discards a queued prompt restoration when its task tab is released", () => {

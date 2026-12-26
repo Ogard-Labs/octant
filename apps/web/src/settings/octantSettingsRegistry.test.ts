@@ -726,9 +726,17 @@ describe("octantSettingsRegistry", () => {
       "mcp-servers",
       "discovered-mcp-servers",
       "cloud-documents",
+      "marketplace-fetches",
       "provider-tooling-account",
       "provider-tooling-configured",
     ]);
+    expect(connectors?.settings.find((s) => s.id === "marketplace-fetches")).toEqual({
+      id: "marketplace-fetches",
+      label: "Package downloads",
+      scope: "host",
+      keywords:
+        "package downloads providers connectors npm github registry check install privacy off",
+    });
     const skills = octantSettingsRegistry.sections.find((s) => s.id === "skills");
     expect(skills?.label).toBe("Skills");
     expect(skills?.scope).toBe("host");

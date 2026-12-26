@@ -26,7 +26,7 @@ import type { AddressInfo } from "node:net";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { Cause, Effect, Exit, Option, Queue, Stream } from "effect";
+import { Effect, Queue, Stream } from "effect";
 import { ConcurrencyConflict } from "../persistence/journalErrors";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
@@ -952,85 +952,64 @@ describe("ProviderService", () => {
     expect(createFixture.append).not.toHaveBeenCalled();
   });
 
-  it("reports an outside driver instance as not admitted, with no models, and never builds its driver", async () => {
-    const driver = vi.fn((): never => {
-      throw new Error("An outside driver must not be built before it is admitted.");
-    });
-    const fixture = serviceFixture({
-      instances: [outsideProvider()],
-      withCatalogPersistence: true,
-      initialCatalog: persistedCatalog(),
-      driver,
-    });
-    // A ready observation left over from elsewhere must not leak models.
-    fixture.runtime.setObservedState(observation());
-
-    const snapshot = await fixture.service.bootstrap(windowId);
-    expect(snapshot.catalogs).toBeUndefined();
-    expect(snapshot.observedStates).toHaveLength(1);
-    const [blocked] = snapshot.observedStates;
-    expect(blocked).toMatchObject({
-      instanceId,
-      readiness: "unavailable",
-      processState: "stopped",
-      models: [],
-      reason: "driver-not-admitted",
-      message: "This provider driver is not available.",
-    });
-    expect(new Set(Object.values(blocked?.capabilities ?? {}))).toEqual(new Set(["unavailable"]));
-
-    await expect(fixture.service.probe(windowId, instanceId)).rejects.toThrow(/not available/);
-    expect(fixture.runtime.observedState(instanceId)).toMatchObject({
-      readiness: "unavailable",
-      models: [],
-      reason: "driver-not-admitted",
-    });
-    await fixture.service.warmEnabledProviders();
-    expect(fixture.probe).not.toHaveBeenCalled();
-    expect(driver).not.toHaveBeenCalled();
-  });
-
-  describe("retired outside driver provider commands", () => {
-    const boundDriver = {
-      extensionId: "00000000-0000-4000-8000-000000000911",
-      packageId: "00000000-0000-4000-8000-000000000912",
-      componentId: "provider-driver",
-      version: "1.2.0",
-      digest: `sha256:${"a".repeat(64)}`,
-    };
-    const keyedConfiguration = {
-      kind: "outside-harness-endpoint",
-      driver: boundDriver,
-      baseUrl: "https://models.example.test/v1/",
-      key: { header: "authorization", scheme: "Bearer" },
-      modelIds: ["local-model"],
-    };
-
-    it("refuses creating or reconfiguring outside driver providers with unsupported", async () => {
-      const fixture = serviceFixture({
-        instances: [outsideProvider({ configuration: keyedConfiguration })],
+  it.each(["outside-harness-endpoint", "outside-image", "outside-video"] as const)(
+    "keeps a historical %s instance unavailable even when bundled drivers are admitted",
+    async (kind) => {
+      const driver = vi.fn((): never => {
+        throw new Error("A retired driver must never be built.");
       });
+      const fixture = serviceFixture({
+        instances: [outsideProvider(kind)],
+        isDriverPluginEffective: () => true,
+        withCatalogPersistence: true,
+        initialCatalog: persistedCatalog(),
+        driver,
+      });
+      // A ready observation left over from elsewhere must not leak models.
+      fixture.runtime.setObservedState(observation());
 
-      await expect(
-        fixture.service.execute(windowId, {
-          kind: "create-outside-harness-endpoint-provider",
-          instanceId: "00000000-0000-4000-8000-000000000919" as never,
-          expectedVersion: 0,
-          displayName: "Retired outside provider",
-          configuration: keyedConfiguration,
-        } as never),
-      ).rejects.toMatchObject({ failure: { category: "unsupported" } });
+      const snapshot = await fixture.service.bootstrap(windowId);
+      expect(snapshot.instances).toEqual([outsideProvider(kind)]);
+      expect(snapshot.catalogs).toBeUndefined();
+      expect(snapshot.observedStates).toHaveLength(1);
+      const [blocked] = snapshot.observedStates;
+      expect(blocked).toMatchObject({
+        instanceId,
+        readiness: "unavailable",
+        processState: "stopped",
+        models: [],
+        reason: "driver-not-admitted",
+        message: "This provider driver is not available.",
+      });
+      expect(new Set(Object.values(blocked?.capabilities ?? {}))).toEqual(new Set(["unavailable"]));
 
-      await expect(
-        fixture.service.execute(windowId, {
-          kind: "change-outside-harness-endpoint-configuration",
-          instanceId,
-          expectedVersion: 1,
-          configuration: keyedConfiguration,
-        } as never),
-      ).rejects.toMatchObject({ failure: { category: "unsupported" } });
-      expect(fixture.append).not.toHaveBeenCalled();
-    });
+      await expect(fixture.service.probe(windowId, instanceId)).rejects.toThrow(/not available/);
+      expect(fixture.runtime.observedState(instanceId)).toMatchObject({
+        readiness: "unavailable",
+        models: [],
+        reason: "driver-not-admitted",
+      });
+      await fixture.service.warmEnabledProviders();
+      expect(fixture.probe).not.toHaveBeenCalled();
+      expect(driver).not.toHaveBeenCalled();
+    },
+  );
+
+  it("reports an off historical provider as unavailable and refuses to turn it back on", async () => {
+    const account = { ...outsideProvider("outside-harness-endpoint"), enabled: false };
+    const fixture = serviceFixture({ instances: [account] });
+    expect((await fixture.service.bootstrap(windowId)).observedStates).toMatchObject([
+      { instanceId, readiness: "unavailable", reason: "driver-not-admitted" },
+    ]);
+    await expect(
+      fixture.service.execute(windowId, {
+        kind: "set-provider-enabled",
+        instanceId,
+        expectedVersion: 1,
+        enabled: true,
+      }),
+    ).rejects.toThrow(/not available/);
+    expect(fixture.append).not.toHaveBeenCalled();
   });
 
   it("refuses to probe an image profile and records no observation", async () => {
@@ -6380,7 +6359,6 @@ function serviceFixture(
     readonly withCatalogPersistence?: boolean;
     readonly initialCatalog?: ProviderCatalogSnapshot;
     readonly isDriverPluginEffective?: (driverKind: ProviderInstance["driverKind"]) => boolean;
-    readonly isOutsideDriverAdmitted?: (instance: ProviderInstance) => boolean;
     readonly isProviderExecutableAvailable?: (instance: ProviderInstance) => boolean;
     readonly runCliUpdate?: ProviderServiceOptions["runCliUpdate"];
     readonly latestNpmVersion?: ProviderServiceOptions["latestNpmVersion"];
@@ -6480,9 +6458,6 @@ function serviceFixture(
       ...(options.isDriverPluginEffective === undefined
         ? {}
         : { isDriverPluginEffective: options.isDriverPluginEffective }),
-      ...(options.isOutsideDriverAdmitted === undefined
-        ? {}
-        : { isOutsideDriverAdmitted: options.isOutsideDriverAdmitted }),
       ...(options.isProviderExecutableAvailable === undefined
         ? {}
         : { isProviderExecutableAvailable: options.isProviderExecutableAvailable }),
@@ -6511,13 +6486,13 @@ function provider(overrides: Record<string, unknown> = {}) {
   });
 }
 
-function outsideProvider(overrides: Record<string, unknown> = {}) {
+function outsideProvider(kind: "outside-harness-endpoint" | "outside-image" | "outside-video") {
   return decodeProviderInstance({
     id: instanceId,
     displayName: "Local chat server",
-    driverKind: "outside-harness-endpoint",
+    driverKind: kind,
     configuration: {
-      kind: "outside-harness-endpoint",
+      kind,
       driver: {
         extensionId: "00000000-0000-4000-8000-000000000911",
         packageId: "00000000-0000-4000-8000-000000000912",
@@ -6526,14 +6501,15 @@ function outsideProvider(overrides: Record<string, unknown> = {}) {
         digest: `sha256:${"a".repeat(64)}`,
       },
       baseUrl: "http://127.0.0.1:8080/",
-      modelIds: ["local-model"],
+      ...(kind === "outside-harness-endpoint"
+        ? { modelIds: ["local-model"] }
+        : { modelAllowlist: ["local-model"], defaultModel: "local-model" }),
     },
     enabled: true,
     environmentPolicy: "inherit-host",
     version: 1,
     createdAt: now,
     updatedAt: now,
-    ...overrides,
   });
 }
 

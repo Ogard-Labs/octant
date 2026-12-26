@@ -1,4 +1,4 @@
-import { CanvasDocumentRecipe } from "@octant/contracts/canvas-skill";
+import { CanvasDocumentRecipe } from "@octant/contracts/canvas-document-recipe";
 import { Schema } from "effect";
 
 /**

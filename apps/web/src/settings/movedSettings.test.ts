@@ -370,7 +370,6 @@ const ROWS_TAKEN_IN: Readonly<Record<string, string>> = {
   "appearance.scheme.backdrop": "app-background",
   "computer-use-permission-actions": "computer-use-setup",
   "harness-computer": "orchestration-computer",
-  "marketplace-fetches": "connectors-catalog",
   "thread-provider-icons": "sidebar-activity-rows",
 };
 

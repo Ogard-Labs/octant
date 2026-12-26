@@ -18,11 +18,11 @@ import type { ExtensionPackageManifest } from "@octant/contracts/extensions";
 import { isRetiredStoredComponent } from "@octant/plugin-host/activation";
 import type { ExtensionPackageStore, ExtensionVersionReference } from "./extensionPackageStore";
 import {
-  decideOutsideDriverNewPublisher,
-  outsideDriverPublisherPinAtTrust,
+  decideExtensionNewPublisher,
+  extensionPublisherPinAtTrust,
   sameExtensionSource,
   unsignedUpdateKeepsApprovals,
-} from "@octant/domain/outside-driver-publisher-policy";
+} from "@octant/domain/extension-publisher-policy";
 import type { ExtensionRuntimeEvidence } from "./extensionSupervisor";
 
 export type ExtensionLifecycleFaultPoint = "after-prepared" | "after-promotion" | "after-commit";
@@ -110,7 +110,7 @@ export class ExtensionLifecycleService {
    * Installs a package. With `trust`, the person's one confirmation also
    * trusts its source, and with `enable` beside it also turns the package
    * and each of its components on. The journal holds the install, the trust,
-   * and each switch as their own events. If the trust is refused (a driver
+   * and each switch as their own events. If the trust is refused (a package
    * whose publisher changed), the package stays installed untrusted and
    * nothing is turned on; `enable` without `trust` turns nothing on either.
    */
@@ -163,11 +163,7 @@ export class ExtensionLifecycleService {
           ? []
           : [{ kind: "plugin-desired-state-changed" as const, desired: true }]),
         ...installedManifest(record)
-          .components.filter(
-            (component) =>
-              !isRetiredStoredComponent(component) &&
-              record.componentDesired[component.id] !== true,
-          )
+          .components.filter((component) => record.componentDesired[component.id] !== true)
           .map((component) => ({
             kind: "component-desired-state-changed" as const,
             componentId: component.id,
@@ -351,7 +347,7 @@ export class ExtensionLifecycleService {
     }
     const manifest = installedManifest(record);
     const pin = command.trusted
-      ? outsideDriverPublisherPinAtTrust(record.publisherPin, manifest.provenance.publisherKey)
+      ? extensionPublisherPinAtTrust(record.publisherPin, manifest.provenance.publisherKey)
       : undefined;
     this.#append(
       command.extensionId,
@@ -387,7 +383,7 @@ export class ExtensionLifecycleService {
     const record = this.#stateMutationRecord(command.extensionId, command.expectedStateVersion);
     const manifest = installedManifest(record);
     assertSupportedPackage(manifest);
-    const decision = decideOutsideDriverNewPublisher({
+    const decision = decideExtensionNewPublisher({
       pinned: record.publisherPin,
       selected: manifest.provenance.publisherKey,
       confirmed: command.publisherKey,
@@ -900,17 +896,17 @@ export class ExtensionLifecycleService {
   }
 }
 
+function assertSupportedPackage(manifest: ExtensionPackageManifest): void {
+  if (manifest.components.every(isRetiredStoredComponent)) {
+    throw new ExtensionLifecycleServiceError("unavailable", "This package is no longer supported.");
+  }
+}
+
 function installedManifest(record: ProjectedExtensionRecord): ExtensionPackageManifest {
   if (record.current === undefined) {
     throw new ExtensionLifecycleServiceError("invalid", "Extension package is not installed.");
   }
   return record.current;
-}
-
-function assertSupportedPackage(manifest: ExtensionPackageManifest): void {
-  if (manifest.components.length > 0 && manifest.components.every(isRetiredStoredComponent)) {
-    throw new ExtensionLifecycleServiceError("unavailable", "This package is no longer supported.");
-  }
 }
 
 export const NOOP_EXTENSION_SUPERVISOR: ExtensionSupervisorPort = {

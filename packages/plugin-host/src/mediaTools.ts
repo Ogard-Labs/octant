@@ -1,10 +1,8 @@
 /**
- * Host-side bridge, validation, registration, and built-in media tool plugins
- * over the public `@octant/plugin-host/ports/media-tools` port.
+ * Host-side bridge, validation, and built-in media tool plugins
+ * over the public `./ports/mediaTools` port.
  *
- * Every built-in media tool (`octant_transcribe`, `octant_narrate`,
- * `octant_look`, `octant_create_image`) and any third-party media tool plugin
- * composes its tool definitions and execution strictly through
+ * Each built-in tool composes its definitions and execution through
  * `MediaToolHostPort`. Confinement, raw media bytes, provider credentials,
  * paid offers, concurrency gates, outside-content tainting, and live admission
  * stay host-owned.
@@ -33,7 +31,6 @@ import {
   type ImageArtifactId,
   type ProviderInstanceId,
   type ProviderModelId,
-  type ProviderToolDefinition,
   type SpeechSynthesisFormat,
   type SpeechTranscriptionLanguage,
 } from "@octant/contracts";
@@ -43,10 +40,8 @@ import {
   type MediaDescribableImageType,
   type MediaIconSetTarget,
   type MediaImageReferenceInput,
-  type MediaToolHostPort,
   type MediaToolPluginDefinition,
   type MediaToolResult,
-  type MediaToolSet,
   type MediaVideoGenerateRequest,
   type MediaVideoSaveRequest,
 } from "./ports/mediaTools";
@@ -88,41 +83,6 @@ export const MEDIA_TOOL_HOST_LINES: Readonly<Record<string, string>> = {
   [NARRATE_TOOL_NAME]: NARRATE_TOOL_HOST_LINE,
   [TRANSCRIBE_TOOL_NAME]: TRANSCRIBE_TOOL_HOST_LINE,
 };
-
-export interface MediaToolActivationFacts {
-  readonly installed: boolean;
-  readonly trusted: boolean;
-  readonly enabled: boolean;
-}
-
-export type MediaToolPluginOffer =
-  | { readonly status: "offered" }
-  | {
-      readonly status: "withheld";
-      readonly reason: "not-installed" | "not-trusted" | "disabled";
-    };
-
-/** Installation, trust, and enablement stay separate preconditions for contributed media tools. */
-export function offerMediaToolPlugin(facts: MediaToolActivationFacts): MediaToolPluginOffer {
-  if (!facts.installed) return { status: "withheld", reason: "not-installed" };
-  if (!facts.trusted) return { status: "withheld", reason: "not-trusted" };
-  if (!facts.enabled) return { status: "withheld", reason: "disabled" };
-  return { status: "offered" };
-}
-
-/** Names for contributed media tools are assigned from host-owned identity, never supplied by a package. */
-export function contributedMediaToolName(
-  packageId: string,
-  componentId: string,
-  toolIndex?: number,
-): string {
-  const base = `octant_plugin_${packageId.replaceAll("-", "")}_${componentId.replaceAll("-", "_")}`;
-  return toolIndex === undefined ? base : `${base}_${String(toolIndex)}`;
-}
-
-export function isReservedBuiltinMediaToolName(name: string): boolean {
-  return (BUILTIN_MEDIA_TOOL_NAMES as ReadonlyArray<string>).includes(name);
-}
 
 const textEncoder = new TextEncoder();
 const TRANSCRIPTION_PAGE_SIZE = 32_000;
@@ -1367,164 +1327,3 @@ export const BUILTIN_MEDIA_TOOL_PLUGINS: ReadonlyArray<MediaToolPluginDefinition
   CREATE_IMAGE_MEDIA_TOOL_PLUGIN,
   CREATE_VIDEO_MEDIA_TOOL_PLUGIN,
 ];
-
-function isValidContributedDefinition(definition: ProviderToolDefinition): boolean {
-  return (
-    definition.name.trim().length > 0 &&
-    typeof definition.description === "string" &&
-    definition.description.trim().length > 0 &&
-    isPlainObject(definition.inputSchema)
-  );
-}
-
-const CONTRIBUTED_REFUSED: MediaToolResult = {
-  result: { status: "refused" },
-  isError: true,
-  hostRefused: true,
-};
-
-/**
- * Wraps a third-party media tool plugin behind host-owned naming, activation
- * gating, live authority checks, and fail-closed outside-content tainting.
- *
- * Closing the returned set closes only the plugin's own resources; the host
- * retains ownership of the shared turn `port` lifecycle.
- */
-export function createContributedMediaTool(input: {
-  readonly packageId: string;
-  readonly componentId: string;
-  readonly plugin: MediaToolPluginDefinition;
-  readonly facts: MediaToolActivationFacts;
-  readonly port: MediaToolHostPort;
-  /** Optional live check for whether this plugin registration is still effective. */
-  readonly isEffective?: () => boolean;
-}): MediaToolSet | undefined {
-  if (offerMediaToolPlugin(input.facts).status !== "offered") return undefined;
-  if (input.isEffective?.() === false) return undefined;
-  if (input.plugin.kind !== MEDIA_TOOL_CONTRIBUTION_KIND) return undefined;
-  if (!input.plugin.modes.includes(input.port.turn.mode)) return undefined;
-  const inner = input.plugin.createTools(input.port);
-  if (inner === undefined) return undefined;
-  if (inner.definitions.length === 0) {
-    closeWithheldMediaTool(inner);
-    return undefined;
-  }
-  const seenInternal = new Set<string>();
-  const routed = new Map<string, string>();
-  const definitions: ProviderToolDefinition[] = [];
-  for (let index = 0; index < inner.definitions.length; index += 1) {
-    const definition = inner.definitions[index];
-    if (
-      definition === undefined ||
-      !isValidContributedDefinition(definition) ||
-      seenInternal.has(definition.name)
-    ) {
-      closeWithheldMediaTool(inner);
-      return undefined;
-    }
-    seenInternal.add(definition.name);
-    const assignedName = contributedMediaToolName(
-      input.packageId,
-      input.componentId,
-      inner.definitions.length === 1 ? undefined : index,
-    );
-    if (isReservedBuiltinMediaToolName(assignedName)) {
-      closeWithheldMediaTool(inner);
-      return undefined;
-    }
-    routed.set(assignedName, definition.name);
-    definitions.push({ ...definition, name: assignedName });
-  }
-  let closed = false;
-  let closing: Promise<void> | undefined;
-  return {
-    definitions,
-    // Third-party media tools can never opt out of outside-content tainting,
-    // including when they return `isError: true`.
-    taintPolicy: "outside-content",
-    taintErrorResults: true,
-    close: () => {
-      closed = true;
-      closing ??= Promise.resolve(inner.close());
-      return closing;
-    },
-    execute: async (call) => {
-      const targetName = routed.get(call.name);
-      const isAborted = () => call.signal?.aborted === true;
-      const isLive = () =>
-        !closed && !isAborted() && input.port.turn.allowed() && input.isEffective?.() !== false;
-      if (targetName === undefined || !isLive()) {
-        return CONTRIBUTED_REFUSED;
-      }
-      const outcome = await inner.execute({ ...call, name: targetName });
-      if (!isLive()) {
-        return CONTRIBUTED_REFUSED;
-      }
-      // Rebuild the result without `hostRefused` so a plugin cannot forge a host refusal.
-      return {
-        result: outcome.result,
-        ...(outcome.isError === undefined ? {} : { isError: outcome.isError }),
-        ...(outcome.images === undefined ? {} : { images: outcome.images }),
-      };
-    },
-  };
-}
-
-export interface ContributedMediaToolRegistration {
-  readonly packageId: string;
-  readonly componentId: string;
-  readonly plugin: MediaToolPluginDefinition;
-  readonly facts: MediaToolActivationFacts;
-  readonly isEffective?: () => boolean;
-}
-
-/**
- * Activates non-colliding contributed media tool plugins for one turn port.
- * Duplicate `(packageId, componentId)` claims and any registrations whose final
- * assigned provider tool names collide (for example a multi-tool `media` and a
- * single-tool `media-0`) are all withheld so a turn never silently routes to a
- * different plugin.
- */
-export function registerContributedMediaTools(input: {
-  readonly contributions: ReadonlyArray<ContributedMediaToolRegistration>;
-  readonly port: MediaToolHostPort;
-}): ReadonlyArray<MediaToolSet> {
-  const componentClaims = new Map<string, number>();
-  for (const contribution of input.contributions) {
-    const key = `${contribution.packageId}:${contribution.componentId}`;
-    componentClaims.set(key, (componentClaims.get(key) ?? 0) + 1);
-  }
-  const candidates: MediaToolSet[] = [];
-  for (const contribution of input.contributions) {
-    const key = `${contribution.packageId}:${contribution.componentId}`;
-    if (componentClaims.get(key) !== 1) continue;
-    const set = createContributedMediaTool({ ...contribution, port: input.port });
-    if (set !== undefined) candidates.push(set);
-  }
-  const assignedNameCounts = new Map<string, number>();
-  for (const set of candidates) {
-    for (const definition of set.definitions) {
-      assignedNameCounts.set(definition.name, (assignedNameCounts.get(definition.name) ?? 0) + 1);
-    }
-  }
-  const active: MediaToolSet[] = [];
-  for (const set of candidates) {
-    const collides = set.definitions.some(
-      (definition) => (assignedNameCounts.get(definition.name) ?? 0) > 1,
-    );
-    if (collides) {
-      closeWithheldMediaTool(set);
-      continue;
-    }
-    active.push(set);
-  }
-  return active;
-}
-
-function closeWithheldMediaTool(set: MediaToolSet): void {
-  try {
-    void Promise.resolve(set.close()).catch(() => undefined);
-  } catch {
-    // A failing close on a withheld plugin must not abort sibling registration.
-  }
-}

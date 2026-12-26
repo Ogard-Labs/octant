@@ -99,9 +99,7 @@ export function ThemeAppearanceEditor(props: {
       .map((preset) => ({ id: String(preset.id), label: preset.displayName })),
     { id: CUSTOM_THEME_PRESET_ID, label: "Custom" },
   ];
-  // A stored preset that is no longer offered (its plugin was switched off or
-  // removed) draws the default theme, so the picker shows the default too.
-  // The stored choice is kept and returns with the plugin.
+  // Match the renderer fallback without rewriting an unavailable stored choice.
   const shownPreset = (mode: "light" | "dark", stored: string | undefined) =>
     stored !== undefined && presetOptions(mode).some((option) => option.id === stored)
       ? stored

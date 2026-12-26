@@ -1618,7 +1618,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
     {
       ...octantSettingsNavigation.connectors,
       keywords:
-        "mcp connectors servers curated catalog oauth sign-in cloud documents google drive onedrive outlook paper linear slack github discovered local tools claude codex offer in every new thread project pins",
+        "mcp connectors servers curated catalog oauth sign-in cloud documents google drive onedrive outlook paper linear slack github discovered local tools claude codex offer in every new thread project pins package downloads",
       settings: [
         {
           id: settingId("connectors-catalog"),
@@ -1647,6 +1647,13 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           scope: "thread",
           nativeRequired: "cloudDocumentsAvailable",
           keywords: "connect account Google Drive Picker OneDrive Outlook mail files SharePoint",
+        },
+        {
+          id: settingId("marketplace-fetches"),
+          label: "Package downloads",
+          scope: "host",
+          keywords:
+            "package downloads providers connectors npm github registry check install privacy off",
         },
         {
           id: settingId("provider-tooling-account"),
@@ -3078,7 +3085,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Data map",
           scope: "host",
           keywords:
-            "data map privacy stored location journal projections artifacts credentials keychain secret-service caches provider calls update checks marketplace",
+            "data map privacy stored location journal projections artifacts credentials keychain secret-service caches provider calls update checks package downloads",
         },
       ],
     },

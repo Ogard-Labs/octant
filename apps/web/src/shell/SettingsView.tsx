@@ -263,6 +263,10 @@ import {
   BuiltInIntegrationsSection,
   BuiltInWorkspacesSection,
 } from "../settings/BuiltInFeatureSwitches";
+import {
+  PackageDownloadDisclosure,
+  PackageDownloadSettings,
+} from "../settings/PackageDownloadSettings";
 import { OpenInApplicationSettings } from "../settings/OpenInApplicationSettings";
 import { SkillFolderSettingsPanel } from "../settings/SkillFolderSettings";
 import { ProviderUsageLimitsPanel } from "../usage/ProviderUsageLimitsPanel";
@@ -2188,6 +2192,8 @@ function ActiveSectionContent({
         </div>
       );
     case "connectors":
+      // Package downloads is this host's own switch, so it stays reachable
+      // while the extension catalog is loading or unavailable.
       return (
         <ConnectorsSection
           focusedSetting={focusedSetting}
@@ -2590,11 +2596,9 @@ function ProviderCatalogSection(props: {
                     onConnect: discoveryController.connect,
                   },
                 })}
-            credentialManagementAvailable={controller.credentialManagementAvailable}
             instances={controller.instances}
             {...(controller.message === undefined ? {} : { message: controller.message })}
             observedByInstance={controller.observedByInstance}
-            onAddOutsideProvider={controller.createOutsideProvider}
             {...(client === undefined
               ? {}
               : {
@@ -2603,9 +2607,6 @@ function ProviderCatalogSection(props: {
                   onStopCliInstall: (driverKind: ProviderCliInstallDriverKind) =>
                     stopProviderCliInstall(client, driverKind),
                 })}
-            {...(controller.snapshot?.outsideDrivers === undefined
-              ? {}
-              : { outsideDrivers: controller.snapshot.outsideDrivers })}
             onDetailChange={(entryName) => {
               setSetupOpen(entryName !== undefined);
               props.onDetailChange(entryName);
@@ -2823,7 +2824,7 @@ function NotificationsSection({
   );
 }
 
-/** Settings › MCP & Connectors: curated connectors, MCP servers, and Claude/Codex own tools. */
+/** Settings › MCP & Connectors: curated connectors, MCP servers, package downloads, and Claude/Codex own tools. */
 function ConnectorsSection({
   focusedSetting,
   onApplyDeepLink,
@@ -2889,6 +2890,25 @@ function ConnectorsSection({
               })}
         />
       )}
+      <SettingsSection title="Downloads">
+        <div className="setgroup">
+          <SettingRow
+            description="Allow provider version checks and downloads for providers and Connectors."
+            focused={focusedSetting === settingId("marketplace-fetches")}
+            label="Package downloads"
+            scope="host"
+            settingId="marketplace-fetches"
+          >
+            <PackageDownloadSettings
+              enabled={props.settings.marketplaceFetchesEnabled}
+              onEnabledChange={(enabled) =>
+                props.onSettingsChange({ marketplaceFetchesEnabled: enabled })
+              }
+            />
+          </SettingRow>
+          <PackageDownloadDisclosure />
+        </div>
+      </SettingsSection>
     </div>
   );
 }

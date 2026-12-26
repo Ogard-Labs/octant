@@ -165,8 +165,12 @@ export function graphOperation(
       redirect: manual ? "manual" : "error",
       ...(upload ? { method: "PUT", body: new Uint8Array(upload.bytes) } : { method: "GET" }),
     });
-    if (!response.redirected && response.status === 401) options.unauthorized?.(access);
-    if (response.redirected || !live() || response.status === 401) {
+    if (response.redirected || !live()) {
+      await discard(response);
+      return undefined;
+    }
+    if (response.status === 401) {
+      options.unauthorized?.(access);
       await discard(response);
       return undefined;
     }

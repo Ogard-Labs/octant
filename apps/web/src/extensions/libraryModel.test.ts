@@ -330,15 +330,7 @@ describe("the library model", () => {
             alsoFound: [{ origin: "opencode", scope: "user" }],
           },
         ],
-        plugins: [
-          {
-            id: "p1",
-            origin: "codex",
-            name: "Review",
-            format: "codex-plugin",
-            enabledThere: false,
-          },
-        ],
+        plugins: [],
         notes: [],
       },
     });

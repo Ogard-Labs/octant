@@ -325,6 +325,34 @@ export function createRelayFallbackFetch(input: {
     memory.looking = looking;
     return looking;
   };
+  /**
+   * A hello through the relay, given up for a look at the private network that
+   * answers first: undefined then, and the hello goes home. It carries no
+   * authority, so it may have left on both ways. Without this the first
+   * request after coming home would wait out a relay that no longer answers.
+   */
+  const helloThroughRelay = async (
+    relays: Relays,
+    request: RequestInfo | URL,
+    init: RequestInit | undefined,
+  ): Promise<Response | undefined> => {
+    const relaying = new AbortController();
+    const unfollow = followAbort(init?.signal, relaying);
+    const relayed = throughRelay(relays, request, { ...init, signal: relaying.signal });
+    relayed.catch(unfollow);
+    const found = await Promise.race([
+      relayed,
+      look().then((home) => (home === "answered" ? undefined : relayed)),
+    ]);
+    if (found !== undefined) return found;
+    unfollow();
+    relaying.abort();
+    void relayed.then(
+      (response) => response.body?.cancel(),
+      () => undefined,
+    );
+    return undefined;
+  };
   /** Whether a request should go to the private network now. A refused key is for the request to report. */
   const homeAnswers = async (): Promise<boolean> => {
     if (now() - memory.homeAnsweredAt < HOME_FRESH_MS) return true;
@@ -341,9 +369,10 @@ export function createRelayFallbackFetch(input: {
     if (memory.away && !(hello && memory.elsewhere)) {
       const relays = await input.relays();
       if (relays.length > 0) {
-        if (now() - memory.lookedAt >= RELAY_LOOK_HOME_MS) lookAround();
+        if (hello || now() - memory.lookedAt >= RELAY_LOOK_HOME_MS) lookAround();
         try {
-          return await throughRelay(relays, request, init);
+          const relayed = await (hello ? helloThroughRelay : throughRelay)(relays, request, init);
+          if (relayed !== undefined) return relayed;
         } catch (error) {
           // A request the caller gave up on says nothing about the relay.
           if (init?.signal?.aborted === true) throw error;

@@ -96,7 +96,6 @@ const PRODUCT_PROBES = [
   { path: "/api/usage/diagnostics", method: "POST" },
   { path: "/api/usage/host-health", method: "POST" },
   { path: "/api/usage/export", method: "POST" },
-  { path: "/api/extensions/catalog", method: "POST" },
   { path: "/api/extensions/inspect", method: "POST" },
   { path: "/api/extensions/preview", method: "POST" },
   { path: "/api/extensions/snapshot", method: "POST" },

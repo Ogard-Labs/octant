@@ -118,6 +118,8 @@ export function createMobileHostSessionHub(input: {
   readonly refusals?: MobilePairingRefusals | undefined;
   readonly deviceKeyStore: RemoteDeviceKeyStore;
   readonly fetch?: typeof globalThis.fetch;
+  /** The computer's session ended, or it is reached under another pairing. */
+  readonly onSessionEnded?: (origin: string) => void;
   readonly webBuildVersion: string;
 }): MobileHostSessionHub {
   const refusals: MobilePairingRefusals = input.refusals ?? new Map();
@@ -140,6 +142,7 @@ export function createMobileHostSessionHub(input: {
     supervisors.delete(origin);
     bridges.get(origin)?.disconnect();
     bridges.delete(origin);
+    input.onSessionEnded?.(origin);
   };
 
   const ensureBridge = (registration: MobileHostRegistration): RemoteSessionBridge => {

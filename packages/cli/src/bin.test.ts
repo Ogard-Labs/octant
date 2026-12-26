@@ -31,6 +31,23 @@ describe("starting the agent without a subcommand", () => {
   });
 });
 
+it("rejects plugin commands as unknown while keeping agent and MCP usage", async () => {
+  const writes: string[] = [];
+  const stdout = vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
+    writes.push(String(chunk));
+    return true;
+  });
+  try {
+    expect(await runCli(["plugin", "check", "."], desktopIdentity("stable"))).toBe(1);
+    const usage = writes.join("");
+    expect(usage).toContain("octant agent ");
+    expect(usage).toContain("octant mcp");
+    expect(usage).not.toContain("octant plugin ");
+  } finally {
+    stdout.mockRestore();
+  }
+});
+
 describe("server lifecycle CLI positionals", () => {
   it("takes one explicit list of thread settings groups and refuses repeated selectors", () => {
     const select = ["connect", "thread-settings", "on", "--groups", "settle,archive"];

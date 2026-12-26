@@ -575,17 +575,15 @@ design left a choice open.
 
 - **Package.** A person adds a server as a folder with
   `octant-language-server.json` at its root, imported from Settings › Skills &
-  Extensions › Marketplace with the native folder picker, so the folder's path
+  Extensions with the native folder picker, so the folder's path
   stays with the desktop and the server. The document is
   `{ manifest }`, an ordinary package manifest without the facts only the host
   states: an author who writes `extensionId`, `packageId`, `digest`, `source`,
   or `provenance.reviewed` is refused, not overwritten. The host derives the
   identity from the folder and the slug, so a folder can never take the
   bundled server's identity or another package's, and records it unreviewed.
-  A folder with the document is read as a language server and as nothing
-  else; one that also holds an outside provider driver's
-  `octant-provider-driver.json` is refused as neither. Other sources are refused until a marketplace package can carry a
-  publisher signature.
+  A folder that also holds `octant-debug-adapter.json` is ambiguous and
+  refused. Only local folders can supply a language server.
 - **What a package may hold.** Exactly one `language-server` component, Code
   only, for no provider family, with no contributions, whose entry point is a
   file in the package. A `static` server declares at most the `filesystem`

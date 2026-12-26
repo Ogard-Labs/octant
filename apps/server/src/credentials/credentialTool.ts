@@ -154,8 +154,7 @@ function createBaseTool<
       execute: async (call) => {
         const reply = await set.execute(call);
         if (reply.isError === true || !requestsList(call.inputJson)) return reply;
-        // Core already shows task-owned command presentation facts. Keep those
-        // here; the installed-plugin capability exposes only id and label.
+        // Include the task-owned command presentation in the list returned to the caller.
         const registeredEntries = registered?.list();
         const savedEntries = saved?.list();
         if (registeredEntries === undefined && savedEntries === undefined)

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, StyleSheet, Switch, View } from "react-native";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
+import { ThemeSwitch } from "../ui/ThemeSwitch";
 import {
   ownerActionNotice,
   ownerUnlockRequirementDone,
@@ -147,7 +148,7 @@ export function OwnerDevicesPanel(props: OwnerDevicesPanelProps) {
                       : "Acts as you here, with no unlock."}
                 </Text>
               </View>
-              <Switch
+              <ThemeSwitch
                 accessibilityLabel={`Require an unlock on ${owner.name} for ${computer.name}`}
                 disabled={busy}
                 onValueChange={(required) => void change(computer.memberId, owner, required)}

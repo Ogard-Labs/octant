@@ -121,6 +121,7 @@ import {
   WorkTurnClientFailure,
   type WorkTurnClient,
 } from "@octant/client-runtime/work-turn-client";
+import { applyWorkTurnStreamFrame } from "@octant/client-runtime/work-turn-stream-frames";
 import type {
   AutomationClient,
   FileMentionClient,
@@ -141,6 +142,7 @@ import {
   type ClipboardEvent,
   type KeyboardEvent,
   type ReactNode,
+  type SetStateAction,
 } from "react";
 import {
   applyComposerCaret,
@@ -843,6 +845,11 @@ function workTurnHeld(
     : undefined;
 }
 
+/** The turn a failed start named, where the host answered; a lost connection speaks for no turn. */
+function answeredTurn(error: unknown, turnId: WorkTurnId): WorkTurnId | undefined {
+  return error instanceof WorkTurnClientFailure && error.status !== 0 ? turnId : undefined;
+}
+
 function turnHeaderOutcome(turn: WorkTurnState): TurnHeaderOutcome {
   switch (turn.status) {
     case "accepted":
@@ -1012,97 +1019,6 @@ function applyWorkRetryFrame(
     return next;
   }
   return current;
-}
-
-function applyWorkTurnStreamFrame(
-  turns: ReadonlyArray<WorkTurnState>,
-  frame: WorkTurnStreamFrame,
-): ReadonlyArray<WorkTurnState> {
-  if (frame.kind === "snapshot-required" || frame.kind === "compaction-settled") return turns;
-  const index = turns.findIndex(
-    (turn) =>
-      String(turn.requestId) ===
-      String(frame.kind === "turn-settled" ? frame.turn.requestId : frame.requestId),
-  );
-  if (frame.kind === "turn-settled") {
-    if (index === -1) return [...turns, frame.turn];
-    const next = turns.slice();
-    next[index] = frame.turn;
-    return next;
-  }
-  if (frame.kind === "turn-tasks") {
-    if (index === -1) return turns;
-    const current = turns[index];
-    if (current === undefined) return turns;
-    const next = turns.slice();
-    next[index] = { ...current, tasks: frame.tasks };
-    return next;
-  }
-  if (frame.kind === "turn-tools") {
-    if (index === -1) return turns;
-    const current = turns[index];
-    if (current === undefined) return turns;
-    const next = turns.slice();
-    next[index] = {
-      ...current,
-      toolSteps: frame.toolSteps,
-      ...(frame.toolStepsTruncated ? { toolStepsTruncated: true } : {}),
-      ...(frame.toolStepsSkipped === undefined ? {} : { toolStepsSkipped: frame.toolStepsSkipped }),
-    };
-    return next;
-  }
-  if (frame.kind === "turn-tool-step") {
-    if (index === -1) return turns;
-    const current = turns[index];
-    if (current === undefined) return turns;
-    // One step a frame, put in the turn's list by its tool call id.
-    const toolSteps = (current.toolSteps ?? []).slice();
-    const changed = frame.toolStep;
-    if (changed !== undefined) {
-      const stepIndex = toolSteps.findIndex((step) => step.toolCallId === changed.toolCallId);
-      if (stepIndex === -1) toolSteps.push(changed);
-      else toolSteps[stepIndex] = changed;
-    }
-    const next = turns.slice();
-    next[index] = {
-      ...current,
-      ...(toolSteps.length === 0 ? {} : { toolSteps }),
-      ...(frame.toolStepsTruncated ? { toolStepsTruncated: true } : {}),
-      ...(frame.toolStepsSkipped === undefined ? {} : { toolStepsSkipped: frame.toolStepsSkipped }),
-      ...(frame.reasoningMs === undefined ? {} : { reasoningMs: frame.reasoningMs }),
-    };
-    return next;
-  }
-  if (frame.kind === "turn-loop-noticed" || frame.kind === "turn-loop-stopped") {
-    if (index === -1) return turns;
-    const current = turns[index];
-    if (current === undefined) return turns;
-    const next = turns.slice();
-    next[index] = { ...current, loopNotice: frame.notice };
-    return next;
-  }
-  if (frame.kind === "turn-stall-noticed") {
-    if (index === -1) return turns;
-    const current = turns[index];
-    if (current === undefined) return turns;
-    const next = turns.slice();
-    next[index] = { ...current, stallNotice: frame.notice };
-    return next;
-  }
-  if (frame.kind === "provider-retry" || frame.kind === "provider-retry-cleared") return turns;
-  if (index === -1) return turns;
-  const current = turns[index];
-  if (current === undefined) return turns;
-  const assistantIndex = current.transcript.findIndex((entry) => entry.role === "assistant");
-  const previousText = current.transcript[assistantIndex]?.text ?? current.response ?? "";
-  const text = previousText + frame.text;
-  const transcript = current.transcript.slice();
-  const assistant = { role: "assistant" as const, text, status: "running" as const };
-  if (assistantIndex === -1) transcript.push(assistant);
-  else transcript[assistantIndex] = assistant;
-  const next = turns.slice();
-  next[index] = { ...current, status: "running", response: text, transcript };
-  return next;
 }
 
 async function consumeWorkTurnStream(input: {
@@ -1426,7 +1342,24 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     undefined,
   );
   const [status, setStatus] = useState<string | undefined>(undefined);
-  const [errorMessage, setErrorMessage] = useState<string | undefined>(undefined);
+  const [errorMessage, setErrorText] = useState<string | undefined>(undefined);
+  // The turn a failed send named. A turn the host accepted and then could not
+  // launch stands failed in the transcript, where its failure is told.
+  const [errorTurnId, setErrorTurnId] = useState<WorkTurnId>();
+  const setErrorMessage = useCallback(
+    (next: SetStateAction<string | undefined>, turnId?: WorkTurnId) => {
+      setErrorText(next);
+      if (typeof next !== "function") setErrorTurnId(turnId);
+    },
+    [],
+  );
+  const errorToldInTranscript =
+    errorTurnId !== undefined &&
+    turns.some((turn) => String(turn.turnId) === String(errorTurnId) && turn.status === "failed");
+  // Told there, it is not news again when that turn is later rewound away.
+  useEffect(() => {
+    if (errorToldInTranscript) setErrorMessage(undefined);
+  }, [errorToldInTranscript, setErrorMessage]);
   const officeOpen = useRef(false);
   // Other reads share errorMessage. Only a fresh transcript snapshot can
   // establish recovery for an open local document.
@@ -2905,6 +2838,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
         return;
       }
       const threadKey = currentThreadKeyRef.current;
+      const turnId = decodeWorkTurnId(globalThis.crypto.randomUUID());
       setCreating(true);
       setErrorMessage(undefined);
       try {
@@ -2915,7 +2849,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
             : { extensionSelections: stopped.extensionSelections }),
           requestId: decodeWorkTurnRequestId(globalThis.crypto.randomUUID()),
           threadId: props.threadId,
-          turnId: decodeWorkTurnId(globalThis.crypto.randomUUID()),
+          turnId,
           prompt: stopped.prompt,
           authority: {
             hostId: props.hostId ?? LOCAL_HOST_ID,
@@ -2946,6 +2880,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
           error instanceof WorkTurnClientFailure
             ? error.message
             : "The Work turn could not be started.",
+          answeredTurn(error, turnId),
         );
       } finally {
         setCreating(false);
@@ -3163,6 +3098,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
           error instanceof WorkTurnClientFailure
             ? error.message
             : "The Work turn could not be started.",
+          answeredTurn(error, pendingTurnId),
         );
         return false;
       } finally {
@@ -5030,6 +4966,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               }),
               ...(cloudMachineWakeNotice === undefined ? [] : [cloudMachineWakeNotice]),
               ...(errorMessage === undefined ||
+              errorToldInTranscript ||
               connectionLost ||
               (!readOnly && toolCatalogHandoffRequired)
                 ? []

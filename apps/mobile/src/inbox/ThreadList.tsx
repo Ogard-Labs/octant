@@ -12,6 +12,7 @@ import { ThreadSelectionFooter, ThreadSelectionHeader } from "./ThreadSelectionB
 import type { ThreadSelection } from "./useThreadSelection";
 import { useSettleAll, useSettleableRows } from "./useSettleAll";
 import type { ThreadListItem } from "./threadArrangement";
+import { usePageScroll } from "../navigation/pageScroll";
 import {
   useKeptListScroll,
   type KeptListScroll,
@@ -65,6 +66,7 @@ export function ThreadList(props: {
   );
   const focused = useIsFocused();
   const scroll = useKeptListScroll(props.kept, () => items.map((item) => item.key));
+  const onScroll = usePageScroll(scroll.onScroll);
   const settleAll = useSettleAll();
   const settleable = useSettleableRows();
   const drawn = useRef<ReactElement | undefined>(undefined);
@@ -138,6 +140,7 @@ export function ThreadList(props: {
   const list = (
     <LegendList
       {...scroll}
+      onScroll={onScroll}
       contentContainerStyle={props.contentContainerStyle}
       contentInsetAdjustmentBehavior="automatic"
       data={items}

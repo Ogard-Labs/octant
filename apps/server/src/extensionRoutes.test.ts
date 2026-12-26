@@ -222,7 +222,7 @@ describe("bounded authenticated extension routes", () => {
     expect(
       (await handler(pairedDeviceRequest("/api/extensions/skill-folder-selection", body)))?.status,
     ).toBe(401);
-    // A skill choice cannot become an Agent Plugins installation receipt.
+    // A skill choice cannot become a Code package installation receipt.
     expect(receipts.consume({ receiptId: body.receiptId, windowId, now })).toBeUndefined();
     const resolved = await handler(request("/api/extensions/skill-folder-selection", body));
     expect(resolved?.status).toBe(200);
@@ -944,7 +944,7 @@ describe("bounded authenticated extension routes", () => {
     expect(execute).toHaveBeenCalledTimes(1);
   });
 
-  it("searches, installs and removes skills for a device the host's own person paired, journaled as that device, and for no other device", async () => {
+  it("refreshes folder skills for a device the host's own person paired, journaled as that device, and for no other device", async () => {
     const execute = vi.fn(
       async (command: ExtensionCommand): Promise<ExtensionCommandResult> => ({
         kind: "extension-command-failed",
@@ -952,7 +952,7 @@ describe("bounded authenticated extension routes", () => {
       }),
     );
     const handler = setup({ snapshot: setupSnapshot, execute });
-    const commands = [{ kind: "search-skills", query: "review" }, { kind: "reconcile-skills" }];
+    const commands = [{ kind: "reconcile-skills" }];
     for (const command of commands) {
       for (const admittedBy of [undefined, "hub-roster"] as const) {
         const refused = await handler(
@@ -968,54 +968,10 @@ describe("bounded authenticated extension routes", () => {
       );
       expect(admitted?.status).toBe(200);
     }
-    expect(execute.mock.calls.map((call) => call[0].kind)).toEqual([
-      "search-skills",
-      "reconcile-skills",
-    ]);
+    expect(execute.mock.calls.map((call) => call[0].kind)).toEqual(["reconcile-skills"]);
     for (const call of execute.mock.calls as ReadonlyArray<ReadonlyArray<unknown>>) {
       expect(call[2]).toEqual(pairedDevice);
     }
-  });
-
-  it("looks up an npm package for a local window only, and only on its own route", async () => {
-    const execute = vi.fn(
-      async (): Promise<ExtensionCommandResult> => ({
-        kind: "extension-command-failed",
-        failure: {
-          category: "unavailable",
-          message: "The npm registry has no package with that name.",
-        },
-      }),
-    );
-    const handler = setup({ snapshot: setupSnapshot, execute });
-    const lookup = { kind: "resolve-npm-package", packageName: "demo-plugin", range: "^1.0.0" };
-
-    const denied = await handler(pairedDeviceRequest("/api/extensions/npm", lookup));
-    expect(denied?.status).toBe(401);
-    expect(execute).not.toHaveBeenCalled();
-
-    expect((await handler(request("/api/extensions/npm", lookup)))?.status).toBe(200);
-    expect(
-      (await handler(request("/api/extensions/npm", { kind: "check-npm-update", extensionId })))
-        ?.status,
-    ).toBe(200);
-    expect(execute).toHaveBeenCalledTimes(2);
-
-    // The lookup is not a lifecycle command, and a lifecycle command is not a lookup.
-    expect((await handler(request("/api/extensions/lifecycle", lookup)))?.status).toBe(400);
-    expect(
-      (
-        await handler(
-          request("/api/extensions/npm", {
-            kind: "install-package",
-            extensionId,
-            packageId,
-            version: "1.0.0",
-            digest,
-          }),
-        )
-      )?.status,
-    ).toBe(400);
   });
 
   it("rejects local-folder import from a remote device before reading the host path", async () => {
@@ -1119,7 +1075,7 @@ describe("bounded authenticated extension routes", () => {
     const inspect = await handler(
       request("/api/extensions/inspect", {
         kind: "inspect-package",
-        source: { kind: "catalog", catalogId: "octant", entryId: "fixture" },
+        source: { kind: "local-folder", sourceRef: "fixture" },
         expectedDigest: digest,
       }),
     );
@@ -1132,32 +1088,22 @@ describe("bounded authenticated extension routes", () => {
         digest,
       }),
     );
-    const search = await handler(
-      request("/api/extensions/catalog", {
-        kind: "search-catalog",
-        query: "fixture",
-      }),
-    );
     const preview = await handler(
       request("/api/extensions/preview", {
         kind: "preview-package",
         source: { kind: "local-folder", sourceRef: "fixture" },
       }),
     );
-    const skills = await handler(
-      request("/api/extensions/skills", { kind: "search-skills", query: "review" }),
-    );
+    const skills = await handler(request("/api/extensions/skills", { kind: "reconcile-skills" }));
 
     expect(inspect?.status).toBe(200);
     expect(rollback?.status).toBe(200);
-    expect(search?.status).toBe(200);
     expect(preview?.status).toBe(200);
     expect(observed.map((command) => command.kind)).toEqual([
       "inspect-package",
       "rollback-package",
-      "search-catalog",
       "preview-package",
-      "search-skills",
+      "reconcile-skills",
     ]);
     expect(skills?.status).toBe(200);
   });
@@ -1316,7 +1262,7 @@ describe("extension route request abort propagation", () => {
         },
         body: JSON.stringify({
           kind: "inspect-package",
-          source: { kind: "catalog", catalogId: "octant", entryId: "fixture" },
+          source: { kind: "local-folder", sourceRef: "fixture" },
         }),
         signal: controller.signal,
       }),
@@ -1534,7 +1480,7 @@ describe("MCP servers added by hand", () => {
   });
 });
 
-describe("servers and plugins found on this computer", () => {
+describe("servers found on this computer", () => {
   const listing = {
     servers: [
       {
@@ -1550,16 +1496,7 @@ describe("servers and plugins found on this computer", () => {
         alsoFound: [],
       },
     ],
-    plugins: [
-      {
-        id: "codex-00000000000000000000000000000002",
-        origin: "codex",
-        name: "github@openai-curated",
-        version: "1.1.0",
-        format: "codex-plugin",
-        enabledThere: true,
-      },
-    ],
+    plugins: [],
     notes: [],
   };
   const found = {
@@ -1658,28 +1595,6 @@ describe("servers and plugins found on this computer", () => {
       failure: { category: "invalid", message: expect.stringContaining("API_TOKEN") },
     });
     expect(add).not.toHaveBeenCalled();
-    expect(execute).not.toHaveBeenCalled();
-  });
-
-  it("refuses importing a plugin folder from another tool with 400", async () => {
-    const register = vi.fn();
-    const execute = vi.fn();
-    const handler = createExtensionRouteHandler({
-      service: { snapshot: setupSnapshot, execute } as never,
-      windowAuthorityStore: registeredWindowStore(),
-      agentToolingDiscovery: found as never,
-      localPluginFolderRegistry: { register } as never,
-      now: () => now,
-    });
-    const answered = await handler(
-      request("/api/extensions/discovered", { kind: "import-plugin", id: listing.plugins[0]?.id }),
-    );
-    expect(answered?.status).toBe(400);
-    expect(await answered?.json()).toMatchObject({
-      kind: "extension-command-failed",
-      failure: { category: "invalid" },
-    });
-    expect(register).not.toHaveBeenCalled();
     expect(execute).not.toHaveBeenCalled();
   });
 });

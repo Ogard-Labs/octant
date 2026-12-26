@@ -112,11 +112,7 @@ export function isRetiredStoredComponent(component: Pick<ExtensionComponent, "ki
  * component kinds always resolve as host-prohibited while historical journal
  * records still decode losslessly.
  */
-export function isExtensionComponentHostAdmitted(
-  _platform: string,
-  component: ExtensionComponent,
-  _options?: { readonly windowsConfinementAvailable?: boolean },
-): boolean {
+export function isExtensionComponentHostAdmitted(component: ExtensionComponent): boolean {
   return !isRetiredStoredComponent(component);
 }
 

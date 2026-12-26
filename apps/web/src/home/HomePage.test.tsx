@@ -471,7 +471,7 @@ describe("arranging Home", () => {
     ]);
   });
 
-  it("names a widget nothing can fill in words and lets the person remove it", async () => {
+  it("lets a person remove historical plugin placements without offering to reinstall them", async () => {
     const gonePlugin = "plugin:20000000-0000-4000-8000-00000000dead:burn-down";
     const { onCustomizationChange, user } = renderArranging({
       customization: {
@@ -490,11 +490,10 @@ describe("arranging Home", () => {
     expect(
       within(gone).getByRole("heading", { name: "A widget that is no longer installed" }),
     ).toBeVisible();
-    expect(gone).toHaveTextContent("Plugin widgets are no longer supported.");
+    expect(gone).toHaveTextContent("This widget is no longer part of Octant.");
     expect(sectionOf("retired-widget")).toHaveTextContent(
       "This widget is no longer part of Octant.",
     );
-
     // No id reaches the page, in its words or in a control's name.
     const page = screen.getByRole("region", { name: "Home" });
     expect(page).not.toHaveTextContent(/plugin:|retired-widget/);
@@ -574,10 +573,11 @@ describe("Home's widget gallery", () => {
     expect(storedSections(onCustomizationChange)?.at(-1)).toEqual({ id: "usage", column: "side" });
   });
 
-  it("filters widgets by search and clears back to the full list", async () => {
+  it("searches built-in widgets without a plugin gallery", async () => {
     const { user } = renderArranging();
     await customize(user);
     const gallery = await openGallery(user);
+    expect(within(gallery).queryByText("From plugins")).toBeNull();
 
     await user.type(within(gallery).getByRole("searchbox", { name: "Search widgets" }), "servers");
     expect(within(gallery).getByRole("button", { name: "Add Local servers" })).toBeVisible();

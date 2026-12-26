@@ -764,7 +764,7 @@ describe("startOctantServer", () => {
     ).toThrow(/not effective/i);
   });
 
-  it("refuses to construct a driver for an outside instance its own admission does not admit, whatever kinds are admitted", () => {
+  it("refuses to construct a retired driver even when its kind is admitted", () => {
     const instance = decodeProviderInstance({
       id: "80000000-0000-4000-8000-000000000411",
       displayName: "Local chat server",
@@ -794,6 +794,15 @@ describe("startOctantServer", () => {
         codexProcess: { start: () => Effect.die("must not start Codex") },
         runtimeRegistry: new ProviderRuntimeRegistry(),
         permissionPersistence: () => "current-session",
+      }),
+    ).toThrow(/not effective/i);
+    expect(() =>
+      makeConfiguredProviderDriver(instance, {
+        openCodeProcess: { start: () => Effect.die("must not start OpenCode") },
+        codexProcess: { start: () => Effect.die("must not start Codex") },
+        runtimeRegistry: new ProviderRuntimeRegistry(),
+        permissionPersistence: () => "current-session",
+        admittedDriverKinds: new Set<ProviderDriverKind>(["outside-harness-endpoint"]),
       }),
     ).toThrow(/not effective/i);
   });

@@ -118,9 +118,9 @@ delivery progress.
 
 | Area                 | Owner                                                    | Read when changing                                                              |
 | -------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| Extension activation | [Extensions and skills](extensions.md)                   | Package and skill discovery, installation, trust, activation, and execution     |
+| Extension activation | [Extensions and skills](extensions.md)                   | Skill folders, Code packages, activation, confinement and historical replay     |
 | Connectors           | [Connectors and MCP](connectors.md)                      | Library and catalog, MCP sessions and approvals, connector consent, and sign-in |
-| Plugin boundaries    | [Plugin boundaries and extraction](plugin-boundaries.md) | Public contribution seams, bundled switches, and remaining extraction           |
+| Plugin boundaries    | [Plugin boundaries and extraction](plugin-boundaries.md) | Bundled features, their switches and host-owned capabilities                    |
 
 ### Security, confinement, credentials, and threat models
 

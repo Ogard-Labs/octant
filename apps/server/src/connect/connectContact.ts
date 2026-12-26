@@ -28,7 +28,7 @@ import {
 } from "@octant/contracts/octant-connect-circle";
 import { connectDevicePayload } from "@octant/domain";
 import { publicKeyFingerprint, verifySignature } from "../hub/hubCrypto";
-import { drainRelayedConnection } from "../relayedConnection";
+import { drainRelayedConnection, RelayedConnectionRoom } from "../relayedConnection";
 import type { RequestTransportFacts } from "../server";
 import { connectCarriedStream, type ConnectCarriedStream } from "./connectCarriedStream";
 import type { ConnectKey } from "./connectKey";
@@ -63,6 +63,11 @@ const RETRY_LONGEST_MS = 60_000;
 const REPLACED_RETRY_MS = 5 * 60_000;
 const SILENCE_MS = CONNECT_BEAT_MS * 2 + 5_000;
 const OPENING_TIMEOUT_MS = 10_000;
+/**
+ * Connect opens nothing past its limit and tells this computer nothing of what
+ * it turned away, so those that only wait leave half of the places free.
+ */
+const CARRIED_WITH_ROOM = CONNECT_CONNECTIONS_PER_COMPUTER / 2;
 
 const sameReach = (left: ConnectReach | undefined, right: ConnectReach) =>
   left !== undefined &&
@@ -72,6 +77,7 @@ const sameReach = (left: ConnectReach | undefined, right: ConnectReach) =>
 export class ConnectContact {
   readonly #options: ConnectContactOptions;
   readonly #streams = new Map<string, Set<Duplex>>();
+  readonly #room = new RelayedConnectionRoom(CARRIED_WITH_ROOM);
   /** Connections of a device whose key just changed, still carrying the answer that says so, by its old key. */
   readonly #answering = new Map<Duplex, string>();
   /** Connections still being opened; a Connect that asks for thousands gets no more than the limit. */
@@ -340,6 +346,7 @@ export class ConnectContact {
     const held = this.#streams.get(fingerprint) ?? new Set<Duplex>();
     held.add(stream);
     this.#streams.set(fingerprint, held);
+    this.#room.add(stream);
     stream.once("close", () => {
       held.delete(stream);
       if (held.size === 0 && this.#streams.get(fingerprint) === held) {

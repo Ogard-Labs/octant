@@ -9,7 +9,6 @@ import {
   type ExtensionArchiveEntry,
 } from "./packageInspector";
 import { ExtensionPackageStore, ExtensionPackageStoreError } from "./extensionPackageStore";
-import type { HostJsRuntime } from "../process/hostJsRuntime";
 
 const directories: Array<string> = [];
 const extensionId = "42000000-0000-4000-8000-000000000001";
@@ -177,7 +176,7 @@ function configuredServerInspection() {
   });
 }
 
-async function setup(options: { readonly hostJsRuntime?: HostJsRuntime } = {}) {
+async function setup(options: { readonly hostRuntimePath?: string } = {}) {
   const dataDirectory = await mkdtemp(join(tmpdir(), "octant-extension-store-"));
   directories.push(dataDirectory);
   let next = 0;
@@ -328,28 +327,18 @@ describe("host-private immutable extension package store", () => {
     expect(inventory.filter((item) => item.kind === "quarantine")).toHaveLength(1);
   });
 
-  it("authorizes the configured host JS runtime as a reviewed executable for a configuration-backed server", async () => {
-    const runtime: HostJsRuntime = { kind: "bun", path: "/opt/octant/bin/bun" };
-    const { store, dataDirectory } = await setup({ hostJsRuntime: runtime });
+  it("allows the Windows host runtime for a configured server without admitting sibling executables", async () => {
+    const hostRuntimePath = "C:\\Octant\\Octant.exe";
+    const { store } = await setup({ hostRuntimePath });
     const target = await store.promote(await store.stage(configuredServerInspection()));
-    const contentRoot = join(
-      dataDirectory,
-      "extensions",
-      "versions",
-      target.extensionId,
-      target.packageId,
-      `${target.version}--${target.digest.slice("sha256:".length)}`,
-      "content",
-    );
+    const cwd = store.contentRoot(target);
+    const launch = { ...target, componentId: "server", entryPoint: join(cwd, "mcp.json"), cwd };
     await expect(
-      store.authorizeRuntimeLaunch({
-        ...target,
-        componentId: "server",
-        entryPoint: join(contentRoot, "mcp.json"),
-        command: runtime.path,
-        cwd: contentRoot,
-      }),
+      store.authorizeRuntimeLaunch({ ...launch, command: hostRuntimePath }),
     ).resolves.toBe(true);
+    await expect(
+      store.authorizeRuntimeLaunch({ ...launch, command: "C:\\Octant\\other.exe" }),
+    ).resolves.toBe(false);
   });
 
   it("authorizes only the verified package-owned executable and content root", async () => {

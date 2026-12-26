@@ -66,6 +66,24 @@ export function showsFixtureCanvasTab(rows: ReadonlyArray<{ readonly text: strin
   );
 }
 
+// Keep row boundaries so the title check can distinguish a wrap from a gap.
+const payloadLines = (rows: ReadonlyArray<{ readonly text: string }>) =>
+  rows.map(({ text }) => text.trim()).join("\n");
+const publicShareKind = /"kind"\s*:\s*"canvas-public-share-document"/;
+
+export function showsPublicShareKind(rows: ReadonlyArray<{ readonly text: string }>): boolean {
+  return publicShareKind.test(payloadLines(rows));
+}
+
+export function showsOwnedSharePayload(rows: ReadonlyArray<{ readonly text: string }>): boolean {
+  // The sidebar repeats the title. Require the entire JSON field in consecutive rows.
+  const fields = payloadLines(rows);
+  return (
+    publicShareKind.test(fields) &&
+    /^["']?title["'][ \t]*\n?:[ \t]*\n?["']Weekly[ \n]signups[ \n]brief["'][,.]?$/m.test(fields)
+  );
+}
+
 // OCR reads the trigger's em dash as a hyphen at the 13px interface size
 // ("sharehtml.org - Ready" on the hosted runner).
 export function readyShareTrigger(
@@ -85,31 +103,6 @@ export function showsServiceAddress(
   return rows.some(({ text }) =>
     text.split(/\s+/).some((word) => word === publicUrl || word === oneSlash),
   );
-}
-
-// Vision can wrap the preview JSON's title across two or three consecutive rows
-// (e.g. `"title": "Weekly` followed by `signups brief",`). Require the exact
-// document kind and exact fixture title across at most three adjacent rows.
-export function showsOwnedStaticPayload(rows: ReadonlyArray<{ readonly text: string }>): boolean {
-  const trimmed = rows.map((row) => row.text.trim());
-  const hasKind = trimmed.some((row) => /"kind"\s*:\s*"canvas-public-share-document"/.test(row));
-  if (!hasKind) return false;
-  const exactTitle = /^["']?title["']\s*:\s*["']Weekly signups brief["'][,.]?$/;
-  for (let index = 0; index < trimmed.length; index += 1) {
-    const first = trimmed[index] ?? "";
-    if (exactTitle.test(first)) return true;
-    const second = trimmed[index + 1];
-    if (second !== undefined && exactTitle.test(`${first} ${second}`)) return true;
-    const third = trimmed[index + 2];
-    if (
-      second !== undefined &&
-      third !== undefined &&
-      exactTitle.test(`${first} ${second} ${third}`)
-    ) {
-      return true;
-    }
-  }
-  return false;
 }
 
 async function freePort(hostname = "127.0.0.1"): Promise<number> {
@@ -544,12 +537,6 @@ const timer = setInterval(() => {
           (row.text.includes("Approve export") && row.text.trim().endsWith(` ${account}`)),
       );
     };
-    const hasOwnedStaticPayload = (snapshot: typeof Snapshot.Type) =>
-      showsOwnedStaticPayload(snapshot.texts);
-    const hasPublicShareKind = (snapshot: typeof Snapshot.Type) =>
-      snapshot.texts.some((row) =>
-        /"kind"\s*:\s*"canvas-public-share-document"/.test(row.text.trim()),
-      );
     const observeUntil = async (
       stage: string,
       accept: (snapshot: typeof Snapshot.Type) => boolean,
@@ -841,9 +828,9 @@ const timer = setInterval(() => {
         (snapshot) =>
           snapshot.windowId === card.windowId &&
           hasOwnedCardAccount(snapshot) &&
-          hasPublicShareKind(snapshot) &&
+          showsPublicShareKind(snapshot.texts) &&
           (stage === "owned-publish-card"
-            ? hasOwnedStaticPayload(card) || hasOwnedStaticPayload(snapshot)
+            ? showsOwnedSharePayload(card.texts) || showsOwnedSharePayload(snapshot.texts)
             : hasText(snapshot, "Updates")) &&
           hasText(snapshot, "Approve export"),
         "observe-detail",

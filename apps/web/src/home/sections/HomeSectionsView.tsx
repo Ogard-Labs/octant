@@ -107,8 +107,6 @@ type PlacedSection =
 /** What stands for the name of a widget nothing on this host can name. */
 const GONE_NAME = "A widget that is no longer installed";
 
-const PLUGIN_PREFIX = "plugin:";
-
 function placedSection(
   id: string,
   octant: ReadonlyMap<string, HomeWidget>,
@@ -122,9 +120,6 @@ function placedSection(
     return widget.kind === "read"
       ? { kind: "custom-read", widget }
       : { kind: "canvas-block", widget };
-  }
-  if (id.startsWith(PLUGIN_PREFIX)) {
-    return { kind: "gone", sentence: "Plugin widgets are no longer supported." };
   }
   const widget = octant.get(id);
   return widget === undefined
@@ -317,7 +312,6 @@ export function HomeSectionsView(props: HomeSectionsProps) {
           readonly read: HomeWidgetRead;
           readonly name: string;
           readonly view: Parameters<typeof homeSectionState>[0]["view"];
-          readonly pluginName?: string;
           readonly octants: boolean;
           readonly index: number;
         }): ReactNode => {
@@ -378,7 +372,6 @@ export function HomeSectionsView(props: HomeSectionsProps) {
               state={octants ? SECTION_STATES[read] : undefined}
               today={today}
               {...(input.view === undefined ? {} : { view: input.view })}
-              {...(input.pluginName === undefined ? {} : { pluginName: input.pluginName })}
             />
           );
           const shortfall =
@@ -439,14 +432,11 @@ export function HomeSectionsView(props: HomeSectionsProps) {
                 <HomeSection
                   arrange={arrange}
                   emptySentence=""
-                  gone
                   id={id}
+                  gone
                   key={id}
                   name={GONE_NAME}
-                  reading={{
-                    status: "unavailable",
-                    sentence: found.sentence,
-                  }}
+                  reading={{ status: "unavailable", sentence: found.sentence }}
                   view={{ piece: "list" }}
                 />
               );

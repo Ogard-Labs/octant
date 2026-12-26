@@ -59,8 +59,8 @@ import {
   transcriptionPreferencesOf,
 } from "./speech/speechAdapter";
 import { createAppleSpeechEngine } from "./speech/appleSpeechEngine";
-import type { NarrationForTurn, NarrationPortForTurn } from "./speech/narrationTool";
-import type { TranscriptionForTurn, TranscriptionPortForTurn } from "./speech/transcriptionTool";
+import type { NarrationForTurn } from "./speech/narrationTool";
+import type { TranscriptionForTurn } from "./speech/transcriptionTool";
 import { CredentialRequests } from "./credentials/credentialRequests";
 import { createCredentialRequestRoutes } from "./credentials/credentialRequestRoutes";
 import { registeredCredentialOperations } from "./credentials/credentialRequestTools";
@@ -73,7 +73,7 @@ import {
   UNCLASSIFIED_STARTUP_FAILURE,
   withStartupFailureReason,
 } from "./startupFailureReason";
-import { Effect, Schema, Scope } from "effect";
+import { Effect, Scope } from "effect";
 import { WorkFileListingService } from "./work/workFileListingService";
 import { WorkThreadService } from "./work/workThreadService";
 import type { ThreadFolderStatusReader } from "./threadFolders/threadFolderService";
@@ -822,7 +822,6 @@ export function startOctantServer(
       projectGithubAccounts,
       githubCapabilityService,
       githubAdmittedHosts,
-      githubExtensionSnapshot,
       githubIntegrationIsEffective,
       desktopRecipeKeys,
       offeredDesktopProviders,
@@ -950,23 +949,6 @@ export function startOctantServer(
       windowAuthorityStore,
       workThreadProjection,
     });
-    const narrationPortForTurn: NarrationPortForTurn = (turn) =>
-      threadNarration.portForTurn({
-        ...turn,
-        strict: () => resolveThreadStrict(String(turn.scopeId)),
-        offers: serviceOffers,
-        gates: speechGates,
-        endpoint: () =>
-          resolveSpeechEndpoint(
-            persistence.readShellSettings()?.settings.voice.synthesis,
-            persistence.readProviderInstances(),
-          ),
-        adapter: ({ instance }) =>
-          makeOpenAiCompatibleSpeechAdapter({
-            instance,
-            ...(credentialResolver === undefined ? {} : { credentialResolver }),
-          }),
-      });
     const narrationForTurn: NarrationForTurn = (turn) =>
       threadNarration.forTurn({
         ...turn,
@@ -981,26 +963,6 @@ export function startOctantServer(
         adapter: ({ instance }) =>
           makeOpenAiCompatibleSpeechAdapter({
             instance,
-            ...(credentialResolver === undefined ? {} : { credentialResolver }),
-          }),
-      });
-    const transcriptionPortForTurn: TranscriptionPortForTurn = (turn) =>
-      threadTranscription.portForTurn({
-        ...turn,
-        strict: () => resolveThreadStrict(String(turn.scopeId)),
-        offers: serviceOffers,
-        gates: speechGates,
-        endpoint: () =>
-          resolveTranscriptionEndpoint(
-            persistence.readShellSettings()?.settings.voice ?? {},
-            persistence.readProviderInstances(),
-          ),
-        preferences: () =>
-          transcriptionPreferencesOf(persistence.readShellSettings()?.settings.voice ?? {}),
-        adapter: ({ instance }, preferences) =>
-          makeOpenAiCompatibleSpeechAdapter({
-            instance,
-            transcriptionPreferences: preferences,
             ...(credentialResolver === undefined ? {} : { credentialResolver }),
           }),
       });
@@ -1386,7 +1348,6 @@ export function startOctantServer(
       chatDataDirectory,
       contributeChildTools,
       extensionApiService,
-      extensionActivationService,
       folderBrowseService,
       gistConnection,
       githubIntegrationIsEffective,
@@ -1558,9 +1519,7 @@ export function startOctantServer(
       threadFollowUpSuggestions,
       isPairedDeviceSessionCurrent,
       narrationForTurn,
-      narrationPortForTurn,
       transcriptionForTurn,
-      transcriptionPortForTurn,
       hostSiblingThreadsSlot,
       imageDescriber,
       resolveHostStrict,
@@ -1933,8 +1892,6 @@ export function startOctantServer(
       threadOutsideContentMarks,
       threadWork,
       windowAuthorityStore,
-      isPairedDeviceScope,
-      isRestrictedDeviceScope,
       workFileListingService: (): WorkFileListingService => workFileListingService,
       workThreadService: (): WorkThreadService => workThreadService,
       workTurnService: (): WorkTurnService => workTurnService,
@@ -2181,12 +2138,10 @@ export function startOctantServer(
       providerRuntimeNetwork,
       threadSecretFacts,
       narrationForTurn,
-      narrationPortForTurn,
       hubActScopeSlot,
       hostSiblingThreadsSlot,
       codeThreadReads,
       transcriptionForTurn,
-      transcriptionPortForTurn,
       imageDescriber,
       resolveThreadStrict,
       machineChangeFeed,
@@ -2790,7 +2745,6 @@ export function startOctantServer(
       localSpeechEngine,
       speechGates,
       credentialResolver,
-      imageGenerationOffers,
       serviceOffers,
       keptImageChoices,
       keptVideoChoices,

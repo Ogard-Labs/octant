@@ -1,4 +1,7 @@
-import { OH_MY_PI_MINIMUM_VERSION } from "@octant/contracts/providers";
+import {
+  OH_MY_PI_MINIMUM_VERSION,
+  isOutsideDriverProviderInstance,
+} from "@octant/contracts/providers";
 import type {
   AgentEligibleModelRef,
   DiscoverySnapshot,
@@ -96,7 +99,6 @@ import {
   capabilityLabels,
   turnModesLabel,
   driverLabel,
-  outsideDriverHoldGuidance,
   providerRefusalCopy,
   providerRefusalGuidance,
   providerWithheldReason,
@@ -143,10 +145,6 @@ export type ProviderSettingsListProps = Pick<
   | "onChangePiConfiguration"
   | "onChangeOhMyPiConfiguration"
   | "onChangeOllamaConfiguration"
-  | "onChangeOutsideHarnessEndpointConfiguration"
-  | "onChangeOutsideImageConfiguration"
-  | "onChangeOutsideVideoConfiguration"
-  | "outsideDrivers"
   | "onChangeOpenAiCompatibleConfiguration"
   | "onChangeAnthropicCompatibleConfiguration"
   | "onChangeAzureFoundryConfiguration"
@@ -433,23 +431,6 @@ export function ProviderSettingsList(props: ProviderSettingsListProps) {
         onChangePiConfiguration={props.onChangePiConfiguration}
         onChangeOhMyPiConfiguration={props.onChangeOhMyPiConfiguration}
         onChangeOllamaConfiguration={props.onChangeOllamaConfiguration}
-        {...(props.onChangeOutsideHarnessEndpointConfiguration === undefined
-          ? {}
-          : {
-              onChangeOutsideHarnessEndpointConfiguration:
-                props.onChangeOutsideHarnessEndpointConfiguration,
-            })}
-        {...(props.onChangeOutsideImageConfiguration === undefined
-          ? {}
-          : {
-              onChangeOutsideImageConfiguration: props.onChangeOutsideImageConfiguration,
-            })}
-        {...(props.onChangeOutsideVideoConfiguration === undefined
-          ? {}
-          : {
-              onChangeOutsideVideoConfiguration: props.onChangeOutsideVideoConfiguration,
-            })}
-        {...(props.outsideDrivers === undefined ? {} : { outsideDrivers: props.outsideDrivers })}
         onChangeOpenAiCompatibleConfiguration={props.onChangeOpenAiCompatibleConfiguration}
         onChangeAnthropicCompatibleConfiguration={props.onChangeAnthropicCompatibleConfiguration}
         onChangeAzureFoundryConfiguration={props.onChangeAzureFoundryConfiguration}
@@ -891,10 +872,6 @@ interface ProviderRowProps {
   readonly onChangePiConfiguration: ProviderSettingsViewProps["onChangePiConfiguration"];
   readonly onChangeOhMyPiConfiguration: ProviderSettingsViewProps["onChangeOhMyPiConfiguration"];
   readonly onChangeOllamaConfiguration: ProviderSettingsViewProps["onChangeOllamaConfiguration"];
-  readonly onChangeOutsideHarnessEndpointConfiguration?: ProviderSettingsViewProps["onChangeOutsideHarnessEndpointConfiguration"];
-  readonly onChangeOutsideImageConfiguration?: ProviderSettingsViewProps["onChangeOutsideImageConfiguration"];
-  readonly onChangeOutsideVideoConfiguration?: ProviderSettingsViewProps["onChangeOutsideVideoConfiguration"];
-  readonly outsideDrivers?: ProviderSettingsViewProps["outsideDrivers"];
   readonly onChangeOpenAiCompatibleConfiguration: ProviderSettingsViewProps["onChangeOpenAiCompatibleConfiguration"];
   readonly onChangeAnthropicCompatibleConfiguration: ProviderSettingsViewProps["onChangeAnthropicCompatibleConfiguration"];
   readonly onChangeAzureFoundryConfiguration: ProviderSettingsViewProps["onChangeAzureFoundryConfiguration"];
@@ -1070,33 +1047,23 @@ function ProviderRow(props: ProviderRowProps) {
   const isGeminiImage = props.instance.driverKind === "gemini-native-image";
   const isBflImage = props.instance.driverKind === "bfl-image";
   const isIdeogramImage = props.instance.driverKind === "ideogram-image";
-  const isOutsideImage = props.instance.driverKind === "outside-image";
-  const isImageProfile =
-    isOpenAiImage || isGeminiImage || isBflImage || isIdeogramImage || isOutsideImage;
+  const isImageProfile = isOpenAiImage || isGeminiImage || isBflImage || isIdeogramImage;
   // A comparison on the instance itself, so it narrows the instance's configuration.
   const isVideoProfile =
     props.instance.driverKind === "gemini-video" ||
     props.instance.driverKind === "runway-video" ||
     props.instance.driverKind === "fal-video";
   // Image and video profiles hold a key and have no runtime to check.
-  const isMediaProfile =
-    isImageProfile || isVideoProfile || props.instance.driverKind === "outside-video";
-  const outsideInstance =
-    props.instance.driverKind === "outside-harness-endpoint" ||
-    props.instance.driverKind === "outside-image" ||
-    props.instance.driverKind === "outside-video"
-      ? props.instance
-      : undefined;
+  const isMediaProfile = isImageProfile || isVideoProfile;
+  const retired = isOutsideDriverProviderInstance(props.instance);
   const usesCredential =
-    outsideInstance !== undefined
-      ? outsideInstance.configuration.key !== undefined
-      : isHttp ||
-        isAnthropicHttp ||
-        isFoundry ||
-        isMediaProfile ||
-        (isCli && props.instance.configuration.serverUrl !== undefined) ||
-        (isClaude && props.instance.configuration.authentication !== "subscription") ||
-        acpInstance?.configuration.authentication === "api-key";
+    isHttp ||
+    isAnthropicHttp ||
+    isFoundry ||
+    isMediaProfile ||
+    (isCli && props.instance.configuration.serverUrl !== undefined) ||
+    (isClaude && props.instance.configuration.authentication !== "subscription") ||
+    acpInstance?.configuration.authentication === "api-key";
   const browserClaudeKeySetup = isClaude && usesCredential && !props.credentialManagementAvailable;
   const credential = useCredentialStatus(props, !usesCredential);
   const setupGuidance = guidance(
@@ -1189,19 +1156,21 @@ function ProviderRow(props: ProviderRowProps) {
   // "Codex CLI"), and Claude by the product the person installed ("Claude
   // Code", not the library Octant drives it through), so its grey label is
   // just that name, and it is hidden when the account already carries it.
-  const runtimeLabel = isClaude
-    ? "Code"
-    : acpInstance !== undefined
-      ? "ACP"
-      : isPi || isOhMyPi
-        ? "RPC"
-        : isCli || isCodex
-          ? ""
-          : isImageProfile
-            ? "Image"
-            : isMediaProfile
-              ? "Video"
-              : "HTTP";
+  const runtimeLabel = retired
+    ? ""
+    : isClaude
+      ? "Code"
+      : acpInstance !== undefined
+        ? "ACP"
+        : isPi || isOhMyPi
+          ? "RPC"
+          : isCli || isCodex
+            ? ""
+            : isImageProfile
+              ? "Image"
+              : isMediaProfile
+                ? "Video"
+                : "HTTP";
   const toggleEnabled = async () => {
     const nextEnabled = !props.instance.enabled;
     const updated = await props.onSetEnabled(props.instance.id, nextEnabled);
@@ -1512,7 +1481,7 @@ function ProviderRow(props: ProviderRowProps) {
                   withoutButton={!signInLeads}
                 />
               ) : null}
-              {isMediaProfile || signInLeads ? null : (
+              {retired || isMediaProfile || signInLeads ? null : (
                 <OctantButton
                   aria-label={`Check connection for ${props.instance.displayName}`}
                   disabled={disabled || !props.instance.enabled}
@@ -2117,39 +2086,6 @@ function ProviderRow(props: ProviderRowProps) {
                     observed={props.observed}
                     onVerify={props.onVerifyModelTools}
                   />
-                </div>
-              )}
-              {outsideInstance === undefined ? null : (
-                <div className="provider-card__facts provider-card__facts--http">
-                  <ProviderFact label="Address">
-                    {outsideInstance.configuration.baseUrl}
-                  </ProviderFact>
-                  <ProviderFact label="Key">
-                    {outsideInstance.configuration.key === undefined
-                      ? "None"
-                      : outsideInstance.configuration.key.scheme === "Bearer"
-                        ? `Bearer token in ${outsideInstance.configuration.key.header}`
-                        : `In the ${outsideInstance.configuration.key.header} header`}
-                  </ProviderFact>
-                  <ProviderFact label="Driver">
-                    outside driver {String(outsideInstance.configuration.driver.version)}, digest{" "}
-                    <span className="oct-meta--mono">
-                      {String(outsideInstance.configuration.driver.digest)}
-                    </span>
-                  </ProviderFact>
-                  {outsideInstance.driverKind === "outside-harness-endpoint" ? (
-                    <ProviderToolVerification
-                      disabled={disabled || !props.instance.enabled}
-                      instance={props.instance}
-                      observed={props.observed}
-                      onVerify={props.onVerifyModelTools}
-                    />
-                  ) : (
-                    <ProviderFact label="Models">
-                      {outsideInstance.configuration.modelAllowlist.join(", ")} (default{" "}
-                      {String(outsideInstance.configuration.defaultModel)})
-                    </ProviderFact>
-                  )}
                 </div>
               )}
               {!isClaude ? null : (
@@ -2867,15 +2803,6 @@ function guidance(
   const driverKind = instance.driverKind;
   const label = driverLabel(driverKind);
   const message = observed?.message;
-  const held = outsideDriverHoldGuidance(instance);
-  if (held !== undefined) {
-    return (
-      <>
-        <p className="provider-card__guidance">{held.reason}</p>
-        <p className="provider-card__guidance">{held.nextStep}</p>
-      </>
-    );
-  }
   if (readiness === "unauthenticated") {
     const refusal = providerRefusalGuidance(instance, observed);
     return (
@@ -2942,7 +2869,7 @@ function guidance(
     message !== undefined
   )
     return <p className="provider-card__guidance">{message}</p>;
-  if (readiness === "unavailable") {
+  if (readiness === "unavailable" || isOutsideDriverProviderInstance(instance)) {
     const refusal = providerRefusalGuidance(instance, observed);
     if (refusal !== undefined) {
       return (

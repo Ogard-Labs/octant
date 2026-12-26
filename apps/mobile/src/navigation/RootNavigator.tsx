@@ -42,7 +42,14 @@ import { SafeAreaView, useSafeAreaInsets, type Edge } from "react-native-safe-ar
 import type { MobileInboxRow } from "@octant/client-runtime";
 import type { PendingThreadLink } from "./mobileDeepLinkCaptureState";
 import type { Todo } from "@octant/contracts/todos";
-import { fonts, ScreenCanvas, space, typography, useTheme } from "../../design-system";
+import {
+  fonts,
+  hasActiveGroundPicture,
+  ScreenCanvas,
+  space,
+  typography,
+  useTheme,
+} from "../../design-system";
 import { useAppearance } from "../appearance/AppearanceContext";
 import { MOBILE_COPY } from "../copy";
 import { OutboxProvider } from "../outbox/OutboxContext";
@@ -98,6 +105,7 @@ import {
   showsColumns,
   showsInspectorColumn,
   sidebarOverlaysStage,
+  workbenchTopInset,
 } from "./columns";
 import { GoToAnything, GoToAnythingProvider, useOpenGoTo } from "./GoToAnything";
 import { PhoneContinuationNotice } from "./PhoneContinuationNotice";
@@ -130,7 +138,9 @@ import {
   type MobilePlaceId,
 } from "./places";
 import { OnWorkbenchStage } from "./stageBar";
+import { StageTopProvider, StageTopTone } from "./stageTop";
 import {
+  STAGE_BAR_HEIGHT,
   StageEmptyState,
   StageHeaderBar,
   StageSidebarToggle,
@@ -153,6 +163,12 @@ export interface RootNavigatorProps {
   /** Bumped when Android opens bare `octant://share`. */
   readonly pendingShareSignal?: number | undefined;
   readonly onShareSignalConsumed?: (() => void) | undefined;
+  /**
+   * Optional demo/mock banner rendered at the top of the wide stage column so
+   * the docked sidebar, its divider hairline, and the trailing controls extend
+   * unbroken all the way to the top edge (`y = 0`).
+   */
+  readonly stageBanner?: ReactNode | undefined;
 }
 
 type PadStageParams = MobileStackParams & { readonly stageRoot: undefined };
@@ -160,6 +176,10 @@ type PadStageParams = MobileStackParams & { readonly stageRoot: undefined };
 const Places = createPlaceTabNavigator();
 const Stack = createNativeStackNavigator<MobileStackParams>();
 const PadStage = createNativeStackNavigator<PadStageParams>();
+
+/** Carries the optional demo/mock top pill into narrow PlaceStacks without
+ *  pushing the tab's ScreenCanvas down below a separate top strip. */
+const StageBannerContext = createContext<ReactNode | undefined>(undefined);
 
 interface PadOpenThread {
   readonly row: MobileInboxRow;
@@ -261,7 +281,13 @@ function StageRootRoute({ navigation }: NativeStackScreenProps<PadStageParams, "
   const floatingCorner = (
     <View
       pointerEvents="box-none"
-      style={{ position: "absolute", top: topInset + 8, left: 16, zIndex: 10 }}
+      style={{
+        position: "absolute",
+        // Where the bar of an open thread has it.
+        top: topInset + (STAGE_BAR_HEIGHT - 44) / 2,
+        left: space.md,
+        zIndex: 10,
+      }}
     >
       <StageSidebarToggle controls={stage.stageBar} />
     </View>
@@ -687,83 +713,100 @@ const PUSHED_EDGES: ReadonlyArray<Edge> =
 
 function PlaceStack(props: { readonly place: Destination }) {
   const appearance = useAppearance();
-  const { colors } = useTheme();
+  const { colors, increasedContrast } = useTheme();
+  const stageBanner = useContext(StageBannerContext);
+  const focused = useIsFocused();
+  const hasPicture = hasActiveGroundPicture({
+    picture: appearance.preferences.picture,
+    customImageUri: appearance.preferences.customImageUri,
+    increasedContrast,
+  });
   return (
-    <Stack.Navigator
-      initialRouteName={`${props.place}Root`}
-      screenLayout={({ children, route }) => (
-        <ScreenCanvas
-          customImageUri={appearance.preferences.customImageUri}
-          effect={appearance.preferences.effect}
-          picture={appearance.preferences.picture}
-        >
-          <SafeAreaView
-            edges={[...(route.name === `${props.place}Root` ? ROOT_EDGES : PUSHED_EDGES)]}
-            style={styles.fill}
-          >
-            {children}
-          </SafeAreaView>
-        </ScreenCanvas>
-      )}
-      screenOptions={{
-        headerTintColor: Platform.OS === "android" ? colors.textPrimary : colors.accent,
-        // On Liquid Glass the bar has no fill: the system draws its items on glass
-        // and fades what scrolls under them (the scroll edge effect), which the
-        // page's colour hid. An unset colour is the theme's card, which the
-        // system bar draws opaque, so the fill is cleared outright. The system
-        // fades only a list it finds as the screen's first view, which each
-        // screen's `ScreenBody` keeps it. Older systems and Android keep the
-        // page's colour behind the bar.
-        headerStyle: { backgroundColor: hasLiquidGlass() ? "transparent" : colors.canvas },
-        ...(Platform.OS === "android" ? { headerTitleAlign: "left" as const } : {}),
-        headerTitleStyle: { color: colors.textStrong, ...BAR_TITLE_FAMILY },
-        headerLargeTitleStyle: { color: colors.textStrong },
-        headerBackButtonDisplayMode: "minimal",
-        headerShadowVisible: false,
-      }}
+    <ScreenCanvas
+      customImageUri={appearance.preferences.customImageUri}
+      effect={appearance.preferences.effect}
+      picture={appearance.preferences.picture}
     >
-      {props.place === "settings" ? (
-        <Stack.Screen
-          component={SettingsRootRoute}
-          initialParams={{}}
-          name="settingsRoot"
-          options={PLACE_OPTIONS}
-        />
-      ) : props.place === "threads" ? (
-        <Stack.Screen component={ThreadsRoute} name="threadsRoot" options={PLACE_OPTIONS} />
-      ) : props.place === "prs" ? (
-        <Stack.Screen component={PullRequestsRoute} name="prsRoot" options={PLACE_OPTIONS} />
-      ) : props.place === "activity" ? (
-        <Stack.Screen component={ActivityRoute} name="activityRoot" options={PLACE_OPTIONS} />
-      ) : props.place === "todos" ? (
-        <Stack.Screen component={TodosRoute} name="todosRoot" options={PLACE_OPTIONS} />
-      ) : (
-        <Stack.Screen component={InboxRoute} name="inboxRoot" options={PLACE_OPTIONS} />
-      )}
-      <Stack.Screen component={ArchivedRoute} name="archived" />
-      {props.place === "activity" ? null : (
-        <Stack.Screen component={ActivityRoute} name="activity" />
-      )}
-      <Stack.Screen component={CountedRoute} name="counted" />
-      <Stack.Screen component={PullRequestRoute} name="pullRequest" />
-      <Stack.Screen component={ThreadRoute} name="thread" />
-      {props.place === "settings" ? null : (
-        <Stack.Screen component={SettingsRoute} name="settings" options={ROOT_OPTIONS} />
-      )}
-      <Stack.Screen component={SettingsRoute} name="settingsTopic" options={ROOT_OPTIONS} />
-      <Stack.Screen component={PairRoute} name="pair" />
-      {props.place === "todos" ? null : <Stack.Screen component={TodosRoute} name="todos" />}
-      <Stack.Screen component={NewThreadRoute} name="newThread" />
-      <Stack.Screen component={UsageRoute} name="usage" options={ROOT_OPTIONS} />
-      <Stack.Screen component={CloneRepositoriesRoute} name="cloneRepos" />
-    </Stack.Navigator>
+      {focused ? stageBanner : null}
+      <View style={styles.fill}>
+        <Stack.Navigator
+          initialRouteName={`${props.place}Root`}
+          screenLayout={({ children, route }) => (
+            <SafeAreaView
+              edges={[...(route.name === `${props.place}Root` ? ROOT_EDGES : PUSHED_EDGES)]}
+              style={styles.fill}
+            >
+              {children}
+            </SafeAreaView>
+          )}
+          screenOptions={{
+            headerTintColor: Platform.OS === "android" ? colors.textPrimary : colors.accent,
+            contentStyle: { backgroundColor: hasPicture ? "transparent" : colors.canvas },
+            // On Liquid Glass the bar has no fill: the system draws its items on glass
+            // and fades what scrolls under them (the scroll edge effect), which the
+            // page's colour hid. An unset colour is the theme's card, which the
+            // system bar draws opaque, so the fill is cleared outright. The system
+            // fades only a list it finds as the screen's first view, which each
+            // screen's `ScreenBody` keeps it. Older systems and Android keep the
+            // page's colour behind the bar unless a background picture is active.
+            headerStyle: {
+              backgroundColor: hasLiquidGlass() || hasPicture ? "transparent" : colors.canvas,
+            },
+            ...(Platform.OS === "android" ? { headerTitleAlign: "left" as const } : {}),
+            headerTitleStyle: { color: colors.textStrong, ...BAR_TITLE_FAMILY },
+            headerLargeTitleStyle: { color: colors.textStrong },
+            headerBackButtonDisplayMode: "minimal",
+            headerShadowVisible: false,
+          }}
+        >
+          {props.place === "settings" ? (
+            <Stack.Screen
+              component={SettingsRootRoute}
+              initialParams={{}}
+              name="settingsRoot"
+              options={PLACE_OPTIONS}
+            />
+          ) : props.place === "threads" ? (
+            <Stack.Screen component={ThreadsRoute} name="threadsRoot" options={PLACE_OPTIONS} />
+          ) : props.place === "prs" ? (
+            <Stack.Screen component={PullRequestsRoute} name="prsRoot" options={PLACE_OPTIONS} />
+          ) : props.place === "activity" ? (
+            <Stack.Screen component={ActivityRoute} name="activityRoot" options={PLACE_OPTIONS} />
+          ) : props.place === "todos" ? (
+            <Stack.Screen component={TodosRoute} name="todosRoot" options={PLACE_OPTIONS} />
+          ) : (
+            <Stack.Screen component={InboxRoute} name="inboxRoot" options={PLACE_OPTIONS} />
+          )}
+          <Stack.Screen component={ArchivedRoute} name="archived" />
+          {props.place === "activity" ? null : (
+            <Stack.Screen component={ActivityRoute} name="activity" />
+          )}
+          <Stack.Screen component={CountedRoute} name="counted" />
+          <Stack.Screen component={PullRequestRoute} name="pullRequest" />
+          <Stack.Screen component={ThreadRoute} name="thread" />
+          {props.place === "settings" ? null : (
+            <Stack.Screen component={SettingsRoute} name="settings" options={ROOT_OPTIONS} />
+          )}
+          <Stack.Screen component={SettingsRoute} name="settingsTopic" options={ROOT_OPTIONS} />
+          <Stack.Screen component={PairRoute} name="pair" />
+          {props.place === "todos" ? null : <Stack.Screen component={TodosRoute} name="todos" />}
+          <Stack.Screen component={NewThreadRoute} name="newThread" />
+          <Stack.Screen component={UsageRoute} name="usage" options={ROOT_OPTIONS} />
+          <Stack.Screen component={CloneRepositoriesRoute} name="cloneRepos" />
+        </Stack.Navigator>
+      </View>
+    </ScreenCanvas>
   );
 }
 
 // A system bar's title is drawn by the system, so on Android it is told the
 // app's typeface as the app's own text is.
 const BAR_TITLE_FAMILY = Platform.OS === "android" ? { fontFamily: fonts.androidSans } : {};
-const ROOT_OPTIONS = { headerLargeTitleEnabled: Platform.OS === "ios" } as const;
+const ROOT_OPTIONS = {
+  headerLargeTitleEnabled: Platform.OS === "ios",
+  // Left to itself, iOS 27 draws a folded large title on a grey band with a line under it.
+  scrollEdgeEffects: { top: "soft" },
+} as const;
 // On Liquid Glass a place's name is in the bar (ScreenHeader). Older systems
 // keep the large title.
 const PLACE_OPTIONS = hasLiquidGlass() ? {} : ROOT_OPTIONS;
@@ -838,24 +881,29 @@ const PAD_STAGE_EDGES: ReadonlyArray<Edge> = Platform.OS === "android" ? [] : ["
 
 function PadStageStack() {
   const appearance = useAppearance();
-  const { colors } = useTheme();
+  const { colors, increasedContrast } = useTheme();
+  const hasPicture = hasActiveGroundPicture({
+    picture: appearance.preferences.picture,
+    customImageUri: appearance.preferences.customImageUri,
+    increasedContrast,
+  });
   return (
     <PadStage.Navigator
       initialRouteName="stageRoot"
       screenLayout={({ children }) => (
-        <ScreenCanvas
-          customImageUri={appearance.preferences.customImageUri}
-          effect={appearance.preferences.effect}
-          picture={appearance.preferences.picture}
-        >
-          <SafeAreaView edges={[...PAD_STAGE_EDGES]} style={styles.fill}>
-            {children}
-          </SafeAreaView>
-        </ScreenCanvas>
+        <SafeAreaView edges={[...PAD_STAGE_EDGES]} style={styles.fill}>
+          {children}
+        </SafeAreaView>
       )}
       screenOptions={{
         headerTintColor: Platform.OS === "android" ? colors.textPrimary : colors.accent,
-        headerStyle: { backgroundColor: colors.canvas },
+        contentStyle: { backgroundColor: hasPicture ? "transparent" : colors.canvas },
+        // PlaceSplitHost paints one unbroken stageVeil across the entire stage
+        // column including behind the native navigation bar, so the header
+        // stays clear when a picture is active with zero top-edge seam.
+        headerStyle: {
+          backgroundColor: hasLiquidGlass() || hasPicture ? "transparent" : colors.canvas,
+        },
         ...(Platform.OS === "android" ? { headerTitleAlign: "left" as const } : {}),
         headerTitleStyle: { color: colors.textStrong, ...BAR_TITLE_FAMILY },
         headerLargeTitleStyle: { color: colors.textStrong },
@@ -904,17 +952,19 @@ function PadShell(props: {
   readonly onOpenActivity: (viewId?: string) => void;
   readonly onOpenArchived: () => void;
   readonly page: string | undefined;
+  readonly stageBanner?: ReactNode | undefined;
 }) {
   const shell = useShell();
   const { openNewThread: openNewThreadPage, accessReason } = useNewThread();
   const { environment, hosts } = useMobileSession();
   const insets = useSafeAreaInsets();
+  const { height } = useWindowDimensions();
   const controlsWidth = PAD_CONTROLS_WIDTH + insets.right;
   const newDisabled = accessReason !== undefined || hosts.length === 0;
   // Over the stage the sidebar starts closed: open, it covered the overview
   // the app opens on with a drawer nobody had asked for.
   const [sidebarOpen, setSidebarOpen] = useState(
-    () => !sidebarOverlaysStage(props.width, controlsWidth),
+    () => !sidebarOverlaysStage(props.width, controlsWidth + insets.left),
   );
   const [searchFocusNonce, setSearchFocusNonce] = useState(0);
   const inspectorFits = showsInspectorColumn(props.width);
@@ -951,9 +1001,9 @@ function PadShell(props: {
   const inspectorWidth = showInspector ? inspectorColumnWidth(props.width) : 0;
   // Too little room beside the sidebar (a narrow iPad window, a small
   // foldable's inner screen, the inspector open on an iPad upright): the
-  // sidebar slides over the stage. At the 640-point minimum the thread had
-  // 268 points left.
-  const sidebar = useSidebarWidth(props.width, controlsWidth + inspectorWidth);
+  // sidebar slides over the stage. Reserve insets.left explicitly so rotating
+  // a foldable with its cutout on the left never crushes the sidebar column.
+  const sidebar = useSidebarWidth(props.width, controlsWidth + inspectorWidth + insets.left);
   const sidebarOverlays = sidebar.overlays;
   const wasOverlaying = useRef(sidebarOverlays);
   // What the person had beside the stage, which comes back with the room:
@@ -974,6 +1024,7 @@ function PadShell(props: {
   const besideFits =
     !conversationOnly &&
     props.width -
+      insets.left -
       (sidebarOpen && !sidebarOverlays ? sidebar.width : 0) -
       controlsWidth -
       inspectorWidth >=
@@ -1020,7 +1071,12 @@ function PadShell(props: {
     if (opened !== undefined && sidebarOverlays) setSidebarOpen(false);
   }, [opened, sidebarOverlays]);
 
-  const topInset = environment.kind === "mock" ? 0 : insets.top;
+  const topInset = workbenchTopInset({
+    insetsTop: insets.top,
+    height,
+    isMock: props.stageBanner !== undefined || environment.kind === "mock",
+    isIos: Platform.OS === "ios",
+  });
   const stageBar = useMemo<StageBarControls>(
     () => ({
       sidebarOpen: sidebarOpen && !conversationOnly,
@@ -1126,6 +1182,7 @@ function PadShell(props: {
           showInspector={showInspector && !conversationOnly}
           sidebarOpen={stageBar.sidebarOpen}
           sidebar={sidebar}
+          stageBanner={props.stageBanner}
           stageState={stageState}
           width={props.width}
         />
@@ -1174,6 +1231,7 @@ function PadShellInner(props: {
   readonly searchFocusNonce: number;
   readonly inspector: ReactNode;
   readonly showInspector: boolean;
+  readonly stageBanner?: ReactNode | undefined;
   readonly stageState: PadStageState;
 }) {
   const dispatchShortcut = useKeyboardShortcutDispatch();
@@ -1181,37 +1239,47 @@ function PadShellInner(props: {
     <NativeKeyboardScope onShortcut={dispatchShortcut} shortcutsEnabled style={styles.fill}>
       <OnWorkbenchStage.Provider value>
         <PadStageContext.Provider value={props.stageState}>
-          <PadWorkbench
-            activePlace={props.activePlace}
-            arrangement={props.arrangement}
-            inspector={props.inspector}
-            role={props.role}
-            newDisabled={props.newDisabled}
-            onDismissSidebar={props.onDismissSidebar}
-            onNewThread={props.onNewThread}
-            onQuickOpen={props.onQuickOpen}
-            onOpenPullRequest={props.onOpenPullRequest}
-            onOpenSettings={props.onOpenSettings}
-            onOpenThread={props.onOpenThread}
-            onOpenTodos={props.onOpenTodos}
-            onOpenActivity={props.onOpenActivity}
-            onOpenArchived={props.onOpenArchived}
-            onSelectArrangement={props.onSelectArrangement}
-            onSelectRole={props.onSelectRole}
-            onSelectPlace={props.onSelectPlace}
-            pageActions={props.pageActions}
-            searchFocusNonce={props.searchFocusNonce}
-            selectedPullRequestKey={props.selectedPullRequestKey}
-            selectedThreadKey={props.selectedThreadKey}
-            page={props.page}
-            conversationOnly={props.conversationOnly}
-            onConversationOnly={props.onConversationOnly}
-            showInspector={props.showInspector}
-            sidebarOpen={props.sidebarOpen}
-            sidebar={props.sidebar}
-            stage={<PadStageStack />}
-            width={props.width}
-          />
+          <StageTopProvider>
+            <PadWorkbench
+              activePlace={props.activePlace}
+              arrangement={props.arrangement}
+              inspector={props.inspector}
+              role={props.role}
+              newDisabled={props.newDisabled}
+              onDismissSidebar={props.onDismissSidebar}
+              onNewThread={props.onNewThread}
+              onQuickOpen={props.onQuickOpen}
+              onOpenPullRequest={props.onOpenPullRequest}
+              onOpenSettings={props.onOpenSettings}
+              onOpenThread={props.onOpenThread}
+              onOpenTodos={props.onOpenTodos}
+              onOpenActivity={props.onOpenActivity}
+              onOpenArchived={props.onOpenArchived}
+              onSelectArrangement={props.onSelectArrangement}
+              onSelectRole={props.onSelectRole}
+              onSelectPlace={props.onSelectPlace}
+              pageActions={props.pageActions}
+              searchFocusNonce={props.searchFocusNonce}
+              selectedPullRequestKey={props.selectedPullRequestKey}
+              selectedThreadKey={props.selectedThreadKey}
+              page={props.page}
+              conversationOnly={props.conversationOnly}
+              onConversationOnly={props.onConversationOnly}
+              showInspector={props.showInspector}
+              sidebarOpen={props.sidebarOpen}
+              sidebar={props.sidebar}
+              stage={
+                <View style={styles.fill}>
+                  <StageTopTone />
+                  {props.stageBanner}
+                  <View style={styles.fill}>
+                    <PadStageStack />
+                  </View>
+                </View>
+              }
+              width={props.width}
+            />
+          </StageTopProvider>
         </PadStageContext.Provider>
       </OnWorkbenchStage.Provider>
     </NativeKeyboardScope>
@@ -1362,7 +1430,7 @@ function MobileNavigator(
   props: RootNavigatorProps & { readonly initialStack: PhoneStack | undefined },
 ) {
   const openProjects = useOpenGoTo("projects");
-  const { colors, scheme } = useTheme();
+  const { backgroundActive, colors, scheme } = useTheme();
   const { width } = useWindowDimensions();
   const wide = showsColumns(width);
   const [navigation] = useState(() => createNavigationContainerRef<ParamListBase>());
@@ -1867,18 +1935,23 @@ function MobileNavigator(
   );
   const theme = useMemo(() => {
     const base = scheme === "dark" ? DarkTheme : DefaultTheme;
+    // With an active background picture, one outer ScreenCanvas sits behind
+    // PadWorkbench (wide) or PlaceStack (narrow); keep the native stack
+    // container clear so the unbroken background shines from y = 0 through the
+    // header and content without a slab or top seam.
+    const transparentGround = backgroundActive;
     return {
       ...base,
       colors: {
         ...base.colors,
         primary: colors.accent,
-        background: colors.canvas,
+        background: transparentGround ? "transparent" : colors.canvas,
         // The bar is the page's own colour, so nothing shows through a title.
-        card: colors.canvas,
+        card: transparentGround ? "transparent" : colors.canvas,
         text: colors.textPrimary,
       },
     };
-  }, [colors, scheme]);
+  }, [backgroundActive, colors, scheme]);
 
   return (
     <View style={styles.fill} testID="octant-mobile-shell">
@@ -2016,10 +2089,13 @@ function MobileNavigator(
                         openPullRequest={padPullRequest}
                         openThread={padThread}
                         page={padPage}
+                        stageBanner={props.stageBanner}
                         width={width}
                       />
                     ) : (
-                      <PlacesShell navigation={navigation} />
+                      <StageBannerContext.Provider value={props.stageBanner}>
+                        <PlacesShell navigation={navigation} />
+                      </StageBannerContext.Provider>
                     )}
                   </NavigationContainer>
                 </ThreadSheetProvider>

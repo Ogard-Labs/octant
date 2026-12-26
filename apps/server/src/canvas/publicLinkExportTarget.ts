@@ -14,8 +14,7 @@ import type { CanvasPublicShareService } from "./canvasPublicShareService";
 /**
  * Publishing a Canvas as a public link.
  *
- * This rides the same published export port a third-party destination does:
- * it declares a contribution, describes what the person approves (the service
+ * The destination describes what the person approves (the service
  * it goes to, that anyone with the link can open it, that the service can read
  * it, its expiry, and the link an update replaces), and is called only after
  * that approval. It is offered only while Settings › Computers & devices › Public

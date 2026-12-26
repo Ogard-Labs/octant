@@ -576,6 +576,20 @@ describe("ThemeAppearanceEditor", () => {
   });
 });
 
+it("shows System for a stored theme that is no longer available", () => {
+  const chosen = {
+    ...DEFAULT_THEME_SETTINGS,
+    darkPresetId: decodeThemePresetId("plugin:20000000-0000-4000-8000-00000000c0de:harbor-night"),
+  };
+  render(
+    <ThemeAppearanceEditor
+      part="look"
+      controller={{ ...controller(), settings: chosen, draft: chosen }}
+    />,
+  );
+  expect(screen.getByLabelText("Dark preset")).toHaveTextContent("System");
+});
+
 describe("importing a theme file whose photo is not on this computer", () => {
   const PHOTO = "11111111-1111-4111-8111-111111111111";
   const photoLibrary = (ids: ReadonlyArray<string>) =>

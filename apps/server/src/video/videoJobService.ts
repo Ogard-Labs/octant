@@ -139,8 +139,6 @@ export interface EnqueueVideoJobInput extends VideoJobInputs {
   readonly modelId: ProviderModelId;
   readonly prompt: string;
   readonly options: VideoClipOptions;
-  /** The terms of the quote the person answered; a job at any other is refused. */
-  readonly outsideTerms?: string;
   readonly signal?: AbortSignal;
 }
 
@@ -154,9 +152,6 @@ export type VideoQuote =
       readonly providerName: string;
       readonly model: VideoModelCapabilities;
       readonly estimate: VideoCostEstimate;
-      /** For an outside driver, the binding and price this quote is made at. */
-      readonly outsideTerms?: string;
-      readonly outsideBinding?: string;
     }
   | { readonly status: "refused"; readonly reason: string };
 
@@ -188,8 +183,6 @@ export interface VideoJobServiceOptions {
 interface Running {
   readonly controller: AbortController;
   readonly reservationId?: SpendCeilingReservationId;
-  /** The outside driver digest and price this job was reserved at; see `#outsideDispatchRefusal`. */
-  readonly outsideTerms?: string;
   stopRequested: boolean;
 }
 
@@ -433,8 +426,6 @@ export class VideoJobService {
     readonly firstFrame: boolean;
     readonly lastFrame: boolean;
     readonly referenceCount: number;
-    /** The images' combined size, which an outside driver's channel bounds. */
-    readonly imageBytes?: number;
     readonly signal?: AbortSignal;
   }): Promise<VideoQuote> {
     if (this.#closing.signal.aborted) {
@@ -450,9 +441,6 @@ export class VideoJobService {
     const driverKind = instance.driverKind;
     if (!isVideoProfileDriverKind(driverKind)) {
       return { status: "refused", reason: "That video profile is not available." };
-    }
-    if (driverKind === "outside-video") {
-      return { status: "refused", reason: "That video provider's driver is no longer supported." };
     }
     const adapter = this.#adapterFor(instance);
     if (adapter === undefined) {
@@ -521,7 +509,6 @@ export class VideoJobService {
       firstFrame: input.firstFrame !== undefined,
       lastFrame: input.lastFrame !== undefined,
       referenceCount: input.references.length,
-      imageBytes: imageBytesOf(input),
       ...(input.signal === undefined ? {} : { signal: input.signal }),
     });
     if (this.#closing.signal.aborted) {
@@ -531,12 +518,6 @@ export class VideoJobService {
       throw new VideoJobServiceError("ineligible", "Video generation was stopped.");
     }
     if (quote.status === "refused") throw new VideoJobServiceError("ineligible", quote.reason);
-    if (input.outsideTerms !== quote.outsideTerms) {
-      throw new VideoJobServiceError(
-        "ineligible",
-        "This video provider changed after the clip was offered. Ask again to see its price now.",
-      );
-    }
     if (this.#options.projection.countQueued() >= MAX_QUEUED_VIDEO_JOBS) {
       throw new VideoJobServiceError("busy", "Too many video jobs are queued.");
     }
@@ -568,7 +549,6 @@ export class VideoJobService {
         input.references.length,
       estimatedCostUsdMicros,
       providerCopy: "none",
-      ...(quote.outsideBinding === undefined ? {} : { outsideBinding: quote.outsideBinding }),
       version: decodeAggregateVersion(1),
       createdAt: now,
       updatedAt: now,
@@ -589,7 +569,6 @@ export class VideoJobService {
       controller: new AbortController(),
       stopRequested: false,
       ...(reservationId === undefined ? {} : { reservationId }),
-      ...(quote.outsideTerms === undefined ? {} : { outsideTerms: quote.outsideTerms }),
     });
     this.#notify(job);
     void this.#schedule(job.id, () => this.#run(job.id));
@@ -806,7 +785,7 @@ export class VideoJobService {
     }
     const instance = this.#options.readProviderInstance(job.profileInstanceId);
     const adapter =
-      instance === undefined || instance.enabled === false ? undefined : this.#adapterFor(instance);
+      instance === undefined || !instance.enabled ? undefined : this.#adapterForJob(instance, job);
     if (instance === undefined || adapter === undefined) {
       this.#finish(job, "failed", {
         failure: videoFailure(
@@ -818,6 +797,7 @@ export class VideoJobService {
       });
       return;
     }
+    if (this.#closing.signal.aborted) return;
     // Recorded before the provider is called: a restart from here on cannot
     // know whether the provider started the job, so it settles at the estimate.
     const sending = this.#transition(job, "running", {
@@ -1228,16 +1208,13 @@ export class VideoJobService {
   #settled(job: VideoJob, usage: VideoAdapterUsage | undefined): number {
     const price = this.#priceCache.get(`${String(job.profileInstanceId)}\n${String(job.modelId)}`);
     // The provider can report the actual charge before recovery has a model price.
-    const settled = settleVideoCostUsdMicros(
+    return settleVideoCostUsdMicros(
       price ?? { kind: "unpublished" },
       estimateOrZero(job),
       usage,
       job.options,
       { imageCount: job.imageCount },
     );
-    // An outside driver's counts may lower what a clip settles at, never raise
-    // it past the reservation the person's limits admitted.
-    return job.driverKind === "outside-video" ? Math.min(settled, estimateOrZero(job)) : settled;
   }
 
   readonly #priceCache = new Map<string, VideoModelCapabilities["price"]>();
@@ -1262,12 +1239,6 @@ export class VideoJobService {
     // The journaled expiry can settle a copy even when the profile is gone.
     const expiresAt = this.#owedCopyExpiry(job);
     if (expiresAt !== undefined && this.#now() >= expiresAt) {
-      this.#markCopy(job, "expires");
-      return;
-    }
-    // An outside driver is asked to remove a copy only when its package
-    // declares it can; one that declares an expiry is left to it.
-    if (job.driverKind === "outside-video" && job.providerRemoval?.kind === "expires") {
       this.#markCopy(job, "expires");
       return;
     }
@@ -1508,11 +1479,7 @@ export class VideoJobService {
       : { status: "refused", refusal: admission.refusal };
   }
 
-  /** Who receives and bills a clip. An outside profile's is the address the person configured. */
   #providerName(instance: ProviderInstance): string {
-    if (instance.driverKind === "outside-video") {
-      return new URL(instance.configuration.baseUrl).host.slice(0, 120);
-    }
     return (
       this.#drivers.find((candidate) => candidate.driverKind === instance.driverKind)
         ?.providerName ?? instance.driverKind
@@ -1520,14 +1487,11 @@ export class VideoJobService {
   }
 
   #adapterForJob(instance: ProviderInstance, job: VideoJob): VideoGenerationAdapter | undefined {
-    if (job.driverKind === "outside-video" || instance.driverKind === "outside-video") {
-      return undefined;
-    }
+    if (job.driverKind !== instance.driverKind) return undefined;
     return this.#adapterFor(instance);
   }
 
   #adapterFor(instance: ProviderInstance): VideoGenerationAdapter | undefined {
-    if (instance.driverKind === "outside-video") return undefined;
     const adapter = this.#bundledAdapterFor(instance);
     if (adapter === undefined) return undefined;
     return {
@@ -1563,13 +1527,6 @@ export class VideoJobService {
 
 function isTerminal(job: VideoJob): boolean {
   return job.status === "completed" || job.status === "failed" || job.status === "cancelled";
-}
-
-function imageBytesOf(inputs: VideoJobInputs): number {
-  return [inputs.firstFrame, inputs.lastFrame, ...inputs.references].reduce(
-    (sum, image) => sum + (image?.bytes.byteLength ?? 0),
-    0,
-  );
 }
 
 function estimateOrZero(job: VideoJob): number {

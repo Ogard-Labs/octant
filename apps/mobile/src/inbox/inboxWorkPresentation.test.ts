@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { inboxCountedRows, inboxPriorityRows, inboxStatusCounts } from "./inboxWorkPresentation";
+import {
+  inboxCountedRows,
+  inboxPriorityRows,
+  inboxStatusCounts,
+  overviewThreads,
+} from "./inboxWorkPresentation";
 import { rowsForInboxFilter } from "./inboxFilters";
 import type { MobileInboxRow } from "@octant/client-runtime";
 
@@ -49,6 +54,26 @@ describe("Inbox work presentation", () => {
       now,
     ).map((entry) => entry.threadId);
     expect(ids).toEqual(["code-attention", "work-working", "code-recent"]);
+  });
+
+  it("lists beside the sidebar only what needs the person, and says when there is more", () => {
+    const rows = [
+      row("work", "active", "working", "working"),
+      row("code", "active", "first", "needs-input"),
+      row("code", "archived", "recent"),
+      row("work", "active", "second", "needs-input"),
+    ];
+    const beside = (limit: number) => {
+      const shown = overviewThreads(rows, { besideSidebar: true, limit, now });
+      return { ids: shown.rows.map((entry) => entry.threadId), more: shown.more };
+    };
+    expect(beside(5)).toEqual({ ids: ["first", "second"], more: false });
+    expect(beside(1)).toEqual({ ids: ["first"], more: true });
+    expect(
+      overviewThreads(rows, { besideSidebar: false, limit: 5, now }).rows.map(
+        (entry) => entry.threadId,
+      ),
+    ).toEqual(["first", "second", "working", "recent"]);
   });
 
   it("counts only Work and Code work for the Inbox dashboard", () => {

@@ -2,25 +2,18 @@ import { Schema } from "effect";
 import { GuidString, NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { CanvasExportContribution } from "./canvasExportContribution";
 import { CloudMachineTargetId } from "./cloudMachines";
-import { CodeToolContribution } from "./codeToolContribution";
+import {
+  LegacyCodeToolDeclaration,
+  LegacyGroundDeclaration,
+  LegacyHomeWidgetDeclaration,
+  LegacyThemeDeclaration,
+} from "./legacyExtensionDeclarations";
 import { AggregateVersion, UtcTimestamp } from "./events";
 import { HostId } from "./host";
-import {
-  HomeWidgetGlyph,
-  HomeWidgetRead,
-  HomeWidgetSize,
-  HomeWidgetView,
-  homeWidgetFitsItsRead,
-} from "./homeWidgets";
 import { OctantMode } from "./modes";
 import { ProjectId } from "./projects";
 import { ToolExtensionId } from "./toolActions";
 import { MAX_VIDEO_REFERENCES, VideoModelCapabilities, type VideoPrice } from "./videoGeneration";
-import {
-  AppBackgroundCharacterPattern,
-  AppBackgroundCharacterSet,
-  AppBackgroundPercent,
-} from "./theme";
 import {
   ExtensionComponentId,
   ExtensionComponentQualifiedId,
@@ -394,89 +387,6 @@ export const ExtensionCloudMachineTargetDeclaration = Schema.Struct({
 export type ExtensionCloudMachineTargetDeclaration =
   typeof ExtensionCloudMachineTargetDeclaration.Type;
 
-const ExtensionThemeColor = Schema.String.check(Schema.isPattern(/^#[0-9a-fA-F]{6}$/));
-const ExtensionThemeRole = /^[a-z][a-z0-9-]{0,63}$/;
-/**
- * One mode's colours: semantic role names to six-digit hex colours and
- * nothing else, so no value can carry a URL, stylesheet, or script. Which
- * roles must be present, and whether text meets contrast, is decided by
- * `@octant/theme` before the theme is listed.
- */
-const ExtensionThemeTokens = Schema.Record(Schema.String, ExtensionThemeColor).check(
-  Schema.makeFilter((tokens) => {
-    const roles = Object.keys(tokens);
-    return roles.length <= 128 && roles.every((role) => ExtensionThemeRole.test(role));
-  }),
-);
-export const ExtensionThemeMode = Schema.Literals(["light", "dark"]);
-export type ExtensionThemeMode = typeof ExtensionThemeMode.Type;
-
-/**
- * A community theme as data only: the colours of a preset in the semantic
- * theme schema. It names no renderer code, font, image, video, or remote
- * address, and a field it does not name is refused rather than ignored.
- */
-export const ExtensionThemeDeclaration = Schema.Struct({
-  supportedModes: Schema.Array(ExtensionThemeMode).check(
-    Schema.isMinLength(1),
-    Schema.isMaxLength(2),
-    Schema.makeFilter((modes) => new Set(modes).size === modes.length),
-  ),
-  tokens: Schema.Struct({
-    light: Schema.optional(ExtensionThemeTokens),
-    dark: Schema.optional(ExtensionThemeTokens),
-  }),
-  /** Inks for the application-ground dither, as the built-in presets carry. */
-  patternPalette: Schema.optional(
-    Schema.Array(ExtensionThemeColor).check(Schema.isMinLength(1), Schema.isMaxLength(6)),
-  ),
-}).pipe(
-  // Colours are given for exactly the modes the theme says it supports.
-  Schema.check(
-    Schema.makeFilter((theme) =>
-      ExtensionThemeMode.literals.every(
-        (mode) => theme.supportedModes.includes(mode) === (theme.tokens[mode] !== undefined),
-      ),
-    ),
-  ),
-);
-export type ExtensionThemeDeclaration = typeof ExtensionThemeDeclaration.Type;
-
-/**
- * A character ground as data only: the four values a person can set on the
- * character field, with the schemas the stored ground uses. It carries no
- * colour, image, motion beyond the field's own speed, or code, and a field it
- * does not name is refused rather than ignored.
- */
-export const ExtensionGroundDeclaration = Schema.Struct({
-  characterSet: AppBackgroundCharacterSet,
-  characterDensity: Schema.optional(AppBackgroundPercent),
-  characterSpeed: Schema.optional(AppBackgroundPercent),
-  characterPattern: Schema.optional(AppBackgroundCharacterPattern),
-});
-export type ExtensionGroundDeclaration = typeof ExtensionGroundDeclaration.Type;
-
-/**
- * A Home widget as data only: the host's glyph for its head, the sizes it can
- * take and the one it starts at, one read from the list Octant owns, and the
- * host-drawn piece that read fills. Its name is the component's own. It carries
- * no markup, text, address or code: the host draws the piece and every control
- * in it, and a field it does not name is refused rather than ignored, as is a
- * piece, figure, series or size its read cannot offer.
- */
-export const ExtensionHomeWidgetDeclaration = Schema.Struct({
-  glyph: HomeWidgetGlyph,
-  sizes: Schema.Array(HomeWidgetSize).check(
-    Schema.isMinLength(1),
-    Schema.isMaxLength(3),
-    Schema.makeFilter((sizes) => new Set(sizes).size === sizes.length),
-  ),
-  defaultSize: HomeWidgetSize,
-  read: HomeWidgetRead,
-  view: HomeWidgetView,
-}).check(Schema.makeFilter(homeWidgetFitsItsRead));
-export type ExtensionHomeWidgetDeclaration = typeof ExtensionHomeWidgetDeclaration.Type;
-
 /**
  * The largest per-image price a media driver may declare: 100 US dollars, in
  * micro-dollars. A larger figure is far above any published rate and reads
@@ -726,14 +636,11 @@ export const ExtensionComponent = Schema.Struct({
   canvasExport: Schema.optional(ExtensionCanvasExportDeclaration),
   /** Present for a stored cloud machine target package; omitted on bundled first-party switches. */
   cloudMachineTarget: Schema.optional(ExtensionCloudMachineTargetDeclaration),
-  /** A data-only Code capability, with no executable module. */
-  codeTool: Schema.optional(CodeToolContribution),
-  /** Present exactly when `kind` is `theme`: colours as data, never code. */
-  theme: Schema.optional(ExtensionThemeDeclaration),
-  /** Present exactly when `kind` is `ground`: character-field values as data, never code. */
-  ground: Schema.optional(ExtensionGroundDeclaration),
-  /** Present exactly when `kind` is `home-widget`: what a section of Home shows, as data, never code. */
-  homeWidget: Schema.optional(ExtensionHomeWidgetDeclaration),
+  // Retired declarations still decode strictly for historical lifecycle events.
+  codeTool: Schema.optional(LegacyCodeToolDeclaration),
+  theme: Schema.optional(LegacyThemeDeclaration),
+  ground: Schema.optional(LegacyGroundDeclaration),
+  homeWidget: Schema.optional(LegacyHomeWidgetDeclaration),
   /** Present only on a `provider-driver` that generates media: its models and prices, as data. */
   mediaGeneration: Schema.optional(ExtensionMediaGenerationDeclaration),
   /** Present exactly when `kind` is `media-tool`: declared host media port capabilities and tool metadata. */
@@ -1128,14 +1035,6 @@ export const StandaloneSkillRecord = Schema.Struct({
    * activation ladder before this text reaches any provider context.
    */
   instructions: Schema.optional(Schema.String.check(Schema.isMaxLength(256 * 1024))),
-  /**
-   * Raw, provider-published Canvas skill contribution document, when the skill
-   * ships parsed Canvas presentation metadata. Carried as an opaque value and
-   * re-validated at the server trust boundary (see the Canvas skill
-   * contribution loader) so a contribution never asserts its own trust and the
-   * contracts package avoids a dependency cycle on the Canvas skill schema.
-   */
-  canvasContribution: Schema.optional(Schema.Unknown),
 });
 export type StandaloneSkillRecord = typeof StandaloneSkillRecord.Type;
 

@@ -1,5 +1,5 @@
 import { realpathSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { spawn as nodeSpawn, spawnSync, type SpawnOptions } from "node:child_process";
 import { createServer as createTcpServer } from "node:net";
 import { homedir, tmpdir } from "node:os";
@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { readProcessGroupWitnesses } from "../process/nodeOwnedProcessReceipt";
 import { WindowsConfinementLeaseStore } from "../process/windowsConfinementRecovery";
 import { LINUX_EGRESS_FORWARDER_PORT } from "../process/proxiedNetworkEgress";
-import { ExtensionSupervisor } from "./extensionSupervisor";
+import { ExtensionSupervisor, SCRIPTED_WORKFLOW_WORKER_ARGS } from "./extensionSupervisor";
 import { startHostAllowListProxy } from "./hostAllowListProxy";
 import { createNodeExtensionProcessPort } from "./nodeExtensionProcessPort";
 
@@ -20,6 +20,34 @@ const linuxBubblewrapOnly =
     spawnSync("/usr/bin/bwrap", ["--version"]).status === 0)
     ? it
     : it.skip;
+
+/** The folders a Seatbelt profile lets its process read, each once. */
+function subpathReads(profile: string): ReadonlyArray<string> {
+  const reads = profile
+    .split("\n")
+    .flatMap((rule) => /^\(allow file-read\* \(subpath "(.*)"\)\)$/.exec(rule)?.[1] ?? []);
+  return [...new Set(reads)].sort();
+}
+
+/**
+ * The read grants after a profile's denial of `denied` that open it again.
+ * Seatbelt applies the last matching rule, so a grant of the folder, of
+ * anything inside it, or of a folder above it, emitted after the denial,
+ * undoes it; a grant of `/private/etc` restored below the TLS denial would.
+ */
+function readsReopeningAfterDeny(profile: string, denied: string): ReadonlyArray<string> {
+  const rules = profile.split("\n");
+  const deny = rules.indexOf(`(deny file-read* (subpath "${denied}"))`);
+  expect(deny).toBeGreaterThan(-1);
+  return rules.slice(deny + 1).filter((rule) => {
+    const grant = /^\(allow file-read\S* \((subpath|literal) "(.*)"\)\)$/.exec(rule);
+    if (grant === null) return false;
+    const [, kind, path = ""] = grant;
+    const inside = path === denied || path.startsWith(`${denied}/`);
+    const above = kind === "subpath" && (path === "/" || denied.startsWith(`${path}/`));
+    return inside || above;
+  });
+}
 
 const startInput = {
   extensionId: "42700000-0000-4000-8000-000000000001",
@@ -264,6 +292,318 @@ describe("node extension process port", () => {
     } finally {
       await child.stop().catch(() => undefined);
     }
+  });
+
+  it("runs the workflow worker on Electron's Node with only that runtime's switch added, reading the app bundle that holds it", async () => {
+    const root = await mkdtemp(join(tmpdir(), "octant-workflow-electron-"));
+    receiptDirectories.push(root);
+    const home = join(root, "home");
+    const worker = join(root, "host-worker.mjs");
+    await writeFile(worker, "// trusted bootstrap\n");
+    const packageRoot = join(root, "package");
+    const temporaryDirectory = join(root, "worker-tmp");
+    await Promise.all([home, packageRoot].map((path) => mkdir(path)));
+    // As the workflow launcher makes it: fresh, empty, and private.
+    await mkdir(temporaryDirectory, { mode: 0o700 });
+    const electron = "/Applications/Octant.app/Contents/MacOS/Octant";
+    let observed: { args: ReadonlyArray<string>; env: NodeJS.ProcessEnv | undefined } | undefined;
+    const spawn = ((...input: Parameters<typeof nodeSpawn>) => {
+      const [, args, options] = input;
+      observed = { args, env: options.env };
+      return nodeSpawn(process.execPath, ["-e", ""], options);
+    }) as typeof nodeSpawn;
+    const port = createNodeExtensionProcessPort({
+      spawn,
+      shutdownTimeoutMs: 100,
+      platform: "darwin",
+      sandboxPath: process.execPath,
+      homeDirectory: home,
+    });
+    const child = await port.start({
+      ...startInput,
+      command: electron,
+      args: [...SCRIPTED_WORKFLOW_WORKER_ARGS, worker],
+      cwd: packageRoot,
+      env: { NODE_OPTIONS: "--inspect=0.0.0.0:9229", ELECTRON_RUN_AS_NODE: "0" },
+      readiness: "spawn",
+      sandbox: {
+        kind: "scripted-workflow-worker",
+        workerEntryPoint: worker,
+        runtime: "electron-node",
+        instanceId: "instance-a",
+        packageRoot,
+        temporaryDirectory,
+      },
+    });
+    await child.stop().catch(() => undefined);
+
+    const profile = observed?.args[1] ?? "";
+    const staged = join(temporaryDirectory, "scripted-workflow-bootstrap.mjs");
+    expect(observed?.args.slice(2)).toEqual([
+      "--",
+      electron,
+      ...SCRIPTED_WORKFLOW_WORKER_ARGS,
+      staged,
+    ]);
+    expect(await readFile(staged, "utf8")).toBe("// trusted bootstrap\n");
+    // The bundle holds the executable, Electron's Frameworks, and its Resources.
+    expect(profile).toContain('(allow file-read* (subpath "/Applications/Octant.app"))');
+    expect(profile).not.toContain('(allow file-read* (subpath "/Applications"))');
+    expect(subpathReads(profile)).toEqual(
+      [
+        ...new Set([
+          ...[packageRoot, temporaryDirectory].flatMap((path) => [path, realpathSync(path)]),
+          "/Applications/Octant.app",
+          "/usr/lib",
+          "/usr/share",
+          "/private/var/db/timezone",
+          "/private/etc/ssl/certs",
+        ]),
+      ].sort(),
+    );
+    expect(readsReopeningAfterDeny(profile, "/private/etc/ssl")).toEqual([]);
+    expect(readsReopeningAfterDeny(profile, "/private/etc/hosts")).toEqual([]);
+    expect(readsReopeningAfterDeny(profile, "/System/Volumes/Data")).toEqual([]);
+    expect(profile).not.toContain("(allow network");
+    expect(profile).not.toContain("(allow process-fork)");
+    expect(profile.split("\n").filter((rule) => rule.startsWith("(allow process-exec"))).toEqual([
+      `(allow process-exec (literal "${electron}"))`,
+    ]);
+    expect(
+      profile.split("\n").filter((rule) => rule.startsWith("(allow file-write* (subpath")),
+    ).toEqual(
+      [...new Set([temporaryDirectory, realpathSync(temporaryDirectory)])].map(
+        (path) => `(allow file-write* (subpath "${path}"))`,
+      ),
+    );
+    expect(observed?.env).toEqual({
+      PATH: "/usr/bin:/bin",
+      LANG: "en_US.UTF-8",
+      HOME: temporaryDirectory,
+      TMPDIR: temporaryDirectory,
+      ELECTRON_RUN_AS_NODE: "1",
+    });
+  });
+
+  it("refuses an Electron runtime that is not inside an app bundle, since only the bundle was measured", async () => {
+    const root = await mkdtemp(join(tmpdir(), "octant-workflow-runtime-"));
+    receiptDirectories.push(root);
+    const worker = join(root, "host-worker.mjs");
+    await writeFile(worker, "// trusted bootstrap\n");
+    const packageRoot = join(root, "package");
+    const temporaryDirectory = join(root, "worker-tmp");
+    await mkdir(packageRoot);
+    await mkdir(temporaryDirectory, { mode: 0o700 });
+    let spawned = false;
+    const spawn = ((...input: Parameters<typeof nodeSpawn>) => {
+      spawned = true;
+      return nodeSpawn(...input);
+    }) as typeof nodeSpawn;
+    const port = createNodeExtensionProcessPort({
+      spawn,
+      shutdownTimeoutMs: 100,
+      platform: "darwin",
+      sandboxPath: process.execPath,
+    });
+    await expect(
+      port.start({
+        ...startInput,
+        command: "/opt/electron/electron",
+        args: [...SCRIPTED_WORKFLOW_WORKER_ARGS, worker],
+        cwd: packageRoot,
+        readiness: "spawn",
+        sandbox: {
+          kind: "scripted-workflow-worker",
+          workerEntryPoint: worker,
+          runtime: "electron-node",
+          instanceId: "instance-a",
+          packageRoot,
+          temporaryDirectory,
+        },
+      }),
+    ).rejects.toThrow("could not be started");
+    expect(spawned).toBe(false);
+  });
+
+  it("refuses a workflow worker whose temporary folder is not a fresh, private, empty folder of its own", async () => {
+    const root = await mkdtemp(join(tmpdir(), "octant-workflow-temporary-"));
+    receiptDirectories.push(root);
+    const home = join(root, "home");
+    const worker = join(root, "host-worker.mjs");
+    await writeFile(worker, "// trusted bootstrap\n");
+    const packageRoot = join(root, "package");
+    await Promise.all([home, packageRoot].map((path) => mkdir(path)));
+    const shared = join(root, "shared");
+    await mkdir(shared, { mode: 0o755 });
+    const holding = join(root, "holding");
+    await mkdir(holding, { mode: 0o700 });
+    await writeFile(join(holding, "left-behind"), "");
+    const target = join(root, "target");
+    await mkdir(target, { mode: 0o700 });
+    const linked = join(root, "linked");
+    await symlink(target, linked);
+    const insidePackage = join(packageRoot, "tmp");
+    await mkdir(insidePackage, { mode: 0o700 });
+    let spawned = false;
+    const spawn = ((...input: Parameters<typeof nodeSpawn>) => {
+      spawned = true;
+      return nodeSpawn(...input);
+    }) as typeof nodeSpawn;
+    const port = createNodeExtensionProcessPort({
+      spawn,
+      shutdownTimeoutMs: 100,
+      platform: "darwin",
+      sandboxPath: process.execPath,
+      homeDirectory: home,
+    });
+    // Each would widen the one folder the workflow worker may write: one others can
+    // read, one holding someone's files, one that leads elsewhere, the
+    // package it may only read, a missing one, and one holding the home folder.
+    for (const temporaryDirectory of [
+      shared,
+      holding,
+      linked,
+      insidePackage,
+      join(root, "missing"),
+      root,
+    ]) {
+      await expect(
+        port.start({
+          ...startInput,
+          command: "/Applications/Octant.app/Contents/MacOS/Octant",
+          args: [...SCRIPTED_WORKFLOW_WORKER_ARGS, worker],
+          cwd: packageRoot,
+          readiness: "spawn",
+          sandbox: {
+            kind: "scripted-workflow-worker",
+            workerEntryPoint: worker,
+            runtime: "electron-node",
+            instanceId: "instance-a",
+            packageRoot,
+            temporaryDirectory,
+          },
+        }),
+      ).rejects.toThrow("could not be started");
+    }
+    expect(spawned).toBe(false);
+  });
+
+  it("confines the workflow worker on Linux with Bubblewrap + Landlock + process-deny seccomp", async () => {
+    const root = await mkdtemp(join(realpathSync(tmpdir()), "octant-workflow-linux-"));
+    receiptDirectories.push(root);
+    const worker = join(root, "host-worker.mjs");
+    await writeFile(worker, "// trusted bootstrap\n");
+    const packageRoot = join(root, "package");
+    const home = join(root, "home");
+    await Promise.all([packageRoot, home].map((path) => mkdir(path)));
+    const workerTemporary = join(root, "worker-tmp");
+    await mkdir(workerTemporary, { mode: 0o700 });
+    const launches: Array<{
+      readonly command: string;
+      readonly args: ReadonlyArray<string>;
+      readonly env: SpawnOptions["env"];
+    }> = [];
+    const spawn = ((...input: Parameters<typeof nodeSpawn>) => {
+      const [command, args, options] = input;
+      launches.push({ command: String(command), args: [...(args ?? [])], env: options?.env });
+      return nodeSpawn(process.execPath, ["-e", "setInterval(() => undefined, 1000)"], options);
+    }) as typeof nodeSpawn;
+    const port = createNodeExtensionProcessPort({
+      spawn,
+      shutdownTimeoutMs: 100,
+      platform: "linux",
+      sandboxPath: process.execPath,
+      execOnlyHelperPath: process.execPath,
+      homeDirectory: home,
+    });
+    const child = await port.start({
+      ...startInput,
+      args: [...SCRIPTED_WORKFLOW_WORKER_ARGS, worker],
+      cwd: packageRoot,
+      readiness: "spawn",
+      sandbox: {
+        kind: "scripted-workflow-worker",
+        workerEntryPoint: worker,
+        runtime: "electron-node",
+        instanceId: "instance-a",
+        packageRoot,
+        temporaryDirectory: workerTemporary,
+      },
+    });
+    await child.stop();
+    expect(launches).toHaveLength(1);
+    expect(launches[0]?.command).toBe("/bin/sh");
+    expect(launches[0]?.args[1]).toContain("--seccomp 3");
+    expect(launches[0]?.args).toContain("--unshare-all");
+    expect(launches[0]?.args).not.toContain("--share-net");
+    expect(launches[0]?.args).toContain("--cap-drop");
+    expect(launches[0]?.args).toContain("--remount-ro");
+    expect(launches[0]?.args).toContain("/octant-exec-only");
+    expect(launches[0]?.args).toContain("--exec-only");
+    const unsetIdx = launches[0]?.args.indexOf("--unsetenv") ?? -1;
+    expect(unsetIdx).toBeGreaterThan(-1);
+    expect(launches[0]?.args[unsetIdx + 1]).toBe("PWD");
+    expect(launches[0]?.args).toContain(packageRoot);
+    expect(launches[0]?.args).toContain(workerTemporary);
+    // Shared `/tmp` is remounted read-only so writes stay strictly inside `workerTemporary`.
+    expect(
+      launches[0]?.args.some(
+        (arg, index) => arg === "--remount-ro" && launches[0]?.args[index + 1] === "/tmp",
+      ),
+    ).toBe(true);
+    // No inherited variable and no key reaches it; only the fixed set.
+    expect(launches[0]?.env).toEqual({
+      PATH: "/usr/bin:/bin",
+      LANG: "en_US.UTF-8",
+      HOME: workerTemporary,
+      TMPDIR: workerTemporary,
+      ELECTRON_RUN_AS_NODE: "1",
+    });
+
+    const staged = join(workerTemporary, "scripted-workflow-bootstrap.mjs");
+    expect(launches[0]?.args).toContain(staged);
+    expect(launches[0]?.args).not.toContain(worker);
+    expect(await readFile(staged, "utf8")).toBe("// trusted bootstrap\n");
+
+    // Missing Bubblewrap runtime or missing exec-only helper fails closed before spawn.
+    for (const badPort of [
+      createNodeExtensionProcessPort({
+        spawn,
+        shutdownTimeoutMs: 100,
+        platform: "linux",
+        sandboxPath: join(root, "missing-bwrap"),
+        execOnlyHelperPath: process.execPath,
+        homeDirectory: home,
+      }),
+      createNodeExtensionProcessPort({
+        spawn,
+        shutdownTimeoutMs: 100,
+        platform: "linux",
+        sandboxPath: process.execPath,
+        execOnlyHelperPath: join(root, "missing-exec-only-helper"),
+        homeDirectory: home,
+      }),
+    ]) {
+      const missingTemporary = join(root, `missing-tmp-${Math.random().toString(16).slice(2)}`);
+      await mkdir(missingTemporary, { mode: 0o700 });
+      await expect(
+        badPort.start({
+          ...startInput,
+          args: [...SCRIPTED_WORKFLOW_WORKER_ARGS, worker],
+          cwd: packageRoot,
+          readiness: "spawn",
+          sandbox: {
+            kind: "scripted-workflow-worker",
+            workerEntryPoint: worker,
+            runtime: "electron-node",
+            instanceId: "instance-b",
+            packageRoot,
+            temporaryDirectory: missingTemporary,
+          },
+        }),
+      ).rejects.toThrow("could not be started");
+    }
+    expect(launches).toHaveLength(1);
   });
 
   it("constructs offline and Unix-socket-proxied Bubblewrap launches for Linux MCP servers, and rejects mismatched platforms", async () => {
@@ -927,18 +1267,9 @@ describe("Windows extension confinement in nodeExtensionProcessPort", () => {
         homeDirectory: "C:\\Users\\alice",
         launcherPath: "C:\\Program Files\\Octant\\resources\\native\\octant-windows-confine.exe",
         nodeExe: "C:\\Program Files\\nodejs\\node.exe",
-        electronExe: "C:\\Program Files\\Octant\\Octant.exe",
         pluginRoot: "C:\\Plugins\\demo-mcp",
         pluginData: "C:\\OctantData\\plugin-data\\demo-mcp",
         temporaryDirectory: "C:\\OctantTemp\\mcp-scratch",
-        exportPackageRoot: "C:\\Plugins\\export-target",
-        exportTemporaryDirectory: "C:\\OctantTemp\\export-scratch",
-        exportWorkerEntry: "C:\\Program Files\\Octant\\resources\\canvasExportWorker.mjs",
-        driverPackageRoot: "C:\\Plugins\\outside-driver",
-        driverTemporaryDirectory: "C:\\OctantTemp\\driver-scratch",
-        cloudPackageRoot: "C:\\Plugins\\cloud-target",
-        cloudTemporaryDirectory: "C:\\OctantTemp\\cloud-scratch",
-        cloudWorkerEntry: "C:\\Program Files\\Octant\\resources\\cloudMachineWorker.mjs",
       };
     }
     const nativeRoot = realpathSync.native(scratch);
@@ -948,32 +1279,12 @@ describe("Windows extension confinement in nodeExtensionProcessPort", () => {
     const pluginRoot = join(nativeRoot, "plugins", "demo-mcp");
     const pluginData = join(nativeRoot, "data", "demo-mcp");
     const temporaryDirectory = join(nativeRoot, "mcp-scratch");
-    const exportPackageRoot = join(nativeRoot, "plugins", "export-target");
-    const exportTemporaryDirectory = join(nativeRoot, "export-scratch");
-    const exportWorkerEntry = join(nativeRoot, "canvasExportWorker.mjs");
-    const driverPackageRoot = join(nativeRoot, "plugins", "outside-driver");
-    const driverTemporaryDirectory = join(nativeRoot, "driver-scratch");
-    const cloudPackageRoot = join(nativeRoot, "plugins", "cloud-target");
-    const cloudTemporaryDirectory = join(nativeRoot, "cloud-scratch");
-    const cloudWorkerEntry = join(nativeRoot, "cloudMachineWorker.mjs");
     await Promise.all(
-      [
-        homeDirectory,
-        nativeDir,
-        pluginRoot,
-        pluginData,
-        temporaryDirectory,
-        exportPackageRoot,
-        exportTemporaryDirectory,
-        driverPackageRoot,
-        driverTemporaryDirectory,
-        cloudPackageRoot,
-        cloudTemporaryDirectory,
-      ].map((directory) => mkdir(directory, { recursive: true })),
+      [homeDirectory, nativeDir, leaseDirectory, pluginRoot, pluginData, temporaryDirectory].map(
+        (directory) => mkdir(directory, { recursive: true }),
+      ),
     );
     await writeFile(launcherPath, "");
-    await writeFile(exportWorkerEntry, "// trusted bootstrap\n");
-    await writeFile(cloudWorkerEntry, "// trusted cloud bootstrap\n");
     const nodeExe = realpathSync.native(process.execPath);
     return {
       scratch,
@@ -981,18 +1292,9 @@ describe("Windows extension confinement in nodeExtensionProcessPort", () => {
       homeDirectory,
       launcherPath,
       nodeExe,
-      electronExe: nodeExe,
       pluginRoot,
       pluginData,
       temporaryDirectory,
-      exportPackageRoot,
-      exportTemporaryDirectory,
-      exportWorkerEntry,
-      driverPackageRoot,
-      driverTemporaryDirectory,
-      cloudPackageRoot,
-      cloudTemporaryDirectory,
-      cloudWorkerEntry,
     };
   }
 

@@ -245,7 +245,7 @@ export class WorktreePreparationService {
     const final = finalRead.view;
     return final.preparation?.state === "succeeded" || final.preparation?.state === "skipped"
       ? undefined
-      : `Worktree setup is ${final.preparation?.state ?? "unavailable"}. Open Worktrees to review output, Retry, or Skip before starting the task.`;
+      : `Worktree setup is ${final.preparation?.state ?? "unavailable"}. Open Worktrees to review output, Retry, or Skip before starting the thread.`;
   }
 
   async command(
@@ -309,9 +309,9 @@ export class WorktreePreparationService {
       return "Setup process recovery is uncertain. Restart the host after confirming cleanup.";
     if (!context.current()) return "Worktree authority changed. Review the checkout again.";
     if (context.commandAccess === false)
-      return "This task does not authorize setup commands. Skip preparation before starting it.";
+      return "This thread does not authorize setup commands. Skip preparation before starting it.";
     if (context.executionPolicy === "plan")
-      return "Plan access cannot run setup. Choose Skip or change task access before Retry.";
+      return "Plan access cannot run setup. Choose Skip or change the thread's access before Retry.";
     if (!context.recipeCurrent())
       return "The reviewed setup recipe changed. Skip this preparation or restore the reviewed recipe.";
     return undefined;
@@ -443,7 +443,7 @@ export class WorktreePreparationService {
         ...running,
         state: attempted ? "cleanup-uncertain" : signal.aborted ? "cancelled" : "failed",
         completedAt: decodeUtcTimestamp(this.#options.clock()),
-        reason: "Setup folder or task authority is unavailable. Review it before retrying.",
+        reason: "Setup folder or thread authority is unavailable. Review it before retrying.",
       };
     }
     this.#record(receipt, final);

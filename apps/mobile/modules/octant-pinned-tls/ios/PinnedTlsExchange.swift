@@ -45,12 +45,18 @@ public final class PinnedTlsExchange {
   private let queue = DispatchQueue(label: "sh.octant.pinned-tls")
   private let connection: NWConnection
   private let pinCheck: PinCheck
-  private let request: Data
+  /// The first request, let go once it was handed to the connection.
+  private var request: Data
   private var opened: ((PinnedTlsOpening) -> Void)?
   private var isOpen = false
   private var closed = false
   private var handshakeTimer: DispatchWorkItem?
   private var heldBack = false
+  /// The far end is this app's own, which carries the bytes on: iOS asks the
+  /// person nothing about it, and what ends it early is the carrier.
+  private let carried: Bool
+  /// Whether the request may have left. Nothing is written before the handshake is through.
+  private var written = false
 
   /// The handshake's one trust decision and what it saw, read again before the first write.
   private final class PinCheck {
@@ -60,8 +66,12 @@ public final class PinnedTlsExchange {
     init(pins: Set<String>) { self.pins = pins }
   }
 
-  public init(address: String, port: UInt16, serverName: String?, pins: [String], request: Data) {
+  public init(
+    address: String, port: UInt16, serverName: String?, pins: [String], request: Data,
+    carried: Bool = false
+  ) {
     self.request = request
+    self.carried = carried
     let pinCheck = PinCheck(pins: Set(pins))
     self.pinCheck = pinCheck
     let tls = NWProtocolTLS.Options()
@@ -100,6 +110,15 @@ public final class PinnedTlsExchange {
       self.queue.asyncAfter(deadline: .now() + PinnedTlsExchange.handshakeTimeout, execute: timer)
       self.connection.stateUpdateHandler = { [weak self] state in self?.changed(to: state) }
       self.connection.start(queue: self.queue)
+    }
+  }
+
+  /// Writes another request on the open connection, whose served key already
+  /// passed. A connection that is gone takes nothing, and says so when it is read.
+  public func write(_ bytes: Data) {
+    queue.async { [self] in
+      guard isOpen, !closed else { return }
+      connection.send(content: bytes, completion: .contentProcessed { _ in })
     }
   }
 
@@ -146,6 +165,7 @@ public final class PinnedTlsExchange {
       guard pinCheck.accepted, let servedPin = pinCheck.servedPin else {
         return settle(.refused(servedPin: pinCheck.servedPin))
       }
+      written = true
       connection.send(
         content: request,
         completion: .contentProcessed { [weak self] error in
@@ -154,13 +174,16 @@ public final class PinnedTlsExchange {
           self.isOpen = true
           self.settle(.opened(servedPin: servedPin))
         })
-    case .waiting where pinCheck.servedPin == nil:
+      request = Data()
+    case .waiting where pinCheck.servedPin == nil && !carried:
       // Settling here at once failed every first pairing as unreachable
       // while the Local Network prompt was still on screen.
       waitWhileHeldBack()
     case .failed, .waiting:
       if let servedPin = pinCheck.servedPin, !pinCheck.accepted {
         settle(.refused(servedPin: servedPin))
+      } else if carried && !written {
+        settle(.failed(reason: "handshake-failed"))
       } else if pinCheck.servedPin == nil {
         settle(.failed(reason: "unreachable"))
       } else {

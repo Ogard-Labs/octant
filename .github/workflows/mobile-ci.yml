@@ -251,15 +251,16 @@ jobs:
     needs: [scope, ios-acceptance-build]
     if: >-
       contains(fromJSON(needs.scope.outputs.native), 'ios-acceptance') &&
-      (github.event_name == 'pull_request' || inputs.suite == 'all' || inputs.suite == 'ios-acceptance') &&
-      (inputs.drive_steps == '' || matrix.shard == 1)
+      (github.event_name == 'pull_request' || inputs.suite == 'all' || inputs.suite == 'ios-acceptance')
     name: Exercise the offline demo on iOS Simulator (${{ matrix.shard }}/2)
     runs-on: macos-26
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        # Driving by hand needs one Simulator. The choice sits here because a
+        # job-level `if` cannot read `matrix`: GitHub then rejects the file.
+        shard: ${{ fromJSON(inputs.drive_steps != '' && '[1]' || '[1, 2]') }}
     steps:
       - uses: actions/checkout@v4
         with:

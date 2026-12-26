@@ -24,7 +24,7 @@ export interface GlassSurfaceProps {
  * composer. The desktop's glass tints its panes rather than blurring too.
  */
 export function GlassSurface(props: GlassSurfaceProps) {
-  const { scheme, colors, surfaceStyle, materials } = useTheme();
+  const { scheme, colors, increasedContrast, surfaceStyle, materials } = useTheme();
   const material = props.material ?? "regular";
   const radius = props.radius ?? radii.md;
   // Android toolbars and message fields use tonal surfaces. Picture panels
@@ -43,7 +43,7 @@ export function GlassSurface(props: GlassSurfaceProps) {
         backgroundColor: fill,
         borderRadius: radius,
         borderWidth: StyleSheet.hairlineWidth,
-        borderColor: colors.border,
+        borderColor: increasedContrast ? colors.hairlineStrong : colors.border,
         overflow: "hidden",
       } satisfies ViewStyle)
     : glassChromeStyle(material, radius, scheme, materials[material]);

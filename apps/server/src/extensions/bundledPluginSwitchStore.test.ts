@@ -197,8 +197,6 @@ describe("switches of built-in features in Octant", () => {
         componentId: "github-integration",
         desired: false,
       },
-      { kind: "check-npm-update", extensionId: githubId },
-      { kind: "resolve-npm-package", packageName: "github", updateOf: githubId },
     ] as unknown as ReadonlyArray<ExtensionCommand>;
     for (const command of commands) {
       expect(await api.execute(command)).toEqual({

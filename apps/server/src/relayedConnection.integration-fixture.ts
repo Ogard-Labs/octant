@@ -2,6 +2,7 @@
 // connection as the byte stream a relay hands it, with TLS inside.
 
 import { createServer } from "node:net";
+import { Duplex } from "node:stream";
 import {
   PRIVATE_LISTENER_TEST_CERT,
   PRIVATE_LISTENER_TEST_KEY,
@@ -9,14 +10,39 @@ import {
 import { serveRelayedConnection, webSocketByteStream } from "./relayedConnection";
 import { acceptWebSocketUpgrade } from "./webSocketRelay";
 
-const server = createServer((carrier) => {
-  const { events, stream } = webSocketByteStream({
-    send: ({ data }) => void carrier.write(data),
-    close: () => void carrier.end(),
+const idleMs = process.argv[2];
+/** Bytes go out only as fast as a phone on a slow network takes them. */
+const slow = process.argv[3] === "slow";
+const SLOW_BYTES_PER_MS = 2_000;
+
+/** The carrier as Connect hands it over: a write is done once its bytes are taken. */
+function slowly(carrier: Duplex): Duplex {
+  const stream = new Duplex({
+    read: () => undefined,
+    write: (chunk: Buffer, _encoding, done) => {
+      carrier.write(chunk);
+      setTimeout(done, chunk.length / SLOW_BYTES_PER_MS);
+    },
+    destroy: (error, done) => {
+      carrier.destroy();
+      done(error);
+    },
   });
-  carrier.on("data", (data: Buffer) => events.message({ text: false, data }));
+  carrier.on("data", (data: Buffer) => stream.push(data));
+  carrier.once("close", () => stream.destroy());
+  return stream;
+}
+
+const server = createServer((carrier) => {
+  const { events, stream } = slow
+    ? { events: undefined, stream: slowly(carrier) }
+    : webSocketByteStream({
+        send: ({ data }) => void carrier.write(data),
+        close: () => void carrier.end(),
+      });
+  carrier.on("data", (data: Buffer) => events?.message({ text: false, data }));
   carrier.on("error", () => undefined);
-  carrier.once("close", () => events.closed(1006, ""));
+  carrier.once("close", () => events?.closed(1006, ""));
   serveRelayedConnection({
     socket: stream,
     tls: { cert: PRIVATE_LISTENER_TEST_CERT, key: PRIVATE_LISTENER_TEST_KEY },
@@ -43,6 +69,7 @@ const server = createServer((carrier) => {
       relayed: true,
     },
     maxBodyBytes: 64 * 1024,
+    ...(idleMs === undefined ? {} : { idleMs: Number(idleMs) }),
   });
 });
 

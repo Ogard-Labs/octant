@@ -4,11 +4,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Effect } from "effect";
 import { expect, it, onTestFinished, vi } from "vitest";
-import { CloudDocumentRoots, decodeCloudDocumentRequest } from "@octant/contracts/cloud-documents";
+import {
+  CloudDocumentBrowseResult,
+  CloudDocumentOpenResult,
+  CloudDocumentRoots,
+  decodeCloudDocumentRequest,
+} from "@octant/contracts/cloud-documents";
 import { decodeHostAnswer } from "@octant/contracts";
 import { Persistence, makePersistenceLive } from "../persistence/persistenceService";
 import type { Journal } from "../persistence/journal";
 import { createCloudDocumentService } from "./cloudDocumentService";
+import { createCloudDocumentConnections } from "./cloudDocumentConnections";
+import { content, item } from "./graphDocumentAdapter.test-support";
 import type { CloudDocumentBroker, CloudDocumentGrant } from "./cloudDocumentBroker";
 import { consumerTenant } from "./graphDocumentTransport";
 
@@ -229,6 +236,85 @@ it("distinguishes a temporary broker failure from an expired connection", () =>
     vi.mocked(broker.list).mockResolvedValueOnce([]);
     expect(await request({ kind: "list" })).toEqual([]);
     expect(await request({ kind: "list" })).toEqual([]);
+  }));
+
+it("keeps the destination connected if the source retires during the first copy root lookup", () =>
+  fixture(async (journal) => {
+    const original = {
+      ...grant,
+      service: "onedrive" as const,
+      scopes: ["openid", "offline_access", "Files.Read"],
+    };
+    const destination = {
+      ...original,
+      connectionId: randomUUID(),
+      account: "writer",
+      permission: "read-write" as const,
+      scopes: ["openid", "offline_access", "Files.ReadWrite"],
+    };
+    const bindings = createCloudDocumentConnections(journal);
+    for (const { connectionId, generation } of [original, destination])
+      expect(bindings.replace(scope, { connectionId, generation })).toBe(true);
+    const { request, broker, fetch } = setup(journal);
+    vi.mocked(broker.list).mockResolvedValue([original, destination]);
+    vi.mocked(broker.access).mockImplementation(async (id) => ({
+      ...(id === original.connectionId ? original : destination),
+      accessToken: "synthetic",
+    }));
+    const lookup = Promise.withResolvers<Response>();
+    const started = Promise.withResolvers<void>();
+    let copying = false;
+    fetch.mockImplementation(async (req) => {
+      const path = String(req).split("?")[0];
+      if (path?.endsWith("/me/drive")) {
+        if (copying) {
+          started.resolve();
+          return lookup.promise;
+        }
+        return Response.json({
+          id: item.parentReference.driveId,
+          driveType: "personal",
+          webUrl: "https://onedrive.live.com/",
+        });
+      }
+      if (path?.endsWith("/root")) return Response.json({ id: "folder", root: {}, folder: {} });
+      if (path?.endsWith("/children")) return Response.json({ value: [item] });
+      if (path?.endsWith("/content")) return content();
+      return Response.json(item);
+    });
+    const roots = decodeHostAnswer(CloudDocumentRoots)(await request({ kind: "roots" }));
+    const source = roots.roots.find(({ account }) => account === original.account);
+    const listed = decodeHostAnswer(CloudDocumentBrowseResult)(
+      await request({ kind: "browse", opaqueRef: source?.opaqueRef }),
+    );
+    if (listed.outcome !== "listed" || !listed.items[0]) throw new Error("Expected a source file.");
+    const { opaqueRef } = listed.items[0];
+    const opened = decodeHostAnswer(CloudDocumentOpenResult)(
+      await request({ kind: "open", opaqueRef }),
+    );
+    if (opened.outcome !== "opened") throw new Error("Expected a workbook.");
+    copying = true;
+    const saving = request({
+      kind: "save-copy",
+      opaqueRef,
+      operationId: randomUUID(),
+      revision: opened.revision,
+      destinationRef: roots.destinations[0]?.opaqueRef,
+      format: "xlsx",
+      name: item.name,
+      edit: opened.content,
+    });
+    await started.promise;
+    expect(await request({ kind: "disconnect", connectionId: original.connectionId })).toEqual({
+      disconnected: true,
+    });
+    lookup.resolve(new Response(null, { status: 401 }));
+    expect(await saving).toEqual({ outcome: "refused" });
+    expect(broker.disconnect).toHaveBeenCalledOnce();
+    expect(await request({ kind: "list" })).toMatchObject([
+      { connectionId: destination.connectionId },
+    ]);
+    expect(fetch.mock.calls.some(([, init]) => init?.method === "PUT")).toBe(false);
   }));
 
 it("keeps the same OneDrive choice after the first browse resolves its drive and folder", () =>

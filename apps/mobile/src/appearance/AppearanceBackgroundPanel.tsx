@@ -1,26 +1,27 @@
-import { useMemo, useRef, useState } from "react";
-import { Platform, Pressable, StyleSheet, View } from "react-native";
-import { Text } from "../ui/Text";
+import { use, useCallback, useMemo, useRef, useState } from "react";
+import { Platform, StyleSheet, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
-import { ASCII_DEFAULT_CELL, ASCII_MIN_CELL } from "@octant/domain/ascii-print";
 import {
-  EFFECT_MAX,
-  EFFECT_MIN,
-  radii,
   space,
   typography,
   useTheme,
   type AccentStylePreference,
   type ColorSchemePreference,
-  type GroundEffect,
-  type GroundPicture,
-  type SurfaceStylePreference,
+  type MobileCustomTheme,
 } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { ListRow, ListSection } from "../ui/NativeChrome";
 import { SegmentedControl } from "../ui/SegmentedControl";
-import { ThemeSourceSection } from "./PairedTheme";
+import { Text } from "../ui/Text";
 import { useAppearance } from "./AppearanceContext";
+import { BackgroundTiles } from "./BackgroundTiles";
+import { draftFromLook } from "./customThemeDraft";
+import { EffectControls } from "./EffectControls";
+import { SURFACE_OPTIONS } from "./lookOptions";
+import { ThemeSourceSection } from "./PairedTheme";
+import { ThemeBuilderSheet } from "./ThemeBuilderSheet";
+import { ThemeEditorSlot, type ThemeEditor } from "./themeEditor";
+import { ThemeSection } from "./ThemeSection";
 import { persistWallpaperFile } from "./wallpaperFile";
 
 /** Soft cap for web data-URI wallpapers in localStorage. */
@@ -35,42 +36,12 @@ const THEME_OPTIONS: ReadonlyArray<{
   { id: "dark", label: MOBILE_COPY.themeDark },
 ];
 
-const SURFACE_OPTIONS: ReadonlyArray<{
-  readonly id: SurfaceStylePreference;
-  readonly label: string;
-}> = [
-  { id: "glass", label: MOBILE_COPY.surfaceGlass },
-  { id: "flat", label: MOBILE_COPY.surfaceFlat },
-];
-
 const ACCENT_OPTIONS: ReadonlyArray<{
   readonly id: AccentStylePreference;
   readonly label: string;
 }> = [
   { id: "colour", label: MOBILE_COPY.accentColour },
   { id: "mono", label: MOBILE_COPY.accentMono },
-];
-
-const PICTURE_OPTIONS: ReadonlyArray<{
-  readonly id: GroundPicture;
-  readonly label: string;
-}> = [
-  { id: "soft-glow", label: MOBILE_COPY.backgroundPictureSoftGlow },
-  { id: "soft-graphite", label: MOBILE_COPY.backgroundPictureSoftGraphite },
-  { id: "soft-sunset", label: MOBILE_COPY.backgroundPictureSoftSunset },
-  { id: "atmosphere", label: MOBILE_COPY.backgroundPictureAtmosphere },
-  { id: "custom", label: MOBILE_COPY.backgroundPictureCustom },
-  { id: "plain", label: MOBILE_COPY.backgroundPicturePlain },
-];
-
-const EFFECT_OPTIONS: ReadonlyArray<{
-  readonly id: GroundEffect["kind"];
-  readonly label: string;
-}> = [
-  { id: "none", label: MOBILE_COPY.backgroundEffectNone },
-  { id: "pixelate", label: MOBILE_COPY.backgroundEffectPixelate },
-  { id: "dither", label: MOBILE_COPY.backgroundEffectDither },
-  { id: "ascii", label: MOBILE_COPY.backgroundEffectAscii },
 ];
 
 async function readAsDataUri(uri: string): Promise<string> {
@@ -88,115 +59,30 @@ async function readAsDataUri(uri: string): Promise<string> {
   });
 }
 
-interface DialProps {
-  readonly label: string;
-  readonly value: number;
-  readonly onChange: (value: number) => void;
-  readonly testID: string;
-  /** The lowest value, when the effect needs more than the shared minimum. */
-  readonly min?: number;
-}
-
-/** A whole-number dial on the desktop's 2..16 range, with 44pt steppers. */
-function Dial(props: DialProps) {
-  const { colors } = useTheme();
-  const styles = useMemo(
-    () =>
-      StyleSheet.create({
-        dialRow: {
-          minHeight: 46,
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-          paddingHorizontal: space.md,
-          borderTopWidth: StyleSheet.hairlineWidth,
-          borderTopColor: colors.hairline,
-        },
-        dialLabel: { color: colors.textPrimary, fontSize: typography.rowLabel.fontSize },
-        dialControls: { flexDirection: "row", alignItems: "center", gap: space.sm },
-        // The system stepper: a 32pt-tall control-fill capsule; the slop
-        // keeps each half a 44pt target.
-        dialButton: {
-          width: 46,
-          height: 32,
-          alignItems: "center",
-          justifyContent: "center",
-          borderRadius: radii.sm,
-          backgroundColor: colors.control,
-        },
-        dialButtonLabel: {
-          color: colors.textPrimary,
-          fontSize: typography.title.fontSize,
-          fontWeight: "400",
-        },
-        dialValue: {
-          minWidth: 32,
-          textAlign: "center",
-          color: colors.textPrimary,
-          fontSize: typography.body.fontSize,
-        },
-      }),
-    [colors],
-  );
-  return (
-    <View style={styles.dialRow} testID={props.testID}>
-      <Text style={styles.dialLabel}>{props.label}</Text>
-      <View style={styles.dialControls}>
-        <Pressable
-          accessibilityLabel={`${MOBILE_COPY.backgroundDialLess} ${props.label.toLowerCase()}`}
-          accessibilityRole="button"
-          disabled={props.value <= (props.min ?? EFFECT_MIN)}
-          hitSlop={6}
-          onPress={() => props.onChange(props.value - 1)}
-          style={styles.dialButton}
-          testID={`${props.testID}-less`}
-        >
-          <Text style={styles.dialButtonLabel}>−</Text>
-        </Pressable>
-        <Text
-          accessibilityLabel={props.label}
-          accessibilityRole="adjustable"
-          accessibilityValue={{ min: props.min ?? EFFECT_MIN, max: EFFECT_MAX, now: props.value }}
-          style={styles.dialValue}
-          testID={`${props.testID}-value`}
-        >
-          {props.value}
-        </Text>
-        <Pressable
-          accessibilityLabel={`${MOBILE_COPY.backgroundDialMore} ${props.label.toLowerCase()}`}
-          accessibilityRole="button"
-          disabled={props.value >= EFFECT_MAX}
-          hitSlop={6}
-          onPress={() => props.onChange(props.value + 1)}
-          style={styles.dialButton}
-          testID={`${props.testID}-more`}
-        >
-          <Text style={styles.dialButtonLabel}>+</Text>
-        </Pressable>
-      </View>
-    </View>
-  );
-}
-
 export function AppearanceBackgroundPanel() {
   const appearance = useAppearance();
-  const { colors } = useTheme();
+  const { preferences } = appearance;
+  const { colors, increasedContrast, reduceTransparency, scheme } = useTheme();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | undefined>();
+  const ownEditor = useRef<ThemeEditor | undefined>(undefined);
+  const editor = use(ThemeEditorSlot) ?? ownEditor;
+  const [editing, setEditing] = useState(() => editor.current);
+  const [editorOpen, setEditorOpen] = useState(editing !== undefined);
   const writeTail = useRef(Promise.resolve());
   const inflightWrites = useRef(0);
-  const picture = appearance.preferences.picture;
-  const effect = appearance.preferences.effect;
-  const custom = picture === "custom";
-  const themePreference = appearance.preferences.colorSchemePreference;
-  const surfaceStyle = appearance.preferences.surfaceStyle;
-  const accentStyle = appearance.preferences.accentStyle;
+  const { effect, picture, customImageUri } = preferences;
 
   const styles = useMemo(
     () =>
       StyleSheet.create({
         panel: { marginTop: space.xs },
         segmentRow: { padding: 10 },
+        tiles: {
+          padding: 12,
+          borderBottomWidth: customImageUri === undefined ? 0 : StyleSheet.hairlineWidth,
+          borderBottomColor: colors.hairline,
+        },
         message: {
           color: colors.textSecondary,
           fontSize: typography.meta.fontSize,
@@ -205,31 +91,46 @@ export function AppearanceBackgroundPanel() {
           marginBottom: space.md,
         },
       }),
-    [colors],
+    [colors, customImageUri],
   );
 
-  const runBackgroundAction = (action: () => Promise<void>, successMessage: string) => {
+  const openEditor = (saved: MobileCustomTheme | undefined) => {
+    const key = `custom-${Date.now().toString(36)}`;
+    const start = saved ?? draftFromLook({ id: key, preferences, colors, scheme });
+    editor.current = { key, start, draft: start, saved: saved !== undefined };
+    setEditing(editor.current);
+    setEditorOpen(true);
+  };
+  const closeEditor = () => {
+    editor.current = undefined;
+    setEditorOpen(false);
+  };
+  const keepDraft = useCallback(
+    (draft: MobileCustomTheme) => {
+      if (editor.current !== undefined) editor.current = { ...editor.current, draft };
+    },
+    [editor],
+  );
+
+  // Writes queue, so the last tap is the one that stays, and a failed one says so.
+  const run = (action: () => Promise<void>, done?: string) => {
     inflightWrites.current += 1;
     setBusy(true);
     setMessage(undefined);
-    const run = writeTail.current.then(action, action).then(
-      () => {
-        setMessage(successMessage);
-      },
-      (cause: unknown) => {
-        setMessage(cause instanceof Error ? cause.message : MOBILE_COPY.backgroundImageFailed);
-      },
-    );
-    writeTail.current = run.then(
-      () => undefined,
-      () => undefined,
-    );
-    void run.finally(() => {
-      inflightWrites.current -= 1;
-      if (inflightWrites.current === 0) {
-        setBusy(false);
-      }
-    });
+    writeTail.current = writeTail.current
+      .then(action)
+      .then(
+        () => {
+          if (done !== undefined) setMessage(done);
+        },
+        (cause: unknown) => {
+          setMessage(cause instanceof Error ? cause.message : MOBILE_COPY.appearanceSaveFailed);
+        },
+      )
+      .then(() => {
+        inflightWrites.current -= 1;
+        if (inflightWrites.current === 0) setBusy(false);
+      });
   };
 
   const pickImage = async () => {
@@ -268,39 +169,31 @@ export function AppearanceBackgroundPanel() {
 
   return (
     <View style={styles.panel} testID="mobile-appearance-panel">
-      <ListSection footer={MOBILE_COPY.themeSystemHelp} title={MOBILE_COPY.appearanceTitle}>
-        <View style={styles.segmentRow}>
-          <SegmentedControl
-            onSelect={(id) => void appearance.setColorSchemePreference(id)}
-            optionTestID={(id) => `mobile-appearance-theme-${id}`}
-            options={THEME_OPTIONS}
-            selected={themePreference}
-            testID="mobile-appearance-theme-row"
-          />
-        </View>
-      </ListSection>
-
-      <ListSection footer={MOBILE_COPY.surfaceHelp} title={MOBILE_COPY.surfaceSectionTitle}>
-        <View style={styles.segmentRow}>
-          <SegmentedControl
-            onSelect={(id) => void appearance.setSurfaceStyle(id)}
-            optionTestID={(id) => `mobile-appearance-surface-${id}`}
-            options={SURFACE_OPTIONS}
-            selected={surfaceStyle}
-            testID="mobile-appearance-surface-row"
-          />
-        </View>
-      </ListSection>
+      {preferences.themeSource === undefined ? (
+        <ThemeSection
+          onCreate={() => openEditor(undefined)}
+          onEdit={openEditor}
+          onSelectCustom={(id) => run(() => appearance.selectCustomTheme(id))}
+          onSelectPreset={(id) => run(() => appearance.setThemePresetId(id))}
+          preferences={preferences}
+        />
+      ) : null}
 
       <ThemeSourceSection />
-      {appearance.preferences.themeSource === undefined ? (
-        <ListSection footer={MOBILE_COPY.accentHelp} title={MOBILE_COPY.accentSectionTitle}>
+
+      {preferences.themeSource === undefined ? (
+        <ListSection
+          footer={
+            increasedContrast ? MOBILE_COPY.accentIncreasedContrastHelp : MOBILE_COPY.accentHelp
+          }
+          title={MOBILE_COPY.accentSectionTitle}
+        >
           <View style={styles.segmentRow}>
             <SegmentedControl
-              onSelect={(id) => void appearance.setAccentStyle(id)}
+              onSelect={(id) => run(() => appearance.setAccentStyle(id))}
               optionTestID={(id) => `mobile-appearance-accent-${id}`}
               options={ACCENT_OPTIONS}
-              selected={accentStyle}
+              selected={increasedContrast ? "mono" : preferences.accentStyle}
               testID="mobile-appearance-accent-row"
             />
           </View>
@@ -308,105 +201,135 @@ export function AppearanceBackgroundPanel() {
       ) : null}
 
       <ListSection
+        footer={
+          increasedContrast
+            ? MOBILE_COPY.backgroundIncreasedContrastHelp
+            : MOBILE_COPY.backgroundHelp
+        }
         testID="mobile-appearance-picture-row"
         title={MOBILE_COPY.backgroundSectionTitle}
       >
-        {PICTURE_OPTIONS.map((option, index) => (
-          <ListRow
-            accessory={picture === option.id ? "check" : "none"}
-            key={option.id}
-            label={option.label}
-            last={index === PICTURE_OPTIONS.length - 1 && !custom}
-            onPress={() => {
-              const id = option.id;
-              if (id === "custom") {
-                void pickImage();
-              } else {
-                runBackgroundAction(() => appearance.setPicture(id), option.label);
-              }
+        <View style={styles.tiles}>
+          <BackgroundTiles
+            colors={colors}
+            onSelect={(id) => {
+              if (id === "custom" && customImageUri === undefined) void pickImage();
+              else run(() => appearance.setPicture(id));
             }}
-            testID={`mobile-appearance-picture-${option.id}`}
+            photo={{ uri: customImageUri }}
+            scheme={scheme}
+            selected={picture}
+            testIDPrefix="mobile-appearance-picture-"
           />
-        ))}
-        {custom ? (
+        </View>
+        {customImageUri === undefined ? null : (
           <>
             <ListRow
               accessory="none"
-              label={busy ? MOBILE_COPY.attachPending : MOBILE_COPY.backgroundPickImage}
+              disabled={busy}
+              label={MOBILE_COPY.backgroundPickImage}
               labelTone={colors.accent}
-              onPress={busy ? undefined : () => void pickImage()}
+              onPress={() => void pickImage()}
               testID="mobile-appearance-pick-image"
             />
             <ListRow
               accessory="none"
+              disabled={busy}
               label={MOBILE_COPY.backgroundClearImage}
               labelTone={colors.danger}
               last
-              onPress={
-                busy
-                  ? undefined
-                  : () =>
-                      runBackgroundAction(
-                        appearance.clearCustomBackground,
-                        MOBILE_COPY.backgroundImageCleared,
-                      )
+              onPress={() =>
+                run(appearance.clearCustomBackground, MOBILE_COPY.backgroundImageCleared)
               }
               testID="mobile-appearance-clear-image"
             />
           </>
-        ) : null}
-      </ListSection>
-
-      <ListSection
-        footer={MOBILE_COPY.backgroundEffectHelp}
-        title={MOBILE_COPY.backgroundEffectTitle}
-      >
-        <View style={styles.segmentRow}>
-          <SegmentedControl
-            onSelect={(kind) =>
-              // A character needs room to read, so ASCII starts at a readable
-              // cell rather than inheriting a 2 pt one, as on the desktop.
-              void appearance.setEffect({
-                ...effect,
-                kind,
-                cell:
-                  kind === "ascii" && effect.cell < ASCII_MIN_CELL
-                    ? ASCII_DEFAULT_CELL
-                    : effect.cell,
-              })
-            }
-            optionTestID={(id) => `mobile-appearance-effect-${id}`}
-            options={EFFECT_OPTIONS}
-            selected={effect.kind}
-            testID="mobile-appearance-effect-row"
-          />
-        </View>
-        {effect.kind !== "none" ? (
-          <>
-            <Dial
-              label={MOBILE_COPY.backgroundPixelSize}
-              {...(effect.kind === "ascii" ? { min: ASCII_MIN_CELL } : {})}
-              onChange={(cell) => void appearance.setEffect({ ...effect, cell })}
-              testID="mobile-appearance-dial-cell"
-              value={effect.cell}
-            />
-            {effect.kind === "dither" ? (
-              <Dial
-                label={MOBILE_COPY.backgroundColours}
-                onChange={(levels) => void appearance.setEffect({ ...effect, levels })}
-                testID="mobile-appearance-dial-levels"
-                value={effect.levels}
-              />
-            ) : null}
-          </>
-        ) : null}
+        )}
       </ListSection>
 
       {message !== undefined ? (
-        <Text style={styles.message} testID="mobile-appearance-message">
+        <Text
+          accessibilityLiveRegion="polite"
+          style={styles.message}
+          testID="mobile-appearance-message"
+        >
           {message}
         </Text>
       ) : null}
+
+      <ListSection
+        footer={
+          picture === "plain"
+            ? MOBILE_COPY.backgroundEffectPlainHelp
+            : MOBILE_COPY.backgroundEffectHelp
+        }
+        title={MOBILE_COPY.backgroundEffectTitle}
+      >
+        <EffectControls
+          effect={effect}
+          onChange={(next) => run(() => appearance.setEffect(next))}
+          testIDPrefix="mobile-appearance"
+        />
+      </ListSection>
+
+      <ListSection
+        footer={MOBILE_COPY.themeSystemHelp}
+        title={MOBILE_COPY.appearanceModeSectionTitle}
+      >
+        <View style={styles.segmentRow}>
+          <SegmentedControl
+            onSelect={(id) => run(() => appearance.setColorSchemePreference(id))}
+            optionTestID={(id) => `mobile-appearance-theme-${id}`}
+            options={THEME_OPTIONS}
+            selected={preferences.colorSchemePreference}
+            testID="mobile-appearance-theme-row"
+          />
+        </View>
+      </ListSection>
+
+      <ListSection
+        footer={
+          increasedContrast
+            ? MOBILE_COPY.surfaceIncreasedContrastHelp
+            : reduceTransparency
+              ? MOBILE_COPY.surfaceReduceTransparencyHelp
+              : MOBILE_COPY.surfaceHelp
+        }
+        title={MOBILE_COPY.surfaceSectionTitle}
+      >
+        <View style={styles.segmentRow}>
+          <SegmentedControl
+            onSelect={(id) => run(() => appearance.setSurfaceStyle(id))}
+            optionTestID={(id) => `mobile-appearance-surface-${id}`}
+            options={SURFACE_OPTIONS}
+            selected={reduceTransparency || increasedContrast ? "flat" : preferences.surfaceStyle}
+            testID="mobile-appearance-surface-row"
+          />
+        </View>
+      </ListSection>
+
+      {editing === undefined ? null : (
+        <ThemeBuilderSheet
+          draft={editing.draft}
+          key={editing.key}
+          onChange={keepDraft}
+          onClose={closeEditor}
+          {...(editing.saved
+            ? {
+                onDelete: (themeId: string) => {
+                  closeEditor();
+                  run(() => appearance.deleteCustomTheme(themeId));
+                },
+              }
+            : {})}
+          onSave={(theme) => {
+            closeEditor();
+            run(() => appearance.saveCustomTheme(theme));
+          }}
+          start={editing.start}
+          visible={editorOpen}
+        />
+      )}
     </View>
   );
 }

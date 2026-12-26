@@ -142,8 +142,7 @@ export function createSelectedExtensionResolver(options: {
   // A server thread's turn reaches only MCP servers the host calls over an
   // address: the call runs from this computer with its sign-in and approvals,
   // and only the tool's answer goes to the runtime on the server. A command
-  // server, a skill, or a Code tool would act on this computer's programs or
-  // files on behalf of work that happens on the server.
+  // server or a skill would act on local programs or files for a remote task.
   const reachedOverAddress = async (
     snapshot: ExtensionSnapshot,
     selection: ExtensionSelection,
@@ -328,7 +327,6 @@ export function createSelectedExtensionResolver(options: {
           "This provider cannot carry the selected extension's tools. Choose a model that supports Octant's tools, or remove the selection.",
         );
       }
-      const mcpDefinitions = composed.tools;
       // Each thread carries the level this turn actually runs under.
       const level = "executionPolicy" in thread ? thread.executionPolicy : thread.access;
       const toolThread = {
@@ -340,26 +338,23 @@ export function createSelectedExtensionResolver(options: {
         planTurn: level === "plan",
         fullAccessTurn: level === "full-access",
       };
-      const mcp =
-        mcpDefinitions.length === 0
-          ? undefined
-          : selectedToolSet({
-              execution: options.toolExecution,
-              thread: toolThread,
-              definitions: mcpDefinitions,
-              windowId,
-              stillEffective,
-            });
-      if (mcpDefinitions.length > 0 && mcp === undefined) {
+      const mcp = selectedToolSet({
+        execution: options.toolExecution,
+        thread: toolThread,
+        definitions: composed.tools,
+        windowId,
+        stillEffective,
+      });
+      if (mcp === undefined) {
         return unavailable("Selected extension tools are not available for execution.");
       }
       const references =
-        mcp && stillEffective && composed.tools.length < MAX_PROVIDER_TOOLS
+        stillEffective && composed.tools.length < MAX_PROVIDER_TOOLS
           ? options.toolExecution?.references?.({
               mode,
               thread: toolThread,
               windowId,
-              definitions: mcpDefinitions,
+              definitions: composed.tools,
               stillEffective,
             })
           : undefined;

@@ -151,7 +151,7 @@ describe("installing a missing provider CLI", () => {
     }
   });
 
-  it("makes no request while Marketplace fetches is off", async () => {
+  it("makes no request while package downloads are off", async () => {
     const { ports: installPorts, mocks } = ports({ isFetchAllowed: () => false });
     expect(await makeProviderCliInstaller(installPorts).install("codex")).toMatchObject({
       status: "refused",
