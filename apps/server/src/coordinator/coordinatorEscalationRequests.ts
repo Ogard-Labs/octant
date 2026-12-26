@@ -123,9 +123,13 @@ export async function answerEscalation(
   if (ports.answering.has(escalationId) || ports.answerWaits(workerThreadId, escalationId))
     return refused("This request has an answer on its way already.");
   if (ports.workerParked(workerThreadId)) return refused(PARKED);
-  // With one request waiting the answer speaks for itself; with several the
-  // worker is told which one it is for, in its own words.
-  const prompt = open.length === 1 ? answer : `Regarding “${escalation.summary}”\n\n${answer}`;
+  // With one request waiting the answer speaks for itself. With several it
+  // names the one it is for by the number the worker was given: the summary is
+  // the worker's text, and must not come back to it as the person's message.
+  const prompt =
+    open.length === 1
+      ? answer
+      : `Answer to your request ${String(escalation.number)} (${escalation.kind}):\n\n${answer}`;
   const scope = decodeThreadMessageQueueScope({ mode: "code", threadId: workerThreadId });
   const execute = (fields: Record<string, unknown>) =>
     ports.queue.execute(

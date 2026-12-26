@@ -102,6 +102,8 @@ export interface OpenCoordinatorEscalation extends CoordinatorEscalationRaised {
   readonly workerThreadId: string;
   /** Where it stands in the journal, to tell which turns began after it. */
   readonly sequence: number;
+  /** Which of the worker's requests it is, from 1: how an answer names it without its words. */
+  readonly number: number;
   /** The queued messages that carry an answer, and whose each is. */
   readonly answers?: ReadonlyArray<Pick<CoordinatorEscalationAnswerSent, "messageId" | "by">>;
   /** It came with another host's data. */
@@ -205,6 +207,7 @@ export function createCoordinatorEscalationJournal(options: {
         ...raised,
         workerThreadId,
         sequence: frame.globalSequence,
+        number: worker.raised.size,
       });
     } else if (frame.eventName === COORDINATOR_ESCALATION_EVENT_NAMES.passedOn) {
       const { escalationId, reason } = decodePassedOn(frame.payload);

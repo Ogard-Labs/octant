@@ -728,6 +728,26 @@ describe("a coordinator's message in the worker's queue", () => {
 });
 
 describe("an answer on its way to the worker", () => {
+  it("names a request by the number the worker was given, also after a restart", async () => {
+    const place = world();
+    const before = startHost(place);
+    const ask = async (host: ReturnType<typeof startHost>, summary: string) =>
+      (await host.escalate("needs-decision", { summary })).result;
+    expect(await ask(before, "First")).toMatchObject({ request: 1 });
+    expect(await ask(before, "Second")).toMatchObject({ request: 2 });
+    expect(await ask(before, "First")).toMatchObject({ request: 1 });
+    await before.answer("First", "Street first");
+    await before.deliver();
+    before.endTurn(WORKER);
+    const after = startHost(place);
+    expect(await ask(after, "Third")).toMatchObject({ request: 3 });
+    await after.answer("Second", "Postcode first");
+    await after.deliver();
+    expect(after.delivered).toContain(
+      "Answer to your request 2 (needs-decision):\n\nPostcode first",
+    );
+  });
+
   it.each([
     ["starts its next turn", "idle"],
     ["joins its running turn", "working"],
@@ -740,7 +760,7 @@ describe("an answer on its way to the worker", () => {
     if (state === "working") host.startTurn(WORKER);
     expect(await host.answer("First", "Street first")).toEqual({ status: "answered" });
     await host.deliver();
-    expect(host.delivered).toEqual(["Regarding “First”\n\nStreet first"]);
+    expect(host.delivered).toEqual(["Answer to your request 1 (needs-decision):\n\nStreet first"]);
     expect(host.askedPerson()).toEqual(["Second"]);
     expect(host.outcomes()).toEqual(["person-answered"]);
   });

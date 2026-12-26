@@ -2879,6 +2879,7 @@ export function startOctantServer(
         chatService,
         codeOperationRuntime,
         coordinatorEscalations,
+        coordinatorService,
         holdCompletion: (threadId, turnId, deliver) =>
           automationScheduler.holdThreadCompletion(threadId, turnId, deliver),
         chatHiddenThreadIds,

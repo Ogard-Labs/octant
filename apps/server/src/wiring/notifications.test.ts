@@ -108,6 +108,10 @@ describe("wireThreadNotifications live-status precedence", () => {
         [codeThreadId, { turnStartedAt: nowIso, turnProgress: { completed: 1, total: 3 } }],
       ]);
 
+      let workerRequests: ReturnType<
+        ThreadNotificationDependencies["coordinatorEscalations"]["openFor"]
+      > = [];
+      let answerWaits = false;
       const persistence = {
         readShellSettings: () => undefined,
         readProjects: () => [{ id: projectId, name: "Octant" }],
@@ -177,7 +181,10 @@ describe("wireThreadNotifications live-status precedence", () => {
               chatHiddenThreadIds: () => new Set<string>(),
               chatService: { hasOpenQuestion: () => false },
               codeOperationRuntime: { hasOpenTurnRequest: () => true },
-              coordinatorEscalations: { openFor: () => [] },
+              coordinatorEscalations: {
+                openFor: (threadId) => (threadId === codeThreadId ? workerRequests : []),
+              },
+              coordinatorService: { answerWaits: () => answerWaits },
               workCoordinatorProjection: new WorkCoordinatorProjection(),
               workThreadProjection: workThreadProjection as never,
               liveTurns: {
@@ -281,6 +288,13 @@ describe("wireThreadNotifications live-status precedence", () => {
             const afterSettled = yield* redraw();
             expect(afterSettled.counts).toEqual({ needsYou: 0, failed: 0, working: 2, done: 0 });
             expect(afterSettled.rows.every((row) => row.status === "working")).toBe(true);
+
+            // A worker's own request asks too, until its answer waits for the running turn.
+            workerRequests = [{ asks: "person", raisedAt: nowIso }] as never;
+            expect((yield* redraw()).counts).toMatchObject({ needsYou: 1, working: 1 });
+            answerWaits = true;
+            expect((yield* redraw()).counts).toMatchObject({ needsYou: 0, working: 2 });
+            workerRequests = [];
 
             // 3. In-memory waiting ask on a running Code thread also takes precedence over working.
             let browserPending = true;
@@ -404,6 +418,7 @@ function wireRequestPhone(
   coordinatorEscalations: ThreadNotificationDependencies["coordinatorEscalations"] = {
     openFor: () => [],
   },
+  answerWaits: () => boolean = () => false,
 ) {
   return Effect.gen(function* () {
     const transport = createRecordingPushDeliveryTransport();
@@ -437,6 +452,7 @@ function wireRequestPhone(
       chatService: { hasOpenQuestion: () => false },
       codeOperationRuntime,
       coordinatorEscalations,
+      coordinatorService: { answerWaits },
     });
     const advance = (ms: number) =>
       Effect.promise(async () => {
@@ -598,7 +614,7 @@ describe("a worker's request for a decision", () => {
   /** One worker's requests, as its journal holds them, against one paired phone. */
   const withPhone = async (
     run: (phone: {
-      readonly hold: (asks: "person" | "coordinator" | undefined) => void;
+      readonly hold: (asks: "person" | "coordinator" | undefined, answerWaits?: boolean) => void;
       readonly commit: (eventName: string, payload: unknown) => void;
       readonly advance: (ms: number) => Promise<void>;
       readonly sent: ReadonlyArray<{ readonly message: CheckedPushMessageV2 }>;
@@ -611,15 +627,18 @@ describe("a worker's request for a decision", () => {
         Effect.scoped(
           Effect.gen(function* () {
             let open: Open = [];
+            let waits = false;
             const wired = yield* wireRequestPhone(
               dir,
               { mode: "code", id: worker, projectId },
               { hasOpenTurnRequest: () => false },
               { openFor: (threadId) => (threadId === worker ? open : []) },
+              () => waits,
             );
             yield* Effect.promise(() =>
               run({
-                hold: (asks) => {
+                hold: (asks, answerWaits = false) => {
+                  waits = answerWaits;
                   open =
                     asks === undefined
                       ? []
@@ -677,6 +696,17 @@ describe("a worker's request for a decision", () => {
       await advance(1_000);
       hold(undefined);
       commit("coordinator.escalation-settled@1", { escalationId, outcome: "person-answered" });
+      await advance(5_000);
+      expect(sent).toEqual([]);
+    });
+  });
+
+  it("sends nothing while an answer waits for the busy worker, which leaves the request open", async () => {
+    await withPhone(async ({ hold, commit, advance, sent }) => {
+      hold("person");
+      commit("coordinator.escalation-raised@1", request("person"));
+      await advance(1_000);
+      hold("person", true);
       await advance(5_000);
       expect(sent).toEqual([]);
     });
@@ -791,6 +821,7 @@ it("releases only unanswered requests outside the open native conversation", asy
                   !acceptedCodeRequests.has(`${ask}:${requestId}`),
               },
               coordinatorEscalations: { openFor: () => [] },
+              coordinatorService: { answerWaits: () => false },
             },
           );
           const commit = (eventName: string, payload: unknown, aggregateId = code) =>

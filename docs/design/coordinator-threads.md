@@ -772,7 +772,8 @@ unanswered one always reaches the person (maintainer request, 2026-12-26).
   ([Questions and approvals](#questions-and-approvals)). A row reaches only a
   window or device that lists the worker and could start its next turn. A
   phone is alerted as for any question, with the worker's name under the same
-  title privacy, and never the request's own words.
+  title privacy, and never the request's own words. It is not alerted for a
+  request whose answer is already on its way.
 - **What the worker reads as.** Never Finished. Between turns it needs the
   person while the person is asked, and is Waiting while only its coordinator
   is, and its newest Project report says so in place of Finished. Its ended turn
@@ -781,14 +782,16 @@ unanswered one always reaches the person (maintainer request, 2026-12-26).
 - **Answering.** The person's answer goes into the worker's message queue under
   the window or device that gave it, so it joins the running turn or starts the
   next one by the queue's own rules, and outlives a restart. With several
-  requests open, the message names the one it answers. While the answer is on
-  its way nobody is asked again, and a second answer is refused; so it is with
-  a coordinator's message that waits in the worker's queue. Removed from the
-  queue, in one on hold, or behind a turn that stopped halfway at a usage limit
-  or a restart, an answer is not on its way and the request asks again. A
-  thread in either state takes no new answer from the person and says why; only
-  an empty queue on hold is resumed by it. An agent and a routine are refused
-  this answer: a coordinator answers with `send`.
+  requests open, the message names the one it answers by its number and kind.
+  The worker was given the number when it asked. Its summary is never quoted
+  back, since the worker's text must not return to it as the person's message.
+  While the answer is on its way nobody is asked again, and a second answer is
+  refused; so it is with a coordinator's message that waits in the worker's
+  queue. Removed from the queue, in one on hold, or behind a turn that stopped
+  halfway at a usage limit or a restart, an answer is not on its way and the
+  request asks again. A thread in either state takes no new answer from the
+  person and says why; only an empty queue on hold is resumed by it. An agent
+  and a routine are refused this answer: a coordinator answers with `send`.
 - **What closes it.** The person's answer, which closes the request it was for
   once the worker gets it; any other message the person writes in the worker's
   thread, or its coordinator sends it, which closes every request its writer

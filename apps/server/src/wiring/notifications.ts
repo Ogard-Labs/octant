@@ -25,6 +25,7 @@ import {
   escalationWait,
   type CoordinatorEscalations,
 } from "../coordinator/coordinatorEscalationJournal";
+import type { CoordinatorService } from "../coordinator/coordinatorService";
 import type { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
 import {
   LiveStatusDeliveryService,
@@ -62,6 +63,7 @@ export type ThreadNotificationDependencies = Pick<ServerStart, "persistence"> &
     readonly shellService: Pick<ShellServiceApi, "readBootstrap">;
     readonly holdCompletion?: ThreadNotificationDeliveryOptions["holdCompletion"];
     readonly coordinatorEscalations: Pick<CoordinatorEscalations, "openFor">;
+    readonly coordinatorService: Pick<CoordinatorService, "answerWaits">;
     readonly liveTurns?: Pick<LiveTurnRegistry, "read"> &
       Partial<Pick<LiveTurnRegistry, "subscribeProgress">>;
   };
@@ -289,6 +291,12 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       return fallback;
     };
 
+    /** A worker's requests nobody has answered yet: one whose answer is on its way asks nobody. */
+    const unansweredRequestsOf = (threadId: string) =>
+      deps.coordinatorEscalations
+        .openFor(threadId)
+        .filter(({ escalationId }) => !deps.coordinatorService.answerWaits(threadId, escalationId));
+
     // Recent non-working terminal/parked thread outcomes observed during this
     // host run, used when no ask is waiting and no live turn is running.
     const observedOutcomes = new Map<
@@ -503,15 +511,15 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
           }
           return;
         }
-        // The journal keeps a worker's request, so a restart loses none and
-        // its record alone says whether it still asks the person.
+        // The journal keeps a worker's request, so a restart loses none. It
+        // stays open while its answer waits for a busy worker, and asks nobody.
         case COORDINATOR_ESCALATION_EVENT_NAMES.raised:
         case COORDINATOR_ESCALATION_EVENT_NAMES.passedOn: {
           const id = stringField(event.payload, "escalationId");
           return () =>
-            deps.coordinatorEscalations
-              .openFor(event.aggregateId)
-              .some((open) => open.escalationId === id && open.asks === "person");
+            unansweredRequestsOf(event.aggregateId).some(
+              (open) => open.escalationId === id && open.asks === "person",
+            );
         }
         default: {
           const observed = threadNotificationFactOf(event);
@@ -608,7 +616,7 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       if (modes.includes("code")) {
         for (const thread of persistence.readCodeThreads()) {
           const id = String(thread.id);
-          const request = escalationWait(deps.coordinatorEscalations.openFor(id));
+          const request = escalationWait(unansweredRequestsOf(id));
           const pending =
             pendingAskOf(id) ??
             (request?.on === "person"

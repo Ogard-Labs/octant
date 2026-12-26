@@ -647,21 +647,26 @@ export class CoordinatorService {
           : "This worker's coordinator is no longer active.",
       );
     }
-    const escalated = (asked: "person" | "coordinator"): ToolAnswer => ({
-      result: {
-        status: "escalated",
-        coordinatorReference: `${coordinatorId}@${String(coordinator.projectId)}`,
-        kind: call.kind,
-        asked,
-      },
-      isError: false,
-    });
     const escalations = this.#ports.escalations;
+    const escalated = (asked: "person" | "coordinator", id: string): ToolAnswer => {
+      // An answer names the request by this number when several are open.
+      const request = this.#openEscalation(workerId, id)?.number;
+      return {
+        result: {
+          status: "escalated",
+          coordinatorReference: `${coordinatorId}@${String(coordinator.projectId)}`,
+          kind: call.kind,
+          ...(request === undefined ? {} : { request }),
+          asked,
+        },
+        isError: false,
+      };
+    };
     const open = escalations?.openFor(workerId) ?? [];
     const words = escalations?.recorded(call) ?? call;
     // A repeated call is the same request; it is already waiting.
     const repeated = open.find((escalation) => sameEscalation(escalation, call.kind, words));
-    if (repeated !== undefined) return escalated(repeated.asks);
+    if (repeated !== undefined) return escalated(repeated.asks, repeated.escalationId);
     if (open.length >= MAX_OPEN_WORKER_ESCALATIONS) {
       return refusedAnswer(
         "limit-reached",
@@ -726,9 +731,9 @@ export class CoordinatorService {
           escalationId,
           reason: "coordinator-unavailable",
         });
-        if (passedOn === true) return escalated("person");
+        if (passedOn === true) return escalated("person", escalationId);
       }
-      return escalated(asks);
+      return escalated(asks, escalationId);
     } finally {
       this.#escalating.delete(workerId);
     }
