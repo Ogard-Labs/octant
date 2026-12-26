@@ -1961,6 +1961,11 @@ describe("CanvasExportPanel", () => {
       await user.click(screen.getByRole("button", { name: "Review export" }));
       expect(await screen.findByTestId("canvas-export-updates-link")).toHaveTextContent(updateLink);
       expect(screen.getByRole("button", { name: "Approve export" })).toBeEnabled();
+      rerender(<CanvasExportPanel {...props} offers={linkOffers()} refreshing />);
+      expect(screen.getByRole("button", { name: "Approve export" })).toBeDisabled();
+      expect(screen.getByRole("button", { name: "Don't export" })).toBeEnabled();
+      rerender(<CanvasExportPanel {...props} offers={linkOffers()} />);
+      expect(screen.getByRole("button", { name: "Approve export" })).toBeEnabled();
       rerender(<CanvasExportPanel {...props} offers={offers()} />);
       expect(screen.queryByRole("button", { name: "Approve export" })).toBeNull();
       expect(screen.queryByRole("button", { name: "Review export" })).toBeNull();

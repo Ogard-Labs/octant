@@ -334,8 +334,9 @@ that image's bytes ([Stored shares](#stored-shares)). The service serves each ca
   If the link expires, is being revoked or has been replaced, the host
   refuses the update. It never creates a link from an update approval.
   When the configured service differs from the one that holds the link,
-  the person must select the original service to update it. They can still
-  revoke it.
+  the panel explains why **Update** is unavailable. The person can still
+  copy or revoke the link. Record an update only when the service confirms
+  the reviewed link ID and URL.
 - **Revoke.** Revoking deletes the payload at the service and leaves a
   content-free tombstone with id, time and, for owned-create, the owner hash, so the viewer answers 410. A tombstone is
   removed after 90 days, after which the link answers 404.
@@ -426,7 +427,8 @@ Only the latest read for this Canvas can supply the rows and their actions.
 **Copy link** stays available until revocation completes. Owners can
 **Revoke** an active or expired link from any version. Creating a snapshot
 and **Update** require the current Canvas version. **Update** opens the
-export review for the selected active link. If the approval card omits that
+export review for the selected active link. Pause approval while the window
+checks for a newer version. If the approval card omits that
 address or names a different one, withhold approval and direct the person
 back to **Share**.
 

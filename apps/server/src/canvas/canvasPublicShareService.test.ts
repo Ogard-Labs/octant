@@ -616,6 +616,34 @@ describe("public links", () => {
     expect(h.journalText()).not.toContain("original password");
   });
 
+  it.each(["shareId", "url"] as const)(
+    "keeps the last confirmed version if the update receipt has a different %s",
+    async (field) => {
+      const h = harness();
+      h.turnOn();
+      await publish(h);
+      const before = h.links.list(canvasId);
+      const update = h.service.port.update;
+      vi.spyOn(h.service.port, "update").mockImplementationOnce(async (input) => {
+        const result = await update(input);
+        if (result.kind !== "ok") throw new Error("Expected the update receipt.");
+        const mismatch =
+          field === "shareId"
+            ? { shareId }
+            : { url: decodeCanvasPublicShareServiceUrl(`${serviceUrl}/s/${shareId}`) };
+        return { ...result, value: { ...result.value, ...mismatch } };
+      });
+      const { decided } = await publish(h);
+      expect(decided).toMatchObject({
+        kind: "exported",
+        record: { outcome: { kind: "refused", message: expect.stringMatching(/confirm/i) } },
+      });
+      expect(h.service.calls.map((call) => call.kind)).toEqual(["create", "update"]);
+      expect(h.links.list(canvasId)).toEqual(before);
+      expect(h.journalText()).not.toContain("canvas.public-share-updated");
+    },
+  );
+
   it.each(["revoking", "revoked", "replaced", "expired", "updated"] as const)(
     "requires a new review when the link on the card was %s before approval",
     async (change) => {

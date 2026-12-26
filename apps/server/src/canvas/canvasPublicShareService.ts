@@ -651,6 +651,17 @@ export class CanvasPublicShareService {
       ...(input.choice.password === undefined ? {} : { password: input.choice.password }),
     });
     if (updated.kind !== "ok") return serviceRefusal(updated);
+    if (
+      updated.value.shareId !== active.record.publicShareId ||
+      updated.value.url !== active.record.url
+    ) {
+      return {
+        kind: "refused",
+        code: "unavailable",
+        message:
+          "The service did not confirm the update for this link. Check the link before trying again.",
+      };
+    }
     const record = decodeCanvasPublicShareRecord({
       ...active.record,
       versionId: input.versionId,

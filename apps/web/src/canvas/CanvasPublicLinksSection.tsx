@@ -179,6 +179,14 @@ export function CanvasPublicLinksSection(props: CanvasPublicLinksSectionProps) {
                   <OctantBadge variant="outline">Password</OctantBadge>
                 ) : null}
               </span>
+              {list.enabled &&
+              share.status === "active" &&
+              onUpdate !== undefined &&
+              list.serviceUrl !== share.serviceUrl ? (
+                <span className="canvas-share__note">
+                  To update this link, select its original service in Public links settings.
+                </span>
+              ) : null}
               {share.status === "revoked" ? null : (
                 <span className="canvas-share__row-actions">
                   <OctantButton
@@ -190,7 +198,7 @@ export function CanvasPublicLinksSection(props: CanvasPublicLinksSectionProps) {
                     Copy link
                   </OctantButton>
                   {list.enabled &&
-                  list.serviceUrl !== "" &&
+                  list.serviceUrl === share.serviceUrl &&
                   share.status === "active" &&
                   onUpdate !== undefined ? (
                     <OctantButton

@@ -143,6 +143,26 @@ describe("CanvasPublicLinksSection", () => {
     expect(onUpdate).toHaveBeenCalledExactlyOnceWith(record().url);
   });
 
+  it("keeps Copy and Revoke but withholds Update for a link at another service", async () => {
+    const previous = record({
+      serviceUrl: "https://previous.example.test",
+      url: `https://previous.example.test/s/${shareId}`,
+    });
+    render(
+      <CanvasPublicLinksSection
+        canvasId={canvasId}
+        headSequence={2}
+        onList={async () => list([previous])}
+        onRevoke={vi.fn()}
+        onUpdate={vi.fn()}
+      />,
+    );
+    expect(await screen.findByRole("button", { name: "Copy link" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Revoke" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Update" })).toBeNull();
+    expect(screen.getByText(/original service/)).toBeVisible();
+  });
+
   it("keeps Copy and Revoke while off and ignores an earlier enabled list", async () => {
     const user = userEvent.setup();
     const earlier = Promise.withResolvers<CanvasPublicShareList>();

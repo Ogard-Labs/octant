@@ -262,6 +262,7 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
   const pickerClient = useMemo(() => (browse === undefined ? undefined : { browse }), [browse]);
 
   const loading = props.refreshing === true || folder?.busy === true;
+  const checkingUpdate = props.updateLink !== undefined && loading;
   async function prepare() {
     if (
       busy ||
@@ -355,7 +356,7 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
   }
 
   async function decide(decision: CanvasExportDecideRequest["decision"]) {
-    if (card === undefined) return;
+    if (card === undefined || (decision === "approved" && checkingUpdate)) return;
     const terms = card.destinationLinkTerms;
     const password = terms?.allowsPassword === true ? linkPassword : "";
     if (decision === "approved" && password !== "" && !passwordFits(password)) {
@@ -910,7 +911,11 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
               <AskAnswer disabled={busy} onClick={() => void decide("denied")} tone="way-out">
                 {props.folderOnly ? "Cancel" : "Don't export"}
               </AskAnswer>
-              <AskAnswer disabled={busy} onClick={() => void decide("approved")} tone="proceed">
+              <AskAnswer
+                disabled={busy || checkingUpdate}
+                onClick={() => void decide("approved")}
+                tone="proceed"
+              >
                 {card.targetId === FOLDER_TARGET &&
                 card.destinationPath !== undefined &&
                 !card.replacesExisting

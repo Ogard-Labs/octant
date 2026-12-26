@@ -426,7 +426,11 @@ it.runIf(process.env.OCTANT_PAIRED_CANVAS_RENDERED === "1")(
         expect(bounds.y).toBeGreaterThanOrEqual(0);
         expect(bounds.x + bounds.width).toBeLessThanOrEqual(width + 1);
         expect(bounds.y + bounds.height).toBeLessThanOrEqual(845);
-        await page.getByRole("button", { name: "Copy link" }).click();
+        const links = dialog.getByRole("region", { name: "Public links" });
+        await links.getByText(/Published version 1/).waitFor();
+        await links.getByText(/Version 2 is newer/).waitFor();
+        expect(await links.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+        await links.getByRole("button", { name: "Copy link" }).click();
         expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
           "https://shares.example.test/s/AAAAAAAAAAAAAAAAAAAAAA",
         );
