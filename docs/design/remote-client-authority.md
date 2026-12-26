@@ -1526,8 +1526,12 @@ person's, where Tailscale already knows whose each computer is.
 
 ## Requesting a move from mobile
 
-**Request a move…** in the Chat, Work or Code menu puts a suggestion on the
-source computer. Only a current, directly paired Full device can ask.
+A phone that acts as the source's person moves the thread itself
+([below](#moving-and-sharing-a-thread-from-a-phone)). **Request a move…** stays
+for a source that does not know that command, or that refuses it to this
+device: the move sheet says why and offers the suggestion instead. It puts a
+suggestion on the source computer. Only a current, directly paired Full device
+can ask.
 The host matches mode and thread against its own records and checks any
 Project is active. A phone has no desktop layout. Opening the thread at
 the source reveals **Review move** and **Keep here**. This request sends
@@ -1543,7 +1547,32 @@ session and matches the selected device, key and credential generation.
 No introduced device, agent, restricted session or local window can answer
 this second confirmation. This protects the device boundary even with
 Strict off. The approval admits only the reviewed content for preparation.
-The source owner's window retains authority over release and continuation.
+Authority over release and continuation stays with the source's person, at
+its window or on a device that moves the thread there as that person.
+
+## Moving and sharing a thread from a phone
+
+A device the host's own person paired directly at Full may move a thread and
+share it with a visitor (maintainer request, 2026-12-26). Each route is an exact
+entry in the remote route policy with its own method and body budget, and each
+handler checks the caller itself:
+
+| Route                                      | Method | A device may                                        |
+| ------------------------------------------ | ------ | --------------------------------------------------- |
+| `/api/thread-move-requests/transfer`       | POST   | inspect, preview, confirm, retry or cancel one move |
+| `/api/thread-visitor-links`                | GET    | read one thread's visitor links and the setup state |
+| `/api/thread-visitor-links/share`, `/stop` | POST   | make or stop a link of that thread                  |
+
+The host admits the device as itself and records it as the actor. It never
+stands in for a window: commands that need one are refused. The device must be
+active, unexpired, at Full, not paused and paired by the host's own person at
+every check, including after a network wait. A device paired at a lower level
+or by someone else, one known only through a hub's roster, an owner device
+included, and an agent session are refused, as they were before these routes.
+The desktop's own `/api/desktop/hub/visitors` routes stay on the computer.
+[Hub and spokes](hub-and-spokes.md#moving-from-a-phone) owns the behavior.
+**Share as link…** uses the snapshot route a Full device already had
+([Canvas public links](canvas-public-links.md)).
 
 ## Remote clients and owner devices
 

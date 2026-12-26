@@ -614,7 +614,10 @@ These rules hold for every phase and are not reopened by any slice:
   first-class companion focused on everyday work on the go: threads across
   modes, diffs and pull-request review, tool approvals, Browser prompts and
   Work requests, access activity with its change notices, Canvas viewing,
-  editing, tags, snapshots, public links, and design network controls, Browser
+  editing, tags, snapshots, public links, and design network controls, moving a
+  thread to another computer and sharing it by link or with a visitor
+  ([Hub and spokes](hub-and-spokes.md#moving-from-a-phone), maintainer request,
+  2026-12-26), Browser
   and Simulator observation/control, the quick terminal sheet, saved Project
   actions, HTML import in Chat, and No-project scratch-folder Work starts and
   promotion. Host administration — packages and extensions, providers and API
