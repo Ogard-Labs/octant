@@ -960,8 +960,15 @@ runs it on the commit that lands.
 
 The long suites are split into shares across machines so that no job takes
 much longer than the others, since the slowest one decides how long a merge
-takes. When a suite outgrows its shares, add shares, and count them against
-the machines the account may run at once.
+takes. The web, server unit and serial server process jobs assign the slowest
+files first, using
+[recent file timings](../../scripts/ci-test-shards.ts) and a setup estimate
+for each test environment. Vitest still discovers every file, including new
+ones without timings. Each runner computes the same assignment from the
+checkout. Each Node version has one dedicated App runner. It runs the two
+App files in separate workers so each has its own DOM and mocks. When a
+suite outgrows its shares, count extra shares against the machines the
+account may run at once.
 
 On a ready pull request, [CI](../../.github/workflows/ci.yml) always runs
 the static checks, typechecks and build. It checks commit identities in a
@@ -989,17 +996,19 @@ Settings screens the check walks through, runs Canvas alone.
 Canvas always drives Settings through the native controller. Manual runs
 can select either check or both. Work confinement retains its own workflow.
 
-The macOS checks run on up to three Macs: the desktop app and Browser
-checks, the scripts suite with the Nightly client, and the confinement and
-export probes. The required check compares all three with the plan. Whenever
-they run, they exercise the Nightly client and the scripts suite across
-workspace boundaries. Desktop changes add the desktop typecheck, tests and
-native Browser checks. Server changes add the upload, export and macOS
-server probes. Either runs Canvas containment. Changes under
-`apps/desktop/native/` run both groups because the server uses desktop
-helpers for confinement. They can restore the Bun dependency cache in the
-merge queue, but only save it on pull requests and manual runs. A cache
-saved on a temporary queue ref cannot warm the next group.
+The macOS checks run on up to three Macs. The first runs tab recording
+and desktop tests. The second runs the Nightly client alongside the native
+file helper checks, then the scripts suite. The third runs desktop typecheck,
+native Browser and export checks, then Canvas containment alongside the
+macOS server probes. The required check compares all three with the plan.
+Nightly and the scripts suite run whenever macOS checks run. Desktop changes
+add typecheck, desktop tests and native Browser checks. Server changes add
+the upload, file helper, export and macOS server probes. Either runs Canvas
+containment. Changes under `apps/desktop/native/` run both groups because
+the server uses desktop helpers for confinement. These Macs and the native
+sandbox Mac install dependencies directly from the frozen lockfile. Restoring
+the full Bun cache took longer than installing directly. The pinned Electron
+binary retains its own cache.
 
 ```sh
 bun install --frozen-lockfile
