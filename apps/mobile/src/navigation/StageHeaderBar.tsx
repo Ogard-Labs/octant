@@ -11,6 +11,7 @@ import { PointerHover } from "../ui/PointerHover";
 import type { MobileIconName } from "../ui/symbols";
 import type { ScreenHeaderAction } from "./ScreenHeader";
 import { BAR_TEXT_SCALE } from "./stageBar";
+import { useCoversStageTop } from "./stageTop";
 
 /**
  * The open page's actions as the workbench's More menu shows them. The menu
@@ -97,14 +98,13 @@ function actionsSignature(actions: ReadonlyArray<ScreenHeaderAction>): string {
 
 /**
  * Fades what scrolls under a bar over a few points, so a line of text is never
- * cut across. It is the page's own colour, so it needs a plain page or a bar
- * of that colour above it.
+ * cut across. It has the page's own tone, like the bar above it.
  */
 export function UnderBarFade(props: { readonly top: 0 | "100%" }) {
-  const { colors } = useTheme();
+  const { topTone } = useTheme();
   return (
     <LinearGradient
-      colors={[colors.canvas, withAlpha(colors.canvas, 0)]}
+      colors={[topTone, withAlpha(topTone, 0)]}
       pointerEvents="none"
       style={[styles.fade, { top: props.top }]}
     />
@@ -134,7 +134,7 @@ export function StageHeaderBar(props: {
   /** Since last visit, at the bar's foot whether or not the bar is folded. */
   readonly catchUp?: ReactNode;
 }) {
-  const { colors } = useTheme();
+  const { backgroundActive, colors, topTone } = useTheme();
   const topInset = props.controls.topInset ?? 0;
   const focused = useIsFocused();
   const actions = props.actions ?? [];
@@ -152,6 +152,7 @@ export function StageHeaderBar(props: {
   }, [beside, focused, showPageActions, signature]);
   const floating = props.floating === true;
   const reading = props.reading === true;
+  useCoversStageTop(floating && focused);
   const barStyles = useMemo(
     () =>
       StyleSheet.create({
@@ -164,15 +165,18 @@ export function StageHeaderBar(props: {
           gap: space.sm + 4,
         },
         floating: { position: "absolute", top: 0, left: 0, right: 0, zIndex: 5 },
-        // The toggle alone over the transcript hid a table's first column
-        // heading. Fade the text just below the controls, including Next.
-        solid: { backgroundColor: colors.canvas },
+        // A floating bar hides the lines that run under it, in the tone the
+        // background has there. The others stand above their page, and the
+        // stage's background shows through them.
+        solid: {
+          backgroundColor: floating || !backgroundActive ? topTone : "transparent",
+        },
         titles: { flex: 1, minWidth: 0, gap: 1 },
         // The phone bar's title and second line, so one thread reads the same in both.
         title: { ...typography.pageTitle, color: colors.textStrong },
         subtitle: { ...typography.meta, color: colors.textSecondary },
       }),
-    [colors, reading, topInset],
+    [backgroundActive, colors, floating, reading, topInset, topTone],
   );
   return (
     <View pointerEvents="box-none" style={[barStyles.solid, floating ? barStyles.floating : null]}>
@@ -275,7 +279,7 @@ export function StageEmptyState(props: {
         ctaPressed: { opacity: 0.82 },
         ctaDisabled: { opacity: 0.4 },
         ctaLabel: {
-          color: colors.canvas,
+          color: colors.proceedLabel,
           fontSize: typography.body.fontSize,
           fontWeight: "600",
         },
@@ -293,7 +297,7 @@ export function StageEmptyState(props: {
       <Text style={styles.body}>{props.body}</Text>
       {props.actionLabel !== undefined && props.onAction !== undefined ? (
         <View style={styles.ctaWrap}>
-          <LiquidGlassSurface interactive radius={radii.pill} tintColor={colors.ink}>
+          <LiquidGlassSurface interactive radius={radii.pill} tintColor={colors.proceedFill}>
             <Pressable
               accessibilityRole="button"
               accessibilityState={{ disabled: props.actionDisabled === true }}

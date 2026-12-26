@@ -5,17 +5,29 @@ import { SIDEBAR_MAX, SIDEBAR_MIN } from "../navigation/columns";
 import {
   clampEffect,
   DEFAULT_EFFECT,
+  GROUND_PATTERNS,
   type GroundEffect,
   type GroundPicture,
 } from "../../design-system/groundPrint";
+import {
+  isCustomAccentId,
+  isCustomSurfaceToneId,
+  isCustomTintStrength,
+  isMobileThemePresetId,
+  MOBILE_PRESET_SIGNATURE_GROUND,
+} from "../../design-system/tokens";
+import { MOBILE_COPY } from "../copy";
 import type {
   AccentStylePreference,
   ColorSchemePreference,
+  MobileCustomTheme,
+  MobileThemePresetId,
   SurfaceStylePreference,
 } from "../../design-system";
 
 const PREFS_KEY = "appearance.preferences.v1";
 const IMAGE_KEY = "appearance.backgroundImage.v1";
+export const MAX_CUSTOM_THEMES = 24;
 
 export type ThreadDensity = "compact" | "comfortable" | "spacious";
 
@@ -55,6 +67,14 @@ function parseNavigation(value: unknown): NavigationPreferences | undefined {
   };
 }
 
+/** The parts of the look that a theme can bring with it and take away again. */
+export interface AppearanceLook {
+  readonly picture: GroundPicture;
+  readonly effect: GroundEffect;
+  readonly surfaceStyle: SurfaceStylePreference;
+  readonly accentStyle: AccentStylePreference;
+}
+
 export interface AppearancePreferences {
   readonly navigation?: NavigationPreferences;
   readonly hiddenActivity?: ReadonlyArray<ActivitySection>;
@@ -62,17 +82,32 @@ export interface AppearancePreferences {
   readonly threadDensity: ThreadDensity;
   readonly picture: GroundPicture;
   readonly effect: GroundEffect;
-  /** Data URI or file URI for custom wallpaper. */
+  /**
+   * Data URI or file URI of the person's own photo. It is kept while another
+   * background or a theme is showing, and goes only when they remove it or
+   * choose another photo.
+   */
   readonly customImageUri?: string;
   /** User theme: light, dark, or follow OS. */
   readonly colorSchemePreference: ColorSchemePreference;
   /** Frosted glass vs solid flat panels. */
   readonly surfaceStyle: SurfaceStylePreference;
   readonly themeSource?: string;
+  /** Local built-in palette preset on this device (`"system"` omitted for default). */
+  readonly themePresetId?: MobileThemePresetId;
+  /** User-created custom themes saved locally on this device. */
+  readonly customThemes?: ReadonlyArray<MobileCustomTheme>;
+  /** Active user-created custom theme ID when a custom theme is selected. */
+  readonly activeCustomThemeId?: string;
   readonly accentStyle: AccentStylePreference;
+  /**
+   * The person's own look, set aside while a theme that brings its own is on.
+   * Leaving that theme puts it back.
+   */
+  readonly ownLook?: AppearanceLook;
 }
 
-/** A fresh install starts on Soft glow with the effect off, like the desktop. */
+/** A fresh install starts on the plain page with the effect off. */
 export const DEFAULT_APPEARANCE: AppearancePreferences = {
   // The system look: a picture is drawn only once the person chooses one.
   picture: "plain",
@@ -89,6 +124,7 @@ const PICTURES: ReadonlyArray<GroundPicture> = [
   "soft-graphite",
   "soft-sunset",
   "atmosphere",
+  ...GROUND_PATTERNS,
   "custom",
   "plain",
 ];
@@ -129,6 +165,8 @@ function parseEffect(value: unknown): GroundEffect {
   const kind =
     record.kind === "pixelate" ||
     record.kind === "dither" ||
+    record.kind === "halftone" ||
+    record.kind === "scanlines" ||
     record.kind === "ascii" ||
     record.kind === "none"
       ? record.kind
@@ -138,6 +176,147 @@ function parseEffect(value: unknown): GroundEffect {
     cell: typeof record.cell === "number" ? record.cell : DEFAULT_EFFECT.cell,
     levels: typeof record.levels === "number" ? record.levels : DEFAULT_EFFECT.levels,
   });
+}
+
+function sanitizeCustomTheme(value: unknown): MobileCustomTheme | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const record = value as Record<string, unknown>;
+  if (typeof record.id !== "string" || record.id.trim().length === 0) return undefined;
+  if (typeof record.name !== "string" || record.name.trim().length === 0) return undefined;
+  if (!isCustomSurfaceToneId(record.surfaceTone)) return undefined;
+  if (!isCustomAccentId(record.accent)) return undefined;
+  const tintStrength = isCustomTintStrength(record.tintStrength) ? record.tintStrength : "balanced";
+  const surfaceStyle = parseSurfaceStyle(record.surfaceStyle);
+  const rawPicture = parsePicture(record);
+  const picture: Exclude<GroundPicture, "custom"> = rawPicture === "custom" ? "plain" : rawPicture;
+  return {
+    id: record.id.trim().slice(0, 64),
+    name: record.name.trim().slice(0, 32),
+    surfaceTone: record.surfaceTone,
+    accent: record.accent,
+    tintStrength,
+    surfaceStyle,
+    picture,
+    effect: parseEffect(record.effect),
+  };
+}
+
+function parseCustomThemes(value: unknown): ReadonlyArray<MobileCustomTheme> {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const result: MobileCustomTheme[] = [];
+  for (const item of value) {
+    const parsed = sanitizeCustomTheme(item);
+    if (parsed === undefined || seen.has(parsed.id)) continue;
+    seen.add(parsed.id);
+    result.push(parsed);
+    if (result.length >= MAX_CUSTOM_THEMES) break;
+  }
+  return result;
+}
+
+function parseLook(value: object): AppearanceLook {
+  const record = value as Record<string, unknown>;
+  return {
+    picture: parsePicture(record),
+    effect: parseEffect(record.effect),
+    surfaceStyle: parseSurfaceStyle(record.surfaceStyle),
+    accentStyle: parseAccentStyle(record.accentStyle),
+  };
+}
+
+/** The same preferences with no photo, wherever the photo was the background. */
+function withoutPhoto(prefs: AppearancePreferences): AppearancePreferences {
+  const { customImageUri: _gone, ownLook, ...rest } = prefs;
+  const plain = (picture: GroundPicture) => (picture === "custom" ? "plain" : picture);
+  return {
+    ...rest,
+    picture: plain(prefs.picture),
+    ...(ownLook === undefined ? {} : { ownLook: { ...ownLook, picture: plain(ownLook.picture) } }),
+  };
+}
+
+/** The parts of the look a theme the person made sets. */
+function customThemeLook(theme: MobileCustomTheme): AppearanceLook {
+  return {
+    picture: theme.picture,
+    effect: theme.effect,
+    surfaceStyle: theme.surfaceStyle,
+    accentStyle: theme.accent === "mono" ? "mono" : "colour",
+  };
+}
+
+/** The parts of the look the theme in use sets; none for one that is only colours. */
+function themeLook(prefs: AppearancePreferences): Partial<AppearanceLook> {
+  const made = prefs.customThemes?.find((theme) => theme.id === prefs.activeCustomThemeId);
+  if (made !== undefined) return customThemeLook(made);
+  return MOBILE_PRESET_SIGNATURE_GROUND[prefs.themePresetId ?? "system"] ?? {};
+}
+
+/** The look the person chose themselves, under any theme that brings its own. */
+function personalLook(prefs: AppearancePreferences): AppearanceLook {
+  if (prefs.ownLook !== undefined) return prefs.ownLook;
+  // Saved before the look was set aside: what the theme sets is the theme's,
+  // and the rest is theirs.
+  const theme = themeLook(prefs);
+  return {
+    picture: prefs.picture === theme.picture ? DEFAULT_APPEARANCE.picture : prefs.picture,
+    effect: prefs.effect.kind === theme.effect?.kind ? DEFAULT_APPEARANCE.effect : prefs.effect,
+    surfaceStyle:
+      prefs.surfaceStyle === theme.surfaceStyle
+        ? DEFAULT_APPEARANCE.surfaceStyle
+        : prefs.surfaceStyle,
+    accentStyle:
+      prefs.accentStyle === theme.accentStyle ? DEFAULT_APPEARANCE.accentStyle : prefs.accentStyle,
+  };
+}
+
+/** Shows a built-in theme: its colours, and its own background when it has one. */
+function withPreset(
+  prefs: AppearancePreferences,
+  presetId: MobileThemePresetId,
+): AppearancePreferences {
+  const own = personalLook(prefs);
+  const { themePresetId: _preset, activeCustomThemeId: _theme, ownLook: _own, ...rest } = prefs;
+  const next = presetId === "system" ? rest : { ...rest, themePresetId: presetId };
+  const signature = MOBILE_PRESET_SIGNATURE_GROUND[presetId];
+  if (signature === undefined) return { ...next, ...own };
+  return {
+    ...next,
+    ...own,
+    picture: signature.picture,
+    effect: clampEffect(signature.effect),
+    ownLook: own,
+  };
+}
+
+/** Shows a theme the person made, with everything it was saved with. */
+function withCustomTheme(
+  prefs: AppearancePreferences,
+  theme: MobileCustomTheme,
+): AppearancePreferences {
+  const { themeSource: _source, ...rest } = prefs;
+  return {
+    ...rest,
+    activeCustomThemeId: theme.id,
+    ...customThemeLook(theme),
+    ownLook: personalLook(prefs),
+  };
+}
+
+/**
+ * A part of the look the person set themselves. While a theme's look is on it
+ * joins theirs too, so it stays when they leave the theme.
+ */
+function withOwnChoice(
+  prefs: AppearancePreferences,
+  choice: Partial<AppearanceLook>,
+): AppearancePreferences {
+  return {
+    ...prefs,
+    ...choice,
+    ...(prefs.ownLook === undefined ? {} : { ownLook: { ...prefs.ownLook, ...choice } }),
+  };
 }
 
 export function parseAppearancePreferences(raw: string | null): AppearancePreferences {
@@ -159,6 +338,12 @@ export function parseAppearancePreferences(raw: string | null): AppearancePrefer
       ? activitySections.filter((key) => hidden.includes(key))
       : [];
     const navigation = parseNavigation(record.navigation);
+    const customThemes = parseCustomThemes(record.customThemes);
+    const activeCustomThemeId =
+      typeof record.activeCustomThemeId === "string" &&
+      customThemes.some((theme) => theme.id === record.activeCustomThemeId)
+        ? record.activeCustomThemeId
+        : undefined;
     const base = {
       ...(navigation ? { navigation } : {}),
       ...(hiddenActivity.length ? { hiddenActivity } : {}),
@@ -170,13 +355,23 @@ export function parseAppearancePreferences(raw: string | null): AppearancePrefer
       ...(typeof record.themeSource === "string" && record.themeSource.length > 0
         ? { themeSource: record.themeSource }
         : {}),
+      ...(isMobileThemePresetId(record.themePresetId) && record.themePresetId !== "system"
+        ? { themePresetId: record.themePresetId }
+        : {}),
+      ...(customThemes.length > 0 ? { customThemes } : {}),
+      ...(activeCustomThemeId !== undefined ? { activeCustomThemeId } : {}),
       accentStyle: parseAccentStyle(record.accentStyle),
     };
-    const picture = parsePicture(record);
-    if (picture === "custom" && typeof record.customImageUri === "string") {
-      return { ...base, picture, customImageUri: record.customImageUri };
-    }
-    return { ...base, picture: picture === "custom" ? "plain" : picture };
+    const own = record.ownLook;
+    const prefs: AppearancePreferences = {
+      ...base,
+      picture: parsePicture(record),
+      ...(typeof record.customImageUri === "string"
+        ? { customImageUri: record.customImageUri }
+        : {}),
+      ...(typeof own === "object" && own !== null ? { ownLook: parseLook(own) } : {}),
+    };
+    return prefs.customImageUri === undefined ? withoutPhoto(prefs) : prefs;
   } catch {
     return DEFAULT_APPEARANCE;
   }
@@ -200,10 +395,13 @@ export interface AppearanceStore {
   ) => Promise<AppearancePreferences>;
   readonly setSurfaceStyle: (style: SurfaceStylePreference) => Promise<AppearancePreferences>;
   readonly setThemeSource: (source: string | undefined) => Promise<AppearancePreferences>;
+  readonly setThemePresetId: (presetId: MobileThemePresetId) => Promise<AppearancePreferences>;
+  readonly saveCustomTheme: (theme: MobileCustomTheme) => Promise<AppearancePreferences>;
+  readonly selectCustomTheme: (themeId: string) => Promise<AppearancePreferences>;
+  readonly deleteCustomTheme: (themeId: string) => Promise<AppearancePreferences>;
   readonly setAccentStyle: (style: AccentStylePreference) => Promise<AppearancePreferences>;
-  readonly setPicture: (
-    picture: Exclude<GroundPicture, "custom">,
-  ) => Promise<AppearancePreferences>;
+  /** `"custom"` shows the photo already kept; without one nothing changes. */
+  readonly setPicture: (picture: GroundPicture) => Promise<AppearancePreferences>;
   readonly setEffect: (effect: GroundEffect) => Promise<AppearancePreferences>;
 }
 
@@ -252,7 +450,7 @@ export function createAppearanceStore(
   };
 
   const writeMeta = async (prefs: AppearancePreferences): Promise<void> => {
-    const meta: Record<string, unknown> = {
+    const meta = {
       navigation: prefs.navigation,
       threadArrangement: prefs.threadArrangement,
       threadDensity: prefs.threadDensity,
@@ -262,25 +460,24 @@ export function createAppearanceStore(
       colorSchemePreference: prefs.colorSchemePreference,
       surfaceStyle: prefs.surfaceStyle,
       themeSource: prefs.themeSource,
+      themePresetId: prefs.themePresetId,
+      customThemes: prefs.customThemes,
+      activeCustomThemeId: prefs.activeCustomThemeId,
       accentStyle: prefs.accentStyle,
+      ownLook: prefs.ownLook,
+      customImageUri: prefs.customImageUri === undefined ? undefined : "stored",
     };
-    if (prefs.picture === "custom") {
-      meta.customImageUri = "stored";
-    }
     await storage.setItem(PREFS_KEY, JSON.stringify(meta));
   };
 
   const load = async (): Promise<AppearancePreferences> => {
     const prefs = parseAppearancePreferences(await storage.getItem(PREFS_KEY));
-    if (prefs.picture !== "custom") {
-      return prefs;
-    }
-    const { customImageUri: _stored, ...rest } = prefs;
+    if (prefs.customImageUri === undefined) return prefs;
     const image = await storage.getItem(IMAGE_KEY);
     if (image === null || image.length === 0 || !(await keepsWallpaper(image, options))) {
-      return { ...rest, picture: "plain" };
+      return withoutPhoto(prefs);
     }
-    return { ...rest, customImageUri: image };
+    return { ...prefs, customImageUri: image };
   };
 
   // The replaced copy is deleted only after the new state is stored, so a
@@ -297,15 +494,15 @@ export function createAppearanceStore(
 
   const save = async (prefs: AppearancePreferences): Promise<void> => {
     const previous = await storage.getItem(IMAGE_KEY);
-    if (prefs.picture === "custom" && prefs.customImageUri !== undefined) {
-      await storage.setItem(IMAGE_KEY, prefs.customImageUri);
+    const image = prefs.customImageUri;
+    if (image === undefined) {
+      await storage.deleteItem(IMAGE_KEY);
+      await writeMeta(withoutPhoto(prefs));
+    } else {
+      if (image !== previous) await storage.setItem(IMAGE_KEY, image);
       await writeMeta(prefs);
-      await removeReplacedFile(previous, prefs.customImageUri);
-      return;
     }
-    await storage.deleteItem(IMAGE_KEY);
-    await writeMeta({ ...prefs, picture: prefs.picture === "custom" ? "plain" : prefs.picture });
-    await removeReplacedFile(previous, undefined);
+    await removeReplacedFile(previous, image);
   };
 
   const update = (change: (current: AppearancePreferences) => AppearancePreferences) =>
@@ -320,12 +517,14 @@ export function createAppearanceStore(
     save,
     setNavigation: (navigation) => update((current) => ({ ...current, navigation })),
     saveCustomImage: (dataUri) =>
-      update((current) => ({ ...current, picture: "custom", customImageUri: dataUri })),
-    clearCustomImage: () =>
-      update(({ customImageUri: _removed, ...current }) => ({ ...current, picture: "plain" })),
+      update((current) =>
+        withOwnChoice({ ...current, customImageUri: dataUri }, { picture: "custom" }),
+      ),
+    clearCustomImage: () => update(withoutPhoto),
     setColorSchemePreference: (preference) =>
       update((current) => ({ ...current, colorSchemePreference: preference })),
-    setSurfaceStyle: (style) => update((current) => ({ ...current, surfaceStyle: style })),
+    setSurfaceStyle: (surfaceStyle) =>
+      update((current) => withOwnChoice(current, { surfaceStyle })),
     setThreadArrangement: (threadArrangement) =>
       update((current) => ({ ...current, threadArrangement })),
     setHiddenActivity: (hiddenActivity) => update((current) => ({ ...current, hiddenActivity })),
@@ -334,9 +533,52 @@ export function createAppearanceStore(
       update(({ themeSource: _old, ...current }) =>
         source === undefined ? current : { ...current, themeSource: source },
       ),
-    setAccentStyle: (style) => update((current) => ({ ...current, accentStyle: style })),
+    setThemePresetId: (presetId) => update((current) => withPreset(current, presetId)),
+    saveCustomTheme: (theme) =>
+      update((current) => {
+        const clean = sanitizeCustomTheme(theme);
+        if (clean === undefined) return current;
+        const existing = current.customThemes ?? [];
+        const edited = existing.some((entry) => entry.id === clean.id);
+        // Making room by dropping the oldest would delete a theme nobody
+        // asked to delete.
+        if (!edited && existing.length >= MAX_CUSTOM_THEMES) {
+          throw new Error(MOBILE_COPY.themeLimitReached(MAX_CUSTOM_THEMES));
+        }
+        const customThemes = edited
+          ? existing.map((entry) => (entry.id === clean.id ? clean : entry))
+          : [clean, ...existing];
+        return withCustomTheme({ ...current, customThemes }, clean);
+      }),
+    selectCustomTheme: (themeId) =>
+      update((current) => {
+        const found = (current.customThemes ?? []).find((entry) => entry.id === themeId);
+        return found === undefined ? current : withCustomTheme(current, found);
+      }),
+    deleteCustomTheme: (themeId) =>
+      update((current) => {
+        const { customThemes = [], ...rest } = current;
+        const left = customThemes.filter((entry) => entry.id !== themeId);
+        const next = left.length === 0 ? rest : { ...rest, customThemes: left };
+        return current.activeCustomThemeId === themeId
+          ? withPreset(next, current.themePresetId ?? "system")
+          : next;
+      }),
+    setAccentStyle: (accentStyle) => update((current) => withOwnChoice(current, { accentStyle })),
     setPicture: (picture) =>
-      update(({ customImageUri: _removed, ...current }) => ({ ...current, picture })),
-    setEffect: (effect) => update((current) => ({ ...current, effect: clampEffect(effect) })),
+      update((current) =>
+        picture === "custom" && current.customImageUri === undefined
+          ? current
+          : withOwnChoice(current, { picture }),
+      ),
+    setEffect: (effect) =>
+      update((current) => {
+        const next = clampEffect(effect);
+        const own = current.ownLook?.effect.kind;
+        // Resizing an effect the theme brought does not make the effect theirs.
+        return own !== undefined && next.kind === current.effect.kind && next.kind !== own
+          ? { ...current, effect: next }
+          : withOwnChoice(current, { effect: next });
+      }),
   };
 }

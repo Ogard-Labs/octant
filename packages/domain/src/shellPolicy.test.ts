@@ -1624,6 +1624,15 @@ describe("workspace context resolution", () => {
     });
     expect(windowAdmitsProject(closed, "code", ids.project)).toBe(false);
     expect(windowAdmitsProject(closed, "code", otherProject)).toBe(true);
+
+    // A thread on the Zen desk in front adds its own Project, in its own mode.
+    const withDesk = {
+      ...closed,
+      deskThreads: () => [{ mode: "code" as const, threadId: "desk-thread", projectId: third }],
+    };
+    expect(windowAdmitsProject(withDesk, "code", third)).toBe(true);
+    expect(windowAdmitsProject(withDesk, "work", third)).toBe(false);
+    expect(windowAdmitsProject(withDesk, "code", ids.project)).toBe(false);
   });
 
   it("switches the mode context and replaces its layout for an explicit Project switch", () => {

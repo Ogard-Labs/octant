@@ -8,7 +8,7 @@ import Animated, {
   type SharedValue,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import { typography, useTheme } from "../../design-system";
+import { hasActiveGroundPicture, typography, useTheme } from "../../design-system";
 import { useOptionalAppearance } from "../appearance/AppearanceContext";
 import { hapticSelect } from "../ui/haptics";
 import { Icon } from "../ui/Icon";
@@ -119,12 +119,15 @@ function SwipeActionStrip(props: {
  * the row's own menu, so the swiped ones are not read out again.
  */
 export function ThreadRowSwipe(props: ThreadRowSwipeProps) {
-  const { colors } = useTheme();
+  const { colors, increasedContrast } = useTheme();
   const appearance = useOptionalAppearance();
   const overPicture =
     props.surfaceColor === undefined &&
-    appearance !== undefined &&
-    appearance.preferences.picture !== "plain";
+    hasActiveGroundPicture({
+      picture: appearance?.preferences.picture,
+      customImageUri: appearance?.preferences.customImageUri,
+      increasedContrast,
+    });
   const swipe = useRef<SwipeableMethods>(null);
   const armed = useRef<{ readonly side: "leading" | "trailing"; readonly id: string } | undefined>(
     undefined,

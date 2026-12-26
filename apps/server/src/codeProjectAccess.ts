@@ -1,11 +1,12 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import type { ProjectId, WindowId, WindowWorkspace } from "@octant/contracts";
+import type { ProjectId, WindowId } from "@octant/contracts";
+import type { WindowReach } from "@octant/domain/shell-policy";
 import type { PrincipalRouteContext } from "./principalRouteContext";
 import { isRoutineHostScope } from "./routineHostScope";
 import { windowCanAccessCodeProject } from "./windowCodeProjectAccess";
 
 export interface CodeProjectAccessOptions {
-  readonly readWorkspace: (scopeId: WindowId) => WindowWorkspace | undefined;
+  readonly readWorkspace: (scopeId: WindowId) => WindowReach | undefined;
   readonly hasActiveCodeProject: (projectId: ProjectId) => boolean;
   /**
    * Whether a local window still holds its authority. A closed window is
@@ -70,7 +71,7 @@ export class CodeProjectAccess {
   }
 
   /**
-   * Runs `read` on the window's standing authority: its persisted binding,
+   * Runs `read` on the window's standing authority: what the window shows,
    * judged when each check runs, with no request's admission. A Code turn's
    * tool call is an async descendant of the request that started the turn
    * and runs after that request ended, so inside it every check refuses as

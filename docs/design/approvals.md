@@ -65,11 +65,15 @@ mechanisms are:
   ([Workspace: Panes and content navigation](workspace.md#panes-and-content-navigation)).
   **A window reaches the Projects it shows.** A window's reach in a mode is
   its lead Project plus the Project of every visible pane that holds another
-  one, and every host check that judges a named Project asks that set
-  (`windowAdmitsProject`). A pane's Project is resolved by the host from the
-  surface it shows, never taken from the renderer; a pane showing the
-  welcome, and every stowed layout, reaches nothing; closing a pane ends its
-  reach. Mode and host still never mix in one layout. A closed window's turn keeps running but its tool calls reach no
+  one and, while the window's Zen desk is in front, the Project of every
+  thread standing on that desk. Every host check that judges a named Project
+  asks that set (`windowAdmitsProject`). A pane's Project is resolved by the
+  host from the surface it shows, and a desk thread's from the thread's own
+  record, never taken from the renderer; a pane showing the welcome, and every
+  stowed layout, reaches nothing; closing a pane, removing a card and leaving
+  the desk each end that reach. The rule for the desk is in
+  [Workspace presentation: Zen](workspace-presentation.md#zen). Mode and host
+  still never mix in one layout. A closed window's turn keeps running but its tool calls reach no
   Project until the same window registers again, as a reopened primary
   window does; a renderer reload keeps the window live. A paired device's
   scope holds no binding, so its wider in-request reach never carries into

@@ -311,14 +311,47 @@ These rules hold for every phase and are not reopened by any slice:
   request fades and rises into place. Changing steps within a question set
   keeps it still. Reduce Motion suppresses both effects. The composer follows
   the system keyboard without pulling a reader away from earlier messages.
-- **Colours.** Appearance can follow one directly paired computer's desktop
+- **Themes, backgrounds and effects.** Appearance lists the shared dual-mode
+  palettes and the phone's own in three groups: Neutral (Default, Carbon,
+  Graphite, Monolith and other greys and blacks), Colour, and Signature
+  (Horizon, Aurora, Forest and Nordic), which bring a background. It shows four
+  of each until the person asks for all. Horizon is a carbon theme with a
+  planet, its orbits and stars drawn in characters. The person's own themes
+  stand first. The editor starts from the look the phone has now and combines
+  a base colour, tint, accent, background, effect and surfaces, with a preview
+  drawn by the same code as the app. Its choices survive the phone
+  turning light or dark, being turned on its side, folded or unfolded. It asks
+  before dropping changes and before deleting a theme.
+  A phone keeps 24 themes; when it is full it says so and drops none.
+- **A theme takes nothing away.** A signature or saved theme brings its own
+  background, effect and surfaces. The ones the person chose without a theme
+  are kept and come back with Default or any theme that brings none. A photo
+  stays on the phone, offered under Background, until the person removes or
+  replaces it.
+- **Reading over a background.** Text, status marks and links keep 4.5:1 over
+  every background, effect and theme, saved ones included. The renderer holds
+  the background inside the limit the colours were chosen for
+  (`apps/mobile/design-system/README.md`), so no screen adds a veil of its own.
+- **Following a computer's colours.**
+  Appearance can also follow one directly paired computer's desktop
   palette. Remember only the pairing choice. Read `GET /api/theme/bootstrap`
   while connected, on return and every 30 seconds in the foreground. Resolve
   the built-in or custom preset and semantic colours for the phone's active
   scheme through the shared theme library. Contributed presets unavailable
   on the phone use the default palette. Keep mode, text size, wallpaper and
-  materials local. Fall back to phone colours when disconnected or refused.
-  A replacement pairing requires a fresh choice.
+  materials local. Fall back to the phone's local theme when disconnected or
+  refused. A replacement pairing requires a fresh choice.
+- **Full-bleed background and accessibility.** On wide layouts (iPad, tablets,
+  and unfolded foldables such as iPhone Duo), a single continuous background
+  picture covers the sidebar, reading stage, stage header, inspector, and
+  trailing controls edge to edge behind calibrated contrast-safe veils; an
+  overlaid sidebar drawer stays opaque so stage text never bleeds behind it.
+  Left and right cutouts are reserved outside the sidebar's usable width, and
+  wide iOS layouts align the sidebar header, filter strip, stage bar, native
+  pushed bar, and trailing controls onto one top baseline. System Reduce
+  Transparency forces flat solid controls and deepens background veils; system
+  Increase Contrast turns background pictures off, switches to high-contrast
+  Mono inks, and strengthens borders.
 - **Insert into a draft.** The bookmark opens a picker in an editable
   thread or New thread. Insert at the caret or replace the selection without
   sending. Reuse at most five distinct prompts from the displayed live
@@ -2015,8 +2048,10 @@ choice. This is review preparation, not evidence of native or store acceptance.
 Its background shares the desktop's three Gradient pictures and
 Pixelate/Dither/ASCII print effect (Settings › Appearance), drawn once
 through a GL shader that uses the same ordered threshold and the same glyph
-table. The phone keeps its own effect choice on the device; it never follows
-the desktop's.
+table, covering both the sidebar and stage on wide layouts behind a
+contrast-safe reading veil and turning off under Increase Contrast. The phone
+keeps its own theme preset and effect choice on the device; it never follows
+the desktop's effect.
 
 The `ios-acceptance` job in **Mobile CI** builds the offline app in Release
 with push off for changes to the app, lockfile or Simulator harness. It skips

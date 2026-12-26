@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
-import { radii, useTheme } from "../../design-system";
+import { radii, useTheme, withAlpha } from "../../design-system";
 import { useAppearance } from "../appearance/AppearanceContext";
 import { sidebarLayout, SIDEBAR_MIN } from "./columns";
 
@@ -25,7 +25,8 @@ export type SidebarWidth = ReturnType<typeof useSidebarWidth>;
 
 /**
  * A grip in the sidebar header keeps drag gestures clear of swipeable rows. It
- * is drawn as a bar to pull: the arrows it had mean a handoff elsewhere here.
+ * is drawn as a refined bar tucked at the trailing edge of the header while
+ * preserving a full 48×44pt touch target through hitSlop.
  */
 export function SidebarGrip({ sidebar }: { readonly sidebar: SidebarWidth }) {
   const { colors } = useTheme();
@@ -43,6 +44,7 @@ export function SidebarGrip({ sidebar }: { readonly sidebar: SidebarWidth }) {
       aria-valuemax={sidebar.max}
       aria-valuenow={sidebar.width}
       accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
+      hitSlop={{ left: 12, right: 12, top: 2, bottom: 2 }}
       onAccessibilityAction={({ nativeEvent }) => {
         if (nativeEvent.actionName === "increment") sidebar.commit(sidebar.width + 16);
         if (nativeEvent.actionName === "decrement") sidebar.commit(sidebar.width - 16);
@@ -65,13 +67,18 @@ export function SidebarGrip({ sidebar }: { readonly sidebar: SidebarWidth }) {
       testID="mobile-sidebar-resize"
     >
       <View
-        style={[styles.bar, { backgroundColor: held ? colors.textSecondary : colors.textTertiary }]}
+        style={[
+          styles.bar,
+          {
+            backgroundColor: held ? colors.textSecondary : withAlpha(colors.textTertiary, 0.55),
+          },
+        ]}
       />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  grip: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
-  bar: { width: 4, height: 22, borderRadius: radii.pill },
+  grip: { width: 24, height: 44, alignItems: "center", justifyContent: "center" },
+  bar: { width: 3, height: 18, borderRadius: radii.pill },
 });

@@ -30,6 +30,15 @@ import { useRetainedRecord } from "../polling/useRetainedRecord";
 
 export const ZEN_PRESENTATION_STORAGE_PREFIX = "octant:zen-presentation:";
 
+/** How long a window shows its workspace before it checks that the host has its desk closed. */
+export const LEFT_OPEN_CHECK_DELAY_MS = 3_000;
+
+/** How often that check is tried, each wait twice the last, while the host does not answer. */
+export const LEFT_OPEN_CHECK_ATTEMPTS = 5;
+
+/** How long one check may go unanswered. Opening the desk waits for a running check, never longer. */
+export const LEFT_OPEN_CHECK_ANSWER_MS = 2_000;
+
 export interface ZenPresentationStorage {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
@@ -89,6 +98,54 @@ function writePresentationActive(
     else storage.removeItem(key);
   } catch {
     // ignore quota / private-mode failures
+  }
+}
+
+/**
+ * Records a desk the host still has open as closed, for a window that is not
+ * showing it. Returns the space as the host now has it, or undefined when the
+ * desk may still be open there, a host that does not answer in time included.
+ */
+async function closeDeskLeftOpen(
+  client: ZenClient,
+  stillClosed: () => boolean,
+): Promise<ZenSpace | null | undefined> {
+  let expired = false;
+  let deadline: ReturnType<typeof setTimeout> | undefined;
+  const unanswered = new Promise<undefined>((resolve) => {
+    deadline = setTimeout(() => {
+      expired = true;
+      resolve(undefined);
+    }, LEFT_OPEN_CHECK_ANSWER_MS);
+  });
+  try {
+    return await Promise.race([
+      askToCloseDesk(client, () => !expired && stillClosed()),
+      unanswered,
+    ]);
+  } finally {
+    clearTimeout(deadline);
+  }
+}
+
+async function askToCloseDesk(
+  client: ZenClient,
+  stillClosed: () => boolean,
+): Promise<ZenSpace | null | undefined> {
+  try {
+    const { space } = await client.bootstrap();
+    if (space === null || !space.active) return space;
+    if (!stillClosed()) return undefined;
+    const result = await client.command({
+      command: "set-presentation",
+      spaceId: space.spaceId,
+      expectedVersion: space.version,
+      active: false,
+    });
+    return "result" in result && result.result === "mutation" ? result.space : undefined;
+  } catch {
+    // Nothing on screen depends on it. The caller asks again.
+    return undefined;
   }
 }
 
@@ -165,6 +222,10 @@ export function useZenController(options: UseZenControllerOptions) {
   const backgroundObjectUrlRef = useRef<string | undefined>(undefined);
   const spaceMutationQueue = useRef<Promise<void>>(Promise.resolve());
   const restoring = useRef(false);
+  const closingLeftOpen = useRef<Promise<void>>(Promise.resolve());
+  const showsDesk = useRef(false);
+  // False while the host may still count the desk as in front of this window.
+  const deskClosedOnHost = useRef(false);
 
   useEffect(() => {
     presentationSpace.current = space;
@@ -189,6 +250,8 @@ export function useZenController(options: UseZenControllerOptions) {
 
   const markActive = useCallback(
     (next: boolean) => {
+      if (next) deskClosedOnHost.current = false;
+      showsDesk.current = next;
       setActive(next);
       writePresentationActive(storage, windowId, next);
     },
@@ -222,11 +285,17 @@ export function useZenController(options: UseZenControllerOptions) {
         ...(next.layout === undefined ? {} : { layout: next.layout }),
       };
 
-      markActive(optimistic.active);
-      setBarCollapsedState(optimistic.barCollapsed);
-      setSpace(optimistic);
-      presentationSpace.current = optimistic;
+      // Opening the desk waits for the host. Its cards read their threads the
+      // moment they mount, and the host answers for a thread of a Project this
+      // window does not otherwise show only while it knows the desk is open.
+      if (!optimistic.active || previousSpace.active) {
+        markActive(optimistic.active);
+        setBarCollapsedState(optimistic.barCollapsed);
+        setSpace(optimistic);
+        presentationSpace.current = optimistic;
+      }
       setMessage(undefined);
+      if (optimistic.active) deskClosedOnHost.current = false;
 
       const keepExit = (base: ZenSpace): ZenSpace => ({
         ...base,
@@ -252,6 +321,7 @@ export function useZenController(options: UseZenControllerOptions) {
           ...(next.layout === undefined ? {} : { layout: next.layout }),
         });
         if ("result" in result && result.result === "mutation" && mounted.current) {
+          deskClosedOnHost.current = !result.space.active;
           // Reordered or late responses must not overwrite a newer optimistic/server state.
           if (result.space.version >= optimistic.version) {
             const accepted = exitGate ? keepExit(result.space) : result.space;
@@ -385,6 +455,7 @@ export function useZenController(options: UseZenControllerOptions) {
     setBusy(true);
     setMessage(undefined);
     try {
+      await closingLeftOpen.current;
       const bootstrap = await client.bootstrap();
       if (mounted.current) setFocusZone(bootstrap.focusZone);
       if (bootstrap.space !== null) {
@@ -396,6 +467,8 @@ export function useZenController(options: UseZenControllerOptions) {
         return bootstrap.space;
       }
 
+      // The host opens a window's first desk as it creates it.
+      deskClosedOnHost.current = false;
       const created = await client.command({
         command: "create-space",
         windowId,
@@ -482,13 +555,15 @@ export function useZenController(options: UseZenControllerOptions) {
     setBusy(true);
     setMessage(undefined);
     try {
-      let current = space;
+      await closingLeftOpen.current;
+      let current = presentationSpace.current;
       if (current === null) {
         const bootstrap = await client.bootstrap();
         if (mounted.current) setFocusZone(bootstrap.focusZone);
         current = bootstrap.space;
       }
       if (current === null) {
+        deskClosedOnHost.current = false;
         const created = await client.command({ command: "create-space", windowId });
         if (!("result" in created) || created.result !== "create-space")
           throw new Error("Zen recovery failed.");
@@ -535,7 +610,7 @@ export function useZenController(options: UseZenControllerOptions) {
     } finally {
       if (mounted.current) setBusy(false);
     }
-  }, [client, markActive, space, windowId]);
+  }, [client, markActive, windowId]);
 
   const updateElement = useCallback(
     async (element: ZenElementPayload) => {
@@ -1701,6 +1776,47 @@ export function useZenController(options: UseZenControllerOptions) {
       }
     })();
   }, [client, enabled, markActive, setBarCollapsedState, storage, windowId]);
+
+  // The host answers for the threads on a desk for as long as it has that desk
+  // in front of the window. A window that shows its workspace makes sure the
+  // host knows: after it closed with the desk open and started again, after
+  // Zen was switched off over an open desk, and after an exit the host refused.
+  // An accepted exit already settled it, so leaving normally asks nothing.
+  useEffect(() => {
+    if (!enabled || client === undefined || windowId === undefined || active || busy) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let stopped = false;
+    const checkAfter = (delay: number, attemptsLeft: number) => {
+      timer = setTimeout(() => {
+        if (deskClosedOnHost.current || showsDesk.current) return;
+        // The desk is on its way open or closed; what comes of it decides.
+        if (presentationRunning.current || restoring.current) {
+          checkAfter(delay, attemptsLeft);
+          return;
+        }
+        closingLeftOpen.current = closeDeskLeftOpen(
+          client,
+          () => !stopped && !showsDesk.current,
+        ).then((space) => {
+          if (stopped || !mounted.current) return;
+          if (space === undefined) {
+            if (attemptsLeft > 1) checkAfter(delay * 2, attemptsLeft - 1);
+            return;
+          }
+          deskClosedOnHost.current = true;
+          if (space !== null && presentationSpace.current !== null) {
+            setSpace(space);
+            presentationSpace.current = space;
+          }
+        });
+      }, delay);
+    };
+    checkAfter(LEFT_OPEN_CHECK_DELAY_MS, LEFT_OPEN_CHECK_ATTEMPTS);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, [active, busy, client, enabled, setSpace, windowId]);
 
   // One identity while nothing in it moved; see useRetainedRecord.
   return useRetainedRecord({

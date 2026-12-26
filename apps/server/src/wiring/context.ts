@@ -116,6 +116,7 @@ export type ContextDependencies = Pick<ServerStart, "persistence"> &
   Pick<WorkWiring, "workThreadService" | "workTurnService"> &
   Pick<
     FoundationsWiring,
+    | "readWindowReach"
     | "codeSessionConversation"
     | "providerRuntimeRegistry"
     | "workThreadProjection"
@@ -131,6 +132,7 @@ export type ContextDependencies = Pick<ServerStart, "persistence"> &
 
 export function wireContext(deps: ContextDependencies) {
   const {
+    readWindowReach,
     answeredElsewhere,
     hubActScopeSlot,
     agentMessageProjection,
@@ -201,7 +203,7 @@ export function wireContext(deps: ContextDependencies) {
             return false;
           return true;
         }
-        const workspace = persistence.readWindowWorkspace(windowId)?.workspace;
+        const workspace = readWindowReach(windowId);
         return chatImageScopeAllowedForWindow({
           chatAdmits:
             workspace === undefined
@@ -258,7 +260,7 @@ export function wireContext(deps: ContextDependencies) {
     projectId: string,
   ): Promise<boolean> => {
     try {
-      const workspace = persistence.readWindowWorkspace(windowId)?.workspace;
+      const workspace = readWindowReach(windowId);
       return windowCanOpenProject({
         project: persistence.readProject(decodeProjectId(projectId)),
         chatAdmits:

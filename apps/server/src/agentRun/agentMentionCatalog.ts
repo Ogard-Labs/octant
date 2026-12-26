@@ -24,6 +24,7 @@ import {
   agentMentionProviderId,
   agentMentionReasoning,
 } from "@octant/domain/agent-mentions";
+import type { WindowReachReader } from "../windowReach";
 import type { PersistenceService } from "../persistence/persistenceService";
 import type { AgentRunControlAdmissionDependencies } from "./agentRunControlAdmission";
 import { filterCapabilityTargets } from "./agentRunDelegation";
@@ -43,7 +44,8 @@ type MentionLinks = Pick<RemoteAgentRunDelegationPort, "mayReachMembers"> & {
 
 interface AgentMentionDependencies {
   readonly admission: Pick<AgentRunControlAdmissionDependencies, "authorizeCreation" | "settings">;
-  readonly persistence: Pick<PersistenceService, "readProject" | "readWindowWorkspace">;
+  readonly persistence: Pick<PersistenceService, "readProject">;
+  readonly readWindowReach: WindowReachReader;
   readonly isPersonDevice: (scope: WindowId) => boolean;
   readonly modeEnabled: (mode: OctantMode) => boolean;
   readonly parentTools: (
@@ -178,8 +180,8 @@ function sourceFor(
       ceiling = workAccessOfPosture(parent.liveAuthority.executionPolicy);
     }
   } else if (projectId !== undefined && !device) {
-    const workspace = deps.persistence.readWindowWorkspace(windowId)?.workspace;
-    if (!workspace || !windowAdmitsProject(workspace, request.mode, projectId)) return undefined;
+    const reach = deps.readWindowReach(windowId);
+    if (!reach || !windowAdmitsProject(reach, request.mode, projectId)) return undefined;
   }
   if (projectId === undefined) return { ceiling };
   const project = deps.persistence.readProject(projectId);

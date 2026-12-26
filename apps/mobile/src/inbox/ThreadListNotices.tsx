@@ -2,12 +2,15 @@ import { useMemo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import { space, typography, useTheme } from "../../design-system";
+import { SIDEBAR_ROW } from "../ui/sidebarRow";
 import { useMobileThreads } from "./MobileThreadsContext";
 import { useNewThread } from "./NewThreadContext";
 
 /** Why New is off and what could not be read, with a Retry, above a place's list. */
-export function ThreadListNotices() {
+export function ThreadListNotices(props?: { readonly inset?: boolean | undefined }) {
   const { colors } = useTheme();
+  const inset = props?.inset === true;
+  const edge = inset ? SIDEBAR_ROW.edge : space.md;
   const { error, failures, hostLabel, refresh } = useMobileThreads();
   const { accessReason, staleReason } = useNewThread();
   const reason = accessReason ?? staleReason;
@@ -19,29 +22,30 @@ export function ThreadListNotices() {
           color: colors.danger,
           fontSize: typography.detail.fontSize,
           lineHeight: typography.detail.lineHeight,
-          paddingHorizontal: space.md,
+          paddingHorizontal: edge,
           marginBottom: space.sm,
         },
         reason: {
           color: colors.textSecondary,
           fontSize: typography.detail.fontSize,
           lineHeight: typography.detail.lineHeight,
-          paddingHorizontal: space.md,
+          paddingHorizontal: edge,
           marginBottom: space.md,
         },
         retryButton: {
           minHeight: 44,
           justifyContent: "center",
           alignSelf: "flex-start",
-          paddingHorizontal: space.md,
+          paddingHorizontal: edge,
         },
+        retryPressed: { opacity: 0.6 },
         retry: {
           color: colors.accent,
           fontSize: typography.detail.fontSize,
           fontWeight: "500",
         },
       }),
-    [colors],
+    [colors, edge],
   );
   return (
     <>
@@ -76,7 +80,7 @@ export function ThreadListNotices() {
               accessibilityRole="button"
               hitSlop={8}
               onPress={() => void refresh()}
-              style={styles.retryButton}
+              style={({ pressed }) => [styles.retryButton, pressed ? styles.retryPressed : null]}
               testID={`mobile-inbox-retry-${failure.hostId}`}
             >
               <Text style={styles.retry}>Retry</Text>

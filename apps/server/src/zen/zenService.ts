@@ -264,6 +264,18 @@ export class ZenService {
     return this.deps.loadSpace(zone.activeSpaceId);
   }
 
+  /**
+   * The space the desk shows while it is in front of the window, or undefined
+   * with the desk closed. A read for other areas: it writes nothing, so a
+   * window that never opened Zen answers without adopting a space.
+   */
+  deskInFront(windowId: WindowId): ZenSpace | undefined {
+    const zone = this.deps.focusZone.read(windowId);
+    if (zone === null) return undefined;
+    const space = this.deps.loadSpace(zone.activeSpaceId);
+    return space?.active === true ? space : undefined;
+  }
+
   /** The window's focus zone, or a refusal for a window that has never opened one. */
   focusZoneOrFail(windowId: WindowId): ZenFocusZone {
     const zone = this.#focusZone(windowId);

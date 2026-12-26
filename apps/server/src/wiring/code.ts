@@ -954,6 +954,7 @@ export type CodeDependencies = Pick<ServerStart, "options" | "persistence"> &
   > &
   Pick<
     FoundationsWiring,
+    | "readWindowReach"
     | "codeBoardEventStore"
     | "codeEvidence"
     | "codeRepository"
@@ -989,6 +990,7 @@ export type CodeDependencies = Pick<ServerStart, "options" | "persistence"> &
 
 export function wireCode(deps: CodeDependencies) {
   const {
+    readWindowReach,
     threadAwaitsHarnessApproval,
     threadUnfinishedWork,
     threadFollowUpSuggestions,
@@ -1630,7 +1632,7 @@ export function wireCode(deps: CodeDependencies) {
       maxRequestBodySize: MAX_JSON_REQUEST_BODY_SIZE,
     });
     const codeProjectAccess = new CodeProjectAccess({
-      readWorkspace: (scopeId) => persistence.readWindowWorkspace(scopeId)?.workspace,
+      readWorkspace: readWindowReach,
       hasActiveCodeProject: isCodeProject,
       // A renderer reload keeps its registration; a crashed or closed primary
       // window that reopens registers the same window id again.

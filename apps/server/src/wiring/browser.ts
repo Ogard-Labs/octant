@@ -141,6 +141,7 @@ export type BrowserDependencies = Pick<ServerStart, "options" | "persistence"> &
   Pick<ProvidersWiring, "localPluginImportReceipts" | "providerDataDirectory"> &
   Pick<
     FoundationsWiring,
+    | "readWindowReach"
     | "browserAuthority"
     | "codeEvidence"
     | "personDevices"
@@ -159,6 +160,7 @@ export type BrowserDependencies = Pick<ServerStart, "options" | "persistence"> &
 
 export function wireBrowser(deps: BrowserDependencies) {
   const {
+    readWindowReach,
     browserAuthority,
     providerRuntimeRegistry,
     resolveProjectStrict,
@@ -743,7 +745,7 @@ export function wireBrowser(deps: BrowserDependencies) {
       projectId: ProjectId,
       mode: "work" | "code",
     ): boolean => {
-      const workspace = persistence.readWindowWorkspace(windowId)?.workspace;
+      const workspace = readWindowReach(windowId);
       const context = workspace?.contextByMode[mode];
       return (
         workspace !== undefined &&

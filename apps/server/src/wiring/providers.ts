@@ -823,6 +823,7 @@ export type ProvidersDependencies = Pick<
   Pick<WorkspaceWiring, "spendCeilingService"> &
   Pick<
     FoundationsWiring,
+    | "readWindowReach"
     | "codeRepository"
     | "externalLinkedWorktrees"
     | "personDevices"
@@ -844,6 +845,7 @@ export type ProvidersDependencies = Pick<
 
 export function wireProviders(deps: ProvidersDependencies) {
   const {
+    readWindowReach,
     answeredElsewhere,
     hubActScopeSlot,
     agentRunChildWorktree,
@@ -2760,7 +2762,7 @@ export function wireProviders(deps: ProvidersDependencies) {
     });
     const canAccessMentionProject = createThreadProviderMentionsAccess({
       listLiveWindowIds: () => windowAuthorityStore.listWindowIds(),
-      readWorkspace: (windowId) => persistence.readWindowWorkspace(windowId)?.workspace,
+      readWorkspace: readWindowReach,
       readProject: (projectId) => persistence.readProject(projectId),
       readDevices: () => readDeviceRegistrations(persistence.connection),
       approvedByPerson: deps.personDevices.isPersonDevice,

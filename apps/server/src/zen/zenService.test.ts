@@ -1298,6 +1298,25 @@ describe("ZenService focus zone", () => {
     expect(stored.get(String(added))?.active).toBe(false);
   });
 
+  it("names the space in front of a window only while its desk is open", () => {
+    const { append, service, stored } = zoneFixture();
+    // A window that never opened Zen has no desk, and asking adopts nothing.
+    expect(service.deskInFront(ids.window)).toBeUndefined();
+    expect(service.deskInFront(ids.otherWindow)).toBeUndefined();
+
+    const zone = service.focusZoneOrFail(ids.window);
+    expect(service.deskInFront(ids.window)?.spaceId).toBe(ids.space);
+    service.focusZoneCommand(
+      { command: "add-space", name: "Review", expectedVersion: zone.version },
+      ids.window,
+    );
+    expect(service.deskInFront(ids.window)?.spaceId).toBe(added);
+
+    const front = stored.get(String(added))!;
+    append({ ...front, active: false }, front.version);
+    expect(service.deskInFront(ids.window)).toBeUndefined();
+  });
+
   it("refuses to remove a window's last space", () => {
     const { service } = zoneFixture();
     const zone = service.focusZoneOrFail(ids.window);

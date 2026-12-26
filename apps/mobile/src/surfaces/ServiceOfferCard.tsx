@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import { Pressable, StyleSheet, Switch, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
+import { ThemeSwitch } from "../ui/ThemeSwitch";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import {
   describeVideoOffer,
@@ -358,7 +359,7 @@ function OfferCard(props: {
       {canRemember ? (
         <View style={styles.remember}>
           <Text style={[text, styles.rememberLabel]}>{rememberLabel}</Text>
-          <Switch
+          <ThemeSwitch
             accessibilityLabel={rememberLabel}
             disabled={unavailable}
             onValueChange={setRemember}
