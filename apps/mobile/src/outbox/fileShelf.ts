@@ -71,6 +71,7 @@ export const fileShelf: FileShelf = {
       },
     };
   },
+  discardOldCopies: () => undefined,
   discardCopy: (uri) => {
     if (files.delete(uri)) URL.revokeObjectURL(uri);
   },

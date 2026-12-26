@@ -39,6 +39,8 @@ export interface FileShelf {
   readonly copyOut: (displayName: string) => { readonly uri: string; readonly file: FileWriter };
   /** Deletes an opened copy, and nothing outside the app's own cache. */
   readonly discardCopy: (uri: string) => void;
+  /** Deletes the opened copies an app that was stopped left behind. */
+  readonly discardOldCopies: () => void;
 }
 
 export type KeepFileResult =
@@ -202,6 +204,7 @@ export class SealedFiles {
       for (const name of this.#shelf.names())
         if (!name.endsWith(SUFFIX) || !named.has(name.slice(0, -SUFFIX.length)))
           this.#shelf.remove(name);
+      this.#shelf.discardOldCopies();
     } catch {
       // Swept at the next launch.
     }

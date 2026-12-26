@@ -50,11 +50,15 @@ export async function openMobileWaitingThread(input: {
   readonly prompt: string;
 }): Promise<MobileWaitingThreadResult> {
   let lost = false;
+  let beingMade = false;
   const transport: MobileRemoteTransport = {
     hostId: input.transport.hostId,
     authenticatedFetch: async (request) => {
       try {
-        return await input.transport.authenticatedFetch(request);
+        const response = await input.transport.authenticatedFetch(request);
+        if (response.status === 409 && request.path === "/api/code/commands")
+          beingMade = await saysBeingMade(response.clone());
+        return response;
       } catch (cause) {
         lost = true;
         throw cause;
@@ -70,7 +74,9 @@ export async function openMobileWaitingThread(input: {
     }
     return { status: "open", mode: await makeThread(transport, thread, input.prompt) };
   } catch (cause) {
-    if (lost) return { status: "unreachable" };
+    // Its worktree can take longer than one request may. The computer then
+    // holds the thread's id and has no thread to show yet, so it is asked again.
+    if (lost || beingMade) return { status: "unreachable" };
     return {
       status: "refused",
       message:
@@ -79,6 +85,14 @@ export async function openMobileWaitingThread(input: {
           : "The computer could not start this thread.",
     };
   }
+}
+
+/** What the computer answers for an id it holds; every other conflict is a refusal. */
+const ID_HELD = "Code thread already exists.";
+
+async function saysBeingMade(response: Response): Promise<boolean> {
+  const body: unknown = await response.json().catch(() => undefined);
+  return typeof body === "object" && body !== null && "message" in body && body.message === ID_HELD;
 }
 
 async function threadExists(

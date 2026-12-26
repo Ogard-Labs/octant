@@ -434,8 +434,8 @@
     below Full, a hub-introduced device and an agent grant are refused all
     three. A device at Approve and steer stages, commits and pushes as an
     agent does, so its push reaches only the thread's own branch. Staging,
-    discarding, committing and pushing can wait behind other work in the
-    checkout. A dropped connection stops none of them. A device that was
+    discarding, committing, pushing and bringing a run home can wait behind
+    other work in the checkout. A dropped connection stops none of them. A device that was
     revoked, moved to another level or paused meanwhile has nothing started:
     the host asks again as each one starts.
     These actions include supported GitLab merge requests under the same

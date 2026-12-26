@@ -4,6 +4,10 @@ import type { FileReader, FileShelf, FileWriter } from "./sealedFiles";
 /** In the app's documents: the system may clear the cache, and these are the only copy. */
 const folder = () => new Directory(Paths.document, "waiting-files");
 
+const COPY = "waiting-";
+// The copies this run of the app opened, which a page may still hold.
+const opened = new Set<string>();
+
 function reader(file: File): FileReader | undefined {
   if (!file.exists) return undefined;
   const handle = file.open(FileMode.ReadOnly);
@@ -35,12 +39,18 @@ export const fileShelf: FileShelf = {
   room: () => Paths.availableDiskSpace,
   copyOut: (displayName) => {
     const extension = /\.[A-Za-z0-9]{1,8}$/.exec(displayName)?.[0] ?? "";
-    const file = new File(Paths.cache, `waiting-${globalThis.crypto.randomUUID()}${extension}`);
+    const file = new File(Paths.cache, `${COPY}${globalThis.crypto.randomUUID()}${extension}`);
+    opened.add(file.name);
     return { uri: file.uri, file: writer(file) };
   },
   discardCopy: (uri) => {
     if (!uri.startsWith(Paths.cache.uri)) return;
     const file = new File(uri);
     if (file.exists) file.delete();
+  },
+  discardOldCopies: () => {
+    for (const entry of Paths.cache.list())
+      if (entry instanceof File && entry.name.startsWith(COPY) && !opened.has(entry.name))
+        entry.delete();
   },
 };

@@ -234,7 +234,8 @@ export class OutboxStore {
   /**
    * Takes a message off the list to be changed, with its files as opened
    * copies and the names of those that are gone. It does not leave the phone
-   * meanwhile; one that has already is not taken back.
+   * meanwhile; one that has already is not taken back. An app that closed while
+   * the files opened has no page left to take it, so the message stays.
    */
   async takeBack(id: string): Promise<TakenBack | undefined> {
     const held = () => {
@@ -244,6 +245,7 @@ export class OutboxStore {
     const message = held();
     if (message === undefined || this.#editing.has(id)) return undefined;
     this.#editing.add(id);
+    const generation = this.#generation;
     const files: FileToWait[] = [];
     const gone: string[] = [];
     try {
@@ -257,7 +259,7 @@ export class OutboxStore {
         else gone.push(file.displayName);
       }
       const now = held();
-      if (now === undefined) {
+      if (now === undefined || this.#generation !== generation) {
         for (const { copy } of files)
           if (copy?.uri !== undefined) this.#ports.files?.sealed.discardCopy(copy.uri);
         return undefined;

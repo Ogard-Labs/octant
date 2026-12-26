@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createMemoryShelf } from "../dev/mobileMockWaitingFiles";
 import { SealedFiles, type FileShelf } from "./sealedFiles";
 
@@ -109,7 +109,10 @@ describe("files that wait on the phone", () => {
     const { sealed, shelf } = phone();
     await kept(sealed, "named", bytes(4));
     await kept(sealed, "orphan", bytes(4));
+    const oldCopies = vi.spyOn(shelf, "discardOldCopies");
     sealed.sweep(new Set(["named"]));
     expect(shelf.names()).toEqual(["named.sealed"]);
+    // The opened copies a stopped app left behind go with them.
+    expect(oldCopies).toHaveBeenCalledOnce();
   });
 });

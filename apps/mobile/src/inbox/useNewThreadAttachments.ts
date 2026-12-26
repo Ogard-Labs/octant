@@ -58,12 +58,27 @@ export function useNewThreadAttachments(input: {
       }
     | undefined
   >(undefined);
-  useEffect(
-    () => () => {
-      for (const one of latest.current) if (one.uri !== undefined) discardPickedCopy(one.uri);
-    },
-    [],
-  );
+  // Being sealed for a thread that waits, so their copies are still needed.
+  const keeping = useRef(false);
+  const left = useRef(false);
+  useEffect(() => {
+    left.current = false;
+    return () => {
+      left.current = true;
+      if (!keeping.current) discardCopies(latest.current);
+    };
+  }, []);
+
+  /** Runs while the files are sealed for a thread that waits, even if the page closes. */
+  const whileKept = async <Kept>(keep: () => Promise<Kept>): Promise<Kept> => {
+    keeping.current = true;
+    try {
+      return await keep();
+    } finally {
+      keeping.current = false;
+      if (left.current) discardCopies(latest.current);
+    }
+  };
 
   const full = () => {
     if (latest.current.length < TURN_ATTACHMENT_LIMITS[mode]) return false;
@@ -237,5 +252,9 @@ export function useNewThreadAttachments(input: {
     setHeld(next);
   }, []);
 
-  return { held, pick, pasteImage, remove, upload, sent, takeAll, replaceAll };
+  return { held, pick, pasteImage, remove, upload, sent, takeAll, replaceAll, whileKept };
+}
+
+function discardCopies(held: ReadonlyArray<HeldAttachment>): void {
+  for (const one of held) if (one.uri !== undefined) discardPickedCopy(one.uri);
 }

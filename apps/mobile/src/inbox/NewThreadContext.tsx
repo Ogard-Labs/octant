@@ -874,18 +874,20 @@ export function NewThreadProvider(props: {
     setCreating(true);
     setComposerError(undefined);
     try {
-      const refused = await outbox.keepWithFiles(
-        {
-          id: globalThis.crypto.randomUUID(),
-          hostId: placementTransport.hostId,
-          mode: wanted.mode,
-          threadId: wanted.threadId,
-          text: outgoing.trim(),
-          writtenAt: new Date().toISOString(),
-          ...typedClaimFor(HOME_TYPED_SCOPE, outgoing),
-          start: wanted.start,
-        },
-        heldToWait(files),
+      const refused = await firstFiles.whileKept(() =>
+        outbox.keepWithFiles(
+          {
+            id: globalThis.crypto.randomUUID(),
+            hostId: placementTransport.hostId,
+            mode: wanted.mode,
+            threadId: wanted.threadId,
+            text: outgoing.trim(),
+            writtenAt: new Date().toISOString(),
+            ...typedClaimFor(HOME_TYPED_SCOPE, outgoing),
+            start: wanted.start,
+          },
+          heldToWait(files),
+        ),
       );
       if (refused !== undefined) {
         setComposerError(refused === "" ? undefined : refused);
@@ -893,6 +895,10 @@ export function NewThreadProvider(props: {
       }
       for (const file of files) firstFiles.remove(file.id);
       if (promptRef.current === outgoing) setPrompt("");
+      // Said to the kept draft as well: a page that closed meanwhile has no
+      // prompt left to clear, and its words would come back to be sent twice.
+      if (newDraftKey !== undefined && drafts.read(newDraftKey) === outgoing)
+        drafts.keep(newDraftKey, "");
       setLinkedModelOptionId(undefined);
       setLinkedModelOptionValues({});
       setPullRequestSource(undefined);
@@ -1432,6 +1438,7 @@ export function NewThreadProvider(props: {
     setLinkedBranch(undefined);
     setTodoSource(undefined);
     setPullRequestSource(undefined);
+    setIssueSource(undefined);
     setSelectedTerminalSession(undefined);
     setDraftNotice(undefined);
     setCodeRetry(undefined);

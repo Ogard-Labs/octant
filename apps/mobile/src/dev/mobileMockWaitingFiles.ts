@@ -67,6 +67,7 @@ export function createMemoryShelf(
       files.delete(uri);
       outside?.discardCopy(uri);
     },
+    discardOldCopies: () => undefined,
   };
 }
 

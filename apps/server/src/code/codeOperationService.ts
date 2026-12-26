@@ -1017,6 +1017,7 @@ export interface CodeOperationGitPort {
     readonly branch: string;
     readonly authority: "approved" | "full-access";
     readonly executionPolicy: CodeThread["executionPolicy"];
+    readonly current?: () => boolean;
   }) => Promise<GitMutationOutcome & { readonly undo?: CodeCheckpoint }>;
   /**
    * Record the checkout's content without changing it. Optional so a host
@@ -6061,7 +6062,7 @@ export class CodeOperationService {
       case "review-run":
         return this.#reviewRun(command, thread, root.checkoutRoot);
       case "merge-run":
-        return this.#mergeRun(command, thread, root.checkoutRoot);
+        return this.#mergeRun(command, thread, root.checkoutRoot, admissionCurrent);
       case "prepare-git-hunks":
       case "stage-git-hunks":
       case "unstage-git-hunks":
@@ -7035,6 +7036,7 @@ export class CodeOperationService {
     command: Extract<CodeOperationCommand, { readonly kind: "merge-run" }>,
     thread: CodeThread,
     runCheckoutRoot: string,
+    admissionCurrent?: () => boolean,
   ): Promise<CodeOperationResult> {
     const merge = this.#options.git.mergeRun;
     const resolveBase = this.#options.resolveBaseCheckout;
@@ -7105,6 +7107,7 @@ export class CodeOperationService {
           branch: command.confirmation.branch,
           authority: command.authorization.kind === "approved" ? "approved" : "full-access",
           executionPolicy: thread.executionPolicy,
+          ...(admissionCurrent === undefined ? {} : { current: admissionCurrent }),
         }),
       ),
     );

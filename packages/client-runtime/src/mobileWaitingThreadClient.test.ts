@@ -38,7 +38,10 @@ function computer(options: { readonly projects?: ReadonlyArray<unknown> } = {}) 
   const asked: string[] = [];
   const commands: Array<Record<string, unknown>> = [];
   let made: Record<string, unknown> | undefined;
-  const state = { loses: undefined as string | undefined };
+  const state = {
+    loses: undefined as string | undefined,
+    conflict: undefined as string | undefined,
+  };
   const answer = (method: string, path: string, body: Record<string, unknown>): Response => {
     if (path === `/api/code/threads/${threadId}`)
       return made === undefined
@@ -69,6 +72,11 @@ function computer(options: { readonly projects?: ReadonlyArray<unknown> } = {}) 
           facts: { remotes: ["origin"], defaultRemote: "origin" },
         });
       if (body.kind === "create-code-thread") {
+        if (state.conflict !== undefined)
+          return Response.json(
+            { category: "conflict", message: state.conflict, retryable: true },
+            { status: 409 },
+          );
         const wanted = body.thread as Record<string, unknown>;
         made = {
           id: wanted.id,
@@ -139,6 +147,24 @@ describe("a thread that waited to be made", () => {
     expect(at.commands.find((command) => command.kind === "create-code-thread")).toMatchObject({
       thread: { id: threadId },
     });
+  });
+
+  it("is asked for again while the computer is still making it", async () => {
+    const at = computer();
+    const open = () =>
+      openMobileWaitingThread({ transport: at.transport, thread, prompt: "Fix it" });
+    at.state.conflict = "Code thread already exists.";
+    expect(await open()).toEqual({ status: "unreachable" });
+    at.state.conflict = undefined;
+    expect(await open()).toEqual({ status: "open", mode: "code" });
+  });
+
+  it("is refused for any other conflict, which waiting does not settle", async () => {
+    const at = computer();
+    at.state.conflict = "That branch already exists.";
+    expect(
+      await openMobileWaitingThread({ transport: at.transport, thread, prompt: "Fix it" }),
+    ).toMatchObject({ status: "refused" });
   });
 
   it("comes back with a reason when its Project has gone", async () => {

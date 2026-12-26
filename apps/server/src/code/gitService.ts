@@ -460,6 +460,8 @@ export class GitService {
       readonly checkoutRoot: string;
       readonly branch: string;
       readonly executionPolicy?: ProviderExecutionPolicy;
+      /** Whether whoever asked may still have it done, asked as the merge starts. */
+      readonly current?: () => boolean;
     },
     signal?: AbortSignal,
   ): Promise<GitServiceResult> {
@@ -469,6 +471,7 @@ export class GitService {
       if (current.changedPaths.length > 0) return { status: "rejected", reason: "dirty-checkout" };
       const merge = this.#mutation.mergeBranch;
       if (merge === undefined) return { status: "unavailable" };
+      if (input.current?.() === false) return { status: "rejected", reason: "stale-state" };
       return merge(
         {
           checkoutRoot: current.checkoutRoot,

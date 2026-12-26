@@ -12227,6 +12227,7 @@ function codeOperationGitPort(git: GitService): CodeOperationGitPort {
         checkoutRoot: input.checkoutRoot,
         branch: input.branch,
         executionPolicy: input.executionPolicy,
+        ...(input.current === undefined ? {} : { current: input.current }),
       });
       return result.status === "applied"
         ? { status: "applied", ...(result.oid === undefined ? {} : { oid: result.oid }) }

@@ -202,6 +202,20 @@ describe("files that wait with their message", () => {
     expect(await store.takeBack("1")).toMatchObject({ files: [{ id: "b" }], gone: ["a.txt"] });
   });
 
+  it("stays when the app closes while its files are opened for a page", async () => {
+    const at = world();
+    const { store, close } = at.open();
+    await settle();
+    await store.keepWithFiles(message("1"), [file("a")]);
+    const taking = store.takeBack("1");
+    close();
+    expect(await taking).toBeUndefined();
+    expect(only(store)?.id).toBe("1");
+    expect(at.shelf.names()).toEqual(["a.sealed"]);
+    store.attach();
+    expect((await store.takeBack("1"))?.files.map((one) => one.id)).toEqual(["a"]);
+  });
+
   it("does not leave while it is being taken back, nor come back once it may have left", async () => {
     const at = world();
     const { store } = at.open();

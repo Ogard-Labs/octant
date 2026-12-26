@@ -198,6 +198,35 @@ describe("GitService", () => {
     );
   });
 
+  it("merges no run for a request that lost its access while it waited its turn", async () => {
+    const mergeBranch = vi.fn(async () => ({ status: "applied" as const }));
+    const observation = { ...readyObservation(), changedPaths: [] };
+    let release!: () => void;
+    const ahead = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const observe = vi
+      .fn(async () => observation)
+      .mockImplementationOnce(async () => {
+        await ahead;
+        return observation;
+      });
+    const service = new GitService({ observe }, { ...mutationPort(), mergeBranch });
+    let allowed = true;
+    const base = { checkoutId: "checkout-1", checkoutRoot: "/repo", current: () => allowed };
+    const first = service.stage({ ...base, paths: ["file.txt"], expectedStateToken: "stale" });
+    const queued = service.mergeBranch({ ...base, branch: "run/one" });
+    allowed = false;
+    release();
+    await first;
+    await expect(queued).resolves.toEqual({ status: "rejected", reason: "stale-state" });
+    expect(mergeBranch).not.toHaveBeenCalled();
+    allowed = true;
+    await expect(service.mergeBranch({ ...base, branch: "run/one" })).resolves.toMatchObject({
+      status: "applied",
+    });
+  });
+
   it("starts nothing for a request that lost its access while it waited its turn", async () => {
     const staged = { path: "file.txt", index: "M", worktree: " " };
     const observation = { ...readyObservation(), stagedSummary: [staged] };

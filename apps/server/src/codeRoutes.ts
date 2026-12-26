@@ -911,6 +911,7 @@ const OUTLASTING_GIT_OPERATIONS: ReadonlySet<CodeOperationCommand["kind"]> = new
   "discard-git-changes",
   "commit-git",
   "push-git",
+  "merge-run",
 ]);
 
 export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
