@@ -1791,9 +1791,12 @@ The shelf's `data-shelf` value stays `completed`, separate from its label.
 
 The **Review page** lists the threads waiting for review, by one predicate
 (`isWaitingForReview`: unread, not working, not on a shelf), so every count of
-them and the page's rows never disagree. Empty, it says so in those terms, "No
-unread finished threads": a thread a person has opened leaves this list and
-still stands under Finished on the Board until it is settled. A Code thread's
+them and the page's rows agree. Count unread threads, including failed and
+limited turns. Opening a thread removes it from Review. A finished thread stays
+under Finished on the Board until it is settled. Use “Unread” for a secondary
+read mark in the sidebar's accessible name. Reserve “Finished” for the primary
+status. A stored Code wait or interruption suppresses the finished notification
+without creating a new approval or waking a snoozed thread. A Code thread's
 checkout diff remembers Unified or Side by side in this window, set from the Review bar's
 **More review actions** menu together with Ignore whitespace (maintainer request,
 2026-11-16; the menu's button wears a dot while either is off its default, and
@@ -4218,7 +4221,9 @@ decision, 2026-12-01). The settings it may ask about are
 the ones for appearance and thread behaviour; for access levels, limits,
 providers and grants it opens the Settings page instead. Asked to show a
 thread or a Settings page, Navigator opens it in the window at once, with no
-card, stepping out of Navigator's workspace view to show it.
+card, stepping out of Navigator's workspace view to show it. The window
+follows the host's tool approval notices for both proposals and open requests.
+While visible, it checks every 30 seconds to recover a missed notice.
 Above the composer a **Following** list names the threads this window's
 confirmed cards started or messaged, the newest eight, each with its state from
 this computer's active work in the Board's groups and words (or Finished once

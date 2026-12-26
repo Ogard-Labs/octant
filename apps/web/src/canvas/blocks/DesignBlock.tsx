@@ -50,6 +50,7 @@ import {
   designFrameTheme,
   readWorkspaceFrameTheme,
   usesBundledDesignFont,
+  watchWorkspaceTheme,
   type DesignAssetRuntime,
   type DesignFontRuntime,
   type DesignFrameThemeValues,
@@ -74,6 +75,7 @@ import {
   type DesignRunRuntime,
   type DesignStepAsk,
 } from "./designRunningFrame";
+import { getInjectedHostBridge } from "../../shell/hostBridge";
 import { DesktopPrototypeSurface } from "./DesktopPrototypeSurface";
 import {
   DESIGN_RECORDING_MAX_SECONDS,
@@ -1477,7 +1479,6 @@ function RunningDesignBlock({
   const theme = useWorkspaceFrameTheme(workspaceThemed);
   const themeRef = useRef<DesignFrameThemeValues | undefined>(theme);
   themeRef.current = theme;
-  const startedThemeKeyRef = useRef<string | undefined>(undefined);
   // Each start or stop is a new generation, so a page asked for earlier
   // never replaces what the person did since.
   const generation = useRef(0);
@@ -1489,8 +1490,6 @@ function RunningDesignBlock({
     setErrors([]);
     setState({ kind: "starting" });
     const launchTheme = workspaceThemed ? themeRef.current : undefined;
-    startedThemeKeyRef.current =
-      launchTheme === undefined ? undefined : JSON.stringify(launchTheme);
     let next: RunState;
     try {
       // On the desktop's own surface a prototype is asked for only after the
@@ -1631,34 +1630,6 @@ function RunningDesignBlock({
     const held = recorder;
     return () => held.current?.stop();
   }, []);
-
-  // Keep workspace-themed running visuals synced with dark/light/theme changes.
-  // In a browser iframe, post the new CSS tokens directly so in-frame tab or
-  // toggle state survives intact; on the desktop prototype surface, re-render
-  // cleanly with the updated theme.
-  useEffect(() => {
-    if (!workspaceThemed || theme === undefined || state.kind !== "running") return;
-    const key = JSON.stringify(theme);
-    if (key === startedThemeKeyRef.current) return;
-    if (!onDesktopSurface) {
-      const element = frameRef.current;
-      const target = element instanceof HTMLIFrameElement ? element.contentWindow : null;
-      if (target !== null) {
-        target.postMessage(
-          {
-            channel: CANVAS_DESIGN_BRIDGE_CHANNEL,
-            type: "theme",
-            scheme: theme.scheme,
-            tokens: theme.tokens,
-          },
-          "*",
-        );
-        startedThemeKeyRef.current = key;
-      }
-      return;
-    }
-    void run();
-  }, [onDesktopSurface, run, state.kind, theme, workspaceThemed]);
 
   const stop = useCallback((why: RunStopReason) => {
     generation.current += 1;
@@ -2192,7 +2163,7 @@ function RunningFrame({
   readonly fitHeight: boolean;
   /** Auto-sized inline document visuals leave thread wheel scrolling alone. */
   readonly inlineVisual?: boolean;
-  /** Latest workspace theme to sync into a browser frame once loaded. */
+  /** Latest workspace theme to apply when the page can receive messages. */
   readonly liveTheme?: DesignFrameThemeValues;
   readonly onDesktopSurface: boolean;
   readonly frameRef: RefObject<HTMLElement | null>;
@@ -2210,8 +2181,7 @@ function RunningFrame({
   // picture of it the prototype host paints.
   const [loaded, setLoaded] = useState(false);
   const painted = useCallback(() => setLoaded(true), []);
-  const latestThemeRef = useRef<DesignFrameThemeValues | undefined>(liveTheme);
-  latestThemeRef.current = liveTheme;
+  const [readySurface, setReadySurface] = useState<string>();
   const [stageRef, stage] = useSize();
   const { admit, heard } = useBridgeWatchdog(onStop);
   const attach = useCallback(
@@ -2281,30 +2251,38 @@ function RunningFrame({
       for (const settle of [...pending.values()]) settle(false);
     };
   }, [ask, beating, frameRef, onDesktopSurface, onStepper]);
-  const countLoad = useCallback(
-    (event: SyntheticEvent<HTMLIFrameElement>) => {
-      loads.current += 1;
-      if (loads.current > 1) {
-        onStop({ kind: "navigated" });
-        return;
-      }
-      setLoaded(true);
-      const theme = latestThemeRef.current;
-      const target = event.currentTarget.contentWindow;
-      if (theme !== undefined && target !== null) {
-        target.postMessage(
-          {
-            channel: CANVAS_DESIGN_BRIDGE_CHANNEL,
-            type: "theme",
-            scheme: theme.scheme,
-            tokens: theme.tokens,
-          },
-          "*",
-        );
-      }
-    },
-    [onStop],
-  );
+  const countLoad = useCallback(() => {
+    loads.current += 1;
+    if (loads.current > 1) {
+      onStop({ kind: "navigated" });
+      return;
+    }
+    setLoaded(true);
+  }, [onStop]);
+
+  // A desktop page can paint before its bridge is ready. Send the latest
+  // theme on its first heartbeat, including changes made during startup.
+  const browserReady = !onDesktopSurface && loaded;
+  useEffect(() => {
+    if (liveTheme === undefined) return;
+    if (readySurface !== undefined) {
+      void getInjectedHostBridge()
+        ?.sendCanvasPrototypeInput?.(readySurface, {
+          type: "theme",
+          theme: liveTheme,
+        })
+        .catch(() => undefined);
+      return;
+    }
+    if (!browserReady) return;
+    const element = frameRef.current;
+    if (element?.tagName === "IFRAME") {
+      (element as HTMLIFrameElement).contentWindow?.postMessage(
+        { channel: CANVAS_DESIGN_BRIDGE_CHANNEL, type: "theme", ...liveTheme },
+        "*",
+      );
+    }
+  }, [browserReady, frameRef, liveTheme, readySurface]);
 
   // A frame in a browser posts to the window that holds it, which is this
   // one unless Present draws it in the audience's window; only its own page
@@ -2328,8 +2306,11 @@ function RunningFrame({
   // The prototype host has no window to post to: its page's bridge messages
   // arrive as the host's events, and so does a page that went away.
   const onBridge = useCallback(
-    (payload: unknown) => {
-      if (admit()) take(readDesignBridgePayload(payload));
+    (payload: unknown, surfaceId: string) => {
+      if (!admit()) return;
+      const message = readDesignBridgePayload(payload);
+      if (message?.type === "heartbeat") setReadySurface(surfaceId);
+      take(message);
     },
     [admit, take],
   );
@@ -2518,21 +2499,7 @@ function useWorkspaceFrameTheme(enabled: boolean): DesignFrameThemeValues | unde
       setTheme((current) => (JSON.stringify(current) === key ? current : next));
     };
     read();
-    const observer = new MutationObserver(read);
-    observer.observe(root, { attributes: true });
-    // Increased contrast needs no listener of its own: the Settings toggle and
-    // the system preference publish `data-octant-increased-contrast` on the
-    // root, which the observer above sees. A system light/dark switch moves no
-    // attribute while the theme follows the system, so that one is listened for.
-    const systemDark =
-      typeof window.matchMedia === "function"
-        ? window.matchMedia("(prefers-color-scheme: dark)")
-        : undefined;
-    systemDark?.addEventListener("change", read);
-    return () => {
-      observer.disconnect();
-      systemDark?.removeEventListener("change", read);
-    };
+    return watchWorkspaceTheme(read);
   }, [followsWindow]);
   return enabled && lookTheme !== undefined ? lookTheme : theme;
 }

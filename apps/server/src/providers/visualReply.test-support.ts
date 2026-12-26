@@ -12,6 +12,15 @@ import { reopenSavedVisual } from "../canvas/savedVisual.test-support";
 import { createHtmlVisualTools } from "../canvas/htmlVisualTools";
 import { isTerminalTurnEvent, subscribeThenSend } from "./providerEventDelivery";
 
+export const seatmeterVisual = {
+  operation: "render",
+  title: "Seatmeter",
+  height: 320,
+  html:
+    '<label>Seats<input type="range" id="seats" value="5"></label><output id="cost"></output>' +
+    '<script>const compare=()=>cost.textContent=[12*seats.value,40+5*seats.value].join(" vs ");seats.oninput=compare;compare()</script>',
+} as const;
+
 // The scripted native endpoint and the opt-in live providers use the same
 // prompt and saving path. Browser interaction is covered separately.
 async function runVisualTurn(

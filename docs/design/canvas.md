@@ -4379,9 +4379,11 @@ loopback host. The host writes a bridge script first in the page; it posts the
 page's height (including root vertical padding and re-measuring on DOM or
 layout mutations as tabs and toggles switch), uncaught errors cut to 280
 characters, and a heartbeat every second on the `octant-design-frame@1`
-channel, listens for host-to-frame `theme` updates so browser iframes adapt to
-dark/light switches without reloading or dropping interactive state, and grants
-nothing. Because it runs first, it also stops any message to the page that
+channel and listens for host-to-frame `theme` updates. A running workspace
+visual keeps its page and its controls on a theme change. The browser and
+phone send the current colors to the sandboxed frame when it loads. The
+desktop sends the bounded frame theme through the preload after the first
+heartbeat. The bridge grants no additional authority. Because it runs first, it also stops any message to the page that
 did not come from the frame that holds it, the page itself, or a frame of the
 page's own, before the page or a library hears it, so another running page
 beside it in the same window cannot message it through its parent's frames. The renderer reads only typed, bounded messages (below), clamps height
@@ -5356,7 +5358,11 @@ executes a page, and editing a visual retires its snapshot.
 
 On phones the controls for an inline HTML reply sit outside its web view.
 The visual starts automatically. **Stop** cancels a pending load or closes
-the running visual. Changing the theme or scrolling away and back does not
+the running visual. A theme change keeps the same WebView and ticket.
+The phone posts colors as JSON to its local shell. The shell forwards
+native theme messages to its sandboxed frame and accepts only size
+reports from that frame.
+Changing the theme or scrolling away and back does not
 restart a stopped visual. **Run** requests a fresh preview. If a load fails,
 show the reason and **Run again**. Ignore late results from a previous run.
 
@@ -5371,13 +5377,17 @@ below Full access. Verify denial and approval for a public preview asset
 and that the published answer makes no outside request.
 
 On desktop, in a paired browser and on a phone, open a connector result,
-change a value, expand and return, and confirm that the same value remains.
+change a value, switch themes, expand and return, and confirm that the
+same value remains.
 Exercise a read, a declined write, a permitted write, a message and a save.
 An approval must be visible immediately. Check the phone's link confirmation,
 navigation away, and a disconnected connector. Keep the saved result viewable.
 Disconnect while opening the app and again while requesting its page.
 Reconnect and choose **Retry**. Check that Strict still waits for **Run**
 and that the original tool call and earlier writes are never repeated.
+Drop a response after a write has reached the connector. Reopening and
+reconnecting must leave that write intact and require fresh approval for
+another write.
 The Chromium fixtures are `htmlVisualBrowser.smoke.ts` and
 `canvasConnectorAppBrowser.smoke.ts` under `apps/server/src/canvas/`.
 The paired Canvas CI job runs both fixtures in Chromium. They exercise

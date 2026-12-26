@@ -17,8 +17,16 @@ import {
   type ConnectorAppSavedFile,
   type ConnectorAppToolCallOutcome,
 } from "@octant/contracts/connector-apps";
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { workspaceScheme } from "../canvas/blocks/designDocument";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type RefObject,
+} from "react";
+import { watchWorkspaceTheme, workspaceScheme } from "../canvas/blocks/designDocument";
 import {
   prepareDesktopSurface,
   readDesignBridgeMessage,
@@ -628,6 +636,8 @@ function AppErrors(props: { readonly errors: ReadonlyArray<string> }) {
   );
 }
 
+const currentScheme = () => workspaceScheme(document);
+
 /**
  * The app's page in the desktop's prototype host: a process of its own whose
  * resolver and proxy reach only the hosts the page declared, drawn as pixels
@@ -651,6 +661,7 @@ function ConnectorAppSurface(props: {
 }) {
   const { stop, stopButton } = props;
   const { height, errors, take } = useAppBridge(stop);
+  const scheme = useSyncExternalStore(watchWorkspaceTheme, currentScheme);
   const [width, setWidth] = useState(UNMEASURED_APP_WIDTH);
   const surface = useRef<HTMLElement | null>(null);
   const attach = useCallback((node: HTMLElement | null) => {
@@ -677,11 +688,11 @@ function ConnectorAppSurface(props: {
   const [readySurface, setReadySurface] = useState<string>();
   useEffect(() => {
     if (readySurface === undefined) return;
-    const { id, payload } = connectorAppDisplayContext(props.fullScreen);
+    const { id, payload } = connectorAppDisplayContext(props.fullScreen, scheme);
     void getInjectedHostBridge()
       ?.answerCanvasPrototypeAppCall?.(readySurface, id, payload)
       .catch(() => undefined);
-  }, [readySurface, props.fullScreen]);
+  }, [readySurface, props.fullScreen, scheme]);
   const takeCall = useAppCalls(props.ask, (id, payload) => {
     const target = surfaceId.current;
     if (target === undefined) return;
@@ -769,6 +780,7 @@ function ConnectorAppFrame(props: {
   const loads = useRef(0);
   const { stop } = props;
   const { height, errors, take } = useAppBridge(stop);
+  const scheme = useSyncExternalStore(watchWorkspaceTheme, currentScheme);
   const takeCall = useAppCalls(props.ask, (id, payload) => {
     frame.current?.contentWindow?.postMessage(
       { channel: CONNECTOR_APP_BRIDGE_CHANNEL, type: "app-result", id, payload },
@@ -787,15 +799,18 @@ function ConnectorAppFrame(props: {
     return () => window.removeEventListener("message", onMessage);
   }, [take, takeCall]);
 
-  const shareMode = useCallback(() => {
-    frame.current?.contentWindow?.postMessage(connectorAppDisplayContext(props.fullScreen), "*");
-  }, [props.fullScreen]);
-  useEffect(shareMode, [shareMode]);
+  const shareContext = useCallback(() => {
+    frame.current?.contentWindow?.postMessage(
+      connectorAppDisplayContext(props.fullScreen, scheme),
+      "*",
+    );
+  }, [props.fullScreen, scheme]);
+  useEffect(shareContext, [shareContext]);
   const countLoad = useCallback(() => {
     loads.current += 1;
     if (loads.current > 1) stop("The app opened another page, so it was stopped.");
-    else if (props.fullScreen) shareMode();
-  }, [stop, props.fullScreen, shareMode]);
+    else shareContext();
+  }, [stop, shareContext]);
 
   // A click in the frame activates this window too, and leaves the frame focused.
   props.clicked.current = () =>

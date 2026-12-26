@@ -6,7 +6,7 @@ import {
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import type { HostResourceSnapshot } from "@octant/contracts/host-resources";
 import type { ProjectSummary } from "@octant/contracts/projects";
-import { createContext, useEffect, useRef, useState } from "react";
+import { createContext, useEffect, useMemo, useRef, useState } from "react";
 import { documentIsVisible, scheduleVisibleInterval } from "../polling/documentVisibility";
 import type { RemoteTodoProject } from "../todos/useRemoteTodoProjects";
 import { readComputerResources } from "./computerResources";
@@ -65,6 +65,11 @@ export function canLinkProjects(local: CodeProject, remote: CodeProject) {
 export function usePlacementPreferences() {
   const [preferences, setPreferences] = useState(() => readPlacementPreferences());
   const restored = useRef(preferences);
+  const [choosingLinks, setChoosingLinks] = useState(false);
+  const linkedHosts = useMemo(
+    () => new Set(preferences.links.map((link) => link.hostId)),
+    [preferences.links],
+  );
   const [error, setError] = useState<string>();
   useEffect(() => {
     function sync(event: StorageEvent) {
@@ -83,7 +88,14 @@ export function usePlacementPreferences() {
       setError("Could not save load balancing preferences on this device.");
     }
   }
-  return { preferences, restored, error, save };
+  return {
+    preferences,
+    restored,
+    error,
+    save,
+    setChoosingLinks,
+    projectHosts: choosingLinks ? undefined : linkedHosts,
+  };
 }
 
 export function useThreadPlacement(
@@ -91,7 +103,13 @@ export function useThreadPlacement(
   resources: HostResourceClient,
   localProjects: ReadonlyArray<ProjectSummary>,
   remoteProjects: ReadonlyArray<RemoteTodoProject>,
-  { preferences, restored, error, save }: ReturnType<typeof usePlacementPreferences>,
+  {
+    preferences,
+    restored,
+    error,
+    save,
+    setChoosingLinks,
+  }: ReturnType<typeof usePlacementPreferences>,
 ) {
   const [availabilityByHost, setAvailabilityByHost] = useState(availability);
   const history = useRef(availabilityByHost);
@@ -216,6 +234,7 @@ export function useThreadPlacement(
     computers,
     projects,
     remoteProjects,
+    setChoosingLinks,
     preferences,
     availabilityByHost,
     save,
