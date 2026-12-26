@@ -322,7 +322,7 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
           id: "tooling-command-confirm",
           label: "Time to run a shown provider command",
           description:
-            "How long Run this command once stays available after Skills & Extensions shows a Claude Code or Codex command.",
+            "How long Run this command once stays available after MCP & Connectors shows a Claude Code or Codex command.",
           more: "A secret held for the command is deleted when the time runs out.",
           suffix: "min",
           unit: "minutes",
