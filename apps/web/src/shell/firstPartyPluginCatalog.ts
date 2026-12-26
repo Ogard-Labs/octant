@@ -35,10 +35,15 @@ export const FIRST_PARTY_PLUGINS_EFFECTIVE: ReadonlyMap<FirstPartyPluginComponen
  * it. Without a snapshot every plugin is on.
  */
 export function firstPartyPluginsEffectiveFromSnapshot(
-  snapshot: Pick<ExtensionSnapshot, "packages"> | undefined,
+  snapshot: Pick<ExtensionSnapshot, "packages" | "bundledFeatureSwitches"> | undefined,
 ): ReadonlyMap<FirstPartyPluginComponentId, boolean> {
   if (snapshot === undefined) return FIRST_PARTY_PLUGINS_EFFECTIVE;
   const effective = new Map(FIRST_PARTY_PLUGINS_EFFECTIVE);
+  for (const switched of snapshot.bundledFeatureSwitches ?? []) {
+    const id = String(switched.componentId);
+    if (!isFirstPartyPluginComponentId(id)) continue;
+    effective.set(id, switched.desired);
+  }
   for (const plugin of firstPartyPluginCatalog()) {
     const row = snapshot.packages.find(
       (candidate) =>

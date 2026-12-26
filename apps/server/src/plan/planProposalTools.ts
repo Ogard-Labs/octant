@@ -14,7 +14,7 @@ import { redactSecretsAndPrivateKeys } from "@octant/domain/secret-shaped-text-p
 import type {
   PlatformPlanProposalHostPort,
   PlatformToolHostPort,
-} from "@octant/plugin-api/platform-tools";
+} from "@octant/plugin-host/ports/platform-tools";
 import {
   builtinPlanProposalToolPlugin,
   composeBuiltinPlatformToolSet,

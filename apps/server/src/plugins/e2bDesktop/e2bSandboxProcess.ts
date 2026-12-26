@@ -11,7 +11,10 @@
  * API key. Commands run as an argument list with no shell unless the driver
  * names one, so text and file names cross as data.
  */
-import type { DesktopHttpsPort, DesktopHttpsResult } from "@octant/plugin-api/desktop-provider";
+import type {
+  DesktopHttpsPort,
+  DesktopHttpsResult,
+} from "@octant/plugin-host/ports/desktop-provider";
 
 /** E2B's shared host for in-sandbox traffic; the sandbox is named in headers. */
 export const E2B_SANDBOX_ORIGIN = "https://sandbox.e2b.app";

@@ -24,13 +24,11 @@ const effective: ExtensionActivationState = {
 describe("effective extension activation", () => {
   it.each([
     ["chat", "skill-instructions", ["instructions"], true],
-    ["chat", "app", ["apps"], false],
+    ["chat", "mcp-server", ["mcp"], true],
     ["chat", "mcp-tool", ["mcp", "shell"], false],
-    ["work", "app", ["apps"], true],
-    ["work", "hook", ["hooks"], false],
+    ["work", "skill-instructions", ["instructions"], true],
+    ["work", "mcp-server", ["mcp"], true],
     ["work", "mcp-tool", ["mcp", "shell"], false],
-    ["code", "hook", ["hooks", "shell"], true],
-    ["code", "apple-development-adapter", ["apple-development"], true],
     ["code", "board", [], true],
     ["work", "board", [], false],
     ["chat", "integration", ["network", "credentials"], false],
@@ -45,12 +43,6 @@ describe("effective extension activation", () => {
     ["chat", "ui-surface", [], true],
     ["work", "ui-surface", [], true],
     ["code", "ui-surface", [], true],
-    ["chat", "provider-driver", [], true],
-    ["work", "provider-driver", [], true],
-    ["code", "provider-driver", [], true],
-    ["chat", "provider-driver", ["shell"], false],
-    ["work", "provider-driver", ["shell"], false],
-    ["code", "provider-driver", ["shell"], true],
     ["chat", "desktop-provider", ["computer-use"], false],
     ["work", "desktop-provider", ["computer-use"], true],
     ["code", "desktop-provider", ["computer-use"], true],
@@ -60,18 +52,16 @@ describe("effective extension activation", () => {
     ["chat", "debug-adapter", [], false],
     ["work", "debug-adapter", [], false],
     ["code", "debug-adapter", ["filesystem", "shell", "network"], true],
-    ["chat", "pull-request-reviewer", [], false],
-    ["work", "pull-request-reviewer", [], false],
-    ["code", "pull-request-reviewer", [], true],
-    ["chat", "pull-request-guide-writer", [], false],
-    ["work", "pull-request-guide-writer", [], false],
-    ["code", "pull-request-guide-writer", [], true],
-    ["chat", "ship-target", ["network", "credentials"], false],
-    ["work", "ship-target", ["network", "credentials"], false],
-    ["code", "ship-target", ["network", "credentials"], true],
+    ["chat", "provider-driver", [], true],
+    ["work", "provider-driver", [], true],
+    ["code", "provider-driver", [], true],
+    ["chat", "canvas-export-target", [], false],
+    ["chat", "cloud-machine-target", ["network"], false],
+    ["chat", "media-tool", [], false],
+    ["chat", "theme", [], false],
+    ["chat", "ground", [], false],
     ["chat", "home-widget", [], false],
-    ["code", "media-tool", [], false],
-    ["code", "cloud-machine-target", ["network"], false],
+    ["code", "code-tool", [], false],
   ] as const)(
     "maps %s %s mode safety from component kind and capabilities",
     (mode, kind, declaredCapabilities, expected) => {
@@ -87,10 +77,14 @@ describe("effective extension activation", () => {
   );
 
   it.each([
+    ["mcp-server", true],
+    ["skill-instructions", true],
+    ["language-server", false],
+    ["debug-adapter", false],
+    ["provider-driver", false],
     ["canvas-export-target", false],
     ["cloud-machine-target", false],
     ["media-tool", false],
-    ["provider-driver", false],
     ["theme", false],
     ["ground", false],
     ["home-widget", false],
@@ -98,19 +92,23 @@ describe("effective extension activation", () => {
     ["pull-request-reviewer", false],
     ["pull-request-guide-writer", false],
     ["ship-target", false],
-    ["mcp-server", true],
-    ["language-server", true],
-    ["debug-adapter", true],
-  ] as const)("sets host admission for stored %s to %s", (kind, expected) => {
-    expect(
-      isExtensionComponentHostAdmitted({
-        id: "component" as never,
-        kind,
-        displayName: "Component",
-        declaredCapabilities: [],
-      }),
-    ).toBe(expected);
-  });
+    ["hook", false],
+    ["app", false],
+    ["agent", false],
+    ["apple-development-adapter", false],
+  ] as const)(
+    "admits active stored kinds and refuses retired stored kinds for %s: %s",
+    (kind, expected) => {
+      expect(
+        isExtensionComponentHostAdmitted({
+          id: "component" as never,
+          kind,
+          displayName: "Component",
+          declaredCapabilities: [],
+        }),
+      ).toBe(expected);
+    },
+  );
 
   it.each([
     ["host-prohibited", { hostAllowed: false }],

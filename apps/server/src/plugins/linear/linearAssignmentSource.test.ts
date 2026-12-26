@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { IntegrationHostPort } from "@octant/plugin-api/integration";
+import type { IntegrationHostPort } from "@octant/plugin-host/ports/integration";
 import { executeLinearAssignmentSource } from "./linearAssignmentSource";
 import { createRemoteRoutePolicy } from "../../remoteRoutePolicy";
 

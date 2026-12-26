@@ -49,12 +49,12 @@ import {
   type ForgeViewerPermissionsResult,
   type ForgeWriteRefusal,
   type ForgeWriteResult,
-} from "@octant/plugin-api/forge";
+} from "@octant/plugin-host/ports/forge";
 import {
   INTEGRATION_CREDENTIAL_REF_HEADER,
   type IntegrationHostPort,
   type IntegrationSourceRegistration,
-} from "@octant/plugin-api/integration";
+} from "@octant/plugin-host/ports/integration";
 import { mergeBlockers, positiveId, readFeedback, stopsObservation } from "./gitlabActivity";
 
 const MAX_PAGE = 100;

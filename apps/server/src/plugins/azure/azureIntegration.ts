@@ -1,4 +1,7 @@
-import type { IntegrationHostPort, IntegrationRuntime } from "@octant/plugin-api/integration";
+import type {
+  IntegrationHostPort,
+  IntegrationRuntime,
+} from "@octant/plugin-host/ports/integration";
 import { azureCredentialOperation } from "./azureCredentialOperation";
 
 /** The public integration port owns custody and use; this plugin receives no token. */

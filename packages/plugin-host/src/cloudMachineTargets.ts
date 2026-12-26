@@ -10,7 +10,7 @@
 import {
   CLOUD_MACHINE_TARGET_CONTRIBUTION_KIND,
   type CloudMachineTarget,
-} from "@octant/plugin-api/cloud-machine-target";
+} from "./ports/cloudMachineTarget";
 
 export interface CloudMachineTargetActivationFacts {
   readonly installed: boolean;

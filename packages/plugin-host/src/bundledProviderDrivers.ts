@@ -12,7 +12,7 @@ import {
 import {
   decodeProviderDriverCatalogEntry,
   type ProviderDriverCatalogEntry,
-} from "@octant/plugin-api/provider-driver-catalog";
+} from "./ports/providerDriverCatalog";
 import {
   isExtensionComponentModeSafe,
   resolveExtensionActivation,
@@ -177,7 +177,7 @@ function bundledProviderDriverManifest(spec: BundledDriverSpec) {
     provenance: { publisher: "Octant", reviewed: true },
     license: { kind: "spdx", identifier: "MIT" },
     compatibility: {
-      platforms: ["macos"],
+      platforms: ["macos", "linux", "windows"],
       modes: ["chat", "work", "code"],
       providerFamilies: [],
     },

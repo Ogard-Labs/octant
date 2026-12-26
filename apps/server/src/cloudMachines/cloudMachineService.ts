@@ -38,7 +38,7 @@ import type {
   CloudCredentialHandle,
   CloudMachineActResult,
   CloudMachineTarget,
-} from "@octant/plugin-api/cloud-machine-target";
+} from "@octant/plugin-host/ports/cloud-machine-target";
 import type { OfferedCloudMachineTarget } from "@octant/plugin-host/cloud-machine-targets";
 import { Schema } from "effect";
 import type { Journal } from "../persistence/journal";

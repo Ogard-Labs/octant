@@ -191,9 +191,7 @@ describe("registered package sources", () => {
       const folder = restored.get(source.sourceRef);
       if (folder === undefined) throw new Error("Expected the registered folder.");
       const local = new LocalPluginFolderRegistry();
-      await expect(local.register(folder.absolutePath)).rejects.toThrow(
-        /language server or debug adapter/i,
-      );
+      await expect(local.register(folder.absolutePath)).rejects.toThrow(/no longer supported/i);
       const resolver = new ExtensionPackageResolver({
         userAddedRegistry: restored,
         localFolderRegistry: local,

@@ -37,6 +37,7 @@ export const SETTINGS_SECTION_IDS = [
   "harness",
   "compaction",
   "voice",
+  "connectors",
   "skills",
   "web-search",
   "computer-use",

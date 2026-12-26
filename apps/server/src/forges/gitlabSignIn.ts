@@ -23,7 +23,7 @@ import {
   isRecognisedGitlabHost,
   type GitlabRemoteLocation,
 } from "@octant/domain/gitlab-remote-identity";
-import type { ForgeHost } from "@octant/plugin-api/forge";
+import type { ForgeHost } from "@octant/plugin-host/ports/forge";
 import type { ForgeCallSignIn } from "./forgeRouter";
 import type {
   ForgeRequestCredential,

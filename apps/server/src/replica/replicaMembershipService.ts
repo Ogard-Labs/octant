@@ -56,7 +56,7 @@ import {
   replicaRevocationKeeps,
   type ReplicaJoinRequestFacts,
 } from "@octant/domain/replica-membership-policy";
-import type { ReplicaStore } from "@octant/plugin-api/replica-store";
+import type { ReplicaStore } from "@octant/plugin-host/ports/replica-store";
 import { Schema } from "effect";
 import {
   isCanonicalReplicaPublicKey,

@@ -5,8 +5,6 @@ export * from "./replicaStore";
 export * from "./cloudMachineTarget";
 export * from "./desktopProvider";
 export * from "./providerDriverCatalog";
-export * from "./languageServerPackage";
-export * from "./debugAdapterPackage";
 
 export * from "./computerUse";
 export * from "./canvasExport";

@@ -104,7 +104,7 @@ import type { ObserveGitlabMerge } from "../wakeups/threadPullRequestMerge";
 import type { Journal } from "../persistence/journal";
 import { OCTANT_LOCAL_ACTOR_ID } from "../shellService";
 import type { CodeProjectPullRequestCaller } from "./codeProjectPullRequestActionService";
-import type { ForgeObservation } from "@octant/plugin-api/forge";
+import type { ForgeObservation } from "@octant/plugin-host/ports/forge";
 import { gitlabCheckSnoozeOnly, gitlabSwitchObservation } from "./gitlabSwitchObservation";
 import type {
   ForgePullRequestSwitchObservation,

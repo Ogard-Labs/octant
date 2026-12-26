@@ -25,7 +25,7 @@ import {
   type DesktopDaemonPort,
   type DesktopDaemonRequest,
   type DesktopDaemonResult,
-} from "@octant/plugin-api/desktop-provider";
+} from "@octant/plugin-host/ports/desktop-provider";
 
 export interface DesktopDaemonPortOptions {
   /** The daemon the driver declares in its code. */

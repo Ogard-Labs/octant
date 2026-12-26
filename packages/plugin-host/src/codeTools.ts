@@ -1,5 +1,5 @@
 import { OCTANT_CREDENTIAL_TOOL_WITHOUT_SECRETS } from "@octant/contracts/credential-request";
-import type { CodeToolHostPort, CodeToolSet } from "@octant/plugin-api/code-tools";
+import type { CodeToolHostPort, CodeToolSet } from "./ports/codeTools";
 
 const refused = { result: { status: "refused" }, isError: true } as const;
 const invalid = { result: { status: "invalid" }, isError: true } as const;

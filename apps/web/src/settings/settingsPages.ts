@@ -61,7 +61,11 @@ export const SETTINGS_PAGE_GROUPS: ReadonlyArray<{
   {
     label: "Tools",
     pages: [
-      { label: "Skills & connectors", icon: Box, parts: ["skills", "integrations"] },
+      {
+        label: "Skills & connectors",
+        icon: Box,
+        parts: ["connectors", "skills", "integrations"],
+      },
       { label: "Browser & apps", icon: AppWindow, parts: ["browser", "computer-use"] },
       { label: "Permissions", icon: ShieldCheck, parts: ["permissions", "secret-stores"] },
       { label: "Memory", icon: NotebookPen, parts: ["memory"] },
