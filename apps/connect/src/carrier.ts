@@ -103,6 +103,7 @@ export class Carrier {
   readonly #slowed = new Set<AccountLoad>();
   readonly #met: (what: "slowed" | "memory-full", accountId: string) => void;
   #queued = 0;
+  #total = 0;
   #pump: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
@@ -119,6 +120,11 @@ export class Carrier {
   /** What waits here for everyone's slow ends, in bytes. */
   get queued(): number {
     return this.#queued;
+  }
+
+  /** What was carried for everyone since the service started, in bytes. */
+  get total(): number {
+    return this.#total;
   }
 
   /** What each account with a connection has carried since its first one of late. */
@@ -220,6 +226,7 @@ export class Carrier {
     const bytes = bytesIn(message);
     load.account.allowance -= bytes + PASSED_COST;
     load.account.carried += bytes;
+    this.#total += bytes;
     if (to.send(message) === 0) {
       load.line.end();
       return false;

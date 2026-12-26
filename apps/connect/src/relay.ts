@@ -73,6 +73,8 @@ export interface RelayUse {
   readonly computers: number;
   readonly connections: number;
   readonly waitingBytes: number;
+  /** Since the service started. */
+  readonly carriedBytes: number;
   readonly accounts: ReadonlyArray<{
     readonly accountId: string;
     readonly sockets: number;
@@ -219,6 +221,7 @@ export class ConnectRelay {
       computers: this.#contacts.size,
       connections: this.#connections.size,
       waitingBytes: this.#carrier.queued,
+      carriedBytes: this.#carrier.total,
       accounts: [...this.#knownByAccount].map(([accountId, sockets]) => ({
         accountId,
         sockets: sockets.size,

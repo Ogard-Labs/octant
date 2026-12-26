@@ -8,6 +8,7 @@ import { clientAddress, networkKey, NetworkLimits, type Clock } from "./limits.t
 import { sendSmtpMail, type SendMail } from "./mail.ts";
 import { handlePages } from "./pages.ts";
 import { Panel } from "./panel.ts";
+import { Pulse } from "./pulse.ts";
 import { handlePasskeys, PASSKEY_BUCKETS } from "./passkeys.ts";
 import { Proofs } from "./proofs.ts";
 import { SignInProvider } from "./provider.ts";
@@ -160,6 +161,7 @@ export function startConnectService(
   address ??= listening;
 
   const { panel: panelConfig } = config;
+  const pulse = new Pulse(clock);
   const panel =
     panelConfig === undefined
       ? undefined
@@ -172,6 +174,7 @@ export function startConnectService(
           mails: sendMail !== undefined,
           relay,
           tally,
+          pulse,
           clock,
           say: dependencies.say ?? console.log,
         });
@@ -204,6 +207,7 @@ export function startConnectService(
     store.admissions.sweep();
     relay.touch();
     relay.sweep();
+    pulse.beat(relay.use());
   }, SWEEP_MS);
 
   return {
