@@ -1,7 +1,7 @@
 import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import type { SecretStoresClient } from "@octant/client-runtime/secret-stores-client";
 import { decodeSecretStoresResult, type SecretStoresResult } from "@octant/contracts/secret-stores";
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { GoogleCliAccountSettings } from "./GoogleCliAccountSettings";
@@ -27,6 +27,57 @@ async function confirm() {
   await user.click(await screen.findByRole("button", { name: "Use this service account" }));
 }
 describe("Google account consent is bound to its current host", () => {
+  it("requires visible account and scope details to confirm and hides late refusals", async () => {
+    const reply = Promise.withResolvers<SecretStoresResult>();
+    const client: SecretStoresClient = {
+      read: vi.fn(),
+      execute: vi.fn(async (command) =>
+        command.kind === "read-google-cli-account" ? snapshot(selection) : reply.promise,
+      ),
+    };
+    const preview = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <GoogleCliAccountSettings client={client} linkedStore={linkedStore} />
+      </SettingsDisplayMaskContext>
+    );
+    const mounted = render(preview(false));
+    await screen.findByRole("button", { name: "Remove Google Cloud account" });
+    fireEvent.change(screen.getByLabelText("Service account email"), {
+      target: { value: selection.serviceAccountEmail },
+    });
+    fireEvent.change(screen.getByLabelText("Service-account JSON item"), {
+      target: { value: selection.reference },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Review Google Cloud account" }));
+    expect(await screen.findByRole("dialog")).toHaveTextContent(selection.serviceAccountEmail);
+    mounted.rerender(preview(true));
+    expect(await screen.findByRole("button", { name: "Use this service account" })).toBeDisabled();
+    expect(document.body.innerHTML).not.toMatch(/op:\/\/|commands@|cloud-platform|Private\/Google/);
+    expect(screen.getByLabelText("OAuth scopes")).toHaveValue("••••");
+    expect(client.execute).toHaveBeenCalledOnce();
+    mounted.rerender(preview(false));
+    expect(await screen.findByRole("dialog")).toHaveTextContent(selection.scopes.join(" "));
+    fireEvent.click(screen.getByRole("button", { name: "Use this service account" }));
+    expect(client.execute).toHaveBeenLastCalledWith({
+      kind: "point-google-cli-account",
+      confirmed: true,
+      ...selection,
+    });
+    mounted.rerender(preview(true));
+    await act(async () =>
+      reply.resolve({
+        kind: "secret-stores-refused",
+        reason: "item-missing",
+        message: "Missing item in FixtureVault",
+      }),
+    );
+    expect(document.body).toHaveTextContent("The Google Cloud account request failed.");
+    expect(document.body.innerHTML).not.toMatch(/FixtureVault|op:\/\/|commands@|cloud-platform/);
+    mounted.rerender(preview(false));
+    expect(screen.getByLabelText("Service-account JSON item")).toHaveValue(selection.reference);
+    expect(screen.getByText("Missing item in FixtureVault")).toBeVisible();
+  });
+
   it("projects account and secret item details without changing the active reference or draft", async () => {
     const client: SecretStoresClient = {
       read: vi.fn(),

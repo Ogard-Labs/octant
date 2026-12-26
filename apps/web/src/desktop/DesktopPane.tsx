@@ -24,6 +24,7 @@ import { Clock, Keyboard, Monitor, Play, Power, RotateCw, Settings } from "../ui
 import { useDockBarControls, type DockBarItem } from "../shell/dockBarControls";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { samePollingData } from "../polling/samePollingData";
+import { useSettingsDisplay } from "../privacy/displayMask";
 import { DeviceCard } from "../device/DeviceCard";
 import { DeviceLine } from "../device/DeviceLine";
 import { DeviceSpinner } from "../device/DeviceStage";
@@ -444,6 +445,8 @@ function StartConfirmation(props: {
   readonly onCancel: () => void;
   readonly onConfirm: () => void;
 }) {
+  // Read the scope here so even a dialog retained for its exit follows a display change.
+  const display = useSettingsDisplay();
   const { provider, placementId, machine, spend } = props.confirm;
   const placement = provider.placements?.find(
     (entry) => String(entry.placementId) === String(placementId ?? ""),
@@ -469,9 +472,12 @@ function StartConfirmation(props: {
       where === undefined ? provider.displayName : `${provider.displayName} · ${where}`;
     return (
       <OctantConfirmDialog
+        confirmDisabled={display.enabled}
         confirmLabel="Start desktop"
         onCancel={props.onCancel}
-        onConfirm={props.onConfirm}
+        onConfirm={() => {
+          if (!display.enabled) props.onConfirm();
+        }}
         title={`Start a desktop on ${account}?`}
       >
         It runs on your own {account} account, which bills you while it runs. It ends when you
@@ -479,13 +485,15 @@ function StartConfirmation(props: {
         {placement?.billedIfHostStopsMinutes === undefined
           ? ""
           : ` If this computer stops, Octant cannot end it, and your account can keep billing for up to ${desktopHours(placement.billedIfHostStopsMinutes)} by its own default, longer if you changed that limit.`}
-        {spend === undefined
-          ? ""
-          : ` By your cost per hour it could cost up to ${desktopDollars(spend.estimateUsdCents)}${
-              spend.summary.monthlyCapUsdCents === undefined
-                ? ""
-                : `; ${desktopDollars(spend.summary.spentUsdCents)} of this month's ${desktopDollars(spend.summary.monthlyCapUsdCents)} cap is already counted`
-            }.`}
+        {display.enabled
+          ? " Costs are hidden. Review the estimate with masking off before starting this desktop."
+          : spend === undefined
+            ? ""
+            : ` By your cost per hour it could cost up to ${desktopDollars(spend.estimateUsdCents)}${
+                spend.summary.monthlyCapUsdCents === undefined
+                  ? ""
+                  : `; ${desktopDollars(spend.summary.spentUsdCents)} of this month's ${desktopDollars(spend.summary.monthlyCapUsdCents)} cap is already counted`
+              }.`}
       </OctantConfirmDialog>
     );
   }

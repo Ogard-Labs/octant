@@ -114,7 +114,7 @@ export function GoogleCliAccountSettings({
     });
   const ask = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (linkedStore === undefined || busy) return;
+    if (display.enabled || linkedStore === undefined || busy) return;
     try {
       const next = decodeGoogleCliAccountReference({
         store: linkedStore.kind,
@@ -130,7 +130,7 @@ export function GoogleCliAccountSettings({
     }
   };
   const configure = async () => {
-    if (selection === undefined || busy) return;
+    if (display.enabled || selection === undefined || busy) return;
     const submitted = selection;
     readEpoch.current += 1;
     setBusy(client);
@@ -166,7 +166,7 @@ export function GoogleCliAccountSettings({
     }
   };
   const remove = async () => {
-    if (busy) return;
+    if (display.enabled || busy) return;
     readEpoch.current += 1;
     setBusy(client);
     try {
@@ -208,7 +208,7 @@ export function GoogleCliAccountSettings({
               {saved?.reference === undefined || saved.reference === null ? null : (
                 <ul className="break-words">
                   {saved.reference.scopes.map((scope) => (
-                    <li key={scope}>{display.text(scope)}</li>
+                    <li key={scope}>{display.text(scope, "account")}</li>
                   ))}
                 </ul>
               )}
@@ -261,7 +261,7 @@ export function GoogleCliAccountSettings({
               type="button"
               size="sm"
               variant="ghost"
-              disabled={busy}
+              disabled={busy || display.enabled}
               onClick={() => void remove()}
             >
               Remove Google Cloud account
@@ -282,7 +282,7 @@ export function GoogleCliAccountSettings({
             spellCheck={false}
             maxLength={256}
             disabled={busy || linkedStore === undefined}
-            placeholder="name@….iam.gserviceaccount.com"
+            placeholder={display.enabled ? undefined : "name@….iam.gserviceaccount.com"}
             {...display.field(
               fields.email,
               (value) => setDraft({ ...fields, email: value }),
@@ -307,7 +307,7 @@ export function GoogleCliAccountSettings({
             autoComplete="off"
             spellCheck={false}
             maxLength={512}
-            placeholder="op://Vault/Google/service account JSON"
+            placeholder={display.enabled ? undefined : "op://Vault/Google/service account JSON"}
             disabled={busy || linkedStore === undefined}
             {...display.field(
               fields.reference,
@@ -350,6 +350,7 @@ export function GoogleCliAccountSettings({
             size="sm"
             variant="secondary"
             disabled={
+              display.enabled ||
               busy ||
               linkedStore === undefined ||
               fields.reference.trim() === "" ||
@@ -363,14 +364,17 @@ export function GoogleCliAccountSettings({
       </form>
       <div aria-live="polite">
         {shown?.problem === undefined ? null : (
-          <SettingsState kind="error">{display.text(shown.problem)}</SettingsState>
+          <SettingsState kind="error">
+            {display.enabled ? "The Google Cloud account request failed." : shown.problem}
+          </SettingsState>
         )}
       </div>
-      <OctantDialogPresence>
+      <OctantDialogPresence key={String(display.enabled)}>
         {selection === undefined ? null : (
           <OctantConfirmDialog
             title="Use this service account for commands?"
             confirmLabel="Use this service account"
+            confirmDisabled={display.enabled}
             pending={busy}
             restoreFocus={review}
             onCancel={() => setCandidate(undefined)}
@@ -385,7 +389,7 @@ export function GoogleCliAccountSettings({
                 </p>
                 <ul>
                   {selection.scopes.map((scope) => (
-                    <li key={scope}>{display.text(scope)}</li>
+                    <li key={scope}>{display.text(scope, "account")}</li>
                   ))}
                 </ul>
               </div>
