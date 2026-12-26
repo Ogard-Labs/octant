@@ -349,6 +349,17 @@ const TablePayload = Schema.Struct({
 const WorkbookCellValue = Schema.Union([Schema.String, Schema.Number, Schema.Boolean, Schema.Null]);
 export type WorkbookCellValue = typeof WorkbookCellValue.Type;
 
+// A formatted number travels as display text. Keep its one-based worksheet
+// row and columns separate from formula details, which also control editing.
+const WorkbookNumericColumns = Schema.Tuple([
+  PositiveInt.check(Schema.isLessThanOrEqualTo(MAX_PREVIEW_WORKBOOK_ROWS)),
+  Schema.Array(PositiveInt.check(Schema.isLessThanOrEqualTo(MAX_PREVIEW_WORKBOOK_COLUMNS))).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(MAX_PREVIEW_WORKBOOK_COLUMNS),
+  ),
+]);
+export type WorkbookNumericColumns = typeof WorkbookNumericColumns.Type;
+
 // Sparse, one-based worksheet coordinates. A shared formula may have no
 // expression in this cell. A stored result never proves the calculation is current.
 const WorkbookCellCoordinates = { row: PositiveInt, column: PositiveInt };
@@ -405,10 +416,37 @@ const WorkbookPayload = Schema.Struct({
   /** Only the first local window of a visible worksheet offers an edit identity. */
   sheetId: Schema.optional(SheetId),
   rows: Schema.Array(Schema.Array(WorkbookCellValue)),
+  numericColumns: Schema.optional(
+    Schema.Array(WorkbookNumericColumns).check(Schema.isMaxLength(MAX_PREVIEW_WORKBOOK_ROWS)),
+  ),
   cellDetails: Schema.optional(Schema.Array(WorkbookCellDetail)),
   frozenPane: Schema.optional(WorkbookFrozenPane),
   mergedCells: Schema.optional(WorkbookMergedCells),
 });
+
+// Absolute values let a chunk stand alone after a paragraph or a batch boundary.
+// No custom counter names, marker text or stylesheet fragments cross the boundary.
+export const DocumentListMarker = Schema.Struct({
+  value: NonNegativeInt.check(Schema.isLessThanOrEqualTo(0x7fffffff)),
+  format: Schema.Literals([
+    "decimal",
+    "decimal-leading-zero",
+    "lower-alpha",
+    "upper-alpha",
+    "lower-roman",
+    "upper-roman",
+  ]),
+  punctuation: Schema.Literals([".", ")", "()", ""]),
+}).check(
+  // Beyond these ranges the browser switches to decimal or uses a
+  // different letter sequence from Word.
+  Schema.makeFilter(({ value, format }) => {
+    if (format.endsWith("-roman")) return value >= 1 && value <= 3999;
+    if (format.endsWith("-alpha")) return value >= 1 && value <= 26;
+    return true;
+  }),
+);
+export type DocumentListMarker = typeof DocumentListMarker.Type;
 
 const DocumentPayload = Schema.Struct({
   kind: Schema.Literal("document"),
@@ -426,7 +464,8 @@ const DocumentPayload = Schema.Struct({
         id: NonNegativeInt,
         level: NonNegativeInt.check(Schema.isLessThanOrEqualTo(8)),
         ordered: Schema.Boolean,
-      }),
+        marker: Schema.optional(DocumentListMarker),
+      }).check(Schema.makeFilter((item) => !item.marker || (item.ordered && item.id > 0))),
       Schema.Struct({
         kind: Schema.Literal("cell"),
         table: PositiveInt,
@@ -509,6 +548,28 @@ export const PreviewChunk = Schema.Struct({
           descriptor.startRow === 1 &&
           descriptor.startColumn === 1)),
   ),
+  Schema.makeFilter(({ descriptor, payload }) => {
+    if (descriptor.kind !== "workbook" || payload.kind !== "workbook") return true;
+    let previousRow = 0;
+    for (const [row, columns] of payload.numericColumns ?? []) {
+      const cells = payload.rows[row - descriptor.startRow];
+      if (!cells || row > descriptor.endRow || row <= previousRow) return false;
+      previousRow = row;
+      let previousColumn = 0;
+      for (const column of columns) {
+        const cell = cells[column - descriptor.startColumn];
+        if (
+          column <= previousColumn ||
+          column > descriptor.endColumn ||
+          typeof cell !== "string" ||
+          !cell
+        )
+          return false;
+        previousColumn = column;
+      }
+    }
+    return true;
+  }),
 );
 export type PreviewChunk = typeof PreviewChunk.Type;
 

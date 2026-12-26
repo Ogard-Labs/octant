@@ -2,6 +2,7 @@ import type { TurnDiagnosticsReport } from "@octant/contracts";
 import { BarListBlock } from "../canvas/blocks/BarListBlock";
 import { ChartBlock } from "../canvas/blocks/ChartBlock";
 import { DataBlocks } from "../canvas/blocks/DataBlocks";
+import { useSettingsDisplay } from "../privacy/displayMask";
 import { SurfaceSection } from "../surface/SurfaceHeader";
 import { SettingsFold } from "../settings/primitives";
 import { diagnosticsDashboard } from "./diagnosticsDashboard";
@@ -17,7 +18,13 @@ export function DiagnosticsDashboardView(props: {
   readonly previous: TurnDiagnosticsReport | undefined;
   readonly previousLabel: string | undefined;
 }) {
-  const dashboard = diagnosticsDashboard(props.report, props.previous, props.previousLabel);
+  const display = useSettingsDisplay();
+  const dashboard = diagnosticsDashboard(
+    props.report,
+    props.previous,
+    props.previousLabel,
+    display,
+  );
   return (
     <>
       <div className="diagnostics-dashboard__metrics">

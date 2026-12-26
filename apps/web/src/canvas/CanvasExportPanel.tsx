@@ -42,12 +42,16 @@ export type CanvasExportPanelFrames = CanvasExportChosenFrames & { readonly labe
 
 export interface CanvasExportPanelProps {
   readonly offers: CanvasExportOfferList;
+  /** A refreshed destination list may describe a different version than the one on screen. */
+  readonly versionMismatch?: boolean;
   readonly refreshing?: boolean;
   readonly onRetryOffers?: () => void;
   /** Save a copy stays on the folder even when only a publisher is ready. */
   readonly folderOnly?: boolean;
   readonly loadHistory?: CanvasClient["exportHistory"];
   readonly headVersionId?: string;
+  /** A thread card can change while the Artifacts listing stays on the same version. */
+  readonly threadVersionId?: string | undefined;
   readonly onPrepare: (request: CanvasExportPrepareRequest) => Promise<CanvasExportPrepareResult>;
   readonly onDecide: (request: CanvasExportDecideRequest) => Promise<CanvasExportDecideResult>;
   /** Clears an unconfirmed-export notice without exporting again. Absent hides the action. */
@@ -58,8 +62,8 @@ export interface CanvasExportPanelProps {
   readonly folder?: CanvasExportFolderState;
   /** Called after a folder was chosen, so the offers are read again. */
   readonly onExportFolderChosen?: () => void;
-  /** Preselects a destination, such as the public link an Update starts from. */
-  readonly initialTargetId?: string;
+  /** An Update from Share may replace only this public link. */
+  readonly updateLink?: string;
   /** Closes the dialog without exporting; absent, the form offers no Cancel. */
   readonly onClose?: () => void;
   /** Limits the export to these frames, drawn as PNGs or one PDF. */
@@ -69,6 +73,18 @@ export interface CanvasExportPanelProps {
 /** The forms chosen frames are drawn in. */
 function picturesOfFrames(format: CanvasExportFormat): boolean {
   return format === "png" || format === "pdf";
+}
+
+function sameFrames(
+  left: CanvasExportChosenFrames | undefined,
+  right: CanvasExportChosenFrames | undefined,
+): boolean {
+  if (left === undefined || right === undefined) return left === right;
+  return (
+    left.blockId === right.blockId &&
+    left.frameIds.length === right.frameIds.length &&
+    left.frameIds.every((id, index) => id === right.frameIds[index])
+  );
 }
 
 const FORMAT_OPTIONS = {
@@ -132,15 +148,19 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
   const takes = (target: CanvasExportTargetOffer) =>
     target.status === "ready" &&
     (frames === undefined || target.formats.some((item) => picturesOfFrames(item)));
-  const targets = props.folderOnly
-    ? props.offers.targets.filter((target) => target.targetId === FOLDER_TARGET)
-    : props.offers.targets;
+  const fixedTarget = props.folderOnly
+    ? FOLDER_TARGET
+    : props.updateLink !== undefined
+      ? "public-link"
+      : undefined;
+  const targets =
+    fixedTarget === undefined
+      ? props.offers.targets
+      : props.offers.targets.filter((target) => target.targetId === fixedTarget);
   // A version change invalidates approvals, but must never turn a folder
   // choice into a publisher when the refreshed folder is unavailable.
-  const [targetId, setTargetId] = useState<string>(() =>
-    props.folderOnly
-      ? FOLDER_TARGET
-      : (props.initialTargetId ?? targets.find(takes)?.targetId ?? ""),
+  const [targetId, setTargetId] = useState<string>(
+    () => fixedTarget ?? targets.find(takes)?.targetId ?? "",
   );
   const historyProps = {
     canvasId: props.offers.canvasId,
@@ -154,7 +174,11 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
   );
   const formats: FormatOption[] = (
     selected !== undefined && takes(selected) ? selected.formats : []
-  ).filter((item) => frames === undefined || picturesOfFrames(item));
+  ).filter((item) =>
+    props.updateLink === undefined
+      ? frames === undefined || picturesOfFrames(item)
+      : item === "share-document",
+  );
   const decks =
     frames === undefined && selected?.targetId === FOLDER_TARGET && takes(selected)
       ? selected.editableDecks
@@ -179,14 +203,24 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
   // picker mounted and let decisions already sent finish on their original
   // version, including receipt lookup if the reply was lost.
   const reviewRevision = useRef(0);
-  const unavailable = props.onRetryOffers !== undefined;
+  const selectionKey = frames && JSON.stringify([frames.blockId, frames.frameIds]);
+  const unavailable =
+    props.onRetryOffers !== undefined || (props.updateLink !== undefined && formats.length === 0);
   useLayoutEffect(() => {
     reviewRevision.current++;
     setCard(undefined);
     setLinkPassword("");
     setFormat(undefined);
     setDeckId(undefined);
-  }, [props.offers.versionId, props.offers.sequence, unavailable]);
+  }, [
+    props.offers.canvasId,
+    props.offers.versionId,
+    props.offers.sequence,
+    props.versionMismatch,
+    props.updateLink,
+    selectionKey,
+    unavailable,
+  ]);
   // Notices the host confirmed dismissed in this panel; the next offers read
   // no longer lists them.
   const [dismissed, setDismissed] = useState<ReadonlyArray<string>>([]);
@@ -225,14 +259,17 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
     option === "editable-pptx" && editableDeck === undefined
       ? "Choose a deck from this version."
       : editableDeck?.unavailable;
-  const folder = props.folder;
+  const folder = props.updateLink === undefined ? props.folder : undefined;
   const folderView = folder?.view;
   const browse = folder?.browse;
   // The picker starts at home when its client changes. An unrelated Canvas
   // refresh must keep the person in the folder they navigated into.
   const pickerClient = useMemo(() => (browse === undefined ? undefined : { browse }), [browse]);
 
-  const loading = props.refreshing === true || folder?.busy === true;
+  const loading =
+    props.refreshing === true || folder?.busy === true || props.versionMismatch === true;
+  const approvalBlocked =
+    props.versionMismatch === true || (props.updateLink !== undefined && loading);
   async function prepare() {
     if (
       busy ||
@@ -264,6 +301,13 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
       if (revision !== reviewRevision.current) return;
       if (result.kind === "approval") {
         if (
+          props.updateLink !== undefined &&
+          result.card.destinationLinkTerms?.updatesLink !== props.updateLink
+        ) {
+          setMessage("This public link changed. Reopen Share to check it before updating.");
+          return;
+        }
+        if (
           result.card.targetId !== selected.targetId ||
           result.card.canvasId !== props.offers.canvasId ||
           result.card.versionId !== props.offers.versionId ||
@@ -271,9 +315,7 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
           result.card.format !== chosenFormat ||
           result.card.editableDeck?.blockId !== editableDeck?.blockId ||
           result.card.editableDeck?.title !== editableDeck?.title ||
-          result.card.frames?.blockId !== frames?.blockId ||
-          result.card.frames?.frameIds.length !== frames?.frameIds.length ||
-          result.card.frames?.frameIds.some((id, index) => frames?.frameIds[index] !== id) ||
+          !sameFrames(result.card.frames, frames) ||
           (props.folderOnly &&
             (result.card.destinationPath === undefined ||
               result.card.replacesExisting ||
@@ -321,7 +363,7 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
   }
 
   async function decide(decision: CanvasExportDecideRequest["decision"]) {
-    if (card === undefined) return;
+    if (card === undefined || (decision === "approved" && approvalBlocked)) return;
     const terms = card.destinationLinkTerms;
     const password = terms?.allowsPassword === true ? linkPassword : "";
     if (decision === "approved" && password !== "" && !passwordFits(password)) {
@@ -330,16 +372,19 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
       );
       return;
     }
-    const { approvalId, versionId, sequence, targetId, destinationLabel, destinationPath } = card;
-    const recover = () =>
+    const { canvasId, approvalId, versionId, sequence, targetId, format } = card;
+    const recover = (reason: LostExport["reason"] = "lost") =>
       setLost({
+        reason,
+        canvasId,
         approvalId,
         versionId,
         sequence,
-        format: card.format,
+        format,
+        frameCount: card.frames?.frameIds.length,
         targetId,
-        destinationLabel,
-        destinationPath,
+        destinationLabel: card.destinationLabel,
+        destinationPath: card.destinationPath,
       });
     setBusy(true);
     setMessage(undefined);
@@ -347,8 +392,8 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
       const result = await props.onDecide({
         schemaVersion: 1,
         kind: "canvas-export-decision",
-        canvasId: props.offers.canvasId,
-        approvalId: card.approvalId,
+        canvasId,
+        approvalId,
         decision,
         // The choice is only sent when the card actually offered one; a
         // destination with no audience never sees an audience field.
@@ -367,16 +412,26 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
       });
       setCard(undefined);
       setLinkPassword("");
+      // For this approval, contradictory frame IDs rule out count-only
+      // recovery even if the record also disagrees on another field.
+      if (
+        result.kind === "exported" &&
+        result.record.approvalId === approvalId &&
+        !sameFrames(result.record.frames, card.frames)
+      ) {
+        recover("frame-mismatch");
+        return;
+      }
       if (
         decision === "approved" &&
         ((result.kind === "refused" && result.code === "approval-required") ||
           (result.kind === "exported" &&
             (result.record.approvalId !== approvalId ||
               result.record.versionId !== versionId ||
-              result.record.canvasId !== card.canvasId ||
+              result.record.canvasId !== canvasId ||
               result.record.targetId !== targetId ||
               result.record.sequence !== sequence ||
-              result.record.format !== card.format)))
+              result.record.format !== format)))
       ) {
         recover();
         return;
@@ -423,7 +478,14 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
   }
 
   if (lost !== undefined) {
-    return <CanvasExportRecovery {...historyProps} lost={lost} onClose={props.onClose} />;
+    return (
+      <CanvasExportRecovery
+        scope={historyProps.scope}
+        loadHistory={props.loadHistory}
+        lost={lost}
+        onClose={props.onClose}
+      />
+    );
   }
 
   if (props.folderOnly && savedPath !== undefined) {
@@ -454,8 +516,16 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
       <p className="canvas-export__description" id="canvas-export-description">
         {props.folderOnly
           ? `Save version ${props.offers.sequence} to a local or synced folder. Changes to the copy stay separate from this artifact.`
-          : "Send a copy to a destination. You see the file and where it goes before it is sent."}
+          : props.updateLink !== undefined
+            ? `Review version ${props.offers.sequence} before updating this public link.`
+            : "Send a copy to a destination. You see the file and where it goes before it is sent."}
       </p>
+      {props.versionMismatch && !props.refreshing && props.onRetryOffers === undefined ? (
+        <p className="canvas-export__note" role="status">
+          Export is available for a different version. Choose Save a copy to save the version on
+          screen.
+        </p>
+      ) : null}
       {props.folderOnly && props.refreshing ? (
         <p className="canvas-export__note" role="status">
           Checking the folder…
@@ -494,7 +564,11 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
         </div>
       )}
       {card === undefined && message === undefined && props.loadHistory !== undefined ? (
-        <CanvasExportHistoryView key={props.headVersionId} {...historyProps} />
+        <CanvasExportHistoryView
+          key={`${historyProps.canvasId}:${historyProps.scope}`}
+          revisionKey={`${props.headVersionId ?? props.offers.versionId}:${props.threadVersionId ?? ""}`}
+          {...historyProps}
+        />
       ) : null}
       {notices.length > 0 ? (
         <ul className="canvas-export__statuses" data-testid="canvas-export-unconfirmed">
@@ -519,7 +593,9 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
       {targets.length === 0 ? (
         props.onRetryOffers !== undefined || props.refreshing ? null : (
           <p className="canvas-export__note" data-testid="canvas-export-empty">
-            No export destination is installed yet.
+            {props.updateLink === undefined
+              ? "No export destination is installed yet."
+              : "Public link updates are unavailable. Reopen Share to check the link."}
           </p>
         )
       ) : card === undefined ? (
@@ -852,7 +928,11 @@ export function CanvasExportPanel(props: CanvasExportPanelProps) {
               <AskAnswer disabled={busy} onClick={() => void decide("denied")} tone="way-out">
                 {props.folderOnly ? "Cancel" : "Don't export"}
               </AskAnswer>
-              <AskAnswer disabled={busy} onClick={() => void decide("approved")} tone="proceed">
+              <AskAnswer
+                disabled={busy || approvalBlocked}
+                onClick={() => void decide("approved")}
+                tone="proceed"
+              >
                 {card.targetId === FOLDER_TARGET &&
                 card.destinationPath !== undefined &&
                 !card.replacesExisting

@@ -42,6 +42,7 @@ import {
 import {
   readScriptedWorkflowAuthorityFacts,
   scriptedWorkflowFactsDigest,
+  scriptedWorkflowProjectLimitRefusal,
   type ScriptedWorkflowAuthorityFactSources,
   type ScriptedWorkflowAuthorityFactsRead,
 } from "./scriptedWorkflowAuthorityFacts";
@@ -251,12 +252,18 @@ function factThatCannotHold(
   snapshot: ScriptedWorkflowApprovalSnapshot,
 ):
   | "project-inactive"
+  | "above-project-limit"
   | "unsupported-platform"
   | "provider-disabled"
   | "model-unavailable"
   | "provider-refuses-unattended"
   | undefined {
   if (options.sources.readProject(projectId)?.lifecycle !== "active") return "project-inactive";
+  if (
+    scriptedWorkflowProjectLimitRefusal(options.sources, projectId, snapshot.level) !== undefined
+  ) {
+    return "above-project-limit";
+  }
   if (!options.platformSupported()) return "unsupported-platform";
   for (const choice of [snapshot.defaultModel, ...Object.values(snapshot.models)]) {
     if (options.sources.readProviderInstance(choice.providerInstanceId)?.enabled !== true) {

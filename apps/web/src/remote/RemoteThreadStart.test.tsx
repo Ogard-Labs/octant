@@ -15,6 +15,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
+import { TranscriptDisplayMaskContext } from "../transcript/displayMask";
 import { RemoteCodeThreadStart } from "./RemoteThreadStart";
 import {
   createNewTaskDrafts,
@@ -78,6 +79,7 @@ async function startIn(
     readonly unavailableProject?: string;
     readonly draft?: ReturnType<typeof createNewTaskDrafts>;
     readonly pickProject?: boolean;
+    readonly beforeStart?: (user: ReturnType<typeof userEvent.setup>) => Promise<void>;
   } = {},
 ): Promise<ReadonlyArray<CodeCommand>> {
   const sent: Array<CodeCommand> = [];
@@ -137,6 +139,7 @@ async function startIn(
         onCreated={() => undefined}
         projectClient={projectClient}
         providerGroups={groups}
+        {...(host.beforeStart === undefined ? {} : { workspace: { currentProjectId: summary.id } })}
         {...(host.draft
           ? {
               selectProjectRequest: {
@@ -153,6 +156,11 @@ async function startIn(
       />
     </NewTaskDraftsContext.Provider>,
   );
+  if (host.beforeStart !== undefined) {
+    const opener = await screen.findByRole("button", { name: "New thread" });
+    await waitFor(() => expect(opener).toBeEnabled());
+    await user.click(opener);
+  }
   const field = await screen.findByRole("textbox", { name: "First message" });
   if (host.pickProject) {
     await screen.findByRole("combobox", { name: "Project for the new thread" });
@@ -173,7 +181,8 @@ async function startIn(
     expect(execute).not.toHaveBeenCalled();
     return sent;
   }
-  await user.click(screen.getByRole("button", { name: "Start thread" }));
+  await host.beforeStart?.(user);
+  await user.click(screen.getByRole("button", { name: /^(Start thread|Send)$/ }));
   await waitFor(() => expect(sent).toHaveLength(1));
   return sent;
 }
@@ -292,6 +301,26 @@ describe("starting a Code thread from a browser the host's own person paired", (
     const thread = created[0]?.kind === "create-code-thread" ? created[0].thread : undefined;
     expect(thread?.executionPolicy).toBe("approval-gated");
     expect(thread?.autoApprove).toBeUndefined();
+  });
+
+  it("offers no level above the Project's highest, and starts at none", async () => {
+    const limited = {
+      ...project,
+      accessLimit: "ask-first",
+      defaultPermissionMode: "auto",
+    } as const;
+    let offered: ReadonlyArray<string | null> = [];
+    const sent = await startIn(limited, providerGroups, {
+      beforeStart: async (user) => {
+        await user.click(screen.getByRole("combobox", { name: "Access for the new thread" }));
+        offered = (await screen.findAllByRole("option")).map((option) => option.textContent);
+        await user.click(screen.getByRole("option", { name: "Default access" }));
+      },
+    });
+    expect(offered.toSorted()).toEqual(["Ask first", "Default access", "Plan"]);
+    const thread = sent[0]?.kind === "create-code-thread" ? sent[0].thread : undefined;
+    expect(thread?.executionPolicy).toBe("approval-gated");
+    expect(thread?.autoApprove).not.toBe(true);
   });
 
   it("binds the thread to the current checkout when that is the Project's default", async () => {
@@ -829,9 +858,9 @@ describe("starting a Code thread from a browser the host's own person paired", (
       {
         provider: "claude",
         sessionId: "0b4c1f2e-1111-4111-8111-111111111111" as never,
-        title: "Refactor auth guard",
+        title: "Refactor auth guard on build.internal",
         updatedAt: "2026-12-11T10:00:00.000Z" as never,
-        workingDirectory: "/repositories/notes",
+        workingDirectory: "/Users/private-login/notes",
       },
     ]);
     const terminalSessionClient: TerminalSessionClient = {
@@ -852,6 +881,13 @@ describe("starting a Code thread from a browser the host's own person paired", (
         providerGroups={providerGroups}
         terminalSessionClient={terminalSessionClient}
       />,
+      {
+        wrapper: ({ children }) => (
+          <TranscriptDisplayMaskContext value={{ enabled: true }}>
+            {children}
+          </TranscriptDisplayMaskContext>
+        ),
+      },
     );
 
     const trigger = await screen.findByRole("button", { name: "Start from a terminal session" });
@@ -860,9 +896,14 @@ describe("starting a Code thread from a browser the host's own person paired", (
 
     await user.click(trigger);
     await waitFor(() => expect(list).toHaveBeenCalledWith(project.id));
-    await user.click(await screen.findByRole("button", { name: /Refactor auth guard/ }));
+    const row = await screen.findByRole("button", {
+      name: /Refactor auth guard on ••••.*\/Users\/••••\/notes/,
+    });
+    expect(row).toHaveAttribute("title", "Refactor auth guard on ••••");
+    await user.click(row);
 
-    expect(screen.getByText("Claude Code: Refactor auth guard")).toBeVisible();
+    expect(screen.getByText("Claude Code: Refactor auth guard on ••••")).toBeVisible();
+    expect(document.body.innerHTML).not.toMatch(/build\.internal|private-login/);
     expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue(
       "Continue where this session left off.",
     );
@@ -1120,14 +1161,14 @@ describe("starting a Code thread from a browser the host's own person paired", (
       {
         provider: "codex",
         sessionId: "1b4c1f2e-2222-4222-8222-222222222222" as never,
-        title: "Draft Q4 release notes",
+        title: "Draft Q4 release notes for docs.internal",
         updatedAt: "2026-12-11T10:00:00.000Z" as never,
       },
     ]);
     const onCreated = vi.fn();
     const user = userEvent.setup();
 
-    render(
+    const draft = (
       <RemoteCodeThreadStart
         connected
         actsAsHostPerson
@@ -1153,13 +1194,30 @@ describe("starting a Code thread from a browser the host's own person paired", (
             onCreated,
           },
         }}
-      />,
+      />
+    );
+    const { rerender } = render(
+      <TranscriptDisplayMaskContext value={{ enabled: true }}>
+        {draft}
+      </TranscriptDisplayMaskContext>,
     );
     await user.click(await screen.findByRole("button", { name: "New thread" }));
     await user.click(await screen.findByRole("button", { name: "Start from a terminal session" }));
     await waitFor(() => expect(list).toHaveBeenCalledWith(workProject.id));
     await user.click(await screen.findByRole("button", { name: /Draft Q4 release notes/ }));
-    expect(screen.getByText("Codex: Draft Q4 release notes")).toBeVisible();
+    expect(screen.getByText("Codex: Draft Q4 release notes for ••••")).toBeVisible();
+    expect(document.body.innerHTML).not.toContain("docs.internal");
+    rerender(
+      <TranscriptDisplayMaskContext value={{ enabled: false }}>
+        {draft}
+      </TranscriptDisplayMaskContext>,
+    );
+    expect(screen.getByText("Codex: Draft Q4 release notes for docs.internal")).toBeVisible();
+    rerender(
+      <TranscriptDisplayMaskContext value={{ enabled: true }}>
+        {draft}
+      </TranscriptDisplayMaskContext>,
+    );
 
     await user.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
@@ -1167,7 +1225,7 @@ describe("starting a Code thread from a browser the host's own person paired", (
       expect.objectContaining({
         kind: "create-work-thread",
         projectId: workProject.id,
-        title: "Draft Q4 release notes",
+        title: "Draft Q4 release notes for docs.internal",
         terminalSession: {
           provider: "codex",
           sessionId: "1b4c1f2e-2222-4222-8222-222222222222",

@@ -128,6 +128,7 @@ import {
 } from "./keyboardShortcuts";
 import { NativeKeyboardScope } from "../ui/NativeKeyboardScope";
 import { PadWorkbench } from "./PadWorkbench";
+import { FOOT_EDGES, pageEdges } from "./pageEdges";
 import { createPlaceTabNavigator } from "./PlaceTabNavigator";
 import { PlaceColumns } from "./PlaceColumns";
 import {
@@ -331,7 +332,7 @@ function StageRootRoute({ navigation }: NativeStackScreenProps<PadStageParams, "
     // One wrapper whether or not a thread sits beside, so opening or closing
     // it keeps the main thread mounted with its scroll, view and draft.
     return (
-      <View style={styles.besideRow}>
+      <SafeAreaView edges={[...FOOT_EDGES]} style={styles.besideRow}>
         <View style={styles.fill}>{main}</View>
         {stage.besideThread === undefined ? null : (
           <>
@@ -349,7 +350,7 @@ function StageRootRoute({ navigation }: NativeStackScreenProps<PadStageParams, "
             </View>
           </>
         )}
-      </View>
+      </SafeAreaView>
     );
   }
 
@@ -705,11 +706,9 @@ function TodosRoute() {
   );
 }
 
-// iOS adds the bottom safe area to pushed screens. On Android a scroll view
-// can extend under the native tabs, so its content needs its own end padding.
-const ROOT_EDGES: ReadonlyArray<Edge> = ["left", "right"];
-const PUSHED_EDGES: ReadonlyArray<Edge> =
-  Platform.OS === "android" ? ["left", "right"] : ["left", "right", "bottom"];
+// On Android a scroll view can extend under the native tabs, so its content
+// needs its own end padding.
+const PLACE_SIDES: ReadonlyArray<Edge> = ["left", "right"];
 
 function PlaceStack(props: { readonly place: Destination }) {
   const appearance = useAppearance();
@@ -732,10 +731,7 @@ function PlaceStack(props: { readonly place: Destination }) {
         <Stack.Navigator
           initialRouteName={`${props.place}Root`}
           screenLayout={({ children, route }) => (
-            <SafeAreaView
-              edges={[...(route.name === `${props.place}Root` ? ROOT_EDGES : PUSHED_EDGES)]}
-              style={styles.fill}
-            >
+            <SafeAreaView edges={pageEdges(route.name, PLACE_SIDES)} style={styles.fill}>
               {children}
             </SafeAreaView>
           )}
@@ -877,7 +873,7 @@ function UsageWidgetSyncBridge() {
 
 // PadControls already reserves the right safe area outside the stage.
 // Applying it again here leaves a second cutout-width gap in landscape.
-const PAD_STAGE_EDGES: ReadonlyArray<Edge> = Platform.OS === "android" ? [] : ["bottom"];
+const STAGE_SIDES: ReadonlyArray<Edge> = [];
 
 function PadStageStack() {
   const appearance = useAppearance();
@@ -890,8 +886,8 @@ function PadStageStack() {
   return (
     <PadStage.Navigator
       initialRouteName="stageRoot"
-      screenLayout={({ children }) => (
-        <SafeAreaView edges={[...PAD_STAGE_EDGES]} style={styles.fill}>
+      screenLayout={({ children, route }) => (
+        <SafeAreaView edges={pageEdges(route.name, STAGE_SIDES)} style={styles.fill}>
           {children}
         </SafeAreaView>
       )}

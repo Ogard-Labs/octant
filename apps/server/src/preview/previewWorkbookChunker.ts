@@ -16,13 +16,14 @@ import {
   type WorkbookFrozenPane,
   type WorkbookMergedCells,
   type WorkbookMergedRange,
+  type WorkbookNumericColumns,
 } from "@octant/contracts/previews";
 import { officeRelationships, visitOfficeXml } from "./previewOfficeXml";
 import {
-  workbookDateDisplay,
+  workbookNumberDisplay,
   workbookFormats,
   type WorkbookDateSystem,
-} from "./previewWorkbookDates";
+} from "./previewWorkbookFormats";
 import { columnNumber, readMerge } from "../work/workWorkbookRange";
 import { readWorkZip } from "../work/workZipPort";
 import {
@@ -64,6 +65,7 @@ export interface WorkbookWorksheet {
   readonly sheetId?: number;
   readonly frozenPane?: WorkbookFrozenPane;
   readonly mergedCells?: WorkbookMergedCells;
+  readonly numericColumns?: ReadonlyMap<number, WorkbookNumericColumns>;
   readonly rows: ReadonlyArray<ReadonlyArray<WorkbookCellValue>>;
   readonly details: ReadonlyMap<number, readonly WorkbookCellDetail[]>;
 }
@@ -192,6 +194,7 @@ function decodeWorksheet(
 ) {
   const rows: WorkbookCellValue[][] = [];
   const details = new Map<number, WorkbookCellDetail[]>();
+  const numericColumns = new Map<number, [number, number[]]>();
   let truncated = false;
   let row = 0;
   let cells: WorkbookCellValue[] = [];
@@ -294,7 +297,7 @@ function decodeWorksheet(
       while (cells.length < column - 1) cells.push("");
       const display =
         document && cell.type === "n" && cell.inline === undefined
-          ? workbookDateDisplay(
+          ? workbookNumberDisplay(
               document.formats,
               system,
               cell.style,
@@ -302,7 +305,12 @@ function decodeWorksheet(
               value,
             )
           : undefined;
-      cells.push(display ?? value);
+      if (typeof display === "object") {
+        cells.push(display.amount);
+        const entry = numericColumns.get(row);
+        if (entry) entry[1].push(column);
+        else numericColumns.set(row, [row, [column]]);
+      } else cells.push(display ?? value);
       if (formula !== undefined || cell.type === "e") {
         const rowDetails = details.get(row) ?? [];
         if (cell.type === "e") {
@@ -351,7 +359,16 @@ function decodeWorksheet(
     )
       mergedCells = "unsupported";
   }
-  return { rows, details, truncated, frozenPane, mergedCells, protectedSheet, hasTables };
+  return {
+    rows,
+    details,
+    numericColumns,
+    truncated,
+    frozenPane,
+    mergedCells,
+    protectedSheet,
+    hasTables,
+  };
 }
 
 /** Decode stored values and formula text only. Never calculate or follow links. */
@@ -380,6 +397,7 @@ export function parseWorkbook(
         ...(document && spec.sheetId && !decoded.hasTables && { sheetId: spec.sheetId }),
         rows: decoded.rows,
         details: decoded.details,
+        ...(decoded.numericColumns.size && { numericColumns: decoded.numericColumns }),
         ...(decoded.frozenPane ? { frozenPane: decoded.frozenPane } : {}),
         ...(decoded.mergedCells ? { mergedCells: decoded.mergedCells } : {}),
       });
@@ -520,13 +538,15 @@ function* workbookWindows(
       const startColumn = 1;
       const window: Array<readonly WorkbookCellValue[]> = [];
       const cellDetails: WorkbookCellDetail[] = [];
+      const numericColumns: WorkbookNumericColumns[] = [];
       let windowBytes = 0;
       let endColumn = startColumn;
       while (rowIndex < sheet.rows.length && window.length < budget.maxRowsPerChunk) {
         const row = sheet.rows[rowIndex];
         if (row === undefined) break;
         const details = includeCellDetails ? sheet.details.get(rowIndex + 1) : undefined;
-        const rowBytes = estimateRowBytes(row, details);
+        const numbers = includeCellDetails ? sheet.numericColumns?.get(rowIndex + 1) : undefined;
+        const rowBytes = estimateRowBytes(row, details, numbers);
         if (window.length > 0 && windowBytes + rowBytes > MAX_PREVIEW_CHUNK_TEXT_BYTES) break;
         if (
           rowBytes > MAX_PREVIEW_CHUNK_TEXT_BYTES ||
@@ -537,6 +557,7 @@ function* workbookWindows(
         }
         window.push(row);
         if (details) cellDetails.push(...details);
+        if (numbers) numericColumns.push(numbers);
         windowBytes += rowBytes;
         renderedBytes += rowBytes;
         endColumn = Math.max(endColumn, row.length);
@@ -587,6 +608,7 @@ function* workbookWindows(
           worksheetName: sheet.name,
           ...(layout?.sheetId && { sheetId: layout.sheetId }),
           rows: window,
+          ...(numericColumns.length ? { numericColumns } : {}),
           ...(cellDetails.length ? { cellDetails } : {}),
           ...(frozenPane ? { frozenPane } : {}),
           ...(mergedCells ? { mergedCells } : {}),
@@ -609,7 +631,11 @@ function mergeAllowance(workbook: ParsedWorkbook, cap: number | undefined): numb
     if (sheet.frozenPane)
       remaining -= Buffer.byteLength(JSON.stringify({ frozenPane: sheet.frozenPane }));
     for (const [index, row] of sheet.rows.entries()) {
-      remaining -= estimateRowBytes(row, sheet.details.get(index + 1));
+      remaining -= estimateRowBytes(
+        row,
+        sheet.details.get(index + 1),
+        sheet.numericColumns?.get(index + 1),
+      );
       if (remaining <= 0) return 0;
     }
   }
@@ -619,8 +645,12 @@ function mergeAllowance(workbook: ParsedWorkbook, cap: number | undefined): numb
 function estimateRowBytes(
   row: readonly WorkbookCellValue[],
   details: readonly WorkbookCellDetail[] | undefined,
+  numericColumns: WorkbookNumericColumns | undefined,
 ): number {
+  // Count each row's metadata as a standalone array, even if rows later
+  // share a window, so the same row costs the same across chunk boundaries.
   let bytes = details ? Buffer.byteLength(JSON.stringify(details)) : 0;
+  if (numericColumns) bytes += Buffer.byteLength(JSON.stringify([numericColumns]));
   for (const cell of row) bytes += estimateCellBytes(cell);
   return bytes;
 }

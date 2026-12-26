@@ -51,6 +51,7 @@ import {
   usageLimitFromReading,
 } from "@octant/domain";
 import { codeProjectAgentsMayUpdateIssues } from "@octant/domain/project-policy";
+import { accessWithinProjectLimit } from "@octant/domain/guardrail-policy";
 import { resolveConnectedGitHubRepository } from "../code/connectedRepository";
 import {
   physicalDirectoryIdentity,
@@ -2404,6 +2405,10 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
             providerInstanceId: thread.providerInstanceId,
             modelId: thread.modelId,
           }),
+        projectAccessLimit: (thread) => {
+          const project = persistence.readProject(thread.projectId);
+          return project?.type === "code" ? project.accessLimit : undefined;
+        },
         cleanedUpWorktree: cleanedUpWorktreeOf((id) => deps.managedWorktreeReceipts.load(id)),
         windowAccess: {
           canAccessProject: canAccessCodeProject,
@@ -5190,8 +5195,9 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       readProject: (projectId) => persistence.readProject(projectId),
       remotes: { remotes: observeProjectRemotes },
       git: createNodePullRequestWorkThreadGitPort(),
-      resolveDefaults: async (windowId) => {
+      resolveDefaults: async (windowId, projectId) => {
         const bootstrap = await boardRouteCodeService.bootstrap(windowId);
+        const project = persistence.readProject(projectId);
         const defaultModel = bootstrap.settings.defaultModel;
         const fallbackThread = bootstrap.threads.find((entry) => entry.lifecycle === "active");
         const providerInstanceId =
@@ -5201,7 +5207,10 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         return {
           providerInstanceId,
           modelId,
-          executionPolicy: bootstrap.settings.defaultExecutionPolicy,
+          executionPolicy: accessWithinProjectLimit(
+            { executionPolicy: bootstrap.settings.defaultExecutionPolicy },
+            project?.type === "code" ? project.accessLimit : undefined,
+          ).executionPolicy,
           permissionPersistence: bootstrap.settings.defaultPermissionPersistence,
         };
       },

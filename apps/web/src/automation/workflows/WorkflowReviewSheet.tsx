@@ -91,6 +91,8 @@ const REFUSAL_WORDS: Readonly<Record<string, string>> = {
   "stale-generation":
     "The workflow or its triggers changed since you opened this. Close the sheet and review it again.",
   "project-inactive": "The Project is not active.",
+  "above-project-limit":
+    "This run's level is above this Project's highest level. Change it on the Project's page, or cancel the run.",
   "project-unavailable": "The Project is not available.",
   "provider-disabled": "A provider you chose is disabled.",
   unauthorized: "These choices are not authorized.",

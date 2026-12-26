@@ -1,7 +1,7 @@
 import { officeRelationships, visitOfficeXml } from "./previewOfficeXml";
 
 export type WorkbookDateSystem = 1900 | 1904 | "unknown";
-type CellFormat = "number" | "date" | "dateTime" | "unknown";
+type CellFormat = "number" | keyof typeof formatters | "date" | "dateTime" | "unknown";
 const DAY_MS = 86_400_000;
 // Excel's limits for cell formats and custom number formats. Count records
 // as read, regardless of declared sizes or repeated identifiers.
@@ -10,6 +10,12 @@ const MAX_NUMBER_FORMATS = 206;
 class FormatLimitExceeded extends Error {}
 
 function builtInFormat(id: number): CellFormat {
+  if (id === 1) return "0";
+  if (id === 2) return "0.00";
+  if (id === 3) return "#,##0";
+  if (id === 4) return "#,##0.00";
+  if (id === 9) return "0%";
+  if (id === 10) return "0.00%";
   if (id >= 14 && id <= 17) return "date";
   if (id === 22) return "dateTime";
   // These slots depend on the workbook locale. Missing custom formats
@@ -27,6 +33,9 @@ function customFormat(code: string): CellFormat {
     .trim()
     .toLowerCase();
   const tokens = pattern.replace(/\[[^[\]]*\]/g, "");
+  // Only built-in IDs establish percentage precision. A custom section
+  // can change the scale, sign or meaning of the displayed value.
+  if (tokens.includes("%")) return "unknown";
   // A single m or mm can mean minutes in a clock, but mmm names a month.
   const month = tokens.includes("m") && !/[hs]|\[[hms]+\]/.test(pattern);
   if (!month && !/[yd]|mmm/.test(tokens)) return "number";
@@ -62,21 +71,34 @@ function readFormats(bytes: Uint8Array): readonly CellFormat[] {
   const formats: CellFormat[] = [];
   let numberFormats = 0;
   let styleFormats = 0;
+  let sawNumberFormats = false;
   let sawCellFormats = false;
   let ambiguous = false;
   visitOfficeXml(bytes, "x:styleSheet", {
-    open(name, attrs, parent) {
-      if (name === "x:numFmts" && (parent !== "x:styleSheet" || sawCellFormats)) ambiguous = true;
+    open(name, attrs, parent, depth) {
+      // Skipping an unfamiliar record can hide an override or shift every
+      // subsequent cell style index. Discard the lookup in either case.
+      if (parent === "x:cellXfs" && name !== "x:xf") ambiguous = true;
+      if (parent === "x:numFmts" && name !== "x:numFmt") ambiguous = true;
+      if (name === "x:numFmts") {
+        if (depth !== 1 || sawNumberFormats || sawCellFormats) ambiguous = true;
+        sawNumberFormats = true;
+      }
       if (name === "x:numFmt" && parent === "x:numFmts") {
         if (++numberFormats > MAX_NUMBER_FORMATS) throw new FormatLimitExceeded();
         const id = index(attrs.get("numFmtId") ?? "");
+        // An unreadable override could refer to a built-in format.
+        if (id < 0) {
+          ambiguous = true;
+          return;
+        }
         const code = attrs.get("formatCode");
         const format = code ? customFormat(code) : "unknown";
         const conflict = id < 164 && builtInFormat(id) !== format;
         custom.set(id, custom.has(id) || conflict ? "unknown" : format);
       }
       if (name === "x:cellXfs") {
-        if (sawCellFormats || parent !== "x:styleSheet") ambiguous = true;
+        if (sawCellFormats || depth !== 1) ambiguous = true;
         sawCellFormats = true;
       }
       if (name !== "x:xf") return;
@@ -105,17 +127,49 @@ function hasFraction(raw: string): boolean {
   return places > 0 && /[1-9]/.test(mantissa.replace(".", "").slice(-places));
 }
 
-/** Only for numeric cells. Keep the original spelling whenever a date is uncertain. */
-export function workbookDateDisplay(
+function numberFormatter(style: "decimal" | "percent", places: 0 | 2, useGrouping = false) {
+  return new Intl.NumberFormat("en-US", {
+    style,
+    useGrouping,
+    minimumFractionDigits: places,
+    maximumFractionDigits: places,
+    signDisplay: "negative",
+  });
+}
+
+const formatters = {
+  "0": numberFormatter("decimal", 0),
+  "0.00": numberFormatter("decimal", 2),
+  "#,##0": numberFormatter("decimal", 0, true),
+  "#,##0.00": numberFormatter("decimal", 2, true),
+  "0%": numberFormatter("percent", 0),
+  "0.00%": numberFormatter("percent", 2),
+};
+
+/** Only for numeric cells. Keep the original spelling when the format or value is uncertain. */
+export function workbookNumberDisplay(
   formats: readonly CellFormat[],
   system: WorkbookDateSystem,
   style: string | undefined,
   raw: string,
   value: unknown,
-): string | undefined {
+): string | { readonly amount: string } | undefined {
   const format = formats[index(style ?? "0")];
   if (format === "number" || !raw) return undefined;
   if (!format || format === "unknown") return raw + " (unknown format)";
+  if (format !== "date" && format !== "dateTime") {
+    const formatter = formatters[format];
+    const unavailable =
+      raw + (format.endsWith("%") ? " (percentage unavailable)" : " (number format unavailable)");
+    // Match the editor's input length and reject underflow. An actual zero
+    // can have an arbitrarily large exponent, so format it without one.
+    if (typeof value !== "number" || raw.length > 128) return unavailable;
+    if (value === 0 && !hasFraction(raw)) return { amount: formatter.format(0) };
+    if (Math.abs(value) < 2 ** -1022) return unavailable;
+    // storedValue validated the decimal syntax. Give Intl those exact digits
+    // so scaling and rounding happen once, even next to a half-way point.
+    return { amount: formatter.format(raw as `${number}`) };
+  }
   if (system === "unknown") return raw + " (unknown date system)";
   const unavailable = raw + " (date unavailable)";
   if (typeof value !== "number" || value < (system === 1900 ? 1 : 0)) return unavailable;

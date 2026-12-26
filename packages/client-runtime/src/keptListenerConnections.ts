@@ -44,6 +44,8 @@ export class KeptListenerConnections<Connection extends KeepableConnection = Kee
   #resting: Resting<Connection>[] = [];
   #generation = 0;
   #stopped = false;
+  /** Opened ahead and not there yet. */
+  #coming = 0;
 
   constructor(options: { readonly now?: () => number; readonly most?: number } = {}) {
     this.#now = options.now ?? Date.now;
@@ -94,6 +96,28 @@ export class KeptListenerConnections<Connection extends KeepableConnection = Kee
     connection.rest(() => this.#close(connection));
     const extra = this.#resting.length > this.#most ? this.#resting[0] : undefined;
     if (extra !== undefined) this.#close(extra.connection);
+  }
+
+  /**
+   * Opens connections until `wanted` wait or are on their way, for requests
+   * that are about to be made. A computer has only so many places, so those on
+   * their way count. One that does not open is missed by nobody.
+   */
+  openAhead(wanted: number, forMs: number, open: () => Promise<Connection | undefined>): void {
+    const generation = this.#generation;
+    while (!this.#stopped && this.#resting.length + this.#coming < wanted) {
+      this.#coming += 1;
+      void open()
+        .then(
+          (connection) => {
+            if (connection !== undefined) this.keep(connection, forMs, generation);
+          },
+          () => undefined,
+        )
+        .finally(() => {
+          this.#coming -= 1;
+        });
+    }
   }
 
   /** Closes what is unused, and lets nothing in use come back. */

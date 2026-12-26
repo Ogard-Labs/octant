@@ -118,7 +118,7 @@ export type WorkRequestsDependencies = Pick<ServerStart, "persistence"> & {
    * list, so a host that has not attached the engine yet lists none.
    */
   readonly scriptedWorkflowQuestions?: PendingRequestSources["workflowQuestions"];
-} & Pick<FoundationsWiring, "isProjectPolicyTargetAllowed"> &
+} & Pick<FoundationsWiring, "isProjectPolicyTargetAllowed" | "readWindowReach"> &
   Pick<
     AuthorityWiring,
     | "agentRunPersistence"
@@ -177,6 +177,7 @@ export type WorkRequestsDependencies = Pick<ServerStart, "persistence"> & {
 
 export function wireWorkRequests(deps: WorkRequestsDependencies) {
   const {
+    readWindowReach,
     hubActScopeSlot,
     agentRunInteractions,
     agentRunOrchestration,
@@ -266,6 +267,9 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
   projectService.onWorkProjectArchived((project) => {
     workRequestService.interruptProject(project.id);
   });
+  projectService.onAccessLimitChanged((project, actor) => {
+    if (project.type === "work") workThreadService.lowerThreadsToProjectLimit(project.id, actor);
+  });
   const workRequestApplication = new WorkRequestApplicationService({
     requests: workRequestService,
     projects: projectService,
@@ -310,8 +314,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
             return undefined;
           }
         },
-        workspace: (windowId) =>
-          persistence.readWindowWorkspace(decodeWindowId(windowId))?.workspace,
+        workspace: (windowId) => readWindowReach(decodeWindowId(windowId)),
         hasActiveProject: (projectId, mode) => projectService.hasActiveProject(projectId, mode),
       },
       input,
@@ -769,9 +772,16 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
             startsWithoutPerson: startsWithoutPerson(run),
             updatedAt: run.updatedAt,
             readableBy: (windowId) =>
-              authorizeAgentRunCancellation({ persistence, workThreadProjection, run, windowId }) &&
+              authorizeAgentRunCancellation({
+                persistence,
+                readWindowReach,
+                workThreadProjection,
+                run,
+                windowId,
+              }) &&
               authorizeAgentRunParentThread({
                 persistence,
+                readWindowReach,
                 workThreadProjection,
                 parentThreadId: run.parentThreadId,
                 windowId,

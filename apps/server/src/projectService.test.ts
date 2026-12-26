@@ -1971,6 +1971,43 @@ describe("ProjectService", () => {
     );
   });
 
+  it("sets a Project's highest level as one event, and tells its observers once it is kept", async () => {
+    const fixture = fixtureService({ projects: [chatProject(), codeProject()] });
+    const observed: unknown[] = [];
+    fixture.service.onAccessLimitChanged((project, actor) => {
+      // The limit is kept before anyone is told of it.
+      observed.push([project.accessLimit, fixture.append.mock.calls.length, actor?.kind]);
+      throw new Error("a thread could not be moved");
+    });
+    const device = {
+      kind: "remote-device",
+      actorId: "55000000-0000-4000-8000-000000000001",
+      deviceId: "55000000-0000-4000-8000-000000000001",
+    } as never;
+    const change = (projectId: typeof workId, accessLimit: "ask-first" | null) =>
+      fixture.service.executeProject(
+        windowId,
+        { kind: "change-project-access-limit", projectId, expectedVersion: 1, accessLimit },
+        device,
+      );
+    await expect(change(chatId, "ask-first")).rejects.toMatchObject({
+      failure: { category: "invalid" },
+    });
+    // There is no limit to lift yet.
+    await expect(change(workId, null)).rejects.toMatchObject({ failure: { category: "invalid" } });
+    expect(fixture.append).not.toHaveBeenCalled();
+    expect(observed).toEqual([]);
+
+    await expect(change(workId, "ask-first")).resolves.toMatchObject({
+      kind: "project-access-limit-changed",
+      project: { accessLimit: "ask-first", version: 2 },
+    });
+    expect(fixture.append.mock.calls[0]?.[0]?.events?.[0]?.eventName).toBe(
+      "project.access-limit-changed@1",
+    );
+    expect(observed).toEqual([["ask-first", 1, "remote-device"]]);
+  });
+
   it("journals one event when a Code Project stops agents commenting on pull requests or lets them push to the default branch", async () => {
     const fixture = fixtureService({ projects: [chatProject(), codeProject()] });
     await expect(

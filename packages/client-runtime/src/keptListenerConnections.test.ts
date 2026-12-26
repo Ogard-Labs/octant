@@ -366,6 +366,8 @@ describe("what never uses a kept connection", () => {
 
     expect(lines.map((line) => line.asked)).toEqual([
       ["GET /one"],
+      // Opened beside the hello for what may follow it.
+      [],
       ["GET /api/remote/hello?nonce=1", "GET /two"],
     ]);
   });
@@ -396,6 +398,83 @@ describe("what never uses a kept connection", () => {
       [["GET /two"], true],
       [["GET /three"], true],
     ]);
+  });
+});
+
+describe("connections opened beside a hello", () => {
+  const HELLO = "/api/remote/hello?nonce=1";
+
+  it("carry what the app asks for together once the computer answered", async () => {
+    const { port, lines } = computer();
+    const { get, kept } = listenerFetch(port);
+    await (await get(HELLO)).text();
+    await settle();
+    expect(kept.waiting).toBe(3);
+
+    await Promise.all(["/one", "/two", "/three"].map(async (path) => (await get(path)).text()));
+    expect(lines).toHaveLength(3);
+    expect(lines.flatMap((line) => line.asked).sort()).toEqual([
+      "GET /api/remote/hello?nonce=1",
+      "GET /one",
+      "GET /three",
+      "GET /two",
+    ]);
+  });
+
+  it("are no more than are missing, and leave when nothing uses them", async () => {
+    const { port, lines } = computer();
+    const { get, kept } = listenerFetch(port);
+    await (await get(HELLO)).text();
+    await settle();
+    await (await get(HELLO)).text();
+    await settle();
+    expect(lines).toHaveLength(4);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(lines.filter((line) => !line.closed).flatMap((line) => line.asked)).toEqual([
+      "GET /api/remote/hello?nonce=1",
+      "GET /api/remote/hello?nonce=1",
+    ]);
+    kept.stop();
+  });
+
+  it("are closed when the app was locked while they opened", async () => {
+    const { port, lines } = computer();
+    const opening: Array<() => void> = [];
+    const { get, kept } = listenerFetch({
+      ...port,
+      open: async (request) => {
+        if (request.request.byteLength === 0) {
+          await new Promise<void>((resolve) => opening.push(resolve));
+        }
+        return await port.open(request);
+      },
+    });
+    await (await get(HELLO)).text();
+    kept.stop();
+    for (const open of opening) open();
+    await settle();
+    expect(lines).toHaveLength(3);
+    expect(lines.every((line) => line.closed)).toBe(true);
+  });
+
+  it("say nothing when they do not open, and are none where a connection takes one request", async () => {
+    const { port, lines } = computer();
+    const { get, kept } = listenerFetch({
+      ...port,
+      open: async (request) =>
+        request.request.byteLength === 0
+          ? { status: "failed", reason: "unreachable" }
+          : await port.open(request),
+    });
+    expect(await (await get(HELLO)).text()).toBe("ok");
+    await settle();
+    expect(kept.waiting).toBe(1);
+    expect(lines).toHaveLength(1);
+
+    const single = computer(undefined, { oneRequestEach: true });
+    await (await listenerFetch(single.port).get(HELLO)).text();
+    await settle();
+    expect(single.lines.every((line) => line.closed)).toBe(true);
   });
 });
 

@@ -30,7 +30,8 @@ import { Surface, SurfaceHeader, SurfaceSection } from "../surface/SurfaceHeader
 import { DiagnosticsDashboardView } from "./DiagnosticsDashboardView";
 import { HostHealthSection } from "./HostHealthSection";
 import { UsageName } from "./UsageName";
-import { readableModelId } from "../providers/providerModelLabel";
+import { useSettingsDisplay } from "../privacy/displayMask";
+import { displayModelName } from "../providers/providerModelLabel";
 import { formatDay } from "./usageHistoryPresentation";
 import { absoluteTimeFormatter } from "../lib/relativeTime";
 import "./usageWorkspace.css";
@@ -206,6 +207,7 @@ type LoadState =
  * as unavailable rather than zero.
  */
 export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
+  const display = useSettingsDisplay();
   const timeZone = props.timeZone ?? resolveTimeZone();
   const now = props.now ?? Date.now;
   const [preset, setPreset] = useState<RangePreset>("7d");
@@ -419,7 +421,7 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
               { id: "", label: "All providers" },
               ...(props.providers ?? []).map((provider) => ({
                 id: String(provider.id),
-                label: provider.displayName,
+                label: display.label(provider.displayName),
               })),
             ]}
             value={filter.providerInstanceId ?? ""}
@@ -457,7 +459,7 @@ export function TurnDiagnosticsWorkspace(props: TurnDiagnosticsWorkspaceProps) {
 
       {state.status === "failure" ? (
         <OctantAlert onRetry={refresh} tone="danger">
-          <p>{state.message}</p>
+          <p>{display.label(state.message)}</p>
         </OctantAlert>
       ) : null}
 
@@ -598,6 +600,7 @@ function TrendTableSection({ report }: { readonly report: TurnDiagnosticsReport 
 }
 
 function ModelSection({ report }: { readonly report: TurnDiagnosticsReport }) {
+  const display = useSettingsDisplay();
   return (
     <SurfaceSection label="Turn health by model">
       <p className="usage-workspace__note">
@@ -632,8 +635,8 @@ function ModelSection({ report }: { readonly report: TurnDiagnosticsReport }) {
               return (
                 <Fragment key={key}>
                   <tr className="turn-diagnostics__model-row">
-                    <th scope="row" title={String(row.modelId)}>
-                      {readableModelId(String(row.modelId))}
+                    <th scope="row" title={display.label(row.modelId)}>
+                      {displayModelName(row.modelId, display.label)}
                       <UsageName id={String(row.providerInstanceId)} kind="provider" />
                     </th>
                     <td>{pair(row.decodeTokensPerSecond, rate)}</td>
@@ -661,12 +664,14 @@ function ModelSection({ report }: { readonly report: TurnDiagnosticsReport }) {
                           <dt>Likely misses</dt>
                           <dd>{row.likelyCacheMisses}</dd>
                         </div>
-                        <div>
-                          <dt>Cost</dt>
-                          <dd>
-                            {row.costUsd === undefined ? "Not reported" : dollars(row.costUsd)}
-                          </dd>
-                        </div>
+                        {display.enabled ? null : (
+                          <div>
+                            <dt>Cost</dt>
+                            <dd>
+                              {row.costUsd === undefined ? "Not reported" : dollars(row.costUsd)}
+                            </dd>
+                          </div>
+                        )}
                       </dl>
                     </td>
                   </tr>
@@ -681,6 +686,7 @@ function ModelSection({ report }: { readonly report: TurnDiagnosticsReport }) {
 }
 
 function FailureSection({ report }: { readonly report: TurnDiagnosticsReport }) {
+  const display = useSettingsDisplay();
   const when = useWhen();
   const unexplained =
     report.totals.stopReasons.failed -
@@ -714,7 +720,9 @@ function FailureSection({ report }: { readonly report: TurnDiagnosticsReport }) 
                   <td>{when(group.firstAt)}</td>
                   <td>{when(group.lastAt)}</td>
                   <td className="turn-diagnostics__message">
-                    {group.lastMessage ?? "No message kept"}
+                    {group.lastMessage === undefined
+                      ? "No message kept"
+                      : display.label(group.lastMessage)}
                   </td>
                 </tr>
               ))}
@@ -733,6 +741,7 @@ function FailureSection({ report }: { readonly report: TurnDiagnosticsReport }) 
 }
 
 function ToolSection({ report }: { readonly report: TurnDiagnosticsReport }) {
+  const display = useSettingsDisplay();
   if (report.tools.length === 0) return null;
   return (
     <SurfaceSection label="Tools">
@@ -767,7 +776,7 @@ function ToolSection({ report }: { readonly report: TurnDiagnosticsReport }) {
               const finished = tool.calls - tool.unfinished;
               return (
                 <tr key={tool.toolName}>
-                  <th scope="row">{tool.toolName}</th>
+                  <th scope="row">{display.label(tool.toolName)}</th>
                   <td>{tool.calls.toLocaleString("en")}</td>
                   <td>{countAndShare(tool.failed, tool.calls)}</td>
                   <td>{tool.unfinished}</td>
@@ -824,6 +833,7 @@ function TroubledTurnSection(props: {
 }) {
   const when = useWhen();
   const shortWhen = useShortWhen();
+  const display = useSettingsDisplay();
   const turns = props.report.troubledTurns;
   if (turns.length === 0) return null;
   return (
@@ -855,6 +865,7 @@ function TroubledTurnSection(props: {
           <tbody>
             {turns.map((turn, index) => {
               const subjectType = SUBJECT_TYPE[turn.mode];
+              const reason = display.label(failureWords(turn.failure));
               return (
                 <tr key={`${turn.threadId}/${turn.endedAt}/${index}`}>
                   <th scope="row">
@@ -865,12 +876,12 @@ function TroubledTurnSection(props: {
                   <td className="turn-diagnostics__thread">
                     <UsageName id={turn.threadId} kind={subjectType} />
                   </td>
-                  <td className="turn-diagnostics__model" title={String(turn.modelId)}>
-                    {readableModelId(String(turn.modelId))}
+                  <td className="turn-diagnostics__model" title={display.label(turn.modelId)}>
+                    {displayModelName(turn.modelId, display.label)}
                   </td>
                   <td>{STOP_WORDS[turn.stopReason]}</td>
-                  <td className="turn-diagnostics__reason" title={failureWords(turn.failure)}>
-                    {failureWords(turn.failure)}
+                  <td className="turn-diagnostics__reason" title={reason}>
+                    {reason}
                   </td>
                   <td>{turn.toolFailures}</td>
                   <td>{turn.retries}</td>
@@ -897,6 +908,7 @@ function TroubledTurnSection(props: {
 }
 
 function CacheMissSection({ report }: { readonly report: TurnDiagnosticsReport }) {
+  const display = useSettingsDisplay();
   const when = useWhen();
   if (report.cacheMisses.length === 0) return null;
   return (
@@ -924,7 +936,9 @@ function CacheMissSection({ report }: { readonly report: TurnDiagnosticsReport }
                 <td>
                   <UsageName id={miss.threadId} kind="thread" />
                 </td>
-                <td title={String(miss.modelId)}>{readableModelId(String(miss.modelId))}</td>
+                <td title={display.label(miss.modelId)}>
+                  {displayModelName(miss.modelId, display.label)}
+                </td>
                 <td>{miss.inputTokens.toLocaleString("en")}</td>
                 <td>{milliseconds(miss.gapMs)}</td>
               </tr>

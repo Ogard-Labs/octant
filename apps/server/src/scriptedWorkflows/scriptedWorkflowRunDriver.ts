@@ -371,6 +371,7 @@ export type ScriptedWorkflowApprovalAnswer =
 export type ScriptedWorkflowReauthorizeRefusal =
   | "facts-changed"
   | "project-inactive"
+  | "above-project-limit"
   | "provider-disabled"
   | "model-unavailable"
   | "provider-refuses-unattended"

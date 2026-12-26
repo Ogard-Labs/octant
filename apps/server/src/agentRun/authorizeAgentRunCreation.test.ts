@@ -31,6 +31,7 @@ import {
   clampTurnAccessPosture,
   contextKeyForProject,
   defaultWindowWorkspace,
+  type WindowReach,
 } from "@octant/domain";
 import { describe, expect, it, vi } from "vitest";
 import { WINDOW_AUTHORITY_TTL_MS, WindowAuthorityStore } from "../windowAuthorityStore";
@@ -170,7 +171,7 @@ function workProject(): Project {
 }
 
 function authorize(input: {
-  readonly workspace?: WindowWorkspace;
+  readonly workspace?: WindowReach;
   readonly device?: "full" | "restricted";
   readonly purged?: boolean;
   readonly chat?: ReturnType<typeof chatThread>;
@@ -201,10 +202,6 @@ function authorize(input: {
           input.driverKindFor?.(String(providerInstanceId)) ?? input.parentDriverKind;
         return driverKind === undefined ? undefined : { driverKind };
       },
-      readWindowWorkspace: () =>
-        input.workspace === undefined
-          ? undefined
-          : { workspace: input.workspace, aggregateVersion: 0 as never },
       readChatThread: (threadId: ChatThreadId) =>
         input.chat !== undefined && String(input.chat.id) === String(threadId)
           ? input.chat
@@ -223,6 +220,7 @@ function authorize(input: {
           ? input.work
           : undefined,
     } as never,
+    readWindowReach: () => input.workspace,
     parentThreadId: parentId(input.parentThreadId),
     windowId: String(ids.window),
     isPairedDeviceScope: () => input.device !== undefined,
@@ -955,6 +953,39 @@ describe("authorizeAgentRunCreation", () => {
         workspace,
         code: thread,
         parentThreadId: String(thread.id),
+      }),
+    ).toBeUndefined();
+  });
+
+  it("lets a Code parent on the window's Zen desk start helpers without a pane of its own", () => {
+    const thread = codeThread();
+    const workspace = {
+      ...defaultWindowWorkspace(ids.window),
+      contextByMode: {
+        ...defaultWindowWorkspace(ids.window).contextByMode,
+        code: contextKeyForProject("code", LOCAL_HOST_ID, ids.otherProject, "/other"),
+      },
+    };
+    const input = { code: thread, parentThreadId: String(thread.id) };
+    expect(authorize({ ...input, workspace })).toBeUndefined();
+    const facts = authorize({
+      ...input,
+      workspace: {
+        ...workspace,
+        deskThreads: () => [
+          { mode: "code", threadId: String(thread.id), projectId: thread.projectId },
+        ],
+      },
+    });
+    expect(facts?.parentMode).toBe("code");
+    // Another thread of the same Project on the desk does not stand in for it.
+    expect(
+      authorize({
+        ...input,
+        workspace: {
+          ...workspace,
+          deskThreads: () => [{ mode: "code", threadId: "another", projectId: thread.projectId }],
+        },
       }),
     ).toBeUndefined();
   });

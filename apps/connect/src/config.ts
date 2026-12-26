@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { isConnectAddress } from "@octant/contracts/octant-connect";
 import { decodeUserEmailAddress } from "@octant/contracts/user-profile";
 import { connectEmailKey } from "@octant/domain/octant-connect-policy";
+import { DEFAULT_ACCOUNT_MEGABITS } from "./carrier.ts";
+import { DEFAULT_MAX_SOCKETS } from "./relay.ts";
 
 export interface SmtpConfig {
   readonly host: string;
@@ -39,6 +41,10 @@ export interface ConnectConfig {
   readonly share: ShareServiceConfig | undefined;
   /** Whether `X-Forwarded-For` names the client; only behind the deployment's own proxy. */
   readonly trustProxy: boolean;
+  /** What one account's connections may carry in a second, in megabits; 0 for no limit. */
+  readonly accountMegabits: number;
+  /** How many sockets of signed-in apps and computers may be open. */
+  readonly maxSockets: number;
 }
 
 export type ConnectConfigResult =
@@ -84,6 +90,28 @@ function port(env: Environment, name: string, fallback: number, minimum: number)
   if (raw === undefined) return fallback;
   const parsed = /^\d{1,5}$/.test(raw) ? Number(raw) : Number.NaN;
   if (!(parsed >= minimum && parsed <= 65_535)) throw new Refused(`${name} is not a port number.`);
+  return parsed;
+}
+
+function megabits(env: Environment, name: string): number {
+  const raw = value(env, name);
+  if (raw === undefined) return DEFAULT_ACCOUNT_MEGABITS;
+  if (!/^\d{1,6}$/.test(raw)) {
+    throw new Refused(`${name} is a whole number of megabits a second, or 0 for no limit.`);
+  }
+  return Number(raw);
+}
+
+/** A proxy has about 28,000 ports to reach this service from, and needs some for all else. */
+const MOST_SOCKETS = 24_000;
+
+function sockets(env: Environment, name: string): number {
+  const raw = value(env, name);
+  if (raw === undefined) return DEFAULT_MAX_SOCKETS;
+  const parsed = /^\d{1,5}$/.test(raw) ? Number(raw) : 0;
+  if (parsed < 1 || parsed > MOST_SOCKETS) {
+    throw new Refused(`${name} is a whole number from 1 to ${String(MOST_SOCKETS)}.`);
+  }
   return parsed;
 }
 
@@ -251,6 +279,8 @@ export function readConnectConfig(
         provider: oidc,
         share: share(env, readFile),
         trustProxy: env["OCTANT_CONNECT_TRUST_PROXY"] === "1",
+        accountMegabits: megabits(env, "OCTANT_CONNECT_ACCOUNT_MEGABITS"),
+        maxSockets: sockets(env, "OCTANT_CONNECT_MAX_SOCKETS"),
       },
     };
   } catch (error) {

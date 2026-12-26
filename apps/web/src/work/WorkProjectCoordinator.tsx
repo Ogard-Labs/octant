@@ -20,7 +20,12 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { RefreshCw } from "../ui/icons";
 import { useWorkCoordinatorState } from "./useWorkCoordinatorState";
-import { allowedApprovalLevels, approveWorkCoordinatorProposal } from "./workCoordinatorApproval";
+import { useProjectAccessLimit } from "../code/GuardrailLevelIndicator";
+import {
+  allowedApprovalLevels,
+  approveWorkCoordinatorProposal,
+  chosenApprovalLevel,
+} from "./workCoordinatorApproval";
 import {
   readWorkCoordinatorAttempt,
   type WorkCoordinatorProposalEntry,
@@ -60,6 +65,7 @@ export function WorkProjectCoordinator(props: WorkProjectCoordinatorProps) {
 
   const [open, setOpen] = useState(false);
   const [chosen, setChosen] = useState<string>();
+  const accessLimit = useProjectAccessLimit(String(props.projectId));
   const [selectedLevels, setSelectedLevels] = useState<
     Readonly<Record<string, WorkCoordinatorWorkerLevel>>
   >({});
@@ -159,15 +165,6 @@ export function WorkProjectCoordinator(props: WorkProjectCoordinatorProps) {
       }
       return props.client.executeCoordinator(command);
     });
-  }
-
-  function chosenLevel(entry: WorkCoordinatorProposalEntry): WorkCoordinatorWorkerLevel {
-    const proposed = entry.proposal.workerOptions?.access ?? "ask-first";
-    const picked = selectedLevels[String(entry.proposal.id)];
-    const allowed = allowedApprovalLevels(proposed);
-    return picked !== undefined && allowed.some((option) => option.id === picked)
-      ? picked
-      : proposed;
   }
 
   return (
@@ -290,8 +287,12 @@ export function WorkProjectCoordinator(props: WorkProjectCoordinatorProps) {
             {proposals.map((entry) => {
               const attempt = readWorkCoordinatorAttempt(entry);
               const proposed = entry.proposal.workerOptions?.access ?? "ask-first";
-              const levelOptions = allowedApprovalLevels(proposed);
-              const level = chosenLevel(entry);
+              const levelOptions = allowedApprovalLevels(proposed, accessLimit);
+              const level = chosenApprovalLevel(
+                entry,
+                selectedLevels[String(entry.proposal.id)],
+                accessLimit,
+              );
               const coordinatorForProposal =
                 projectThreads.find(
                   (thread) => String(thread.id) === String(entry.proposal.coordinatorThreadId),

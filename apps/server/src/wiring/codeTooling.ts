@@ -212,6 +212,7 @@ export type CodeToolingDependencies = Pick<ServerStart, "options" | "persistence
   > &
   Pick<
     FoundationsWiring,
+    | "readWindowReach"
     | "browserAuthority"
     | "externalLinkedWorktrees"
     | "workThreadProjection"
@@ -238,6 +239,7 @@ export type CodeToolingDependencies = Pick<ServerStart, "options" | "persistence
 
 export function wireCodeTooling(deps: CodeToolingDependencies) {
   const {
+    readWindowReach,
     childCodeThreads,
     hubActScopeSlot,
     browserAuthority,
@@ -362,7 +364,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
       return (
         windowAuthorityStore.listWindowIds().some((id) => String(id) === String(scopeId)) &&
         windowCanAccessWorkProject({
-          workspace: persistence.readWindowWorkspace(scopeId)?.workspace,
+          workspace: readWindowReach(scopeId),
           projectId,
         })
       );
@@ -373,7 +375,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
       workTask: createServerWorkActionTask({
         store: serverProjectStore,
         readThread: (id) => workThreadProjection.read(id),
-        workspace: (id) => persistence.readWindowWorkspace(id)?.workspace,
+        workspace: readWindowReach,
         isWindowLive: (id) =>
           windowAuthorityStore.listWindowIds().some((live) => String(live) === String(id)),
         isPersonPairedDevice: personPairedDevice,
@@ -1189,7 +1191,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
             String(thread.projectId) === projectId &&
             (personPairedDevice(windowId) ||
               windowCanAccessWorkProject({
-                workspace: persistence.readWindowWorkspace(windowId)?.workspace,
+                workspace: readWindowReach(windowId),
                 projectId: thread.projectId,
               }))
           );
@@ -1204,7 +1206,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
         // A projectless Chat turn is the person's own; the route already
         // admits only the host person and paired devices acting as them.
         if (thread.projectId === undefined) return projectId === null;
-        const workspace = persistence.readWindowWorkspace(windowId)?.workspace;
+        const workspace = readWindowReach(windowId);
         return (
           String(thread.projectId) === projectId &&
           (personPairedDevice(windowId) ||

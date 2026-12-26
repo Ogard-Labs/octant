@@ -3116,6 +3116,41 @@ describe("WorkTurnService", () => {
     });
   });
 
+  it("holds every turn to its Project's highest level, a routine's own level included, and records the level it used", async () => {
+    const ran = async (
+      threadAccess: WorkAccess,
+      accessLimit: "no-full-access" | "ask-first",
+      runLevel?: WorkAccess,
+    ) => {
+      const seen: Array<WorkAccess | undefined> = [];
+      const fixture = serviceFixture({
+        threadAccess,
+        project: workProject({ accessLimit }),
+        turnRuntime: {
+          run: async (input) => {
+            seen.push(input.access);
+            return { kind: "completed", response: "Done" };
+          },
+        },
+      });
+      const result = await fixture.service.startFirstTurn(
+        ids.window,
+        startCommand(),
+        runLevel === undefined ? undefined : { runLevel },
+      );
+      await fixture.waitForIdle();
+      expect(result.kind === "accepted" && result.turn.capabilities.confinement).toBe(
+        "project-root-confined",
+      );
+      return seen;
+    };
+    expect(await ran("ask-first", "no-full-access", "full-access")).toEqual(["ask-first"]);
+    expect(await ran("full-access", "no-full-access")).toEqual(["ask-first"]);
+    expect(await ran("auto-accept-edits", "ask-first")).toEqual(["ask-first"]);
+    expect(await ran("auto-accept-edits", "no-full-access")).toEqual(["auto-accept-edits"]);
+    expect(await ran("plan", "ask-first")).toEqual(["plan"]);
+  });
+
   it("runs a routine's turn in a Plan thread as a Plan turn, whatever level the routine was given", async () => {
     const seen: Array<WorkAccess | undefined> = [];
     const fixture = serviceFixture({

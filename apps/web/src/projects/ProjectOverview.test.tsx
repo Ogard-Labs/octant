@@ -1090,6 +1090,45 @@ describe("ProjectOverview", () => {
     expect(screen.queryByRole("button", { name: /relink|new root/i })).not.toBeInTheDocument();
   });
 
+  it("sets the highest access of a Work or Code Project by its id, and offers a Chat Project none", async () => {
+    const user = userEvent.setup();
+    const onAccessLimitChange = vi.fn(async () => true);
+    const overview = (project: object) => (
+      <ProjectOverview
+        onAccessLimitChange={onAccessLimitChange}
+        onArchive={vi.fn()}
+        onRelink={vi.fn()}
+        onRename={vi.fn()}
+        project={
+          {
+            id: "20000000-0000-4000-8000-000000000007",
+            name: "Billing",
+            lifecycle: "active",
+            pinned: false,
+            rank: "0/1",
+            version: 1,
+            createdAt: "2026-07-21T12:00:00.000Z",
+            updatedAt: "2026-07-21T12:00:00.000Z",
+            ...project,
+          } as never
+        }
+      />
+    );
+    const { rerender } = render(
+      overview({ type: "code", binding: { canonicalRoot: "/opaque/code-root" } }),
+    );
+    await user.click(screen.getByRole("button", { name: "Manage Highest access" }));
+    await user.click(screen.getByRole("combobox", { name: "Highest access for this Project" }));
+    await user.click(await screen.findByRole("option", { name: "Ask first" }));
+    expect(onAccessLimitChange).toHaveBeenCalledExactlyOnceWith(
+      "20000000-0000-4000-8000-000000000007",
+      "ask-first",
+    );
+
+    rerender(overview({ type: "chat" }));
+    expect(screen.queryByRole("button", { name: "Manage Highest access" })).toBeNull();
+  });
+
   it("the switch shows on when never set and sends the off command, for Work and Code Projects only", async () => {
     const user = userEvent.setup();
     const onCrossProjectThreadReadsChange = vi.fn(async () => true);

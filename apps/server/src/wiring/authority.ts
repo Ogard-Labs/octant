@@ -7,7 +7,11 @@ import type { ClientPrincipal } from "../clientPrincipal";
 import { ThreadNarration } from "../speech/narrationTool";
 import { ThreadTranscription } from "../speech/transcriptionTool";
 import { createSpeechGates } from "../speech/speechGates";
-import { workThreadAccessOf, threadAccessOf } from "@octant/domain/guardrail-policy";
+import {
+  accessWithinProjectLimit,
+  workThreadAccessOf,
+  threadAccessOf,
+} from "@octant/domain/guardrail-policy";
 import { decodeWorkThreadId } from "@octant/contracts";
 import { decodeCodeThreadId } from "@octant/contracts";
 import { LOCAL_HOST_ID } from "@octant/contracts";
@@ -262,12 +266,14 @@ export function wireAuthority(deps: AuthorityDependencies) {
       const codeSettings = persistence.readCodeSettings()?.settings;
       const workSettings = deps.workThreadProjection.settings();
       const settings = mode === "work" ? workSettings : codeSettings;
-      const defaultExecutionPolicy =
+      const defaultExecutionPolicy = accessWithinProjectLimit(
         project?.type !== "chat" && project?.defaultPermissionMode !== undefined
-          ? threadAccessOf(project.defaultPermissionMode).executionPolicy
+          ? threadAccessOf(project.defaultPermissionMode)
           : mode === "work"
-            ? workThreadAccessOf(workSettings?.defaultAccess ?? "ask-first").executionPolicy
-            : (codeSettings?.defaultExecutionPolicy ?? "approval-gated");
+            ? workThreadAccessOf(workSettings?.defaultAccess ?? "ask-first")
+            : { executionPolicy: codeSettings?.defaultExecutionPolicy ?? "approval-gated" },
+        project === undefined || project.type === "chat" ? undefined : project.accessLimit,
+      ).executionPolicy;
       return {
         executionPolicy:
           code?.executionPolicy ??

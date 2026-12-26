@@ -8,7 +8,9 @@ import {
   nestedWordParts,
   packageBytes,
   sharedWorkbookParts,
+  slideTableParts,
   speakerNotesParts,
+  textBoxParts,
   substitute,
   type OfficeFormat,
 } from "../work/workOfficeRevisionFixtures";
@@ -112,10 +114,44 @@ it("keeps duplicate PowerPoint text in a group, table and footer across notes an
   const notes = "ppt/notesSlides/notesSlide1.xml";
   substitute(parts, slide, "<a:t>First</a:t>", "<a:t>Revenue</a:t>");
   const save = createOfficeFile("pptx", parts);
-  const before = "# Revenue\n- Revenue\n> Discuss\n> Revenue\n---\n# Last\n- Fixed";
+  const before =
+    "# Revenue\n- Revenue\n|1.1.1/257.6 Revenue\n> Discuss\n> Revenue\n---\n# Last\n- Fixed";
   const revised = before.replace("> Revenue", "> R&D");
   substitute(parts, notes, "<a:t>Revenue</a:t>", "<a:t>R&amp;D</a:t>");
   await save(before, revised);
   substitute(parts, slide, "<a:t>enue</a:t>", "<a:t>ised &amp; approved</a:t>");
   await save(revised, revised.replace("- Revenue", "- Revised & approved"));
+});
+
+it("patches only the repeated text in the chosen box and paragraph on consecutive saves", async () => {
+  const parts = textBoxParts();
+  const slide = "ppt/slides/slide2.xml";
+  const save = createOfficeFile("pptx", parts);
+  const before =
+    "# First\n@1.1/257.9 Revenue\n- Revenue\n|1.1.1/257.6 Revenue\n@2.1/257.7 Revenue\n@2.3/257.7 Revenue\n> Discuss\n> Revenue\n---\n# Last\n- Fixed";
+  const revised = before.replace("@2.3/257.7 Revenue", "@2.3/257.7  R&D <final> 😃 ");
+  substitute(parts, slide, "<a:t>Reve</a:t>", "<a:t> R&amp;D &lt;final&gt; 😃 </a:t>");
+  substitute(parts, slide, "<a:t>nue</a:t>", "<a:t></a:t>");
+  await save(before, revised);
+  substitute(parts, slide, "<a:t>Revenue</a:t>", "<a:t>--- and # heading</a:t>");
+  await save(revised, revised.replace("@1.1/257.9 Revenue", "@1.1/257.9 --- and # heading"));
+});
+
+it("keeps all XML outside the selected table run byte-for-byte across two cell saves", async () => {
+  const parts = slideTableParts();
+  const slide = "ppt/slides/slide2.xml";
+  const save = createOfficeFile("pptx", parts);
+  const before =
+    "# First\n- Revenue\n|1.1.1/257.6 Revenue\n|2.1.1/257.7 Revenue\n|2.2.1/257.7 Revenue\n|2.2.2/257.7 Revenue" +
+    "\n> Discuss\n> Revenue\n---\n# Last\n- Fixed";
+  const after = before.replace("|2.2.2/257.7 Revenue", "|2.2.2/257.7  R&D <final> 😃 ");
+  substitute(parts, slide, "<a:t>Reve&#110;ue</a:t>", "<a:t> R&amp;D &lt;final&gt; 😃 </a:t>");
+  await save(before, after);
+  substitute(
+    parts,
+    slide,
+    "<a:t> R&amp;D &lt;final&gt; 😃 </a:t>",
+    "<a:t>--- and &gt; notes</a:t>",
+  );
+  await save(after, after.replace(" R&D <final> 😃 ", "--- and > notes"));
 });

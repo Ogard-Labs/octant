@@ -367,7 +367,9 @@ for coordinator threads ([Octant instructions](octant-instructions.md#settings))
 open Instructions. **Hide account emails and usernames** remains
 independent of the [Broadcast display policy](secret-guard.md#broadcast-display-masking).
 Broadcast is off by default. Its [transcript](secret-guard.md#transcript-rendering),
-[diff preview](secret-guard.md#diff-previews), [file preview and Settings](secret-guard.md#file-previews-and-settings)
+[terminal](secret-guard.md#terminal-rendering),
+[diff preview](secret-guard.md#diff-previews) and
+[file preview, Usage and Settings](secret-guard.md#file-previews-and-settings)
 rendering scopes have no Settings control, saved preference or effect on
 the existing reveal action. Threads has a **Settled threads** group with **Settle threads automatically** (the master switch, setting id
 `put-away-when-done`, on by default; it was labelled **Settle threads when they're done** before the
@@ -1820,7 +1822,9 @@ Project, each with Revoke, under **What you have allowed**, beside Remembered
 websites. Taking a remembered answer back narrows what an agent may do, so
 **Forget** and **Revoke** there run at once and are not red. Settings › Threads shows the
 global guardrail level with one-click change, which governs Work and Code alike; a Work or Code Project overrides it from
-its overview (Default access), and each thread's header shows the level in force
+its overview (Default access, and
+[Highest access](approvals.md#a-projects-highest-level) for the most its threads
+may do), and each thread's header shows the level in force
 and the scope it came from, in one quiet line ("Auto · set by this Project").
 The levels, top to bottom, are Ask first,
 Accept edits, Auto, and Full access; Full access is the lowest, and there is

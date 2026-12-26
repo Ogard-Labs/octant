@@ -4,9 +4,14 @@ import {
   createTerminalSessionClient,
   type TerminalSessionClient,
 } from "@octant/client-runtime/terminal-session-client";
-import type { ImportedTerminalSession } from "@octant/contracts";
+import {
+  MAX_IMPORTED_TERMINAL_ENTRY_LENGTH,
+  type ImportedTerminalSession,
+} from "@octant/contracts";
 import { absoluteTimeFormatter } from "../lib/relativeTime";
+import { useTranscriptDisplayMask } from "../transcript/displayMask";
 import { TERMINAL_SESSION_TOOL_NAMES } from "./terminalSessionsReadAhead";
+import { useSessionLabel } from "./useSessionLabel";
 
 /**
  * The terminal session a Work or Code thread started from, above its own
@@ -21,6 +26,8 @@ export function ImportedTerminalHistory(props: {
   /** For tests; the host's client otherwise. */
   readonly client?: TerminalSessionClient;
 }) {
+  const label = useSessionLabel();
+  const mask = useTranscriptDisplayMask();
   const client = useMemo(() => {
     if (props.client !== undefined) return props.client;
     if (props.serverUrl === undefined || props.windowCapability === undefined) return undefined;
@@ -56,7 +63,7 @@ export function ImportedTerminalHistory(props: {
       summary={
         <>
           <span className="imported-history__title">
-            Started from a {tool} session: {imported.title}
+            Started from a {tool} session: {label(imported.title)}
           </span>
           <span className="imported-history__meta">
             {imported.entries.length === 1 ? "1 message" : `${imported.entries.length} messages`} ·
@@ -75,7 +82,9 @@ export function ImportedTerminalHistory(props: {
         {imported.truncated ? " Older messages were left out." : ""}
       </p>
       {imported.workingDirectory === undefined ? null : (
-        <p className="imported-history__note">Original folder: {imported.workingDirectory}</p>
+        <p className="imported-history__note">
+          Original folder: {label(imported.workingDirectory)}
+        </p>
       )}
       {imported.continuity === undefined ? null : (
         <p className="imported-history__note">
@@ -88,7 +97,14 @@ export function ImportedTerminalHistory(props: {
         {imported.entries.map((entry, index) => (
           <li className="imported-history__entry" data-role={entry.role} key={index}>
             <span className="imported-history__role">{entry.role === "user" ? "You" : tool}</span>
-            <p className="imported-history__text">{entry.text}</p>
+            <p className="imported-history__text">
+              {mask &&
+              imported.truncated &&
+              entry.text.length === MAX_IMPORTED_TERMINAL_ENTRY_LENGTH &&
+              entry.text.endsWith("…")
+                ? "••••"
+                : (mask?.(entry.text) ?? entry.text)}
+            </p>
           </li>
         ))}
       </ol>

@@ -163,7 +163,11 @@ typing for the wrong Project because the panes look alike).
   root of this host.
 - **Admission set:** for one mode, the lead Project plus every pane context's
   Project in that mode's visible layout. It is derived, never stored on its own.
-  A stowed layout admits nothing.
+  A stowed layout admits nothing. While the window's Zen desk is in front, the
+  Projects of the threads on it count as well, each in its thread's own mode
+  ([Zen](workspace-presentation.md#zen)). `windowAdmitsProject` judges a
+  `WindowReach`: the workspace, and those desk threads read when a check needs
+  them. The desk half is never part of the workspace the host stores.
 - **Mixed layout:** a layout whose panes hold more than one Project.
 - **Turn's own Project:** the Project of the thread the turn runs in, captured
   when the turn starts (as the checkout already is).

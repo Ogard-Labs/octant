@@ -8488,6 +8488,7 @@ function LaunchedShell(
       setProjectCrossProjectThreadReads: projectController.setCrossProjectThreadReads,
       setProjectNativeProviders: projectController.setNativeProviders,
       setProjectPermissionMode: projectController.setCodePermissionMode,
+      setProjectAccessLimit: projectController.setAccessLimit,
       setProjectAutoReviewer: projectController.setCodeAutoReviewer,
       setProjectAgentMemoryWrites: projectController.setAgentMemoryWrites,
       askAgainForProjectGeneration: projectController.askAgainForGeneration,
@@ -13135,6 +13136,7 @@ function LaunchedShell(
                             allProjects={projectController.allProjects}
                             archiveOpen={archiveOpen}
                             artifactLibraryOpen={artifactLibraryOpen}
+                            {...(artifactLibraryOpen ? { canvasRevisionsById } : {})}
                             automationCenterVisible={automationCenterOpen}
                             {...(automationCenterFocusId === undefined
                               ? {}

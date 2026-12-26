@@ -14,6 +14,7 @@ import type {
 import { decodeCodeThreadId, decodeWorkThreadId } from "@octant/contracts";
 import {
   defaultPermissionModeFor,
+  levelWithinProjectLimit,
   defaultWorkPermissionModeFor,
   workThreadAccessOf,
 } from "@octant/domain/guardrail-policy";
@@ -74,7 +75,11 @@ export function createTaskAccessSubjectReader(deps: TaskAccessSubjectDependencie
                 scope:
                   project?.type === "code" &&
                   (project.defaultPermissionMode !== undefined ||
-                    project.codeAccessPersistence === "project-default")
+                    project.codeAccessPersistence === "project-default" ||
+                    !levelWithinProjectLimit(
+                      defaultPermissionModeFor({ settings }),
+                      project.accessLimit,
+                    ))
                     ? ("project" as const)
                     : ("global" as const),
               },
@@ -112,7 +117,11 @@ export function createTaskAccessSubjectReader(deps: TaskAccessSubjectDependencie
             default: {
               mode: defaultWorkPermissionModeFor({ project, settings }),
               scope:
-                project?.defaultPermissionMode !== undefined
+                project?.defaultPermissionMode !== undefined ||
+                !levelWithinProjectLimit(
+                  defaultWorkPermissionModeFor({ settings }),
+                  project?.accessLimit,
+                )
                   ? ("project" as const)
                   : ("global" as const),
             },

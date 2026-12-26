@@ -8,7 +8,11 @@ import {
   type ScriptedWorkflowRefusalPhase,
 } from "@octant/contracts/scripted-workflows";
 import { canonicalizeScriptedWorkflowJson } from "@octant/domain/scripted-workflow-canonical-json";
-import { workThreadAccessOf } from "@octant/domain/guardrail-policy";
+import {
+  permissionModeOfWorkAccess,
+  projectLimitRefusal,
+  workThreadAccessOf,
+} from "@octant/domain/guardrail-policy";
 import {
   lowerScriptedWorkflowLevel,
   type ScriptedWorkflowFoldedRun,
@@ -191,6 +195,22 @@ function readPrincipal(
   return { kind: "remote-device", deviceId, actsAsPerson };
 }
 
+/**
+ * Why a workflow may not run at this level under its Project's highest one;
+ * undefined when it may. A run keeps the level it was approved for, so one
+ * above the limit is refused rather than run at a level nobody reviewed.
+ */
+export function scriptedWorkflowProjectLimitRefusal(
+  sources: Pick<ScriptedWorkflowAuthorityFactSources, "readProject">,
+  projectId: string,
+  level: ScriptedWorkflowLevel,
+): string | undefined {
+  const project = sources.readProject(projectId);
+  return project === undefined || project.type === "chat"
+    ? undefined
+    : projectLimitRefusal(permissionModeOfWorkAccess(level), project.accessLimit);
+}
+
 /** A child runs at the lower of its own level and each ancestor's, never its revision's reviewed level. */
 function runLevelOf(
   store: Pick<ScriptedWorkflowEventStore, "readRun">,
@@ -233,6 +253,12 @@ export function createScriptedWorkflowLiveFacts(
     if (snapshot === undefined || principal === undefined || level === undefined) return false;
     // A run is approved for its own level: a snapshot approved for another one never holds.
     if (!SCRIPTED_WORKFLOW_LEVELS.includes(snapshot.level) || snapshot.level !== level) {
+      return false;
+    }
+    if (
+      scriptedWorkflowProjectLimitRefusal(sources, String(run.started.projectId), level) !==
+      undefined
+    ) {
       return false;
     }
     const approved = scriptedWorkflowFactsDigest(snapshot.facts);

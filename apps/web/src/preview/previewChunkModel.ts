@@ -1,4 +1,5 @@
 import type {
+  DocumentListMarker,
   PreviewChunk,
   PreviewDelimiter,
   SlideTable,
@@ -35,6 +36,7 @@ export interface WorkbookViewModel {
     readonly sheetId: number | undefined;
     readonly frozenPane: WorkbookFrozenPane | undefined;
     readonly mergedCells: WorkbookMergedCells | undefined;
+    readonly numericColumns: ReadonlyMap<number, ReadonlySet<number>>;
     readonly details: ReadonlyMap<string, WorkbookCellDetail>;
     readonly rows: ReadonlyArray<ReadonlyArray<WorkbookCellValue>>;
   }>;
@@ -51,7 +53,12 @@ interface DocumentList {
   readonly ordered: boolean;
   readonly id: number;
   readonly level: number;
-  readonly items: Array<DocumentParagraph & { readonly children: DocumentList[] }>;
+  readonly items: Array<
+    DocumentParagraph & {
+      readonly marker: DocumentListMarker | undefined;
+      readonly children: DocumentList[];
+    }
+  >;
 }
 
 interface DocumentTable {
@@ -144,6 +151,7 @@ export function buildWorkbookViewModel(chunks: ReadonlyArray<PreviewChunk>): Wor
       sheetId: number | undefined;
       frozenPane: WorkbookFrozenPane | undefined;
       mergedCells: WorkbookMergedCells | undefined;
+      numericColumns: Map<number, ReadonlySet<number>>;
       rows: Array<readonly WorkbookCellValue[]>;
       details: Map<string, WorkbookCellDetail>;
     }
@@ -160,6 +168,7 @@ export function buildWorkbookViewModel(chunks: ReadonlyArray<PreviewChunk>): Wor
         sheetId: chunk.payload.sheetId,
         frozenPane: chunk.payload.frozenPane,
         mergedCells: chunk.payload.mergedCells,
+        numericColumns: new Map(),
         rows: [],
         details: new Map(),
       };
@@ -178,6 +187,10 @@ export function buildWorkbookViewModel(chunks: ReadonlyArray<PreviewChunk>): Wor
     ) {
       entry.sheetId = undefined;
       if (entry.mergedCells) entry.mergedCells = "unsupported";
+    } else {
+      for (const [row, columns] of chunk.payload.numericColumns ?? []) {
+        entry.numericColumns.set(row, new Set(columns));
+      }
     }
     for (const row of chunk.payload.rows) entry.rows.push(row);
     for (const detail of chunk.payload.cellDetails ?? []) {
@@ -214,12 +227,17 @@ export function buildDocumentViewModel(
     const text = slice ? slice(offset, offset + original.length) : original;
     offset += original.length + 1;
     if (structure?.kind === "list") {
-      const { level, id, ordered } = structure;
-      while (lists.length && (lists.at(-1)?.level ?? 0) > level) lists.pop();
+      const { level, id } = structure;
+      // A document can put an identity in a counter. Keep it out of both
+      // the visible marker and the list's start and value attributes.
+      const ordered = structure.ordered && !(display.enabled && structure.marker);
       let list = lists.at(-1);
-      if (list?.level === level && (list.id !== id || list.ordered !== ordered)) {
+      while (
+        list &&
+        (list.level > level || list.id !== id || (list.level === level && list.ordered !== ordered))
+      ) {
         lists.pop();
-        list = undefined;
+        list = lists.at(-1);
       }
       if (list?.level !== level) {
         const parent = lists.at(-1)?.items.at(-1);
@@ -228,7 +246,12 @@ export function buildDocumentViewModel(
         else blocks.push(list);
         lists.push(list);
       }
-      list.items.push({ index, text, children: [] });
+      list.items.push({
+        index,
+        text,
+        marker: display.enabled ? undefined : structure.marker,
+        children: [],
+      });
       continue;
     }
     lists.length = 0;

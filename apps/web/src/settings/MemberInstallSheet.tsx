@@ -12,6 +12,7 @@ import type {
   ShieldServer,
 } from "@octant/contracts/shield-servers";
 import { useEffect, useId, useState } from "react";
+import { useSettingsDisplay } from "../privacy/displayMask";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
@@ -57,12 +58,29 @@ type SheetState =
 
 export interface MemberInstallSheetProps {
   readonly server: ShieldServer;
+  readonly maskedServerLabel?: string | undefined;
   /** Set only after the person chooses permanent installation in the SSH review. */
   readonly adopt?: boolean;
   readonly client: Pick<ShieldServersClient, "memberInstall">;
   readonly onClose: () => void;
   /** Opens the guide to putting a computer on Tailscale or a private network. */
   readonly onOpenPrivateNetworkGuide?: (() => void) | undefined;
+}
+
+/** Keep the plan and the person's choices, but never confirm an unseen destination. */
+export function MaskedMemberPlan({ onClose }: { readonly onClose: () => void }) {
+  return (
+    <>
+      <p className="member-install__note">
+        Review the server identity and proposed changes with masking off before continuing.
+      </p>
+      <OctantDialogFooter>
+        <OctantButton onClick={onClose} type="button" variant="outline">
+          Cancel
+        </OctantButton>
+      </OctantDialogFooter>
+    </>
+  );
 }
 
 /**
@@ -72,6 +90,9 @@ export interface MemberInstallSheetProps {
  */
 export function MemberInstallSheet(props: MemberInstallSheetProps) {
   const { server, client, adopt } = props;
+  const display = useSettingsDisplay();
+  const serverName = display.enabled ? (props.maskedServerLabel ?? "Server") : server.alias;
+  const title = `Make ${serverName} an Octant computer`;
   const titleId = useId();
   const addressId = useId();
   const [state, setState] = useState<SheetState>({ kind: "reading" });
@@ -171,7 +192,7 @@ export function MemberInstallSheet(props: MemberInstallSheetProps) {
       current = false;
       clearTimeout(timer);
     };
-  }, [client, runningId]);
+  }, [client.memberInstall, runningId]);
 
   async function confirm(plan: MemberInstallPlan, listenAddress: string) {
     setConfirming(true);
@@ -200,15 +221,15 @@ export function MemberInstallSheet(props: MemberInstallSheetProps) {
   return (
     <OctantDialog
       className="member-install__dialog"
-      label={`Make ${server.alias} an Octant computer`}
+      label={title}
       labelledBy={titleId}
       onClose={props.onClose}
       open
     >
-      <OctantDialogHeader title={`Make ${server.alias} an Octant computer`} titleId={titleId} />
+      <OctantDialogHeader title={title} titleId={titleId} />
       {state.kind === "reading" ? (
         <p className="member-install__note" role="status">
-          Reading {server.alias} over SSH…
+          Reading {serverName} over SSH…
         </p>
       ) : null}
       {state.kind === "download" ? (
@@ -228,7 +249,11 @@ export function MemberInstallSheet(props: MemberInstallSheetProps) {
       ) : null}
       {state.kind === "refused" ? (
         <>
-          <OctantAlert tone="danger">{state.message}</OctantAlert>
+          <OctantAlert tone="danger">
+            {display.enabled
+              ? "Octant could not complete the installation request."
+              : state.message}
+          </OctantAlert>
           {state.reason === "no-private-address" &&
           props.onOpenPrivateNetworkGuide !== undefined ? (
             <OctantButton
@@ -242,7 +267,10 @@ export function MemberInstallSheet(props: MemberInstallSheetProps) {
           ) : null}
         </>
       ) : null}
-      {state.kind === "plan" ? (
+      {state.kind === "plan" && display.enabled ? (
+        <MaskedMemberPlan onClose={props.onClose} />
+      ) : null}
+      {state.kind === "plan" && !display.enabled ? (
         <>
           <dl aria-label="What Octant will do" className="member-install__facts">
             <dt>Server</dt>
@@ -345,7 +373,7 @@ export function MemberInstallSheet(props: MemberInstallSheetProps) {
               <li data-state={step.state} key={step.step}>
                 <span className="member-install__step-name">{STEP_LABELS[step.step]}</span>
                 <span className="member-install__step-state">{STATE_LABELS[step.state]}</span>
-                {step.message === undefined ? null : (
+                {step.message === undefined || display.enabled ? null : (
                   <span className="member-install__step-message">{step.message}</span>
                 )}
               </li>
@@ -354,11 +382,11 @@ export function MemberInstallSheet(props: MemberInstallSheetProps) {
           <div aria-live="polite">
             {state.progress.state === "installed" ? (
               <p className="member-install__note">
-                {server.alias} is ready. Pair directly from Connections to start working there.
+                {serverName} is ready. Pair directly from Connections to start working there.
               </p>
             ) : state.progress.state === "joined" ? (
               <p className="member-install__note">
-                {server.alias} is now an Octant computer in your hub.
+                {serverName} is now an Octant computer in your hub.
               </p>
             ) : state.progress.state === "failed" ? (
               <p className="member-install__note">Nothing ran after the step that failed.</p>

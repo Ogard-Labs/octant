@@ -9,6 +9,7 @@ import { useState } from "react";
 import { useFullAccessWarning } from "../code/FullAccessWarning";
 import { PERMISSION_MODE_OPTIONS } from "../code/PermissionModePicker";
 import { OctantSelectField } from "../ui/base/OctantSelect";
+import { levelWithinProjectLimit } from "@octant/domain/guardrail-policy";
 
 type BoundProjectSummary = Extract<ProjectSummary, { readonly type: "code" | "work" }>;
 
@@ -18,8 +19,6 @@ const optionsFor = (modes: ReadonlyArray<(typeof PERMISSION_MODE_OPTIONS)[number
   { id: FOLLOW_SETTINGS, label: "Same as Settings" },
   ...modes.map((option) => ({ id: option.id, label: option.label })),
 ];
-// Work shares Code's levels, Plan included.
-const MODE_OPTIONS = optionsFor(PERMISSION_MODE_OPTIONS);
 
 export interface ProjectPermissionModeSectionProps {
   readonly project: BoundProjectSummary;
@@ -64,7 +63,13 @@ export function ProjectPermissionModeSection(props: ProjectPermissionModeSection
             void props.onChange(mode).finally(() => setPending(false));
           });
         }}
-        options={MODE_OPTIONS}
+        // Work shares Code's levels, Plan included. A level above the
+        // Project's highest is left out: no thread here could start at it.
+        options={optionsFor(
+          PERMISSION_MODE_OPTIONS.filter(({ id }) =>
+            levelWithinProjectLimit(id, props.project.accessLimit),
+          ),
+        )}
         value={value}
       />
       <span className="text-xs text-muted-foreground">Strict</span>

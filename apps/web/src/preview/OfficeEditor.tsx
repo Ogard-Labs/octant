@@ -18,6 +18,7 @@ import { OctantField, OctantFieldDescription, OctantFieldLabel } from "../ui/bas
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import {
+  matchesSlideCell,
   officeFields,
   replaceOfficeField,
   selectionLabel,
@@ -229,7 +230,9 @@ function ReviewOfficeEdit({
   const partId = useId();
   const display = useFileDisplay();
   const fieldRef = useRef<HTMLTextAreaElement>(null);
-  const [fields] = useState(() => officeFields(source.text, selection));
+  const [fields] = useState(() =>
+    officeFields(source.text, selection).filter((entry) => matchesSlideCell(selection, entry)),
+  );
   const [index, setIndex] = useState(0);
   const field = fields[index];
   const [draft, setDraft] = useState(field?.value ?? "");
@@ -251,10 +254,22 @@ function ReviewOfficeEdit({
     field &&
     (selection.kind !== "document" || field.value === selection.text) &&
     (selection.kind !== "slides" || !field.speakerNotes || field.value === selection.notes);
-  const multiline = selection.kind !== "workbook" && !field?.speakerNotes && /[\r\n]/.test(draft);
+  const multiline =
+    selection.kind !== "workbook" &&
+    !field?.speakerNotes &&
+    (/[\r\n]/.test(draft) || (!!field?.tableCell && /[\u2028\u2029]/.test(draft)));
   const blankLine = field?.speakerNotes === true && /(^\n|\n\n|\n$)/.test(draft);
+  const emptyLine = field?.identity !== undefined && (field.tableCell ? !draft.trim() : !draft);
   const blocked =
-    !matches || !dirty || saving || conflict || changed || reconnecting || multiline || blankLine;
+    !matches ||
+    !dirty ||
+    saving ||
+    conflict ||
+    changed ||
+    reconnecting ||
+    multiline ||
+    blankLine ||
+    emptyLine;
   const title = "Edit " + selectionLabel(selection);
   const dismiss = () => {
     if (saving) return;
@@ -283,7 +298,9 @@ function ReviewOfficeEdit({
         const current = await text(request).catch(() => undefined);
         if (live.current && current?.kind === "ready")
           setLatest(
-            officeFields(current.text, selection).find((item) => item.label === field.label)?.value,
+            officeFields(current.text, selection).find(
+              (item) => item.label === field.label && item.identity === field.identity,
+            )?.value,
           );
       } else if (answer.kind === "unsupported") {
         setNotice({
@@ -319,9 +336,15 @@ function ReviewOfficeEdit({
           ? warning("The file changed. Copy your proposal, then cancel and refresh the preview.")
           : blankLine
             ? warning("Remove blank lines from speaker notes.")
-            : multiline
-              ? warning("Keep the text on one line.")
-              : undefined);
+            : emptyLine
+              ? warning(
+                  field?.tableCell
+                    ? "Keep some text in this cell."
+                    : "Keep some text on this line.",
+                )
+              : multiline
+                ? warning("Keep the text on one line.")
+                : undefined);
   return (
     <OctantDialog
       className="octant-form-dialog"

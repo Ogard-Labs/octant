@@ -86,7 +86,8 @@ function setup() {
   const readProject = vi.fn(() => ({ id: sourceId, type: "work", lifecycle: "active" }) as Project);
   const search = createAgentMentionSearch({
     admission: { authorizeCreation, settings: { current: settings } },
-    persistence: { readProject, readWindowWorkspace: () => undefined },
+    persistence: { readProject },
+    readWindowReach: () => undefined,
     isPersonDevice,
     modeEnabled,
     parentTools,

@@ -77,7 +77,7 @@ export type ZenDependencies = Pick<ServerStart, "persistence"> &
   Pick<WorkWiring, "workTurnService" | "sendThreadTurn" | "startProjectThread"> &
   Pick<
     FoundationsWiring,
-    "providerRuntimeRegistry" | "workThreadProjection" | "resolveThreadStrict"
+    "providerRuntimeRegistry" | "workThreadProjection" | "resolveThreadStrict" | "zenDeskSlot"
   > & {
     /** The host's view of open Work and Code threads, bound once those runtimes exist. */
     readonly hostSiblingThreadsSlot: HostSiblingThreadsSlot;
@@ -121,6 +121,7 @@ export function wireZen(deps: ZenDependencies) {
     windowHoldsProject,
     workThreadProjection,
     workTurnService,
+    zenDeskSlot,
     zenEventStore,
     githubExtensionSnapshot,
   } = deps;
@@ -287,6 +288,12 @@ export function wireZen(deps: ZenDependencies) {
       };
     },
   });
+  // From here on the threads on a desk count as shown by the window it is in
+  // front of. Switched off, Zen shows nothing, whatever a space recorded.
+  zenDeskSlot.current = {
+    isWindowLive: (windowId) => windowAuthorityStore.listWindowIds().includes(windowId),
+    inFront: (windowId) => (zenIsEffective() ? zenService.deskInFront(windowId) : undefined),
+  };
   const zenAssistantTools = new ZenAssistantTools({
     zenService,
     zenLayout: { layout: (windowId) => zenLayoutOf(zenService.bootstrap(windowId).space) },

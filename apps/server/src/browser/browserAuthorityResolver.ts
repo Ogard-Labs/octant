@@ -17,6 +17,7 @@ import { Schema } from "effect";
 import type { WorkThreadProjection } from "../work/workThreadProjection";
 import type { PersistenceService } from "../persistence/persistenceService";
 import { isRoutineHostScope } from "../routineHostScope";
+import type { WindowReachReader } from "../windowReach";
 import type { BrowserAuthorityResolver } from "./browserAutomationService";
 
 const decodeToolHostId = Schema.decodeUnknownSync(ToolHostId);
@@ -30,8 +31,9 @@ export interface BrowserAuthorityResolverOptions {
   readonly persistence: Pick<
     PersistenceService,
     "readProject" | "readCodeThread" | "readChatThread" | "readProviderInstance"
-  > &
-    Partial<Pick<PersistenceService, "readWindowWorkspace">>;
+  >;
+  /** What a window shows; without it no window reaches a thread's browser. */
+  readonly readWindowReach?: WindowReachReader;
   readonly workThreads: Pick<WorkThreadProjection, "read">;
   /**
    * True when `scopeId` is a live device directly paired by the host's own
@@ -129,19 +131,16 @@ export class ServerBrowserAuthorityResolver implements BrowserAuthorityResolver 
     // A device the host's own person paired holds no desktop window workspace,
     // and reaches any active thread whose authority resolved above.
     if (this.#options.isPersonPairedDevice?.(windowId) === true) return true;
-    const readWindowWorkspace = this.#options.persistence.readWindowWorkspace;
-    if (readWindowWorkspace === undefined) return false;
-    const projected = readWindowWorkspace(windowId);
-    if (projected === undefined) return false;
-    const workspace = projected.workspace;
-    const context = workspace.contextByMode[mode];
+    const reach = this.#options.readWindowReach?.(windowId);
+    if (reach === undefined) return false;
+    const context = reach.contextByMode[mode];
     if (context.mode !== mode || String(context.host) !== String(this.#options.workspaceHostId)) {
       return false;
     }
-    // The Projects the window shows are its boundary: its lead and its panes'
-    // own. A thread may keep running after the user selects another pane;
+    // The Projects the window shows are its boundary: its lead, its panes' own
+    // and those of the threads on its Zen desk. A thread may keep running after the user selects another pane;
     // pane selection is presentation state, not a new authority grant.
-    return windowAdmitsProject(workspace, mode, authority.projectId ?? null);
+    return windowAdmitsProject(reach, mode, authority.projectId ?? null);
   }
 }
 

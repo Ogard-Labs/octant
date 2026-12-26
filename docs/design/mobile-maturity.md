@@ -219,6 +219,11 @@ These rules hold for every phase and are not reopened by any slice:
   The accessible names for Updates, Reconnect and Pair again include the
   computer name and omit the decorative icons. On Android phones the last
   row can scroll above both the tab bar and the floating New button.
+- **A page's foot.** On iOS an opened page's list runs to the bottom of the
+  screen, behind the tabs and the home indicator, as a main tab's does. Its
+  last row scrolls clear of both. Only controls that stand at a page's foot
+  keep above them: the reply field in a thread and New thread, and the
+  buttons under Clone repositories.
 - **Connection health.** The Connection page under it distinguishes pairing,
   connection, the current transport's last successful list refresh, phone
   notification permission, registration, sender and last thread delivery.

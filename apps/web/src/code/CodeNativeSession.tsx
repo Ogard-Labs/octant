@@ -1,5 +1,7 @@
 import { History, X } from "../ui/icons";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useSessionLabel } from "../terminalSessions/useSessionLabel";
+import { useTranscriptDisplayMask } from "../transcript/displayMask";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 import type { ThreadSessionClient } from "./codeSessionClient";
@@ -24,6 +26,8 @@ const NOT_IMPORTED: Readonly<
  */
 function ImportedSessionHistory(props: { readonly history: ImportedHistory }) {
   const [open, setOpen] = useState(false);
+  const label = useSessionLabel();
+  const mask = useTranscriptDisplayMask();
   const { history } = props;
   if (history.status === "none")
     return <p className="code-native-session__message">{NOT_IMPORTED[history.reason]}</p>;
@@ -65,12 +69,14 @@ function ImportedSessionHistory(props: { readonly history: ImportedHistory }) {
               </span>
               {message.text.length === 0 ? null : (
                 <p className="code-native-session__text">
-                  {message.text}
+                  {mask && message.clipped ? "••••" : (mask?.(message.text) ?? message.text)}
                   {message.clipped === true ? " … (cut short)" : ""}
                 </p>
               )}
               {message.tools === undefined ? null : (
-                <p className="code-native-session__tools">Used {message.tools.join(", ")}</p>
+                <p className="code-native-session__tools">
+                  Used {message.tools.map((tool) => label(tool, "tool")).join(", ")}
+                </p>
               )}
             </li>
           ))}
@@ -107,6 +113,7 @@ export function CodeNativeSession<Id extends string>(props: {
   readonly onProjectFolder?: boolean;
 }) {
   const { threadId, threadHasTurns, client, onProjectFolder = false } = props;
+  const label = useSessionLabel();
   const [listed, setListed] = useState<Listed>();
   const [open, setOpen] = useState(false);
   const [chosen, setChosen] = useState<string>();
@@ -159,6 +166,7 @@ export function CodeNativeSession<Id extends string>(props: {
 
   const adopted = listed?.adopted;
   if (adopted !== undefined) {
+    const sessionId = label(adopted.nativeSessionId);
     return (
       <section aria-label="Thread details" className="code-native-session">
         <div className="code-native-session__row">
@@ -166,8 +174,8 @@ export function CodeNativeSession<Id extends string>(props: {
           <span className="code-native-session__label">
             Continues a session started outside Octant
           </span>
-          <code className="code-native-session__id" title={adopted.nativeSessionId}>
-            {adopted.nativeSessionId}
+          <code className="code-native-session__id" title={sessionId}>
+            {sessionId}
           </code>
           <OctantButton
             type="button"
@@ -193,6 +201,8 @@ export function CodeNativeSession<Id extends string>(props: {
     listed === undefined
       ? []
       : listed.sessions.filter((session) => session.worktreeBranch === undefined);
+  // The radio also writes its value to a hidden input. Keep provider IDs in state.
+  const chosenIndex = adoptableSessions.findIndex((session) => session.nativeSessionId === chosen);
   const canImport =
     onProjectFolder &&
     nativeSessions !== undefined &&
@@ -272,10 +282,10 @@ export function CodeNativeSession<Id extends string>(props: {
           <OctantRadioGroup
             aria-labelledby={`native-session-${String(threadId)}`}
             className="code-native-session__options"
-            onValueChange={setChosen}
-            value={chosen ?? ""}
+            onValueChange={(value) => setChosen(adoptableSessions[Number(value)]?.nativeSessionId)}
+            value={chosenIndex < 0 ? "" : String(chosenIndex)}
           >
-            {adoptableSessions.map((session) => (
+            {adoptableSessions.map((session, index) => (
               <div
                 key={session.nativeSessionId}
                 className="code-native-session__choice"
@@ -284,14 +294,16 @@ export function CodeNativeSession<Id extends string>(props: {
                 <OctantRadioGroupItem
                   className="code-native-session__option"
                   size={null}
-                  value={session.nativeSessionId}
+                  value={String(index)}
                   variant="ghost"
                 >
                   <span className="code-native-session__title">
-                    {session.title ?? session.nativeSessionId}
+                    {label(session.title ?? session.nativeSessionId, "nativeTitle")}
                   </span>
                   <span className="code-native-session__meta">
-                    {session.gitBranch === undefined ? "" : `${session.gitBranch} · `}
+                    {session.gitBranch === undefined
+                      ? ""
+                      : `${label(session.gitBranch, "branch")} · `}
                     {lastWritten(session.lastModified)}
                   </span>
                 </OctantRadioGroupItem>
@@ -312,7 +324,7 @@ export function CodeNativeSession<Id extends string>(props: {
       ) : null}
       {message === undefined ? null : (
         <p className="code-native-session__message" role="status">
-          {message}
+          {label(message)}
         </p>
       )}
     </section>

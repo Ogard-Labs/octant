@@ -5,6 +5,7 @@ import type { KeyProviderDriverKinds, PermissionMode } from "@octant/contracts/p
 import type { AutoReviewer } from "@octant/contracts/shield";
 import { designBrandTokenRefusal } from "./canvasDesignFrameKit";
 import { desktopNetworkAllowed } from "./desktopLeasePolicy";
+import { levelWithinProjectLimit, projectLimitRefusal } from "./guardrailPolicy";
 import {
   MAX_PROJECT_EXTRA_FOLDERS,
   decodeProjectRank,
@@ -17,6 +18,7 @@ import {
   type CodeProjectAgentMerge,
   type CodeProjectDelegatedCode,
   type CodeProjectOwnToolchain,
+  type ProjectAccessLimit,
   type ProjectAgentMemoryWrites,
   type ProjectCrossProjectThreadReads,
   type ProjectImageGenerationChoice,
@@ -285,6 +287,9 @@ export function changeCodeProjectAccess(
   if (project.codeAccessPersistence === codeAccessPersistence) {
     reject("invalid-lifecycle", "Code Project access persistence is already selected");
   }
+  if (codeAccessPersistence === "project-default") {
+    assertWithinAccessLimit(project, "full-access");
+  }
   // The older remembered-access switch speaks for the Project's whole mode
   // when it is used, so a Project mode set earlier does not outrank it.
   const { defaultPermissionMode: _previousMode, ...rest } = project;
@@ -311,6 +316,7 @@ export function changeWorkProjectPermissionMode(
   if (project.type !== "work") {
     reject("binding-not-allowed", "Only Work Projects take a Work default mode");
   }
+  assertWithinAccessLimit(project, permissionMode);
   const nextStrict = strict === null ? undefined : (strict ?? project.defaultStrict);
   const compatibleSandbox = strict === null ? undefined : (nextStrict ?? fullAccessSandbox);
   if (project.lifecycle === "archived") {
@@ -400,6 +406,7 @@ export function changeCodeProjectPermissionMode(
   if (project.type !== "code") {
     reject("binding-not-allowed", "Only Code Projects have a default mode");
   }
+  assertWithinAccessLimit(project, permissionMode);
   const nextStrict = strict === null ? undefined : (strict ?? project.defaultStrict);
   const compatibleSandbox = strict === null ? undefined : (nextStrict ?? fullAccessSandbox);
   const codeAccessPersistence: CodeAccessPersistence =
@@ -863,6 +870,59 @@ export function changeProjectCrossProjectThreadReads(
     reject("invalid-lifecycle", "Project cross-Project thread reads is already selected");
   }
   return { ...project, crossProjectThreadReads, version: nextVersion(project), updatedAt };
+}
+
+/** A start level above the Project's highest would never be used, so it is refused. */
+function assertWithinAccessLimit(
+  project: BoundProject,
+  permissionMode: PermissionMode | undefined,
+): void {
+  if (permissionMode === undefined) return;
+  const refusal = projectLimitRefusal(permissionMode, project.accessLimit);
+  if (refusal !== undefined) reject("invalid-lifecycle", refusal);
+}
+
+/**
+ * Set the highest access level this Project's threads may run at, or lift it
+ * (absent). A start level of the Project's own above the new limit moves to
+ * Ask first with it, and remembered Full access is forgotten, so no reader of
+ * either is left with a level the Project no longer allows. Lifting the limit
+ * restores neither: the person picks a start level again. Rejects a no-op
+ * change.
+ */
+export function changeProjectAccessLimit(
+  project: Project,
+  accessLimit: ProjectAccessLimit | undefined,
+  updatedAt: UtcTimestamp,
+): BoundProject {
+  if (project.type === "chat") {
+    reject("binding-not-allowed", "Chat Projects have no access levels");
+  }
+  if (project.lifecycle === "archived") {
+    reject("invalid-lifecycle", "Archived Projects are read-only");
+  }
+  if (project.accessLimit === accessLimit) {
+    reject("invalid-lifecycle", "This is already the Project's highest level");
+  }
+  const { accessLimit: _previous, ...rest } = project;
+  const limited = {
+    ...rest,
+    ...(accessLimit === undefined ? {} : { accessLimit }),
+    version: nextVersion(project),
+    updatedAt,
+  };
+  const startsAbove =
+    project.defaultPermissionMode !== undefined &&
+    !levelWithinProjectLimit(project.defaultPermissionMode, accessLimit);
+  const start = startsAbove ? { defaultPermissionMode: "ask-first" as const } : {};
+  if (limited.type === "work") return { ...limited, ...start };
+  return {
+    ...limited,
+    ...start,
+    ...(levelWithinProjectLimit("full-access", accessLimit)
+      ? {}
+      : { codeAccessPersistence: "current-session" as const }),
+  };
 }
 
 /**

@@ -5,6 +5,7 @@ import type {
   GuardrailLevel,
   ProviderDriverKind,
   PermissionMode,
+  ProjectAccessLimit,
   ProviderExecutionPolicy,
   ToolActionAuthority,
   ToolNetworkEgressPolicy,
@@ -13,6 +14,7 @@ import type {
   WorkPlanReturnAccess,
   WorkTurnCapabilityFacts,
 } from "@octant/contracts";
+import { accessLevelName } from "./accessLevelNames";
 import { isNativeHarnessDriverKind } from "./providerPolicy";
 
 /**
@@ -498,6 +500,80 @@ export function clampWorkAccess(thread: WorkAccess, ceiling: WorkAccess): WorkAc
 }
 
 /**
+ * Whether a Project whose highest level is `limit` lets a thread run at
+ * `mode`. No limit allows every level. Plan and Ask first are always allowed,
+ * and Auto and Accept edits stand or fall together, since neither holds the
+ * other.
+ */
+export function levelWithinProjectLimit(
+  mode: PermissionMode,
+  limit: ProjectAccessLimit | undefined,
+): boolean {
+  switch (limit) {
+    case undefined:
+      return true;
+    case "no-full-access":
+      return mode !== "full-access";
+    case "ask-first":
+      return mode === "ask-first" || mode === "plan";
+  }
+}
+
+/**
+ * The level a thread runs at under its Project's highest level: its own when
+ * the limit allows it, else Ask first, so nothing is granted in its place.
+ */
+export function clampToProjectLimit(
+  mode: PermissionMode,
+  limit: ProjectAccessLimit | undefined,
+): PermissionMode {
+  return levelWithinProjectLimit(mode, limit) ? mode : "ask-first";
+}
+
+/**
+ * A thread, or a turn of it, held to its Project's highest level: unchanged
+ * when the limit allows its level, else at Ask first, where neither a
+ * reviewer nor the Full access choices apply.
+ */
+export function accessWithinProjectLimit<T extends ThreadAccess>(
+  access: T,
+  limit: ProjectAccessLimit | undefined,
+): T {
+  if (levelWithinProjectLimit(permissionModeOf(access), limit)) return access;
+  return { ...access, executionPolicy: "approval-gated", autoApprove: false };
+}
+
+/** A Work level held to its Project's highest level, as `clampToProjectLimit` does for a mode. */
+export function workAccessWithinProjectLimit(
+  access: WorkAccess,
+  limit: ProjectAccessLimit | undefined,
+): WorkAccess {
+  return levelWithinProjectLimit(permissionModeOfWorkAccess(access), limit) ? access : "ask-first";
+}
+
+/** What a Project's highest level is called, where it is set and where it refuses. */
+export function projectAccessLimitName(limit: ProjectAccessLimit | undefined): string {
+  switch (limit) {
+    case undefined:
+      return "Any level";
+    case "no-full-access":
+      return `${accessLevelName("auto")} or ${accessLevelName("accept-edits")}`;
+    case "ask-first":
+      return accessLevelName("ask-first");
+  }
+}
+
+/** Why a level above the Project's highest cannot be chosen; absent when it can. */
+export function projectLimitRefusal(
+  mode: PermissionMode,
+  limit: ProjectAccessLimit | undefined,
+): string | undefined {
+  return levelWithinProjectLimit(mode, limit)
+    ? undefined
+    : `${accessLevelName(mode)} is above this Project's highest level, ${projectAccessLimitName(limit)}. Change it on the Project's page.`;
+}
+
+/**
  * The Work default (Settings › Threads, a Work Project's start mode) a Code mode
  * picker choice stands for, Plan included.
  */
@@ -527,12 +603,16 @@ export function workThreadAccessOfMode(mode: PermissionMode): WorkAccess {
  * saved, as a new Work thread itself does.
  */
 export function workProjectNewThreadAccess(
-  project: { readonly defaultPermissionMode?: PermissionMode | undefined },
+  project: {
+    readonly defaultPermissionMode?: PermissionMode | undefined;
+    readonly accessLimit?: ProjectAccessLimit | undefined;
+  },
   workDefaultAccess: WorkAccess | undefined,
 ): WorkAccess {
-  return project.defaultPermissionMode === undefined
-    ? (workDefaultAccess ?? DEFAULT_WORK_ACCESS)
-    : workThreadAccessOfMode(project.defaultPermissionMode);
+  const mode =
+    project.defaultPermissionMode ??
+    permissionModeOfWorkAccess(workDefaultAccess ?? DEFAULT_WORK_ACCESS);
+  return workThreadAccessOfMode(clampToProjectLimit(mode, project.accessLimit));
 }
 
 /** The Code mode picker choice a Work access stands for. */
@@ -767,13 +847,14 @@ function guardrailEgress(
 /**
  * The mode a new thread in this Project starts in: the Project's own choice,
  * then a Project that remembered Full access before Project modes existed,
- * then Settings.
+ * then Settings, held to the Project's highest level.
  */
 export function defaultPermissionModeFor(input: {
   readonly project?:
     | {
         readonly defaultPermissionMode?: PermissionMode | undefined;
         readonly codeAccessPersistence?: "current-session" | "project-default" | undefined;
+        readonly accessLimit?: ProjectAccessLimit | undefined;
       }
     | undefined;
   readonly settings: {
@@ -781,14 +862,15 @@ export function defaultPermissionModeFor(input: {
     readonly defaultAutoApprove?: boolean | undefined;
   };
 }): PermissionMode {
-  if (input.project?.defaultPermissionMode !== undefined) {
-    return input.project.defaultPermissionMode;
-  }
-  if (input.project?.codeAccessPersistence === "project-default") return "full-access";
-  return permissionModeOf({
-    executionPolicy: input.settings.defaultExecutionPolicy,
-    autoApprove: input.settings.defaultAutoApprove,
-  });
+  const mode =
+    input.project?.defaultPermissionMode ??
+    (input.project?.codeAccessPersistence === "project-default"
+      ? "full-access"
+      : permissionModeOf({
+          executionPolicy: input.settings.defaultExecutionPolicy,
+          autoApprove: input.settings.defaultAutoApprove,
+        }));
+  return clampToProjectLimit(mode, input.project?.accessLimit);
 }
 
 /**
@@ -887,15 +969,21 @@ export function resolveStrict(input: {
 
 /**
  * The mode a new Work thread starts in: the Project's own choice, else Work's
- * default in Settings, else Ask first.
+ * default in Settings, else Ask first, held to the Project's highest level.
  */
 export function defaultWorkPermissionModeFor(input: {
-  readonly project?: { readonly defaultPermissionMode?: PermissionMode | undefined } | undefined;
+  readonly project?:
+    | {
+        readonly defaultPermissionMode?: PermissionMode | undefined;
+        readonly accessLimit?: ProjectAccessLimit | undefined;
+      }
+    | undefined;
   readonly settings?: { readonly defaultAccess: WorkAccess } | undefined;
 }): PermissionMode {
-  return (
+  return clampToProjectLimit(
     input.project?.defaultPermissionMode ??
-    permissionModeOf(workThreadAccessOf(input.settings?.defaultAccess ?? "ask-first"))
+      permissionModeOf(workThreadAccessOf(input.settings?.defaultAccess ?? "ask-first")),
+    input.project?.accessLimit,
   );
 }
 

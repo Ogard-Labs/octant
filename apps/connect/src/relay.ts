@@ -20,7 +20,8 @@ import {
 } from "@octant/contracts/octant-connect-circle";
 import { connectRoleMay } from "@octant/domain/octant-connect-policy";
 import type { ServerWebSocket, WebSocketHandler } from "bun";
-import { type Clock, signInSockets, type WindowCounter } from "./limits.ts";
+import { Carrier, type CarrierLimits, type CarrierLine } from "./carrier.ts";
+import { type Clock, contactMessages, signInSockets, type WindowCounter } from "./limits.ts";
 import type { Proofs } from "./proofs.ts";
 import type { ConnectStore, StoredEntry } from "./store.ts";
 
@@ -29,11 +30,39 @@ const JOIN_TIMEOUT_MS = 10_000;
 /** A computer that answers later than this counts as away; the device asks again. */
 const INTRODUCTION_TIMEOUT_MS = 15_000;
 const INTRODUCTIONS_PER_COMPUTER = 16;
-/** Sockets that have not said who they are. Each has ten seconds, so this only bounds a flood. */
-const STRANGERS_MAX = 2_000;
-/** Larger than any message the ends send; their own windows keep them well below what may queue here. */
+/** Larger than any message the ends send; their own windows of 1 MiB keep them well below what may queue here. */
 const MAX_MESSAGE_BYTES = 128 * 1024;
-const MAX_QUEUED_BYTES = 4 * 1024 * 1024;
+const MAX_QUEUED_BYTES = 2 * 1024 * 1024;
+/** What a computer in contact is told is short, so one with this much waiting reads nothing. */
+const CONTACT_QUEUED_BYTES = 256 * 1024;
+
+export interface RelayLimits {
+  /**
+   * Sockets that have not said who they are. One more ends the one that has
+   * been silent longest, so a flood never keeps out those that do say it.
+   */
+  readonly silent: number;
+  readonly silentPerNetwork: number;
+  readonly connectionsPerAccount: number;
+  /**
+   * Sockets that have. One more ends one of the account that has most, so
+   * however many one account opens, another still gets its own.
+   */
+  readonly known: number;
+}
+
+/**
+ * Room for these and the silent ones is what the memory in `compose.yaml` gives
+ * a proxy, which keeps about 160 KB for each.
+ */
+export const DEFAULT_MAX_SOCKETS = 6_000;
+
+const LIMITS: RelayLimits = {
+  silent: 2_000,
+  silentPerNetwork: 64,
+  connectionsPerAccount: 128,
+  known: DEFAULT_MAX_SOCKETS,
+};
 
 type SocketPath =
   | typeof CONNECT_ROUTES.contact
@@ -42,11 +71,15 @@ type SocketPath =
 
 export interface SocketState {
   readonly path: SocketPath;
+  /** The network it comes from, as limits count one. */
+  readonly network: string;
   /** Says that a sign-in stands behind it, so its network address is not held to it. */
   readonly isKnown: () => void;
   stage: "hello" | "contact" | "waiting" | "joined" | "closed";
   timer?: ReturnType<typeof setTimeout>;
   entryId?: string;
+  /** Whose it is, once it said so. */
+  accountId?: string;
   connection?: Connection;
 }
 
@@ -59,6 +92,8 @@ interface Contact {
 }
 
 interface Connection {
+  /** What carries its messages, from when both ends are there. */
+  line?: CarrierLine;
   readonly connectionId: ConnectConnectionId;
   readonly accountId: string;
   readonly deviceEntryId: string;
@@ -79,6 +114,17 @@ const PATHS: ReadonlySet<string> = new Set([
   CONNECT_ROUTES.serve,
 ]);
 
+function enter<T>(sets: Map<string, Set<T>>, key: string, value: T): void {
+  const held = sets.get(key);
+  if (held === undefined) sets.set(key, new Set([value]));
+  else held.add(value);
+}
+
+function leave<T>(sets: Map<string, Set<T>>, key: string, value: T): void {
+  const held = sets.get(key);
+  if (held?.delete(value) === true && held.size === 0) sets.delete(key);
+}
+
 export function isRelayPath(path: string): path is SocketPath {
   return PATHS.has(path);
 }
@@ -93,30 +139,46 @@ export class ConnectRelay {
   readonly #store: ConnectStore;
   readonly #proofs: Proofs;
   readonly #clock: Clock;
+  readonly #limits: RelayLimits;
+  readonly #carrier: Carrier;
   readonly #asked: WindowCounter;
+  readonly #told: WindowCounter;
   readonly #contacts = new Map<string, Contact>();
   readonly #connections = new Map<string, Connection>();
+  readonly #byComputer = new Map<string, Set<Connection>>();
+  readonly #byAccount = new Map<string, Set<Connection>>();
   readonly #introductions = new Map<string, Introduction>();
   readonly #beat: ReturnType<typeof setInterval>;
-  #strangers = 0;
+  /** Those that have not said who they are, longest silent first. */
+  readonly #silent = new Set<Socket>();
+  readonly #silentByNetwork = new Map<string, number>();
+  /** Those that have, for each account, the oldest first. */
+  readonly #knownByAccount = new Map<string, Set<Socket>>();
+  #known = 0;
 
   constructor(options: {
     readonly store: ConnectStore;
     readonly proofs: Proofs;
     readonly clock: Clock;
+    readonly carrier: CarrierLimits;
+    readonly limits?: Partial<RelayLimits>;
     readonly beatMs?: number;
   }) {
     this.#store = options.store;
     this.#proofs = options.proofs;
     this.#clock = options.clock;
+    this.#limits = { ...LIMITS, ...options.limits };
+    this.#carrier = new Carrier(options.carrier);
     this.#asked = signInSockets(options.clock);
+    this.#told = contactMessages(options.clock);
     this.#beat = setInterval(() => {
       for (const { socket } of this.#contacts.values()) this.#tell(socket, { kind: "beat" });
     }, options.beatMs ?? CONNECT_BEAT_MS);
   }
 
-  get full(): boolean {
-    return this.#strangers >= STRANGERS_MAX;
+  /** Whether one more socket from a network may open now. */
+  hasRoomFor(network: string): boolean {
+    return (this.#silentByNetwork.get(network) ?? 0) < this.#limits.silentPerNetwork;
   }
 
   /** What the list says about a computer now. */
@@ -134,13 +196,22 @@ export class ConnectRelay {
       sendPings: true,
       perMessageDeflate: false,
       open: (socket) => {
-        this.#strangers += 1;
+        this.#silent.add(socket);
+        const { network } = socket.data;
+        this.#silentByNetwork.set(network, (this.#silentByNetwork.get(network) ?? 0) + 1);
+        const [longest] = this.#silent;
+        if (longest !== undefined && this.#silent.size > this.#limits.silent) {
+          this.#close(longest, CONNECT_CLOSE.unavailable);
+        }
         socket.data.timer = setTimeout(
           () => this.#close(socket, CONNECT_CLOSE.refused),
           HELLO_TIMEOUT_MS,
         );
       },
       message: (socket, message) => this.#message(socket, message),
+      drain: ({ data }) => {
+        if (data.connection?.line !== undefined) this.#carrier.drained(data.connection.line);
+      },
       close: (socket) => this.#closed(socket),
     };
   }
@@ -164,10 +235,12 @@ export class ConnectRelay {
         this.#end(connection, CONNECT_CLOSE.refused);
       }
     }
+    this.#carrier.sweep();
   }
 
   stop(): void {
     clearInterval(this.#beat);
+    this.#carrier.stop();
     for (const contact of this.#contacts.values()) {
       this.#close(contact.socket, CONNECT_CLOSE.unavailable);
     }
@@ -223,6 +296,50 @@ export class ConnectRelay {
 
   #tell(socket: Socket, message: ConnectCircleContactMessage | ConnectJoined): void {
     socket.send(JSON.stringify(message));
+    if (socket.data.stage === "contact" && socket.getBufferedAmount() > CONTACT_QUEUED_BYTES) {
+      this.#close(socket, CONNECT_CLOSE.unavailable);
+    }
+  }
+
+  /** The socket said who it is, or is gone. */
+  #heard(socket: Socket): void {
+    if (!this.#silent.delete(socket)) return;
+    const { network } = socket.data;
+    const left = (this.#silentByNetwork.get(network) ?? 1) - 1;
+    if (left > 0) this.#silentByNetwork.set(network, left);
+    else this.#silentByNetwork.delete(network);
+  }
+
+  /**
+   * Whether one that was just let in may stay. Past the limit the account with
+   * most gives up its oldest connection, or a contact when it has no other. When
+   * that is the account asking, the one that asks is what ends, but a computer
+   * in contact is worth more to it than a connection.
+   */
+  #makesRoomFor(socket: Socket, accountId: string): boolean {
+    if (this.#known <= this.#limits.known) return true;
+    const own = this.#knownByAccount.get(accountId);
+    let most = own;
+    let mostId = accountId;
+    for (const [id, each] of this.#knownByAccount) {
+      if (each.size > (most?.size ?? 0)) [most, mostId] = [each, id];
+    }
+    const [connection] = this.#byAccount.get(mostId) ?? [];
+    if (most === own && (socket.data.connection !== undefined || connection === undefined)) {
+      this.#giveUp(socket);
+      return false;
+    }
+    const [oldest] = most ?? [];
+    if (connection !== undefined) this.#end(connection, CONNECT_CLOSE.unavailable);
+    else if (oldest !== undefined) this.#giveUp(oldest);
+    return true;
+  }
+
+  /** Ends a socket, with the connection it is an end of. */
+  #giveUp(socket: Socket): void {
+    const { connection } = socket.data;
+    if (connection !== undefined) this.#end(connection, CONNECT_CLOSE.unavailable);
+    else this.#close(socket, CONNECT_CLOSE.unavailable);
   }
 
   #close(socket: Socket, code: number): void {
@@ -233,6 +350,9 @@ export class ConnectRelay {
 
   #end(connection: Connection, code: number): void {
     this.#connections.delete(connection.connectionId);
+    leave(this.#byComputer, connection.computerEntryId, connection);
+    leave(this.#byAccount, connection.accountId, connection);
+    if (connection.line !== undefined) this.#carrier.release(connection.line);
     this.#close(connection.device, code);
     if (connection.computer !== undefined) this.#close(connection.computer, code);
   }
@@ -240,9 +360,13 @@ export class ConnectRelay {
   #closed(socket: Socket): void {
     const { data } = socket;
     if (data.stage === "closed") return;
-    if (data.stage === "hello") this.#strangers -= 1;
+    this.#heard(socket);
     clearTimeout(data.timer);
     data.stage = "closed";
+    if (data.accountId !== undefined) {
+      leave(this.#knownByAccount, data.accountId, socket);
+      this.#known -= 1;
+    }
     if (data.entryId !== undefined && this.#contacts.get(data.entryId)?.socket === socket) {
       this.#contacts.delete(data.entryId);
       for (const waiting of this.#introductions.values()) {
@@ -251,18 +375,19 @@ export class ConnectRelay {
         }
       }
     }
-    if (data.connection !== undefined && this.#connections.has(data.connection.connectionId)) {
-      this.#end(data.connection, 1000);
-    }
+    const { connection } = data;
+    if (connection === undefined || !this.#connections.has(connection.connectionId)) return;
+    if (connection.line !== undefined && this.#carrier.finishes(connection.line, socket)) return;
+    this.#end(connection, 1000);
   }
 
   #message(socket: Socket, message: string | Buffer): void {
     const { data } = socket;
     if (data.stage === "joined") {
-      const connection = data.connection;
+      const { connection } = data;
       const other = connection?.device === socket ? connection.computer : connection?.device;
-      if (other === undefined || other.send(message) === 0) {
-        if (connection !== undefined) this.#end(connection, CONNECT_CLOSE.unavailable);
+      if (connection?.line !== undefined && other !== undefined) {
+        this.#carrier.carry(connection.line, other, message);
       }
       return;
     }
@@ -296,9 +421,12 @@ export class ConnectRelay {
     }
     if (entry === undefined) return this.#close(socket, CONNECT_CLOSE.refused);
     this.#store.used(entry);
-    this.#strangers -= 1;
     clearTimeout(data.timer);
     data.stage = "waiting";
+    this.#heard(socket);
+    data.accountId = entry.accountId;
+    enter(this.#knownByAccount, entry.accountId, socket);
+    this.#known += 1;
     // A computer opens one for each that a device asked for, and that one was counted.
     if (data.path !== CONNECT_ROUTES.serve) {
       if (this.#asked.take(entry.entryId) > 0) return this.#close(socket, CONNECT_CLOSE.tooMany);
@@ -323,6 +451,7 @@ export class ConnectRelay {
     socket.data.stage = "contact";
     socket.data.entryId = entry.entryId;
     if (earlier !== undefined) this.#close(earlier.socket, CONNECT_CLOSE.replaced);
+    if (!this.#makesRoomFor(socket, entry.accountId)) return;
     this.#holdToReach(entry.entryId);
     this.#tell(socket, { kind: "ready" });
   }
@@ -330,6 +459,9 @@ export class ConnectRelay {
   #fromContact(socket: Socket, message: string): void {
     const contact = this.#contacts.get(socket.data.entryId ?? "");
     if (contact === undefined || contact.socket !== socket) return;
+    if (this.#told.take(socket.data.entryId ?? "") > 0) {
+      return this.#close(socket, CONNECT_CLOSE.tooMany);
+    }
     if (message.startsWith('{"kind":"introduced"')) {
       try {
         const { answer, introductionId } = decodeConnectIntroduced(message);
@@ -352,8 +484,7 @@ export class ConnectRelay {
   #holdToReach(computerEntryId: string): void {
     const reach = this.#contacts.get(computerEntryId)?.reach;
     if (reach === undefined) return;
-    for (const connection of this.#connections.values()) {
-      if (connection.computerEntryId !== computerEntryId) continue;
+    for (const connection of this.#byComputer.get(computerEntryId) ?? []) {
       const ticked = reach.fingerprints.includes(connection.pairingKeyFingerprint);
       if (!reach.reachable || !ticked) this.#end(connection, CONNECT_CLOSE.notAllowed);
     }
@@ -385,11 +516,10 @@ export class ConnectRelay {
     if (!reach.reachable || !reach.fingerprints.includes(wanted.pairingKeyFingerprint)) {
       return this.#close(socket, CONNECT_CLOSE.notAllowed);
     }
-    let open = 0;
-    for (const other of this.#connections.values()) {
-      if (other.computerEntryId === target.entryId) open += 1;
-    }
-    if (open >= CONNECT_CONNECTIONS_PER_COMPUTER) {
+    if (
+      (this.#byComputer.get(target.entryId)?.size ?? 0) >= CONNECT_CONNECTIONS_PER_COMPUTER ||
+      (this.#byAccount.get(entry.accountId)?.size ?? 0) >= this.#limits.connectionsPerAccount
+    ) {
       return this.#close(socket, CONNECT_CLOSE.tooMany);
     }
     const connection: Connection = {
@@ -401,7 +531,10 @@ export class ConnectRelay {
       device: socket,
     };
     this.#connections.set(connection.connectionId, connection);
+    enter(this.#byComputer, connection.computerEntryId, connection);
+    enter(this.#byAccount, connection.accountId, connection);
     socket.data.connection = connection;
+    if (!this.#makesRoomFor(socket, entry.accountId)) return;
     socket.data.timer = setTimeout(
       () => this.#end(connection, CONNECT_CLOSE.unavailable),
       JOIN_TIMEOUT_MS,
@@ -426,6 +559,14 @@ export class ConnectRelay {
     socket.data.isKnown();
     connection.computer = socket;
     socket.data.connection = connection;
+    if (!this.#makesRoomFor(socket, entry.accountId)) return;
+    connection.line = {
+      accountId: connection.accountId,
+      ends: [connection.device, socket],
+      end: () => this.#end(connection, CONNECT_CLOSE.unavailable),
+      finished: () => this.#end(connection, 1000),
+    };
+    this.#carrier.join(connection.line);
     clearTimeout(connection.device.data.timer);
     for (const end of [connection.device, socket]) {
       end.data.stage = "joined";

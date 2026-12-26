@@ -59,7 +59,9 @@ Stop and move now, which interrupts only the turn the window itself started
 and refuses — rather than stopping whichever turn happens to run — when that
 identity is not this window's. The server's `move-work-thread` and
 `move-code-thread` commands keep the thread's kind, history, and guardrail
-level, and add no filesystem reach: the pure `decideThreadMove` policy admits
+level, lowered with the move where the destination's
+[highest level](approvals.md#a-projects-highest-level) is below it, and add no
+filesystem reach: the pure `decideThreadMove` policy admits
 only an active Project of the same mode whose bound folder is the thread's
 folder or contains it, and refuses an archived thread, a running turn, a thread
 waiting on the person, the thread's own Project, and any other folder, each with

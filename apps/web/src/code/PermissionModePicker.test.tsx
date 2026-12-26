@@ -17,6 +17,7 @@ import {
   threadKeepsFullAccessSandbox,
   WINDOWS_PROVIDER_APPROVALS_DETAIL,
 } from "./PermissionModePicker";
+import { GuardrailDefaultsContext } from "./GuardrailLevelIndicator";
 import { TaskAccessContext } from "./TaskAccessContext";
 
 afterEach(cleanup);
@@ -57,6 +58,47 @@ function hostSaying(strict: boolean, strictSource: "thread" | "project" | "setti
 }
 
 describe("the Access menu", () => {
+  it("shows a level above the Project's highest as unavailable and says why, in that Project only", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const limitedProject = "80000000-0000-4000-8000-000000000001";
+    const menu = (projectId: string) => (
+      <GuardrailDefaultsContext.Provider
+        value={{
+          code: "ask-first",
+          work: "ask-first",
+          projectModes: new Map(),
+          projectLimits: new Map([[limitedProject, "no-full-access"]]),
+        }}
+      >
+        <PermissionModePicker
+          autoSupported
+          onChange={onChange}
+          value="ask-first"
+          warningScope={{ projectId }}
+        />
+      </GuardrailDefaultsContext.Provider>
+    );
+    const rendered = render(menu(limitedProject));
+    await user.click(screen.getByRole("button", { name: "Access: Ask first" }));
+    const full = await screen.findByRole("menuitemradio", { name: "Full access" });
+    expect(full).toHaveAttribute("aria-disabled", "true");
+    expect(full).toHaveTextContent("Above this Project's highest level");
+    expect(screen.getByRole("menuitemradio", { name: /^Auto/ })).not.toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await user.click(full);
+    expect(onChange).not.toHaveBeenCalled();
+
+    rendered.unmount();
+    render(menu("80000000-0000-4000-8000-000000000002"));
+    await user.click(screen.getByRole("button", { name: "Access: Ask first" }));
+    expect(await screen.findByRole("menuitemradio", { name: "Full access" })).not.toHaveTextContent(
+      "Above this Project's highest level",
+    );
+  });
+
   it("lists each mode as a two-line choice card with a leading icon and marks the chosen mode", async () => {
     const user = userEvent.setup();
     render(<PermissionModePicker autoSupported onChange={() => undefined} value="ask-first" />);

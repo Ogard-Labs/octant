@@ -385,6 +385,15 @@ export type ProjectExtraFolders = typeof ProjectExtraFolders.Type;
 export const ProjectCrossProjectThreadReads = Schema.Literals(["enabled", "disabled"]);
 export type ProjectCrossProjectThreadReads = typeof ProjectCrossProjectThreadReads.Type;
 
+/**
+ * The highest access level this Project's threads may run at: every level but
+ * Full access, or Ask first (Plan is always allowed). Auto and Accept edits
+ * share a step because neither holds the other. Absent is no limit; only the
+ * person sets it.
+ */
+export const ProjectAccessLimit = Schema.Literals(["no-full-access", "ask-first"]);
+export type ProjectAccessLimit = typeof ProjectAccessLimit.Type;
+
 const BoundProjectFields = {
   binding: CanonicalProjectBinding,
   bindingHistory: Schema.NonEmptyArray(BindingRevision),
@@ -397,6 +406,7 @@ const BoundProjectFields = {
    * Project with a provider rule, where it reads as off.
    */
   crossProjectThreadReads: Schema.optional(ProjectCrossProjectThreadReads),
+  accessLimit: Schema.optional(ProjectAccessLimit),
   /**
    * The key providers the person trusted in this Project: each runs here as
    * itself, with its own setup and the Project's own settings, hooks, MCP
@@ -689,6 +699,7 @@ const WorkProjectSummary = Schema.Struct({
   origin: Schema.optional(ProjectOrigin),
   providerPolicy: Schema.optional(ProjectProviderPolicy),
   crossProjectThreadReads: Schema.optional(ProjectCrossProjectThreadReads),
+  accessLimit: Schema.optional(ProjectAccessLimit),
   nativeProviders: Schema.optional(KeyProviderDriverKinds),
   extraFolders: Schema.optional(ProjectExtraFolders),
   statusFile: Schema.optional(WorkProjectStatusFile),
@@ -752,6 +763,7 @@ const CodeProjectSummary = Schema.Struct({
   repositoryHost: Schema.optional(GithubRepositoryHost),
   providerPolicy: Schema.optional(ProjectProviderPolicy),
   crossProjectThreadReads: Schema.optional(ProjectCrossProjectThreadReads),
+  accessLimit: Schema.optional(ProjectAccessLimit),
   nativeProviders: Schema.optional(KeyProviderDriverKinds),
   extraFolders: Schema.optional(ProjectExtraFolders),
   designSystem: Schema.optional(DesignSystemChoice),
@@ -1129,6 +1141,12 @@ export const ProjectCommand = Schema.Union([
     crossProjectThreadReads: ProjectCrossProjectThreadReads,
   }),
   Schema.Struct({
+    kind: Schema.Literal("change-project-access-limit"),
+    ...ProjectCommandFields,
+    /** Null lifts the limit. */
+    accessLimit: Schema.NullOr(ProjectAccessLimit),
+  }),
+  Schema.Struct({
     kind: Schema.Literal("change-project-image-generation-choice"),
     ...ProjectCommandFields,
     /**
@@ -1313,6 +1331,10 @@ export const ProjectCommandResult = Schema.Union([
   }),
   Schema.Struct({
     kind: Schema.Literal("project-cross-project-thread-reads-changed"),
+    project: BoundProject,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("project-access-limit-changed"),
     project: BoundProject,
   }),
   Schema.Struct({
@@ -1631,6 +1653,8 @@ export type ProjectAgentMemoryWritesChanged = typeof ProjectAgentMemoryWritesCha
 export const ProjectCrossProjectThreadReadsChanged = Schema.Struct({ project: BoundProject });
 export type ProjectCrossProjectThreadReadsChanged =
   typeof ProjectCrossProjectThreadReadsChanged.Type;
+export const ProjectAccessLimitChanged = Schema.Struct({ project: BoundProject });
+export type ProjectAccessLimitChanged = typeof ProjectAccessLimitChanged.Type;
 export const ProjectImageGenerationChoiceChanged = Schema.Struct({ project: Project });
 export type ProjectImageGenerationChoiceChanged = typeof ProjectImageGenerationChoiceChanged.Type;
 export const ProjectBrandKitChanged = Schema.Struct({ project: Project });
@@ -1860,6 +1884,10 @@ export const decodeProjectAgentMemoryWritesChanged = Schema.decodeUnknownSync(
 );
 export const decodeProjectCrossProjectThreadReadsChanged = Schema.decodeUnknownSync(
   ProjectCrossProjectThreadReadsChanged,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeProjectAccessLimitChanged = Schema.decodeUnknownSync(
+  ProjectAccessLimitChanged,
   STRICT_DECODE_OPTIONS,
 );
 export const decodeProjectImageGenerationChoiceChanged = Schema.decodeUnknownSync(

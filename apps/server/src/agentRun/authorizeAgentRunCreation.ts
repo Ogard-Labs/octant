@@ -28,10 +28,12 @@ import {
   resolveAgentRunLiveParentGrant,
   windowAdmitsProject,
   workThreadAccessOf,
+  type WindowReach,
 } from "@octant/domain";
 import type { CodeSessionAuthorityStore } from "../code/codeSessionAuthorityStore";
 import type { PersistenceService } from "../persistence/persistenceService";
 import type { WindowAuthorityStore } from "../windowAuthorityStore";
+import type { WindowReachReader } from "../windowReach";
 import type { WorkThreadProjection } from "../work/workThreadProjection";
 import type { AgentRunControlParentFacts } from "./agentRunControlService";
 
@@ -230,6 +232,7 @@ export function parentRunsAtFullAccess(
 
 type AgentRunCreationInput = {
   readonly persistence: PersistenceService;
+  readonly readWindowReach: WindowReachReader;
   readonly workThreadProjection: WorkThreadProjection;
   readonly parentThreadId: AgentRunParentThreadId;
   readonly windowId: string;
@@ -266,25 +269,19 @@ function authorizeParentThread(
   input: AgentRunCreationInput,
 ): AgentRunControlParentFacts | undefined {
   const { deviceParent } = input;
-  const workspace =
-    deviceParent === undefined
-      ? input.persistence.readWindowWorkspace(input.windowId as WindowId)?.workspace
-      : undefined;
-  if (workspace === undefined && deviceParent === undefined) return undefined;
+  const reach =
+    deviceParent === undefined ? input.readWindowReach(input.windowId as WindowId) : undefined;
+  if (reach === undefined && deviceParent === undefined) return undefined;
   const admits = (mode: OctantMode, projectId: ProjectId | null): boolean => {
     if (deviceParent !== undefined) {
       return deviceParent.mode === mode && deviceParent.projectId === projectId;
     }
-    if (workspace === undefined) return false;
-    const context = workspace.contextByMode[mode];
+    if (reach === undefined) return false;
+    const context = reach.contextByMode[mode];
     return (
       context.mode === mode &&
-      windowAdmitsProject(workspace, mode, projectId) &&
-      layoutContainsAgentRunThread(
-        workspace.layouts[mode],
-        String(input.parentThreadId),
-        String(context.host),
-      )
+      windowAdmitsProject(reach, mode, projectId) &&
+      windowShowsAgentRunThread(reach, mode, String(input.parentThreadId), String(context.host))
     );
   };
   let chatThread;
@@ -545,6 +542,24 @@ export function scheduledAgentRunLiveAuthority(
     default:
       return undefined;
   }
+}
+
+/**
+ * Whether a window shows a thread: in a pane of that mode's layout, or on the
+ * Zen desk in front of it. The threads on a desk are this host's own.
+ */
+export function windowShowsAgentRunThread(
+  reach: WindowReach,
+  mode: OctantMode,
+  threadId: string,
+  hostId: string,
+): boolean {
+  return (
+    layoutContainsAgentRunThread(reach.layouts[mode], threadId, hostId) ||
+    (reach.deskThreads?.() ?? []).some(
+      (thread) => thread.mode === mode && thread.threadId === threadId,
+    )
+  );
 }
 
 export function layoutContainsAgentRunThread(

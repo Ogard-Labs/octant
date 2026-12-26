@@ -82,6 +82,8 @@ function start(host = "localhost"): string {
       provider: undefined,
       share: undefined,
       trustProxy: true,
+      accountMegabits: 200,
+      maxSockets: 100,
     },
     { clock: () => now, sendMail: async (mail) => void mails.push(mail) },
   );

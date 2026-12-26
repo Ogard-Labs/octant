@@ -89,3 +89,50 @@ export function buildChunk(args: {
 }
 
 export { chunkId };
+
+export function wordListPreview() {
+  const items = [
+    ["Review launch dates", 7, 0, { value: 4, format: "decimal", punctuation: "." }],
+    ["Confirm availability", 7, 1, { value: 2, format: "lower-alpha", punctuation: ")" }],
+    ["Check totals", 7, 0, { value: 5, format: "decimal", punctuation: "." }],
+    ["Pause for questions."],
+    ["Agree on owners", 7, 0, { value: 6, format: "decimal", punctuation: "." }],
+    ["Review the checklist", 8, 0, { value: 1, format: "upper-roman", punctuation: "." }],
+    ["Note the revised date", 9, 2, { value: 12, format: "lower-roman", punctuation: "()" }],
+    ["Follow up", 10, 0],
+    ["Case reference", 11, 0, { value: 123456789, format: "decimal", punctuation: "." }],
+  ] as const;
+  const manifest = buildManifest({
+    kind: "document",
+    displayName: "Meeting agenda.docx",
+    bounds: { blocks: items.length },
+    fidelity: {
+      level: "limited",
+      notice: "Text and basic structure only. Numbering and layout may differ.",
+    },
+  });
+  const chunks = items.map(([text, id, level, marker], sequence) =>
+    buildChunk({
+      kind: "document",
+      sequence,
+      isFinal: sequence === items.length - 1,
+      descriptor: { kind: "document", blockIndex: sequence },
+      payload: {
+        kind: "document",
+        text,
+        ...(id !== undefined && level !== undefined
+          ? {
+              structure: {
+                kind: "list" as const,
+                id,
+                level,
+                ordered: !!marker,
+                ...(marker ? { marker } : {}),
+              },
+            }
+          : {}),
+      },
+    }),
+  );
+  return { manifest, chunks };
+}

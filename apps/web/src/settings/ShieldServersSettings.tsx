@@ -1,4 +1,4 @@
-import { useHostNames, useSettingsDisplay } from "../privacy/displayMask";
+import { useDisplayNumbers, useSettingsDisplay } from "../privacy/displayMask";
 import type { ShieldServersClient } from "@octant/client-runtime/shield-servers-client";
 import type { AggregateId } from "@octant/contracts/events";
 import type {
@@ -279,6 +279,7 @@ function ServerForm(props: ServerFormProps) {
 
 interface ServerEditorProps {
   readonly servers: ReadonlyArray<ShieldServer>;
+  readonly serverNumbers: ReadonlyMap<string, number> | undefined;
   readonly discoveredHosts?: ReadonlyArray<DiscoveredSshHost> | undefined;
   readonly busy: boolean;
   readonly problem: string | undefined;
@@ -314,24 +315,27 @@ interface ServerEditorParts {
 const ADDING = "adding";
 const FOUND = "found";
 
+function maskedServerLabel(numbers: ReadonlyMap<string, number> | undefined, id: string) {
+  return numbers === undefined ? undefined : `Server ${numbers.get(id) ?? "••••"}`;
+}
+
 /**
  * One list of servers with the add, change and remove controls over it. The
  * account list and a Project's own list share it; each edit is handed to the
  * owner, which decides what whole command to send.
  */
 function ServerEditor(props: ServerEditorProps) {
-  const { servers, forProject } = props;
+  const { servers, forProject, serverNumbers } = props;
   const [editingId, setEditingId] = useState<string | undefined>(undefined);
   const [prefill, setPrefill] = useState<DiscoveredSshHost | undefined>(undefined);
   /** Bumped after a successful add so the form remounts empty. */
   const [formKey, setFormKey] = useState(0);
   const discoveredHosts = props.discoveredHosts ?? [];
   const display = useSettingsDisplay();
-  const serverName = useHostNames(
-    [...servers.map((server) => server.serverId), ...discoveredHosts.map((entry) => entry.alias)],
-    "Server",
-  );
-  const nameOf = (server: ShieldServer) => serverName(server.serverId, server.alias);
+  const nameOf = (server: ShieldServer) =>
+    maskedServerLabel(serverNumbers, server.serverId) ?? server.alias;
+  const rowId = (server: ShieldServer) =>
+    serverNumbers === undefined ? server.serverId : serverNumbers.get(server.serverId);
   const suffix = forProject === undefined ? "" : ` for ${forProject}`;
   const [shownKeys, setShownKeys] = useState<ReadonlyMap<string, KeyShown>>(new Map());
   const [copiedId, setCopiedId] = useState<string | undefined>(undefined);
@@ -419,7 +423,7 @@ function ServerEditor(props: ServerEditorProps) {
               ...(server.signIn === "octant-key" ? ["Key Octant keeps"] : []),
               ...(memberVersion(server) === undefined
                 ? []
-                : [`Octant computer, version ${memberVersion(server)}`]),
+                : [display.text(`Octant computer, version ${memberVersion(server)}`)]),
             ].join(" · ")}
             label={nameOf(server)}
             more={
@@ -435,8 +439,8 @@ function ServerEditor(props: ServerEditorProps) {
             scope="host"
             settingId={
               forProject === undefined
-                ? `shield-server-${server.serverId}`
-                : `shield-server-project-${server.serverId}`
+                ? `shield-server-${rowId(server)}`
+                : `shield-server-project-${rowId(server)}`
             }
           >
             <div className="host-settings__controls">
@@ -555,7 +559,8 @@ function ServerEditor(props: ServerEditorProps) {
             </p>
             <ul aria-label="Servers from your SSH config" className="shield-servers__list">
               {discoveredHosts.map((entry) => {
-                const name = serverName(entry.alias, entry.alias);
+                const name =
+                  maskedServerLabel(serverNumbers, `found:${entry.alias}`) ?? entry.alias;
                 const summary = [
                   entry.user === undefined
                     ? undefined
@@ -654,7 +659,7 @@ function ServerKey(props: {
   if (shown.kind === "problem") {
     return (
       <OctantAlert className="shield-servers__key" tone="danger">
-        {display.text(shown.message)}
+        {display.enabled ? "The key could not be shown." : shown.message}
       </OctantAlert>
     );
   }
@@ -688,6 +693,8 @@ type Problem = {
 
 /** The pieces of the servers a person registers, for the page that lays them out. */
 export interface ShieldServersParts {
+  /** One numbering for the registry, connection sheets and Project bindings. */
+  readonly serverNumbers: ReadonlyMap<string, number> | undefined;
   /** How many are registered; undefined until they were read, or where they cannot be. */
   readonly count: number | undefined;
   /** One row for each registered server. */
@@ -783,8 +790,7 @@ const NO_PROJECT_NAMES: ReadonlyMap<string, string> = new Map();
  * The servers a person registers with Octant Shield, each with the profile
  * that bounds what a thread may do there without asking, and a Project that
  * keeps a list of its own in their place. Only a local window edits the
- * registry; a refusal from the host is shown beside the form exactly as it
- * arrived.
+ * registry. Refusals appear beside the affected form.
  */
 export function ShieldServers(
   props: ShieldServersSettingsProps & {
@@ -889,16 +895,23 @@ export function ShieldServers(
     void load(projectId);
   }, [load, projectId]);
 
+  const projectNumbers = useDisplayNumbers([...props.projectNames.keys()]);
   const projectOptions = useMemo(
     () => [
-      { id: "", label: "No Project chosen" },
+      { id: "", label: "No Project chosen", projectId: "" },
       ...[...props.projectNames.entries()]
-        .map(([id, name]) => ({ id, label: name }))
+        .map(([id, name]) => {
+          const number = projectNumbers?.get(id);
+          return number === undefined
+            ? { id, label: name, projectId: id }
+            : { id: String(number), label: `Project ${number}`, projectId: id };
+        })
         .sort((a, b) => a.label.localeCompare(b.label)),
     ],
-    [props.projectNames],
+    [props.projectNames, projectNumbers],
   );
-  const projectName = props.projectNames.get(projectId) ?? "this Project";
+  const selectedProject = projectOptions.find((option) => option.projectId === projectId);
+  const projectName = selectedProject?.label ?? "this Project";
 
   async function send(
     command: ShieldServersCommand,
@@ -970,8 +983,9 @@ export function ShieldServers(
     view?.project !== undefined &&
     String(view.project.projectId) === projectId;
 
-  function chooseProject(next: string) {
-    if (next === selected.current) return;
+  function chooseProject(value: string) {
+    const next = projectOptions.find((option) => option.id === value)?.projectId;
+    if (next === undefined || next === selected.current) return;
     selected.current = next;
     setProblem(undefined);
     setLoadedFor(undefined);
@@ -1015,8 +1029,21 @@ export function ShieldServers(
   const projectView = showsChosenProject ? view?.project : undefined;
   const readingProject = projectId !== "" && loadedFor !== projectId;
   const override = projectView?.override ?? null;
+  // A sheet may outlive a registry refresh. Keep its number and reserve a
+  // separate key for discovered aliases that happen to look like server IDs.
+  const serverNumbers = useDisplayNumbers([
+    ...(view?.servers ?? []).map((server) => server.serverId),
+    ...(view?.discoveredHosts ?? []).map((entry) => `found:${entry.alias}`),
+    ...(override ?? []).map((server) => server.serverId),
+    ...(sheet === undefined ? [] : [sheet.server.serverId]),
+  ]);
+  const sheetLabel = sheet && maskedServerLabel(serverNumbers, sheet.server.serverId);
   const problemFor = (scope: Problem["scope"]) =>
-    problem?.scope === scope ? problem.message : undefined;
+    problem?.scope !== scope
+      ? undefined
+      : display.enabled
+        ? "The server settings could not be saved."
+        : problem.message;
   const discoveryProblem = problemFor("ssh-discovery");
   const projectProblem = problemFor("project");
 
@@ -1029,6 +1056,7 @@ export function ShieldServers(
   return (
     <ServerEditor
       busy={busy}
+      serverNumbers={serverNumbers}
       discoveredHosts={view?.discoveredHosts}
       memberVersions={memberVersions}
       onAdd={(fields) => send({ kind: "register-server", server: fields }, "account")}
@@ -1055,6 +1083,7 @@ export function ShieldServers(
     >
       {({ add, rows }) =>
         props.children({
+          serverNumbers,
           count: view?.servers.length,
           state,
           rows,
@@ -1103,7 +1132,7 @@ export function ShieldServers(
                         aria-label="Project"
                         onValueChange={chooseProject}
                         options={projectOptions}
-                        value={projectId}
+                        value={selectedProject?.id ?? ""}
                       />
                     </SettingRow>
                   </div>
@@ -1165,6 +1194,7 @@ export function ShieldServers(
                           <p className="shield-servers__note">{projectName} has its own servers.</p>
                           <ServerEditor
                             busy={busy}
+                            serverNumbers={serverNumbers}
                             forProject={projectName}
                             onAdd={(fields) => saveProject([...override.map(fieldsOf), fields])}
                             onChange={(server, fields) =>
@@ -1261,6 +1291,7 @@ export function ShieldServers(
             <>
               {sheet === undefined || memberInstall === undefined ? null : sheet.kind === "ssh" ? (
                 <SshHostSessionSheet
+                  maskedServerLabel={sheetLabel}
                   sshBrowser={props.sshBrowser}
                   memberInstall={memberInstall}
                   onAdopt={
@@ -1273,6 +1304,7 @@ export function ShieldServers(
                 />
               ) : sheet.kind === "install" || sheet.kind === "adopt" ? (
                 <MemberInstallSheet
+                  maskedServerLabel={sheetLabel}
                   adopt={sheet.kind === "adopt"}
                   client={{ memberInstall }}
                   onClose={() => setSheet(undefined)}
@@ -1281,12 +1313,14 @@ export function ShieldServers(
                 />
               ) : sheet.kind === "update" ? (
                 <MemberUpdateSheet
+                  maskedServerLabel={sheetLabel}
                   client={{ memberInstall }}
                   onClose={() => setSheet(undefined)}
                   server={sheet.server}
                 />
               ) : (
                 <MemberRemovalSheet
+                  maskedServerLabel={sheetLabel}
                   client={{ memberInstall }}
                   onClose={() => setSheet(undefined)}
                   server={sheet.server}

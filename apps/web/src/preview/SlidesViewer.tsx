@@ -138,7 +138,13 @@ export function SlidesViewer(props: {
         ) && (
           <OfficeEditButton
             manifest={props.manifest}
-            selection={{ kind: "slides", slide: current, notes: speakerNotes ?? "" }}
+            selection={{
+              kind: "slides",
+              slide: current,
+              notes: speakerNotes ?? "",
+              slideText,
+              tables,
+            }}
           />
         )}
         <DocumentQuote

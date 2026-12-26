@@ -8,13 +8,12 @@ import {
   IMAGE_DESCRIPTION_USAGE_AGGREGATE_TYPE,
   type ProjectId,
   type WindowId,
-  type WindowWorkspace,
   type Project,
   type ProviderInstance,
   type ProviderModel,
 } from "@octant/contracts";
 import { usageLimitFromReading } from "@octant/domain";
-import { windowAdmitsProject } from "@octant/domain/shell-policy";
+import { windowAdmitsProject, type WindowReach } from "@octant/domain/shell-policy";
 import { coordinatorCandidateFacts } from "../coordinator/coordinatorWorkerFacts";
 import { ImageDescriber } from "../harness/imageDescription";
 import type { NativeHarnessRoutingStore } from "../harness/nativeHarnessRoutingStore";
@@ -197,7 +196,7 @@ export function modelLabelOf(
 export function windowSeesProject(
   sources: {
     readonly readProject: (projectId: ProjectId) => Project | undefined;
-    readonly readWorkspace: (windowId: WindowId) => WindowWorkspace | undefined;
+    readonly readWorkspace: (windowId: WindowId) => WindowReach | undefined;
   },
   windowId: WindowId,
   projectId: ProjectId,

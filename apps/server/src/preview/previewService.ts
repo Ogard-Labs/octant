@@ -888,7 +888,7 @@ export class PreviewService {
       });
     }
     if (input.kind === "workbook") {
-      // Local Document can display calendar dates. Other readers keep the
+      // Local Document applies cell formats. Other readers keep the
       // original numeric values, even after a local read of the same bytes.
       const view = input.localDocument ? "document" : "stored";
       const workbookKey = cacheKey + ":" + view;
