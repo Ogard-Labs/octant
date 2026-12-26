@@ -71,7 +71,7 @@ export default function RunDebugModule(props: RunDebugModuleProps) {
       {...(props.onOpenSettings === undefined
         ? {}
         : {
-            onOpenExtensions: () =>
+            onOpenAdapterSettings: () =>
               props.onOpenSettings?.({
                 section: "editor",
                 setting: "code-toolchains-debug-adapters" as never,

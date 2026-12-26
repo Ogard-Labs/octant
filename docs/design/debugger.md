@@ -808,7 +808,7 @@ the addendum left a choice open.
   give a device session the host's own person did not pair, shows that
   debugging stays on this computer and offers nothing to start or confirm.
   With no adapter switched on, the panel says so in one line and offers
-  **Open Skills & Extensions**, which opens that Settings section, beside
+  **Open Editor & terminal**, which opens Debug adapters there, beside
   **Check again**: the three-line sentence named the path to Settings, and
   Check again was the only thing to press.
 - **What it draws.** The panel is a tool that is read

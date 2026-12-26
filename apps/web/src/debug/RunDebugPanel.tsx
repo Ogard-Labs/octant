@@ -87,8 +87,8 @@ export interface RunDebugPanelProps {
   readonly checkoutId: CodeCheckoutId;
   /** Opens a checkout file as a Code file tab: the ordinary file-open path. */
   readonly onOpenFile?: (path: CodeRelativePath) => void;
-  /** Opens Settings › Skills & Extensions, where a debug adapter is added and switched on. */
-  readonly onOpenExtensions?: () => void;
+  /** Opens Settings › Editor & terminal, where a debug adapter is added and switched on. */
+  readonly onOpenAdapterSettings?: () => void;
   readonly store?: CodeDebugWindowState;
   readonly pollMs?: { readonly running?: number; readonly stopped?: number };
 }
@@ -509,9 +509,9 @@ export function RunDebugPanel(props: RunDebugPanelProps) {
                   setEditing({ kind: "confirm", configuration, unusedFields })
                 }
                 onStart={(configuration) => void start(configuration)}
-                {...(props.onOpenExtensions === undefined
+                {...(props.onOpenAdapterSettings === undefined
                   ? {}
-                  : { onOpenExtensions: props.onOpenExtensions })}
+                  : { onOpenAdapterSettings: props.onOpenAdapterSettings })}
                 onRefresh={() => {
                   void refresh();
                   validation.refresh();
@@ -606,7 +606,7 @@ function Configurations(props: {
   ) => void;
   readonly onWrite: (adapter: string | undefined) => void;
   readonly onRefresh: () => void;
-  readonly onOpenExtensions?: () => void;
+  readonly onOpenAdapterSettings?: () => void;
 }) {
   const { listing } = props;
   const heading = useFocusWhenShown<HTMLHeadingElement>(
@@ -644,25 +644,25 @@ function Configurations(props: {
     return (
       <OctantEmpty
         action={
-          props.onOpenExtensions === undefined ? (
+          props.onOpenAdapterSettings === undefined ? (
             <OctantButton onClick={props.onRefresh} type="button" variant="outline">
               <RotateCw aria-hidden="true" size={16} />
               Check again
             </OctantButton>
           ) : (
-            <OctantButton onClick={props.onOpenExtensions} type="button" variant="outline">
+            <OctantButton onClick={props.onOpenAdapterSettings} type="button" variant="outline">
               <Plug aria-hidden="true" size={16} />
-              Open Skills & Extensions
+              Open Editor & terminal
             </OctantButton>
           )
         }
         className="shell-state outline-0"
         icon={<Bug aria-hidden="true" size={16} />}
         message={
-          props.onOpenExtensions === undefined ? (
-            "Switch one on in Skills & Extensions, then check again."
+          props.onOpenAdapterSettings === undefined ? (
+            "Add or switch one on in Editor & terminal, then check again."
           ) : (
-            <>Switch one on in Skills & Extensions, then {checkAgain}.</>
+            <>Add or switch one on in Editor & terminal, then {checkAgain}.</>
           )
         }
         role="status"
