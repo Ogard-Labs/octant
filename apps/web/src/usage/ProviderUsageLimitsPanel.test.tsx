@@ -10,6 +10,11 @@ import {
 import { ProviderUsageLimitsPanel } from "./ProviderUsageLimitsPanel";
 import { decodeHostId } from "@octant/contracts/host";
 import { providerLimitAccounts } from "@octant/client-runtime/paired-provider-usage-limits";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
+import {
+  readHideAccountIdentities,
+  writeHideAccountIdentities,
+} from "../privacy/hideAccountIdentities";
 import * as pairedLimits from "./usePairedProviderLimits";
 
 const providerInstanceId = "11111111-1111-4111-8111-111111111111" as ProviderInstanceId;
@@ -1146,6 +1151,249 @@ describe("ProviderUsageLimitsPanel", () => {
     expect(await screen.findByText("Account limit reached")).toBeVisible();
     expect(screen.queryByText("Each account")).not.toBeInTheDocument();
     expect(screen.getByText("Not reporting limits")).toBeVisible();
+  });
+});
+
+describe("Provider limits display masking", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date("2026-08-23T12:00:00.000Z"), toFake: ["Date"] });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  function privateReading(stale = false) {
+    const data = snapshot();
+    const [entry] = data.entries;
+    if (entry?.status !== "available") throw new Error("Expected an available reading");
+    const observedAt = entry.observedAt;
+    const resetsAt = "2026-08-23T13:00:00.000Z";
+    const base = { status: "allowed", observedAt, resetsAt };
+    const limits = {
+      ...entry.limits,
+      rateLimitWindows: [
+        {
+          ...base,
+          window: "PrivateScope:primary_5h",
+          utilization: 0.83,
+          overage: { status: "allowed", disabledReason: "Pay as you go · PrivateBill 4567" },
+        },
+        {
+          ...base,
+          window: "overage",
+          utilization: 0.12,
+          overage: { status: "allowed", inUse: true },
+        },
+        { ...base, window: "five_hour", utilization: 0.59 },
+      ],
+    };
+    return decodeProviderUsageLimitsSnapshot({
+      ...data,
+      entries: [
+        stale
+          ? {
+              ...snapshot("failed").entries[0],
+              staleLimits: { ...limits, rateLimitWindows: [...limits.rateLimitWindows].reverse() },
+            }
+          : { ...entry, limits },
+      ],
+    });
+  }
+
+  const capture = {
+    connected: true,
+    planTier: "PrivateTier",
+    summary: "PrivateSummary",
+    connectedHint: "PrivateConnected",
+    disconnectedHint: "PrivateDisconnected",
+    connectLabel: "PrivateConnect",
+    refreshActionLabel: "PrivateLaunch",
+  };
+
+  function expectPrivateFieldsHidden() {
+    // Include the portalled menu, closed disclosure, meter names, overlays and data attributes.
+    expect(document.body.innerHTML).not.toMatch(
+      /Private|Primary provider|overage|Pay as you go|Plan limits do not apply|4567|remaining of|11111111-1111/i,
+    );
+  }
+
+  it("keeps computer, account and window aliases in the open menu, pooled bars and stale readings", async () => {
+    const user = userEvent.setup();
+    const data = privateReading();
+    const client = {
+      list: vi.fn(async () => data),
+      refresh: vi.fn(async () => privateReading(true)),
+    };
+    const paired = vi.spyOn(pairedLimits, "usePairedProviderLimits");
+    const refresh = vi.fn(async () => {});
+    const host = (name: string, stale = false) => {
+      const hostId = decodeHostId(name);
+      return {
+        hostId,
+        hostDisplayName: name,
+        freshness: stale ? ("stale" as const) : ("ready" as const),
+        accounts: providerLimitAccounts(hostId, data, [provider], name).map((account) => ({
+          ...account,
+          stale,
+        })),
+      };
+    };
+    const second = host("PrivateBeta");
+    paired.mockReturnValue({ hosts: [host("PrivateAlpha"), second], refresh });
+    const pane = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <ProviderUsageLimitsPanel client={client} instances={[provider]} />
+      </SettingsDisplayMaskContext>
+    );
+    const { rerender } = render(pane(false));
+    await screen.findByRole("meter", { name: /Primary provider · This computer, PrivateScope/ });
+    await user.click(screen.getByRole("button", { name: "All computers" }));
+    expect(await screen.findByRole("menuitemcheckbox", { name: /PrivateAlpha/ })).toBeVisible();
+    rerender(pane(true));
+    expectPrivateFieldsHidden();
+    expect(screen.getByRole("menuitemcheckbox", { name: /Computer 1/ })).toBeChecked();
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByText("Each account"));
+    expect(screen.getByText("Account 1 · This computer · Window 1")).toBeVisible();
+    expect(
+      screen.getByRole("meter", { name: "Account 2 · Computer 1, Window 1 remaining" }),
+    ).toHaveValue(17);
+    expect(
+      screen.getAllByRole("img", { name: /Account 2 · Computer 1: Even spending/ }),
+    ).toHaveLength(2);
+    expect(screen.getAllByText(/Resets in 1h/).length).toBeGreaterThan(0);
+
+    paired.mockReturnValue({ hosts: [second, host("PrivateAlpha", true)], refresh });
+    rerender(pane(true));
+    expect(screen.getByText("Computer 1 · Stale")).toBeVisible();
+    expect(
+      screen.getByRole("meter", { name: "Account 2 · Computer 1, Window 1 remaining, stale" }),
+    ).toHaveValue(17);
+    expect(
+      screen.getByRole("meter", { name: "Account 3 · Computer 2, 5-hour window remaining" }),
+    ).toHaveValue(41);
+    expectPrivateFieldsHidden();
+    await user.click(screen.getByRole("button", { name: "All computers" }));
+    await user.click(await screen.findByRole("menuitemcheckbox", { name: /Computer 1/ }));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByText("Computer 1 · Stale")).toBeNull();
+    expect(screen.getByRole("button", { name: "Local, Computer 2" })).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Refresh provider limits" }));
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(client.refresh).toHaveBeenCalledOnce();
+    expect(await screen.findByText("Stale · refresh failed")).toBeVisible();
+    expect(
+      screen.getByRole("meter", { name: "Account 1 · This computer, Window 1 remaining" }),
+    ).toHaveValue(17);
+    fireEvent.click(screen.getByRole("button", { name: "About provider limits" }));
+    expect(await screen.findByText(/can include usage from other apps/)).toBeVisible();
+    expectPrivateFieldsHidden();
+    rerender(pane(false));
+    expect(screen.getByRole("button", { name: "Local, PrivateBeta" })).toBeVisible();
+    expect(screen.getAllByText(/Pay as you go · PrivateBill/)[0]).toBeVisible();
+    expect(client.list).toHaveBeenCalledOnce();
+  });
+
+  it("keeps quota and reset readings while hiding plan size, capture details and a returned error", async () => {
+    const data = privateReading();
+    const original = JSON.stringify({ data, capture });
+    const client = {
+      list: vi.fn(async () => data),
+      refresh: vi.fn(async () => data),
+      listLimitsCaptures: async () => ({ [providerInstanceId]: capture }),
+      triggerLimitsCaptureRefresh: vi.fn(async () => {
+        throw new Error("PrivateError");
+      }),
+    };
+    const pane = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <ProviderUsageLimitsPanel client={client} instances={[provider]} compact />
+      </SettingsDisplayMaskContext>
+    );
+    writeHideAccountIdentities(true);
+    try {
+      const { rerender } = render(pane(false));
+      expect(await screen.findByText(/PrivateTier/)).toBeVisible();
+      expect(screen.getByText("25 remaining of 100 requests")).toBeVisible();
+      rerender(pane(true));
+      expect(screen.getByRole("meter", { name: "Window 1 remaining" })).toHaveValue(17);
+      expect(screen.getByRole("meter", { name: "Requests remaining" })).toHaveValue(25);
+      expect(screen.getAllByText(/Resets in 1h/)).toHaveLength(4);
+      expectPrivateFieldsHidden();
+      await userEvent.click(screen.getByRole("button", { name: "Open terminal to refresh" }));
+      expect(client.triggerLimitsCaptureRefresh).toHaveBeenCalledExactlyOnceWith(
+        providerInstanceId,
+      );
+      expect(await screen.findByRole("status")).toHaveTextContent(
+        "Could not launch interactive refresh.",
+      );
+      expectPrivateFieldsHidden();
+      rerender(pane(false));
+      expect(screen.getByRole("status")).toHaveTextContent("PrivateError");
+      expect(screen.getByText(/PrivateTier/)).toBeVisible();
+      expect(screen.getByText(/Pay as you go · PrivateBill/)).toBeVisible();
+      expect(readHideAccountIdentities()).toBe(true);
+      expect(JSON.stringify({ data, capture })).toBe(original);
+      expect(client.list).toHaveBeenCalledOnce();
+      expect(client.refresh).not.toHaveBeenCalled();
+    } finally {
+      writeHideAccountIdentities(false);
+    }
+  });
+
+  it("uses local copy for unavailable accounts, status line controls and pending notices", async () => {
+    const quiet = {
+      ...provider,
+      id: "33333333-3333-4333-8333-333333333333" as ProviderInstanceId,
+      displayName: "PrivateAccount",
+    };
+    const unavailable = snapshot("unavailable");
+    const data = decodeProviderUsageLimitsSnapshot({
+      ...unavailable,
+      entries: [
+        ...unavailable.entries,
+        {
+          ...unavailable.entries[0],
+          providerInstanceId: quiet.id,
+          reason: "plan-limits-do-not-apply",
+        },
+      ],
+    });
+    let status = { ...capture, connected: false };
+    const client = {
+      list: async () => data,
+      refresh: async () => data,
+      listLimitsCaptures: async () => ({ [providerInstanceId]: status }),
+      connectLimitsCapture: vi.fn(async () => {
+        status = capture;
+        return status;
+      }),
+      disconnectLimitsCapture: vi.fn(async () => {
+        throw new Error("PrivateDisconnectError");
+      }),
+      triggerLimitsCaptureRefresh: vi.fn(async () => ({
+        launched: false,
+        message: "PrivateReason",
+      })),
+    };
+    render(
+      <SettingsDisplayMaskContext value={{ enabled: true }}>
+        <ProviderUsageLimitsPanel client={client} instances={[provider, quiet]} />
+      </SettingsDisplayMaskContext>,
+    );
+    const user = userEvent.setup();
+    const connect = await screen.findByRole("button", { name: "Connect status line" });
+    expect(screen.getByText(/Account 2 · No limits reported/)).toBeVisible();
+    expectPrivateFieldsHidden();
+    await user.click(connect);
+    expect(client.connectLimitsCapture).toHaveBeenCalledExactlyOnceWith(providerInstanceId);
+    expectPrivateFieldsHidden();
+    await user.click(await screen.findByRole("button", { name: "Open terminal to refresh" }));
+    expectPrivateFieldsHidden();
+    await user.click(screen.getByRole("button", { name: "Disconnect" }));
+    expect(client.disconnectLimitsCapture).toHaveBeenCalledExactlyOnceWith(providerInstanceId);
+    expectPrivateFieldsHidden();
   });
 });
 

@@ -22,6 +22,12 @@ import type {
   ServiceLimitBucket,
 } from "@octant/contracts";
 import { SurfaceSection } from "../surface/SurfaceHeader";
+import {
+  useDisplayNumbers,
+  useHostNames,
+  useNumberedNames,
+  useSettingsDisplay,
+} from "../privacy/displayMask";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { formatDateTime, type TimestampFormatPreference } from "../theme/timestampFormat";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -51,6 +57,33 @@ import "../styles/usage.css";
 
 const CAPTURE_POLL_INTERVAL_MS = 2_000;
 const CAPTURE_POLL_DURATION_MS = 60_000;
+
+// Keep host text separate from local status copy. The display scope can change
+// while a request is pending or a notice is already on screen.
+type CaptureNotice = string | { readonly message: string; readonly fallback: string };
+
+function captureFailure(error: unknown, fallback: string): CaptureNotice {
+  return error instanceof Error ? { message: error.message, fallback } : fallback;
+}
+
+function maskedCapture(capture: ProviderLimitsCaptureStatus): ProviderLimitsCaptureStatus {
+  return {
+    connected: capture.connected,
+    summary: "Local limits capture",
+    connectedHint: "Status line connected.",
+    disconnectedHint: "Status line disconnected.",
+    connectLabel: "Connect status line",
+    ...(capture.refreshActionLabel === undefined
+      ? {}
+      : { refreshActionLabel: "Open terminal to refresh" }),
+  };
+}
+
+function limitsFor(entry: ProviderUsageLimitsEntry): ProviderServiceLimits | undefined {
+  if (entry.status === "available") return entry.limits;
+  if (entry.status === "failed") return entry.staleLimits;
+  return undefined;
+}
 
 function entryReadingTimestampMs(entry: ProviderUsageLimitsEntry | undefined): number | undefined {
   if (entry === undefined) return undefined;
@@ -90,7 +123,7 @@ export function ProviderUsageLimitsPanel(props: {
     {},
   );
   const [captureBusyId, setCaptureBusyId] = useState<string>();
-  const [captureNotices, setCaptureNotices] = useState<Readonly<Record<string, string>>>({});
+  const [captureNotices, setCaptureNotices] = useState<Readonly<Record<string, CaptureNotice>>>({});
   const paired = usePairedProviderLimits(props.compact !== true);
   const [selection, setSelection] = useState<EnvironmentSelection>(ALL_ENVIRONMENTS);
   const stopCapturePoll = useCallback(() => {
@@ -195,13 +228,15 @@ export function ProviderUsageLimitsPanel(props: {
       try {
         const status = await props.client.connectLimitsCapture(instanceId);
         setCaptures((prev) => ({ ...prev, [instanceId]: status }));
-        setCaptureNotices((prev) => ({ ...prev, [instanceId]: status.connectedHint }));
+        setCaptureNotices((prev) => ({
+          ...prev,
+          [instanceId]: { message: status.connectedHint, fallback: "Status line connected." },
+        }));
         await load(true);
       } catch (error) {
         setCaptureNotices((prev) => ({
           ...prev,
-          [instanceId]:
-            error instanceof Error ? error.message : "Could not connect local limits capture.",
+          [instanceId]: captureFailure(error, "Could not connect local limits capture."),
         }));
       } finally {
         setCaptureBusyId(undefined);
@@ -231,8 +266,7 @@ export function ProviderUsageLimitsPanel(props: {
       } catch (error) {
         setCaptureNotices((prev) => ({
           ...prev,
-          [instanceId]:
-            error instanceof Error ? error.message : "Could not disconnect local limits capture.",
+          [instanceId]: captureFailure(error, "Could not disconnect local limits capture."),
         }));
       } finally {
         setCaptureBusyId(undefined);
@@ -261,17 +295,17 @@ export function ProviderUsageLimitsPanel(props: {
           }));
           startCapturePoll(instanceId, watermarkMs);
         } else {
+          const fallback = "Run the provider CLI interactively in a terminal to refresh.";
           setCaptureNotices((prev) => ({
             ...prev,
             [instanceId]:
-              result.message ?? "Run the provider CLI interactively in a terminal to refresh.",
+              result.message === undefined ? fallback : { message: result.message, fallback },
           }));
         }
       } catch (error) {
         setCaptureNotices((prev) => ({
           ...prev,
-          [instanceId]:
-            error instanceof Error ? error.message : "Could not launch interactive refresh.",
+          [instanceId]: captureFailure(error, "Could not launch interactive refresh."),
         }));
       } finally {
         setCaptureBusyId(undefined);
@@ -293,12 +327,7 @@ export function ProviderUsageLimitsPanel(props: {
     ];
     const resets = entries
       .flatMap((entry) => {
-        const limits =
-          entry.status === "available"
-            ? entry.limits
-            : entry.status === "failed"
-              ? entry.staleLimits
-              : undefined;
+        const limits = limitsFor(entry);
         if (limits === undefined) return [];
         return [
           limits.requests,
@@ -323,11 +352,34 @@ export function ProviderUsageLimitsPanel(props: {
     props.instances,
     paired.hosts.length === 0 ? undefined : "This computer",
   );
-  const {
-    localSelected,
-    shownHosts,
-    accounts: visible,
-  } = mergeProviderLimitAccounts(local, paired.hosts, selection);
+  const computerName = useHostNames(
+    paired.hosts.map((host) => host.hostId),
+    "Computer",
+  );
+  const hosts = paired.hosts.map((host) => ({
+    ...host,
+    hostDisplayName: computerName(host.hostId, host.hostDisplayName),
+  }));
+  const { localSelected, shownHosts, accounts } = mergeProviderLimitAccounts(
+    local,
+    hosts,
+    selection,
+  );
+  const display = useWindowDisplay(accounts);
+  // One instance ID can occur on several computers. Number the combined key
+  // before pooling so the headline, segments and disclosure share a name.
+  const accountName = useNumberedNames(
+    accounts.map((account) => account.key),
+    (number) => `Account ${number}`,
+  );
+  const visible = display.masked
+    ? accounts.map((account) => {
+        const name = accountName(account.key, account.displayName);
+        const computer =
+          account.hostId === LOCAL_HOST_ID ? "This computer" : computerName(account.hostId, "");
+        return { ...account, displayName: hosts.length === 0 ? name : `${name} · ${computer}` };
+      })
+    : accounts;
   const captureFor = (account: ProviderLimitAccount): ProviderLimitsCaptureStatus | undefined =>
     String(account.hostId) === String(LOCAL_HOST_ID)
       ? captures[String(account.entry.providerInstanceId)]
@@ -405,6 +457,7 @@ export function ProviderUsageLimitsPanel(props: {
         <ul className="surface-list provider-limits__list">
           {pooled.map((provider) => (
             <PooledProviderRow
+              display={display}
               refreshFailed={refreshFailed}
               compact={props.compact === true}
               key={provider.driverKind}
@@ -415,7 +468,8 @@ export function ProviderUsageLimitsPanel(props: {
           {visible.map((account) => {
             const { entry } = account;
             const instanceId = String(entry.providerInstanceId);
-            const capture = captureFor(account);
+            const status = captureFor(account);
+            const capture = display.masked && status !== undefined ? maskedCapture(status) : status;
             if (entry.status === "unavailable" && capture === undefined) return null;
             if (pooledIds.has(account.key)) return null;
             const scopeDetail =
@@ -453,6 +507,7 @@ export function ProviderUsageLimitsPanel(props: {
                   </span>
                   {props.compact === true ? null : (
                     <LimitHeadline
+                      display={display}
                       now={now}
                       readings={entryReadings(entry, now, staleOf(account), account.stale)}
                     />
@@ -466,6 +521,7 @@ export function ProviderUsageLimitsPanel(props: {
                       </p>
                     ) : (
                       <EntryDetails
+                        display={display}
                         compact={props.compact === true}
                         entry={entry}
                         now={now}
@@ -516,7 +572,11 @@ export function ProviderUsageLimitsPanel(props: {
                     )}
                     {captureNotice === undefined ? null : (
                       <p className="provider-limits__updated" role="status">
-                        {captureNotice}
+                        {typeof captureNotice === "string"
+                          ? captureNotice
+                          : display.masked
+                            ? captureNotice.fallback
+                            : captureNotice.message}
                       </p>
                     )}
                   </div>
@@ -539,7 +599,7 @@ export function ProviderUsageLimitsPanel(props: {
                         size={16}
                       />
                       {account.displayName} ·{" "}
-                      {unavailableCopy(reason, driverLabel(account.driverKind))}
+                      {unavailableCopy(reason, driverLabel(account.driverKind), display.masked)}
                     </li>
                   ))}
                 </ul>
@@ -570,7 +630,7 @@ export function ProviderUsageLimitsPanel(props: {
                   freshness: "ready",
                   itemCount: local.length,
                 },
-                ...paired.hosts.map((host) => ({ ...host, itemCount: host.accounts.length })),
+                ...hosts.map((host) => ({ ...host, itemCount: host.accounts.length })),
               ]}
               selection={selection}
               localHostId={String(LOCAL_HOST_ID)}
@@ -614,6 +674,7 @@ export function ProviderUsageLimitsPanel(props: {
  */
 function PooledProviderRow(props: {
   readonly compact: boolean;
+  readonly display: WindowDisplay;
   readonly provider: PooledProvider;
   readonly now: number;
   readonly refreshFailed: boolean;
@@ -640,7 +701,11 @@ function PooledProviderRow(props: {
           {props.provider.accounts.length} accounts · each account counted on its own
         </span>
         {props.compact ? null : (
-          <LimitHeadline now={props.now} readings={pooledReadings(props.provider)} />
+          <LimitHeadline
+            display={props.display}
+            now={props.now}
+            readings={pooledReadings(props.provider)}
+          />
         )}
       </div>
       <div className="surface-row__control">
@@ -648,6 +713,7 @@ function PooledProviderRow(props: {
           {props.provider.windows.map((window) => (
             <PooledWindowBar
               compact={props.compact}
+              display={props.display}
               key={window.window}
               now={props.now}
               window={window}
@@ -659,6 +725,7 @@ function PooledProviderRow(props: {
                 <p className="oct-row-label">{account.displayName}</p>
                 <EntryDetails
                   compact
+                  display={props.display}
                   entry={account.entry}
                   now={props.now}
                   refreshFailed={
@@ -678,11 +745,12 @@ function PooledProviderRow(props: {
 
 function PooledWindowBar(props: {
   readonly compact: boolean;
+  readonly display: WindowDisplay;
   readonly window: PooledWindow;
   readonly now: number;
 }) {
   const timestampFormat = useTimestampFormat();
-  const label = windowLabel(props.window.window);
+  const label = props.display.label(props.window.window);
   const measured = props.window.segments.flatMap((segment) =>
     segment.kind === "reading" &&
     !segment.awaitingUpdate &&
@@ -701,7 +769,12 @@ function PooledWindowBar(props: {
       ? undefined
       : limitForecast({ ...lead.segment, window: props.window.window }, props.now);
   return (
-    <div className="provider-limits__window" data-pooled-window={props.window.window}>
+    <div
+      className="provider-limits__window"
+      data-pooled-window={
+        props.display.masked && !isPublicWindow(props.window.window) ? label : props.window.window
+      }
+    >
       <div className="provider-limits__window-summary">
         <div className="provider-limits__window-heading">
           <span>{label}</span>
@@ -842,6 +915,7 @@ function segmentReading(
 function unavailableCopy(
   reason: Extract<ProviderUsageLimitsEntry, { status: "unavailable" }>["reason"],
   runtime: string,
+  masked: boolean,
 ): string {
   switch (reason) {
     case "unsupported":
@@ -857,18 +931,12 @@ function unavailableCopy(
     case "endpoint-silent":
       return "No rate-limit headers on the last request";
     case "plan-limits-do-not-apply":
-      return "Plan limits do not apply";
+      return masked ? "No limits reported" : "Plan limits do not apply";
   }
 }
 
 function limitScope(entry: ProviderUsageLimitsEntry): string {
-  const limits =
-    entry.status === "available"
-      ? entry.limits
-      : entry.status === "failed"
-        ? entry.staleLimits
-        : undefined;
-  switch (limits?.scope) {
+  switch (limitsFor(entry)?.scope) {
     case "account":
       return "Account limits · includes other apps";
     case "model":
@@ -880,13 +948,17 @@ function limitScope(entry: ProviderUsageLimitsEntry): string {
   }
 }
 
-const WINDOW_LABELS: Readonly<Record<string, string>> = {
+const QUOTA_WINDOW_LABELS: Readonly<Record<string, string>> = {
   five_hour: "5-hour window",
   seven_day: "7-day window",
   seven_day_opus: "7-day Opus window",
   seven_day_sonnet: "7-day Sonnet window",
-  seven_day_overage_included: "7-day overage included",
   monthly: "Monthly window",
+};
+
+const WINDOW_LABELS: Readonly<Record<string, string>> = {
+  ...QUOTA_WINDOW_LABELS,
+  seven_day_overage_included: "7-day overage included",
   overage: "Overage",
 };
 
@@ -896,6 +968,48 @@ const SCOPE_LABELS: Readonly<Record<string, string>> = {
   gemini: "Gemini",
   claude_gpt: "Claude & GPT",
 };
+
+interface WindowDisplay {
+  readonly masked: boolean;
+  readonly label: (window: string) => string;
+}
+
+// A provider can put an account, plan or billing identifier anywhere in a
+// window ID. Only fixed quota labels and standard durations are public.
+function isPublicWindow(window: string): boolean {
+  const separator = window.lastIndexOf(":");
+  if (separator >= 0) {
+    const scope = window.slice(0, separator);
+    if (scope !== "account" && scope !== "codex" && !Object.hasOwn(SCOPE_LABELS, scope))
+      return false;
+  }
+  const id = window.slice(separator + 1);
+  return (
+    Object.hasOwn(QUOTA_WINDOW_LABELS, id) ||
+    ["requests", "tokens", "concurrent", "one_hour", "one_day", "weekly"].includes(id) ||
+    /^(primary|secondary)(?:_\d{1,4}[mhd])?$/.test(id)
+  );
+}
+
+function useWindowDisplay(accounts: ReadonlyArray<ProviderLimitAccount>): WindowDisplay {
+  const { enabled: masked } = useSettingsDisplay();
+  const numbers = useDisplayNumbers(
+    masked
+      ? accounts.flatMap(({ entry }) =>
+          (limitsFor(entry)?.rateLimitWindows ?? []).flatMap(({ window }) =>
+            isPublicWindow(window) ? [] : [window],
+          ),
+        )
+      : [],
+  );
+  return {
+    masked,
+    label: (window) =>
+      !masked || isPublicWindow(window)
+        ? windowLabel(window)
+        : `Window ${numbers?.get(window) ?? "••••"}`,
+  };
+}
 
 /**
  * Codex names its windows by slot and length (`primary_5h`, `secondary_7d`);
@@ -922,12 +1036,14 @@ function windowLabel(window: string): string {
 
 function EntryDetails({
   compact = false,
+  display,
   entry,
   runtime,
   now,
   refreshFailed,
 }: {
   readonly compact?: boolean;
+  readonly display: WindowDisplay;
   readonly entry: ProviderUsageLimitsEntry;
   readonly runtime: string;
   readonly now: number;
@@ -935,9 +1051,13 @@ function EntryDetails({
 }) {
   const timestampFormat = useTimestampFormat();
   if (entry.status === "unavailable") {
-    return <p className="provider-limits__state">{unavailableCopy(entry.reason, runtime)}</p>;
+    return (
+      <p className="provider-limits__state">
+        {unavailableCopy(entry.reason, runtime, display.masked)}
+      </p>
+    );
   }
-  const limits = entry.status === "available" ? entry.limits : entry.staleLimits;
+  const limits = limitsFor(entry);
   return (
     <div className="provider-limits__details">
       {entry.status === "failed" ? (
@@ -956,6 +1076,7 @@ function EntryDetails({
       ) : (
         <LimitBuckets
           compact={compact}
+          display={display}
           limits={limits}
           now={now}
           stale={entry.status === "failed" || refreshFailed}
@@ -970,11 +1091,13 @@ function EntryDetails({
 
 function LimitBuckets({
   compact,
+  display,
   limits,
   now,
   stale,
 }: {
   readonly compact: boolean;
+  readonly display: WindowDisplay;
   readonly limits: ProviderServiceLimits;
   readonly now: number;
   readonly stale: boolean;
@@ -1002,6 +1125,7 @@ function LimitBuckets({
           compact={compact}
           key={label}
           label={label}
+          masked={display.masked}
           now={now}
           observedAt={limits.updatedAt}
           stale={stale}
@@ -1013,7 +1137,7 @@ function LimitBuckets({
           <QuotaWindow
             compact={compact}
             key={window.window}
-            label={windowLabel(window.window)}
+            label={display.label(window.window)}
             now={now}
             pace={{
               window: window.window,
@@ -1026,7 +1150,9 @@ function LimitBuckets({
               ? {}
               : { remainingPercent: share.remainingPercent })}
             {...(window.resetsAt === undefined ? {} : { resetsAt: window.resetsAt })}
-            {...(window.overage === undefined ? {} : { overage: overageCopy(window.overage) })}
+            {...(display.masked || window.overage === undefined
+              ? {}
+              : { overage: overageCopy(window.overage) })}
           />
         );
       })}
@@ -1043,6 +1169,7 @@ function LimitBucket(props: {
   readonly bucket: ServiceLimitBucket;
   readonly compact: boolean;
   readonly label: string;
+  readonly masked: boolean;
   readonly now: number;
   readonly observedAt: string;
   readonly stale: boolean;
@@ -1060,7 +1187,11 @@ function LimitBucket(props: {
         stale: props.stale,
       }}
       remainingPercent={(props.bucket.remaining / props.bucket.limit) * 100}
-      detail={`${props.bucket.remaining.toLocaleString("en")} remaining of ${props.bucket.limit.toLocaleString("en")} ${props.label}`}
+      {...(props.masked
+        ? {}
+        : {
+            detail: `${props.bucket.remaining.toLocaleString("en")} remaining of ${props.bucket.limit.toLocaleString("en")} ${props.label}`,
+          })}
       {...(props.bucket.resetsAt === undefined ? {} : { resetsAt: props.bucket.resetsAt })}
     />
   );
@@ -1235,12 +1366,7 @@ function entryReadings(
   refreshFailed: boolean,
   disconnected = false,
 ): ReadonlyArray<HeadlineReading> {
-  const limits =
-    entry.status === "available"
-      ? entry.limits
-      : entry.status === "failed"
-        ? entry.staleLimits
-        : undefined;
+  const limits = limitsFor(entry);
   if (limits === undefined) return [];
   const stale = entry.status === "failed" || refreshFailed;
   return windowReadings(limits)
@@ -1264,6 +1390,7 @@ function pooledReadings(provider: PooledProvider): ReadonlyArray<HeadlineReading
  * never averaged, so the headline is one account's own figure and names it.
  */
 function LimitHeadline(props: {
+  readonly display: WindowDisplay;
   readonly readings: ReadonlyArray<HeadlineReading>;
   readonly now: number;
 }) {
@@ -1283,7 +1410,7 @@ function LimitHeadline(props: {
   const noneFull = lead.exhausted && shownPercent(lead.remainingPercent ?? 0) > 0;
   const detail = [
     ...(lead.account === undefined ? [] : [lead.account]),
-    noneFull ? "No window reported full" : windowLabel(lead.window),
+    noneFull ? "No window reported full" : props.display.label(lead.window),
     ...(lead.stale
       ? [lead.disconnected ? "last reading, stale" : "last reading, refresh failed"]
       : []),
