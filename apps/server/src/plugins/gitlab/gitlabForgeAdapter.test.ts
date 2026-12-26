@@ -10,8 +10,8 @@ import type {
   ForgeListResult,
   ForgeReviewRequest,
   ForgeWriteResult,
-} from "@octant/plugin-api/forge";
-import { INTEGRATION_CREDENTIAL_REF_HEADER } from "@octant/plugin-api/integration";
+} from "@octant/plugin-host/ports/forge";
+import { INTEGRATION_CREDENTIAL_REF_HEADER } from "@octant/plugin-host/ports/integration";
 import { forgeAdapterDeclarationProblems } from "@octant/plugin-host/forges";
 import {
   createForgeHostPort,

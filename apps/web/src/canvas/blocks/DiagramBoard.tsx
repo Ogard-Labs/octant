@@ -155,8 +155,12 @@ export function DiagramBoard(props: DiagramBoardProps) {
   const viewHeight = committedLayout.height + FIT_MARGIN * 2;
   const viewBox = `${viewport.x} ${viewport.y} ${viewWidth / viewport.zoom} ${viewHeight / viewport.zoom}`;
   const fitScale = useBoardFitScale(svgRef, viewWidth, viewHeight);
-  const diagramStyle: CSSProperties & { readonly "--octant-diagram-aspect-ratio": string } = {
+  const diagramStyle: CSSProperties & {
+    readonly "--octant-diagram-aspect-ratio": string;
+    readonly "--canvas-diagram-picture-height": string;
+  } = {
     "--octant-diagram-aspect-ratio": `${viewWidth} / ${viewHeight}`,
+    "--canvas-diagram-picture-height": `${String(viewHeight)}px`,
   };
   const editable = props.layoutRuntime !== undefined && !pending;
 

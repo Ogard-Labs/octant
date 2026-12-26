@@ -30,7 +30,7 @@ import {
   type ReplicaStorePutResult,
   type ReplicaStoreSkipReason,
   type ReplicaStoreStatus,
-} from "@octant/plugin-api/replica-store";
+} from "@octant/plugin-host/ports/replica-store";
 import { callOfferedReplicaStore } from "@octant/plugin-host/replica-store";
 import { isInsideHomeDirectory } from "../canvas/artifactMirrorFilePort";
 

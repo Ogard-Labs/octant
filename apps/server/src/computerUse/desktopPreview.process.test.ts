@@ -23,7 +23,7 @@ import {
   webSocketAcceptFor,
 } from "../webSocketRelay";
 import { createHostLocalDesktopLaunch } from "./hostLocalDesktopLaunch";
-import type { DesktopPreviewRelay } from "@octant/plugin-api/desktop-provider";
+import type { DesktopPreviewRelay } from "@octant/plugin-host/ports/desktop-provider";
 
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => {

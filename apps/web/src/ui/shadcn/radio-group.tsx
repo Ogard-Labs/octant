@@ -55,7 +55,7 @@ export function RadioGroup<Value extends string = string>({
     <RadioGroupPrimitive<Value>
       className={cn(
         appearance === "segmented" &&
-          "inline-flex w-fit items-center rounded-lg bg-(--oct-fill-4) p-[2px]",
+          "inline-flex w-fit items-center rounded-lg bg-(--oct-tray) p-[2px]",
         className,
       )}
       data-slot="radio-group"
@@ -118,7 +118,7 @@ export function RadioGroupItem<Value extends string = string>({
           ...(size === undefined ? {} : { size }),
         })
       : appearance === "segmented"
-        ? "inline-flex h-[round(1.714rem,2px)] cursor-default items-center justify-center gap-1 rounded-sm border border-transparent px-2 text-sm font-medium whitespace-nowrap text-muted-foreground outline-none hover:text-foreground data-checked:bg-(--oct-fill-2) data-checked:text-foreground disabled:pointer-events-none disabled:cursor-default disabled:opacity-(--oct-disabled-opacity)"
+        ? "inline-flex h-[round(1.714rem,2px)] cursor-default items-center justify-center gap-1 rounded-sm border border-transparent px-2 text-sm font-medium whitespace-nowrap text-muted-foreground outline-none hover:text-foreground data-checked:bg-(--oct-tray-thumb) data-checked:shadow-(--oct-tray-thumb-shadow) data-checked:text-foreground disabled:pointer-events-none disabled:cursor-default disabled:opacity-(--oct-disabled-opacity)"
         : buttonVariants({ variant: "bare" });
   return (
     <RadioPrimitive.Root<Value>

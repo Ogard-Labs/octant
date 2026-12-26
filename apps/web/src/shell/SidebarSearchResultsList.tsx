@@ -1,9 +1,10 @@
 import "../styles/sidebar-search-results.css";
 import { useLayoutEffect, useRef } from "react";
 import { ProjectMark } from "../projects/ProjectMark";
-import type { SidebarThreadRowState } from "../projects/SidebarThreadRowContent";
+import { SHORT_STATE_WORD, type SidebarThreadRowState } from "../projects/SidebarThreadRowContent";
 import { threadRowShortAge } from "../projects/threadRowShortAge";
 import { OctantListbox, OctantListboxOption } from "../ui/base/OctantListbox";
+import { StatusGlyph } from "../ui/StatusGlyph";
 import { highlightedSnippet } from "./highlightedSnippet";
 import type { ThreadSearchMatchRange } from "./threadSearchViewModel";
 import {
@@ -25,8 +26,9 @@ function countLine(results: SidebarSearchResults): string {
 }
 
 /**
- * The results stand where the Project list stood, one row a thread: its Project
- * and state, its title, and up to two lines that matched. The open thread
+ * The results stand where the Project list stood, one row a thread as the list
+ * draws it, its title and state over its Project, then up to two lines that
+ * matched. The open thread
  * keeps the open row's fill and the row the keyboard is on gets an edge, so
  * the two never read as one.
  */
@@ -161,25 +163,20 @@ export function projectMarks(
 }
 
 /**
- * The state as the thread's own row in the list draws it: its short word, with
- * the time beside Working, Waiting and Limited. The longer words stay in the
- * tooltip and in what a screen reader hears.
+ * The state as the thread's own row in the list draws it: its mark and "Asks",
+ * its mark and "Done", or a dot and the time while it works. The longer words
+ * stay in the tooltip and in what a screen reader hears.
  */
 function ResultState({ state }: { readonly state: SidebarThreadRowState }) {
-  const drawn =
-    state.age === undefined || state.status === "attention"
-      ? state.word
-      : `${state.word} ${state.age}`;
+  const word = SHORT_STATE_WORD[state.status] ?? (state.status === "working" ? "" : state.word);
+  const drawn = [word, state.status === "attention" ? undefined : state.age]
+    .filter((part) => part !== undefined && part !== "")
+    .join(" ");
   return (
     <span className="sidebar-search-result__state" data-status={state.status} title={state.text}>
-      {drawn === state.text ? (
-        drawn
-      ) : (
-        <>
-          <span aria-hidden="true">{drawn}</span>
-          <span className="sr-only">{state.text}</span>
-        </>
-      )}
+      {state.status === "working" ? null : <StatusGlyph glyph={state.glyph} size={16} />}
+      <span aria-hidden="true">{drawn}</span>
+      <span className="sr-only">{state.text}</span>
     </span>
   );
 }
@@ -208,17 +205,9 @@ function SidebarSearchResult(props: {
       onMouseMove={props.onPoint}
       selected={props.active}
     >
-      <span className="sidebar-search-result__place">
-        <ProjectMark
-          name={row.folderLabel}
-          {...(row.projectId === undefined ? {} : { projectId: row.projectId })}
-        />
-        <span className="sidebar-search-result__folder">
-          {highlightedSnippet(
-            row.folderLabel,
-            projectMarks(row, props.query),
-            "sidebar-search-result__mark",
-          )}
+      <span className="sidebar-search-result__head">
+        <span className="sidebar-search-result__title">
+          {highlightedSnippet(row.title, row.titleMatches, "sidebar-search-result__mark")}
         </span>
         {state === undefined ? (
           age === undefined ? null : (
@@ -228,8 +217,19 @@ function SidebarSearchResult(props: {
           <ResultState state={state} />
         )}
       </span>
-      <span className="sidebar-search-result__title">
-        {highlightedSnippet(row.title, row.titleMatches, "sidebar-search-result__mark")}
+      <span className="sidebar-search-result__place">
+        <ProjectMark
+          name={row.folderLabel}
+          size={12}
+          {...(row.projectId === undefined ? {} : { projectId: row.projectId })}
+        />
+        <span className="sidebar-search-result__folder">
+          {highlightedSnippet(
+            row.folderLabel,
+            projectMarks(row, props.query),
+            "sidebar-search-result__mark",
+          )}
+        </span>
       </span>
       {row.lines.map((line, index) => (
         <span className="sidebar-search-result__line" key={index}>
@@ -239,13 +239,6 @@ function SidebarSearchResult(props: {
           {highlightedSnippet(line.text, line.matchRanges, "sidebar-search-result__mark")}
         </span>
       ))}
-      {/* A row with no matched line keeps that line's room, so every result
-          stands as tall as its neighbours. */}
-      {row.lines.length > 0 ? null : (
-        <span aria-hidden="true" className="sidebar-search-result__line">
-          {"\u00a0"}
-        </span>
-      )}
       {row.moreMatches === 0 ? null : (
         <span className="sidebar-search-result__more">
           {`+${row.moreMatches} more match${row.moreMatches === 1 ? "" : "es"}`}

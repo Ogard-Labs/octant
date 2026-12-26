@@ -118,8 +118,8 @@ describe("ExtensionToolApprovalPrompt", () => {
         .getAllByRole("button")
         .map((button) => [button.textContent, button.getAttribute("data-variant")]),
     ).toEqual([
-      ["Decline", "outline"],
-      ["Always allow for these recipients", "outline"],
+      ["Decline", "ghost"],
+      ["Always allow for these recipients", "secondary"],
       ["Allow once", "solid"],
     ]);
     await user.click(
@@ -246,7 +246,7 @@ describe("ExtensionToolApprovalPrompt", () => {
     renderPrompt(extensionClient);
 
     const allow = await screen.findByRole("button", { name: "Allow all tools of this server" });
-    expect(allow).toHaveAttribute("data-variant", "outline");
+    expect(allow).toHaveAttribute("data-variant", "secondary");
     await user.click(allow);
 
     expect(extensionClient.decideToolApproval).toHaveBeenCalledTimes(1);
@@ -295,7 +295,7 @@ describe("ExtensionToolApprovalPrompt", () => {
     renderPrompt(extensionClient);
 
     const allow = await screen.findByRole("button", { name: "Allow this server in this thread" });
-    expect(allow).toHaveAttribute("data-variant", "outline");
+    expect(allow).toHaveAttribute("data-variant", "secondary");
     expect(screen.getByRole("group", { name: "Extension tool approval" })).toHaveTextContent(
       "Allowing lets its tools run for the rest of this thread without asking",
     );

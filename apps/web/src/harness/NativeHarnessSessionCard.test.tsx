@@ -168,7 +168,7 @@ describe("NativeHarnessSessionCard", () => {
       within(tasks)
         .getAllByRole("listitem")
         .map((item) => item.textContent),
-    ).toEqual(["Done Read the spec", "In progress Write the fix", "To do Run the checks"]);
+    ).toEqual(["Read the specDone", "Write the fixIn progress", "Run the checksTo do"]);
   });
 
   it("names a restart's recovery and says why a resume was refused", async () => {

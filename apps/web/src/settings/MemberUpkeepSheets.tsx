@@ -604,7 +604,7 @@ export function MemberRemovalSheet(props: MemberSheetProps) {
               disabled={confirming}
               onClick={() => void confirm(state.plan)}
               type="button"
-              variant="destructive"
+              variant="danger"
             >
               {deleteData ? "Remove Octant and its data" : "Remove Octant"}
             </OctantButton>

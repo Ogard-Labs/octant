@@ -70,7 +70,7 @@ describe("a provider question's card", () => {
         .getAllByRole("button")
         .map((answer) => [answer.textContent, answer.getAttribute("data-variant")]),
     ).toEqual([
-      ["Dismiss", "outline"],
+      ["Dismiss", "ghost"],
       ["Next", "solid"],
     ]);
     unmount();

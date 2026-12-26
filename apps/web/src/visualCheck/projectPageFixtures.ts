@@ -119,6 +119,14 @@ const BOARD = {
   generatedAt: VISUAL_NOW,
 } as unknown as CodeBoardView;
 
+/** The same board with its first thread's facts under another thread's id. */
+export function boardForThread(threadId: string): CodeBoardView {
+  return {
+    ...BOARD,
+    cards: CARDS.slice(0, 1).map((card) => ({ ...card, threadId: threadId as never })),
+  };
+}
+
 const PLANNER = {
   designation: { kind: "none", projectId: CODE_PROJECT.id, updatedAt: VISUAL_NOW },
   designationVersion: 0,

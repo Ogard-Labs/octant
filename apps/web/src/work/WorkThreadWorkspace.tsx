@@ -128,7 +128,7 @@ import type {
   ThreadMentionClient,
 } from "@octant/client-runtime";
 import { announceShellSettingsWritten } from "../shell/shellSettingsNotifications";
-import { FileText, Folder, X } from "../ui/icons";
+import { FileText, Folder, Layers, X } from "../ui/icons";
 import {
   Fragment,
   useCallback,
@@ -172,6 +172,7 @@ import {
   useThreadDesktopDestination,
 } from "../composer/ComposerDesktopDestination";
 import { ThreadComposer } from "../composer/ThreadComposer";
+import { ComposerWorkPills } from "../composer/ComposerWorkPills";
 import { ThreadInfo } from "../composer/ThreadInfo";
 import { ThreadAccountControl } from "../providers/ThreadAccountControl";
 import { draftWithNote } from "../threadNotes/ThreadNotes";
@@ -1308,6 +1309,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     if (turn?.tasks === undefined || turn.tasks.length === 0) return undefined;
     return {
       running: turn.status === "accepted" || turn.status === "running",
+      startedAt: String(turn.acceptedAt),
       tasks: turn.tasks.map(threadTaskRow),
     };
   }, [turns]);
@@ -3475,6 +3477,8 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
       : thread.documentDelivery === "native-artifacts"
         ? [
             {
+              about: "thread",
+              icon: <Layers aria-hidden="true" size={16} />,
               label: "Use Canvas instead of Claude artifacts",
               disabled: deliveryChanging,
               onSelect: () => void changeDocumentDelivery("canvas"),
@@ -3483,6 +3487,8 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
         : artifactsChoosable
           ? [
               {
+                about: "thread",
+                icon: <Layers aria-hidden="true" size={16} />,
                 label: "Use Claude artifacts instead of Canvas",
                 disabled: deliveryChanging,
                 onSelect: () => setConfirmArtifacts(true),
@@ -4477,6 +4483,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                 })}
             queue={
               <>
+                <ComposerWorkPills threadId={String(props.threadId)} working={turnRunning} />
                 <ThreadBackgroundWork
                   threadId={props.threadId}
                   {...(unifiedWaitsClient === undefined

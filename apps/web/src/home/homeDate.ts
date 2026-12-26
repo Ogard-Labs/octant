@@ -1,4 +1,6 @@
-const dateFormat = new Intl.DateTimeFormat(undefined, {
+import { interfaceLocale } from "../theme/interfaceLocale";
+
+const dateFormat = new Intl.DateTimeFormat(interfaceLocale, {
   weekday: "long",
   month: "long",
   day: "numeric",

@@ -7,6 +7,7 @@ import {
   decodeExtensionEffectiveSnapshot,
   decodeExtensionSnapshot,
 } from "@octant/contracts/extension-rpc";
+import type { CloudDocumentPassage } from "@octant/contracts/cloud-documents";
 import { decodeProjectId } from "@octant/contracts/projects";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -26,6 +27,24 @@ const WORK_THREAD = {
 
 const ORIGINAL = "Sales grew 12% in the third quarter, led by the new storefront.";
 
+/** The report as the host read it beside the selection. */
+const REPORT = (current: string): ReadonlyArray<CloudDocumentPassage> => [
+  { anchor: "1", text: "Quarterly report", style: "title" },
+  { anchor: "2", text: "Prepared for the board meeting on 25 August." },
+  { anchor: "3", text: "Sales", style: "heading" },
+  { anchor: "4", text: current },
+  {
+    anchor: "5",
+    text: "Returning customers placed two orders in three, and the average order rose for the fourth quarter in a row.",
+  },
+  { anchor: "6", text: "What comes next", style: "heading" },
+  { anchor: "7", text: "Open the storefront in Denmark and Finland", style: "bullet" },
+  { anchor: "8", text: "Move stock counts to the new warehouse", style: "bullet" },
+  // A picture stands in this one, so it is read and never edited here.
+  { text: "Orders by month, January to June" },
+  { anchor: "10", text: "Costs stayed within the plan. Shipping was the one item above it." },
+];
+
 /** A service that answers fixed data and never saves. */
 const client: CloudDocumentClient = {
   browse: async () => ({
@@ -42,6 +61,29 @@ const client: CloudDocumentClient = {
     ],
     cursor: REVISION,
   }),
+  open: async ({ anchor = "1" }) => ({
+    outcome: "opened",
+    revision: REVISION,
+    content: {
+      kind: "paragraph",
+      anchor,
+      text: REPORT(ORIGINAL).find((passage) => passage.anchor === anchor)?.text ?? "",
+    },
+    canSave: true,
+    canCopy: true,
+    copyFormat: "docs",
+    passages: REPORT(ORIGINAL),
+  }),
+  openLink: async () => ({ outcome: "refused" }),
+  save: never,
+  saveCopy: never,
+  create: never,
+  reconcile: never,
+};
+
+/** The same report after someone else changed the paragraph being edited. */
+const changedClient: CloudDocumentClient = {
+  ...client,
   open: async () => ({
     outcome: "opened",
     revision: REVISION,
@@ -49,6 +91,7 @@ const client: CloudDocumentClient = {
     canSave: true,
     canCopy: true,
     copyFormat: "docs",
+    passages: REPORT(ORIGINAL),
     draft: {
       operationId: REVISION,
       revision: REVISION,
@@ -60,11 +103,6 @@ const client: CloudDocumentClient = {
       },
     },
   }),
-  openLink: async () => ({ outcome: "refused" }),
-  save: never,
-  saveCopy: never,
-  create: never,
-  reconcile: never,
 };
 
 const SHEET_RANGE = "Sales!B2:E10";
@@ -128,6 +166,7 @@ function interruptedClient(
       canSave: true,
       canCopy: true,
       copyFormat: "docs",
+      passages: REPORT(text),
     }) as const;
   return {
     ...client,
@@ -205,7 +244,9 @@ function Panel(props: {
       if (name === undefined) return;
       const button = [
         ...(panel.current?.querySelectorAll<HTMLElement>("button, summary") ?? []),
-      ].find((candidate) => candidate.textContent?.startsWith(name));
+      ].find((candidate) =>
+        (candidate.getAttribute("aria-label") ?? candidate.textContent)?.startsWith(name),
+      );
       if (button !== undefined) {
         button.click();
         step += 1;
@@ -227,12 +268,7 @@ function Panel(props: {
   );
 }
 
-const PANELS: ReadonlyArray<ReadonlyArray<string>> = [
-  [],
-  ["Google Drive"],
-  ["Google Drive", "Quarterly report"],
-  ["New document"],
-];
+const PANELS: ReadonlyArray<ReadonlyArray<string>> = [[], ["Google Drive"], ["New document"]];
 
 const OPEN_SHEET = ["Google Drive", "Regional totals"];
 const SHEET_PANELS = [
@@ -243,6 +279,14 @@ const SHEET_PANELS = [
 ];
 
 const OPEN_REPORT = ["Google Drive", "Quarterly report"];
+const TEXT_PANELS = [
+  { id: "reading", presses: OPEN_REPORT, client },
+  { id: "editing", presses: [...OPEN_REPORT, "Edit paragraph 5"], client },
+  { id: "changed", presses: OPEN_REPORT, client: changedClient },
+].map(({ client: service, ...panel }) => ({
+  ...panel,
+  documents: { ...DOCUMENTS, scopeKey: `text-${panel.id}`, client: service },
+}));
 const CHECKED_REPORT = [...OPEN_REPORT, "Check result"];
 const SAVE_PANELS = [
   {
@@ -395,10 +439,21 @@ export const CLOUD_DOCUMENT_RENDERERS: ReadonlyArray<{
         ))}
       </div>
     ),
+    settled: panelsDrawn('input[type="search"]', "textarea:disabled"),
+  },
+  {
+    id: "cloud-documents-text",
+    render: () => (
+      <div className="visual-check__cloud">
+        {TEXT_PANELS.map(({ id, documents, presses }) => (
+          <Panel documents={documents} key={id} presses={presses} />
+        ))}
+      </div>
+    ),
     settled: panelsDrawn(
-      'input[type="search"]',
-      ".cloud-document-body .callout",
-      "textarea:disabled",
+      ".cloud-text__passage:nth-child(10)",
+      "section:nth-child(2) .cloud-text__editor textarea",
+      ".cloud-text__editor .callout",
     ),
   },
   {

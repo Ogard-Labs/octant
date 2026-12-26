@@ -1,7 +1,7 @@
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import type { GitHistoryReader } from "@octant/plugin-api/git-history";
+import type { GitHistoryReader } from "@octant/plugin-host/ports/git-history";
 import type { CodeCheckoutId, CodeThreadId } from "@octant/contracts/code";
 import type { GitHistoryPage, GitHistoryQuery } from "@octant/contracts/git-history";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
@@ -12,6 +12,7 @@ import { CommitDetail } from "./CommitDetail";
 import { layoutCommitGraph } from "./commitGraph";
 import "./git-history.css";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import { interfaceLocale } from "../theme/interfaceLocale";
 
 /**
  * The first lane's centre: its 4px dot starts on the pane's 12px inset, where
@@ -337,7 +338,7 @@ function BoundHistory(props: GitHistoryPanelProps) {
                             dateTime={commit.authoredAt}
                             title={commit.authoredAt}
                           >
-                            {new Date(commit.authoredAt).toLocaleDateString(undefined, {
+                            {new Date(commit.authoredAt).toLocaleDateString(interfaceLocale, {
                               month: "short",
                               day: "numeric",
                             })}

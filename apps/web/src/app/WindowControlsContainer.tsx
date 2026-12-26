@@ -9,6 +9,8 @@ export interface WindowControlsContainerProps {
     "openThreadSearch" | "recoverZen" | "startNewCoordinator" | "startNewThread"
   >;
   readonly presentedSidebarCollapsed: boolean;
+  /** The inbox counts something while neither the sidebar nor the rail can show it. */
+  readonly needsYou: boolean;
   /** The side panel is shown (the sheet in a narrow window). */
   readonly sidePanelOpen: boolean;
   readonly setSidebarCollapsed: (collapsed: boolean) => void;
@@ -35,6 +37,7 @@ export const WindowControlsContainer = memo(function WindowControlsContainer(
       onOpenSearch={actions.openThreadSearch}
       {...(props.zenRecoveryNeeded ? { onRecoverZen: () => void actions.recoverZen() } : {})}
       onToggleSidebar={() => setSidebarCollapsed(!presentedSidebarCollapsed)}
+      needsYou={props.needsYou}
       sidebarHidden={presentedSidebarCollapsed}
       sidePanelOpen={props.sidePanelOpen}
     />

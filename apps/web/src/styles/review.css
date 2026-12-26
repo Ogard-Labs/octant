@@ -86,7 +86,7 @@
 
 .review-row:hover .review-row__face,
 .review-row:focus-visible .review-row__face {
-  background: color-mix(in oklab, var(--oct-fg) 5%, transparent);
+  background: color-mix(in oklab, var(--oct-wash-ink) 5%, transparent);
 }
 
 .review-row[aria-current="true"] .review-row__face {
@@ -219,7 +219,7 @@
 
 .review-file:hover .review-file__face,
 .review-file:focus-visible .review-file__face {
-  background: color-mix(in oklab, var(--oct-fg) 5%, transparent);
+  background: color-mix(in oklab, var(--oct-wash-ink) 5%, transparent);
 }
 
 .review-file[aria-current="true"] .review-file__face {

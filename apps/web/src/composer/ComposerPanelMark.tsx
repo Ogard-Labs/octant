@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { OctantPopover } from "../ui/base/OctantPopover";
-import type { ComposerThreadAction } from "./ComposerAttachButton";
 import { returnFocusToPlus } from "./ComposerMark";
 import { useRegisterComposerMenuAction } from "./ComposerMenuActions";
 import { useComposerPopupOffset } from "./composerPopupOffset";
@@ -13,7 +12,6 @@ import { useComposerPopupOffset } from "./composerPopupOffset";
 export function ComposerPanelMark(props: {
   /** The menu's key for the action. */
   readonly menuKey: string;
-  readonly about?: ComposerThreadAction["about"];
   /** The action's words in the plus menu, and the mark's while nothing is set. */
   readonly action: string;
   readonly icon: ReactNode;
@@ -40,7 +38,6 @@ export function ComposerPanelMark(props: {
   const home = useRef<HTMLElement | null>(null);
   const place = useRef<HTMLSpanElement>(null);
   useRegisterComposerMenuAction(props.menuKey, {
-    about: props.about,
     disabled: props.disabled === true,
     icon: props.icon,
     label: props.action,

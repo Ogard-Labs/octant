@@ -77,6 +77,8 @@ export function ProjectViewFilterMenuItems(props: {
   readonly arrangement?: SidebarThreadArrangement;
   readonly onArrangementChange?: (arrangement: SidebarThreadArrangement) => void;
   readonly onCreateView?: () => void;
+  /** Absent where the row beside the menu already offers it. */
+  readonly onAddProject?: () => void;
   readonly onCustomizeRows?: () => void;
 }) {
   const environmentSelection = props.filters.environmentIds;
@@ -262,23 +264,22 @@ export function ProjectViewFilterMenuItems(props: {
                   />
                 </>
               )}
-              {props.onCreateView === undefined && props.onCustomizeRows === undefined ? null : (
+              {props.onCustomizeRows === undefined ? null : (
                 <>
                   <OctantMenuSeparator />
-                  {props.onCreateView === undefined ? null : (
-                    <OctantMenuActionItem onClick={props.onCreateView}>
-                      New view
-                    </OctantMenuActionItem>
-                  )}
-                  {props.onCustomizeRows === undefined ? null : (
-                    <OctantMenuActionItem onClick={props.onCustomizeRows}>
-                      Customize thread rows…
-                    </OctantMenuActionItem>
-                  )}
+                  <OctantMenuActionItem onClick={props.onCustomizeRows}>
+                    Customize thread rows…
+                  </OctantMenuActionItem>
                 </>
               )}
             </OctantMenuSubPopup>
           </OctantMenuSub>
+          {props.onCreateView === undefined ? null : (
+            <OctantMenuActionItem onClick={props.onCreateView}>New view</OctantMenuActionItem>
+          )}
+          {props.onAddProject === undefined ? null : (
+            <OctantMenuActionItem onClick={props.onAddProject}>Add Project</OctantMenuActionItem>
+          )}
           {props.activeCount === 0 ? null : (
             <>
               <OctantMenuSeparator />

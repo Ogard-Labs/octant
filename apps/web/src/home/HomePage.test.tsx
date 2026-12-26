@@ -8,11 +8,10 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { createPortal } from "react-dom";
 import { describe, expect, it, vi } from "vitest";
-import { WELCOME_QUESTION } from "../composer/welcomeQuestion";
 import { SurfaceLoading } from "../surface/SurfaceLoading";
 import { PlanUsageProvider } from "../usage/PlanUsageContext";
 import { useHomeComposerSlot } from "./homeComposerSlot";
-import { homeDateLabel } from "./homeDate";
+import { homeGreeting } from "./homeCounts";
 import {
   activityView,
   homeSources,
@@ -27,8 +26,11 @@ import { HomePage, type HomePageProps } from "./HomePage";
 
 const UNARRANGED: HomeCardCustomization = { order: [], visibility: [] };
 
+/** The page's title: the greeting for the hour the test runs in. */
+const greeting = (name?: string) => homeGreeting(Date.now(), name);
+
 /** The page's own header, by its title. */
-function pageHeader(title: string = WELCOME_QUESTION): HTMLElement {
+function pageHeader(title: string = greeting()): HTMLElement {
   const header = screen.getByRole("heading", { level: 1, name: title }).closest("header");
   if (header === null) throw new Error("Home has no header");
   return header;
@@ -66,14 +68,20 @@ function sectionOf(widget: string): HTMLElement {
 const WEEK = { sharedRange: { kind: "this-week" }, source: "github", pins: [] } as const;
 
 describe("the Home page", () => {
-  it("asks the start screen's question over the day and one sentence of what the window counts", () => {
-    renderHome({ counts: { needYou: 2, working: 1, finished: 0 } });
+  it("greets the person by their first name over one sentence of what the window counts", () => {
+    renderHome({
+      counts: { needYou: 2, working: 1, finished: 0 },
+      displayName: "Ada Lovelace",
+    });
 
     const page = screen.getByRole("region", { name: "Home" });
-    expect(within(page).getByRole("heading", { level: 1, name: WELCOME_QUESTION })).toBeVisible();
+    expect(greeting("Ada Lovelace")).toMatch(/, Ada$/);
     expect(
-      within(pageHeader()).getByText(
-        `${homeDateLabel(Date.now())}. Two threads need you and one is working.`,
+      within(page).getByRole("heading", { level: 1, name: greeting("Ada Lovelace") }),
+    ).toBeVisible();
+    expect(
+      within(pageHeader(greeting("Ada Lovelace"))).getByText(
+        "Two threads need you and one is working.",
       ),
     ).toBeVisible();
   });
@@ -172,7 +180,7 @@ describe("the Home page", () => {
     });
 
     expect(
-      within(pageHeader()).getByText(homeDateLabel(Date.now()), { exact: false }),
+      within(pageHeader()).getByText(/^(Nothing needs you right now\.|One |Two )/),
     ).toBeVisible();
     expect(screen.queryByText(/Updated/)).toBeNull();
   });
@@ -253,11 +261,12 @@ describe("the Home page", () => {
     expect(within(pageHeader()).getByRole("status")).not.toHaveTextContent("Couldn't refresh");
   });
 
-  it("holds the outline's head for the one that opens: the question, the day and the same sentence", () => {
+  it("holds the outline's head for the one that opens: the greeting and the same sentence", () => {
     const counts = { needYou: 1, working: 0, finished: 0 };
     const outline = render(
       <SurfaceLoading
         counts={counts}
+        displayName="Ada Lovelace"
         requests={1}
         sections={[{ id: "needs-you", rows: 1 }]}
         variant="home"
@@ -269,9 +278,9 @@ describe("the Home page", () => {
     });
     const outlined = head(outline.container);
     outline.unmount();
-    const page = renderHome({ counts });
-    expect(outlined.title).toBe(WELCOME_QUESTION);
-    expect(outlined.detail).toContain("One thread needs you.");
+    const page = renderHome({ counts, displayName: "Ada Lovelace" });
+    expect(outlined.title).toBe(greeting("Ada Lovelace"));
+    expect(outlined.detail).toBe("One thread needs you.");
     expect(head(page.container)).toEqual(outlined);
   });
 
@@ -319,7 +328,7 @@ async function moveSection(user: ReturnType<typeof userEvent.setup>, name: strin
 
 async function openGallery(user: ReturnType<typeof userEvent.setup>): Promise<HTMLElement> {
   await user.click(screen.getByRole("button", { name: "Add a widget" }));
-  return screen.getByRole("region", { name: "Widgets" });
+  return screen.findByRole("dialog", { name: "Widgets" });
 }
 
 describe("arranging Home", () => {
@@ -339,7 +348,7 @@ describe("arranging Home", () => {
     }
 
     await user.click(screen.getByRole("button", { name: "Done" }));
-    expect(screen.getByRole("heading", { level: 1, name: WELCOME_QUESTION })).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1, name: greeting() })).toBeVisible();
     expect(screen.getByRole("button", { name: "Customize Home" })).toHaveFocus();
     expect(screen.queryByRole("button", { name: "Add a widget" })).toBeNull();
     expect(sectionOrder()).toEqual([]);
@@ -454,19 +463,19 @@ describe("arranging Home", () => {
     });
     await customize(user);
     expect(sectionOrder()).toEqual([
-      "pull-requests",
       "working-now",
       "finished",
       "automations",
+      "pull-requests",
       "activity",
     ]);
     // Looking at it stores nothing; the first change does.
     expect(onCustomizationChange).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Hide Automations" }));
     expect(storedSections(onCustomizationChange)?.map(({ id }) => id)).toEqual([
-      "pull-requests",
       "working-now",
       "finished",
+      "pull-requests",
       "activity",
     ]);
   });
@@ -545,7 +554,9 @@ describe("Home's widget gallery", () => {
     await customize(user);
     const gallery = await openGallery(user);
 
-    expect(within(gallery).getByRole("searchbox", { name: "Search widgets" })).toHaveFocus();
+    await waitFor(() =>
+      expect(within(gallery).getByRole("searchbox", { name: "Search widgets" })).toHaveFocus(),
+    );
     const octant = within(gallery).getByRole("list", { name: "Octant" });
     const rows = within(octant).getAllByRole("listitem");
     const onHome = rows.map((row) => within(row).queryByText("On Home") !== null);
@@ -607,23 +618,21 @@ describe("Home's widget gallery", () => {
     expect(within(gallery).getByRole("button", { name: "Add Local servers" })).toBeDisabled();
   });
 
-  it("closes by Escape from inside and by Done, handing focus back to Add a widget", async () => {
+  it("closes by Escape and by its Close, handing focus back to Add a widget", async () => {
     const { user } = renderArranging();
     await customize(user);
     await openGallery(user);
 
     await user.keyboard("{Escape}");
-    expect(screen.queryByRole("region", { name: "Widgets" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Add a widget" })).toHaveFocus();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add a widget" })).toHaveFocus());
 
-    await openGallery(user);
-    await user.tab({ shift: true });
-    expect(screen.getByRole("button", { name: "Close widgets" })).toHaveFocus();
-    await user.tab({ shift: true });
-    expect(screen.getByRole("button", { name: "Done" })).toHaveFocus();
-    await user.keyboard("{Enter}");
-    expect(screen.queryByRole("region", { name: "Widgets" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Customize Home" })).toHaveFocus();
+    const gallery = await openGallery(user);
+    await user.click(within(gallery).getByRole("button", { name: /^Close/ }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add a widget" })).toHaveFocus());
+    // The page is still being arranged until Done.
+    expect(screen.getByRole("heading", { level: 1, name: "Customize Home" })).toBeVisible();
   });
 
   it("creates a personal widget, shows it in Yours and on Home, and lets the person delete it", async () => {

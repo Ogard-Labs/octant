@@ -146,6 +146,8 @@ export interface CodeDiffPaneProps {
   readonly onRefresh?: () => void;
   /** Quiet status after the counts: checks and findings, as small chips. */
   readonly statusTrail?: ReactNode;
+  /** Opens where the changes shown here are committed. */
+  readonly onCommit?: () => void;
   /** Words that explain the review's scope, shown on an info icon's tooltip. */
   readonly info?: string;
   /** Reachable Git repositories when this thread spans multiple repositories. */
@@ -768,7 +770,9 @@ function AvailableDiff(
                 title: `${newNotShown.toLocaleString("en")} new ${newNotShown === 1 ? "file" : "files"} Git counts ${newNotShown === 1 ? "is" : "are"} not in the diff`,
               })}
         >
-          {changedCount.toLocaleString("en")} {changedCount === 1 ? "file" : "files"} changed
+          <strong>
+            {changedCount.toLocaleString("en")} {changedCount === 1 ? "file" : "files"} changed
+          </strong>
           {totals === undefined ? null : (
             <>
               {" · "}
@@ -797,6 +801,11 @@ function AvailableDiff(
             </OctantIconButton>
           )}
           {toolbarSlot === undefined && !barHosted ? controls : null}
+          {props.onCommit === undefined || files.length === 0 ? null : (
+            <OctantButton onClick={props.onCommit} size="sm" type="button">
+              Commit
+            </OctantButton>
+          )}
         </span>
       </div>
 

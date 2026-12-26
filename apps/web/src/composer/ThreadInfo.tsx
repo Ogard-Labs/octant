@@ -90,6 +90,7 @@ export function ThreadInfo(props: {
   // holds no icon for it. Where nothing offers that menu (the panel on its
   // own) it keeps its own button.
   const inMenu = useRegisterComposerMenuAction("thread-info", {
+    about: "thread",
     label: "Thread info",
     icon: <Info aria-hidden="true" size={16} />,
     onSelect: () => setOpen((value) => !value),

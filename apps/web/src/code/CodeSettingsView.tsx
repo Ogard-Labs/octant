@@ -17,6 +17,8 @@ import {
   DEFAULT_COORDINATOR_OPEN_WORKER_LIMIT,
   MAX_COORDINATOR_OPEN_WORKER_LIMIT,
   CoordinatorOpenWorkerLimit,
+  type CodeToolchainInventory,
+  type CodeToolchainSettings,
   type CoordinatorStartingByProject,
   type CoordinatorStartingChoice,
   type CoordinatorWorkerListing,
@@ -41,6 +43,7 @@ import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggl
 import { useFullAccessWarning } from "./FullAccessWarning";
 import { PERMISSION_MODE_OPTIONS } from "./PermissionModePicker";
 import { WORKERS_UNLISTED } from "./coordinatorWorkerListing";
+import { CodeToolchainsSettings } from "./CodeToolchainsSettings";
 import { TerminalSettings } from "./TerminalSettings";
 
 export interface CodeSettingsUpdate {
@@ -58,6 +61,7 @@ export interface CodeSettingsUpdate {
   readonly requireGitRepository?: boolean;
   readonly defaultDiffLayout?: CodeDiffLayout;
   readonly bundledLanguageServer?: boolean;
+  readonly codeToolchains?: CodeToolchainSettings;
   /** Absent keeps the stored choice. */
   readonly androidEmulatorSnapshotBoot?: boolean;
   /** Absent keeps the stored choice. */
@@ -213,6 +217,10 @@ export interface CodeSettingsViewProps {
   /** Opens Providers & Models, for a model row when no provider is ready. */
   readonly onOpenProviders?: (() => void) | undefined;
   readonly onUpdate: (input: CodeSettingsUpdate) => Promise<boolean>;
+  /** Read-only host toolchain inventory for Settings › Editor & terminal. */
+  readonly readCodeToolchains?:
+    | ((signal?: AbortSignal) => Promise<CodeToolchainInventory>)
+    | undefined;
   readonly settings: CodeSettings;
   /** Opens another Settings page; absent leaves the Coordinators note without its link. */
   readonly onOpenSettings?: ((link: SettingsDeepLink) => void) | undefined;
@@ -411,6 +419,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
     change: Partial<CodeSettingsDraft> & {
       readonly defaultModel?: CodeSettings["defaultModel"] | null;
       readonly bundledLanguageServer?: boolean;
+      readonly codeToolchains?: CodeToolchainSettings;
       readonly androidEmulatorSnapshotBoot?: boolean;
       readonly restartContinuation?: boolean;
       readonly autoReviewer?: AutoReviewer;
@@ -475,6 +484,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
     change: Partial<CodeSettingsDraft> & {
       readonly defaultModel?: CodeSettings["defaultModel"] | null;
       readonly bundledLanguageServer?: boolean;
+      readonly codeToolchains?: CodeToolchainSettings;
       readonly androidEmulatorSnapshotBoot?: boolean;
       readonly restartContinuation?: boolean;
       readonly autoReviewer?: AutoReviewer;
@@ -536,6 +546,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
         ...(change.bundledLanguageServer === undefined
           ? {}
           : { bundledLanguageServer: change.bundledLanguageServer }),
+        ...(change.codeToolchains === undefined ? {} : { codeToolchains: change.codeToolchains }),
         ...(change.androidEmulatorSnapshotBoot === undefined
           ? {}
           : { androidEmulatorSnapshotBoot: change.androidEmulatorSnapshotBoot }),
@@ -754,6 +765,19 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
           </div>
           <CodeSettingsFeedbackSlot feedback={feedback} section="editor" />
         </SettingsSection>
+        <CodeToolchainsSettings
+          focusedSetting={props.focusedSetting}
+          onUpdate={async (codeToolchains) => {
+            const access = threadAccessOf(permissionMode);
+            return await props.onUpdate({
+              defaultExecutionPolicy: access.executionPolicy,
+              defaultPermissionPersistence: hostSettings.current.defaultPermissionPersistence,
+              codeToolchains,
+            });
+          }}
+          readInventory={props.readCodeToolchains}
+          settings={props.settings.codeToolchains}
+        />
         <TerminalSettings
           focusedSetting={props.focusedSetting}
           {...(hostPlatform !== "win32"

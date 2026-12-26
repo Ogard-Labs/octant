@@ -1,4 +1,4 @@
-import type { CredentialOperation } from "@octant/plugin-api/credential-request";
+import type { CredentialOperation } from "@octant/plugin-host/ports/credential-request";
 
 /** Fixed read-only query. Neither the model nor a card submission supplies a URL or body. */
 export const linearCredentialOperation: CredentialOperation = {

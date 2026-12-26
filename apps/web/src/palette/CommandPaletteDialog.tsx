@@ -18,7 +18,7 @@ import { keybindingActionForCommand } from "./commandKeybinding";
 import { useNeedsYou, useOctantCommands, usePaletteThreads } from "./CommandRegistry";
 import { filterOctantCommands, groupOctantCommands, type OctantCommand } from "./commandModel";
 import { buildNeedsYouCommands } from "./needsYouCommands";
-import { openingCommands, searchableCommands } from "./paletteRows";
+import { messageSearchRow, openingCommands, searchableCommands } from "./paletteRows";
 
 const RESULTS_ID = "command-palette-results";
 /** What the field finds, said by its placeholder and to assistive technology. */
@@ -94,10 +94,13 @@ export function CommandPaletteDialog(props: {
     const nextGroups = groupOctantCommands(
       query.trim() === ""
         ? openingCommands(waitingCommands, commands, opened.threads, opened.at)
-        : filterOctantCommands(
-            [...waitingCommands, ...searchableCommands(commands, opened.threads, opened.at)],
-            query,
-          ),
+        : [
+            ...filterOctantCommands(
+              [...waitingCommands, ...searchableCommands(commands, opened.threads, opened.at)],
+              query,
+            ),
+            ...messageSearchRow(commands, query),
+          ],
     );
     const nextResults = nextGroups.flatMap((group) => group.commands);
     return {

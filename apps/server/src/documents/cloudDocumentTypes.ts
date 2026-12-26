@@ -1,6 +1,7 @@
 import type {
   CloudDocumentDestination,
   CloudDocumentEntry,
+  CloudDocumentPassage,
   CloudDocumentResult,
   CloudDocumentEdit as WireEdit,
 } from "@octant/contracts/cloud-documents";
@@ -85,6 +86,8 @@ export interface CloudDocumentSnapshot {
     | { readonly kind: "message"; readonly text: string; readonly html?: boolean };
   /** Verified Office type, never inferred from a filename. */
   readonly copyFormat?: "docx" | "xlsx" | "pptx";
+  /** The text around the selection, from the same provider read. */
+  readonly passages?: ReadonlyArray<CloudDocumentPassage>;
 }
 
 export type CloudDocumentMutation = {
@@ -250,6 +253,8 @@ export type CloudDocumentOpenResult =
       readonly canCopy: boolean;
       readonly canSave: boolean;
       readonly copyFormat?: CloudDocumentDestination["format"];
+      /** For the person's own window. An agent gets its granted selection only. */
+      readonly passages?: ReadonlyArray<CloudDocumentPassage>;
       readonly draft?: CloudDocumentDraft;
       readonly pendingOperationId?: string;
     };

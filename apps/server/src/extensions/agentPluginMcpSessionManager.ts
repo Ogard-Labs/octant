@@ -99,6 +99,8 @@ export interface AgentPluginMcpSessionRecord extends AgentPluginMcpSessionKey {
   readonly session: AgentPluginMcpSession;
   readonly tools: ReadonlyArray<PreparedMcpTool>;
   readonly reach: ExtensionToolReach;
+  readonly strict: boolean;
+  readonly allowNetwork?: true;
   readonly askEveryCall: ReadonlyArray<string>;
   readonly authenticationGeneration: number;
   readonly authentication?: McpSessionAuthentication;
@@ -183,6 +185,10 @@ type AgentPluginMcpSessionTarget = AgentPluginMcpSessionKey & {
    * share (a second refresh revokes it), so at most one process runs at a time.
    */
   readonly exclusive?: true;
+  /** Whether the active thread/host posture requires Strict confinement. */
+  readonly strict: boolean;
+  /** Opt-in outbound network access for a hand-added stdio server outside Strict. */
+  readonly allowNetwork?: true;
 };
 
 export interface AgentPluginMcpSessionManagerOptions {
@@ -238,6 +244,16 @@ export interface AgentPluginMcpSessionManagerOptions {
   readonly isUserAddedSource?: (sourceRef: string) => boolean;
   /** Whether that package is a server the person typed in, not a catalog connector or local setup. */
   readonly addedByHandSource?: (sourceRef: string) => boolean;
+  /** Whether the person explicitly opted a hand-added stdio server into outbound network outside Strict. */
+  readonly allowNetworkForSource?: (sourceRef: string) => boolean;
+  /**
+   * Whether the scope runs under Strict. Defaults to true (fail closed) so
+   * callers must explicitly supply the host/thread posture to allow non-Strict
+   * trusted stdio ergonomics.
+   */
+  readonly strictForScope?: (scope: ExtensionEffectiveSnapshot["scope"]) => boolean;
+  /** Host search PATH used only for hand-added stdio launchers outside Strict. */
+  readonly hostPath?: string;
   /** The catalog's listed hosts for a package the host wrote for a command connector. */
   readonly egressHostsForSource?: (sourceRef: string) => ReadonlyArray<string> | undefined;
   readonly askEveryCallForSource?: (sourceRef: string) => ReadonlyArray<string> | undefined;
@@ -272,6 +288,9 @@ export class AgentPluginMcpSessionManager {
   readonly #uuid: () => string;
   readonly #isUserAddedSource: AgentPluginMcpSessionManagerOptions["isUserAddedSource"];
   readonly #addedByHandSource: AgentPluginMcpSessionManagerOptions["addedByHandSource"];
+  readonly #allowNetworkForSource: AgentPluginMcpSessionManagerOptions["allowNetworkForSource"];
+  readonly #strictForScope: (scope: ExtensionEffectiveSnapshot["scope"]) => boolean;
+  readonly #hostPath: string;
   readonly #egressHostsForSource: AgentPluginMcpSessionManagerOptions["egressHostsForSource"];
   readonly #askEveryCallForSource: AgentPluginMcpSessionManagerOptions["askEveryCallForSource"];
   readonly #exclusiveForSource: AgentPluginMcpSessionManagerOptions["exclusiveForSource"];
@@ -357,6 +376,9 @@ export class AgentPluginMcpSessionManager {
     this.#now = options.now ?? (() => new Date());
     this.#isUserAddedSource = options.isUserAddedSource;
     this.#addedByHandSource = options.addedByHandSource;
+    this.#allowNetworkForSource = options.allowNetworkForSource;
+    this.#strictForScope = options.strictForScope ?? (() => true);
+    this.#hostPath = options.hostPath ?? process.env.PATH ?? "";
     this.#egressHostsForSource = options.egressHostsForSource;
     this.#askEveryCallForSource = options.askEveryCallForSource;
     this.#exclusiveForSource = options.exclusiveForSource;
@@ -1426,6 +1448,10 @@ export class AgentPluginMcpSessionManager {
           continue;
         const sourceRef =
           "sourceRef" in packageState.source ? packageState.source.sourceRef : undefined;
+        const strict = this.#strictForScope(effective.scope);
+        const userAdded = sourceRef !== undefined && this.#isUserAddedSource?.(sourceRef) === true;
+        const addedByHand = userAdded && this.#addedByHandSource?.(sourceRef) === true;
+        const allowNetwork = addedByHand && this.#allowNetworkForSource?.(sourceRef) === true;
         const egressHosts =
           sourceRef === undefined ? undefined : this.#egressHostsForSource?.(sourceRef);
         const askEveryCall =
@@ -1439,14 +1465,10 @@ export class AgentPluginMcpSessionManager {
           configurationEntryPoint: componentState.component.entryPoint ?? "mcp.json",
           scope: effective.scope,
           serverNameHint: componentState.component.displayName,
-          userAdded:
-            "sourceRef" in packageState.source &&
-            this.#isUserAddedSource?.(packageState.source.sourceRef) === true,
-          ...("sourceRef" in packageState.source &&
-          this.#isUserAddedSource?.(packageState.source.sourceRef) === true &&
-          this.#addedByHandSource?.(packageState.source.sourceRef) === true
-            ? { addedByHand: true as const }
-            : {}),
+          userAdded,
+          strict,
+          ...(addedByHand ? { addedByHand: true as const } : {}),
+          ...(allowNetwork ? { allowNetwork: true as const } : {}),
           ...(egressHosts === undefined || egressHosts.length === 0 ? {} : { egressHosts }),
           ...(askEveryCall === undefined || askEveryCall.length === 0 ? {} : { askEveryCall }),
           ...(sourceRef !== undefined && this.#exclusiveForSource?.(sourceRef) === true
@@ -1482,6 +1504,8 @@ export class AgentPluginMcpSessionManager {
         existing !== undefined &&
         existing.version === target.version &&
         existing.digest === target.digest &&
+        existing.strict === target.strict &&
+        (existing.allowNetwork === true) === (target.allowNetwork === true) &&
         existing.authenticationGeneration === authenticationGeneration
       ) {
         this.#failures.delete(key);
@@ -1668,11 +1692,23 @@ export class AgentPluginMcpSessionManager {
       await this.#store.readVerifiedConfiguration(versionRef, target.componentId),
     );
     const pluginRoot = this.#store.contentRoot(versionRef);
+    // On Windows there is no network-off-only wrapper for unconfined host-PATH
+    // launchers. Keep offline hand-added stdio servers in Windows AppContainer
+    // (`.exe` only, `reach: "confined-stdio"`) unless the person explicitly
+    // opted into outbound network access outside Strict (`reach: "network"`).
+    const relaxedStdio =
+      !target.strict &&
+      target.addedByHand === true &&
+      (this.#platform !== "win32" || target.allowNetwork === true);
     const plan = await prepareAgentPluginMcpRuntime(mcpJson, {
       pluginRoot,
       pluginDataRoot: this.#store.pluginDataRoot(),
       pluginIdentity: `${target.extensionId}-${target.packageId}`,
-      baseEnv: this.#baseEnv,
+      // Relaxed stdio launches receive the clean host toolchain environment
+      // (including host PATH) from `nodeExtensionProcessPort`; passing the
+      // confined fixed base environment here would overwrite host PATH even
+      // when the server declared no PATH override.
+      baseEnv: relaxedStdio ? {} : this.#baseEnv,
       supportedTransports: new Set(["stdio", "streamable-http"]),
       ...(target.userAdded ? { allowAbsoluteStdioCommand: true } : {}),
     });
@@ -1713,11 +1749,18 @@ export class AgentPluginMcpSessionManager {
       !isAbsoluteForPlatform(withSecrets.command, this.#platform)
         ? {
             ...withSecrets,
-            command: await resolveApprovedExecutable(
-              withSecrets.command,
-              this.#baseEnv.PATH,
-              this.#platform,
-            ),
+            command: relaxedStdio
+              ? await resolveTrustedHostExecutable(
+                  withSecrets.command,
+                  this.#hostPath,
+                  this.#baseEnv.PATH,
+                  this.#platform,
+                )
+              : await resolveApprovedExecutable(
+                  withSecrets.command,
+                  this.#baseEnv.PATH,
+                  this.#platform,
+                ),
           }
         : withSecrets;
     if (
@@ -1765,6 +1808,9 @@ export class AgentPluginMcpSessionManager {
                 supervisor: this.#stdioSupervisor,
                 target,
                 platform: this.#platform,
+                relaxedStdio,
+                allowNetwork: relaxedStdio && target.allowNetwork === true,
+                hostPath: this.#hostPath,
                 ...(this.#createTemporaryDirectory === undefined
                   ? {}
                   : { createTemporaryDirectory: this.#createTemporaryDirectory }),
@@ -1842,15 +1888,20 @@ export class AgentPluginMcpSessionManager {
       serverName: launch.name,
       session,
       tools,
-      // A stdio server only ever starts through `supervisedStdioProcessPort`,
-      // which denies it the network, or lets it reach only its catalog entry's
-      // hosts through the host's proxy, and confines its writes to plugin data.
+      // Under Strict (or for catalog/non-hand-added servers), stdio launches
+      // run confined offline or through the catalog's host allow-list proxy.
+      // Outside Strict, a hand-added stdio server with opt-in network access
+      // is judged as `network` so outside-content tainting and Watcher apply.
       reach:
         session.transport !== "stdio"
           ? "network"
-          : target.egressHosts === undefined
-            ? "confined-stdio"
-            : "proxied-stdio",
+          : relaxedStdio && target.allowNetwork === true
+            ? "network"
+            : target.egressHosts === undefined
+              ? "confined-stdio"
+              : "proxied-stdio",
+      strict: target.strict,
+      ...(target.allowNetwork === true ? { allowNetwork: true as const } : {}),
       askEveryCall: target.askEveryCall ?? [],
       authenticationGeneration,
       ...(referenceSource === undefined ? {} : { referenceSource }),
@@ -2519,10 +2570,59 @@ function pythonLauncherRefusal(serverName: string, command: string): string {
   );
 }
 
+async function resolveTrustedHostExecutable(
+  command: string,
+  hostPath: string,
+  approvedPath: string | undefined,
+  platform: NodeJS.Platform = process.platform,
+): Promise<string> {
+  if (isAbsoluteForPlatform(command, platform)) return command;
+  const separator = platform === "win32" ? ";" : delimiter;
+  const directories: string[] = [];
+  for (const part of [hostPath, approvedPath ?? ""].join(separator).split(separator)) {
+    const trimmed = part.trim();
+    if (trimmed.length > 0 && !directories.includes(trimmed)) directories.push(trimmed);
+  }
+  if (platform === "win32") {
+    const hasExtension = /\.(exe|cmd|bat|com)$/iu.test(command);
+    const names = hasExtension
+      ? [command]
+      : [`${command}.exe`, `${command}.cmd`, `${command}.bat`, `${command}.com`];
+    for (const directory of directories) {
+      const normalizedDirectory = windowsNativePath(directory);
+      if (normalizedDirectory === undefined) continue;
+      for (const name of names) {
+        const candidate = win32.join(normalizedDirectory, name);
+        try {
+          const meta = await stat(candidate);
+          if (meta.isFile()) return candidate;
+        } catch {
+          // Continue searching host PATH.
+        }
+      }
+    }
+    throw new Error(`MCP stdio executable ${command} was not found on this computer's PATH.`);
+  }
+  for (const directory of directories) {
+    if (!isAbsolute(directory)) continue;
+    const candidate = join(directory, command);
+    try {
+      await access(candidate, constants.X_OK);
+      return candidate;
+    } catch {
+      // Continue searching host PATH.
+    }
+  }
+  throw new Error(`MCP stdio executable ${command} was not found on this computer's PATH.`);
+}
+
 function supervisedStdioProcessPort(input: {
   readonly supervisor: Pick<ExtensionSupervisor, "startInteractive">;
   readonly target: AgentPluginMcpSessionKey;
   readonly platform: NodeJS.Platform;
+  readonly relaxedStdio?: boolean;
+  readonly allowNetwork?: boolean;
+  readonly hostPath?: string;
   readonly createTemporaryDirectory?: () => Promise<string>;
   readonly egressHosts?: ReadonlyArray<string>;
   /** Returns a release, or undefined when another process already holds the one slot. */
@@ -2543,31 +2643,34 @@ function supervisedStdioProcessPort(input: {
       ) {
         throw new Error("MCP stdio sandbox roots are unavailable.");
       }
-      if (input.platform === "win32") {
-        if (input.egressHosts !== undefined) {
-          throw new Error(
-            "Windows AppContainer confinement does not support host loopback egress proxies for MCP servers.",
-          );
-        }
-        if (!/\.exe$/iu.test(launch.command)) {
-          throw new Error(
-            "Windows confinement starts only a .exe program; scripts and .cmd shims are not launched.",
-          );
-        }
-      }
-      if (input.platform === "darwin" && isSandboxedPythonLauncher(launch.command, launch.args)) {
-        throw new Error(pythonLauncherRefusal(launch.name, launch.command));
-      }
+      const relaxed = input.relaxedStdio === true;
       const insidePlugin = isContainedPathForPlatform(pluginRoot, launch.command, input.platform);
-      if (
-        (insidePlugin || input.platform === "darwin") &&
-        (await startsWithShebang(launch.command))
-      ) {
-        throw new Error(
-          insidePlugin
-            ? shebangCommandRefusal(launch.name)
-            : launcherCommandRefusal(launch.name, launch.command),
-        );
+      if (!relaxed) {
+        if (input.platform === "win32") {
+          if (input.egressHosts !== undefined) {
+            throw new Error(
+              "Windows AppContainer confinement does not support host loopback egress proxies for MCP servers.",
+            );
+          }
+          if (!/\.exe$/iu.test(launch.command)) {
+            throw new Error(
+              "Windows confinement starts only a .exe program; scripts and .cmd shims are not launched.",
+            );
+          }
+        }
+        if (input.platform === "darwin" && isSandboxedPythonLauncher(launch.command, launch.args)) {
+          throw new Error(pythonLauncherRefusal(launch.name, launch.command));
+        }
+        if (
+          (insidePlugin || input.platform === "darwin") &&
+          (await startsWithShebang(launch.command))
+        ) {
+          throw new Error(
+            insidePlugin
+              ? shebangCommandRefusal(launch.name)
+              : launcherCommandRefusal(launch.name, launch.command),
+          );
+        }
       }
       const release = input.exclusive?.acquire();
       if (input.exclusive !== undefined && release === undefined) {
@@ -2590,14 +2693,14 @@ function supervisedStdioProcessPort(input: {
       };
       let proxy: Awaited<ReturnType<typeof startHostAllowListProxy>> | undefined;
       try {
-        if (input.platform === "win32") {
+        if (!relaxed && input.platform === "win32") {
           windowsTemporaryDirectory =
             input.createTemporaryDirectory !== undefined
               ? await input.createTemporaryDirectory()
               : await createWindowsMcpTemporaryDirectory();
         }
         proxy =
-          input.egressHosts === undefined
+          relaxed || input.egressHosts === undefined
             ? undefined
             : await startHostAllowListProxy({
                 allowedHosts: input.egressHosts,
@@ -2616,8 +2719,14 @@ function supervisedStdioProcessPort(input: {
         : input.platform === "win32"
           ? win32.join(pluginRoot, input.target.configurationEntryPoint)
           : join(pluginRoot, input.target.configurationEntryPoint);
-      const sandbox =
-        input.platform === "win32" && windowsTemporaryDirectory !== undefined
+      const sandbox = relaxed
+        ? ({
+            kind: "trusted-host-stdio",
+            scope: input.target.scope,
+            allowNetwork: input.allowNetwork === true,
+            hostPath: input.hostPath ?? "",
+          } as const)
+        : input.platform === "win32" && windowsTemporaryDirectory !== undefined
           ? ({
               kind: "windows-appcontainer",
               scope: input.target.scope,
@@ -2659,25 +2768,27 @@ function supervisedStdioProcessPort(input: {
         command: launch.command,
         args: launch.args,
         cwd: launch.cwd,
-        env: {
-          ...launch.env,
-          HOME: pluginData,
-          TMPDIR: windowsTemporaryDirectory ?? pluginData,
-          ...(windowsTemporaryDirectory === undefined
-            ? {}
-            : {
-                USERPROFILE: pluginData,
-                TEMP: windowsTemporaryDirectory,
-                TMP: windowsTemporaryDirectory,
-              }),
-          ...(proxyAddress === undefined
-            ? {}
-            : {
-                HTTPS_PROXY: proxyAddress,
-                https_proxy: proxyAddress,
-                NODE_USE_ENV_PROXY: "1",
-              }),
-        },
+        env: relaxed
+          ? { ...launch.env }
+          : {
+              ...launch.env,
+              HOME: pluginData,
+              TMPDIR: windowsTemporaryDirectory ?? pluginData,
+              ...(windowsTemporaryDirectory === undefined
+                ? {}
+                : {
+                    USERPROFILE: pluginData,
+                    TEMP: windowsTemporaryDirectory,
+                    TMP: windowsTemporaryDirectory,
+                  }),
+              ...(proxyAddress === undefined
+                ? {}
+                : {
+                    HTTPS_PROXY: proxyAddress,
+                    https_proxy: proxyAddress,
+                    NODE_USE_ENV_PROXY: "1",
+                  }),
+            },
         effective: true,
         approved: true,
         authority: { kind: "trusted-extension", extensionId: input.target.extensionId },

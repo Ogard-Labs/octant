@@ -54,6 +54,35 @@ body,
   min-height: 0;
 }
 
+/* The whole side panel at the picture's own width. */
+.right-utility-dock.visual-check__dock {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0;
+}
+
+/* Three side panel tools beside each other, with the panel's own divider. */
+.visual-check__tools {
+  display: grid;
+  height: 100%;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+}
+
+.visual-check__tools > * {
+  display: flex;
+  overflow: hidden;
+  flex-direction: column;
+}
+
+.visual-check__tools > * > * {
+  min-height: 0;
+  flex: 1 1 0;
+}
+
+.visual-check__tools > * + * {
+  border-inline-start: 1px solid var(--oct-border);
+}
+
 /* A Canvas tab's bar at a tab's width, each holding its suggestion line, on
    the page's own ground as in the app. */
 .visual-check__suggestion-notices {
@@ -73,6 +102,12 @@ body,
 
 /* A Canvas drawer at the width it takes beside a wide Canvas, on the page's
    own ground as in the app. */
+.visual-check__canvas-tab {
+  height: 100%;
+  overflow: auto;
+  background: var(--oct-bg);
+}
+
 .visual-check__drawer {
   width: 360px;
   height: 100%;
@@ -136,11 +171,12 @@ body,
   width: 280px;
 }
 
-/* The Document tool four times, each at a narrow side panel's width. */
+/* The Document tool three or four times, each at a side panel's width. */
 .visual-check__cloud {
   display: grid;
   height: 100%;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
 }
 
 .visual-check__cloud-panel {

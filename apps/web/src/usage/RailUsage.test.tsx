@@ -214,13 +214,13 @@ describe("the rail's one usage ring", () => {
     expect(await screen.findByRole("group", { name: "Claude Max plan usage" })).toBeVisible();
 
     await user.click(face());
-    expect(await screen.findByRole("group", { name: "Plan usage" })).toBeVisible();
+    expect(await screen.findByRole("menu")).toBeVisible();
     await waitFor(() =>
       expect(screen.queryByRole("group", { name: "Claude Max plan usage" })).toBeNull(),
     );
 
     await user.keyboard("{Escape}");
-    await waitFor(() => expect(screen.queryByRole("group", { name: "Plan usage" })).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
     await waitFor(() => expect(face()).toHaveFocus());
     // Longer than the card's delay: focus coming back from the menu is not a
     // request to see the card again.
@@ -247,7 +247,7 @@ describe("the rail's one usage ring", () => {
     );
   });
 
-  it("lists every account with a reading in the face's menu, in the person's order, each opening Usage", async () => {
+  it("says in the face's menu, on the Usage row, what is left where a plan runs out first", async () => {
     const user = userEvent.setup();
     const onOpenSettings = vi.fn();
     render(
@@ -258,45 +258,46 @@ describe("the rail's one usage ring", () => {
 
     await ring();
     await user.click(face());
-    const group = await screen.findByRole("group", { name: "Plan usage" });
-    expect(
-      within(group)
-        .getAllByRole("menuitem")
-        .map((item) => item.getAttribute("aria-label")),
-    ).toEqual([
-      "Personal, 5h 80% left",
-      "Team, 5h 10% left",
-      "Lab, 5h 90% left",
-      "Studio, 5h 50% left",
-    ]);
-    // Under "Plan usage" a bare share read as used: it says left, as everywhere.
-    expect(within(group).getByRole("menuitem", { name: "Lab, 5h 90% left" })).toHaveTextContent(
-      "5h 90% left",
-    );
-    await user.click(within(group).getByRole("menuitem", { name: "Lab, 5h 90% left" }));
+    // One row, not one per account: Usage and the Usage button's card list them all.
+    const usage = await screen.findByRole("menuitem", { name: "Usage" });
+    expect(usage).toHaveAccessibleDescription("Team 10% left");
+    expect(screen.queryByRole("menuitem", { name: /Personal|Lab|Studio/ })).toBeNull();
+    await user.click(usage);
     expect(onOpenSettings).toHaveBeenCalledWith({ section: "usage" });
   });
 
-  it("follows the person's provider order in the menu, before the registry is read again", async () => {
+  it("says a spent plan's limit is reached on the Usage row", async () => {
     const user = userEvent.setup();
-    const usage = planUsage(four.slice(0, 2));
-    const order: ReadonlyArray<ProviderInstanceId> = usage.instances.map(({ id }) => id).reverse();
     render(
-      <PlanUsageProvider {...usage} order={order}>
+      <PlanUsageProvider
+        {...planUsage([{ name: "Codex", windows: { five_hour: 0.4 }, exhausted: true }])}
+      >
         {railAccount()}
       </PlanUsageProvider>,
     );
     await ring();
     await user.click(face());
-    const group = await screen.findByRole("group", { name: "Plan usage" });
-    expect(
-      within(group)
-        .getAllByRole("menuitem")
-        .map((item) => item.getAttribute("aria-label")?.split(",")[0]),
-    ).toEqual(["Team", "Personal"]);
+    expect(await screen.findByRole("menuitem", { name: "Usage" })).toHaveAccessibleDescription(
+      "Codex limit reached",
+    );
   });
 
-  it("keeps the Plan usage group in the account menu under a sidebar with no rail", async () => {
+  it("follows the person's provider order in the Usage button's card, before the registry is read again", async () => {
+    const user = userEvent.setup();
+    const usage = planUsage(four.slice(0, 2));
+    const order: ReadonlyArray<ProviderInstanceId> = usage.instances.map(({ id }) => id).reverse();
+    render(
+      <PlanUsageProvider {...usage} order={order}>
+        {railAccount(vi.fn(), "button")}
+      </PlanUsageProvider>,
+    );
+    await act(async () => undefined);
+    await user.hover(screen.getByRole("button", { name: "Usage" }));
+    const card = await screen.findByRole("group", { name: "Plan usage of every account" });
+    await waitFor(() => expect(card).toHaveTextContent(/Team.*Personal/));
+  });
+
+  it("says what is left in the account menu under a sidebar with no rail", async () => {
     const user = userEvent.setup();
     render(
       <PlanUsageProvider {...planUsage(four.slice(0, 2))}>
@@ -304,8 +305,11 @@ describe("the rail's one usage ring", () => {
       </PlanUsageProvider>,
     );
     await user.click(screen.getByRole("button", { name: "Account menu, Ada" }));
-    expect(await screen.findByRole("menuitem", { name: "Team, 5h 10% left" })).toBeVisible();
+    expect(await screen.findByRole("menuitem", { name: "Usage" })).toHaveAccessibleDescription(
+      "Team 10% left",
+    );
   });
+
   it("draws the ring's arc in the hue of the provider whose plan runs out first", async () => {
     render(
       <PlanUsageProvider
@@ -383,7 +387,7 @@ describe("the rail's one usage ring", () => {
     expect(screen.queryByRole("group", { name: "Plan usage of every account" })).toBeNull();
   });
 
-  it("shows no ring and no Usage button when plan usage is hidden, and the menu still lists it", async () => {
+  it("shows no ring and no Usage button when plan usage is hidden, and the menu still says it", async () => {
     const user = userEvent.setup();
     render(
       <PlanUsageProvider {...planUsage(four.slice(0, 2))}>
@@ -394,9 +398,9 @@ describe("the rail's one usage ring", () => {
     expect(screen.queryByRole("button", { name: "Usage" })).toBeNull();
     expect(face()).not.toHaveAttribute("aria-describedby");
     await user.click(face());
-    const group = await screen.findByRole("group", { name: "Plan usage" });
-    expect(within(group).getByRole("menuitem", { name: "Team, 5h 10% left" })).toBeVisible();
-    expect(screen.getByRole("menuitem", { name: "Usage" })).toBeVisible();
+    expect(await screen.findByRole("menuitem", { name: "Usage" })).toHaveAccessibleDescription(
+      "Team 10% left",
+    );
     expect(document.querySelector(".rail-usage-ring")).toBeNull();
   });
 });

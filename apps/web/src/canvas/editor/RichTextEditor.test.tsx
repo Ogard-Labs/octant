@@ -28,7 +28,7 @@ describe("RichTextEditor", () => {
     }
   });
 
-  it("holds the less-used tools in a More formatting row, with the editor still open", async () => {
+  it("holds the less-used tools in More formatting under the bar, with the editor still open", async () => {
     const onEditSource = vi.fn();
     const { onChange, onDone } = setup("Plain line.", { onEditSource });
     const more = screen.getByRole("button", { name: "More formatting" });
@@ -44,7 +44,14 @@ describe("RichTextEditor", () => {
     }
     fireEvent.click(within(row).getByRole("button", { name: "Quote" }));
     await waitFor(() => expect(onChange).toHaveBeenLastCalledWith("> Plain line."));
-    fireEvent.click(within(row).getByRole("button", { name: "Markdown" }));
+    // A tool chosen closes the panel, as a menu's item does.
+    expect(screen.queryByRole("toolbar", { name: "More formatting" })).not.toBeInTheDocument();
+    fireEvent.click(more);
+    fireEvent.click(
+      within(screen.getByRole("toolbar", { name: "More formatting" })).getByRole("button", {
+        name: "Markdown",
+      }),
+    );
     expect(onEditSource).toHaveBeenCalledTimes(1);
     expect(onDone).not.toHaveBeenCalled();
   });
@@ -70,10 +77,22 @@ describe("RichTextEditor", () => {
     await waitFor(() => expect(onChange).toHaveBeenLastCalledWith("## Plain line."));
   });
 
-  it("adds a table in the text, and offers its row and column tools", async () => {
-    const { onChange } = setup("Before.");
+  it("adds a table in the text, and keeps its row and column tools under one button of the bar", async () => {
+    const { content, onChange, onDone } = setup("Before.");
     fireEvent.click(screen.getByRole("button", { name: "Table" }));
-    expect(screen.getByRole("toolbar", { name: "Table" })).toBeVisible();
+    // The caret is in the table now, so Table opens its tools instead of adding one.
+    expect(screen.queryByRole("toolbar", { name: "Table" })).not.toBeInTheDocument();
+    const table = screen.getByRole("button", { name: "Table" });
+    fireEvent.click(table);
+    expect(table).toHaveAttribute("aria-expanded", "true");
+    const tools = screen.getByRole("toolbar", { name: "Table" });
+    const rows = content.querySelectorAll("tr").length;
+    fireEvent.click(within(tools).getByRole("button", { name: "Add row" }));
+    expect(content.querySelectorAll("tr")).toHaveLength(rows + 1);
+    // Escape closes the tools first, and only then the editor.
+    fireEvent.keyDown(content, { key: "Escape" });
+    expect(screen.queryByRole("toolbar", { name: "Table" })).not.toBeInTheDocument();
+    expect(onDone).not.toHaveBeenCalled();
     await waitFor(() => expect(onChange).toHaveBeenCalled());
     expect(onChange.mock.lastCall?.[0]).toMatch(/^Before\.\n\n\|.*\|\n\|[\s:|-]+\|/u);
   });

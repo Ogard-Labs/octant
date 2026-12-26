@@ -1,7 +1,7 @@
 import type { CodeThread, ImageJob, WindowId } from "@octant/contracts";
 import { decodeImageGenerationScopeId } from "@octant/contracts";
 import { OCTANT_REQUEST_SECRET_TOOL } from "@octant/contracts/credential-request";
-import type { CredentialOperation } from "@octant/plugin-api/credential-request";
+import type { CredentialOperation } from "@octant/plugin-host/ports/credential-request";
 import type { CredentialRequests } from "../credentials/credentialRequests";
 import { registeredCredentialOperations } from "../credentials/credentialRequestTools";
 import { createCredentialTool } from "../credentials/credentialTool";

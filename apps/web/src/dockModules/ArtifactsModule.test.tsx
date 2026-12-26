@@ -86,9 +86,7 @@ it("lists the Project's artifacts in the library's table and thins its columns f
     />,
   );
   await screen.findByRole("button", { name: /Launch plan/ });
-  expect(
-    container.querySelector(".artifact-table.artifact-table--dock > .artifact-table__head"),
-  ).not.toBeNull();
+  expect(screen.getByRole("region", { name: "In this Project" })).toBeVisible();
   expect(container.querySelectorAll(".artifact-table-row")).toHaveLength(1);
 
   // jsdom draws no layout, so the columns are pinned in the stylesheet: the
@@ -98,7 +96,7 @@ it("lists the Project's artifacts in the library's table and thins its columns f
   // Versions words go at 360px.
   const css = readFileSync(resolve(import.meta.dirname, "../styles/artifacts.css"), "utf8");
   expect(css).toMatch(
-    /^\.artifact-table--dock \.artifact-table__head,\s*\.artifact-table--dock \.artifact-table-row\s*\{\s*--surface-table-columns: minmax\(0, 1fr\) auto;/m,
+    /^\.artifact-table--dock \.artifact-table-row\s*\{\s*--surface-table-columns: minmax\(0, 1fr\) auto;/m,
   );
   expect(css).toMatch(
     /@container \(max-width: 480px\)[^@]*--surface-table-columns: minmax\(0, 1fr\) auto;/,

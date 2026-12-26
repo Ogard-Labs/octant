@@ -73,13 +73,13 @@ describe("SideChatPanel", () => {
     const panel = screen.getByRole("region", { name: "Side Chat" });
     expect(panel).toHaveTextContent("Side Chat about Release notes");
     // Nothing is said about what it can read before the host answers.
-    expect(panel).not.toHaveTextContent("Ask about this thread");
+    expect(panel).not.toHaveTextContent("It can read");
     await waitFor(() => expect(screen.getByText(/sidecar surface/)).toBeVisible());
-    // Once the host names the source, the notice it hands the caller says what
-    // that source offers.
+    // Once the host names the source, the sentence it hands the caller says
+    // what that source offers.
     expect(renderSidecar).toHaveBeenCalled();
     expect(panel).toHaveTextContent(
-      "Ask about this thread: its conversation, folder, files, and agent results. It can read them but can’t change, steer, or approve anything.",
+      "It can read the conversation, folder, files, and agent results, but can’t change, steer, or approve anything.",
     );
   });
 

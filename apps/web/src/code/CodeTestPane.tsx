@@ -8,12 +8,19 @@ import type {
 import type { ProviderExecutionPolicy } from "@octant/contracts/providers";
 import { decidesCodeEffectsByApproval } from "@octant/domain";
 import { useEffect, useRef, useState } from "react";
-import { useDockBarControls } from "../shell/dockBarControls";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
-import { FlaskConical, Play } from "../ui/icons";
+import { StatusMark } from "../ui/StatusMark";
+import { ChevronDown, ChevronRight, FlaskConical, Play } from "../ui/icons";
+import { ToolHead, ToolPart } from "../surface/ToolParts";
+import {
+  readTestOutput,
+  type TestFailureReading,
+  type TestOutputReading,
+} from "./testOutputReading";
+import "./code-test-pane.css";
 
 type TestResult = Extract<CodeOperationResult, { readonly kind: "repository-test-state" }>;
 
@@ -42,6 +49,10 @@ export interface CodeTestPaneProps {
   /** The checkout's folder by name, so a test that runs at its top says where. */
   readonly folderName?: string;
   readonly onOpenModeMenu?: () => void;
+  /** Opens a failure's file, named from the checkout's top. */
+  readonly onOpenFile?: (relativePath: string) => void;
+  /** Adds a request about one failure to the thread's unsent message, which the person sends. */
+  readonly onAskToFix?: (request: string) => void;
   readonly requestApproval?: (input: {
     readonly command: Parameters<CodeClient["executeOperation"]>[0];
   }) => Promise<boolean>;
@@ -55,6 +66,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
   const [activeRun, setActiveRun] = useState<ActiveTestRun>();
   const [evidence, setEvidence] = useState<string>();
   const [failure, setFailure] = useState<string>();
+  const [asked, setAsked] = useState(false);
   // The ref rejects a second submission that arrives before React re-renders
   // the disabled button, which is what makes a double click unable to start two
   // runs. The state drives the disabled button the user sees.
@@ -66,6 +78,7 @@ export function CodeTestPane(props: CodeTestPaneProps) {
   useEffect(() => {
     let active = true;
     setEvidence(undefined);
+    setAsked(false);
     if (result?.evidence === undefined) return () => void (active = false);
     void props.client
       .operationContent(props.scope.threadId, result.operationId, result.evidence.contentId)
@@ -189,7 +202,6 @@ export function CodeTestPane(props: CodeTestPaneProps) {
     }
   };
 
-  const statusLabel = activeRunLabel(activeRun) ?? resultLabel(result);
   // Before any run the pane is the tools' one empty state, with Run as its
   // action: a "Not run" strip over a card at the top left the rest of the
   // pane empty, unlike every other tool with nothing to show yet.
@@ -200,13 +212,6 @@ export function CodeTestPane(props: CodeTestPaneProps) {
     activeRun === undefined &&
     result === undefined &&
     failure === undefined;
-  // Where a bar or the single row hosts it, the state of the run stands there
-  // beside the tool's name instead of in a header of its own.
-  const hosted = useDockBarControls(
-    idle || props.definitions.length === 0
-      ? []
-      : [{ kind: "text", id: "status", text: statusLabel, live: true }],
-  );
   if (idle || props.definitions.length === 0) {
     return (
       <section aria-label="Repository tests" className="code-delivery-pane code-test-pane">
@@ -250,122 +255,333 @@ export function CodeTestPane(props: CodeTestPaneProps) {
       </section>
     );
   }
+  const reading =
+    activeRun !== undefined || evidence === undefined ? undefined : readTestOutput(evidence);
+  const passedWhole = result?.state === "completed" && result.verdict === "passed";
+  // The host's verdict decides a run. A suite that never loaded, or a run that
+  // was stopped, is in no count, so the counts alone would call it a pass.
+  const countsSayAll = result === undefined || countsSayOutcome(result, reading);
+  const place =
+    selected === undefined
+      ? undefined
+      : `${selected.argv.join(" ")} in ${runFolder(selected.cwd, props.folderName)}`;
   return (
     <section aria-label="Repository tests" className="code-delivery-pane code-test-pane">
-      {hosted !== undefined ? (
-        <h2 className="visually-hidden">Repository tests</h2>
-      ) : (
-        <header className="code-delivery-pane__toolbar">
-          <div>
-            <h1>Repository tests</h1>
-          </div>
-          <p>{statusLabel}</p>
-        </header>
-      )}
-      {props.definitions.length > 1 ? (
-        <label className="code-delivery-pane__field">
-          Test definition
-          <OctantSelectField
-            onValueChange={(value) => setSelectedId(value as never)}
-            options={props.definitions.map((definition) => ({
-              id: definition.id,
-              label: definition.name,
-            }))}
-            value={selected?.id ?? ""}
-          />
-        </label>
-      ) : null}
-      {selected === undefined ? null : (
-        <div className="code-test-pane__definition">
-          <span className="oct-row-label">{definitionLabel(selected.name)}</span>
-          <code>{selected.argv.join(" ")}</code>
-          {selected.artifactPaths.map((path) => (
-            <span key={path}>
-              Artifact: <code>{path}</code>
-            </span>
-          ))}
-          <div className="code-test-pane__run">
-            <span className="code-test-pane__where">{runsIn(selected.cwd, props.folderName)}</span>
-            {props.executionPolicy === "plan" ? (
-              <div className="code-test-pane__plan-notice">
-                <p>Plan access is read-only.</p>
-                {props.onOpenModeMenu === undefined ? null : (
-                  <OctantButton
-                    onClick={props.onOpenModeMenu}
-                    size="sm"
-                    type="button"
-                    variant="outline"
-                  >
-                    Change access
-                  </OctantButton>
-                )}
-              </div>
-            ) : activeRun?.state === "approval" ? (
-              <OctantButton disabled size="sm" type="button" variant="secondary">
-                Starting…
-              </OctantButton>
-            ) : activeRun === undefined ? (
-              // The card's title already names the test, so the button says "Run"
-              // and carries the name only in its accessible name.
+      <h2 className="visually-hidden">Repository tests</h2>
+      <div className="tool-pane code-test-pane__body">
+        <ToolHead
+          actions={
+            selected === undefined ? undefined : (
+              <>
+                {props.definitions.length > 1 ? (
+                  <OctantSelectField
+                    aria-label="Test definition"
+                    onValueChange={(value) => setSelectedId(value as never)}
+                    options={props.definitions.map((definition) => ({
+                      id: definition.id,
+                      label: definitionLabel(definition.name),
+                    }))}
+                    value={selected.id}
+                  />
+                ) : null}
+                {runAction(selected)}
+              </>
+            )
+          }
+          live
+          note={
+            <>
+              {place}
+              {reading?.duration === undefined ? null : `, ${reading.duration}`}
+            </>
+          }
+          title={headline(activeRun, result, reading, selected)}
+        />
+        {reading === undefined || !countsSayAll ? null : (
+          <TestShare failed={reading.failed} passed={reading.passed} />
+        )}
+        {props.executionPolicy !== "plan" ? null : (
+          <div className="code-test-pane__plan-notice">
+            <p>Plan access is read-only.</p>
+            {props.onOpenModeMenu === undefined ? null : (
               <OctantButton
-                aria-label={`Run ${selected.name}`}
-                onClick={() => void run()}
+                onClick={props.onOpenModeMenu}
                 size="sm"
                 type="button"
-                variant="secondary"
+                variant="outline"
               >
-                Run
-              </OctantButton>
-            ) : (
-              <OctantButton
-                disabled={activeRun.state === "cancelling"}
-                onClick={() => void cancel()}
-                size="sm"
-                type="button"
-                variant="secondary"
-              >
-                {activeRun.state === "cancelling" ? "Cancelling…" : "Cancel test"}
+                Change access
               </OctantButton>
             )}
           </div>
-        </div>
-      )}
-      {activeRun === undefined ? null : (
-        <p role="status">
-          {activeRun.state === "approval"
-            ? `Waiting for approval to run ${activeRun.definitionName}…`
-            : `${activeRun.state === "cancelling" ? "Cancelling" : "Running"} ${activeRun.definitionName}…`}
-        </p>
-      )}
-      {activeRun === undefined && result !== undefined ? (
-        <p className="code-delivery-pane__status">{outcomeCopy(result)}</p>
-      ) : null}
-      {activeRun === undefined && result !== undefined && result.concerns.length > 0 ? (
-        <OctantAlert layout="row" className="code-delivery-pane__warning" tone="warning">
-          {result.concerns.map(concernLabel).join(" · ")}
-        </OctantAlert>
-      ) : null}
-      {failure === undefined ? null : (
-        <OctantAlert layout="row" tone="warning">
-          {failure}
-        </OctantAlert>
-      )}
-      {activeRun !== undefined || evidence === undefined ? null : (
-        <pre className="code-delivery-pane__evidence">{evidence}</pre>
-      )}
+        )}
+        {activeRun !== undefined || result === undefined || result.concerns.length === 0 ? null : (
+          <OctantAlert layout="row" tone="warning">
+            {result.concerns.map(concernLabel).join(" · ")}
+          </OctantAlert>
+        )}
+        {failure === undefined ? null : (
+          <OctantAlert layout="row" tone="warning">
+            {failure}
+          </OctantAlert>
+        )}
+        {/* A reading already says what failed and how much passed. Without
+            one, or where its counts miss the outcome, a sentence says it. */}
+        {activeRun !== undefined ||
+        result === undefined ||
+        (reading !== undefined && countsSayAll) ? null : (
+          <p className="tool-part__empty">{outcomeCopy(result)}</p>
+        )}
+        {reading === undefined || reading.failures.length === 0 ? null : (
+          <ToolPart label="Failed" {...(reading.failed > 1 ? { count: reading.failed } : {})}>
+            <ul className="code-test-pane__failures">
+              {reading.failures.map((failed) => (
+                <TestFailure
+                  failure={failed}
+                  key={`${failed.file ?? ""}:${failed.name}`}
+                  {...(props.onAskToFix === undefined || selected === undefined
+                    ? {}
+                    : { onAskToFix: () => ask(fixRequest(failed, selected)) })}
+                  {...(props.onOpenFile === undefined ? {} : { onOpenFile: props.onOpenFile })}
+                  folder={selected?.cwd ?? "."}
+                />
+              ))}
+            </ul>
+            {asked ? (
+              <p className="tool-part__empty" role="status">
+                Added to your message. Send it when you are ready.
+              </p>
+            ) : null}
+          </ToolPart>
+        )}
+        {reading === undefined || reading.passedFiles.length === 0 ? null : (
+          <ToolPart count={reading.passed} label="Passed">
+            <ul className="tool-rows">
+              {reading.passedFiles.map((file) => (
+                <li className="tool-row" key={file.file}>
+                  <StatusMark state={{ glyph: "check", tone: "positive" }} />
+                  <span className="tool-row__name" title={file.file}>
+                    {file.file}
+                  </span>
+                  {file.tests === undefined ? null : (
+                    <span className="tool-row__meta">
+                      {file.tests === 1 ? "1 test" : `${String(file.tests)} tests`}
+                    </span>
+                  )}
+                  {file.duration === undefined ? null : (
+                    <span className="tool-row__meta">{file.duration}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </ToolPart>
+        )}
+        {selected === undefined || selected.artifactPaths.length === 0 ? null : (
+          <ToolPart label="Artifacts">
+            <ul className="tool-rows">
+              {selected.artifactPaths.map((path) => (
+                <li className="tool-row" key={path}>
+                  <span className="tool-row__name">{path}</span>
+                </li>
+              ))}
+            </ul>
+          </ToolPart>
+        )}
+        {activeRun !== undefined || evidence === undefined ? null : reading === undefined ? (
+          <pre className="tool-well">{evidence}</pre>
+        ) : (
+          <TestOutput
+            open={
+              reading.failed > reading.failures.length || (!passedWhole && reading.failed === 0)
+            }
+          >
+            {evidence}
+          </TestOutput>
+        )}
+      </div>
     </section>
   );
+
+  function ask(request: string) {
+    props.onAskToFix?.(request);
+    setAsked(true);
+  }
+
+  function runAction(definition: CodeRepositoryTestDefinition) {
+    if (props.executionPolicy === "plan") return null;
+    if (activeRun === undefined) {
+      // The head already says what ran, so the button says Run and carries
+      // the test's name only in its accessible name.
+      return (
+        <OctantButton
+          aria-label={`Run ${definition.name}`}
+          onClick={() => void run()}
+          type="button"
+          variant="default"
+        >
+          <Play aria-hidden="true" size={16} />
+          Run
+        </OctantButton>
+      );
+    }
+    if (activeRun.state === "approval") {
+      return (
+        <OctantButton disabled type="button" variant="outline">
+          Starting…
+        </OctantButton>
+      );
+    }
+    return (
+      <OctantButton
+        disabled={activeRun.state === "cancelling"}
+        onClick={() => void cancel()}
+        type="button"
+        variant="outline"
+      >
+        {activeRun.state === "cancelling" ? "Cancelling…" : "Cancel test"}
+      </OctantButton>
+    );
+  }
+}
+
+/** What the run came to, in the words a person would use first. */
+function headline(
+  activeRun: ActiveTestRun | undefined,
+  result: TestResult | undefined,
+  reading: TestOutputReading | undefined,
+  selected: CodeRepositoryTestDefinition | undefined,
+): string {
+  if (activeRun !== undefined) {
+    return activeRun.state === "approval"
+      ? `Waiting for approval to run ${activeRun.definitionName}…`
+      : `${activeRun.state === "cancelling" ? "Cancelling" : "Running"} ${activeRun.definitionName}…`;
+  }
+  if (result === undefined)
+    return selected === undefined ? "Tests" : definitionLabel(selected.name);
+  if (reading !== undefined) {
+    const parts = [
+      countsSayOutcome(result, reading) ? undefined : resultLabel(result),
+      reading.failed > 0 ? `${String(reading.failed)} failed` : undefined,
+      `${String(reading.passed)} passed`,
+      reading.skipped > 0 ? `${String(reading.skipped)} skipped` : undefined,
+    ];
+    return parts.filter((part) => part !== undefined).join(", ");
+  }
+  return resultLabel(result);
+}
+
+/** Whether the counted tests already show how the run ended: passed, or with a failure named. */
+function countsSayOutcome(result: TestResult, reading: TestOutputReading | undefined): boolean {
+  if (result.state !== "completed") return false;
+  if (result.verdict === "passed") return true;
+  return result.verdict === "failed" && reading !== undefined && reading.failed > 0;
+}
+
+/** The share that passed and failed, drawn; the head says it in numbers. */
+function TestShare(props: { readonly passed: number; readonly failed: number }) {
+  return (
+    <div aria-hidden="true" className="code-test-pane__share">
+      {props.passed === 0 ? null : <span data-tone="positive" style={{ flexGrow: props.passed }} />}
+      {props.failed === 0 ? null : <span data-tone="negative" style={{ flexGrow: props.failed }} />}
+    </div>
+  );
+}
+
+function TestFailure(props: {
+  readonly failure: TestFailureReading;
+  /** The folder the test ran in, which its file names start from. */
+  readonly folder: string;
+  readonly onAskToFix?: () => void;
+  readonly onOpenFile?: (relativePath: string) => void;
+}) {
+  const { failure, onOpenFile } = props;
+  const file = failure.file === undefined ? undefined : checkoutPath(props.folder, failure.file);
+  const compared = failure.expected !== undefined && failure.received !== undefined;
+  return (
+    <li>
+      <div className="tool-row">
+        <StatusMark state={{ glyph: "x-circle", tone: "negative" }} />
+        <span className="tool-row__name" title={failure.name}>
+          {failure.name}
+        </span>
+        {failure.file === undefined ? null : (
+          <span className="tool-row__meta" title={failure.file}>
+            {failure.file.split("/").at(-1)}
+            {failure.line === undefined ? null : `:${String(failure.line)}`}
+          </span>
+        )}
+      </div>
+      {compared ? (
+        <pre className="tool-well code-test-pane__compared">
+          <span>Expected</span> <ins>{failure.expected}</ins>
+          {"\n"}
+          <span>Received</span> <del>{failure.received}</del>
+        </pre>
+      ) : failure.message === undefined ? null : (
+        <pre className="tool-well">{failure.message}</pre>
+      )}
+      {props.onAskToFix === undefined && (onOpenFile === undefined || file === undefined) ? null : (
+        <div className="code-test-pane__failure-actions">
+          {props.onAskToFix === undefined ? null : (
+            <OctantButton onClick={props.onAskToFix} size="sm" type="button" variant="secondary">
+              Ask the agent to fix it
+            </OctantButton>
+          )}
+          {onOpenFile === undefined || file === undefined ? null : (
+            <OctantButton onClick={() => onOpenFile(file)} size="sm" type="button" variant="ghost">
+              Open file
+            </OctantButton>
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** What the runner printed, whole, behind its name. */
+function TestOutput(props: { readonly open: boolean; readonly children: string }) {
+  const [open, setOpen] = useState(props.open);
+  const Chevron = open ? ChevronDown : ChevronRight;
+  return (
+    <section aria-label="Output" className="tool-part">
+      <OctantButton
+        aria-expanded={open}
+        className="code-test-pane__output-toggle"
+        onClick={() => setOpen(!open)}
+        type="button"
+        variant="bare"
+      >
+        Output
+        <Chevron aria-hidden="true" size={12} />
+      </OctantButton>
+      {open ? <pre className="tool-well">{props.children}</pre> : null}
+    </section>
+  );
+}
+
+function checkoutPath(folder: string, file: string): string {
+  const inner = folder.replace(/^\.\/?/, "").replace(/\/$/, "");
+  return inner === "" ? file : `${inner}/${file}`;
+}
+
+/** The message "Ask the agent to fix it" leaves for the person to send. */
+function fixRequest(failure: TestFailureReading, definition: CodeRepositoryTestDefinition): string {
+  const where =
+    failure.file === undefined ? "" : ` in ${checkoutPath(definition.cwd, failure.file)}`;
+  const compared =
+    failure.expected !== undefined && failure.received !== undefined
+      ? ` It expected ${failure.expected} and received ${failure.received}.`
+      : failure.message === undefined
+        ? ""
+        : ` It says: ${failure.message}`;
+  return `Fix the failing test "${failure.name}"${where}.${compared} Run \`${definition.argv.join(" ")}\` to check it.`;
 }
 
 /**
  * Where the test runs, by folder name. The definition names its folder from
  * the checkout's top, so a test there read "Working directory: ." (2026-12-17).
  */
-export function runsIn(cwd: string, folderName: string | undefined): string {
-  return `Runs in ${runFolder(cwd, folderName)}`;
-}
-
-function runFolder(cwd: string, folderName: string | undefined): string {
+export function runFolder(cwd: string, folderName: string | undefined): string {
   const inner = cwd.replace(/^\.\/?/, "").replace(/\/$/, "");
   if (inner.length === 0) return folderName ?? "the checkout's top folder";
   return folderName === undefined ? inner : `${folderName}/${inner}`;
@@ -377,13 +593,6 @@ function runFolder(cwd: string, folderName: string | undefined): string {
  */
 function definitionLabel(name: string): string {
   return name.charAt(0).toUpperCase() + name.slice(1);
-}
-
-function activeRunLabel(activeRun: ActiveTestRun | undefined): string | undefined {
-  if (activeRun === undefined) return undefined;
-  if (activeRun.state === "approval") return "Waiting for approval";
-  if (activeRun.state === "cancelling") return "Cancelling";
-  return "Running";
 }
 
 function resultLabel(result: TestResult | undefined): string {

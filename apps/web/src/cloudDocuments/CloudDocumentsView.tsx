@@ -76,7 +76,7 @@ export function CloudDocumentsView(props: {
             </PaneBar>
             <div className="cloud-document-body">
               <h3 className="oct-meta">Choose an account</h3>
-              <ul className="cloud-document-list">
+              <ul className="cloud-document-list cloud-document-accounts">
                 {documents.roots.map((location, index) => (
                   <li key={location.opaqueRef}>
                     <OctantButton
@@ -84,13 +84,11 @@ export function CloudDocumentsView(props: {
                       className="cloud-document-row"
                       onClick={() => setSelected(location.opaqueRef)}
                     >
-                      {location.service === "mail" ? (
-                        <Mail size={16} aria-hidden="true" />
-                      ) : (
-                        <Cloud size={16} aria-hidden="true" />
-                      )}
+                      <span aria-hidden="true" className="cloud-document-account__icon">
+                        {location.service === "mail" ? <Mail size={16} /> : <Cloud size={16} />}
+                      </span>
                       <span className="min-w-0">
-                        <span>
+                        <span className="cloud-document-account__name">
                           {rootLabel(location, display)} ·{" "}
                           {hiding || display.enabled ? "Account " + (index + 1) : location.account}
                         </span>

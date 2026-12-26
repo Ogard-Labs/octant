@@ -499,6 +499,106 @@ export function browserFindHostBridge(find = true): OctantHostBridge {
   } as unknown as OctantHostBridge;
 }
 
+/** The pages the side panel's Browser holds in its own scenes, newest first. */
+export const BROWSER_PANEL_PAGES = [
+  {
+    tabId: "00000000-0000-4000-8000-000000000051",
+    contextId: "60000000-0000-4000-8000-000000000051",
+    title: "Order 1042",
+    url: "https://shop.example/orders/1042",
+    openedAt: "2026-08-18T08:41:00.000Z",
+    picture: { ground: "white", ink: "black", heading: "Order 1042", total: "130.00" },
+  },
+  {
+    tabId: "00000000-0000-4000-8000-000000000052",
+    contextId: "60000000-0000-4000-8000-000000000052",
+    title: "Invoice 1042",
+    url: "https://shop.example/invoices/1042.pdf",
+    openedAt: "2026-08-18T08:12:00.000Z",
+    picture: { ground: "linen", ink: "black", heading: "Invoice 1042", total: "130.01" },
+  },
+  {
+    tabId: "00000000-0000-4000-8000-000000000053",
+    contextId: "60000000-0000-4000-8000-000000000053",
+    title: "Your cart",
+    url: "https://shop.example/cart",
+    openedAt: "2026-08-17T14:20:00.000Z",
+    picture: { ground: "white", ink: "black", heading: "Your cart", total: "0.00" },
+  },
+  {
+    tabId: "00000000-0000-4000-8000-000000000054",
+    contextId: "60000000-0000-4000-8000-000000000054",
+    title: "Rounding rules",
+    url: "https://docs.example/money/rounding",
+    openedAt: "2026-08-15T10:05:00.000Z",
+    picture: { ground: "white", ink: "black", heading: "Rounding rules", total: "2 of 6" },
+  },
+] as const;
+
+type BrowserPanelPage = (typeof BROWSER_PANEL_PAGES)[number];
+
+/** A page's picture as the host would have captured it: a heading, three rows and a sum. */
+function pagePicture({ picture }: BrowserPanelPage): string {
+  const rows = [0, 1, 2]
+    .map(
+      (row) =>
+        `<rect x="40" y="${String(190 + row * 92)}" width="60" height="60" rx="8" fill="tan"/><rect x="124" y="${String(200 + row * 92)}" width="${String(150 - row * 22)}" height="14" rx="4" fill="${picture.ink}"/><rect x="124" y="${String(226 + row * 92)}" width="96" height="10" rx="4" fill="darkgray"/><rect x="452" y="${String(208 + row * 92)}" width="68" height="14" rx="4" fill="${picture.ink}"/>`,
+    )
+    .join("");
+  const text = `font-family="sans-serif" font-weight="700" fill="${picture.ink}"`;
+  return `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="560" height="860" viewBox="0 0 560 860"><rect width="560" height="860" fill="${picture.ground}"/><text x="40" y="60" font-size="18" ${text}>Storefront</text><rect x="0" y="86" width="560" height="1" fill="lightgray"/><text x="40" y="150" font-size="32" ${text}>${picture.heading}</text>${rows}<text x="40" y="520" font-size="22" ${text}>Total</text><text x="520" y="520" text-anchor="end" font-size="22" ${text}>${picture.total}</text></svg>`,
+  )}`;
+}
+
+/** One of those pages, open: a browser window sees the host's picture of it. */
+export function browserPanelPageClient(page: BrowserPanelPage): BrowserAutomationClient {
+  const running = async () => ({
+    ...livePage(SURFACE_IDS.thread, page.contextId),
+    observation: {
+      contextId: page.contextId,
+      title: page.title,
+      url: page.url,
+      screenshotDataUrl: pagePicture(page),
+      observedAt: VISUAL_NOW,
+      stale: false,
+    },
+  });
+  return {
+    ...browserClient(),
+    inspectThread: running,
+    takeOver: never,
+  } as unknown as BrowserAutomationClient;
+}
+
+/** The desktop's bridge for those pages, with an agent on one of them. */
+export function browserPanelHostBridge(agentOn: string): OctantHostBridge {
+  const stateOf = (contextId: string) => {
+    const page =
+      BROWSER_PANEL_PAGES.find((candidate) => candidate.contextId === contextId) ??
+      BROWSER_PANEL_PAGES[0];
+    return {
+      contextId: page.contextId,
+      url: page.url,
+      title: page.title,
+      loading: false,
+      canGoBack: true,
+      canGoForward: false,
+      control: page.tabId === agentOn ? "agent" : "idle",
+      tabs: [{ tabId: "tab-1", url: page.url, title: page.title }],
+      activeTabId: "tab-1",
+    };
+  };
+  const idle = async () => undefined;
+  return {
+    getHostCapabilities: async () => ({ liveBrowserSupported: true }),
+    attachBrowserSurface: async (request: { readonly contextId: string }) =>
+      stateOf(request.contextId),
+    updateBrowserSurfaceBounds: idle,
+    detachBrowserSurface: idle,
+  } as unknown as OctantHostBridge;
+}
+
 export const BROWSER_TAB = {
   kind: "browser",
   id: SURFACE_IDS.browserTab,

@@ -4,7 +4,7 @@ import {
   PLATFORM_TOOL_CONTRIBUTION_KIND,
   type PlatformToolHostPort,
   type PlatformToolPluginDefinition,
-} from "@octant/plugin-api/platform-tools";
+} from "./ports/platformTools";
 import { describe, expect, it, vi } from "vitest";
 import {
   BUILTIN_PLATFORM_TOOL_PLUGINS,

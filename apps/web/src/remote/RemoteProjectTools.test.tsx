@@ -160,13 +160,13 @@ describe("a paired browser's Project tools", () => {
     expect(resources).not.toHaveBeenCalled();
 
     await user.click(vitalsButton);
-    expect(await screen.findByText("CPU · 8 cores")).toBeVisible();
+    expect(await screen.findByText("8 cores")).toBeVisible();
     expect(screen.getByText("41%")).toBeVisible();
     expect(resources).toHaveBeenCalledWith(serverProjectId, expect.any(AbortSignal));
 
     // Closing Vitals hides the panel again.
     await user.click(vitalsButton);
-    expect(screen.queryByText("CPU · 8 cores")).toBeNull();
+    expect(screen.queryByText("8 cores")).toBeNull();
   });
 
   it("reports a non-Linux server and a host refusal plainly in Project tools Vitals", async () => {

@@ -191,6 +191,10 @@ export interface OctantMenuAction {
   readonly onSelect: () => void;
   /** An action that is one choice of several: its row opens the list beside it. */
   readonly choices?: OctantMenuActionChoices;
+  /** Actions of one kind behind one row, which opens them beside it. Its own `onSelect` is unused. */
+  readonly rows?: ReadonlyArray<OctantMenuAction>;
+  /** A line above this action, where it is of another kind than the one before it. */
+  readonly startsGroup?: boolean;
 }
 
 export interface OctantMenuActionChoices {
@@ -214,6 +218,23 @@ function ActionRow(props: { readonly action: OctantMenuAction; readonly hasIcons
       <span className="truncate">{action.label}</span>
     </>
   );
+  if (action.rows !== undefined) {
+    const { rows } = action;
+    const rowsHaveIcons = rows.some((row) => row.icon !== undefined);
+    return (
+      <OctantMenuSub>
+        <OctantMenuSubTrigger {...disabled}>{words}</OctantMenuSubTrigger>
+        <OctantMenuSubPopup>
+          {rows.map((row) => (
+            <Fragment key={row.label}>
+              {row.startsGroup === true ? <DropdownMenuSeparator /> : null}
+              <ActionRow action={row} hasIcons={rowsHaveIcons} />
+            </Fragment>
+          ))}
+        </OctantMenuSubPopup>
+      </OctantMenuSub>
+    );
+  }
   if (choices !== undefined) {
     return (
       <OctantMenuSub>
@@ -263,6 +284,8 @@ export interface OctantMenuProps {
   readonly items: ReadonlyArray<OctantMenuItem>;
   /** The quiet heading over an action menu's items, where its actions stand under their own. */
   readonly itemsCaption?: string | undefined;
+  /** The actions are of the items' own kind, so no line parts the two. */
+  readonly actionsContinueItems?: boolean;
   readonly onValueChange: (value: string) => void;
   readonly trigger: ReactNode;
   /**
@@ -421,12 +444,16 @@ export function OctantMenu(props: OctantMenuProps) {
             )}
             {actionGroups(props.actions ?? []).map(([caption, actions], index) => (
               <Fragment key={caption ?? ""}>
-                {caption === undefined && (index > 0 || props.items.length > 0) ? (
+                {caption === undefined &&
+                (index > 0 || (props.items.length > 0 && props.actionsContinueItems !== true)) ? (
                   <DropdownMenuSeparator />
                 ) : null}
                 <CaptionedGroup caption={caption}>
                   {actions.map((action) => (
-                    <ActionRow action={action} hasIcons={hasIcons} key={action.label} />
+                    <Fragment key={action.label}>
+                      {action.startsGroup === true ? <DropdownMenuSeparator /> : null}
+                      <ActionRow action={action} hasIcons={hasIcons} />
+                    </Fragment>
                   ))}
                 </CaptionedGroup>
               </Fragment>

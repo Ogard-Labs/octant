@@ -19,7 +19,7 @@ import {
   decodeIntegrationPullRequestMergeFact,
   type IntegrationPullRequestMergeSource,
   type IntegrationPullRequestMergeFact,
-} from "@octant/plugin-api/integration";
+} from "@octant/plugin-host/ports/integration";
 import type { GitObservationPort } from "../code/gitObservationPort";
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import type { GitlabMergeRequestActions } from "../code/gitlabMergeRequestActions";

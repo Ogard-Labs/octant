@@ -1,3 +1,5 @@
+import { interfaceLocale } from "../theme/interfaceLocale";
+
 /**
  * "just now", "4m ago", "3h ago", "2d ago": the compact age a board card or
  * an issue row shows beside an item, with the absolute time left to a title.
@@ -32,7 +34,7 @@ export function elapsedLabel(since: string, now: number = Date.now()): string {
   return `${Math.floor(hours / 24)}d`;
 }
 
-export const absoluteTimeFormatter = new Intl.DateTimeFormat(undefined, {
+export const absoluteTimeFormatter = new Intl.DateTimeFormat(interfaceLocale, {
   dateStyle: "medium",
   timeStyle: "short",
 });

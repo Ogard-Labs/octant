@@ -32,12 +32,12 @@ import {
   DESKTOP_SESSION_READABLE,
   type DesktopFrame,
   type DesktopProvider,
-} from "@octant/plugin-api/desktop-provider";
+} from "@octant/plugin-host/ports/desktop-provider";
 import {
   createFakeDesktopProvider,
   FAKE_DESKTOP_FRAME,
   type FakeDesktopBackend,
-} from "../../../../packages/plugin-api/src/fakeDesktopProvider";
+} from "../../../../packages/plugin-host/src/ports/fakeDesktopProvider";
 import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { catchUpProjection } from "../persistence/projection";

@@ -37,7 +37,7 @@ describe("placeTourCard", () => {
   });
 
   it("puts the composer's card under the start screen's composer, clear of its notice", () => {
-    const sides = GUIDED_TOUR_STEPS.find((step) => step.id === "composer")?.sides ?? [];
+    const sides = GUIDED_TOUR_STEPS.find((step) => step.id === "compose")?.sides ?? [];
     const startScreen = { width: 1440, height: 860 };
     const composer = { left: 482, top: 368, width: 800, height: 144 };
     const spot = placeTourCard(composer, { width: 336, height: 278 }, startScreen, sides);
@@ -46,7 +46,7 @@ describe("placeTourCard", () => {
   });
 
   it("steps the composer's card past the start screen's suggestions under the composer", () => {
-    const sides = GUIDED_TOUR_STEPS.find((step) => step.id === "composer")?.sides ?? [];
+    const sides = GUIDED_TOUR_STEPS.find((step) => step.id === "compose")?.sides ?? [];
     const startScreen = { width: 1440, height: 860 };
     const composer = { left: 481, top: 312, width: 800, height: 141 };
     const suggestions = { left: 481, top: 469, width: 800, height: 28 };
@@ -71,7 +71,7 @@ describe("placeTourCard", () => {
   });
 
   it("puts the composer's card above a thread's composer at the foot of the pane", () => {
-    const sides = GUIDED_TOUR_STEPS.find((step) => step.id === "composer")?.sides ?? [];
+    const sides = GUIDED_TOUR_STEPS.find((step) => step.id === "compose")?.sides ?? [];
     const composer = { left: 482, top: 758, width: 800, height: 82 };
     const spot = placeTourCard(composer, card, viewport, sides);
     expect(spot.top + card.height).toBeLessThanOrEqual(composer.top - 4 - 16);

@@ -1,11 +1,16 @@
 import type { ZenThreadCatalogEntry, ZenThreadCatalogRef } from "@octant/contracts/zen";
-import { thisComputerName, useHostPlatform } from "../platform";
-import { OctantButton } from "../ui/base/OctantButton";
-import { OctantCard } from "../ui/base/OctantCard";
-import { OctantInput } from "../ui/base/OctantInput";
 import { useContext } from "react";
-import { ListedThreadActivityContext, threadAgeAgo } from "../projects/threadRowShortAge";
+import { thisComputerName, useHostPlatform } from "../platform";
+import { ProjectMark } from "../projects/ProjectMark";
+import {
+  ListedThreadActivityContext,
+  threadAgeAgo,
+  threadRowShortAge,
+} from "../projects/threadRowShortAge";
 import { readableModelId } from "../providers/providerModelLabel";
+import { OctantButton } from "../ui/base/OctantButton";
+import { OctantInput } from "../ui/base/OctantInput";
+import { ZenSheet } from "./ZenSheet";
 
 export interface ZenThreadPickerProps {
   readonly entries: ReadonlyArray<ZenThreadCatalogEntry>;
@@ -17,67 +22,69 @@ export interface ZenThreadPickerProps {
   readonly onQueryChange: (query: string) => void;
 }
 
+/** The threads that can stand on the desk, in the rows every list page uses. */
 export function ZenThreadPicker(props: ZenThreadPickerProps) {
   const computer = thisComputerName(useHostPlatform());
   const listedAt = useContext(ListedThreadActivityContext);
   return (
-    /* ui-boundary-exception: non-modal-panel */
-    <OctantCard
-      aria-label="Threads"
-      className="zen-panel zen-thread-picker px-5"
-      role="dialog"
-      variant="glass"
-    >
-      <header className="card-head">
-        <div>
-          <h2>Threads</h2>
-          <p>Authorized work on {computer}. A pinned card keeps its original authority.</p>
-        </div>
-        <OctantButton onClick={props.onClose} type="button" variant="ghost">
-          Close
-        </OctantButton>
-      </header>
+    <ZenSheet onClose={props.onClose} title="Threads">
+      <p className="zen-sheet__lead">
+        Threads on {computer}, from every mode. Choose one to pin it to the desk.
+      </p>
       <OctantInput
-        aria-label="Search authorized threads"
+        aria-label="Search threads"
         onChange={(event) => props.onQueryChange(event.currentTarget.value)}
-        placeholder="Search title, mode, Project, or status"
+        placeholder="Search threads and Projects"
         type="search"
         value={props.query}
       />
-      {props.message === undefined ? null : <p role="status">{props.message}</p>}
-      {props.busy ? <p role="status">Searching…</p> : null}
-      <div className="zen-thread-picker__results">
-        {props.entries.length === 0 && !props.busy ? (
-          <p>No authorized threads match this search.</p>
-        ) : null}
+      {props.message === undefined ? null : (
+        <p className="zen-sheet__lead" role="status">
+          {props.message}
+        </p>
+      )}
+      {props.entries.length > 0 ? null : (
+        <p className="zen-sheet__lead" role="status">
+          {props.busy ? "Looking for threads…" : "No thread matches this search."}
+        </p>
+      )}
+      <ul aria-busy={props.busy === true} className="page-list zen-threads">
         {props.entries.map((entry) => {
           // The thread's own last move, as its sidebar row ages it.
           const at = listedAt.get(String(entry.threadId)) ?? entry.recentActivityAt;
           return (
-            <article className="zen-thread-picker__entry" key={entry.catalogRef}>
-              <div>
-                <strong>{entry.title}</strong>
-                <p>{identityLabel(entry)}</p>
-                <p>
-                  <time dateTime={at}>{threadAgeAgo(at)}</time>
-                  {" · "}
-                  <span title={entry.modelId}>{readableModelId(entry.modelId)}</span>
-                </p>
+            <li key={entry.catalogRef}>
+              <div className="page-row">
+                <OctantButton
+                  aria-label={`Pin ${entry.title}`}
+                  className="page-row__open"
+                  onClick={() => props.onPin(entry.catalogRef)}
+                  type="button"
+                  variant="bare"
+                >
+                  <ProjectMark
+                    name={entry.projectLabel}
+                    projectId={entry.projectId === null ? undefined : String(entry.projectId)}
+                    size={20}
+                  />
+                  <span className="page-row__title">
+                    {entry.title}
+                    <span className="oct-meta">
+                      {identityLabel(entry)}
+                      {" · "}
+                      <span title={entry.modelId}>{readableModelId(entry.modelId)}</span>
+                    </span>
+                  </span>
+                  <time className="page-row__age" dateTime={at} title={threadAgeAgo(at)}>
+                    {threadRowShortAge(at)}
+                  </time>
+                </OctantButton>
               </div>
-              <OctantButton
-                aria-label={`Pin ${entry.title}`}
-                onClick={() => props.onPin(entry.catalogRef)}
-                size="sm"
-                type="button"
-                variant="secondary"
-              >
-                Pin
-              </OctantButton>
-            </article>
+            </li>
           );
         })}
-      </div>
-    </OctantCard>
+      </ul>
+    </ZenSheet>
   );
 }
 
@@ -86,7 +93,8 @@ export function ZenThreadPicker(props: ZenThreadPickerProps) {
 // means a turn is running, it read as a claim about the turn; only a thread
 // that is not active says so.
 function identityLabel(entry: ZenThreadCatalogEntry): string {
-  const parts = [entry.hostLabel, capitalize(entry.mode), entry.projectLabel];
+  const parts = [capitalize(entry.mode)];
+  if (entry.projectId !== null) parts.unshift(entry.projectLabel);
   if (entry.status !== "active") parts.push(capitalize(entry.status));
   return parts.join(" · ");
 }

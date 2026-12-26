@@ -3,7 +3,7 @@ import { redactSecretsAndPrivateKeys } from "@octant/domain/secret-shaped-text-p
 import type {
   PlatformMidTurnMessageHostPort,
   PlatformToolHostPort,
-} from "@octant/plugin-api/platform-tools";
+} from "@octant/plugin-host/ports/platform-tools";
 import {
   SEND_TO_USER_TOOL_DEFINITION,
   SEND_TO_USER_TOOL_NAME,

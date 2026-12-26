@@ -7,7 +7,7 @@ import { OctantButton } from "../ui/base/OctantButton";
 import { readableModelId } from "../providers/providerModelLabel";
 import { agentRunRecoveryLabel } from "./agentsCenterModel";
 import { isActiveAgentHierarchyStatus } from "./buildAgentHierarchyModel";
-import { SubagentProviderMark, useSubagentProviders } from "./subagentProviders";
+import { useSubagentProviders } from "./subagentProviders";
 import {
   buildSubagentRows,
   subagentRunTime,
@@ -33,16 +33,17 @@ export const ThreadSubagentsContext = createContext<ChildRunStatusController | u
  * Opens a subagent's conversation in Agents by its row id: the run id for one
  * Octant started, the observation's selection id for a provider's own. The
  * pane passes the handler the composer's card already uses, so a transcript
- * row and a card row open a child the same way.
+ * row and a card row open a child the same way. Without an id it opens the
+ * list.
  */
-export const ThreadSubagentOpenContext = createContext<((id: string) => void) | undefined>(
+export const ThreadSubagentOpenContext = createContext<((id?: string) => void) | undefined>(
   undefined,
 );
 
 export function ThreadSubagentsProvider(props: {
   readonly client: AgentRunClient;
   readonly threadId: string;
-  readonly onOpenSubagent?: ((id: string) => void) | undefined;
+  readonly onOpenSubagent?: ((id?: string) => void) | undefined;
   readonly children: ReactNode;
 }) {
   const subagents = useChildRunStatus({
@@ -143,7 +144,7 @@ function managedRunLine(entry: OctantStartedSubagentRow["entry"]): string | unde
 }
 
 /** The task's first line, the row's name, as the agent that started it put it. */
-function subagentName(row: SubagentRow): string {
+export function subagentName(row: SubagentRow): string {
   return (
     row.task
       .split("\n")
@@ -154,10 +155,9 @@ function subagentName(row: SubagentRow): string {
 
 /**
  * The subagents a turn started, one quiet row each, under the turn's own
- * activity: who runs it (the provider's logo), what it was asked, its latest
- * line, the model and effort, how long it ran, and its state. They are read
- * from the pane's shared read, so a turn outside a pane that has one draws
- * nothing.
+ * activity: its state, what it was asked, its latest line, the model and
+ * effort, and how long it ran. They are read from the pane's shared read, so a
+ * turn outside a pane that has one draws nothing.
  */
 export function TurnSubagentRows(props: {
   readonly window: TurnSubagentWindow;
@@ -206,12 +206,8 @@ export function TurnSubagentRows(props: {
           .join(", ");
         const content = (
           <>
-            <span aria-hidden="true" className="turn-subagents__mark">
-              <SubagentProviderMark
-                driverKind={row.driverKind}
-                providerName={row.providerName}
-                size={16}
-              />
+            <span aria-hidden="true" className="turn-subagents__status">
+              <SubagentStatusIcon lifecycleStatus={row.lifecycleStatus} />
             </span>
             <span aria-hidden="true" className="turn-subagents__name" title={row.task}>
               {name}
@@ -219,14 +215,15 @@ export function TurnSubagentRows(props: {
             <span aria-hidden="true" className="turn-subagents__latest" title={latest}>
               {latest}
             </span>
-            <span aria-hidden="true" className="turn-subagents__model" title={model}>
+            <span
+              aria-hidden="true"
+              className="turn-subagents__model"
+              title={model === "" ? undefined : `${row.providerName} · ${model}`}
+            >
               {model}
             </span>
             <span aria-hidden="true" className="turn-subagents__time">
               {ran}
-            </span>
-            <span aria-hidden="true" className="turn-subagents__status">
-              <SubagentStatusIcon lifecycleStatus={row.lifecycleStatus} />
             </span>
           </>
         );

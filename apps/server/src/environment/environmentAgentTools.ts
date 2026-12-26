@@ -8,7 +8,7 @@ import type {
   PlatformEnvironmentHostPort,
   PlatformEnvironmentPreferencesPatch,
   PlatformToolHostPort,
-} from "@octant/plugin-api/platform-tools";
+} from "@octant/plugin-host/ports/platform-tools";
 import {
   ENVIRONMENT_TOOL_DEFINITION,
   ENVIRONMENT_TOOL_NAME,

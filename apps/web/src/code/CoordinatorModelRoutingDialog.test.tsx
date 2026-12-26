@@ -393,7 +393,8 @@ describe("a coordinator's Model routing dialog", () => {
           within(dialog).getByRole("combobox", { name: `${name} for this coordinator` }),
         ).toBeDisabled();
       }
-      for (const check of within(builder).getAllByRole("checkbox")) expect(check).toBeDisabled();
+      // A role that follows another list says it in words; it holds no form.
+      expect(within(builder).queryByRole("checkbox")).toBeNull();
 
       await user.click(within(dialog).getByRole("button", { name: "Done" }));
       expect(onSave).not.toHaveBeenCalled();

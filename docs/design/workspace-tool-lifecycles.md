@@ -370,9 +370,9 @@ exception is a draft's Environment, its button and its card, which say where
 the thread will start and are drawn by the draft itself, not the side panel
 (maintainer decision, 2026-12-05; see
 [Start screen: New thread](start-screen.md#new-thread)). An available empty
-side panel opens on a centred **Open a tool** launcher listing every tool the
-thread can open (with single-letter shortcuts for the primary tools), in the
-same groups as **Add tool**, instead of
+side panel opens on an **Open a tool** launcher holding every tool the
+thread can open (with single-letter shortcuts for the primary tools): the
+common and the live ones as tiles, the rest behind **More tools**, instead of
 duplicating Environment inside the side panel (maintainer decision, 2026-12-06);
 its top bar holds the **+** at the start and the bottom-panel and side-panel
 toggles at its trailing edge ([Side panel tabs](workspace-presentation.md#side-panel-tabs)).
@@ -437,23 +437,25 @@ admits only the [Agents dock](#subagents) and has no bottom panel. **Vitals**
 (Work and Code) shows the load on the host the dock is connected to, local or
 remote, from the host-resources read: CPU with the core count, memory used and
 total, network in and out, disk throughput, disk space, GPU utilisation, and
-**Energy**. The readings are plain rows on the dock's own surface with a
-hairline between them, never boxes on a fill of their own. Every reading with a
-maximum (CPU, memory, disk space, GPU and the battery's charge) draws one thin
-meter in the same style, with its figure beside it; the rates with no maximum
-(network and disk throughput) draw a history line once they have two samples
-to join, spread across the row's width with the newest sample at its right
-edge. Every reading's picture takes one 12px band, the meter at its foot, so
-every row is one height: a 20px line made the two rate rows 16px taller than
-the meters around them. The rate rows stand from the first draw, a dash for
-the figure and a flat quiet line at the band's foot until the history line
-arrives, because a rate needs two samples: arriving five seconds in, they
-pushed the rows under them 90px down, an empty band read as something
-missing, and a two-sample line drawn on a five-minute scale was a stub at the
-row's far end.
-A quiet **Updated just now** line under the last reading says how
-fresh the figures are, in the wording every list's freshness uses. Each reading other than the two rates is drawn
-only when that host reports it; a host with no battery draws no Energy row (maintainer request, 2026-11-16), and a figure the host cannot read
+**Battery**. The panel is headed by the machine the figures are about ("This
+computer", or "This server") with how fresh they are at the line's end, in the
+wording every list's freshness uses. Under it every reading has a cell on the
+dock's own surface, with a straight hairline between cells and never a box on a
+fill of its own. Like stands beside like, two to a row from 420px of panel and
+under each other below it: CPU and GPU, memory and disk space, network and disk
+activity. A reading this machine does not have is left out and the one beside
+it takes the row. A cell's figure is large and its unit is spelled out
+("12.4 GB of 17.2 GB"). A share of the machine draws the last minutes under it
+as a filled line on a scale to 100%. Room that fills draws one bar and what is
+left ("4.8 GB free"), and at 90% says "nearly full" in the danger ink. The two
+rates of the network and of the disks share one line chart whose legend holds
+the figures; its scale ends at a round figure above the highest reading and
+never under 100 KB/s, so an idle machine's few bytes do not fill it. Each chart
+names its top, when its first sample was taken and **Now**. The cells stand
+from the first draw, a dash for a rate's figure and an empty plot until there
+are two samples to join, because arriving five seconds in they moved everything
+under them. Each reading other than the two rates is drawn
+only when that host reports it; a host with no battery draws no Battery reading (maintainer request, 2026-11-16), and a figure the host cannot read
 is left out rather than drawn as zero. The tool keeps the last five minutes of
 samples in the window (nothing is stored), reads about every five seconds only
 while it is mounted and the window is visible, never overlaps reads, abandons one
@@ -465,7 +467,27 @@ load on that server, read over the Project's SSH connection by
 and it says so for any other, and stops asking). The tool reads no
 host until the server Project catalog has answered, so it never shows this
 computer's load under a server thread's name, and a new target starts a new
-history. Side
+history.
+
+**Tasks** shows the list the thread's agent keeps, on the recipe for
+[a tool that is read](../../DESIGN.md). Its head says how many are done with a
+ring for the eye, and under that how long the turn has worked and what failed
+or waits; a turn that ended with tasks left says "Not working on it now", not
+that it is working. The task in hand stands on a fill with what the agent is
+doing on it.
+
+**Tests** runs the one command a person chose from what the folder defines, and
+reads what it printed. The head is the result ("1 failed, 19 passed") over the
+command, its folder and the time it took, with **Run** at the end and a bar of
+the two shares under it. Each failure stands first with the place it failed and
+the two values it compared; **Ask the agent to fix it** adds the failure to the
+thread's unsent message for the person to read and send, and **Open file** opens
+its line. The files that passed follow, then the artifacts and the whole output,
+folded. The reader (`testOutputReading.ts`) knows the plain reports of the
+common JavaScript and Python runners and never guesses: output it cannot read
+leaves the runner's verdict and the output open.
+
+Side
 Chat is a Chat conversation about the pane's thread: it reads that thread's
 conversation, current state, files, and subagent results, and changes none of
 them ([authority](../architecture.md#security-and-authority)). Its notice says
@@ -875,11 +897,11 @@ subagent of the thread is one row in the same list, whether Octant started it
 through `octant_agents` or the thread's provider runtime started it itself, and
 every row in the Agents tool names its provider and its model ("Model unknown"
 when the runtime does not report one); the Environment card's narrower rows
-carry them in the tooltip and accessible name. Each list row also leads with the provider's logo beside
-its status mark, when the "Provider icons in thread list" setting is on, and
-names the model as the picker does; a run that reports no provider or model
-draws no logo and no model, never its parent's (maintainer request,
-2026-11-16). A provider-started row reads "Started by <provider>",
+carry them in the tooltip and accessible name. A list row shows the model as the picker names it and
+keeps the provider, the role and the state's word in its tooltip and accessible
+name, since its status mark and its second line already say the state; a run
+that reports no model shows none, never its parent's (maintainer decision,
+2026-12-26). A provider-started row says "Started by <provider>" there,
 sits under the run or subagent that started it, and has no managed controls;
 it offers Stop only when the thread's running turn can stop that one subagent
 on its own (built for Claude and OpenCode), and keeps its reported state until
@@ -891,11 +913,17 @@ without starting them: only the thread's agent starts one, through
 `octant_agents` `delegate`, apart from the one agent a person starts from a
 side-task offer
 ([Agent runs](agent-runs.md#a-side-task-the-person-starts)), and the thread's
-agent collects its result. The list has one title, then
-Working and Finished sections of one-button rows —
-status icon, task, and state, role, model, and age in words — with finished
-rows newest first and an unreviewed result marked "Needs review" unless the
-parent already received it. On a thread with at least one subagent, a List and
+agent collects its result. The tool opens with how the agents stand ("3 working,
+1 finished", and "1 is waiting" in the warning ink under it), then what the
+session asks of the person, then Working and Finished, and last the session
+itself: its model, turns and usage, its network rules, its task list, its
+routing and its advisor. The agents are what a person opens it for, and the
+numbers are what they read least. A row is one button of two lines: the status
+mark, the task, the model and how long it has run, and under them what the agent
+is doing, or what it found. A waiting agent's second line is in the warning ink.
+Stop stands in the time's place while a row is pointed at or holds focus.
+Finished rows are newest first and an unreviewed result is marked "Needs
+review" unless the parent already received it. On a thread with at least one subagent, a List and
 Graph switch sits beside the title. **Graph** arranges the same subagents by
 what waits for what: a run sits below every run it runs after and below the run
 that started it, with an arrow from each run it waits for and a dashed line

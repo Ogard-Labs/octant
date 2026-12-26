@@ -22,6 +22,7 @@ import type { OctantHostBridge } from "../shell/hostBridge";
 import type { useShellController } from "../shell/useShellController";
 import type { useSidebarBackgroundFetcher } from "../shell/useShellPresentation";
 import type { CodeThread } from "@octant/contracts/code";
+import type { ThemeSettings } from "@octant/contracts/theme";
 import type { ZenSourceContext } from "@octant/contracts/zen";
 import type { resolveAppBackground } from "@octant/domain/theme-policy";
 import { resolveZenLiveThreadCard, type ZenLiveThreadClients } from "../zen/ZenLiveThreadCards";
@@ -30,6 +31,7 @@ import {
   resolveZenTerminalPinTarget,
 } from "../zen/zenThreadActions";
 import type { CommandThread } from "../palette/buildOctantCommands";
+import { ThemeSettingsProvider } from "../theme/ThemeSettingsProvider";
 import { ZenRoot } from "../zen/ZenRoot";
 import type { useZenController } from "../zen/useZenController";
 import type { ShellActions } from "./shellActions";
@@ -57,6 +59,8 @@ export interface ZenContainerProps {
   /** Saves the model Navigator runs on inline, matching the other Navigator fronts. */
   readonly onChooseNavigatorModel?: (model: NavigatorAssistantModelRef) => void;
   readonly serverUrl: string;
+  /** The person's theme. Zen draws it in its dark mode whichever mode the window is in. */
+  readonly theme: ThemeSettings | undefined;
   readonly windowCapability: string;
   readonly workspace: NonNullable<ReturnType<typeof useShellController>["workspace"]>;
   readonly zen: ReturnType<typeof useZenController>;
@@ -86,6 +90,12 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
     projectTerminalClient,
   } = props.clients;
   const { createCodeOperationId, serverUrl, windowCapability } = props;
+  // The desk stands on a night photo, so its windows are dark in a light theme
+  // too: white windows and pale sheets were the brightest things on it.
+  const nightTheme = useMemo<ThemeSettings | undefined>(
+    () => (props.theme === undefined ? undefined : { ...props.theme, mode: "dark" }),
+    [props.theme],
+  );
   const zenLiveThreadClients = props.zenLiveThreadClients;
 
   // The Project a browser opens for: the one the active mode holds when that
@@ -160,83 +170,123 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
             Opening Zen…
           </div>
         ) : (
-          <Suspense
-            fallback={
-              <div className="zen-surface-fallback" role="status">
-                Opening Zen…
-              </div>
-            }
+          <ThemeSettingsProvider
+            overWindow
+            rememberMode={false}
+            {...(nightTheme === undefined ? {} : { settings: nightTheme })}
           >
-            <ZenSurface
-              {...(resolvedAppBackground === undefined
-                ? {}
-                : { appBackground: resolvedAppBackground })}
-              appBackgroundFetcher={sidebarBackgroundFetcher}
-              assistant={zen.assistant}
-              focusZone={zen.focusZone}
-              renderTerminal={({ element, activity }) => {
-                // The card acts under the thread that owns the shell, so its
-                // posture is that thread's own. A thread this window can no
-                // longer see is a card that opens nothing.
-                const owner = codeThreads?.find(
-                  (candidate) => String(candidate.id) === String(element.sourceContext.threadId),
-                );
-                if (owner === undefined) return undefined;
-                return (
-                  <Suspense fallback={null}>
-                    <ZenTerminalCard
-                      client={codeClient}
-                      createOperationId={createCodeOperationId}
-                      executionPolicy={owner.executionPolicy}
-                      live={activity.activity === "live"}
-                      scope={{
-                        checkoutId: element.checkoutId,
-                        threadId: owner.id,
-                      }}
-                      terminalId={element.terminalId}
-                    />
-                  </Suspense>
-                );
-              }}
-              renderCanvas={({ element }) => {
-                // The card reads the same document a workspace tab reads, so it
-                // needs the same client and no authority of its own. Without one
-                // the card says it cannot read rather than showing nothing.
-                if (canvasClient === undefined) return undefined;
-                return (
-                  <Suspense fallback={null}>
-                    <ZenCanvasCard canvasId={element.canvasId} client={canvasClient} />
-                  </Suspense>
-                );
-              }}
-              renderResearchDock={({ dock }) => {
-                if ("project" in dock) {
-                  // A Project's own browser: the person's page, in a context
-                  // no thread shares. The host decides whether this window
-                  // still holds the Project each time the dock asks.
+            <Suspense
+              fallback={
+                <div className="zen-surface-fallback" role="status">
+                  Opening Zen…
+                </div>
+              }
+            >
+              <ZenSurface
+                {...(resolvedAppBackground === undefined
+                  ? {}
+                  : { appBackground: resolvedAppBackground })}
+                appBackgroundFetcher={sidebarBackgroundFetcher}
+                assistant={zen.assistant}
+                focusZone={zen.focusZone}
+                renderTerminal={({ element, activity }) => {
+                  // The card acts under the thread that owns the shell, so its
+                  // posture is that thread's own. A thread this window can no
+                  // longer see is a card that opens nothing.
+                  const owner = codeThreads?.find(
+                    (candidate) => String(candidate.id) === String(element.sourceContext.threadId),
+                  );
+                  if (owner === undefined) return undefined;
                   return (
                     <Suspense fallback={null}>
-                      <ZenProjectResearchDock
-                        client={projectBrowserClient}
+                      <ZenTerminalCard
+                        client={codeClient}
+                        createOperationId={createCodeOperationId}
+                        executionPolicy={owner.executionPolicy}
+                        live={activity.activity === "live"}
+                        scope={{
+                          checkoutId: element.checkoutId,
+                          threadId: owner.id,
+                        }}
+                        terminalId={element.terminalId}
+                      />
+                    </Suspense>
+                  );
+                }}
+                renderCanvas={({ element }) => {
+                  // The card reads the same document a workspace tab reads, so it
+                  // needs the same client and no authority of its own. Without one
+                  // the card says it cannot read rather than showing nothing.
+                  if (canvasClient === undefined) return undefined;
+                  return (
+                    <Suspense fallback={null}>
+                      <ZenCanvasCard canvasId={element.canvasId} client={canvasClient} />
+                    </Suspense>
+                  );
+                }}
+                renderResearchDock={({ dock }) => {
+                  if ("project" in dock) {
+                    // A Project's own browser: the person's page, in a context
+                    // no thread shares. The host decides whether this window
+                    // still holds the Project each time the dock asks.
+                    return (
+                      <Suspense fallback={null}>
+                        <ZenProjectResearchDock
+                          client={projectBrowserClient}
+                          dock={dock}
+                          {...(props.onOpenThread === undefined
+                            ? {}
+                            : {
+                                onOpenThread: (threadId, title, mode) =>
+                                  props.onOpenThread?.({
+                                    threadId,
+                                    title,
+                                    mode,
+                                    projectId: String(dock.project.projectId),
+                                  }),
+                              })}
+                          {...(props.hostBridge === undefined
+                            ? {}
+                            : { hostBridge: props.hostBridge })}
+                          onCollapse={(collapsed) =>
+                            void zen.dockResearch({
+                              thread: null,
+                              project: { projectId: dock.project.projectId },
+                              width: dock.width,
+                              collapsed,
+                            })
+                          }
+                          onUndock={() => void zen.dockResearch({ thread: null })}
+                        />
+                      </Suspense>
+                    );
+                  }
+                  // The dock shows the bound thread's own browsing context. Zen
+                  // holds no browser client of its own; it hands over the binding
+                  // and the shell's client, and the server decides what that
+                  // thread's context may reach.
+                  if (browserAutomationClient === undefined) return undefined;
+                  return (
+                    <Suspense fallback={null}>
+                      <ZenResearchDock
+                        client={browserAutomationClient}
                         dock={dock}
-                        {...(props.onOpenThread === undefined
-                          ? {}
-                          : {
-                              onOpenThread: (threadId, title, mode) =>
-                                props.onOpenThread?.({
-                                  threadId,
-                                  title,
-                                  mode,
-                                  projectId: String(dock.project.projectId),
-                                }),
-                            })}
                         {...(props.hostBridge === undefined
                           ? {}
                           : { hostBridge: props.hostBridge })}
+                        serverUrl={serverUrl}
+                        {...(windowCapability === undefined
+                          ? {}
+                          : { windowCapability: windowCapability })}
                         onCollapse={(collapsed) =>
                           void zen.dockResearch({
-                            thread: null,
-                            project: { projectId: dock.project.projectId },
+                            thread: {
+                              threadId:
+                                dock.sourceContext.threadKind === "code"
+                                  ? decodeCodeThreadId(String(dock.sourceContext.threadId))
+                                  : decodeWorkThreadId(String(dock.sourceContext.threadId)),
+                              mode: dock.sourceContext.threadKind === "code" ? "code" : "work",
+                            },
                             width: dock.width,
                             collapsed,
                           })
@@ -245,172 +295,142 @@ export const ZenContainer = memo(function ZenContainer(props: ZenContainerProps)
                       />
                     </Suspense>
                   );
+                }}
+                spacesBusy={zen.panelBusy}
+                onAddSpace={(name) => void zen.addSpace(name)}
+                onRemoveSpace={(spaceId) => void zen.removeSpace(spaceId)}
+                onRenameSpace={(spaceId, name) => void zen.renameSpace(spaceId, name)}
+                onShowSpace={(spaceId) => void zen.showSpace(spaceId)}
+                {...(zen.backgroundObjectUrl === undefined
+                  ? {}
+                  : { backgroundImageUrl: zen.backgroundObjectUrl })}
+                backgroundStatus={zen.backgroundStatus}
+                assistantOpen={zen.assistantOpen}
+                barCollapsed={zen.barCollapsed}
+                {...(zen.message === undefined ? {} : { message: zen.message })}
+                panelBusy={zen.panelBusy}
+                threadEntries={zen.threadEntries}
+                threadPickerOpen={zen.threadPickerOpen}
+                threadQuery={zen.threadQuery}
+                onAddTimer={(durationMs) => void zen.addTimer(durationMs)}
+                onAddBrowser={actions.addZenBrowser}
+                onLoadThreads={() => void zen.refreshThreads("")}
+                {...(zenProjectTerminalTarget === undefined
+                  ? {}
+                  : { projectTerminalTarget: zenProjectTerminalTarget })}
+                onAddProjectTerminal={(projectId) => void startProjectTerminal(projectId)}
+                onPickUpProjectTerminal={(projectId, terminalId) =>
+                  void zen.pinProjectTerminal({ projectId, terminalId })
                 }
-                // The dock shows the bound thread's own browsing context. Zen
-                // holds no browser client of its own; it hands over the binding
-                // and the shell's client, and the server decides what that
-                // thread's context may reach.
-                if (browserAutomationClient === undefined) return undefined;
-                return (
+                readProjectShells={readProjectShells}
+                {...(zenProjectBrowserTarget === undefined
+                  ? {}
+                  : { projectBrowserTarget: zenProjectBrowserTarget })}
+                onAddProjectBrowser={(projectId) =>
+                  void zen.dockResearch({ thread: null, project: { projectId } })
+                }
+                renderProjectTerminal={({ element, activity }) => (
                   <Suspense fallback={null}>
-                    <ZenResearchDock
-                      client={browserAutomationClient}
-                      dock={dock}
-                      {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
-                      serverUrl={serverUrl}
-                      {...(windowCapability === undefined
+                    <ZenProjectTerminalCard
+                      client={projectTerminalClient}
+                      live={activity.activity === "live"}
+                      onRestart={async () => {
+                        // The new shell is pinned before the ended one's card
+                        // goes, so a refused start leaves the card as it was. A
+                        // provider card asks for its program again, which the
+                        // host decides afresh.
+                        const started = await startProjectTerminal(
+                          element.projectId,
+                          undefined,
+                          element.program,
+                        );
+                        if (started === undefined) return false;
+                        await zen.removeElement(element.elementId);
+                        return true;
+                      }}
+                      projectId={element.projectId}
+                      {...(startedHere.current.has(String(element.terminalId))
+                        ? {
+                            startedHere: true,
+                            onStartDrawn: () =>
+                              startedHere.current.delete(String(element.terminalId)),
+                          }
+                        : {})}
+                      terminalId={element.terminalId}
+                      {...(element.program === "provider"
+                        ? {
+                            // Named from what the card recorded at pinning,
+                            // never from the window's current Work task, which
+                            // may use another provider by now.
+                            providerProgramName: element.programName ?? "The thread's provider",
+                          }
+                        : {})}
+                      {...(props.workProviderTerminal === undefined ||
+                      String(props.workProviderTerminal.projectId) !== String(element.projectId)
                         ? {}
-                        : { windowCapability: windowCapability })}
-                      onCollapse={(collapsed) =>
-                        void zen.dockResearch({
-                          thread: {
-                            threadId:
-                              dock.sourceContext.threadKind === "code"
-                                ? decodeCodeThreadId(String(dock.sourceContext.threadId))
-                                : decodeWorkThreadId(String(dock.sourceContext.threadId)),
-                            mode: dock.sourceContext.threadKind === "code" ? "code" : "work",
-                          },
-                          width: dock.width,
-                          collapsed,
-                        })
-                      }
-                      onUndock={() => void zen.dockResearch({ thread: null })}
+                        : {
+                            onOpenProviderTerminal: {
+                              name: props.workProviderTerminal.name,
+                              open: () =>
+                                void startProjectTerminal(element.projectId, undefined, "provider"),
+                            },
+                          })}
                     />
                   </Suspense>
-                );
-              }}
-              spacesBusy={zen.panelBusy}
-              onAddSpace={(name) => void zen.addSpace(name)}
-              onRemoveSpace={(spaceId) => void zen.removeSpace(spaceId)}
-              onRenameSpace={(spaceId, name) => void zen.renameSpace(spaceId, name)}
-              onShowSpace={(spaceId) => void zen.showSpace(spaceId)}
-              {...(zen.backgroundObjectUrl === undefined
-                ? {}
-                : { backgroundImageUrl: zen.backgroundObjectUrl })}
-              backgroundStatus={zen.backgroundStatus}
-              assistantOpen={zen.assistantOpen}
-              barCollapsed={zen.barCollapsed}
-              {...(zen.message === undefined ? {} : { message: zen.message })}
-              panelBusy={zen.panelBusy}
-              threadEntries={zen.threadEntries}
-              threadPickerOpen={zen.threadPickerOpen}
-              threadQuery={zen.threadQuery}
-              onAddTimer={(durationMs) => void zen.addTimer(durationMs)}
-              onAddBrowser={actions.addZenBrowser}
-              onLoadThreads={() => void zen.refreshThreads("")}
-              {...(zenProjectTerminalTarget === undefined
-                ? {}
-                : { projectTerminalTarget: zenProjectTerminalTarget })}
-              onAddProjectTerminal={(projectId) => void startProjectTerminal(projectId)}
-              onPickUpProjectTerminal={(projectId, terminalId) =>
-                void zen.pinProjectTerminal({ projectId, terminalId })
-              }
-              readProjectShells={readProjectShells}
-              {...(zenProjectBrowserTarget === undefined
-                ? {}
-                : { projectBrowserTarget: zenProjectBrowserTarget })}
-              onAddProjectBrowser={(projectId) =>
-                void zen.dockResearch({ thread: null, project: { projectId } })
-              }
-              renderProjectTerminal={({ element, activity }) => (
-                <Suspense fallback={null}>
-                  <ZenProjectTerminalCard
-                    client={projectTerminalClient}
-                    live={activity.activity === "live"}
-                    onRestart={async () => {
-                      // The new shell is pinned before the ended one's card
-                      // goes, so a refused start leaves the card as it was. A
-                      // provider card asks for its program again, which the
-                      // host decides afresh.
-                      const started = await startProjectTerminal(
-                        element.projectId,
-                        undefined,
-                        element.program,
-                      );
-                      if (started === undefined) return false;
-                      await zen.removeElement(element.elementId);
-                      return true;
-                    }}
-                    projectId={element.projectId}
-                    {...(startedHere.current.has(String(element.terminalId))
-                      ? {
-                          startedHere: true,
-                          onStartDrawn: () =>
-                            startedHere.current.delete(String(element.terminalId)),
-                        }
-                      : {})}
-                    terminalId={element.terminalId}
-                    {...(element.program === "provider"
-                      ? {
-                          // Named from what the card recorded at pinning,
-                          // never from the window's current Work task, which
-                          // may use another provider by now.
-                          providerProgramName: element.programName ?? "The thread's provider",
-                        }
-                      : {})}
-                    {...(props.workProviderTerminal === undefined ||
-                    String(props.workProviderTerminal.projectId) !== String(element.projectId)
-                      ? {}
-                      : {
-                          onOpenProviderTerminal: {
-                            name: props.workProviderTerminal.name,
-                            open: () =>
-                              void startProjectTerminal(element.projectId, undefined, "provider"),
-                          },
-                        })}
-                  />
-                </Suspense>
-              )}
-              onAddTerminal={(sourceContext) => {
-                void actions.addZenTerminal(sourceContext);
-              }}
-              canAddTerminal={canAddTerminal}
-              onPinThread={(catalogRef) => void zen.pinThread(catalogRef)}
-              onCloseAssistant={() => zen.setAssistantOpen(false)}
-              onCloseThreadPicker={() => zen.setThreadPickerOpen(false)}
-              renderLiveThread={(input) =>
-                resolveZenLiveThreadCard({
-                  ...input,
-                  clients: zenLiveThreadClients,
-                })
-              }
-              onCreateReference={(url, label) =>
-                void zen.createReference(url, label).catch(() => undefined)
-              }
-              onUploadBackground={(file) => void zen.uploadBackground(file).catch(() => undefined)}
-              onCreateWidget={(kind) => void zen.createWidget(kind).catch(() => undefined)}
-              onExit={zen.exitZen}
-              onExpandBar={() => zen.setBarCollapsed(false)}
-              onHideBar={() => zen.setBarCollapsed(true)}
-              navigatorAssistant={navigatorAssistant}
-              {...(props.navigatorConversation === undefined
-                ? {}
-                : { navigatorConversation: props.navigatorConversation })}
-              navigatorLead={props.navigatorLead}
-              {...(props.onChooseNavigatorModel === undefined
-                ? {}
-                : { onChooseNavigatorModel: props.onChooseNavigatorModel })}
-              onAssistantTurn={() => zen.refreshAssistant()}
-              onOpenAssistant={() => zen.openAssistant()}
-              onOpenSettings={(target) => void actions.openSettings(target)}
-              onOpenThreads={(query) => void zen.openThreads(query)}
-              onAddChecklistItem={zen.addChecklistItem}
-              onRemoveElement={(elementId) => void zen.removeElement(elementId)}
-              onRemoveChecklistItem={zen.removeChecklistItem}
-              onReorderChecklistItem={zen.reorderChecklistItem}
-              onSaveNotes={zen.saveNotes}
-              onTimerAction={(elementId, action, durationMs) =>
-                void zen.timerAction(elementId, action, durationMs)
-              }
-              onRefreshTimers={() => void zen.refreshTimers()}
-              onSetChecklistItemCompleted={zen.setChecklistItemCompleted}
-              onUpdateAppearance={(appearance) => void zen.updateAppearance(appearance)}
-              onUpdateElement={(element) => zen.updateElement(element)}
-              onSetLayout={(layout) => zen.setLayout(layout)}
-              onUpdateViewport={(viewport) => void zen.updateViewport(viewport)}
-              space={zen.space}
-            />
-          </Suspense>
+                )}
+                onAddTerminal={(sourceContext) => {
+                  void actions.addZenTerminal(sourceContext);
+                }}
+                canAddTerminal={canAddTerminal}
+                onPinThread={(catalogRef) => void zen.pinThread(catalogRef)}
+                onCloseAssistant={() => zen.setAssistantOpen(false)}
+                onCloseThreadPicker={() => zen.setThreadPickerOpen(false)}
+                renderLiveThread={(input) =>
+                  resolveZenLiveThreadCard({
+                    ...input,
+                    clients: zenLiveThreadClients,
+                  })
+                }
+                onCreateReference={(url, label) =>
+                  void zen.createReference(url, label).catch(() => undefined)
+                }
+                onUploadBackground={(file) =>
+                  void zen.uploadBackground(file).catch(() => undefined)
+                }
+                onCreateWidget={(kind) => void zen.createWidget(kind).catch(() => undefined)}
+                onExit={zen.exitZen}
+                onExpandBar={() => zen.setBarCollapsed(false)}
+                onHideBar={() => zen.setBarCollapsed(true)}
+                navigatorAssistant={navigatorAssistant}
+                {...(props.navigatorConversation === undefined
+                  ? {}
+                  : { navigatorConversation: props.navigatorConversation })}
+                navigatorLead={props.navigatorLead}
+                {...(props.onChooseNavigatorModel === undefined
+                  ? {}
+                  : { onChooseNavigatorModel: props.onChooseNavigatorModel })}
+                onAssistantTurn={() => zen.refreshAssistant()}
+                onOpenAssistant={() => zen.openAssistant()}
+                onOpenSettings={(target) => void actions.openSettings(target)}
+                onOpenThreads={(query) => void zen.openThreads(query)}
+                onAddChecklistItem={zen.addChecklistItem}
+                onRemoveElement={(elementId) => void zen.removeElement(elementId)}
+                onRemoveChecklistItem={zen.removeChecklistItem}
+                onReorderChecklistItem={zen.reorderChecklistItem}
+                onSaveNotes={zen.saveNotes}
+                onTimerAction={(elementId, action, durationMs) =>
+                  void zen.timerAction(elementId, action, durationMs)
+                }
+                onRefreshTimers={() => void zen.refreshTimers()}
+                onSetChecklistItemCompleted={zen.setChecklistItemCompleted}
+                onUpdateAppearance={(appearance) => void zen.updateAppearance(appearance)}
+                onUpdateElement={(element) => zen.updateElement(element)}
+                onSetLayout={(layout) => zen.setLayout(layout)}
+                onUpdateViewport={(viewport) => void zen.updateViewport(viewport)}
+                space={zen.space}
+              />
+            </Suspense>
+          </ThemeSettingsProvider>
         )
       }
     >

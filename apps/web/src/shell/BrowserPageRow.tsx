@@ -1,15 +1,27 @@
-import { useContext, useEffect, useRef } from "react";
+import { useContext, useEffect, useRef, type ReactNode } from "react";
+import { OctantSpinner } from "../ui/base/OctantSpinner";
 import { OctantIconButton } from "../ui/base/OctantButton";
-import { Plus } from "../ui/icons";
+import { Globe, Plus } from "../ui/icons";
 import { BrowserPagesContext } from "./browserPages";
 import { PageFavicon } from "./PageFavicon";
 import { PanelTab, PanelTabStrip } from "./PanelTabs";
 
 /**
  * The Browser's pages as a row of tabs under the address bar. It stands only
- * with two or more pages: one page is the Browser itself.
+ * with two or more pages: one page is the Browser itself. An agent's mark
+ * stands on the page it is using, in the place of the page's icon, and of two
+ * pages side by side the one not in front keeps a frame round its tab.
  */
-export function BrowserPageRow(props: { readonly focusAddress?: () => void }) {
+export function BrowserPageRow(props: {
+  readonly focusAddress?: () => void;
+  /**
+   * The agent is using the page in front, as the pane itself knows first, in
+   * the words that name the profile it is using.
+   */
+  readonly agentHere?: string | undefined;
+  /** What stands at the row's end: taking the page over from an agent. */
+  readonly action?: ReactNode;
+}) {
   const browser = useContext(BrowserPagesContext);
   const row = useRef<HTMLDivElement>(null);
   const count = browser?.pages.length ?? 0;
@@ -30,22 +42,47 @@ export function BrowserPageRow(props: { readonly focusAddress?: () => void }) {
     browser.onClose(id);
   };
   return (
-    <div className="browser-page-row" ref={row}>
+    <div
+      className="browser-page-row"
+      data-beside={browser.pair === undefined ? undefined : "true"}
+      ref={row}
+    >
       <PanelTabStrip label="Browser pages" selectedId={browser.front}>
-        {browser.pages.map((page) => (
-          <PanelTab
-            closeLabel={`Close ${page.title}`}
-            icon={<PageFavicon {...(page.icon ?? {})} />}
-            id={page.id}
-            key={page.id}
-            label={page.title}
-            onClose={() => close(page.id)}
-            onSelect={() => select(page.id)}
-            roving={page.id === browser.front}
-            selected={page.id === browser.front}
-            title={page.title}
-          />
-        ))}
+        {browser.pages.map((page) => {
+          const agent =
+            (page.id === browser.front ? props.agentHere : undefined) ??
+            (page.agent === true ? "the agent is using it" : undefined);
+          const beside = page.id === browser.pair?.beside;
+          const said = [
+            ...(beside ? ["shown beside this page"] : []),
+            ...(agent === undefined ? [] : [agent]),
+          ].join(", ");
+          return (
+            <PanelTab
+              beside={beside}
+              closeLabel={`Close ${page.title}`}
+              icon={
+                agent !== undefined ? (
+                  <OctantSpinner size={16} />
+                ) : (
+                  <PageFavicon
+                    {...(page.icon ?? {})}
+                    fallback={<Globe aria-hidden="true" size={16} />}
+                  />
+                )
+              }
+              id={page.id}
+              key={page.id}
+              label={page.title}
+              {...(said === "" ? {} : { note: said })}
+              onClose={() => close(page.id)}
+              onSelect={() => select(page.id)}
+              roving={page.id === browser.front}
+              selected={page.id === browser.front}
+              title={said === "" ? page.title : `${page.title} (${said})`}
+            />
+          );
+        })}
       </PanelTabStrip>
       <OctantIconButton
         label="New page"
@@ -58,6 +95,7 @@ export function BrowserPageRow(props: { readonly focusAddress?: () => void }) {
       >
         <Plus aria-hidden="true" size={16} />
       </OctantIconButton>
+      {props.action ?? null}
     </div>
   );
 }

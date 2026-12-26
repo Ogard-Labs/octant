@@ -21,6 +21,8 @@ export interface ArtifactCardProps {
    */
   readonly onSync?: (canvasId: ArtifactLibraryEntry["canvasId"]) => void;
   readonly onRestore?: (canvasId: ArtifactLibraryEntry["canvasId"]) => void;
+  /** The card stands where every artifact is of one Project. */
+  readonly withoutProject?: boolean;
   readonly onTagAdd?: (canvasId: ArtifactLibraryEntry["canvasId"], tag: string) => void;
   readonly onTagRemove?: (canvasId: ArtifactLibraryEntry["canvasId"], tag: string) => void;
 }
@@ -97,7 +99,12 @@ export function ArtifactCard(props: ArtifactCardProps) {
         <span className="artifact-card__body">
           <span className="artifact-card__title">{entry.title}</span>
           <span className="artifact-card__meta">
-            <ArtifactProject entry={entry} /> · {KIND_LABEL[entry.kind]}
+            {props.withoutProject === true ? null : (
+              <>
+                <ArtifactProject entry={entry} /> ·{" "}
+              </>
+            )}
+            {KIND_LABEL[entry.kind]}
           </span>
           {entry.writtenOn === undefined ? null : (
             <span className="artifact-card__meta">Written on {entry.writtenOn}</span>

@@ -408,10 +408,12 @@ describe("Needs you on Home", () => {
       name: "Fix the flaky build is waiting for you",
     });
     expect(within(approval).getByText("octant · Run: bun run test")).toBeInTheDocument();
-    expect(within(approval).getByRole("button", { name: "Approve" })).toBeInTheDocument();
+    expect(within(approval).getByRole("button", { name: "Allow once" })).toBeInTheDocument();
     expect(within(approval).getByRole("button", { name: "Deny" })).toBeInTheDocument();
-    // The Project's own mark opens the row where the thread belongs to one.
-    expect(approval.querySelector(".project-mark")).not.toBeNull();
+    // What it asks opens the row; the Project is named on its line.
+    const lead = (row: HTMLElement) => row.querySelector(".home-section__row-glyph svg")?.outerHTML;
+    expect(lead(approval)).toBeDefined();
+    expect(approval.querySelector(".project-mark")).toBeNull();
 
     const question = within(card).getByRole("group", {
       name: "Pick a database is waiting for you",
@@ -429,9 +431,10 @@ describe("Needs you on Home", () => {
         .getAllByRole("button")
         .map((button) => button.textContent),
     ).toEqual(["Trip ideas", "Answer…"]);
-    // A Chat thread has no Project, so its mode's glyph stands there.
+    // A question opens with its own glyph, and a Chat thread has no Project to name.
     expect(typed.querySelector(".project-mark")).toBeNull();
-    expect(typed.querySelector(".pending-request__mark")).not.toBeNull();
+    expect(lead(typed)).toBeDefined();
+    expect(lead(typed)).not.toBe(lead(approval));
     expect(within(card).getByText("3")).toBeInTheDocument();
     // Oldest waiting first.
     expect(
@@ -463,7 +466,7 @@ describe("Needs you on Home", () => {
     });
     // The group's name says an agent asks; the line says what it asks.
     expect(within(row).getByText(request.text)).toBeInTheDocument();
-    expect(within(row).queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(within(row).queryByRole("button", { name: "Allow once" })).toBeNull();
     expect(within(row).queryByRole("button", { name: "Deny" })).toBeNull();
     expect(
       within(card).getByRole("group", { name: "Fix the parser has an agent waiting for you" }),
@@ -519,7 +522,7 @@ describe("Needs you on Home", () => {
         within(card).getByRole("group", { name: "Quarterly notes is waiting for you" }),
       ).queryByText(/Worker of /),
     ).toBeNull();
-    await user.click(within(worker).getByRole("button", { name: "Approve" }));
+    await user.click(within(worker).getByRole("button", { name: "Allow once" }));
     expect(answerClients.codeClient.executeOperation).toHaveBeenCalledExactlyOnceWith({
       kind: "answer-provider-approval",
       operationId: expect.any(String),
@@ -575,7 +578,7 @@ describe("Needs you on Home", () => {
       ["Tidy the changelog", unnamed],
     ] as const) {
       const row = await within(card).findByRole("group", { name: `${title} is waiting for you` });
-      expect(within(row).queryByRole("button", { name: "Approve" })).toBeNull();
+      expect(within(row).queryByRole("button", { name: "Allow once" })).toBeNull();
       expect(within(row).queryByRole("button", { name: "Deny" })).toBeNull();
       await user.click(within(row).getByRole("button", { name: "Answer…" }));
       expect(onOpenThread).toHaveBeenLastCalledWith(request);
@@ -659,7 +662,7 @@ describe("Needs you on Home", () => {
     await user.click(
       within(
         await within(card).findByRole("group", { name: "Fix the flaky build is waiting for you" }),
-      ).getByRole("button", { name: "Approve" }),
+      ).getByRole("button", { name: "Allow once" }),
     );
     await waitFor(() => expect(client.list).toHaveBeenCalledTimes(2));
     await leave(card);
@@ -680,12 +683,12 @@ describe("Needs you on Home", () => {
     const client = reader([workApproval]);
     renderNeedsYou(source({ answerClients: answerClients as never, pendingRequestClient: client }));
     const row = await screen.findByRole("group", { name: "Quarterly notes is waiting for you" });
-    await user.click(within(row).getByRole("button", { name: "Approve" }));
+    await user.click(within(row).getByRole("button", { name: "Allow once" }));
     expect(await within(row).findByRole("status")).toHaveTextContent(
       "The answer was not delivered. The request may have changed.",
     );
     await waitFor(() => expect(client.list).toHaveBeenCalledTimes(2));
-    expect(within(row).getByRole("button", { name: "Approve" })).toBeEnabled();
+    expect(within(row).getByRole("button", { name: "Allow once" })).toBeEnabled();
   });
 
   it("says why a Code approval the turn refuses was not delivered and offers it again", async () => {
@@ -704,12 +707,12 @@ describe("Needs you on Home", () => {
     const row = await screen.findByRole("group", {
       name: "Fix the flaky build is waiting for you",
     });
-    await user.click(within(row).getByRole("button", { name: "Approve" }));
+    await user.click(within(row).getByRole("button", { name: "Allow once" }));
     expect(await within(row).findByRole("status")).toHaveTextContent(
       "The answer was not delivered. The turn changed since it asked.",
     );
     await waitFor(() => expect(client.list).toHaveBeenCalledTimes(2));
-    expect(within(row).getByRole("button", { name: "Approve" })).toBeEnabled();
+    expect(within(row).getByRole("button", { name: "Allow once" })).toBeEnabled();
   });
 
   it("says a Code question's turn ended when the answer finds it interrupted", async () => {
@@ -750,11 +753,11 @@ describe("Needs you on Home", () => {
     const row = await screen.findByRole("group", {
       name: "Fix the flaky build is waiting for you",
     });
-    await user.click(within(row).getByRole("button", { name: "Approve" }));
+    await user.click(within(row).getByRole("button", { name: "Allow once" }));
     // The row is gone from the host's list, yet its refusal line is still readable.
     expect(await within(row).findByRole("status")).toBeVisible();
     await waitFor(() => expect(client.list).toHaveBeenCalledTimes(2));
-    expect(within(row).queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(within(row).queryByRole("button", { name: "Allow once" })).toBeNull();
     expect(row).toBeVisible();
     view.unmount();
   });
@@ -771,7 +774,7 @@ describe("Needs you on Home", () => {
     const row = await screen.findByRole("group", {
       name: "Fix the flaky build is waiting for you",
     });
-    await user.click(within(row).getByRole("button", { name: "Approve" }));
+    await user.click(within(row).getByRole("button", { name: "Allow once" }));
     await waitFor(() => expect(client.list).toHaveBeenCalledTimes(2));
     expect(await within(row).findByRole("status")).toBeVisible();
     await leave(await findCard());
@@ -933,11 +936,11 @@ describe("Needs you on Home", () => {
     expect(within(tool).getByText("Finance · Run search_issues from Linear?")).toBeInTheDocument();
 
     const signInRow = within(card).getByRole("group", { name: "Trip ideas is waiting for you" });
-    expect(within(signInRow).queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(within(signInRow).queryByRole("button", { name: "Allow once" })).toBeNull();
     await userEvent.click(within(signInRow).getByRole("button", { name: "Answer…" }));
     expect(onOpenAsk).toHaveBeenCalledWith(signIn);
 
-    within(tool).getByRole("button", { name: "Approve" }).focus();
+    within(tool).getByRole("button", { name: "Allow once" }).focus();
     await userEvent.keyboard("{Enter}");
     expect(decideToolApproval).not.toHaveBeenCalled();
     await userEvent.keyboard(" ");
@@ -993,7 +996,7 @@ describe("Needs you on Home", () => {
     const plain = await screen.findByRole("group", {
       name: "Fix the flaky build needs your approval",
     });
-    expect(within(plain).queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(within(plain).queryByRole("button", { name: "Allow once" })).toBeNull();
     expect(within(plain).getByRole("button", { name: "Answer…" })).toBeInTheDocument();
   });
 
@@ -1024,7 +1027,7 @@ describe("Needs you on Home", () => {
     expect(
       within(row).getByText(/A program in a terminal, not this thread's agent/),
     ).toBeInTheDocument();
-    expect(within(row).queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(within(row).queryByRole("button", { name: "Allow once" })).toBeNull();
     expect(within(row).queryByRole("button", { name: "Deny" })).toBeNull();
     expect(within(row).getByRole("button", { name: "Answer…" })).toBeInTheDocument();
   });
@@ -1064,7 +1067,7 @@ describe("Needs you on Home with threads its list does not hold", () => {
       source({ pendingRequestClient: reader([codeApproval]), unlistedWaiting, onOpenAsk }),
     );
     const card = await findCard();
-    expect(await within(card).findByRole("button", { name: "Approve" })).toBeVisible();
+    expect(await within(card).findByRole("button", { name: "Allow once" })).toBeVisible();
     expect(within(card).getByText("5")).toBeInTheDocument();
     expect(within(card).getByText("Finance · Permission")).toBeInTheDocument();
     expect(within(card).getByText("Input")).toBeInTheDocument();
@@ -1122,8 +1125,8 @@ describe("Needs you on Home with threads its list does not hold", () => {
       onOpenAsk: vi.fn(),
     });
     const { rerenderSection } = renderNeedsYou(shown);
-    await user.click(await screen.findByRole("button", { name: "Approve" }));
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Approve" })).toBeNull());
+    await user.click(await screen.findByRole("button", { name: "Allow once" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Allow once" })).toBeNull());
     // The thread's own row still says it waits until its list is read again.
     rerenderSection(
       homeSources({
@@ -1167,7 +1170,7 @@ describe("Needs you on Home with other computers", () => {
     if (row === null) throw new Error("The row does not open its thread.");
     expect(row).toHaveTextContent("Studio");
     // Answered on its own computer: the row carries no answer buttons here.
-    expect(within(card).queryByRole("button", { name: "Approve" })).toBeNull();
+    expect(within(card).queryByRole("button", { name: "Allow once" })).toBeNull();
     await user.click(row);
     expect(onOpenOtherComputerAsk).toHaveBeenCalledWith("studio-host", "code-thread");
     await user.click(

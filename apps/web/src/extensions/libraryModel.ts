@@ -17,7 +17,7 @@ import {
 } from "@octant/domain";
 import { providerFit } from "./providerFit";
 
-export type LibraryKind = "connector" | "plugin" | "skill" | "mcp-server";
+export type LibraryKind = "connector" | "mcp-server";
 
 /**
  * Where a person stands with one item. `available` means nothing is installed
@@ -42,7 +42,7 @@ export interface LibraryAuthority {
   readonly lines: ReadonlyArray<string>;
 }
 
-/** The place an item's own flow lives, when the Library cannot finish it. */
+/** The place an item's own flow lives, when the catalog view cannot finish it. */
 export type LibraryHandoff = "connectors" | "installed";
 
 export interface LibraryItem {
@@ -219,13 +219,11 @@ const LEVEL_ORDER: Readonly<Record<AuthorityLevel, number>> = {
 
 export const LIBRARY_KIND_LABEL: Readonly<Record<LibraryKind, string>> = {
   connector: "Connectors",
-  plugin: "Plugins",
-  skill: "Skills",
   "mcp-server": "MCP servers",
 };
 
 export const LIBRARY_STATE_LABEL: Readonly<Record<LibraryState, string>> = {
-  available: "Not installed",
+  available: "Not connected",
   "needs-trust": "Needs trust",
   off: "Off",
   on: "On",
@@ -233,7 +231,6 @@ export const LIBRARY_STATE_LABEL: Readonly<Record<LibraryState, string>> = {
 };
 
 type InstalledPackage = ExtensionSnapshot["packages"][number];
-type StandaloneSkill = NonNullable<ExtensionSnapshot["skills"]>[number];
 
 export function authorityFor(capabilities: ReadonlyArray<Capability>): LibraryAuthority {
   const facts = [...new Set(capabilities)]
@@ -262,7 +259,10 @@ function packageSource(source: InstalledPackage["source"]): string {
     case "bundled":
       return "Bundled with Octant";
     case "catalog":
-      return "Catalog";
+      if (source.catalogId === "skills-sh") return "skills.sh";
+      if (source.catalogId === "npm") return "npm";
+      if (source.catalogId === "npm-agent-plugins") return "npm";
+      return "Marketplace";
     case "local-folder":
       return "Local folder";
     case "agents-skills-directory":
@@ -284,12 +284,7 @@ function packageItem(pkg: InstalledPackage, connectors: ReadonlyArray<ConnectorC
   );
   const server = components.find((component) => component.kind === "mcp-server");
   const paper = pkg.addedInSettings === true && pkg.localSetupId === "paper";
-  const kind: LibraryKind =
-    connector !== undefined
-      ? "connector"
-      : pkg.addedInSettings === true || (server !== undefined && components.length === 1)
-        ? "mcp-server"
-        : "plugin";
+  const kind: LibraryKind = connector !== undefined ? "connector" : "mcp-server";
   const trusted = pkg.activation.trusted;
   const desired = pkg.activation.pluginDesired;
   const anyEffective = pkg.components.some((entry) => entry.effectiveState.kind === "effective");
@@ -315,6 +310,7 @@ function packageItem(pkg: InstalledPackage, connectors: ReadonlyArray<ConnectorC
     components.find((component) => component.description !== undefined)?.description ??
     fit.sentence;
   const abilities = abilitiesFor(capabilities);
+  const authority = authorityFor(capabilities);
   const item: LibraryItem = {
     id: `package:${pkg.extensionId}`,
     kind,
@@ -337,7 +333,7 @@ function packageItem(pkg: InstalledPackage, connectors: ReadonlyArray<ConnectorC
       : {}),
     steps: stepsFor(true, trusted, state === "on"),
     abilities: abilities.length === 0 ? [fit.sentence] : abilities,
-    authority: authorityFor(capabilities),
+    authority,
     handoff: "installed",
     packageRef: {
       extensionId: String(pkg.extensionId),
@@ -380,61 +376,6 @@ function packageItem(pkg: InstalledPackage, connectors: ReadonlyArray<ConnectorC
   return item;
 }
 
-/**
- * A discovered skill reaches the client with its document text but no
- * `description`; the host admits only one-line `key: value` frontmatter for
- * it, so the description is that one line. Nothing is read from disk here.
- */
-function skillDescription(skill: StandaloneSkill): string | undefined {
-  if (skill.description !== undefined) return skill.description;
-  const text = skill.instructions;
-  if (text === undefined || !text.startsWith("---\n")) return undefined;
-  const closing = text.indexOf("\n---", 4);
-  if (closing < 0) return undefined;
-  for (const line of text.slice(4, closing).split("\n")) {
-    const match = /^description\s*:\s*(\S.*)$/.exec(line);
-    if (match === null) continue;
-    const value = (match[1] ?? "")
-      .trim()
-      .replace(/^(["'])(.*)\1$/, "$2")
-      .trim();
-    return value === "" || /^[>|][+-]?$/.test(value) ? undefined : value;
-  }
-  return undefined;
-}
-
-function skillItem(skill: StandaloneSkill): LibraryItem {
-  const description = skillDescription(skill);
-  const on = skill.desiredEnabled && skill.effectiveState.kind === "effective";
-  const state: LibraryState = !skill.reviewed
-    ? "needs-trust"
-    : !skill.desiredEnabled
-      ? "off"
-      : on
-        ? "on"
-        : "blocked";
-  return {
-    id: `skill:${skill.skill.qualifiedId}`,
-    kind: "skill",
-    name: skill.displayName,
-    ...(description === undefined ? {} : { summary: description }),
-    source: packageSource(skill.source),
-    provider: EVERY_PROVIDER,
-    providers: [EVERY_PROVIDER],
-    featured: false,
-    state,
-    stateLabel: LIBRARY_STATE_LABEL[state],
-    ...(state === "blocked" && skill.effectiveState.kind === "blocked"
-      ? { stateNote: `Blocked: ${skill.effectiveState.reason.replaceAll("-", " ")}.` }
-      : {}),
-    steps: stepsFor(true, skill.reviewed, on),
-    abilities: [CAPABILITY_FACTS.instructions.ability],
-    authority: authorityFor(["instructions"]),
-    handoff: "installed",
-    ...(skill.version === undefined ? {} : { version: String(skill.version) }),
-  };
-}
-
 function connectorItem(entry: ConnectorCatalogEntry): LibraryItem {
   const host =
     entry.auth.kind === "command" ? (entry.egress ?? []).join(", ") : new URL(entry.url).host;
@@ -473,6 +414,7 @@ function connectorItem(entry: ConnectorCatalogEntry): LibraryItem {
 }
 
 const ORIGIN_NAME: Record<DiscoveredAgentToolingOrigin, string> = {
+  "project-mcp-json": "Project .mcp.json",
   "claude-code": "Claude Code",
   codex: "Codex",
   opencode: "OpenCode",
@@ -517,7 +459,7 @@ function discoveredSourceNames(server: {
 }
 
 function discoveredItems(listing: DiscoveredAgentToolingListing): ReadonlyArray<LibraryItem> {
-  const servers = listing.servers.map<LibraryItem>((server) => {
+  return listing.servers.map<LibraryItem>((server) => {
     const logo = ORIGIN_LOGO[server.origin];
     return {
       id: `found-server:${server.id}`,
@@ -543,22 +485,21 @@ function discoveredItems(listing: DiscoveredAgentToolingListing): ReadonlyArray<
       handoff: "installed",
     };
   });
-  return servers;
 }
 
 /**
- * Every item the Library can show, from what is already in hand: the bundled
- * connector list, the installed set, and configured servers found on this computer. Nothing here reads the network.
+ * Connectors and MCP servers from what is already in hand: the curated
+ * connector catalog, connected MCP servers, and servers found in other tools on
+ * this computer. Nothing here reads the network.
  */
 export function buildLibrary(sources: LibrarySources): ReadonlyArray<LibraryItem> {
   const connectors = sources.connectors ?? connectorCatalog();
-  // A plugin built into Octant has only its switch, under Installed; it is not
-  // something to find, review, or install.
   const packages = (sources.snapshot?.packages ?? []).filter(
     (pkg) => pkg.activation.installed && pkg.source.kind !== "bundled",
   );
   const installed = packages.flatMap((pkg) => {
-    // Keep retired components under Installed for cleanup only.
+    // Keep retired-only packages in Settings cleanup only; keep an MCP server
+    // from a mixed package manageable in the library.
     const components = pkg.components.filter(
       ({ component }) => !isRetiredStoredComponent(component),
     );
@@ -572,7 +513,6 @@ export function buildLibrary(sources: LibrarySources): ReadonlyArray<LibraryItem
   );
   const items: LibraryItem[] = [
     ...installed,
-    ...(sources.snapshot?.skills ?? []).map(skillItem),
     ...connectors.filter((entry) => !connected.has(entry.id)).map(connectorItem),
     ...(installed.some((item) => item.localSetupId === "paper") ? [] : [paperSetupItem()]),
     ...(sources.discovered === undefined ? [] : discoveredItems(sources.discovered)),
@@ -681,8 +621,6 @@ export function libraryCounts(
 ): Readonly<Record<LibraryKind, number>> {
   const counts: Record<LibraryKind, number> = {
     connector: 0,
-    plugin: 0,
-    skill: 0,
     "mcp-server": 0,
   };
   for (const item of items) counts[item.kind] += 1;
@@ -735,7 +673,7 @@ function availableGroupTitle(item: LibraryItem): string {
 /**
  * Groups for the filtered items: what a person already has first, with what
  * needs a decision at its head, then what is not installed by the catalog's
- * own categories and tools found in Claude Code and
+ * own categories, Marketplace results, and tools found in Claude Code and
  * Codex. A search is one flat list of results; the lead row's items are left
  * out so they show once.
  */

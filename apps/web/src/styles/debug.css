@@ -55,45 +55,45 @@
 .run-debug__content > .run-debug__session {
   flex: 1;
 }
-.run-debug__breakpoints {
+
+/* A breakpoint's own mark, filled once its file is the one it was set in. */
+.run-debug__breakpoint-mark {
+  width: 8px;
+  height: 8px;
   flex: none;
-  max-height: min(35vh, 16rem, 40%);
-  overflow: auto;
-  padding: var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-border);
+  margin-inline: 4px;
+  border: 1px solid var(--oct-meta);
+  border-radius: var(--oct-radius-pill);
 }
-.run-debug__breakpoint-files,
-.run-debug__breakpoint-files ul {
-  margin: var(--oct-space-2) 0;
+
+.run-debug__breakpoint-mark[data-verified="true"] {
+  border-color: var(--oct-danger);
+  background: var(--oct-danger);
+}
+
+.run-debug__breakpoint-open {
+  height: auto;
+  justify-content: flex-start;
   padding: 0;
-  list-style: none;
+  text-align: left;
 }
-.run-debug__breakpoint-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--oct-space-1);
-  overflow-wrap: anywhere;
+
+.run-debug__breakpoint-open:hover {
+  text-decoration: underline;
 }
-.run-debug__breakpoint-row > :first-child {
-  min-width: 0;
-  white-space: normal;
-  overflow-wrap: anywhere;
+
+.run-debug__held-note {
+  font-size: var(--oct-text-xs);
 }
 
 .run-debug__body,
 .run-debug__session {
   display: flex;
   flex-direction: column;
-  gap: var(--oct-space-3);
+  gap: var(--oct-space-6);
   min-height: 0;
-  padding: var(--oct-space-3);
+  padding: var(--oct-space-5);
   overflow: auto;
-}
-
-.run-debug__session {
-  padding: 0;
-  overflow: hidden;
 }
 
 /* A refusal alone in the body stands in the pane's middle, as every other
@@ -127,19 +127,10 @@
   align-self: flex-start;
 }
 
-.run-debug__session > .run-debug__line {
-  padding: 0 var(--oct-space-3);
-}
-
-.run-debug__alert {
-  margin: 0 var(--oct-space-3);
-}
-
 /* ─── cards: refusals and the confirmation ─────────────────────────── */
 .run-debug__card {
   padding: var(--oct-space-4);
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-md);
+  border-radius: var(--oct-radius-lg);
   background: var(--oct-surface);
 }
 
@@ -203,48 +194,20 @@
   }
 }
 
-.run-debug__hint,
-.run-debug__empty {
-  margin: 0;
+.run-debug__hint {
+  margin: 0 0 var(--oct-space-3);
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
-}
-
-.run-debug__hint {
-  margin-bottom: var(--oct-space-3);
 }
 
 /* ─── sections and lists ───────────────────────────────────────────── */
-.run-debug__section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-2);
-  min-width: 0;
-  min-height: 0;
-}
-
-.run-debug__section-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--oct-space-2);
-}
-
-.run-debug__heading-line {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-1);
-  min-width: 0;
-}
-
 .run-debug__heading {
   margin: 0;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-strong);
 }
 
-.run-debug__list,
 .run-debug__frames,
 .run-debug__tree {
   margin: 0;
@@ -253,12 +216,7 @@
 }
 
 .run-debug__row {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-  min-width: 0;
-  padding: var(--oct-space-2) 0;
-  border-bottom: 1px solid var(--oct-border-soft);
+  padding-block: var(--oct-space-2);
 }
 
 .run-debug__row-text {
@@ -309,71 +267,51 @@
 }
 
 /* ─── the running session ──────────────────────────────────────────── */
+/* The session's own controls stand in one bar under its name, with Stop apart
+   at the end. */
 .run-debug__controls {
   display: flex;
+  min-width: 0;
+  flex: none;
   align-items: center;
-  gap: 2px;
-  min-width: 0;
-  padding: var(--oct-space-1) var(--oct-space-1) var(--oct-space-1) var(--oct-space-3);
-  border-bottom: 1px solid var(--oct-border-soft);
+  gap: var(--oct-space-1);
+  margin-top: calc(var(--oct-space-3) * -1);
+  padding: var(--oct-space-1);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-surface);
 }
 
-.run-debug__session-name {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.run-debug__stop {
+  margin-inline-start: auto;
+  color: var(--octant-danger-text);
 }
 
-/* A narrow dock gives the session's name a row of its own rather than
-   squeezing it to nothing beside the toolbar (observed at 320px). */
-@container (max-width: 380px) {
-  .run-debug__controls {
-    flex-wrap: wrap;
-  }
-
-  .run-debug__session-name {
-    flex-basis: 100%;
-  }
-
-  .run-debug__state {
-    flex: 1;
-  }
-}
-
-.run-debug__state {
-  margin-right: var(--oct-space-2);
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-  white-space: nowrap;
-}
-
-.run-debug__panes {
-  display: grid;
-  grid-template-rows: auto auto minmax(160px, 1fr);
-  gap: var(--oct-space-4);
-  min-height: 0;
-  padding: var(--oct-space-3);
-  overflow: auto;
-}
-
-/* A session whose adapter debugs children lists its processes first; the
-   console stays the row that takes the rest of the height. */
-.run-debug__panes:has(> .run-debug__processes) {
-  grid-template-rows: auto auto auto minmax(160px, 1fr);
+.run-debug__stop .icon {
+  color: var(--octant-danger-text);
 }
 
 /* The button recipe centres its content; a row reads from the left. */
 .run-debug__frame {
   display: flex;
+  height: auto;
+  min-height: 36px;
   justify-content: space-between;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-3);
   width: 100%;
-  padding: var(--oct-space-1) var(--oct-space-2);
-  border-radius: var(--oct-radius-sm);
+  padding: 0;
+  border-bottom: 1px solid var(--oct-border-faint);
+  border-radius: 0;
+  color: var(--oct-fg-2);
   text-align: left;
+}
+
+.run-debug__frame:hover {
+  color: var(--oct-fg);
+}
+
+.run-debug__frame[aria-current="true"] {
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-medium);
 }
 
 .run-debug__frame-name,
@@ -384,9 +322,16 @@
 }
 
 .run-debug__frame-place {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.run-debug__frame-place {
   flex: none;
   max-width: 55%;
   color: var(--oct-meta);
+  font-weight: var(--oct-weight-regular);
   font-size: var(--oct-text-xs);
 }
 
@@ -394,14 +339,15 @@
 .run-debug__leaf {
   display: flex;
   justify-content: flex-start;
-  align-items: baseline;
+  align-items: center;
   gap: var(--oct-space-1);
   width: 100%;
   min-width: 0;
-  padding: 2px var(--oct-space-1);
+  min-height: 28px;
   text-align: left;
 }
 
+/* A value nothing opens starts where an opened one's name does. */
 .run-debug__leaf {
   padding-left: var(--oct-space-5);
 }
@@ -425,15 +371,19 @@
 }
 
 .run-debug__variable {
-  display: flex;
-  gap: var(--oct-space-2);
+  display: grid;
+  width: 100%;
   min-width: 0;
+  grid-template-columns: minmax(6rem, 9rem) minmax(0, 1fr);
+  gap: var(--oct-space-3);
   font-size: var(--oct-text-xs);
 }
 
 .run-debug__variable-name {
-  flex: none;
-  color: var(--oct-accent-fg);
+  overflow: hidden;
+  color: var(--octant-success-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .run-debug__variable-value {
@@ -444,8 +394,9 @@
 }
 
 .run-debug__source {
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-sm);
+  margin-top: var(--oct-space-2);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-surface);
 }
 
 .run-debug__source-head {
@@ -467,21 +418,21 @@
 }
 
 .run-debug__console {
-  min-height: 160px;
+  gap: var(--oct-space-1);
 }
 
+/* What the program printed grows to a screenful, then scrolls. */
 .run-debug__console-lines {
-  flex: 1;
-  min-height: 80px;
-  margin: 0;
-  padding: var(--oct-space-2);
-  overflow: auto;
-  border: 1px solid var(--oct-border-soft);
-  border-radius: var(--oct-radius-sm);
+  max-height: 16rem;
   list-style: none;
-  font-size: var(--oct-text-xs);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+}
+
+.run-debug__console-lines[data-empty="true"] {
+  display: none;
+}
+
+.run-debug__evaluate {
+  margin-top: var(--oct-space-1);
 }
 
 .run-debug__console-lines [data-kind="stderr"],

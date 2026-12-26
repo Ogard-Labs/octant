@@ -828,24 +828,24 @@ describe("a waiting request in a Home slot", () => {
     const row = screen.getByRole("group", { name: "Quarterly report is waiting for you" });
     // What is approved is on the row, beside the Project: an answer is never given blind.
     expect(within(row).getByText("Octant · Run `bun install`.")).toBeInTheDocument();
-    // The way out has an edge, the answer that proceeds is the ink, both full-size.
+    // The way out is quiet, the answer that proceeds is the accent, both full-size.
     expect(answers(row)).toEqual([
-      { words: "Deny", variant: "outline", size: "default" },
-      { words: "Approve", variant: "solid", size: "default" },
+      { words: "Deny", variant: "secondary", size: "default" },
+      { words: "Allow once", variant: "solid", size: "default" },
     ]);
     // Defer, a note and the review lines stay in the Inbox.
     expect(within(row).queryByRole("combobox")).toBeNull();
     expect(within(row).queryByRole("button", { name: /Defer|Add note|Reply/ })).toBeNull();
 
-    const approve = within(row).getByRole("button", { name: "Approve" });
-    approve.focus();
+    const allow = within(row).getByRole("button", { name: "Allow once" });
+    allow.focus();
     await user.keyboard("{Enter}");
     expect(onAnswer).not.toHaveBeenCalled();
-    await user.click(approve);
+    await user.click(allow);
 
     expect(onAnswer).toHaveBeenCalledExactlyOnceWith(request, { kind: "approve" });
-    expect(within(row).getByRole("status")).toHaveTextContent("Approved here");
-    expect(within(row).getByRole("button", { name: "Approve" })).toBeDisabled();
+    expect(within(row).getByRole("status")).toHaveTextContent("Allowed here");
+    expect(within(row).getByRole("button", { name: "Allow once" })).toBeDisabled();
   });
 
   it("answers a question of two short choices from the row's end, in the row's own order", async () => {
@@ -863,8 +863,8 @@ describe("a waiting request in a Home slot", () => {
     );
     const row = screen.getByRole("group", { name: "Fix the parser is waiting for you" });
     expect(answers(row)).toEqual([
-      { words: "main", variant: "outline", size: "default" },
-      { words: "release", variant: "outline", size: "default" },
+      { words: "main", variant: "secondary", size: "default" },
+      { words: "release", variant: "secondary", size: "default" },
     ]);
 
     await user.click(within(row).getByRole("button", { name: "release" }));
@@ -925,7 +925,7 @@ describe("a waiting request in a Home slot", () => {
         />,
       );
       const row = screen.getByRole("group");
-      expect(answers(row)).toEqual([{ words: "Answer…", variant: "outline", size: "default" }]);
+      expect(answers(row)).toEqual([{ words: "Answer…", variant: "secondary", size: "default" }]);
 
       await user.click(within(row).getByRole("button", { name: "Answer…" }));
       await user.keyboard("1");

@@ -1,4 +1,4 @@
-export type GuidedTourPictureId = "new-thread" | "projects" | "tools" | "composer" | "settings";
+export type GuidedTourPictureId = "compose" | "threads" | "tools" | "settings";
 
 export interface GuidedTourStep {
   readonly id: GuidedTourPictureId;
@@ -25,46 +25,15 @@ export interface GuidedTourStep {
 /** How far the ring stands off the control it surrounds. */
 export const TOUR_RING_PAD = 4;
 
+/** How many cards a tour is: the first steps below whose control is on screen. */
+export const TOUR_LENGTH = 3;
+
 export const GUIDED_TOUR_STEPS: ReadonlyArray<GuidedTourStep> = [
   {
-    id: "new-thread",
-    topic: "New thread",
-    title: "Start work in a new thread",
-    body: "Choose a Project or start with No Project. Pick the agent and model before you send.",
-    targets: ['button[aria-label="New thread"]'],
-    // The button ends the sidebar's top row: below it the card covered the
-    // thread rows it introduces, so it stands beside the sidebar instead.
-    sides: ["right", "below"],
-    align: "start",
-  },
-  {
-    id: "projects",
-    topic: "Projects",
-    title: "Projects keep work together",
-    body: "Each Project holds its threads, files and settings in one place.",
-    // The row of controls at the top of the Projects list, not the whole
-    // panel, which is as tall as the window and leaves nothing to point at.
-    targets: [
-      'nav[aria-label="Projects"] .project-nav__toolbar',
-      'nav[aria-label="Projects"] h2',
-      'button[aria-label="Projects"]',
-    ],
-    sides: ["right", "below"],
-    align: "start",
-  },
-  {
-    id: "tools",
-    topic: "Tools",
-    title: "Tools open beside the thread",
-    body: "Environment, Terminal, Review, Browser and Files open next to the thread you are in.",
-    targets: ['[role="toolbar"][aria-label="Tools"]'],
-    sides: ["below", "left"],
-  },
-  {
-    id: "composer",
-    topic: "Composer",
-    title: "Say what you need",
-    body: "Write your request and check what the agent can do before you send.",
+    id: "compose",
+    topic: "Start",
+    title: "Say what you want done",
+    body: "Write it in your own words, then choose the Project, the agent and what it may do.",
     // The surface the person types in: the whole composer also holds the
     // queued messages over it, which the ring took in though the words
     // speak only of the box.
@@ -74,6 +43,31 @@ export const GUIDED_TOUR_STEPS: ReadonlyArray<GuidedTourStep> = [
     // thread the composer ends the pane, so the card goes above it there.
     sides: ["below", "above", "left"],
   },
+  {
+    id: "threads",
+    topic: "Threads",
+    title: "Every thread stays in the list",
+    body: "Each one names its Project. Threads at work gather at the foot, so you can leave and come back.",
+    // The row that heads the list, not the whole panel, which is as tall as
+    // the window and leaves nothing to point at.
+    targets: [
+      ".project-nav__toolbar",
+      'nav[aria-label="Projects"] .project-nav__list h2',
+      'button[aria-label="Projects"]',
+    ],
+    // Beside the sidebar: under its head the card lay over the list it explains.
+    sides: ["right", "below"],
+    align: "start",
+  },
+  {
+    id: "tools",
+    topic: "Tools",
+    title: "Tools open beside the thread",
+    body: "Files, Review, Browser and Terminal open in the side panel, next to the thread you are in.",
+    targets: ['[data-panel-toggle="side"]'],
+    sides: ["below", "left"],
+  },
+  // Said where no thread is open yet, so the window has no side panel to show.
   {
     id: "settings",
     topic: "Settings",
@@ -135,7 +129,7 @@ export function resolveSteps(): ReadonlyArray<ResolvedStep> {
     const element = findTourTarget(step);
     if (element !== undefined) resolved.push({ step, order, element });
   });
-  return resolved;
+  return resolved.slice(0, TOUR_LENGTH);
 }
 
 export interface TourPlacementRect {

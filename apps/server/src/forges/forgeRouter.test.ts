@@ -8,9 +8,9 @@ import type {
   ForgeHostPort,
   ForgeKind,
   ForgeListResult,
-} from "@octant/plugin-api/forge";
+} from "@octant/plugin-host/ports/forge";
 import type { ForgeAdapterEntry } from "@octant/plugin-host/forges";
-import { INTEGRATION_CREDENTIAL_REF_HEADER } from "@octant/plugin-api/integration";
+import { INTEGRATION_CREDENTIAL_REF_HEADER } from "@octant/plugin-host/ports/integration";
 import {
   decodeCodeProjectPullRequestRow,
   decodeProjectId,

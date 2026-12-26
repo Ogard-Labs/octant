@@ -8,12 +8,8 @@ import {
   type ProviderModelId,
   type ProviderReadiness,
 } from "@octant/contracts";
-import { findPickerModel, type PickerGroup } from "@octant/domain";
+import type { PickerGroup } from "@octant/domain";
 import { ComposerModelPicker, isComposerReasoningOption } from "../providers/ComposerModelPicker";
-import { isConstrained, roomOf } from "../usage/providerRoom";
-import { useProviderRooms } from "../usage/useProviderRooms";
-import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
-import { formatClockTime, type TimestampFormatPreference } from "../theme/timestampFormat";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantSelectField } from "../ui/base/OctantSelect";
@@ -26,6 +22,7 @@ import {
   type ModelRolePresentation,
   type RoleFlag,
 } from "./modelRoles";
+import { useModelRoleFacts } from "./useModelRoleFacts";
 import "./model-roles.css";
 
 const DEFAULT_REASONING = "__default__";
@@ -72,17 +69,6 @@ export interface ModelRoleModelsProps {
   readonly choices?: boolean;
 }
 
-function when(
-  isoTime: string | undefined,
-  timestampFormat?: TimestampFormatPreference,
-): string | undefined {
-  if (isoTime === undefined) return undefined;
-  const at = new Date(isoTime);
-  return Number.isNaN(at.getTime())
-    ? undefined
-    : formatClockTime(at, { hour: "2-digit", minute: "2-digit" }, timestampFormat);
-}
-
 /**
  * A role's models as every place lists them: the main model, the fallbacks
  * behind it in order, each with its chooser, reasoning level, tags and Move
@@ -91,8 +77,7 @@ function when(
  * disagree about what a role runs on.
  */
 export function ModelRoleModels(props: ModelRoleModelsProps) {
-  const rooms = useProviderRooms();
-  const timestampFormat = useTimestampFormat();
+  const { pickerOf, nameOf, tagsOf } = useModelRoleFacts(props);
   const [adding, setAdding] = useState(false);
   // The model to replace is held by identity, not position: the list stays
   // editable while the person decides, and a position taken before a reorder
@@ -133,13 +118,6 @@ export function ModelRoleModels(props: ModelRoleModelsProps) {
     providerInstanceId: selection.providerInstanceId,
     modelId: selection.modelId,
   });
-  const pickerOf = (candidate: NativeHarnessSlotCandidate) =>
-    findPickerModel(props.groups, {
-      providerInstanceId: candidate.providerInstanceId,
-      modelId: candidate.modelId,
-    });
-  const nameOf = (candidate: NativeHarnessSlotCandidate) =>
-    pickerOf(candidate)?.model.displayName ?? String(candidate.modelId);
 
   const commit = (next: ReadonlyArray<NativeHarnessSlotCandidate>) => {
     setNote(undefined);
@@ -258,40 +236,6 @@ export function ModelRoleModels(props: ModelRoleModelsProps) {
     );
   };
 
-  const tags = (candidate: NativeHarnessSlotCandidate) => {
-    const picker = pickerOf(candidate);
-    const group = props.groups.find(
-      (entry) => String(entry.instance.id) === String(candidate.providerInstanceId),
-    );
-    const out: Array<{ readonly key: string; readonly text: string }> = [];
-    const readiness =
-      props.readiness?.get(String(candidate.providerInstanceId)) ?? group?.readiness;
-    const unready =
-      readiness === "unauthenticated"
-        ? "Not signed in"
-        : readiness === "unavailable" || readiness === "incompatible"
-          ? "Not ready"
-          : undefined;
-    if (picker === undefined && unready === undefined) {
-      out.push({ key: "missing", text: "Not offered by a ready provider" });
-    }
-    if (picker?.model.inputModalities.includes("image")) {
-      out.push({ key: "images", text: "Reads images" });
-    }
-    if (unready !== undefined) out.push({ key: "unready", text: unready });
-    const room = roomOf(rooms, String(candidate.providerInstanceId));
-    if (room.standing === "limited") {
-      const until = when(room.resetsAt, timestampFormat);
-      out.push({
-        key: "limit",
-        text: until === undefined ? "At usage limit" : `At usage limit until ${until}`,
-      });
-    } else if (isConstrained(room)) {
-      out.push({ key: "near", text: "Near its usage limit" });
-    }
-    return out;
-  };
-
   const reasoningOf = (candidate: NativeHarnessSlotCandidate, index: number) => {
     const option = pickerOf(candidate)?.model.options.find(
       (entry) => entry.kind === "selection" && isComposerReasoningOption(entry),
@@ -318,6 +262,8 @@ export function ModelRoleModels(props: ModelRoleModelsProps) {
   };
 
   const headingId = props.headingId;
+  const canAdd = !readOnly && candidates.length > 0 && groups.length > 0;
+  const hasChoices = slot !== undefined && props.choices !== false;
   const heldReason =
     role.id === "vision" && groups.length === 0 && props.groups.length > 0
       ? "No ready model says it accepts images."
@@ -356,7 +302,7 @@ export function ModelRoleModels(props: ModelRoleModelsProps) {
                 })}
                 {reasoningOf(candidate, index)}
                 <span className="model-role__tags">
-                  {tags(candidate).map((tag) => (
+                  {tagsOf(candidate).map((tag) => (
                     <span className="model-role__tag" key={tag.key}>
                       {tag.text}
                     </span>
@@ -469,38 +415,40 @@ export function ModelRoleModels(props: ModelRoleModelsProps) {
           </OctantButton>
         </div>
       )}
-      {readOnly || candidates.length === 0 || groups.length === 0 ? null : (
-        <div className="model-role__add">
-          <OctantButton
-            aria-label={`Add a fallback for ${role.label}`}
-            disabled={busy || adding || candidates.length >= 16}
-            onClick={() => setAdding(true)}
-            size="sm"
-            variant="secondary"
-          >
-            <Plus aria-hidden="true" size={16} />
-            Add fallback
-          </OctantButton>
-        </div>
-      )}
-      {slot === undefined || props.choices === false ? null : (
-        <div className="model-role__checks">
-          <label className="model-role__check">
-            <OctantCheckbox
-              checked={slot.askBeforeUsing === true}
-              disabled={busy || readOnly}
-              onChange={(event) => setFlag("askBeforeUsing", event.currentTarget.checked)}
-            />
-            <span>Ask before using</span>
-          </label>
-          <label className="model-role__check">
-            <OctantCheckbox
-              checked={slot.continueOnFallback !== false}
-              disabled={busy || readOnly}
-              onChange={(event) => setFlag("continueOnFallback", event.currentTarget.checked)}
-            />
-            <span>Continue on the fallback if the model stops</span>
-          </label>
+      {!canAdd && !hasChoices ? null : (
+        <div className="model-role__foot">
+          {canAdd ? (
+            <OctantButton
+              aria-label={`Add a fallback for ${role.label}`}
+              disabled={busy || adding || candidates.length >= 16}
+              onClick={() => setAdding(true)}
+              size="sm"
+              variant="secondary"
+            >
+              <Plus aria-hidden="true" size={16} />
+              Add fallback
+            </OctantButton>
+          ) : null}
+          {slot === undefined || !hasChoices ? null : (
+            <div className="model-role__checks">
+              <label className="model-role__check">
+                <OctantCheckbox
+                  checked={slot.askBeforeUsing === true}
+                  disabled={busy || readOnly}
+                  onChange={(event) => setFlag("askBeforeUsing", event.currentTarget.checked)}
+                />
+                <span>Ask before using</span>
+              </label>
+              <label className="model-role__check">
+                <OctantCheckbox
+                  checked={slot.continueOnFallback !== false}
+                  disabled={busy || readOnly}
+                  onChange={(event) => setFlag("continueOnFallback", event.currentTarget.checked)}
+                />
+                <span>Continue on the fallback if the model stops</span>
+              </label>
+            </div>
+          )}
         </div>
       )}
       {note === undefined ? null : (

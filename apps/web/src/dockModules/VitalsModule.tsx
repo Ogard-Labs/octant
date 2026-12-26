@@ -1,13 +1,21 @@
 import "../styles/vitals.css";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   createHostResourceClient,
   type HostResourceRead,
 } from "@octant/client-runtime/host-resource-client";
 import type { HostResourceSnapshot } from "@octant/contracts/host-resources";
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
-import { appendVitalsSample, formatBytes, formatRate, sparklinePoints } from "../shell/vitalsModel";
+import {
+  appendVitalsSample,
+  formatBytes,
+  formatRate,
+  historySpanLabel,
+  rateCeiling,
+  sparklinePoints,
+} from "../shell/vitalsModel";
+import { ToolHead } from "../surface/ToolParts";
 import { useServerCodeProjects } from "../projects/serverProjectEntries";
 import { loading, unavailable } from "./moduleState";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
@@ -35,6 +43,8 @@ export interface VitalsPanelProps {
   readonly targetKey: string;
   /** False when the enclosing panel already provides a Vitals landmark heading. */
   readonly labelled?: boolean;
+  /** Which machine the figures are about, in the words that head the panel. */
+  readonly machine?: string;
   readonly waitingTitle?: string;
   readonly refusedMessage?: string;
   readonly unavailableMessage?: string;
@@ -116,6 +126,7 @@ export function VitalsPanel(props: VitalsPanelProps) {
     <VitalsView
       history={state.history}
       labelled={props.labelled !== false}
+      machine={props.machine ?? "This computer"}
       waitingTitle={props.waitingTitle ?? "Reading this computer"}
     />
   );
@@ -168,12 +179,20 @@ export default function VitalsModule(props: Props) {
     serverProjectId === undefined
       ? `host:${serverUrl}:${windowCapability ?? ""}`
       : `server:${serverUrl}:${windowCapability ?? ""}:${String(serverProjectId)}`;
-  return <VitalsPanel read={(signal) => client.read(signal)} targetKey={targetKey} />;
+  return (
+    <VitalsPanel
+      machine={serverProjectId === undefined ? "This computer" : "This server"}
+      read={(signal) => client.read(signal)}
+      targetKey={targetKey}
+    />
+  );
 }
 
-function VitalsView(props: {
+/** The figures of one machine, from the samples read so far. */
+export function VitalsView(props: {
   readonly history: ReadonlyArray<HostResourceSnapshot>;
   readonly labelled: boolean;
+  readonly machine: string;
   readonly waitingTitle: string;
 }) {
   const latest = props.history[props.history.length - 1];
@@ -186,6 +205,8 @@ function VitalsView(props: {
         return reading === undefined ? [] : [reading];
       });
     return {
+      cpu: pick((s) => s.cpuPercent),
+      gpu: pick((s) => s.gpu?.percent),
       netIn: pick((s) => s.network?.inBytesPerSecond),
       netOut: pick((s) => s.network?.outBytesPerSecond),
       diskIn: pick((s) => s.diskIo?.inBytesPerSecond),
@@ -203,162 +224,294 @@ function VitalsView(props: {
       </div>
     );
   }
-  const peak = (values: ReadonlyArray<number>) => Math.max(1, ...values);
+  const since = historySpanLabel(props.history[0]?.sampledAt ?? latest.sampledAt, latest.sampledAt);
+  const { energy, gpu, disk } = latest;
+  // Like stands beside like: two shares over time, two amounts of room, two
+  // rates. What this machine has no reading for is left out, and the reading
+  // beside it takes the whole row.
   const rows = (
     <>
-      <VitalsMeter
-        label={`CPU · ${latest.cores} cores`}
-        max={100}
-        meterLabel="CPU in use"
-        used={latest.cpuPercent}
-        value={`${latest.cpuPercent}%`}
-      />
-      <VitalsMeter
-        label="Memory"
-        max={latest.memory.totalBytes}
-        meterLabel="Memory in use"
-        used={latest.memory.usedBytes}
-        value={`${formatBytes(latest.memory.usedBytes)} / ${formatBytes(latest.memory.totalBytes)}`}
-      />
-      {/* A rate needs two samples, so the host reports none on the first.
-          The rows stand from the first draw with a dash: arriving five
-          seconds in, they pushed Disk space and GPU 90px down. */}
-      <VitalsTile
-        label="Network"
-        max={peak([...series.netIn, ...series.netOut])}
-        series={[series.netIn, series.netOut]}
-        value={
-          latest.network === undefined
-            ? undefined
-            : `↓${formatRate(latest.network.inBytesPerSecond)} ↑${formatRate(latest.network.outBytesPerSecond)}`
+      <ToolHead
+        actions={
+          // How fresh the figures are, in the app's one freshness wording.
+          <span className="tool-head__note">{`Updated ${relativeTimeLabel(latest.sampledAt)}`}</span>
         }
+        title={props.machine}
       />
-      <VitalsTile
-        label="Disk I/O"
-        max={peak([...series.diskIn, ...series.diskOut])}
-        series={[series.diskIn, series.diskOut]}
-        value={
-          latest.diskIo === undefined
-            ? undefined
-            : `R ${formatRate(latest.diskIo.inBytesPerSecond)} W ${formatRate(latest.diskIo.outBytesPerSecond)}`
-        }
-      />
-      {latest.disk === undefined ? null : (
-        <VitalsMeter
-          label="Disk space"
-          max={latest.disk.usedBytes + latest.disk.freeBytes}
-          meterLabel="Disk space used"
-          used={latest.disk.usedBytes}
-          value={`${formatBytes(latest.disk.usedBytes)} used · ${formatBytes(latest.disk.freeBytes)} free`}
-        />
-      )}
-      {latest.gpu === undefined ? null : (
-        <VitalsMeter
-          label="GPU"
-          max={100}
-          meterLabel="GPU in use"
-          used={latest.gpu.percent}
-          value={`${latest.gpu.percent}%`}
-        />
-      )}
-      {latest.energy === undefined ? null : (
-        <VitalsMeter
-          label="Energy"
-          max={100}
-          meterLabel="Battery charge"
-          fullIsGood
-          used={latest.energy.batteryPercent}
-          value={`${latest.energy.batteryPercent}%${latest.energy.charging ? " · charging" : ""}`}
-        />
-      )}
-      {/* How fresh the figures are, in the app's one freshness wording. */}
-      <p className="vitals__updated">{`Updated ${relativeTimeLabel(latest.sampledAt)}`}</p>
+      <div className="vitals__grid">
+        <div className="vitals__pair">
+          <VitalsShare
+            label="CPU"
+            meterLabel="CPU in use"
+            note={`${latest.cores} ${latest.cores === 1 ? "core" : "cores"}`}
+            percent={latest.cpuPercent}
+            series={series.cpu}
+            since={since}
+          />
+          {gpu === undefined ? null : (
+            <VitalsShare
+              label="GPU"
+              meterLabel="GPU in use"
+              percent={gpu.percent}
+              series={series.gpu}
+              since={since}
+            />
+          )}
+        </div>
+        <div className="vitals__pair">
+          <VitalsRoom
+            freeBytes={Math.max(0, latest.memory.totalBytes - latest.memory.usedBytes)}
+            label="Memory"
+            meterLabel="Memory in use"
+            note={`of ${formatBytes(latest.memory.totalBytes)}`}
+            usedBytes={latest.memory.usedBytes}
+          />
+          {disk === undefined ? null : (
+            <VitalsRoom
+              freeBytes={disk.freeBytes}
+              label="Disk space"
+              meterLabel="Disk space used"
+              note="used"
+              usedBytes={disk.usedBytes}
+            />
+          )}
+        </div>
+        {/* A rate needs two samples, so the host reports none on the first.
+            Both stand from the first draw with a dash: arriving five seconds
+            in, they moved everything under them. */}
+        <div className="vitals__pair">
+          <VitalsRates
+            label="Network"
+            rates={[
+              { name: "Down", now: latest.network?.inBytesPerSecond, series: series.netIn },
+              { name: "Up", now: latest.network?.outBytesPerSecond, series: series.netOut },
+            ]}
+            since={since}
+          />
+          <VitalsRates
+            label="Disk activity"
+            rates={[
+              { name: "Read", now: latest.diskIo?.inBytesPerSecond, series: series.diskIn },
+              { name: "Write", now: latest.diskIo?.outBytesPerSecond, series: series.diskOut },
+            ]}
+            since={since}
+          />
+        </div>
+        {energy === undefined ? null : (
+          <div className="vitals__pair">
+            <VitalsCell label="Battery">
+              <VitalsFigure
+                note={energy.charging ? "charging" : undefined}
+                value={`${energy.batteryPercent}%`}
+              />
+              <VitalsBar
+                label="Battery charge"
+                max={100}
+                used={energy.batteryPercent}
+                value={`${energy.batteryPercent}%`}
+              />
+            </VitalsCell>
+          </div>
+        )}
+      </div>
     </>
   );
   return props.labelled ? (
-    <section aria-label="Vitals" className="vitals">
+    <section aria-label="Vitals" className="vitals tool-pane">
       {rows}
     </section>
   ) : (
-    <div className="vitals">{rows}</div>
+    <div className="vitals tool-pane">{rows}</div>
   );
 }
 
-/**
- * A measure with a maximum: its label and figure, and a bar on the one scale
- * every bounded measure shares. Only disk space had a bar; CPU, memory and the
- * GPU were a figure over a thin line of history (2026-12-17). Rates have no
- * maximum and keep their history line.
- */
-function VitalsMeter(props: {
-  readonly label: string;
-  readonly meterLabel: string;
-  readonly value: string;
-  readonly used: number;
-  readonly max: number;
-  /** A full battery is the good end; a full disk or memory is a warning. */
-  readonly fullIsGood?: boolean;
-}) {
-  // At 90% a bar says so in words and in the danger ink: memory at 95% looked
-  // like every other bar in the panel.
-  const nearFull = props.fullIsGood !== true && props.used >= 0.9 * Math.max(1, props.max);
+function VitalsCell(props: { readonly label: string; readonly children: ReactNode }) {
   return (
-    <div className="vitals__row" data-near-full={nearFull ? "true" : undefined}>
-      <div className="vitals__head">
-        <span>{props.label}</span>
-        <span>{nearFull ? `${props.value} · nearly full` : props.value}</span>
-      </div>
-      <meter
-        aria-label={props.meterLabel}
-        aria-valuetext={props.value}
-        className="vitals__meter"
-        max={Math.max(1, props.max)}
-        min={0}
-        value={Math.min(Math.max(0, props.used), Math.max(1, props.max))}
-      />
+    <div className="vitals__cell">
+      <h3 className="vitals__label">{props.label}</h3>
+      {props.children}
     </div>
   );
 }
 
-function VitalsTile(props: {
-  readonly label: string;
-  /** Absent until the host has two samples to measure a rate between. */
-  readonly value: string | undefined;
-  readonly max: number;
-  readonly series: ReadonlyArray<ReadonlyArray<number>>;
-}) {
-  const width = 240;
-  const height = 12;
-  // A line needs two samples. Until then the row keeps the line's place over
-  // its baseline, so the row never grows when the line arrives.
-  const drawn = props.series.some((values) => values.length > 1);
+function VitalsFigure(props: { readonly value: string; readonly note?: string | undefined }) {
   return (
-    <div className="vitals__row" data-rate="true">
-      <div className="vitals__head">
-        <span>{props.label}</span>
-        <span>{props.value ?? "—"}</span>
-      </div>
-      <div className="vitals__history">
+    <p className="vitals__figure">
+      <span className="vitals__value">{props.value}</span>
+      {props.note === undefined ? null : <span className="vitals__note">{props.note}</span>}
+    </p>
+  );
+}
+
+/** A share of a whole that moves by the second: its figure now, and the last minutes. */
+function VitalsShare(props: {
+  readonly label: string;
+  readonly meterLabel: string;
+  readonly percent: number;
+  readonly note?: string;
+  readonly series: ReadonlyArray<number>;
+  readonly since: string | undefined;
+}) {
+  return (
+    <VitalsCell label={props.label}>
+      <VitalsFigure note={props.note} value={`${props.percent}%`} />
+      <VitalsChart
+        label={`${props.meterLabel}, ${props.percent}%`}
+        max={100}
+        series={[props.series]}
+        since={props.since}
+        top="100%"
+      />
+    </VitalsCell>
+  );
+}
+
+/** Room that fills: how much is used, a bar, and how much is left. */
+function VitalsRoom(props: {
+  readonly label: string;
+  readonly meterLabel: string;
+  readonly note: string;
+  readonly usedBytes: number;
+  readonly freeBytes: number;
+}) {
+  const total = Math.max(1, props.usedBytes + props.freeBytes);
+  // At 90% the line under the bar says so in words and in the danger ink:
+  // memory at 95% looked like every other bar in the panel.
+  const nearFull = props.usedBytes >= 0.9 * total;
+  const free = `${formatBytes(props.freeBytes)} free`;
+  return (
+    <VitalsCell label={props.label}>
+      <VitalsFigure note={props.note} value={formatBytes(props.usedBytes)} />
+      <VitalsBar
+        label={props.meterLabel}
+        max={total}
+        nearFull={nearFull}
+        used={props.usedBytes}
+        value={`${formatBytes(props.usedBytes)} of ${formatBytes(total)}`}
+      />
+      <p className="vitals__free" data-near-full={nearFull ? "true" : undefined}>
+        {nearFull ? `${free} · nearly full` : free}
+      </p>
+    </VitalsCell>
+  );
+}
+
+function VitalsBar(props: {
+  readonly label: string;
+  readonly value: string;
+  readonly used: number;
+  readonly max: number;
+  readonly nearFull?: boolean;
+}) {
+  return (
+    <meter
+      aria-label={props.label}
+      aria-valuetext={props.value}
+      className="vitals__meter"
+      data-near-full={props.nearFull === true ? "true" : undefined}
+      max={props.max}
+      min={0}
+      value={Math.min(Math.max(0, props.used), props.max)}
+    />
+  );
+}
+
+interface VitalsRate {
+  readonly name: string;
+  /** Absent until the host has two samples to measure a rate between. */
+  readonly now: number | undefined;
+  readonly series: ReadonlyArray<number>;
+}
+
+/** Two rates on one scale; the legend carries the figures. */
+function VitalsRates(props: {
+  readonly label: string;
+  readonly rates: readonly [VitalsRate, VitalsRate];
+  readonly since: string | undefined;
+}) {
+  const ceiling = rateCeiling(props.rates.flatMap((rate) => rate.series));
+  const words = props.rates.map(
+    (rate) => `${rate.name} ${rate.now === undefined ? "—" : formatRate(rate.now)}`,
+  );
+  return (
+    <VitalsCell label={props.label}>
+      <p className="vitals__legend">
+        {props.rates.map((rate, index) => (
+          <span className="vitals__rate" data-series={index} key={rate.name}>
+            {rate.name} <strong>{rate.now === undefined ? "—" : formatRate(rate.now)}</strong>
+          </span>
+        ))}
+      </p>
+      <VitalsChart
+        label={`${props.label}: ${words.join(", ")}`}
+        max={ceiling}
+        series={props.rates.map((rate) => rate.series)}
+        since={props.since}
+        top={formatRate(ceiling)}
+      />
+    </VitalsCell>
+  );
+}
+
+const CHART_WIDTH = 300;
+const CHART_HEIGHT = 68;
+
+/**
+ * The last minutes of one reading, on a named scale. The figures beside it say
+ * the values, so the picture has a name and no table. Its place stands before
+ * there are two samples, so nothing moves when the line arrives.
+ */
+function VitalsChart(props: {
+  readonly label: string;
+  readonly series: ReadonlyArray<ReadonlyArray<number>>;
+  readonly max: number;
+  readonly top: string;
+  readonly since: string | undefined;
+}) {
+  const drawn = props.series.some((values) => values.length > 1);
+  const points = props.series.map((values) =>
+    sparklinePoints(values, props.max, CHART_WIDTH, CHART_HEIGHT),
+  );
+  const alone = points.length === 1 ? points[0] : undefined;
+  return (
+    <div className="vitals__history" data-waiting={drawn ? undefined : "true"}>
+      <span className="vitals__top">{drawn ? props.top : null}</span>
+      <div className="vitals__plot">
         {drawn ? (
           <svg
-            aria-hidden="true"
+            aria-label={props.label}
             className="vitals__chart"
             preserveAspectRatio="none"
-            viewBox={`0 0 ${width} ${height}`}
+            role="img"
+            viewBox={`0 0 ${CHART_WIDTH} ${CHART_HEIGHT}`}
           >
-            {props.series.map((values, index) => (
+            {alone === undefined ? null : (
+              <polygon
+                className="vitals__area"
+                points={`0,${CHART_HEIGHT} ${alone} ${CHART_WIDTH},${CHART_HEIGHT}`}
+              />
+            )}
+            {points.map((line, index) => (
               <polyline
                 className="vitals__line"
                 data-series={index}
                 fill="none"
                 key={index}
-                points={sparklinePoints(values, props.max, width, height)}
+                points={line}
                 vectorEffect="non-scaling-stroke"
               />
             ))}
           </svg>
         ) : null}
       </div>
+      <span className="vitals__axis">
+        {drawn ? (
+          <>
+            <span>{props.since}</span>
+            <span>Now</span>
+          </>
+        ) : null}
+      </span>
     </div>
   );
 }

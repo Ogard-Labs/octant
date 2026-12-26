@@ -50,7 +50,7 @@
   gap: var(--oct-space-4);
   white-space: normal;
   text-align: left;
-  /* The menu row's 28px, as the rows of the menu it opens from. */
+  /* The menu row's own height, as the rows of the menu it opens from. */
   min-height: var(--oct-menu-row-h);
   height: auto;
 }

@@ -7,7 +7,7 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  background: color-mix(in srgb, var(--octant-text-strong) 2%, transparent);
+  background: color-mix(in srgb, var(--oct-wash-ink) 2%, transparent);
   border-radius: var(--oct-radius-md);
   outline: 1px solid var(--oct-hairline);
   outline-offset: -1px;
@@ -80,6 +80,7 @@ html[data-octant-increased-contrast="true"] .device-rows {
   max-width: 100%;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--oct-space-2);
 }
 

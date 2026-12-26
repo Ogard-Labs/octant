@@ -63,7 +63,7 @@ describe("provider approval prompt", () => {
     expect(well.compareDocumentPosition(answers[0] as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
-  it("sets its answers as a dialog does: the way out with an edge first, the quiet choice next, the one that proceeds last in the ink", () => {
+  it("sets its answers as a dialog does: the quiet way out first, the longer choice next, the one that proceeds last in the accent", () => {
     render(
       <ProviderApprovalPrompt
         onAnswer={vi.fn()}
@@ -77,8 +77,8 @@ describe("provider approval prompt", () => {
     expect(
       answers.map((button) => [button.textContent, button.getAttribute("data-variant")]),
     ).toEqual([
-      ["Deny", "outline"],
-      ["Remember for this Project", "outline"],
+      ["Deny", "ghost"],
+      ["Remember for this Project", "secondary"],
       ["Allow once", "solid"],
     ]);
     // Every answer is a full button, never the compact tag size, and none is
@@ -332,7 +332,7 @@ describe("provider approval prompt", () => {
     ]);
     expect(screen.getByRole("button", { name: "Allow for this session" })).toHaveAttribute(
       "data-variant",
-      "outline",
+      "secondary",
     );
     await user.tab();
     expect(answers[0]).toHaveFocus();

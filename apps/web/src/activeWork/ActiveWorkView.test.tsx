@@ -101,11 +101,11 @@ describe("the active-work overview", () => {
       within(needsYou).getByText(threadBoardStatusReasonLabel("decision-pending")),
     ).toBeVisible();
     expect(
-      within(needsYou).getByTitle(
-        "Parser · acme/parser · feature/parser (own worktree) · PR #7 · PR acme/site#2 · PAR-9 · Issue #4",
+      within(needsYou).getByText(
+        "acme/parser · feature/parser (own worktree) · PR #7 · PR acme/site#2 · PAR-9 · Issue #4",
       ),
     ).toBeVisible();
-    expect(needsYou.querySelector(".active-work__row > .project-mark")).toHaveTextContent("PA");
+    expect(needsYou.querySelector(".page-row__meta .project-mark")).toHaveTextContent("PA");
     const running = screen.getByRole("region", { name: "Working (2)" });
     expect(within(running).getByText("Agent · For Draft the notes · mini")).toBeVisible();
     expect(within(running).getByText("Automation run · mini")).toBeVisible();

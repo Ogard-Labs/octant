@@ -32,7 +32,7 @@ import {
   type ReplicaStoreListResult,
   type ReplicaStorePutResult,
   type ReplicaStoreStatus,
-} from "@octant/plugin-api/replica-store";
+} from "@octant/plugin-host/ports/replica-store";
 import { callOfferedReplicaStore } from "@octant/plugin-host/replica-store";
 import type { CredentialStore } from "@octant/host-runtime";
 

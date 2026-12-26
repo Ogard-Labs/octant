@@ -11,10 +11,11 @@ import {
 } from "@octant/contracts/todos";
 import type { OctantMode } from "@octant/contracts";
 import { ProjectMark } from "../projects/ProjectMark";
-import { Check, Ellipsis, Hash, SquareCheck } from "../ui/icons";
+import { Check, Ellipsis, Play, SquareCheck } from "../ui/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
 import { FilterMenu } from "../surface/FilterMenu";
+import { PageSection } from "../surface/PageSection";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
@@ -29,7 +30,6 @@ import {
   OctantMenuSeparator,
 } from "../ui/base/OctantMenu";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
-import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import type { ThreadBoardSource } from "../threadBoard/readThreadBoard";
 import { TodoQuickAdd } from "./TodoQuickAdd";
 import { TodoSuggestions, useTodoSuggestions } from "./TodoSuggestions";
@@ -47,12 +47,13 @@ import {
   isStarted,
   projectKey,
   tagsInList,
+  todoParts,
   todoProjectChoices,
   todoStateSentence,
   type TodoFilter,
+  type TodoPart,
   type TodoProjectChoice,
   type TodoProjectSource,
-  type TodoStateFilter,
 } from "./todoListModel";
 import type { TodoChangeOutcome, TodoList } from "./useTodoList";
 import {
@@ -64,7 +65,6 @@ import {
   type UnsentTodo,
 } from "./todoUnsentStorage";
 import "../styles/todos.css";
-import "../styles/todo-row-thread.css";
 
 /** A thread started from a to-do whose link the list host has not recorded. */
 export interface TodoUnlinkedStart {
@@ -107,12 +107,12 @@ export interface TodosPageProps {
   readonly boards?: ThreadBoardSource;
 }
 
-const STATE_FILTERS: ReadonlyArray<{ readonly id: TodoStateFilter; readonly label: string }> = [
-  { id: "all", label: "All" },
-  { id: "open", label: "Open" },
-  { id: "started", label: "Started" },
-  { id: "done", label: "Done" },
-];
+const PART_NAMES: Record<TodoPart, string> = {
+  open: "Open",
+  "with-agent": "With an agent",
+  done: "Done",
+  dropped: "Dropped",
+};
 
 function outcomeProblem(outcome: TodoChangeOutcome): string | undefined {
   if (outcome.status === "saved") return undefined;
@@ -172,12 +172,10 @@ export function TodosView(props: TodosPageProps) {
   const counts = countTodos(todos);
   const shown = filterTodos(todos, filter);
   const tags = tagsInList(todos);
-  const stateCounts: Record<TodoStateFilter, number> = {
-    all: todos.filter((todo) => todo.state !== "dropped").length,
-    open: counts.open,
-    started: counts.started,
-    done: todos.filter((todo) => todo.state === "done").length,
-  };
+  const parts = todoParts(shown);
+  // What is done stays a folded line until the person opens it: the page is
+  // for what is left.
+  const [doneOpen, setDoneOpen] = useState(false);
 
   async function send(command: TodoCommand): Promise<TodoChangeOutcome> {
     const outcome = await change(command);
@@ -201,10 +199,10 @@ export function TodosView(props: TodosPageProps) {
     );
   }
 
-  // A list that holds nothing has nothing to switch or filter and no state to
-  // sum up: its toolbar and header sentence stay away and the empty state
-  // speaks. That holds for the last list read before a failure too, and while
-  // the first read is still out, so no toolbar shows only to leave again.
+  // A list that holds nothing has nothing to filter and no state to sum up:
+  // Filter and the header's sentence stay away and the empty state speaks.
+  // That holds for the last list read before a failure too, and while the
+  // first read is still out, so no control shows only to leave again.
   const pageIsEmpty = view !== undefined && todos.length === 0;
   const hasTodos = view !== undefined && todos.length > 0;
   // Offered from the moment the page is seen empty until it is left, so adding
@@ -228,10 +226,8 @@ export function TodosView(props: TodosPageProps) {
       />
     );
   const stateSentence = hasTodos ? todoStateSentence(counts) : undefined;
-  // State is the visible switch, so only the menu's own choices count.
   const filterCount = filter.projects.size + filter.tags.size + (filter.showDropped ? 1 : 0);
-  const resetFilters = () =>
-    setFilter({ ...filter, showDropped: false, projects: new Set(), tags: new Set() });
+  const resetFilters = () => setFilter(DEFAULT_TODO_FILTER);
   const toggleProject = (key: string, on: boolean) => {
     const projects = new Set(filter.projects);
     if (on) projects.add(key);
@@ -239,12 +235,76 @@ export function TodosView(props: TodosPageProps) {
     setFilter({ ...filter, projects });
   };
 
+  const filterMenu = !hasTodos ? null : (
+    <FilterMenu count={filterCount} inHeader onReset={resetFilters}>
+      <OctantMenuGroup>
+        <OctantMenuGroupLabel>Project</OctantMenuGroupLabel>
+        {choices.map((choice) => {
+          const key = projectKey(choice.link);
+          return (
+            <OctantMenuCheckboxItem
+              checked={filter.projects.has(key)}
+              closeOnClick={false}
+              key={key}
+              label={choice.link.name}
+              onCheckedChange={(on) => toggleProject(key, on)}
+            >
+              {choice.link.name}
+            </OctantMenuCheckboxItem>
+          );
+        })}
+        <OctantMenuCheckboxItem
+          checked={filter.projects.has(NO_PROJECT)}
+          closeOnClick={false}
+          label="No Project"
+          onCheckedChange={(on) => toggleProject(NO_PROJECT, on)}
+        >
+          No Project
+        </OctantMenuCheckboxItem>
+      </OctantMenuGroup>
+      {tags.length === 0 ? null : (
+        <>
+          <OctantMenuSeparator />
+          <OctantMenuGroup>
+            <OctantMenuGroupLabel>Tag</OctantMenuGroupLabel>
+            {tags.map((tag) => (
+              <OctantMenuCheckboxItem
+                checked={filter.tags.has(tag)}
+                closeOnClick={false}
+                key={tag}
+                label={tag}
+                onCheckedChange={(on) => {
+                  const next = new Set(filter.tags);
+                  if (on) next.add(tag);
+                  else next.delete(tag);
+                  setFilter({ ...filter, tags: next });
+                }}
+              >
+                {tag}
+              </OctantMenuCheckboxItem>
+            ))}
+          </OctantMenuGroup>
+        </>
+      )}
+      <OctantMenuSeparator />
+      <OctantMenuCheckboxItem
+        checked={filter.showDropped}
+        closeOnClick={false}
+        label="Show dropped"
+        onCheckedChange={(on) => setFilter({ ...filter, showDropped: on })}
+      >
+        Show dropped
+      </OctantMenuCheckboxItem>
+    </FilterMenu>
+  );
+
   return (
     <Surface
       ariaLabel="To-dos"
       className="todos-page"
       header={
         <SurfaceHeader
+          {...(filterMenu === null ? {} : { actions: filterMenu })}
           title="To-dos"
           {...(stateSentence === undefined ? {} : { detail: stateSentence })}
         />
@@ -266,9 +326,8 @@ export function TodosView(props: TodosPageProps) {
           projects={choices}
         />
         {unsent.length === 0 ? null : (
-          <section aria-label="Not sent" className="todo-unsent">
-            <h3 className="oct-section-label">Not sent</h3>
-            <ul className="todo-unsent__list">
+          <PageSection count={unsent.length} label="Not sent">
+            <ul className="page-list">
               {unsent.map((draft) => (
                 <li className="todo-unsent__row" key={String(draft.command.todoId)}>
                   <span className="oct-row-label">{draft.title}</span>
@@ -297,92 +356,7 @@ export function TodosView(props: TodosPageProps) {
                 </li>
               ))}
             </ul>
-          </section>
-        )}
-        {!hasTodos ? null : (
-          <div aria-label="To-do controls" className="surface-toolbar todos-toolbar" role="group">
-            <OctantToggleGroup<TodoStateFilter>
-              aria-label="Show to-dos"
-              onValueChange={(value) => {
-                const next = STATE_FILTERS.find((entry) => entry.id === value[0]);
-                if (next !== undefined) setFilter({ ...filter, state: next.id });
-              }}
-              value={[filter.state]}
-            >
-              {STATE_FILTERS.map((entry) => (
-                <OctantToggleGroupItem
-                  aria-label={`${entry.label}, ${String(stateCounts[entry.id])}`}
-                  key={entry.id}
-                  value={entry.id}
-                >
-                  {/* The count is said in the name only. Drawn, it widened or
-                      narrowed the switch each time a to-do was ticked off, and
-                      the title's sentence already gives the open ones. */}
-                  {entry.label}
-                </OctantToggleGroupItem>
-              ))}
-            </OctantToggleGroup>
-            <FilterMenu count={filterCount} onReset={resetFilters}>
-              <OctantMenuGroup>
-                <OctantMenuGroupLabel>Project</OctantMenuGroupLabel>
-                {choices.map((choice) => {
-                  const key = projectKey(choice.link);
-                  return (
-                    <OctantMenuCheckboxItem
-                      checked={filter.projects.has(key)}
-                      closeOnClick={false}
-                      key={key}
-                      label={choice.link.name}
-                      onCheckedChange={(on) => toggleProject(key, on)}
-                    >
-                      {choice.link.name}
-                    </OctantMenuCheckboxItem>
-                  );
-                })}
-                <OctantMenuCheckboxItem
-                  checked={filter.projects.has(NO_PROJECT)}
-                  closeOnClick={false}
-                  label="No Project"
-                  onCheckedChange={(on) => toggleProject(NO_PROJECT, on)}
-                >
-                  No Project
-                </OctantMenuCheckboxItem>
-              </OctantMenuGroup>
-              {tags.length === 0 ? null : (
-                <>
-                  <OctantMenuSeparator />
-                  <OctantMenuGroup>
-                    <OctantMenuGroupLabel>Tag</OctantMenuGroupLabel>
-                    {tags.map((tag) => (
-                      <OctantMenuCheckboxItem
-                        checked={filter.tags.has(tag)}
-                        closeOnClick={false}
-                        key={tag}
-                        label={tag}
-                        onCheckedChange={(on) => {
-                          const next = new Set(filter.tags);
-                          if (on) next.add(tag);
-                          else next.delete(tag);
-                          setFilter({ ...filter, tags: next });
-                        }}
-                      >
-                        {tag}
-                      </OctantMenuCheckboxItem>
-                    ))}
-                  </OctantMenuGroup>
-                </>
-              )}
-              <OctantMenuSeparator />
-              <OctantMenuCheckboxItem
-                checked={filter.showDropped}
-                closeOnClick={false}
-                label="Show dropped"
-                onCheckedChange={(on) => setFilter({ ...filter, showDropped: on })}
-              >
-                Show dropped
-              </OctantMenuCheckboxItem>
-            </FilterMenu>
-          </div>
+          </PageSection>
         )}
         {problem === undefined ? null : (
           <OctantAlert className="todos-page__problem" tone="warning">
@@ -415,48 +389,63 @@ export function TodosView(props: TodosPageProps) {
             No to-do matches these filters.
           </p>
         ) : (
-          <ul aria-label="To-dos" className="todo-list">
-            {shown.map((todo, index) => (
-              <TodoRow
-                choices={choices}
-                dragging={dragging}
-                hostId={localHostId ?? view.hostId}
-                key={String(todo.id)}
-                onDelete={() => setDeleting(todo)}
-                onDragEnd={() => setDragging(undefined)}
-                onDragStart={() => setDragging(String(todo.id))}
-                onDrop={() => {
-                  if (dragging !== undefined) moveOnto(dragging, todo);
-                  setDragging(undefined);
-                }}
-                onMoveDown={
-                  shown[index + 1] === undefined
-                    ? undefined
-                    : () => {
-                        const next = shown[index + 1];
-                        if (next !== undefined) moveOnto(String(todo.id), next);
+          parts.map(({ part, todos: held }) => {
+            const heldDrag = held.some((todo) => String(todo.id) === dragging)
+              ? dragging
+              : undefined;
+            const list = (
+              <ul aria-label={`${PART_NAMES[part]} to-dos`} className="page-list">
+                {held.map((todo, index) => {
+                  const previous = held[index - 1];
+                  const next = held[index + 1];
+                  return (
+                    <TodoRow
+                      choices={choices}
+                      dragging={heldDrag}
+                      hostId={localHostId ?? view.hostId}
+                      key={String(todo.id)}
+                      onDelete={() => setDeleting(todo)}
+                      onDragEnd={() => setDragging(undefined)}
+                      onDragStart={() => setDragging(String(todo.id))}
+                      onDrop={() => {
+                        if (heldDrag !== undefined) moveOnto(heldDrag, todo);
+                        setDragging(undefined);
+                      }}
+                      onMoveDown={
+                        next === undefined ? undefined : () => moveOnto(String(todo.id), next)
                       }
-                }
-                onMoveUp={
-                  shown[index - 1] === undefined
-                    ? undefined
-                    : () => {
-                        const previous = shown[index - 1];
-                        if (previous !== undefined) moveOnto(String(todo.id), previous);
+                      onMoveUp={
+                        previous === undefined
+                          ? undefined
+                          : () => moveOnto(String(todo.id), previous)
                       }
-                }
-                onSelect={() =>
-                  setSelected(selected === String(todo.id) ? undefined : String(todo.id))
-                }
-                onSend={send}
-                readOnly={readOnly}
-                {...(props.start === undefined ? {} : { start: props.start })}
-                projects={props.projects}
-                selected={selected === String(todo.id)}
-                todo={todo}
-              />
-            ))}
-          </ul>
+                      onSelect={() =>
+                        setSelected(selected === String(todo.id) ? undefined : String(todo.id))
+                      }
+                      onSend={send}
+                      readOnly={readOnly}
+                      {...(props.start === undefined ? {} : { start: props.start })}
+                      projects={props.projects}
+                      selected={selected === String(todo.id)}
+                      todo={todo}
+                    />
+                  );
+                })}
+              </ul>
+            );
+            return (
+              <PageSection
+                count={held.length}
+                key={part}
+                label={PART_NAMES[part]}
+                {...(part === "done"
+                  ? { fold: { open: doneOpen, onOpenChange: setDoneOpen } }
+                  : {})}
+              >
+                {list}
+              </PageSection>
+            );
+          })
         )}
         {pageIsEmpty ? null : suggestions}
       </>
@@ -584,32 +573,44 @@ function TodoRow(props: TodoRowProps) {
           type="button"
           variant="bare"
         >
-          <span className="oct-row-label todo-row__title">{todo.title}</span>
-          {todo.projects.length + todo.tags.length === 0 &&
-          !isStarted(todo) &&
-          todo.state !== "dropped" ? null : (
+          <span className="todo-row__title">{todo.title}</span>
+          {todo.projects.length + todo.tags.length === 0 ? null : (
             <span className="todo-row__meta">
-              {todo.state === "dropped" ? <span className="oct-meta">Dropped</span> : null}
-              {isStarted(todo) && props.start === undefined ? (
-                <span className="oct-meta">Started</span>
-              ) : null}
-              {todo.projects.map((link) => (
-                <span className="todo-chip" key={projectKey(link)}>
-                  <ProjectMark name={link.name} projectId={String(link.projectId)} />
-                  {projectLabel(link, props.hostId, props.projects)}
+              {todo.tags.map((tag) => (
+                <span className="todo-row__tag" key={`tag:${tag}`}>
+                  {`#${tag}`}
                 </span>
               ))}
-              {todo.tags.map((tag) => (
-                <span className="todo-chip" key={`tag:${tag}`}>
-                  <Hash aria-hidden="true" size={16} />
-                  {tag}
+              {todo.projects.map((link) => (
+                <span className="todo-row__project" key={projectKey(link)}>
+                  <ProjectMark name={link.name} projectId={String(link.projectId)} />
+                  <span>{projectLabel(link, props.hostId, props.projects)}</span>
                 </span>
               ))}
             </span>
           )}
         </OctantButton>
+        {isStarted(todo) ? (
+          <TodoThreadStateButton
+            todo={todo}
+            {...(props.start === undefined || props.readOnly ? {} : { start: props.start })}
+          />
+        ) : null}
         {props.readOnly ? null : (
           <span className="todo-row__actions">
+            {props.start !== undefined && threadPhase(todo, props.start) === "done" ? (
+              <OctantButton
+                onClick={() =>
+                  void props.onSend(
+                    decodeTodoCommand({ kind: "set-todo-state", todoId: todo.id, state: "done" }),
+                  )
+                }
+                size="sm"
+                type="button"
+              >
+                Tick off
+              </OctantButton>
+            ) : null}
             {props.start === undefined || todo.state !== "open" ? null : (
               <TodoStartControl
                 hostId={props.hostId}
@@ -646,7 +647,7 @@ function TodoRow(props: TodoRowProps) {
         )}
       </div>
       {props.start === undefined || props.readOnly ? null : (
-        <TodoThreadLine onSend={props.onSend} start={props.start} todo={todo} />
+        <TodoUnlinkedLine start={props.start} todo={todo} />
       )}
       {props.selected ? (
         <TodoEditor
@@ -912,6 +913,18 @@ function TodoStartControl(props: {
   const targets: ReadonlyArray<TodoStartTarget> =
     linked.length > 0 ? linked : [{ kind: "chat" }, ...all];
   const only = targets.length === 1 ? targets[0] : undefined;
+  // A to-do an agent already has can be started once more, but that is not
+  // the row's main answer.
+  const again = isStarted(props.todo);
+  const variant = again ? "outline" : "default";
+  const words = again ? (
+    <span>Start again</span>
+  ) : (
+    <>
+      <Play aria-hidden="true" size={16} />
+      <span>Start</span>
+    </>
+  );
   if (only !== undefined) {
     return (
       <OctantButton
@@ -919,9 +932,9 @@ function TodoStartControl(props: {
         onClick={() => props.onStart(only)}
         size="sm"
         type="button"
-        variant="ghost"
+        variant={variant}
       >
-        Start
+        {words}
       </OctantButton>
     );
   }
@@ -940,81 +953,59 @@ function TodoStartControl(props: {
         if (target !== undefined) props.onStart(target);
       }}
       selectionMode="action"
-      trigger={<span>Start</span>}
-      triggerClassName={octantButtonClassName({ variant: "ghost", size: "sm" })}
+      trigger={words}
+      triggerClassName={octantButtonClassName({ variant, size: "sm" })}
       triggerLabel={`Start ${props.todo.title}`}
       value=""
     />
   );
 }
 
+function threadPhase(todo: Todo, start: TodoStartProps): TodoThreadState["phase"] | undefined {
+  const link = isStarted(todo) ? newestTodoThread(todo) : undefined;
+  return link === undefined ? undefined : start.threadStates.get(todoThreadKey(link))?.phase;
+}
+
+/** How far the newest thread started from the to-do has come; it opens that thread. */
+function TodoThreadStateButton(props: { readonly todo: Todo; readonly start?: TodoStartProps }) {
+  const link = newestTodoThread(props.todo);
+  const { start } = props;
+  if (link === undefined || start === undefined) {
+    return <span className="todo-row__state">Started</span>;
+  }
+  const state = start.threadStates.get(todoThreadKey(link));
+  return (
+    <OctantButton
+      {...(state === undefined ? {} : { "aria-label": `${state.label}: open ${state.title}` })}
+      className="todo-row__state"
+      data-phase={state?.phase ?? "started"}
+      onClick={() => start.onOpenThread(link, state?.title ?? props.todo.title)}
+      title={state?.title}
+      type="button"
+      variant="bare"
+    >
+      {state?.label ?? "Started"}
+    </OctantButton>
+  );
+}
+
 /**
- * The newest thread started from the to-do, as the window's own rows show it.
  * A thread the list host did not record says so, with Link to try again; the
  * thread itself is unaffected.
  */
-function TodoThreadLine(props: {
-  readonly todo: Todo;
-  readonly start: TodoStartProps;
-  readonly onSend: (command: TodoCommand) => Promise<TodoChangeOutcome>;
-}) {
-  const { todo, start } = props;
-  const unlinked = start.unlinked.get(String(todo.id));
-  const link = newestTodoThread(todo);
-  const state = link === undefined ? undefined : start.threadStates.get(todoThreadKey(link));
-  if (unlinked === undefined && link === undefined) return null;
+function TodoUnlinkedLine(props: { readonly todo: Todo; readonly start: TodoStartProps }) {
+  if (!props.start.unlinked.has(String(props.todo.id))) return null;
   return (
-    <div className="todo-row__thread">
-      {link === undefined ? null : state === undefined ? (
-        <OctantButton
-          variant="ghost"
-          size="sm"
-          type="button"
-          onClick={() => start.onOpenThread(link, todo.title)}
-        >
-          Started
-        </OctantButton>
-      ) : (
-        <OctantButton
-          aria-label={`${state.label}: open ${state.title}`}
-          className="todo-thread"
-          data-phase={state.phase}
-          onClick={() => start.onOpenThread(link, state.title)}
-          size="sm"
-          type="button"
-          variant="ghost"
-        >
-          {state.label}
-          <span className="oct-meta todo-thread__title">{state.title}</span>
-        </OctantButton>
-      )}
-      {state?.phase === "done" && todo.state === "open" ? (
-        <OctantButton
-          onClick={() =>
-            void props.onSend(
-              decodeTodoCommand({ kind: "set-todo-state", todoId: todo.id, state: "done" }),
-            )
-          }
-          size="sm"
-          type="button"
-          variant="ghost"
-        >
-          Tick off
-        </OctantButton>
-      ) : null}
-      {unlinked === undefined ? null : (
-        <span className="todo-row__unlinked">
-          <span className="oct-row-detail">Thread started, not linked</span>
-          <OctantButton
-            onClick={() => start.onLink(String(todo.id))}
-            size="sm"
-            type="button"
-            variant="ghost"
-          >
-            Link
-          </OctantButton>
-        </span>
-      )}
+    <div className="todo-row__unlinked">
+      <span className="oct-row-detail">Thread started, not linked</span>
+      <OctantButton
+        onClick={() => props.start.onLink(String(props.todo.id))}
+        size="sm"
+        type="button"
+        variant="outline"
+      >
+        Link
+      </OctantButton>
     </div>
   );
 }

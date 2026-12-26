@@ -11,7 +11,7 @@ import type {
   MediaNarrationHostPort,
   MediaNarrationOutcome,
   MediaToolHostPort,
-} from "@octant/plugin-api/media-tools";
+} from "@octant/plugin-host/ports/media-tools";
 import { NARRATE_MEDIA_TOOL_PLUGIN, NARRATE_TOOL_NAME } from "@octant/plugin-host/media-tools";
 import { checkConfinedNewFileUnder, writeConfinedNewFileUnder } from "../image/generatedImageSave";
 import type { ServiceOfferAnswer } from "../offers/serviceOfferDecision";

@@ -117,6 +117,14 @@ export function OctantCommandProvider(props: {
                       const latest = latestCommandsRef.current[index];
                       if (latest?.action.kind === "run") latest.action.run();
                     },
+                    ...(command.action.search === undefined
+                      ? {}
+                      : {
+                          search: (query: string) => {
+                            const latest = latestCommandsRef.current[index];
+                            if (latest?.action.kind === "run") latest.action.search?.(query);
+                          },
+                        }),
                   },
                 }
               : command,

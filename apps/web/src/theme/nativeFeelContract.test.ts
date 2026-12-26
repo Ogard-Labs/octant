@@ -45,6 +45,10 @@ const DISPLAY_TIGHTENING: ReadonlyArray<readonly [rule: string, why: string]> = 
   ["styles/surface.css .oct-title--hero", "the hero title, 39px"],
   ["styles/surface.css .oct-page-title", "the page title, 22px"],
   [
+    "styles/surface.css .surface:not(.surface--wide) .surface-header .oct-page-title",
+    "the title of a page of its own column, 28px",
+  ],
+  [
     "styles/settings.css .settings-view__list-title",
     "the title of Settings' index in one column, the page title's 22px",
   ],
@@ -92,13 +96,13 @@ const DISPLAY_TIGHTENING: ReadonlyArray<readonly [rule: string, why: string]> = 
     "styles/project-threads.css .project-overview:has(.chat-project-overview--home) .project-overview__name",
     "a Project's name heading its page, 22px",
   ],
-  ["styles/zen.css .zen-panel .card-head h2", "a panel's heading, 22px"],
   // Large figures.
   ["styles/octant.css .stat .stat-num", "a figure of 56px and up"],
   ["styles/canvas.css .canvas-block__metric .cmetric-value", "a metric's figure, 28px"],
   ["styles/canvas.css .canvas-chart__headline-value", "a chart's headline figure, 28px"],
   ["styles/usage.css .usage-total__value", "a usage total, 22px"],
   ["styles/usage.css .provider-limits__headline strong", "a limit's headline figure, 39px"],
+  ["styles/vitals.css .vitals__value", "one reading of a machine's load, 28px"],
   ["usage/providerUsageHistory.css .provider-history__summary h3", "a history total, 39px"],
 ];
 
@@ -228,9 +232,6 @@ describe("native feel", () => {
       // A file a reply cites, in its prose: the link it was written as,
       // opened in Files rather than the browser.
       ["styles/chat.css", ".markdown-cited-file"],
-      // A subagent's name in the row above the composer is drawn as an
-      // underlined link to its thread.
-      ["agents/agent-hierarchy.css", ".composer-subagents__name--link"],
       // The questionnaire's own styles move with the questionnaire's redesign.
       ["styles/octant.css", ".questionnaire__checkbox"],
       ["styles/octant.css", ".questionnaire-summary summary"],

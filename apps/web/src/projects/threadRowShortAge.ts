@@ -6,6 +6,7 @@ import {
 import { shortAge } from "@octant/domain/short-age";
 import { createContext, useContext } from "react";
 import { timestampFormatHour12, type TimestampFormatPreference } from "../theme/timestampFormat";
+import { interfaceLocale } from "../theme/interfaceLocale";
 
 export function checkRequestReference(target: CodeCheckTarget): string {
   return `${target.forge === "gitlab" ? "GitLab !" : "GitHub #"}${String(target.number)}`;
@@ -23,7 +24,7 @@ export function threadWakeTitle(
   }
   const wake = new Date(until);
   if (Number.isNaN(wake.getTime())) return "Snoozed";
-  return `Wakes ${wake.toLocaleString(undefined, {
+  return `Wakes ${wake.toLocaleString(interfaceLocale, {
     weekday: "short",
     year: "numeric",
     month: "short",

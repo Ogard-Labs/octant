@@ -1,71 +1,167 @@
-/* Vitals: load on the host a thread works on. One row per reading, a label
-   and its figure over a short history line, on the dock's own surface with a
-   hairline between rows. As bordered tiles on the page colour it was a black
-   panel of boxes inside a dock that draws neither. The dock's width never
-   forces horizontal scroll. */
+/* Vitals: load on the machine a thread works on. Its head is the shared tool
+   head; under it each reading has a cell of its own, two to a row where the
+   panel is wide enough, with straight hairlines between them. */
 
 .vitals {
-  display: grid;
   align-content: start;
   height: 100%;
-  min-width: 0;
-  padding: var(--oct-space-1) var(--oct-space-3);
   overflow-y: auto;
-  color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
 }
 
-.vitals__empty {
-  margin: 0;
-  padding-block: var(--oct-space-3);
-  color: var(--oct-muted);
+.vitals .tool-head__note {
+  font-variant-numeric: tabular-nums;
 }
 
-.vitals__row {
+.vitals__grid {
   display: grid;
-  gap: var(--oct-space-2);
   min-width: 0;
-  padding-block: var(--oct-space-3);
+  margin-top: calc(-1 * var(--oct-space-2));
+}
+
+.vitals__pair {
+  display: grid;
+  min-width: 0;
   border-top: 1px solid var(--oct-hairline);
 }
 
-.vitals__row:first-child {
-  border-top: 0;
+.vitals__cell {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  padding-block: var(--oct-space-5);
 }
 
-.vitals__head {
+.vitals__cell + .vitals__cell {
+  border-top: 1px solid var(--oct-hairline);
+}
+
+@container tool-pane (min-width: 420px) {
+  .vitals__pair {
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+  }
+
+  .vitals__cell:first-child:not(:only-child) {
+    padding-inline-end: var(--oct-space-6);
+  }
+
+  .vitals__cell + .vitals__cell {
+    padding-inline-start: var(--oct-space-6);
+    border-top: 0;
+    border-inline-start: 1px solid var(--oct-hairline);
+  }
+}
+
+.vitals__label {
+  margin: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
+}
+
+.vitals__figure {
   display: flex;
-  justify-content: space-between;
-  gap: var(--oct-space-2);
   min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--oct-space-2);
+  margin: 0;
+}
+
+/* The one large figure in the panel, in the display face. */
+.vitals__value {
+  color: var(--oct-fg-strong);
+  font-family: var(--oct-font-display);
+  font-size: var(--oct-text-2xl);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--oct-weight-strong);
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+
+.vitals__note,
+.vitals__free {
+  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   font-variant-numeric: tabular-nums;
 }
 
-.vitals__head > :first-child {
-  color: var(--oct-muted);
+.vitals__free {
+  margin: var(--oct-space-2) 0 0;
 }
 
-/* The freshness line under the last reading, in the detail role. */
-.vitals__updated {
-  margin: 0;
-  padding-block: var(--oct-space-2);
+.vitals__free[data-near-full="true"] {
+  color: var(--octant-danger-text);
+}
+
+.vitals__legend {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: var(--oct-space-1) var(--oct-space-5);
+  margin: var(--oct-space-2) 0 0;
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
+  font-variant-numeric: tabular-nums;
 }
 
-/* Every reading's picture takes one 12px band, so every row is one height: a
-   rate's history line over a hairline baseline, a meter at the band's foot.
-   At 20px the two rates stood 16px taller than the meters around them. Until
-   a rate has two samples its band draws a flat 2px line at the foot, so the
-   row reads as waiting, not as something missing. */
+.vitals__rate {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--oct-space-1);
+  white-space: nowrap;
+}
+
+.vitals__rate > strong {
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-strong);
+}
+
+.vitals__rate::before {
+  width: 12px;
+  height: 2px;
+  margin-inline-end: 2px;
+  background: var(--oct-accent-fg);
+  content: "";
+}
+
+.vitals__rate[data-series="1"]::before {
+  background: var(--octant-success-text);
+}
+
+/* A reading's last minutes: the scale's top named at the end of its line, the
+   baseline, and when the line starts. The place stands before there is a line
+   to draw, so nothing under it moves. */
 .vitals__history {
-  height: 12px;
+  display: grid;
+  min-width: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-2xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.vitals__top {
+  min-height: 1.5em;
+  justify-self: end;
+}
+
+.vitals__plot {
+  height: 68px;
+  box-shadow:
+    inset 0 1px 0 var(--oct-border-faint),
+    inset 0 -1px 0 var(--oct-hairline);
+}
+
+.vitals__history[data-waiting="true"] .vitals__plot {
   box-shadow: inset 0 -1px 0 var(--oct-hairline);
 }
 
-.vitals__history:empty {
-  box-shadow: inset 0 -2px 0 var(--oct-fill-2);
+.vitals__axis {
+  display: flex;
+  min-height: 1.5em;
+  justify-content: space-between;
+  padding-top: var(--oct-space-1);
 }
 
 .vitals__chart {
@@ -74,51 +170,50 @@
   height: 100%;
 }
 
+.vitals__area {
+  fill: var(--oct-accent-tint);
+}
+
 .vitals__line {
-  stroke: var(--oct-accent);
-  stroke-width: 1.5;
+  stroke: var(--oct-accent-fg);
+  stroke-linejoin: round;
+  stroke-width: 2;
 }
 
 .vitals__line[data-series="1"] {
-  stroke: var(--oct-success-fg);
+  stroke: var(--octant-success-text);
 }
 
-/* Every measure with a maximum draws the same bar: a 4px track in the quiet
-   fill and the part in use in the meta ink, so CPU, memory, disk and battery
-   read on one scale. The platform's own green meter was the one coloured
-   line in the panel. */
+/* Room that fills draws one bar: 8px, the part in use in the accent on the
+   accent's own tint, never the platform's green meter. */
 .vitals__meter {
   display: block;
   width: 100%;
-  height: 4px;
-  margin-top: var(--oct-space-2);
+  height: 8px;
+  margin-top: var(--oct-space-3);
   border: 0;
   border-radius: var(--oct-radius-pill);
-  background: var(--oct-fill-2);
+  background: var(--oct-accent-tint);
   appearance: none;
   overflow: hidden;
 }
 
 .vitals__meter::-webkit-meter-bar {
-  height: 4px;
+  height: 8px;
   border: 0;
   border-radius: var(--oct-radius-pill);
-  background: var(--oct-fill-2);
+  background: var(--oct-accent-tint);
 }
 
 .vitals__meter::-webkit-meter-optimum-value,
 .vitals__meter::-webkit-meter-suboptimum-value,
 .vitals__meter::-webkit-meter-even-less-good-value {
   border-radius: var(--oct-radius-pill);
-  background: var(--oct-meta);
+  background: var(--oct-accent-fg);
 }
 
-.vitals__row[data-near-full="true"] .vitals__head > span:last-child {
-  color: var(--oct-danger-fg);
-}
-
-.vitals__row[data-near-full="true"] .vitals__meter::-webkit-meter-optimum-value,
-.vitals__row[data-near-full="true"] .vitals__meter::-webkit-meter-suboptimum-value,
-.vitals__row[data-near-full="true"] .vitals__meter::-webkit-meter-even-less-good-value {
-  background: var(--oct-danger-fg);
+.vitals__meter[data-near-full="true"]::-webkit-meter-optimum-value,
+.vitals__meter[data-near-full="true"]::-webkit-meter-suboptimum-value,
+.vitals__meter[data-near-full="true"]::-webkit-meter-even-less-good-value {
+  background: var(--octant-danger-text);
 }

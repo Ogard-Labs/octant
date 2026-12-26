@@ -15,6 +15,7 @@ import { FirstRunOption } from "./FirstRunOption";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 import type { FirstRunSessionImportClient } from "./firstRunSessionImportClient";
 import type { FirstRunHandoffProject } from "./firstRunHandoffModel";
+import { interfaceLocale } from "../theme/interfaceLocale";
 
 export interface FirstRunSessionImportProps {
   readonly client: FirstRunSessionImportClient;
@@ -51,7 +52,7 @@ const keyOf = (projectId: ProjectId, session: FirstRunSession): string =>
   `${String(projectId)}\n${String(session.providerInstanceId)}\n${session.nativeSessionId}`;
 
 function formatActivity(lastModified: number): string {
-  return new Date(lastModified).toLocaleDateString(undefined, {
+  return new Date(lastModified).toLocaleDateString(interfaceLocale, {
     month: "short",
     day: "numeric",
     year: "numeric",

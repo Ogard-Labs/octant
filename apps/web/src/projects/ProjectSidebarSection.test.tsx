@@ -1725,7 +1725,7 @@ describe("ProjectSidebarSection activity view", () => {
     }
   });
 
-  it("opens on the list with threads grouped under counted headings when nothing is stored", async () => {
+  it("opens on the list as one run of rows, with the running threads at the foot, when nothing is stored", async () => {
     window.localStorage.clear();
 
     try {
@@ -1773,13 +1773,13 @@ describe("ProjectSidebarSection activity view", () => {
       expect(
         within(working).getByRole("button", { name: /Update AuroraDocs logos/ }),
       ).toBeVisible();
-      const earlier = screen.getByRole("region", { name: "Earlier" });
-      expect(earlier).toHaveTextContent("2");
+      const list = screen.getByRole("region", { name: "Threads" });
+      expect(within(list).queryByRole("heading")).not.toBeInTheDocument();
       expect(
-        within(earlier).getByRole("button", { name: /Estimate app rebrand effort/ }),
+        within(list).getByRole("button", { name: /Estimate app rebrand effort/ }),
       ).toBeVisible();
-      expect(within(earlier).getByRole("button", { name: /Draft release notes/ })).toBeVisible();
-      expect(screen.queryByRole("region", { name: /^Needs input/ })).not.toBeInTheDocument();
+      expect(within(list).getByRole("button", { name: /Draft release notes/ })).toBeVisible();
+      expect(within(list).queryByRole("button", { name: /Update AuroraDocs logos/ })).toBeNull();
     } finally {
       window.localStorage.clear();
     }
@@ -1927,7 +1927,7 @@ describe("ProjectSidebarSection activity view", () => {
     }
   });
 
-  it("shows Input and Finished on the rows of a list without headings and keeps permission requests distinct", () => {
+  it("shows Asks and Done on the rows of a list without headings and keeps permission requests distinct in their name", () => {
     window.localStorage.clear();
     try {
       render(
@@ -1970,16 +1970,16 @@ describe("ProjectSidebarSection activity view", () => {
       expect(screen.getByText("Threads")).toBeVisible();
       expect(
         within(screen.getByRole("button", { name: /Pick one.*Needs you: input/ })).getByText(
-          "Input",
+          "Asks",
         ),
       ).toBeVisible();
       expect(
         within(
           screen.getByRole("button", { name: /Approve access.*Needs you: permission/ }),
-        ).getByText("Permission"),
+        ).getByText("Asks"),
       ).toBeVisible();
-      // Finished, never Settled: nobody has put the thread aside.
-      expect(screen.getByRole("button", { name: /Check work/ })).toHaveTextContent("Finished");
+      // Done, never Settled: nobody has put the thread aside.
+      expect(screen.getByRole("button", { name: /Check work/ })).toHaveTextContent("Done");
       for (const name of [/Pick one/, /Check work/]) {
         const row = screen.getByRole("button", { name });
         expect(row.querySelector(".sidebar-navigation__thread-state-time")).toBeNull();
@@ -2032,12 +2032,12 @@ describe("ProjectSidebarSection activity view", () => {
       expect(row.querySelector(".sidebar-navigation__thread-age")).not.toBeNull();
       expect(row).toHaveAccessibleName(expect.stringContaining("Finished"));
 
-      // With no heading to say it, the row says the word itself.
+      // With no heading to say it, the row says it in its own short word.
       rerender(section(false));
       expect(screen.queryByRole("heading", { name: /^Finished/ })).not.toBeInTheDocument();
       const flat = screen.getByRole("button", { name: /Check work/ });
       expect(flat.querySelector(".sidebar-navigation__thread-state-word")).toHaveTextContent(
-        "Finished",
+        "Done",
       );
       expect(flat).toHaveAccessibleName(expect.stringContaining("Finished"));
     } finally {
@@ -2125,7 +2125,9 @@ describe("ProjectSidebarSection activity view", () => {
       const lastIdle = screen.getByRole("button", { name: /Estimate app rebrand effort/ });
       const shelf = screen.getByRole("button", { name: /^Working 2/ });
       const active = screen.getByRole("button", { name: /Update AuroraDocs logos/ });
-      expect(active).toHaveTextContent("Working");
+      // Under Working the row draws its moving dot; its name says the word.
+      expect(active.querySelector(".sidebar-navigation__thread-live")).not.toBeNull();
+      expect(active).toHaveAccessibleName(/Working/);
       expect(screen.getByRole("button", { name: /Check the pull request/ })).toHaveTextContent(
         "Waiting",
       );
@@ -2143,10 +2145,11 @@ describe("ProjectSidebarSection activity view", () => {
       rerender(section(true, DEFAULT_SIDEBAR_ROW_LAYOUTS));
       expect(titleLines(/Approve the migration/)).toBe("one-line");
       expect(screen.getByRole("heading", { name: /^Needs you/ })).toBeVisible();
-      // Working is a heading of the list then, and nothing is kept at the foot.
-      expect(screen.getByRole("heading", { name: "Working 1" })).toBeVisible();
+      // Working stays at the foot under the headings too.
       expect(screen.getByRole("heading", { name: "Earlier 3" })).toBeVisible();
-      expect(container.querySelector(".sidebar-live-dock")).toBeNull();
+      expect(container.querySelector(".sidebar-live-dock")).toContainElement(
+        screen.getByRole("heading", { name: "Working 1" }),
+      );
     } finally {
       window.localStorage.clear();
     }
@@ -2169,7 +2172,15 @@ describe("ProjectSidebarSection activity view", () => {
         onRestore={vi.fn()}
         onSelectThread={vi.fn()}
         projects={[chatProjectA]}
+        statusHeadings
         threads={[
+          // A second state in the list, so its states carry their headings.
+          {
+            threadId: "thread-waits",
+            title: "Approve the migration",
+            activity: "attention",
+            updatedAt: "2026-08-14T11:00:00.000Z",
+          },
           {
             threadId: "thread-working",
             title: "Update AuroraDocs logos",
@@ -2313,15 +2324,15 @@ describe("ProjectSidebarSection activity view", () => {
       expect(within(list).getAllByText("Test")).toHaveLength(2);
       for (const title of ["Review sidebar activity features", "Draft the release notes"]) {
         const card = screen.getByRole("button", { name: new RegExp(`^${title},`) });
-        expect(card?.querySelector('[data-line="top"]')).toHaveTextContent("Test");
-        expect(card?.querySelector('[data-line="middle"]')).toHaveTextContent(title);
+        expect(card?.querySelector('[data-line="top"]')).toHaveTextContent(title);
+        expect(card?.querySelector('[data-line="middle"]')).toHaveTextContent("Test");
         // Two lines say it all: this computer goes without saying, and no
         // other fact opens a third.
         expect(card?.querySelector('[data-line="bottom"]')).toBeNull();
       }
       await user.click(screen.getByText("Settled"));
       const settled = screen.getByRole("button", { name: /Filed under the old project/ });
-      expect(settled.querySelector('[data-line="top"]')).toHaveTextContent(chatProjectB.name);
+      expect(settled.querySelector('[data-line="middle"]')).toHaveTextContent(chatProjectB.name);
       expect(settled).toHaveAccessibleName(expect.stringContaining(chatProjectB.name));
       // The strongest state is said in words at the end of the row's top line,
       // and the row's one accessible name carries them all.
@@ -3062,7 +3073,7 @@ describe("ProjectSidebarSection code project views", () => {
     expect(onAddProject).toHaveBeenCalledOnce();
   });
 
-  it("offers saved views as inline icon buttons when configured, and a dropdown otherwise", async () => {
+  it("offers saved views as a row of icon buttons, and a dropdown when configured", async () => {
     const user = userEvent.setup();
     window.localStorage.clear();
     chooseProjectTree();
@@ -3119,7 +3130,8 @@ describe("ProjectSidebarSection code project views", () => {
     await user.tab();
     expect(within(group).getByRole("button", { name: "Docs" })).toHaveFocus();
     await waitFor(() => expect(screen.getByRole("tooltip")).toHaveTextContent("Docs"));
-    expect(within(group).getByRole("button", { name: "New project view" })).toBeVisible();
+    // A new view is made from the list's own menu, not from a button of the row.
+    expect(within(group).queryByRole("button", { name: /new/i })).toBeNull();
 
     await user.click(mainButton);
     expect(mainButton).toHaveAttribute("aria-pressed", "true");
@@ -4447,7 +4459,7 @@ describe("ProjectSidebarSection row property visibility", () => {
     expect(onArchiveThread).toHaveBeenCalledWith(codeThread.threadId);
   });
 
-  it("gives the title its own line under the Project in the list, with linked work on a third and no word of this computer, while keeping the Project tree compact", async () => {
+  it("leads with the title in the list, over the Project and linked work, with no word of this computer, while keeping the Project tree compact", async () => {
     const user = userEvent.setup();
     render(
       <HostNetworkNameContext.Provider value="Studio">
@@ -4467,9 +4479,9 @@ describe("ProjectSidebarSection row property visibility", () => {
     expect(treeRow.querySelector('[data-line="bottom"]')).toBeNull();
     await chooseArrangement(user, "List");
     const row = screen.getByRole("button", { name: /Planning/ });
-    expect(row.querySelector('[data-line="top"]')).toHaveTextContent(/octant.*2h/);
-    expect(row.querySelector('[data-line="middle"]')).toHaveTextContent("Planning");
-    expect(row.querySelector('[data-line="bottom"]')).toHaveTextContent(/2.*#12/);
+    expect(row.querySelector('[data-line="top"]')).toHaveTextContent(/Planning.*2h/);
+    expect(row.querySelector('[data-line="middle"]')).toHaveTextContent(/octant.*2.*#12/);
+    expect(row.querySelector('[data-line="bottom"]')).toBeNull();
     expect(row).not.toHaveTextContent("Studio");
     expect(within(row).getByText("#12").closest("[data-forge-state]")).toHaveAttribute(
       "data-forge-state",
@@ -4497,17 +4509,15 @@ describe("ProjectSidebarSection row property visibility", () => {
       within(screen.getByRole("button", { name: /Planning/ })).getByText("feature/sidebar"),
     ).toBeVisible();
 
-    // Changing the tree leaves the list’s title on its own line.
+    // Changing the tree leaves the list’s own row as it was.
     await chooseArrangement(user, "List");
     const activityCard = screen.getByRole("button", { name: /Planning/ });
     expect(activityCard).not.toHaveAccessibleName(/This computer/);
-    expect(screen.getByText("Planning").closest("[data-line]")).toHaveAttribute(
-      "data-line",
-      "middle",
-    );
     expect(
-      within(screen.getByRole("button", { name: /Planning/ })).getByText("octant"),
-    ).toBeVisible();
+      within(screen.getByRole("button", { name: /Planning/ }))
+        .getByText("octant")
+        .closest("[data-line]"),
+    ).toHaveAttribute("data-line", "middle");
     expect(within(screen.getByRole("button", { name: /Planning/ })).getByText("#12")).toBeVisible();
 
     await openRowCustomizer(user);

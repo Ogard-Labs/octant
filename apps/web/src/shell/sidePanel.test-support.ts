@@ -16,6 +16,7 @@ export function quietPanel(overrides: Partial<DockPanelControls> = {}): DockPane
     onMoveTab: () => undefined,
     onShowBeside: () => undefined,
     onShowAlone: () => undefined,
+    onPagesSideBySide: () => undefined,
     onResizeSplit: () => undefined,
     add: { tools: [], onChoose: () => undefined },
     ...overrides,

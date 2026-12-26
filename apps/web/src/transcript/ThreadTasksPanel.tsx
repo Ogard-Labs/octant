@@ -1,6 +1,8 @@
 import "../styles/thread-plan.css";
 import { Check, ChevronDown, Circle, CircleX, Clock } from "../ui/icons";
+import type { StatusPresentation } from "@octant/theme/status-presentation";
 import { useContext, useId, useState, type ReactNode } from "react";
+import { StatusMark } from "../ui/StatusMark";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSpinner } from "../ui/base/OctantSpinner";
 import { ReplyDetailContext, useReplyDisclosures } from "./replyDetail";
@@ -20,15 +22,32 @@ export interface ThreadTaskProgress {
   readonly tasks: ReadonlyArray<ThreadTaskRow>;
   /** Whether the turn that journaled these rows is still writing. */
   readonly running: boolean;
+  /** When that turn began, where the thread says so. */
+  readonly startedAt?: string;
 }
 
 export interface ThreadTasksPanelProps {
   readonly tasks: ThreadTaskProgress;
-  /**
-   * Keeps the list open whether or not the turn runs, for the Tasks dock
-   * panel, which a person opened to see it. The transcript leaves it out.
-   */
-  readonly alwaysOpen?: boolean;
+}
+
+const TASK_MARKS: Readonly<
+  Record<Exclude<ThreadTaskRow["state"], "pending">, Pick<StatusPresentation, "glyph" | "tone">>
+> = {
+  running: { glyph: "spinner", tone: "progress" },
+  waiting: { glyph: "clock", tone: "held" },
+  completed: { glyph: "check-circle", tone: "positive" },
+  failed: { glyph: "x-circle", tone: "negative" },
+};
+
+/** One task's mark in the Tasks panel: an empty ring until the task is taken up. */
+export function TaskMark(props: { readonly state: ThreadTaskRow["state"] }) {
+  return props.state === "pending" ? (
+    <span aria-hidden="true" className="status-mark" data-tone="neutral">
+      <Circle size={16} />
+    </span>
+  ) : (
+    <StatusMark state={TASK_MARKS[props.state]} />
+  );
 }
 
 /**
@@ -63,7 +82,7 @@ const TASK_STATE_WORDS: Readonly<Record<ThreadTaskRow["state"], string>> = {
  * not finish, so it takes the not-started mark instead of a spinner that would
  * say work is still going on.
  */
-function drawnState(task: ThreadTaskRow, turnRunning: boolean): ThreadTaskRow["state"] {
+export function drawnTaskState(task: ThreadTaskRow, turnRunning: boolean): ThreadTaskRow["state"] {
   return task.state === "running" && !turnRunning ? "pending" : task.state;
 }
 
@@ -76,6 +95,36 @@ function taskWording(task: ThreadTaskRow, turnRunning: boolean): string {
   return turnRunning && task.state === "running" && task.runningSummary !== undefined
     ? task.runningSummary
     : task.summary;
+}
+
+/** A task's state in words: one a stopped turn had in hand did not finish. */
+export function taskStateWords(task: ThreadTaskRow, turnRunning: boolean): string {
+  return task.state === "running" && !turnRunning ? "not finished" : TASK_STATE_WORDS[task.state];
+}
+
+/** One row of the list: its number, its mark and its words. */
+function taskItem(task: ThreadTaskRow, index: number, running: boolean): ReactNode {
+  return (
+    <li data-task-state={drawnTaskState(task, running)} key={task.id}>
+      <span aria-hidden="true" className="thread-tasks__index">
+        {index + 1}.
+      </span>
+      <span className="thread-tasks__mark">{taskIcon(drawnTaskState(task, running))}</span>
+      <span className="thread-tasks__summary">{taskWording(task, running)}</span>
+      {/* The mark is drawn for the eye only, so the state is said in words. */}
+      <span className="sr-only">, {taskStateWords(task, running)}</span>
+    </li>
+  );
+}
+
+/** The list alone, for a surface with a head of its own. */
+export function ThreadTaskSteps(props: { readonly tasks: ThreadTaskProgress }) {
+  const { tasks, running } = props.tasks;
+  return (
+    <ol aria-label="Task list" className="thread-tasks__list">
+      {tasks.map((task, index) => taskItem(task, index, running))}
+    </ol>
+  );
 }
 
 /** The disclosure id of Answers only's "N tasks hidden" line. */
@@ -92,18 +141,17 @@ export function ThreadTasksPanel(props: ThreadTasksPanelProps) {
   const { tasks, running } = props.tasks;
   // Answers only draws a transcript's tasks its own way (below); the choice
   // to open its hidden tasks is one of the turn's disclosures, so a change of
-  // level forgets it. The Tasks dock panel, which a person opened to see the
-  // list, always shows it whole.
+  // level forgets it.
   const level = useContext(ReplyDetailContext);
   const findOpen = useContext(RevealHiddenStepsContext);
   const disclosures = useReplyDisclosures();
   const tasksOpened = disclosures.isOpen(HIDDEN_TASKS_DISCLOSURE, false);
-  const answersOnly = props.alwaysOpen !== true && level === "answers";
+  const answersOnly = level === "answers";
   // The list stays open while the agent works through it, so the step in
   // hand is readable without a click, and folds to its summary once the turn
   // settles. Opening or folding it by hand wins over both.
   const [chosenOpen, setChosenOpen] = useState<boolean>();
-  const open = chosenOpen ?? (props.alwaysOpen === true || running);
+  const open = chosenOpen ?? running;
   const listId = useId();
   const completed = tasks.filter((task) => task.state === "completed").length;
   const failed = tasks.filter((task) => task.state === "failed").length;
@@ -135,23 +183,6 @@ export function ThreadTasksPanel(props: ThreadTasksPanelProps) {
       ? tasks.find((task) => task.state === "running" && task.runningSummary !== undefined)
       : undefined;
   if (tasks.length === 0) return null;
-  const item = (task: ThreadTaskRow, index: number) => (
-    <li data-task-state={drawnState(task, running)} key={task.id}>
-      <span aria-hidden="true" className="thread-tasks__index">
-        {index + 1}.
-      </span>
-      <span className="thread-tasks__mark">{taskIcon(drawnState(task, running))}</span>
-      <span className="thread-tasks__summary">{taskWording(task, running)}</span>
-      {/* The mark is drawn for the eye only, so the state is said in words. */}
-      <span className="sr-only">
-        ,{" "}
-        {task.state === "running" && !running
-          ? // A stopped turn's task in hand did not finish; the header says Incomplete.
-            "not finished"
-          : TASK_STATE_WORDS[task.state]}
-      </span>
-    </li>
-  );
   if (answersOnly) {
     // Kept in sight: a task that failed or waits on the person, and, while the
     // turn runs, the task in hand, which the Working line cannot name (it
@@ -166,7 +197,7 @@ export function ThreadTasksPanel(props: ThreadTasksPanelProps) {
     const offersLine = !findOpen && !running && hidden > 0;
     const showsAll = findOpen || (offersLine && tasksOpened);
     const shown = tasks.flatMap((task, index) =>
-      showsAll || keeps(task) ? [item(task, index)] : [],
+      showsAll || keeps(task) ? [taskItem(task, index, running)] : [],
     );
     if (shown.length === 0 && !offersLine) return null;
     return (
@@ -229,7 +260,7 @@ export function ThreadTasksPanel(props: ThreadTasksPanelProps) {
       </OctantButton>
       {open ? (
         <ol aria-label="Task list" className="thread-tasks__list" id={listId}>
-          {tasks.map(item)}
+          {tasks.map((task, index) => taskItem(task, index, running))}
         </ol>
       ) : null}
     </section>

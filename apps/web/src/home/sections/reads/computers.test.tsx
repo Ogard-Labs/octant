@@ -113,7 +113,7 @@ describe("Computers on Home", () => {
       readResources,
     });
 
-    await vi.waitFor(() => expect(metaOf("Studio")).toBe("Offline · Last seen 4m ago"));
+    await vi.waitFor(() => expect(metaOf("Studio")).toBe("OfflineLast seen 4m ago"));
     expect(readResources).not.toHaveBeenCalled();
   });
 

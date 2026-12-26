@@ -1,6 +1,7 @@
 import { compactTokenCount } from "../context/contextInspectorModel";
 import { providerUsageColorForKind } from "@octant/theme";
 import { hasProviderLogo } from "../providers/ProviderGlyph";
+import { interfaceLocale } from "../theme/interfaceLocale";
 
 export type HistoryMetric = "tokens" | "cost";
 export type HistoryCostBasis = "apiEstimateUsd" | "providerRecordedUsd";
@@ -35,7 +36,7 @@ export function axisValue(value: number, metric: HistoryMetric): string {
         maximumFractionDigits: 12,
       }).format(value);
 }
-const dayFormat = new Intl.DateTimeFormat(undefined, {
+const dayFormat = new Intl.DateTimeFormat(interfaceLocale, {
   month: "short",
   day: "numeric",
   timeZone: "UTC",

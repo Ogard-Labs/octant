@@ -601,4 +601,71 @@ describe("CodeSettingsView", () => {
     expect(screen.getByRole("switch", { name: "Language services" })).toBeChecked();
     expect(field).toHaveValue("editor");
   });
+
+  it("renders detected language servers and debug adapters under Editor & terminal and toggles presets", async () => {
+    const update = vi.fn(async () => true);
+    const readCodeToolchains = vi.fn(async () => ({
+      bundledTypeScript: {
+        enabled: true,
+        available: true,
+        languages: ["typescript" as never],
+      },
+      languageServers: [
+        {
+          id: "pyright",
+          source: "preset" as const,
+          displayName: "Pyright (Python)",
+          languages: ["python" as never],
+          launchClass: "static" as const,
+          executablePath: "/usr/local/bin/pyright-langserver",
+          args: ["--stdio"],
+          available: true,
+          enabled: true,
+        },
+      ],
+      debugAdapters: [
+        {
+          id: "go-delve",
+          adapterId: "10000000-0000-4000-8000-00000000d003/go-delve" as never,
+          source: "preset" as const,
+          displayName: "Go (Delve)",
+          runtimes: ["go" as never],
+          importTypes: ["go" as never],
+          executablePath: "/usr/local/bin/dlv",
+          args: ["dap"],
+          available: true,
+          enabled: true,
+          declaration: {
+            runtimes: ["go" as never],
+            importTypes: ["go" as never],
+            debugPorts: 0 as const,
+            launchArguments: { type: "go", program: "{{program}}" },
+          },
+        },
+      ],
+    }));
+    const user = userEvent.setup();
+    render(
+      <CodeSettingsView
+        onUpdate={update}
+        part="editor"
+        readCodeToolchains={readCodeToolchains}
+        settings={settings as never}
+      />,
+    );
+
+    const pyrightSwitch = await screen.findByRole("switch", { name: "Pyright (Python)" });
+    expect(pyrightSwitch).toBeChecked();
+    expect(screen.getByRole("switch", { name: "Go (Delve)" })).toBeChecked();
+    expect(screen.getByText(/Found at \/usr\/local\/bin\/pyright-langserver/)).toBeVisible();
+
+    await user.click(pyrightSwitch);
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        codeToolchains: expect.objectContaining({
+          disabledPresetIds: ["pyright"],
+        }),
+      }),
+    );
+  });
 });

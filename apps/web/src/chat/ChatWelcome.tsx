@@ -47,6 +47,7 @@ import { useDraftAgentsChoice } from "../providers/agentsModelSettings";
 import { StartPlanUsageStrip } from "../usage/ComposerPlanUsage";
 import { ThreadComposer } from "../composer/ThreadComposer";
 import { WelcomeHeading } from "../composer/WelcomeHeading";
+import { useStartPlaceholder } from "../home/homeComposerSlot";
 import { ComposerVoiceButton } from "../voice/ComposerVoiceButton";
 import { NewThreadFoot, type NewThreadFootProps } from "../shell/NewThreadFoot";
 import { ComposerInput, type ComposerInputElement } from "../composer/ComposerInput";
@@ -106,6 +107,7 @@ export interface ChatWelcomeProps {
 
 export function ChatWelcome(props: ChatWelcomeProps) {
   const ready = props.status === undefined || props.status === "ready";
+  const placeholder = useStartPlaceholder("Ask anything, or pick a Project to begin…");
   // The thread about to start may choose its agents' model, as an open one does.
   const agentsChoice = useDraftAgentsChoice("chat-welcome");
   const [prompt, setPrompt] = useNewTaskPrompt();
@@ -479,7 +481,7 @@ export function ChatWelcome(props: ChatWelcomeProps) {
                   atMenu.sync(event.currentTarget.value, event.currentTarget.selectionStart);
                 }}
                 onKeyDown={handleKeyDown}
-                placeholder="Ask anything, or pick a Project to begin…"
+                placeholder={placeholder}
                 ref={textareaRef}
                 value={prompt}
               />

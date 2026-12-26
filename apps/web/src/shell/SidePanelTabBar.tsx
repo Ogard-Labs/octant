@@ -1,5 +1,6 @@
 import {
   Fragment,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -9,7 +10,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
-import { Ellipsis, GripVertical, Plus, X } from "../ui/icons";
+import { ChevronRight, Ellipsis, GripVertical, Plus, X } from "../ui/icons";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import {
   OctantContextMenuContent,
@@ -307,24 +308,47 @@ function SidePanelFoldedTabs(props: {
   );
 }
 
+/** A handful of other tools stands with the first ones: a fold would only hide them. */
+const FOLDED_TOOLS_FROM = 3;
+
 /**
- * Shown inside the side panel when it is open with no tool tabs yet: a quiet,
- * centred launcher offering the thread's available tools directly (and
- * answering their single-letter shortcut keys) instead of duplicating the
- * floating Environment card inside the side panel. It groups the tools as Add
- * tool does: the common tools, then More tools and Devices under their names.
- * A row says what is going on in its tool, and the pull requests the thread is
- * linked to close the list.
+ * Shown inside the side panel when it is open with no tool tabs yet. The tools
+ * that fit the thread stand first as tiles: the common ones, then any other
+ * tool with something going on in it. The pull requests the thread is linked to
+ * follow, and the remaining tools wait behind one **More tools** row. A tile
+ * never moves while the list is in view, so a count that arrives late cannot
+ * put another tool under the pointer. A letter opens its tool, folded or not.
  */
 export function SidePanelEmptyPicker(props: SidePanelAddMenuProps) {
   const groups = groupDockTools(props.tools);
   const allTools = groups.flatMap((group) => group.surfaces);
   const [showAll, setShowAll] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreId = useId();
   const references = props.references ?? [];
   const shown = showAll ? references : references.slice(0, INITIAL_RELATED_REQUESTS);
   if (allTools.length === 0 && references.length === 0) {
     return <OctantEmpty message="This thread has no tools to open here." title="No tools" />;
   }
+
+  const common = groups.find((group) => group.label === "Core tools")?.surfaces ?? [];
+  const others = groups.filter((group) => group.label !== "Core tools");
+  const quiet = others
+    .map((group) => ({
+      label: group.label,
+      surfaces: group.surfaces.filter((tool) => props.states?.[tool.id] === undefined),
+    }))
+    .filter((group) => group.surfaces.length > 0);
+  const quietCount = quiet.reduce((count, group) => count + group.surfaces.length, 0);
+  const folds = common.length > 0 && quietCount >= FOLDED_TOOLS_FROM;
+  const leading = folds
+    ? [
+        ...common,
+        ...others.flatMap((group) =>
+          group.surfaces.filter((tool) => props.states?.[tool.id] !== undefined),
+        ),
+      ]
+    : allTools;
 
   function choose(tool: DockToolButton) {
     if (tool.disabledReason !== undefined) return;
@@ -340,7 +364,7 @@ export function SidePanelEmptyPicker(props: SidePanelAddMenuProps) {
     props.onChoose(tool.id);
   }
 
-  function renderToolRow(tool: DockToolButton) {
+  function renderTool(tool: DockToolButton, className: string) {
     const key = ADD_KEYS[tool.id];
     const disabled = tool.disabledReason !== undefined;
     const state = props.states?.[tool.id];
@@ -354,21 +378,25 @@ export function SidePanelEmptyPicker(props: SidePanelAddMenuProps) {
             }
           : {})}
         {...(key === undefined ? {} : { "aria-keyshortcuts": key })}
-        className="side-panel-empty__item"
+        className={className}
         key={tool.id}
         onClick={() => choose(tool)}
         type="button"
         variant="ghost"
       >
-        <DockToolIcon surface={tool.id} />
-        <span className="side-panel-empty__label">{tool.label}</span>
-        {/* The space keeps the two apart in the row's spoken name. */}
-        {state === undefined ? null : (
-          <>
-            {" "}
-            <span className="side-panel-empty__state">{state}</span>
-          </>
-        )}
+        <span aria-hidden="true" className="side-panel-empty__icon">
+          <DockToolIcon surface={tool.id} />
+        </span>
+        <span className="side-panel-empty__words">
+          <span className="side-panel-empty__label">{tool.label}</span>
+          {/* The space keeps the two apart in the tool's spoken name. */}
+          {state === undefined ? null : (
+            <>
+              {" "}
+              <span className="side-panel-empty__state">{state}</span>
+            </>
+          )}
+        </span>
         {key === undefined ? null : <OctantKbd decorative>{key}</OctantKbd>}
       </OctantButton>
     );
@@ -378,47 +406,68 @@ export function SidePanelEmptyPicker(props: SidePanelAddMenuProps) {
     <div aria-label="Open a tool" className="side-panel-empty" onKeyDown={onKeyDown} role="region">
       <div className="side-panel-empty__menu">
         <h2 className="side-panel-empty__title">Open a tool</h2>
-        {groups.map((group, index) => (
-          <Fragment key={group.label}>
-            {index === 0 ? null : <div aria-hidden="true" className="side-panel-empty__divider" />}
-            {group.label === "Core tools" ? null : (
-              <p className="side-panel-empty__section-label">{group.label}</p>
-            )}
-            <div className="side-panel-empty__list">{group.surfaces.map(renderToolRow)}</div>
-          </Fragment>
-        ))}
+        {leading.length === 0 ? null : (
+          <div className="side-panel-empty__tiles">
+            {leading.map((tool) => renderTool(tool, "side-panel-empty__tile"))}
+          </div>
+        )}
         {references.length === 0 ? null : (
-          <>
-            <div aria-hidden="true" className="side-panel-empty__divider" />
+          <div className="side-panel-empty__group">
             <p className="side-panel-empty__section-label">
               {references.length === 1 ? "Pull request" : "Pull requests"}
             </p>
-            <div className="side-panel-empty__list">
-              {shown.map((reference, index) => (
-                <OctantButton
-                  className="side-panel-empty__item"
-                  key={reference.id}
-                  autoFocus={showAll && index === INITIAL_RELATED_REQUESTS}
-                  onClick={reference.onOpen}
-                  type="button"
-                  variant="ghost"
-                >
-                  <DockPullRequestLabel reference={reference} />
-                </OctantButton>
-              ))}
-              {shown.length < references.length ? (
-                <OctantButton
-                  className="side-panel-empty__item"
-                  onClick={() => setShowAll(true)}
-                  type="button"
-                  variant="ghost"
-                >
-                  Show {references.length - shown.length} more
-                </OctantButton>
-              ) : null}
-            </div>
-          </>
+            {shown.map((reference, index) => (
+              <OctantButton
+                className="side-panel-empty__item"
+                key={reference.id}
+                autoFocus={showAll && index === INITIAL_RELATED_REQUESTS}
+                onClick={reference.onOpen}
+                type="button"
+                variant="ghost"
+              >
+                <DockPullRequestLabel reference={reference} />
+              </OctantButton>
+            ))}
+            {shown.length < references.length ? (
+              <OctantButton
+                className="side-panel-empty__item"
+                onClick={() => setShowAll(true)}
+                type="button"
+                variant="ghost"
+              >
+                Show {references.length - shown.length} more
+              </OctantButton>
+            ) : null}
+          </div>
         )}
+        {folds ? (
+          <div className="side-panel-empty__group">
+            <OctantButton
+              aria-controls={moreId}
+              aria-expanded={moreOpen}
+              className="side-panel-empty__item side-panel-empty__more"
+              onClick={() => setMoreOpen((open) => !open)}
+              type="button"
+              variant="ghost"
+            >
+              <ChevronRight aria-hidden="true" size={16} />
+              <span className="side-panel-empty__label">More tools</span>{" "}
+              <span className="side-panel-empty__state">{quietCount}</span>
+            </OctantButton>
+            <div className="side-panel-empty__rest" hidden={!moreOpen} id={moreId}>
+              {quiet.map((group) => (
+                <Fragment key={group.label}>
+                  {group.label === "More tools" ? null : (
+                    <p className="side-panel-empty__section-label">{group.label}</p>
+                  )}
+                  <div className="side-panel-empty__rows">
+                    {group.surfaces.map((tool) => renderTool(tool, "side-panel-empty__item"))}
+                  </div>
+                </Fragment>
+              ))}
+            </div>
+          </div>
+        ) : null}
       </div>
     </div>
   );

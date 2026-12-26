@@ -406,20 +406,22 @@ function CreateForm({
                   }}
                 />
               </OctantField>
-              <OctantField>
-                <OctantFieldLabel htmlFor={id + "-anchor"}>
-                  {format ? selectionLabels[kind] : "Selection"}
-                </OctantFieldLabel>
-                <OctantInput
-                  id={id + "-anchor"}
-                  placeholder="Paragraph, cell or shape"
-                  maxLength={256}
-                  value={anchor}
-                  autoComplete="off"
-                  disabled={busy || format !== "sheets"}
-                  onChange={(event) => update({ anchor: event.currentTarget.value })}
-                />
-              </OctantField>
+              {/* Only a sheet has a choice of place: a document starts at its top. */}
+              {format === "sheets" && (
+                <OctantField>
+                  <OctantFieldLabel htmlFor={id + "-anchor"}>
+                    {selectionLabels.formula}
+                  </OctantFieldLabel>
+                  <OctantInput
+                    id={id + "-anchor"}
+                    maxLength={256}
+                    value={anchor}
+                    autoComplete="off"
+                    disabled={busy}
+                    onChange={(event) => update({ anchor: event.currentTarget.value })}
+                  />
+                </OctantField>
+              )}
               <OctantField>
                 <OctantFieldLabel htmlFor={id + "-text"}>Initial content</OctantFieldLabel>
                 <OctantTextarea

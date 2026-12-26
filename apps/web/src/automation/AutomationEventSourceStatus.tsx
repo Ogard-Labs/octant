@@ -5,6 +5,9 @@ import type {
   AutomationEventSourceCheckpoint,
 } from "@octant/contracts";
 import { AUTOMATION_WEBHOOK_INTEGRATION_ID } from "@octant/contracts/automation";
+import type { StatusPresentation } from "@octant/theme/status-presentation";
+import { PageSection } from "../surface/PageSection";
+import { StateCell } from "../surface/SurfaceTableCells";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
@@ -23,13 +26,15 @@ function notRunSentence(count: number, integrationId: string): string {
   return `${count} ${count === 1 ? "event" : "events"} did not start a run since this automation was armed, because they did not match it.`;
 }
 
-/** What a source is doing, after its name: "Webhook: watching." */
-const SOURCE_PHASE_WORDS: Readonly<Record<AutomationEventSourceCheckpoint["phase"], string>> = {
-  arming: "noting what is there",
-  watching: "watching",
-  held: "held for your review",
-  unavailable: "unavailable",
-  "needs-rearm": "stopped until you re-arm it",
+/** What a source is doing, as the states of every list are drawn. */
+const SOURCE_PHASES: Readonly<
+  Record<AutomationEventSourceCheckpoint["phase"], StatusPresentation>
+> = {
+  arming: { tone: "progress", glyph: "spinner", label: "Noting what is there" },
+  watching: { tone: "positive", glyph: "check-circle", label: "Watching" },
+  held: { tone: "held", glyph: "shield", label: "Held for your review" },
+  unavailable: { tone: "negative", glyph: "cross", label: "Unavailable" },
+  "needs-rearm": { tone: "held", glyph: "pause", label: "Stopped until you re-arm it" },
 };
 
 export function AutomationEventSourceStatus(props: {
@@ -56,15 +61,16 @@ export function AutomationEventSourceStatus(props: {
       : undefined;
   const refresh = (
     <OctantButton
-      className="automation-event-refresh"
+      aria-label="Refresh event status"
+      size="sm"
       type="button"
-      variant="secondary"
+      variant="ghost"
       onClick={() => {
         setUnconfirmed(false);
         props.refresh();
       }}
     >
-      Refresh event status
+      Refresh
     </OctantButton>
   );
   async function rearm() {
@@ -112,22 +118,38 @@ export function AutomationEventSourceStatus(props: {
     );
   }
   return (
-    <section className="automation-detail__facts" aria-label="Event input status">
-      <p>
-        {automation.trigger.sourceLabel ?? "Integration events"}:{" "}
-        {automation.lifecycle === "enabled"
-          ? SOURCE_PHASE_WORDS[source?.phase ?? "arming"]
-          : "paused"}
-        .
-      </p>
-      <p>
-        {automation.trigger.automaticStartLimit === undefined
-          ? "No limit on runs."
-          : `Stops after ${String(automation.trigger.automaticStartLimit)} runs, with ${String(Math.max(0, automation.trigger.automaticStartLimit - (source?.automaticStarts ?? 0)))} left.`}
-      </p>
-      {props.notRun === undefined || props.notRun === 0 ? null : (
-        <p>{notRunSentence(props.notRun, automation.trigger.integrationId)}</p>
-      )}
+    <section aria-label="Event input status" className="automation-events">
+      <PageSection actions={refresh} label="Events">
+        <dl className="automation-detail__facts">
+          <div>
+            <dt>Source</dt>
+            <dd className="automation-events__source">
+              {automation.trigger.sourceLabel ?? "Integration events"}
+              <StateCell
+                state={
+                  automation.lifecycle === "enabled"
+                    ? SOURCE_PHASES[source?.phase ?? "arming"]
+                    : { tone: "neutral", glyph: "pause", label: "Paused" }
+                }
+              />
+            </dd>
+          </div>
+          <div>
+            <dt>Runs</dt>
+            <dd>
+              {automation.trigger.automaticStartLimit === undefined
+                ? "No limit on runs."
+                : `Stops after ${String(automation.trigger.automaticStartLimit)} runs, with ${String(Math.max(0, automation.trigger.automaticStartLimit - (source?.automaticStarts ?? 0)))} left.`}
+            </dd>
+          </div>
+          {props.notRun === undefined || props.notRun === 0 ? null : (
+            <div>
+              <dt>Left out</dt>
+              <dd>{notRunSentence(props.notRun, automation.trigger.integrationId)}</dd>
+            </div>
+          )}
+        </dl>
+      </PageSection>
       {source?.reason === undefined ? null : (
         <p role="status">
           {source.reason === "busy-input"
@@ -162,12 +184,11 @@ export function AutomationEventSourceStatus(props: {
           ))}
         </ul>
       ) : null}
-      {deliveries === undefined ? refresh : null}
       {automation.lifecycle === "enabled" &&
       (source?.phase === "held" || source?.phase === "needs-rearm") ? (
         <OctantButton
           type="button"
-          variant="secondary"
+          variant="default"
           onClick={() => {
             setReview(automation);
             setMessage(undefined);
@@ -177,13 +198,9 @@ export function AutomationEventSourceStatus(props: {
         </OctantButton>
       ) : null}
       {deliveries === undefined ? null : (
-        <section aria-label="Delivery history" className="automation-webhook-history">
-          <header>
-            <h4 className="oct-section-label">Recent deliveries</h4>
-            {refresh}
-          </header>
+        <PageSection ariaLabel="Delivery history" label="Recent deliveries">
           <AutomationWebhookDeliveries automationId={automation.id} load={deliveries} />
-        </section>
+        </PageSection>
       )}
       <OctantDialogPresence>
         {review !== undefined ? (

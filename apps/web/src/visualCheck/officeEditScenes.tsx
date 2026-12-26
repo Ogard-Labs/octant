@@ -120,9 +120,19 @@ function useRefusedSave(): void {
   }, []);
 }
 
+/** The same file at rest: its name and actions on one row over its paragraphs. */
+function OfficePreviewScene() {
+  const [client] = useState(changedFileClient);
+  return <OfficeDocument client={client} />;
+}
+
 function OfficeEditConflictScene() {
   const [client] = useState(changedFileClient);
   useRefusedSave();
+  return <OfficeDocument client={client} />;
+}
+
+function OfficeDocument(props: { readonly client: PreviewClient }) {
   return (
     <DocumentComposerProvider scope="primary">
       <DocumentPaneActive value>
@@ -133,7 +143,7 @@ function OfficeEditConflictScene() {
           <DocumentModule
             localDocuments={[{ target: MANIFEST.target, origin: "Reports" }]}
             onOpenFile={() => undefined}
-            previewClient={client}
+            previewClient={props.client}
             subject={SUBJECT}
           />
         </div>
@@ -143,6 +153,11 @@ function OfficeEditConflictScene() {
 }
 
 export const OFFICE_EDIT_RENDERERS = [
+  {
+    id: "office-preview",
+    render: () => <OfficePreviewScene />,
+    settled: drawn('.preview-document [data-selected="true"]'),
+  },
   {
     id: "office-edit-conflict",
     render: () => <OfficeEditConflictScene />,

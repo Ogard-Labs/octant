@@ -38,6 +38,11 @@ export const braces16: IconDrawing = {
   box: 16,
   line: "M6.25 2.25H5.5a1.75 1.75 0 0 0-1.75 1.75v2.25A1.75 1.75 0 0 1 2 8a1.75 1.75 0 0 1 1.75 1.75V12a1.75 1.75 0 0 0 1.75 1.75h.75M9.75 2.25h.75a1.75 1.75 0 0 1 1.75 1.75v2.25A1.75 1.75 0 0 0 14 8a1.75 1.75 0 0 0-1.75 1.75V12a1.75 1.75 0 0 1-1.75 1.75h-.75",
 };
+// Two pages standing side by side.
+export const columnsTwo16: IconDrawing = {
+  box: 16,
+  line: "M2.75 1.75h2.5a1 1 0 0 1 1 1v10.5a1 1 0 0 1-1 1h-2.5a1 1 0 0 1-1-1V2.75a1 1 0 0 1 1-1ZM10.75 1.75h2.5a1 1 0 0 1 1 1v10.5a1 1 0 0 1-1 1h-2.5a1 1 0 0 1-1-1V2.75a1 1 0 0 1 1-1Z",
+};
 export const chevronsUpDown16: IconDrawing = {
   box: 16,
   line: "M4.75 6.25 8 3l3.25 3.25M4.75 9.75 8 13l3.25-3.25",
@@ -98,6 +103,11 @@ export const loader16: IconDrawing = { box: 16, line: "M8 1.75A6.25 6.25 0 1 1 1
 export const mic16: IconDrawing = {
   box: 16,
   line: "M8 1.25A2.25 2.25 0 0 1 10.25 3.5v4a2.25 2.25 0 0 1-4.5 0v-4A2.25 2.25 0 0 1 8 1.25ZM3.25 7.5a4.75 4.75 0 0 0 9.5 0M8 12.25v2.5",
+};
+// A keyboard: the family has only the prompt a terminal shows.
+export const keyboard16: IconDrawing = {
+  box: 16,
+  line: "M2.75 3.25h10.5a1.5 1.5 0 0 1 1.5 1.5v6.5a1.5 1.5 0 0 1-1.5 1.5H2.75a1.5 1.5 0 0 1-1.5-1.5v-6.5a1.5 1.5 0 0 1 1.5-1.5ZM4.75 6.75h.01M8 6.75h.01M11.25 6.75h.01M5.75 9.75h4.5",
 };
 export const move16: IconDrawing = {
   box: 16,

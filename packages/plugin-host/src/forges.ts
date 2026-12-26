@@ -14,7 +14,7 @@ import {
   type ForgeAdapter,
   type ForgeCapability,
   type ForgeViewerPermissions,
-} from "@octant/plugin-api/forge";
+} from "./ports/forge";
 
 type ForgeAdapterMethod = Exclude<
   keyof ForgeAdapter,

@@ -823,13 +823,13 @@ describe.each(["dark", "light"] as const)("text on a card that asks in %s", (sch
     expect(answers.map((name) => toHex(parseColor(card().get(name))))).toEqual(ANSWERS[scheme]);
   });
 
-  it("keeps the kind, the question, the reason, the place, where and the call readable", () => {
+  it("keeps who asks, the question, the reason, the place, where and the call readable", () => {
     const panel = card();
     const page = parseColor(root(scheme).get("--octant-workspace"));
     const head = panel.child(declarations(askCards, ".ask-card__head"));
-    const badge = head.child(declarations(askCards, ".ask-card__badge"));
+    const meta = head.child(declarations(askCards, ".ask-card__meta"));
     const scores = {
-      kind: score(badge, [badge, panel], page),
+      who: score(meta, [panel], page),
       place: score(head.child(declarations(askCards, ".ask-card__place")), [panel], page),
       question: score(panel.child(declarations(askCards, ".ask-card__title")), [panel], page),
       reason: score(panel.child(declarations(askCards, ".ask-card__reason")), [panel], page),

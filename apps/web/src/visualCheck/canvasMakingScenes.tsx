@@ -25,6 +25,7 @@ import { CanvasDesignSystemPanel } from "../canvas/CanvasDesignSystemPanel";
 import { CanvasDocument } from "../canvas/CanvasDocument";
 import { CanvasGeneratorDialog } from "../canvas/CanvasGeneratorDialog";
 import { CanvasPowerPointDownloadDialog } from "../canvas/CanvasPowerPointDownloadDialog";
+import { CanvasWordDownloadDialog } from "../canvas/CanvasWordDownloadDialog";
 import { CanvasSpreadsheetDownloadDialog } from "../canvas/CanvasSpreadsheetDownloadDialog";
 import { chatProvenance } from "../canvas/test-fixtures";
 import { Surface } from "../surface/SurfaceHeader";
@@ -283,7 +284,10 @@ const GALLERY: ArtifactLibraryListing = {
   }),
 };
 
-function ArtifactsScene(props: { readonly listing: ArtifactLibraryListing }) {
+function ArtifactsScene(props: {
+  readonly listing: ArtifactLibraryListing;
+  readonly view?: "gallery" | "list";
+}) {
   return (
     <Surface ariaLabel="Artifact library" header={<ArtifactLibraryHeader {...STARTS} />}>
       <ArtifactLibraryView
@@ -296,7 +300,7 @@ function ArtifactsScene(props: { readonly listing: ArtifactLibraryListing }) {
         onOpen={noop}
         onViewChange={noop}
         pageHeader="shell"
-        view="gallery"
+        view={props.view ?? "gallery"}
       />
     </Surface>
   );
@@ -409,6 +413,19 @@ function SavePowerPointScene() {
   );
 }
 
+function SaveWordScene() {
+  return (
+    <CanvasWordDownloadDialog
+      definition={DOWNLOADS}
+      headVersionId={VERSION_ID}
+      onClose={noop}
+      onDownload={noop}
+      sequence={3}
+      versionId={VERSION_ID}
+    />
+  );
+}
+
 export const CANVAS_MAKING_RENDERERS = [
   { id: "canvas-generator-references", render: () => <GeneratorScene /> },
   { id: "canvas-saved-looks", render: () => <SavedLooksScene /> },
@@ -420,4 +437,5 @@ export const CANVAS_MAKING_RENDERERS = [
   { id: "canvas-save-excel", render: () => <SaveSpreadsheetScene format="xlsx" /> },
   { id: "canvas-save-csv", render: () => <SaveSpreadsheetScene format="csv" /> },
   { id: "canvas-save-powerpoint", render: () => <SavePowerPointScene /> },
+  { id: "canvas-save-word", render: () => <SaveWordScene /> },
 ];

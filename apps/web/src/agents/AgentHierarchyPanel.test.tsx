@@ -54,11 +54,13 @@ describe("AgentHierarchyPanel", () => {
     render(<AgentHierarchyPanel entries={entries} creationPosture="automatic" />);
 
     const working = screen.getByRole("region", { name: "Working" });
-    expect(within(working).getByRole("button", { name: /Active research/ })).toHaveTextContent(
-      "Working · Research · provider-a · gpt-6-astra",
-    );
+    expect(
+      within(working).getByRole("group", {
+        name: /^Active research\. Working, Research, provider-a, GPT 6 Astra/,
+      }),
+    ).toBeVisible();
     const finished = screen.getByRole("region", { name: "Finished" });
-    const rows = within(finished).getAllByRole("button");
+    const rows = within(finished).getAllByRole("group");
     expect(rows.map((row) => row.textContent)).toEqual([
       expect.stringContaining("Newer review"),
       expect.stringContaining("Older review"),
@@ -96,13 +98,13 @@ describe("AgentHierarchyPanel", () => {
       />,
     );
 
-    expect(screen.getByRole("button", { name: /Delivered review/ })).not.toHaveTextContent(
+    expect(screen.getByRole("group", { name: /^Delivered review/ })).not.toHaveTextContent(
       "Needs review",
     );
-    expect(screen.getByRole("button", { name: /Consumed review/ })).not.toHaveTextContent(
+    expect(screen.getByRole("group", { name: /^Consumed review/ })).not.toHaveTextContent(
       "Needs review",
     );
-    expect(screen.getByRole("button", { name: /Undelivered review/ })).toHaveTextContent(
+    expect(screen.getByRole("group", { name: /^Undelivered review/ })).toHaveTextContent(
       "Needs review",
     );
   });
@@ -185,7 +187,7 @@ describe("AgentHierarchyPanel", () => {
     expect(onOpen).toHaveBeenCalledWith("verify");
   });
 
-  it("marks each list row with its own provider's logo and names the model the picker shows", () => {
+  it("names each list row's provider and the model the picker shows", () => {
     const [live] = entries;
     const route = (provider: string, model: string) => ({
       requestedProviderInstanceId: provider,
@@ -227,14 +229,13 @@ describe("AgentHierarchyPanel", () => {
     );
 
     const working = screen.getByRole("region", { name: "Working" });
-    const [a, b, c] = within(working).getAllByRole("button");
-    expect(a?.querySelector('[data-driver-kind="codex"]')).not.toBeNull();
-    expect(a).toHaveTextContent("Codex · GPT Astra");
-    expect(b?.querySelector('[data-driver-kind="claude"]')).not.toBeNull();
-    expect(b).toHaveTextContent("Claude · Opus Sonata");
-    // A run that reported no route shows neither a mark nor a borrowed model.
-    expect(c?.querySelector("[data-driver-kind]")).toBeNull();
-    expect(c).toHaveTextContent("Model unknown");
+    const [a, b, c] = within(working).getAllByRole("group");
+    expect(a).toHaveTextContent("GPT Astra");
+    expect(a).toHaveAccessibleName(/Codex, GPT Astra/);
+    expect(b).toHaveTextContent("Opus Sonata");
+    expect(b).toHaveAccessibleName(/Claude, Opus Sonata/);
+    // A run that reported no route borrows no model from the thread.
+    expect(c).toHaveAccessibleName(/Model unknown/);
   });
 
   it("nests a provider-started subagent under the run that started it, with no separate section", () => {
@@ -260,7 +261,7 @@ describe("AgentHierarchyPanel", () => {
     );
     expect(screen.queryByRole("region", { name: "Observed children" })).not.toBeInTheDocument();
     const working = screen.getByRole("region", { name: "Working" });
-    expect(working).toHaveTextContent("Working · 3");
+    expect(screen.getByText("3 working")).toBeVisible();
     const rows = within(working).getAllByRole("listitem");
     expect(
       rows.map((row) => [row.textContent?.slice(0, 10), row.style.paddingInlineStart]),
@@ -269,7 +270,9 @@ describe("AgentHierarchyPanel", () => {
       ["Inspect pa", "16px"],
       ["Read tests", "32px"],
     ]);
-    expect(rows[1]).toHaveTextContent("Started by Codex");
+    expect(within(rows[1] as HTMLElement).getByRole("group")).toHaveAccessibleName(
+      /Started by Codex/,
+    );
   });
 
   it("draws provider-started subagents as leaf cards, so a thread with only those offers the graph", () => {
@@ -367,9 +370,9 @@ describe("AgentHierarchyPanel", () => {
       render(<AgentHierarchyPanel entries={[]} onOpenWorker={onOpenWorker} workers={workers} />);
 
       const section = screen.getByRole("region", { name: "Workers" });
-      expect(within(section).getByRole("heading", { name: "Workers · 2" })).toBeVisible();
+      expect(within(section).getByRole("heading", { name: "Workers" })).toBeVisible();
       expect(within(section).getByRole("button", { name: /Add dark mode/ })).toHaveTextContent(
-        "Working · 2 agents · 1 working",
+        /Working · 2 agents · 1 working/,
       );
       expect(within(section).getByRole("button", { name: /Audit dependencies/ })).toHaveTextContent(
         "Needs you",

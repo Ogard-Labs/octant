@@ -83,7 +83,7 @@ export function ZenTimer({ timer, reducedMotion, onAction, onElapsed }: ZenTimer
         aria-label="Timer status"
         aria-live="polite"
         aria-atomic="true"
-        className="zen-timer-status"
+        className={timer.status === "completed" ? "zen-timer-status" : "visually-hidden"}
         role="status"
       >
         {statusLabel}
@@ -93,7 +93,6 @@ export function ZenTimer({ timer, reducedMotion, onAction, onElapsed }: ZenTimer
           <OctantButton
             aria-label="Pause timer"
             onClick={() => onAction("pause")}
-            size="sm"
             type="button"
             variant="secondary"
           >
@@ -103,23 +102,23 @@ export function ZenTimer({ timer, reducedMotion, onAction, onElapsed }: ZenTimer
           <OctantButton
             aria-label="Start timer"
             onClick={() => onAction("start")}
-            size="sm"
             type="button"
             variant="secondary"
           >
             Start
           </OctantButton>
         )}
-        <OctantButton
-          aria-label="Reset timer"
-          disabled={timer.status === "idle" && timer.remainingMs === timer.durationMs}
-          onClick={() => onAction("reset")}
-          size="sm"
-          type="button"
-          variant="ghost"
-        >
-          Reset
-        </OctantButton>
+        {/* A timer that has not started has nothing to reset. */}
+        {timer.status === "idle" && timer.remainingMs === timer.durationMs ? null : (
+          <OctantButton
+            aria-label="Reset timer"
+            onClick={() => onAction("reset")}
+            type="button"
+            variant="secondary"
+          >
+            Reset
+          </OctantButton>
+        )}
       </div>
     </section>
   );

@@ -1,4 +1,5 @@
 import type { HostMemoryPressureLevel, HostMemoryStatus } from "@octant/contracts/host-control";
+import { interfaceLocale } from "../theme/interfaceLocale";
 
 export interface HostMemoryNotice {
   /** Stable for one event, so a dismissed notice stays dismissed. */
@@ -66,7 +67,7 @@ function stopDetail(stop: NonNullable<HostMemoryStatus["previousStop"]>): string
   return `It is running again. ${reading}${record}`;
 }
 
-const timeFormatter = new Intl.DateTimeFormat(undefined, {
+const timeFormatter = new Intl.DateTimeFormat(interfaceLocale, {
   dateStyle: "medium",
   timeStyle: "short",
 });

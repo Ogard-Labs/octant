@@ -18,7 +18,7 @@ import {
   type LinearIssueListPage,
   type LinearIssueRow,
 } from "@octant/contracts/linear-issues";
-import type { IntegrationHostPort } from "@octant/plugin-api/integration";
+import type { IntegrationHostPort } from "@octant/plugin-host/ports/integration";
 import {
   commentLinearIssue,
   createLinearIssue,

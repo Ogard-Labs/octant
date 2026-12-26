@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { CredentialRequests } from "./credentialRequests";
 import type { CredentialRequestReference } from "@octant/contracts/credential-request";
-import type { CredentialOperation } from "@octant/plugin-api/credential-request";
+import type { CredentialOperation } from "@octant/plugin-host/ports/credential-request";
 
 const operation: CredentialOperation = {
   id: "account-check",

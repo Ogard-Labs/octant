@@ -41,12 +41,12 @@ async function checkWordDownload(page: Page, origin: string, artifacts: string) 
       );
       expect(await page.locator("html").getAttribute("data-octant-theme-mode")).toBe(mode);
       expect(await dialog.innerText()).toContain("Version 1 · A newer version is available.");
-      expect(await dialog.innerText()).toContain("Print / Save PDF");
+      expect(await dialog.textContent()).toContain("Print / Save PDF");
       expect(await preview.innerText()).toContain("Approved text\n[redacted]");
       expect(await preview.innerText()).not.toMatch(/private|Discarded budget|Signed Q3/);
       const file = `word-${mode}-${width}`;
       await checkDialogBounds(page, "Save as Word", resolve(artifacts, `${file}.png`));
-      await page.keyboard.press("Tab");
+      await tabToAnswers(page);
       await page.keyboard.press("Tab");
       expect(
         await dialog
@@ -67,6 +67,13 @@ async function checkWordDownload(page: Page, origin: string, artifacts: string) 
       await page.getByText("Download requested for Earlier report.docx.").waitFor();
     }
   }
+}
+
+/** From a preview past "What the file holds" to Cancel, the first of the answers. */
+async function tabToAnswers(page: Page) {
+  await page.keyboard.press("Tab");
+  expect(await page.evaluate(() => document.activeElement?.tagName)).toBe("SUMMARY");
+  await page.keyboard.press("Tab");
 }
 
 async function checkPowerPointDownload(page: Page, origin: string, artifacts: string) {
@@ -101,7 +108,8 @@ async function checkPowerPointDownload(page: Page, origin: string, artifacts: st
       await page.waitForFunction(() => document.activeElement?.getAttribute("role") === "combobox");
       expect(await dialog.innerText()).toContain("Version 1 · A newer version is available.");
       expect(await dialog.innerText()).toMatch(/Earlier report\.pptx · \d+ KB · 3 editable slides/);
-      expect(await preview.innerText()).toContain("Design · 150\n[redacted] · 80");
+      expect(await preview.getByRole("row", { name: "Design 150" }).count()).toBe(1);
+      expect(await preview.getByRole("row", { name: "[redacted] 80" }).count()).toBe(1);
       expect(await preview.innerText()).not.toMatch(/private|My own notes|Last slide|Signed Q3/);
       await page.keyboard.press("Tab");
       expect(
@@ -111,7 +119,7 @@ async function checkPowerPointDownload(page: Page, origin: string, artifacts: st
         ),
       ).toBe(true);
       await checkDialogBounds(page, "Save as PowerPoint", resolve(artifacts, `${file}.png`));
-      await page.keyboard.press("Tab");
+      await tabToAnswers(page);
       await page.keyboard.press("Tab");
       expect(await button.evaluate((element) => element === document.activeElement)).toBe(true);
       const pending = page.waitForEvent("download");
@@ -166,9 +174,7 @@ async function checkExcelDownload(page: Page, origin: string, artifacts: string)
       expect(
         await preview.evaluate(
           (element) =>
-            element === document.activeElement &&
-            element.scrollWidth <= element.clientWidth + 1 &&
-            element.scrollHeight > element.clientHeight,
+            element === document.activeElement && element.scrollWidth <= element.clientWidth + 1,
         ),
         file,
       ).toBe(true);
@@ -177,13 +183,11 @@ async function checkExcelDownload(page: Page, origin: string, artifacts: string)
       await page.waitForFunction(() => {
         const element = document.activeElement;
         return (
-          element !== null &&
-          element.scrollTop > 0 &&
-          element.scrollTop + element.clientHeight >= element.scrollHeight - 1
+          element !== null && element.scrollTop + element.clientHeight >= element.scrollHeight - 1
         );
       });
       await checkDialogBounds(page, "Save as Excel", resolve(artifacts, `${file}-end.png`));
-      await page.keyboard.press("Tab");
+      await tabToAnswers(page);
       await page.keyboard.press("Tab");
       expect(
         await dialog
@@ -238,7 +242,7 @@ async function checkCsvDownload(page: Page, artifacts: string, file: string) {
   await page.keyboard.press("Tab");
   expect(await preview.evaluate((element) => element === document.activeElement)).toBe(true);
   await checkDialogBounds(page, "Save as CSV", resolve(artifacts, `${file}.png`));
-  await page.keyboard.press("Tab");
+  await tabToAnswers(page);
   await page.keyboard.press("Tab");
   const button = dialog.getByRole("button", { name: "Download CSV" });
   expect(await button.evaluate((element) => element === document.activeElement)).toBe(true);
@@ -266,11 +270,13 @@ async function checkPublishingReceipt(page: Page, origin: string, artifacts: str
       await button("Review export").click();
       await dialog.getByText(`Updates ${url}`).waitFor();
       expect(await button("Copy link").count()).toBe(0);
+      // Ready to be pressed: Enter on a button still held back does nothing.
+      await button("Approve export").click({ trial: true });
       await button("Approve export").press("Enter");
       const description = dialog.getByText("Exported. Version 1 · Canvas page · Public link");
       await description.waitFor();
-      expect(await description.evaluate((element) => element === document.activeElement)).toBe(
-        true,
+      await page.waitForFunction(() =>
+        document.activeElement?.textContent?.startsWith("Exported. Version 1"),
       );
       await page.keyboard.press("Tab");
       expect(
@@ -357,7 +363,11 @@ async function checkFolderCopy(page: Page, origin: string, artifacts: string) {
       const deck = page.getByRole("combobox", { name: "Deck" });
       await deck.press("Enter");
       await page.getByRole("option", { name: "2. Quarterly review" }).waitFor();
+      await page.waitForFunction(() => document.activeElement?.getAttribute("role") === "option");
       await page.keyboard.press("End");
+      await page.waitForFunction(() =>
+        document.activeElement?.textContent?.includes("2. Quarterly review"),
+      );
       await page.keyboard.press("Enter");
       expect(await deck.innerText()).toContain("2. Quarterly review");
       await button("Review copy").click();

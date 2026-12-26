@@ -3,9 +3,14 @@ import { useEffect, useState, type RefObject } from "react";
 /**
  * The element's rendered width, kept current while it resizes. It is undefined
  * until a width has been measured, and stays undefined where the platform has
- * no resize observer, so a caller treats "unknown" as "room enough".
+ * no resize observer, so a caller treats "unknown" as "room enough". A caller
+ * whose element is drawn in another place names that place in `place`, so the
+ * new element is the one measured.
  */
-export function useElementWidth(target: RefObject<HTMLElement | null>): number | undefined {
+export function useElementWidth(
+  target: RefObject<HTMLElement | null>,
+  place?: string,
+): number | undefined {
   const [width, setWidth] = useState<number>();
   useEffect(() => {
     const element = target.current;
@@ -18,6 +23,6 @@ export function useElementWidth(target: RefObject<HTMLElement | null>): number |
     const observer = new ResizeObserver(read);
     observer.observe(element);
     return () => observer.disconnect();
-  }, [target]);
+  }, [target, place]);
   return width;
 }

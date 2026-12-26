@@ -1,4 +1,5 @@
 import "../styles/surface-table.css";
+import { artifactEditedAgo } from "@octant/domain";
 import { useId } from "react";
 import { Link, Lock } from "../ui/icons";
 import { AgeCell } from "../surface/SurfaceTableCells";
@@ -17,6 +18,8 @@ export interface ArtifactTableRowProps {
   readonly onExport?: (entry: ArtifactLibraryEntry) => void;
   readonly onSync?: (canvasId: ArtifactLibraryEntry["canvasId"]) => void;
   readonly onRestore?: (canvasId: ArtifactLibraryEntry["canvasId"]) => void;
+  /** The row stands where every artifact is of one Project, and says when it changed instead. */
+  readonly withoutProject?: boolean;
   readonly onTagAdd?: (canvasId: ArtifactLibraryEntry["canvasId"], tag: string) => void;
   readonly onTagRemove?: (canvasId: ArtifactLibraryEntry["canvasId"], tag: string) => void;
 }
@@ -59,7 +62,13 @@ export function ArtifactTableRow(props: ArtifactTableRowProps) {
         <span className="artifact-table-row__name">
           <span className="oct-row-label surface-table__label">{entry.title}</span>
           <span className="oct-meta surface-table__meta" id={`${rowId}-meta`}>
-            <ArtifactProject entry={entry} /> · {KIND_LABEL[entry.kind]}
+            {props.withoutProject === true ? (
+              `${KIND_LABEL[entry.kind]} · ${artifactEditedAgo(String(entry.updatedAt), props.observedAt)}`
+            ) : (
+              <>
+                <ArtifactProject entry={entry} /> · {KIND_LABEL[entry.kind]}
+              </>
+            )}
           </span>
         </span>
       </OctantButton>

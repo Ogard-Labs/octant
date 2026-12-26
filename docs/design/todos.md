@@ -249,38 +249,41 @@ A to-do may be started again; each start adds a link.
   Its mark is a checked box. The sidebar row counts
   open to-dos that have yet to start. The rail shows this total in the tooltip
   and accessible name, with no unread dot for the total alone.
-- **Page.** Flat on the page, like Agents, Artifacts and Automations: no card.
-  A display title "To-dos", one sentence of state in the meta ink ("4 open, 1
-  started", or "Nothing is open." when every to-do is done or dropped), and one
-  column at a 980px measure with these rows: quick add, the toolbar, then the
-  list (maintainer request, 2026-11-16). A list that holds no to-do has no
-  sentence and no toolbar, only quick add and the empty state; that is true
-  while the first read is out and for an empty last list shown after a failed
-  read, whose note then does not promise a list below it.
-- **Quick add.** A single line at the top of the list. Enter adds the to-do on
+- **Page.** Flat on the page, like the other list pages: no card. The large
+  title "To-dos", one sentence of state under it in the words of the page's
+  parts ("4 open, 1 with an agent", or "Nothing is open." when every to-do is
+  done or dropped), and one column at the shared list measure: quick add, then
+  the parts. A list that holds no to-do has no sentence and no Filter, only
+  quick add and the empty state; that is true while the first read is out and
+  for an empty last list shown after a failed read, whose note then does not
+  promise a list below it.
+- **Parts.** The page shows where each to-do stands instead of asking for it
+  with a switch: **Open** (no thread started from it), **With an agent**
+  (started), **Done**, and **Dropped** while Show dropped is on. Each part
+  has its name and count over a line; an empty part is left out. Done stays
+  folded to that one line until it is opened, since the page is for what is
+  left.
+- **Quick add.** A single 48px field at the top of the page, with "# tag" and
+  "@ Project" at its end until something is typed, and Add there after. Enter adds the to-do on
   top. `#word` adds a tag and `@name` picks a Project by name: the Project
   whose name, without spaces and ignoring case, is the word, or the only one
   that starts with it. A word that names no Project or several stays in the
   title. Both show as chips before the to-do is added, and removing a chip
   removes its word.
-- **Filters.** One toolbar under quick add: the state switch (All, Open,
-  Started, Done; Open, the default, includes started to-dos) on the left, each
-  button drawing only its word while its accessible name says the count
-  ("Open, 3"), so ticking a to-do off never changes the switch's width, and one
-  **Filter** menu on the right, its word ending where the Add button above
-  it ends. The
-  menu holds a Project group (this list's Projects and No Project), a Tag group
-  once the list has a tag, and Show dropped. Filter shows how many of those
-  choices are on (the state switch is not counted), and "Reset filters" clears
-  them and leaves the state alone. The filter is held by the open page and
-  starts at Open (maintainer request, 2026-11-16).
-- **Rows.** A round check, the title, Project chips, tags, and the linked
-  thread's state badge; Start and a more menu (Edit, Move up, Move down, Drop
-  or Bring back, Delete) appear on hover and keyboard focus. Selecting a row
+- **Filters.** One **Filter** menu in the page's header. It holds a Project
+  group (this list's Projects and No Project), a Tag group once the list has a
+  tag, and Show dropped. Filter shows how many of those choices are on, and
+  "Reset filters" clears them. The filter is held by the open page.
+- **Rows.** 48px: a round check and the title, and at the row's end its tags,
+  its Projects and, once started, how far the newest thread has come, which
+  opens that thread. A narrow column puts the tags and Projects under the
+  title. Start (Start again for a started to-do, Tick off once its thread is
+  settled) and a more menu (Edit, Move up, Move down, Drop or Bring back,
+  Delete) appear at the end on hover and keyboard focus. Selecting a row
   opens it in place for the title, notes, tags and this host's Projects; a
-  link to another host's Project is kept as it is. Rows drag to reorder, and
-  Move up and Move down do the same from the keyboard. Delete asks first and
-  removes the to-do from every device; Drop keeps it out of the list. The badge
+  link to another host's Project is kept as it is. Rows drag to reorder within
+  their part, and Move up and Move down do the same from the keyboard. Delete asks first and
+  removes the to-do from every device; Drop keeps it out of the list. The state
   reads each linked thread's own navigation row, including an existing
   authorized read from a paired host, keyed by that host's id; the list host
   does not project another computer's thread state.

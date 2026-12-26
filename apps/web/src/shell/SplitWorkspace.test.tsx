@@ -467,7 +467,7 @@ describe("SplitWorkspace", () => {
   });
 
   it.each([false, true])(
-    "leads a thread pane with where it runs, keeping provider marks for its tabs (multiple tabs: %s)",
+    "says nothing of this computer on a thread pane, keeping provider marks for its tabs (multiple tabs: %s)",
     (multiple) => {
       const handlers = splitCallbacks();
       const layout = decodeWorkspaceLayoutNode({
@@ -518,7 +518,8 @@ describe("SplitWorkspace", () => {
       );
 
       const handle = screen.getByTitle(/Drag to move or split$/);
-      expect(within(handle).getByRole("img", { name: "Runs on this computer" })).toBeVisible();
+      // This computer is the usual one, so nothing says it.
+      expect(within(handle).queryByRole("img", { name: /^Runs on/ })).toBeNull();
       if (multiple) {
         // The bar is tabs alone; the Project moves to the handle's tooltip.
         expect(within(handle).queryByText("repro-work")).toBeNull();
@@ -1491,7 +1492,7 @@ describe("SplitWorkspace", () => {
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
-  it("moves a thread pane when the drag starts on its environment mark", () => {
+  it("moves a thread pane when the drag starts on the mark of another computer", () => {
     const onDrop = vi.fn();
     const split = splitLayout();
     if (split.kind !== "split" || split.first.kind !== "pane") throw new Error("Expected a split");
@@ -1510,13 +1511,14 @@ describe("SplitWorkspace", () => {
           mode: "work",
           threadId: "00000000-0000-4000-8000-000000000614",
           title: "Quarterly notes",
+          hostId: "studio",
         },
       },
       second: split.second,
     });
     const { container } = render(<DragWorkspace layout={layout} onDrop={onDrop} />);
     prepareDragGeometry(container);
-    const mark = screen.getByRole("img", { name: "Runs on this computer" });
+    const mark = screen.getByRole("img", { name: /^Runs on/ });
 
     fireEvent.pointerDown(mark, { button: 0, clientX: 20, clientY: 16, pointerId: 9 });
     fireEvent.pointerMove(mark, { clientX: 410, clientY: 300, pointerId: 9 });

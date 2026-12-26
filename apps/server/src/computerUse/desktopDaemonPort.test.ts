@@ -14,7 +14,7 @@ import { tmpdir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { DesktopDaemonRequest } from "@octant/plugin-api/desktop-provider";
+import type { DesktopDaemonRequest } from "@octant/plugin-host/ports/desktop-provider";
 import {
   createDesktopDaemonPort,
   desktopDaemonSocketReady,

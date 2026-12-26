@@ -78,7 +78,7 @@ import {
   type SidebarDestinationActionContext,
 } from "../shell/pluginSidebarDestinationRegistry";
 import { ShellSidebar, type ShellSidebarProps } from "../shell/ShellSidebar";
-import { resolveRailPins } from "../shell/SidebarRail";
+import { railProjectStates, resolveRailPins } from "../shell/SidebarRail";
 import { useRailPinSetter } from "../shell/useRailPinSetter";
 import { githubPullRequestUrl, projectRepositoryHost } from "../threadBoard/githubPullRequestUrl";
 import {
@@ -768,6 +768,28 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     () => sidebarSearchRows([...rows.local, ...rows.remote], searchScope),
     [rows, searchScope],
   );
+  const projectStates = useMemo(
+    () =>
+      railProjectStates(
+        [...rows.local].map((thread) => {
+          const activity = threadRowActivity(thread);
+          return {
+            projectId: thread.projectId === undefined ? undefined : String(thread.projectId),
+            state:
+              thread.shelf !== undefined
+                ? undefined
+                : activity === "attention"
+                  ? ("asks" as const)
+                  : activity === "unread"
+                    ? ("done" as const)
+                    : activity === "working"
+                      ? ("working" as const)
+                      : undefined,
+          };
+        }),
+      ),
+    [rows.local],
+  );
   const { searchThreads } = actions;
   const searchInScope = useCallback(
     (query: string, signal: AbortSignal) =>
@@ -1018,6 +1040,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
               railPins: {
                 projects: railPinnedProjects.map((project) => ({
                   unread: props.navigation.unreadProjects.has(String(project.id)),
+                  state: projectStates.get(String(project.id)),
                   id: String(project.id),
                   name: project.name,
                   active: !props.pageOpen && String(activeProjectId) === String(project.id),
@@ -1045,6 +1068,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
           ? {
               rail: {
                 projects: projects.active.map((project) => ({
+                  state: projectStates.get(String(project.id)),
                   id: String(project.id),
                   name: project.name,
                   active: !props.pageOpen && String(activeProjectId) === String(project.id),
@@ -1085,7 +1109,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                       active: props.coordinatorFilter,
                       onChange: actions.setCoordinatorFilter,
                     }}
-                    statusHeadings={settings.sidebarListHeadings !== false}
+                    statusHeadings={settings.sidebarListHeadings === true}
                     groupsBelow={{
                       ids: [
                         ...serverProjects

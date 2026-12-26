@@ -165,7 +165,7 @@ describe("shell settings policy", () => {
       sidebarMaterial: "system",
       workspaceMaterial: "opaque",
       modeSwitcherPresentation: "buttons",
-      projectViewSwitcherPresentation: "dropdown",
+      projectViewSwitcherPresentation: "inline",
       pickComponentPropertyReads: 32,
       pickComponentDepth: 8,
       transcriptTextSize: "medium",

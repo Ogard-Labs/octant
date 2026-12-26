@@ -536,7 +536,9 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
             <TranscriptHandoff {...props.pendingHandoff} />
           </div>
         )}
-        {held ? null : props.queue}
+        {held || props.queue === undefined ? null : (
+          <div className="composer-pills">{props.queue}</div>
+        )}
         {isStart ? null : noticePill}
         {held ? null : (
           <div className="thread-composer__surface" ref={surfaceRef}>
@@ -726,7 +728,7 @@ function ComposerSendCell(props: {
           onClick={stop.onStop}
           size="icon"
           type="button"
-          variant={stopInPlace ? "default" : "ghost"}
+          variant={stopInPlace ? "ink" : "ghost"}
         >
           <Stop aria-hidden="true" size={16} weight="fill" />
         </OctantButton>

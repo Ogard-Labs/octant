@@ -63,12 +63,12 @@ describe("the secret card", () => {
     expect(
       within(row as HTMLElement).queryByRole("button", { name: "Save securely" }),
     ).not.toBeInTheDocument();
-    // The way out with an edge first, the answer that saves last in the ink.
+    // The quiet way out first, the answer that saves last in the accent.
     const answers = Array.from(form.querySelectorAll("[data-ask-answer]"));
     expect(
       answers.map((button) => [button.textContent, button.getAttribute("data-variant")]),
     ).toEqual([
-      ["Decline", "outline"],
+      ["Decline", "ghost"],
       ["Save securely", "solid"],
     ]);
     expect(input().compareDocumentPosition(save())).toBe(Node.DOCUMENT_POSITION_FOLLOWING);

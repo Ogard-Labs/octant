@@ -18,7 +18,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type RefObject,
@@ -85,8 +84,12 @@ import {
   type FirstPartyPluginComponentId,
 } from "./contributionRegistry";
 import { useFirstPartyPluginsEffective } from "./firstPartyPluginsEffective";
-import { SettingsOutlineRow, SETTINGS_OUTLINE_PAGES } from "./SettingsOutlineRow";
-import { SettingsNavigation, type SettingsNavigationItem } from "./SettingsNavigation";
+import { SettingsOutline } from "./SettingsOutline";
+import {
+  SettingsNavigation,
+  SettingsPageParts,
+  type SettingsNavigationItem,
+} from "./SettingsNavigation";
 import { useSettingsSaved, type SettingsWriteResult } from "./useSettingsSaved";
 import { SidebarDestinationSettings } from "./SidebarDestinationSettings";
 import { PluginSettingsSection } from "./PluginSettingsSection";
@@ -182,6 +185,8 @@ import {
   settingId,
 } from "../settings/registry";
 import { octantSettingsRegistry } from "../settings/octantSettingsRegistry";
+import { settingsPageOf, settingsPath } from "../settings/settingsPages";
+import { AppearancePreview } from "../theme/AppearancePreview";
 import { currentSettingsLink } from "../settings/movedSettings";
 import {
   AgentAutomationSettings,
@@ -259,6 +264,10 @@ import { ThemeAppearanceEditor } from "../theme/ThemeAppearanceEditor";
 import { AppUpdateSettings } from "../settings/AppUpdateSettings";
 import { DataFolderSettings } from "../settings/DataFolderSettings";
 import { BackgroundHostSettings } from "../settings/BackgroundHostSettings";
+import {
+  BuiltInIntegrationsSection,
+  BuiltInWorkspacesSection,
+} from "../settings/BuiltInFeatureSwitches";
 import {
   PackageDownloadDisclosure,
   PackageDownloadSettings,
@@ -475,6 +484,11 @@ const SECTION_LABELS: Readonly<Partial<Record<SettingsSectionId, string>>> = Obj
   octantSettingsRegistry.sections.map((s) => [s.id, s.label]),
 );
 
+/** Where each section is found, as a search's results name the place. */
+const SECTION_PATHS: Readonly<Partial<Record<SettingsSectionId, string>>> = Object.fromEntries(
+  octantSettingsRegistry.sections.map((s) => [s.id, settingsPath(s.id) ?? s.label]),
+);
+
 const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>> = {
   general: "Your profile, updates, and how Octant starts and quits.",
   notifications: "What Octant tells you, on this computer and on your phone.",
@@ -492,7 +506,8 @@ const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>>
   compaction: "How a long thread's history is summarized to make room.",
   worktrees: "Where worktrees are made, and when Octant cleans them up.",
   editor: "Where files open, how changes are drawn, and what terminals keep.",
-  skills: "Review skills, then trust and enable only what you want.",
+  connectors: "Connect services and MCP servers, and choose which tools agents can use.",
+  skills: "Discover, review, and enable SKILL.md folders from your Projects and computer.",
   integrations: "The services Octant connects to on this computer.",
   browser: "What the agent's Browser keeps: extensions, sign-ins, and what it may fetch or send.",
   permissions: "What you have allowed, files agents may not touch, and places they may reach.",
@@ -723,8 +738,10 @@ export function SettingsView(props: SettingsViewProps) {
     if ([listColumn, navigationScroll, pageColumn].every((column) => isDrawn(column.current))) {
       setIndexShown(false);
     }
-    // A link to one setting puts focus on its row.
-    if ((pendingDeepLink ?? props.initialDeepLink)?.setting !== undefined) return;
+    // A link to one setting puts focus on its row, and so does one to a page
+    // that is a part of another now.
+    const link = pendingDeepLink ?? props.initialDeepLink;
+    if (link !== undefined && currentSettingsLink(link).setting !== undefined) return;
     clearFocus();
     // In one column the title takes it, so a phone's keyboard stays down.
     const landing = !isDrawn(pageColumn.current)
@@ -884,7 +901,7 @@ export function SettingsView(props: SettingsViewProps) {
       : undefined;
   const currentSectionLabel = hasQuery
     ? "Search settings"
-    : (SECTION_LABELS[route.activeSection] ?? "Settings");
+    : (settingsPageOf(route.activeSection)?.label ?? "Settings");
   useLayoutEffect(() => {
     if (navigationScroll.current !== null) settleSettingsRail(navigationScroll.current);
   }, [route.activeSection]);
@@ -972,6 +989,14 @@ export function SettingsView(props: SettingsViewProps) {
             tabIndex={-1}
             {...rowEvents}
           >
+            {/* Links, not headings: the page already has its h1 and one h2 per
+              section, and this list only moves the reader between them. */}
+            {hasQuery || subPage !== undefined ? null : (
+              <SettingsOutline
+                entries={outline.filter((entry) => entry.page === route.activeSection)}
+                scrollRoot={contentRef}
+              />
+            )}
             <div className="settings-view__content-inner">
               {/* A sub-page brings its own heading and Back control. */}
               <div className="settings-view__page-head" hidden={subPage !== undefined}>
@@ -1014,30 +1039,22 @@ export function SettingsView(props: SettingsViewProps) {
                         )}
                       </p>
                     ) : null}
-                    {/* Only where the page's rows differ: on a page of one place
-                      the line would be the same on every page. */}
-                    {hasQuery || activePageScope?.line === undefined ? null : (
-                      <p className="settings-view__description settings-view__page-scope">
-                        {activePageScope.line}
-                      </p>
-                    )}
                   </div>
                 </header>
-                {/* Links, not headings: the page already has its h1 and one h2 per
-                  section, and this row only moves the reader between them. */}
-                {!hasQuery && SETTINGS_OUTLINE_PAGES.has(route.activeSection) ? (
-                  <SettingsOutlineRow
-                    entries={outline.filter((entry) => entry.page === route.activeSection)}
-                    scrollRoot={contentRef}
+                {hasQuery ? null : (
+                  <SettingsPageParts
+                    activeSection={route.activeSection}
+                    onSelect={route.openSection}
+                    sections={availableSections}
                   />
-                ) : null}
+                )}
               </div>
               <SettingsPages page={hasQuery ? "search" : route.activeSection}>
                 {hasQuery ? (
                   <SettingsSearchResults
                     query={props.search}
                     results={searchResults}
-                    sectionLabels={SECTION_LABELS}
+                    sectionLabels={SECTION_PATHS}
                     onSelect={handleSearchSelect}
                     // The way back leaves the person in the field, to type again.
                     onEscape={() => {
@@ -1079,6 +1096,11 @@ export function SettingsView(props: SettingsViewProps) {
                   </SettingsOutlineRegistration.Provider>
                 )}
               </SettingsPages>
+              {/* Only where the page's rows differ: on a page of one place the
+                line would be the same on every page. */}
+              {hasQuery || subPage !== undefined || activePageScope?.line === undefined ? null : (
+                <p className="settings-view__page-scope">{activePageScope.line}</p>
+              )}
               {!hasQuery && availableSections.length === 0 ? (
                 <SettingsEmptyRow>No settings are available on this computer.</SettingsEmptyRow>
               ) : null}
@@ -1106,7 +1128,7 @@ function SettingsSearchField(props: {
       <Search aria-hidden="true" className="settings-view__search-icon" size={16} />
       <OctantInput
         aria-keyshortcuts="Meta+F Control+F"
-        className="settings-view__text-input"
+        className="settings-view__search-input"
         id={inputId}
         onChange={(event) => props.onChange(event.currentTarget.value)}
         onKeyDown={(event) => {
@@ -1127,6 +1149,7 @@ function SettingsSearchField(props: {
         placeholder="Search settings"
         ref={props.inputRef}
         type="search"
+        unstyled
         value={props.value}
       />
       {props.value === "" ? (
@@ -1292,6 +1315,10 @@ function ActiveSectionContent({
     case "linear":
       return (
         <div className="settings-section-stack" id="settings-integrations">
+          <BuiltInIntegrationsSection
+            client={props.extensionClient}
+            focusedSetting={focusedSetting}
+          />
           {integrationEntryPoints.map((entryPoint) => (
             <PluginSettingsSection
               entryPoint={entryPoint}
@@ -1391,6 +1418,7 @@ function ActiveSectionContent({
               focusedSetting={focusedSetting}
               onUpdate={props.codeController.updateSettings}
               part="editor"
+              readCodeToolchains={props.codeController.readCodeToolchains}
               settings={props.codeController.bootstrap.settings}
             />
           )}
@@ -1895,6 +1923,7 @@ function ActiveSectionContent({
       return (
         <div className="settings-section-stack" id="settings-experimental">
           <ExperimentalSettings
+            extensionClient={props.extensionClient}
             settings={props.settings}
             focusedSetting={focusedSetting}
             onOpenWorkflowHistory={props.onOpenWorkflowHistory}
@@ -2180,16 +2209,18 @@ function ActiveSectionContent({
           )}
         </div>
       );
-    case "skills":
+    case "connectors":
       // Package downloads is this host's own switch, so it stays reachable
       // while the extension catalog is loading or unavailable.
       return (
-        <SkillsSection
+        <ConnectorsSection
           focusedSetting={focusedSetting}
           onApplyDeepLink={onApplyDeepLink}
           props={props}
         />
       );
+    case "skills":
+      return <SkillsSection focusedSetting={focusedSetting} props={props} />;
     default:
       return null;
   }
@@ -2763,6 +2794,7 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
           </SettingRow>
         </div>
       </SettingsSection>
+      <BuiltInWorkspacesSection client={props.extensionClient} focusedSetting={focusedSetting} />
     </section>
   );
 }
@@ -2810,38 +2842,25 @@ function NotificationsSection({
   );
 }
 
-/**
- * Skills & Extensions with its skill folders and package download switch. The count
- * of saved skill-folder changes tells the extension list to discover again once
- * the host holds the new folders, not while the save is still in flight.
- */
-function SkillsSection({
+/** Settings › MCP & Connectors: curated connectors, MCP servers, package downloads, and Claude/Codex own tools. */
+function ConnectorsSection({
   focusedSetting,
   onApplyDeepLink,
   props,
 }: SectionProps & { readonly onApplyDeepLink: (link: SettingsDeepLink) => void }) {
-  const [skillFolderSaves, setSkillFolderSaves] = useState(0);
-  const [skillRoots, setSkillRoots] = useState<ReadonlyArray<SkillRootStatus>>([]);
   const otherComputers = useHostFederationStack()?.transports;
-  const sources = (
-    <SkillSourcesSection
-      focusedSetting={focusedSetting}
-      onFoldersSaved={() => setSkillFolderSaves((count) => count + 1)}
-      props={props}
-      skillRoots={skillRoots}
-    />
-  );
   return (
-    <div className="settings-section-stack" id="settings-skills">
+    <div className="settings-section-stack" id="settings-connectors">
       {props.extensionClient === undefined ? (
-        sources
+        <SettingsSection title="MCP & Connectors">
+          <SettingsEmptyRow>MCP &amp; Connectors are managed on this computer.</SettingsEmptyRow>
+        </SettingsSection>
       ) : (
         <ExtensionsSettingsView
           client={props.extensionClient}
-          onSkillRootsChanged={setSkillRoots}
-          sources={sources}
-          sourcesLinked={
-            focusedSetting !== undefined && SKILL_SOURCE_SETTINGS.has(String(focusedSetting))
+          {...(focusedSetting === undefined ? {} : { focusedSetting: String(focusedSetting) })}
+          onOpenToolApprovals={() =>
+            onApplyDeepLink({ section: "permissions", setting: settingId("tool-approvals") })
           }
           {...(props.cloudDocumentSetupClient === undefined ||
           props.hostBridge?.openBrowserExternal === undefined
@@ -2857,8 +2876,8 @@ function SkillsSection({
                 ),
               })}
           {...(otherComputers === undefined ? {} : { otherComputers })}
-          skillFoldersKey={`${JSON.stringify(props.settings.skillFolders)}:${skillFolderSaves}`}
           showHeading={false}
+          surface="connectors"
           {...(props.providerToolingClient === undefined || props.providerController === undefined
             ? {}
             : {
@@ -2887,31 +2906,68 @@ function SkillsSection({
                   />
                 ),
               })}
-          {...(props.pickLocalPluginFolder === undefined
-            ? {}
-            : { pickLocalPluginFolder: props.pickLocalPluginFolder })}
+        />
+      )}
+      <SettingsSection title="Downloads">
+        <div className="setgroup">
+          <SettingRow
+            description="Allow provider version checks and downloads for providers and Connectors."
+            focused={focusedSetting === settingId("marketplace-fetches")}
+            label="Package downloads"
+            scope="host"
+            settingId="marketplace-fetches"
+          >
+            <PackageDownloadSettings
+              enabled={props.settings.marketplaceFetchesEnabled}
+              onEnabledChange={(enabled) =>
+                props.onSettingsChange({ marketplaceFetchesEnabled: enabled })
+              }
+            />
+          </SettingRow>
+          <PackageDownloadDisclosure />
+        </div>
+      </SettingsSection>
+    </div>
+  );
+}
+
+/**
+ * Settings › Skills: discovered SKILL.md files and skill folder sources. The
+ * count of saved skill-folder changes tells discovery to re-index once the host
+ * holds the new folders.
+ */
+function SkillsSection({ focusedSetting, props }: SectionProps) {
+  const [skillFolderSaves, setSkillFolderSaves] = useState(0);
+  const [skillRoots, setSkillRoots] = useState<ReadonlyArray<SkillRootStatus>>([]);
+  const sources = (
+    <SkillSourcesSection
+      focusedSetting={focusedSetting}
+      onFoldersSaved={() => setSkillFolderSaves((count) => count + 1)}
+      props={props}
+      skillRoots={skillRoots}
+    />
+  );
+  return (
+    <div className="settings-section-stack" id="settings-skills">
+      {props.extensionClient === undefined ? (
+        sources
+      ) : (
+        <ExtensionsSettingsView
+          client={props.extensionClient}
+          {...(focusedSetting === undefined ? {} : { focusedSetting: String(focusedSetting) })}
+          onSkillRootsChanged={setSkillRoots}
+          showHeading={false}
+          skillFoldersKey={`${JSON.stringify(props.settings.skillFolders)}:${skillFolderSaves}`}
+          sources={sources}
+          surface="skills"
         />
       )}
     </div>
   );
 }
 
-/** The rows of Sources, so a link to one opens the view that draws it. */
-const SKILL_SOURCE_SETTINGS: ReadonlySet<string> = new Set([
-  "marketplace-fetches",
-  "skill-folder-claude",
-  "skill-folder-codex",
-  "skill-folders-added",
-]);
-
-/**
- * Where skills and extensions come from: whether search may reach outside
- * registries, the key providers' own skill folders and folders the person
- * adds. Listing a folder indexes its skills only; the activation ladder still
- * applies.
- */
+/** Skill folders beyond a Project's `.agents/skills` and `~/.agents/skills`. */
 function SkillSourcesSection({
-  focusedSetting,
   onFoldersSaved,
   props,
   skillRoots,
@@ -2921,7 +2977,7 @@ function SkillSourcesSection({
 }) {
   return (
     <SettingsSection
-      title="Sources"
+      title="Skill folders"
       actions={
         props.extensionClient === undefined ? undefined : (
           <OctantButton
@@ -2935,23 +2991,6 @@ function SkillSourcesSection({
         )
       }
     >
-      <div className="setgroup">
-        <SettingRow
-          description="Allow provider version checks and downloads for providers and Connectors."
-          focused={focusedSetting === settingId("marketplace-fetches")}
-          label="Package downloads"
-          scope="host"
-          settingId="marketplace-fetches"
-        >
-          <PackageDownloadSettings
-            enabled={props.settings.marketplaceFetchesEnabled}
-            onEnabledChange={(enabled) =>
-              props.onSettingsChange({ marketplaceFetchesEnabled: enabled })
-            }
-          />
-        </SettingRow>
-        <PackageDownloadDisclosure />
-      </div>
       <SkillFolderSettingsPanel
         {...(props.pickSkillFolder === undefined ? {} : { pickFolder: props.pickSkillFolder })}
         statuses={skillRoots}
@@ -3008,13 +3047,20 @@ function settingAvailability(
  * Settings › Appearance: the colours, the window's material and what is drawn
  * behind the work. How text is set is on Text.
  */
+type TransparencyScope = "off" | "sidebar" | "window";
+
+const TRANSPARENCY_WORDS: Readonly<Record<TransparencyScope, string>> = {
+  off: "Nothing of your desktop shows through.",
+  sidebar: "Your desktop shows through the sidebar.",
+  window: "Your desktop shows through the whole window.",
+};
+
 function AppearanceSection({ focusedSetting, props, capabilities }: AppearanceSectionProps) {
   const isAvailable = settingAvailability("appearance", capabilities);
   const sidebarBackground =
     props.themeController?.draft?.sidebarBackground ?? props.settings.sidebarBackground;
   // Simple scope choice: solid (Off), translucent sidebar + rail only (Sidebar),
   // or translucent whole window (Window), paired with one Opacity slider.
-  type TransparencyScope = "off" | "sidebar" | "window";
   // A window that cannot draw it shows Off, which is what the person sees, and
   // keeps the saved choice for one that can.
   const glassUnavailable = props.glassUnavailable === true;
@@ -3063,74 +3109,27 @@ function AppearanceSection({ focusedSetting, props, capabilities }: AppearanceSe
       <div className="setgroup">
         {isAvailable("sidebar-material") ? (
           <SettingRow
+            description={TRANSPARENCY_WORDS[transparency]}
             focused={focusedSetting === settingId("sidebar-material")}
             label="Transparency"
             scope="app"
             settingId="sidebar-material"
           >
-            <div
+            <OctantToggleGroup<TransparencyScope>
               aria-label="Transparency"
-              className="settings-transparency"
-              role="group"
-              style={
-                {
-                  "--settings-transparency-opacity": `${String(opacity)}%`,
-                } as CSSProperties
-              }
+              onValueChange={([scope]) => {
+                if (scope !== undefined && scope !== transparency) applyTransparencyScope(scope);
+              }}
+              value={[transparency]}
             >
-              {(
-                [
-                  { value: "off", label: "Off", hint: "Nothing shows through" },
-                  { value: "sidebar", label: "Sidebar", hint: "Desktop behind the sidebar" },
-                  { value: "window", label: "Window", hint: "Desktop behind everything" },
-                ] as const
-              ).map((option) => (
-                <OctantButton
-                  aria-label={option.label}
-                  aria-pressed={transparency === option.value}
-                  className="settings-transparency__card window-no-drag"
-                  data-scope={option.value}
-                  disabled={glassUnavailable && option.value !== "off"}
-                  key={option.value}
-                  onClick={() => applyTransparencyScope(option.value)}
-                  type="button"
-                  variant="bare"
-                >
-                  <span aria-hidden="true" className="settings-transparency__desktop">
-                    <span className="settings-transparency__window">
-                      <span className="settings-transparency__rail">
-                        <span />
-                        <span />
-                        <span />
-                      </span>
-                      <span className="settings-transparency__sidebar">
-                        <span className="settings-transparency__dots">
-                          <span />
-                          <span />
-                          <span />
-                        </span>
-                        <span className="settings-transparency__line" />
-                        <span className="settings-transparency__line settings-transparency__line--short" />
-                        <span className="settings-transparency__line" />
-                      </span>
-                      <span className="settings-transparency__stage">
-                        <span className="settings-transparency__sheet">
-                          <span className="settings-transparency__prose">
-                            <span className="settings-transparency__line settings-transparency__line--short" />
-                            <span className="settings-transparency__line" />
-                          </span>
-                          <span className="settings-transparency__composer" />
-                        </span>
-                      </span>
-                    </span>
-                  </span>
-                  <span aria-hidden="true" className="settings-transparency__foot">
-                    <span className="settings-transparency__label">{option.label}</span>
-                    <span className="settings-transparency__hint">{option.hint}</span>
-                  </span>
-                </OctantButton>
-              ))}
-            </div>
+              <OctantToggleGroupItem value="off">Off</OctantToggleGroupItem>
+              <OctantToggleGroupItem disabled={glassUnavailable} value="sidebar">
+                Sidebar
+              </OctantToggleGroupItem>
+              <OctantToggleGroupItem disabled={glassUnavailable} value="window">
+                Window
+              </OctantToggleGroupItem>
+            </OctantToggleGroup>
             {glassUnavailable || props.settings.sidebarMaterial === "system" ? (
               <p
                 className="settings-view__effective-note"
@@ -3181,6 +3180,14 @@ function AppearanceSection({ focusedSetting, props, capabilities }: AppearanceSe
         focused={focusedSetting === settingId("app-background")}
         increasedContrast={theme.draft.increasedContrast === true}
         library={props.backgroundImageLibrary}
+        preview={
+          <AppearancePreview
+            draft={theme.draft}
+            glass={transparency}
+            mode={resolvedMode}
+            photoFetcher={props.backgroundImageLibrary?.fetch}
+          />
+        }
         onChange={(appBackground) => {
           void theme.applyPatch({ appBackground });
         }}
@@ -3202,7 +3209,6 @@ function AppearanceSection({ focusedSetting, props, capabilities }: AppearanceSe
             </>
           }
           controller={theme}
-          glass={transparency}
           part="look"
           photoLibrary={props.backgroundImageLibrary}
           {...(focusedSetting === undefined ? {} : { focusedSetting })}
@@ -3416,14 +3422,14 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
           ) : null}
           {isAvailable("sidebar-list-headings") ? (
             <SettingRow
-              description="Off, Pinned, Needs you, Working, Finished and Earlier are one list, with what waits on you first."
+              description="Off, Pinned, Needs you, Finished and Earlier are one list, with what waits on you first."
               focused={focusedSetting === settingId("sidebar-list-headings")}
               label="Headings in the thread list"
               scope="app"
               settingId="sidebar-list-headings"
             >
               <OctantSwitch
-                checked={props.settings.sidebarListHeadings !== false}
+                checked={props.settings.sidebarListHeadings === true}
                 describedBy="sidebar-list-headings-description"
                 label="Headings in the thread list"
                 onCheckedChange={(checked) =>

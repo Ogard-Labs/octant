@@ -75,6 +75,17 @@ export function showsPublicShareKind(rows: ReadonlyArray<{ readonly text: string
   return publicShareKind.test(payloadLines(rows));
 }
 
+// The card's shield stands before its question, and Vision reads the mark as a
+// bullet on the same row ("• Export to Public link" on the hosted runner).
+export function showsCardQuestion(
+  rows: ReadonlyArray<{ readonly text: string }>,
+  question: string,
+): boolean {
+  return (
+    rows.filter(({ text }) => text.trim().replace(/^[^\p{L}\p{N}]+/u, "") === question).length === 1
+  );
+}
+
 export function showsOwnedSharePayload(rows: ReadonlyArray<{ readonly text: string }>): boolean {
   // The sidebar repeats the title. Require the entire JSON field in consecutive rows.
   const fields = payloadLines(rows);
@@ -816,7 +827,7 @@ const timer = setInterval(() => {
       const card = await observeUntil(
         stage,
         (snapshot) =>
-          snapshot.texts.filter((row) => row.text.trim() === heading).length === 1 &&
+          showsCardQuestion(snapshot.texts, heading) &&
           hasOwnedCardAccount(snapshot) &&
           hasText(snapshot, "Canvas page") &&
           hasText(snapshot, "Anyone with the link can open it"),

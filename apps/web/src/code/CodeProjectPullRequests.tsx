@@ -20,6 +20,8 @@ import {
   pullRequestStackPlaces,
 } from "@octant/domain/pull-request-stack-policy";
 import {
+  Check,
+  Copy,
   GitPullRequest,
   Eye,
   GitPullRequestDraft,
@@ -2321,12 +2323,22 @@ function PullRequestSignIn(props: {
       setCopy("failed");
     }
   }
+  const name = props.label ?? `GitHub access on ${props.host}`;
   return (
-    <section
-      className="pr-page__sign-in"
-      aria-label={props.label ?? `GitHub access on ${props.host}`}
-    >
-      <div role="status">
+    <section className="pr-page__sign-in" aria-label={name}>
+      <div className="pr-page__sign-in-head">
+        <strong className="pr-page__sign-in-name">{name}</strong>
+        <OctantButton
+          disabled={props.busy}
+          onClick={props.onRetry}
+          size="sm"
+          type="button"
+          variant="outline"
+        >
+          {props.busy ? "Retrying…" : "Retry"}
+        </OctantButton>
+      </div>
+      <div className="pr-page__sign-in-line" role="status">
         {props.line ??
           (props.host === "github.com"
             ? "Check the GitHub CLI connection to github.com. Sign in if needed, then retry."
@@ -2338,29 +2350,22 @@ function PullRequestSignIn(props: {
           ? null
           : ` Retry after ${formatUpdatedAt(props.freshness.retryAfter)}.`}
       </div>
-      {command === undefined ? null : <code>{command}</code>}
-      <div className="pr-page__sign-in-actions">
-        {command === undefined ? null : (
-          <OctantButton
+      {command === undefined ? null : (
+        <div className="pr-page__sign-in-command">
+          <code>{command}</code>
+          <OctantIconButton
+            label={copy === "copied" ? "Copied" : "Copy command"}
             onClick={() => void copyCommand()}
-            size="sm"
             type="button"
-            variant="outline"
           >
-            {copy === "copied" ? "Copied" : "Copy command"}
-          </OctantButton>
-        )}
-        <OctantButton
-          disabled={props.busy}
-          onClick={props.onRetry}
-          size="sm"
-          type="button"
-          variant="secondary"
-        >
-          {props.busy ? "Retrying…" : "Retry"}
-        </OctantButton>
-        <strong className="pr-page__sign-in-host">{props.host}</strong>
-      </div>
+            {copy === "copied" ? (
+              <Check aria-hidden="true" size={16} />
+            ) : (
+              <Copy aria-hidden="true" size={16} />
+            )}
+          </OctantIconButton>
+        </div>
+      )}
       {copy === "failed" ? (
         <OctantAlert layout="row" tone="warning">
           Could not copy. Select the command above to copy it manually.

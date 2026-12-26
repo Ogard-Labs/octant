@@ -24,7 +24,7 @@
   padding: var(--oct-space-1) var(--oct-space-3);
   border: 1px solid var(--oct-hairline);
   border-radius: var(--oct-radius-sm);
-  background: color-mix(in oklab, var(--oct-fg) 4%, transparent);
+  background: color-mix(in oklab, var(--oct-wash-ink) 4%, transparent);
   color: var(--oct-meta);
   line-height: 1.3;
   white-space: nowrap;
@@ -42,7 +42,7 @@
   height: 4px;
   overflow: hidden;
   border-radius: var(--oct-radius-pill);
-  background: color-mix(in oklab, var(--oct-fg) 10%, transparent);
+  background: color-mix(in oklab, var(--oct-wash-ink) 10%, transparent);
 }
 
 .plan-usage-line__meter-fill {

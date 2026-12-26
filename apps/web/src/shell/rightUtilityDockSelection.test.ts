@@ -23,6 +23,8 @@ import {
   retainAvailableUtilityTabs,
   selectThreadUtilityTab,
   selectUtilityTabState,
+  showPageAlone,
+  showPagesSideBySide,
   showUtilityTabAlone,
   showUtilityTabBeside,
   shownUtilityTabIds,
@@ -36,6 +38,20 @@ import {
   type ThreadUtilityDockStates,
 } from "./rightUtilityDockSelection";
 import type { RightUtilityDockSurfaceId } from "./rightUtilityDockModel";
+
+/** Reads one stored panel record back the way a window does. */
+function readStored(record: Readonly<Record<string, unknown>>) {
+  const localStorage = memoryStorage();
+  const key = threadUtilityDockKey("code", "thread-a");
+  localStorage.setItem(
+    "octant.shell.utility-dock.window-a.v1",
+    JSON.stringify({ open: true, threads: { [key]: record } }),
+  );
+  return threadUtilityDockState(
+    readUtilityDockPresentation({ localStorage }, "window-a").threads,
+    key,
+  );
+}
 
 describe("thread-owned right utility dock tabs", () => {
   it("adds independent Browser and Terminal instances while singleton tools stay singular", () => {
@@ -488,19 +504,6 @@ describe("the side panel's tabs", () => {
     expect(withoutSplit(split).split).toBeUndefined();
   });
 
-  function readStored(record: Readonly<Record<string, unknown>>) {
-    const localStorage = memoryStorage();
-    const key = threadUtilityDockKey("code", "thread-a");
-    localStorage.setItem(
-      "octant.shell.utility-dock.window-a.v1",
-      JSON.stringify({ open: true, threads: { [key]: record } }),
-    );
-    return threadUtilityDockState(
-      readUtilityDockPresentation({ localStorage }, "window-a").threads,
-      key,
-    );
-  }
-
   it("keeps a GitLab tab active in a split saved before tabs distinguished forges", () => {
     const projectId = "00000000-0000-4000-8000-000000000001";
     const legacy = `pull-request:${projectId}:acme/app#12`;
@@ -787,7 +790,7 @@ describe("the Browser's pages under one Browser tab", () => {
     expect(moveBarEntry(state, "shell-1", "shell-2", false)).toBe(state);
   });
 
-  it("never shows two pages side by side", () => {
+  it("never splits the panel between two pages", () => {
     const stored = readStored({
       tabs: [page(one), page(two), { id: "files", surface: "files" }],
       active: two,
@@ -844,6 +847,83 @@ describe("the Browser's pages under one Browser tab", () => {
     const restored = readStored(JSON.parse(JSON.stringify(state)));
     expect(restored).toEqual(state);
     expect(restored.browserPage).toBe(two);
+  });
+});
+
+describe("two of the Browser's pages side by side", () => {
+  const one = "00000000-0000-4000-8000-000000000001";
+  const two = "00000000-0000-4000-8000-000000000002";
+  const three = "00000000-0000-4000-8000-000000000003";
+  function panel(front: string): ThreadUtilityDockState {
+    let state: ThreadUtilityDockState = { tabs: [] };
+    for (const id of [one, two, three]) state = addUtilityTabState(state, "browser", id);
+    state = addUtilityTabState(state, "files", "files");
+    return selectUtilityTabState(state, front);
+  }
+
+  it("shows the page in front beside another, in the row's order", () => {
+    expect(shownUtilityTabIds(showPagesSideBySide(panel(one), two))).toEqual([one, two]);
+    const last = showPagesSideBySide(panel(three), two);
+    expect(last.active).toBe(three);
+    expect(shownUtilityTabIds(last)).toEqual([two, three]);
+  });
+
+  it("is refused with one page, with a tool in front and beside another tool", () => {
+    const single = addUtilityTabState({ tabs: [] }, "browser", one);
+    expect(showPagesSideBySide(single, one)).toBe(single);
+    const files = panel("files");
+    expect(showPagesSideBySide(files, one)).toBe(files);
+    const split = showUtilityTabBeside(panel(one), "files");
+    expect(showPagesSideBySide(split, two)).toBe(split);
+  });
+
+  it("puts a third page, and a new one, in the place of the page in front", () => {
+    const pair = showPagesSideBySide(panel(one), two);
+    expect(shownUtilityTabIds(selectUtilityTabState(pair, three))).toEqual([three, two]);
+    const other = selectUtilityTabState(pair, two);
+    expect(shownUtilityTabIds(other)).toEqual([one, two]);
+    const four = "00000000-0000-4000-8000-000000000004";
+    expect(shownUtilityTabIds(addUtilityTabState(other, "browser", four))).toEqual([one, four]);
+  });
+
+  it("waits while another tool is in front or beside the Browser, and comes back", () => {
+    const pair = selectUtilityTabState(showPagesSideBySide(panel(one), two), two);
+    const files = selectUtilityTabState(pair, "files");
+    expect(shownUtilityTabIds(files)).toEqual(["files"]);
+    expect(browserPageOf(files)).toBe(two);
+    expect(shownUtilityTabIds(selectUtilityTabState(files, two))).toEqual([one, two]);
+    const split = showUtilityTabBeside(pair, "files");
+    expect(shownUtilityTabIds(split)).toEqual([two, "files"]);
+    expect(shownUtilityTabIds(showUtilityTabAlone(split, two))).toEqual([one, two]);
+  });
+
+  it("ends when a page of it closes, and the other page is shown alone", () => {
+    const pair = showPagesSideBySide(panel(one), two);
+    const closed = closeUtilityTabState(pair, one);
+    expect(closed.pagePair).toBeUndefined();
+    expect(shownUtilityTabIds(closed)).toEqual([two]);
+    // The page that stood beside comes to the front, not the row's neighbour.
+    const apart = selectUtilityTabState(pair, three);
+    expect(closeUtilityTabState(apart, three).active).toBe(two);
+    const alone = showPageAlone(pair);
+    expect(shownUtilityTabIds(alone)).toEqual([one]);
+    expect(alone.tabs).toBe(pair.tabs);
+  });
+
+  it("keeps its line and itself through a stored round trip, and reads no broken pair", () => {
+    const pair = resizeUtilityTabSplit(showPagesSideBySide(panel(one), two), 0.4);
+    expect(pair.pagePair).toEqual({ start: one, end: two, share: 0.4 });
+    expect(readStored(JSON.parse(JSON.stringify(pair)))).toEqual(pair);
+    const broken = readStored({
+      tabs: [
+        { id: one, surface: "browser" },
+        { id: "files", surface: "files" },
+      ],
+      active: one,
+      pagePair: { start: one, end: "files", share: 0.5 },
+    });
+    expect(broken.pagePair).toBeUndefined();
+    expect(withoutSplit(pair).pagePair).toBeUndefined();
   });
 });
 

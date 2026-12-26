@@ -495,9 +495,11 @@ open Model roles in Settings:
   models in order and their state as the model tags show it (ready, at a usage
   limit until a time, not signed in). It is the picture the coordinator's agent
   gets each turn, with the person's controls.
-- **Per role.** Each role is **Use the Project's** (the default; the row shows
-  the list in force, read-only, and whether it comes from the Project or from
-  Settings) or **Choose for this coordinator**, which starts from that list
+- **Per role.** Each role is **Use the Project's** (the default; the row says
+  the list in force in words, the main model and "then" what takes over after
+  it, whether it comes from the Project or from Settings, and only the facts
+  that differ from the usual: no fallback, asks before using, pauses if the
+  model stops, a model that is not ready) or **Choose for this coordinator**, which starts from that list
   and lets the person remove and reorder models, set the reasoning level, and
   set the role's two choices. A coordinator may keep only models Settings lists
   for the role, as a Project may: anything else is refused, and the dialog
@@ -512,8 +514,10 @@ open Model roles in Settings:
   choice per role is already the Project conversation's own, and a planner
   holds no bounds of its own either
   ([Coordinator threads](coordinator-threads.md#what-a-coordinator-is)). On
-  those two the menu item opens the same dialog read-only, showing each list
-  in force and where it comes from.
+  those two the menu item opens the same dialog with every role said in those
+  words and no control that would be held. _Why:_ a held select and two ticked
+  boxes for each of eleven roles drew one form eleven times over, and hid the
+  one row that differed.
 - **Edit in Settings** at the dialog's foot opens Model roles.
 - **The dialog's size.** It keeps one height from its loading rows on. Its rows
   scroll between the title and the answers as a form dialog's do, and rows that

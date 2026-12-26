@@ -37,7 +37,7 @@ describe("ProjectsDirectory", () => {
     expect(within(directory).getByRole("button", { name: /Octant, Project/ })).toBeVisible();
   });
 
-  it("shows where each Project lives and how many threads it holds, 0 included, naming only a state that needs the person", () => {
+  it("shows where each Project lives and what goes on in it, naming only a state that needs the person", () => {
     const project = {
       id: "20000000-0000-4000-8000-000000000003",
       name: "Harbor",
@@ -64,17 +64,17 @@ describe("ProjectsDirectory", () => {
         }
         onOpenProject={vi.fn()}
         projects={[project, moved]}
-        threadCountByProject={new Map([[String(project.id), 3]])}
+        workByProject={new Map([[String(project.id), { threads: 3, working: 1, needsYou: 0 }]])}
       />,
     );
     expect(screen.getByRole("button", { name: /^Harbor, Project/ })).toHaveAccessibleDescription(
-      "/opaque/harbor 3 threads",
+      "/opaque/harbor 1 working 3 threads",
     );
     expect(screen.queryByText("Available")).toBeNull();
     expect(
       screen.getByRole("button", { name: "Moved, Project, Relink required" }),
     ).toHaveAccessibleDescription(
-      "/Volumes/Data/Builds/run-1/qa/moved · Relink required 0 threads",
+      "Relink required /Volumes/Data/Builds/run-1/qa/moved No threads yet",
     );
     // A long folder shows its first and last folders, the whole path in its tooltip.
     expect(screen.getByText("/Volumes/…/moved")).toBeVisible();

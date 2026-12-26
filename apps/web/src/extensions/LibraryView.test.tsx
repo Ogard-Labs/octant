@@ -99,7 +99,7 @@ describe("the library view", () => {
       { items: buildLibrary({ snapshot, connectors: [] }) },
       false,
     );
-    const search = screen.getByLabelText("Search the library");
+    const search = screen.getByLabelText("Search connectors and MCP servers");
     await user.type(search, "Build Helper");
     setMask(true);
     expect(search).toHaveValue("");
@@ -146,7 +146,7 @@ describe("the library view", () => {
       "start-tool --profile Juniper",
     );
     setMask(true);
-    await user.click(screen.getByRole("button", { name: "Open in Installed" }));
+    await user.click(screen.getByRole("button", { name: "Manage server" }));
     expect(onOpen).toHaveBeenCalledWith("installed", expect.objectContaining({ name: "Cedar" }));
   });
 
@@ -519,7 +519,7 @@ describe("the library view", () => {
   it("narrows by search and says plainly when nothing matches, with a way back", async () => {
     const user = userEvent.setup();
     renderLibrary();
-    await user.type(screen.getByLabelText("Search the library"), "zzzzqq");
+    await user.type(screen.getByLabelText("Search connectors and MCP servers"), "zzzzqq");
     expect(screen.getByText(/^No tools match\./)).toHaveTextContent("No tools match. Clear search");
     expect(screen.queryByRole("heading", { name: "Nothing matches" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Clear search" }));
@@ -665,7 +665,7 @@ describe("the library view", () => {
     expect(addUserMcpServer).not.toHaveBeenCalled();
   });
 
-  it("draws loading placeholders", () => {
+  it("draws loading placeholders while loading", () => {
     renderLibrary({ loading: true });
     expect(screen.getByLabelText("Loading the library")).toBeTruthy();
   });
@@ -673,7 +673,7 @@ describe("the library view", () => {
   describe("a long list", () => {
     const make = (name: string, state: LibraryItem["state"]): LibraryItem => ({
       id: `package:${name}`,
-      kind: "skill",
+      kind: "mcp-server",
       name,
       summary: `${name} does one thing.`,
       source: "Installed",
@@ -682,7 +682,7 @@ describe("the library view", () => {
       featured: false,
       state,
       stateLabel: {
-        available: "Not installed",
+        available: "Not connected",
         "needs-trust": "Needs trust",
         off: "Off",
         on: "On",

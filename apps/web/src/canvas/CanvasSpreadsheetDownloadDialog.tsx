@@ -18,6 +18,7 @@ import { useMemo, useState } from "react";
 import { OctantFormDialog } from "../ui/base/OctantFormDialog";
 import { formatBytes } from "../ui/formatBytes";
 import { OctantSelectField } from "../ui/base/OctantSelect";
+import { CanvasDownloadNotes } from "./CanvasDownloadNotes";
 
 type ExcelReview = Extract<CanvasSpreadsheetXlsxPreview, { kind: "ready" }>;
 
@@ -54,7 +55,7 @@ interface CanvasSpreadsheetDownloadDialogProps {
 function options(names: ReadonlyArray<string>) {
   return names.map((name, index) => ({
     id: String(index),
-    label: names.length > 1 ? `${String(index + 1)}. ${name}` : name,
+    label: `${String(index + 1)}. ${name}`,
   }));
 }
 
@@ -72,12 +73,8 @@ function holdsNumbers(rows: ExcelReview["sheets"][number]["rows"], column: numbe
 function ExcelPreview({ preview }: { readonly preview: ExcelReview }) {
   return (
     <>
-      <p className="canvas-export__note" role="status">
-        {preview.fileName} · {formatBytes(preview.byteLength)} · {preview.sheets.length}{" "}
-        {preview.sheets.length === 1 ? "worksheet" : "worksheets"}
-      </p>
       <div
-        className="canvas-export__payload wrap-anywhere"
+        className="canvas-export__pages canvas-export__pages--sheets wrap-anywhere"
         role="region"
         aria-label="Excel preview"
         tabIndex={0}
@@ -134,15 +131,20 @@ function ExcelPreview({ preview }: { readonly preview: ExcelReview }) {
           ))}
         </ul>
       </div>
-      <p className="canvas-export__note">
-        The sample shows unformatted values. An ellipsis (…) marks shortened text. Excel includes
-        all rows, even filtered rows, with supported formulas, totals and formatting. Unsupported
-        formulas become values or errors.
+      <p className="canvas-export__file" role="status">
+        {preview.fileName} · {formatBytes(preview.byteLength)} · {preview.sheets.length}{" "}
+        {preview.sheets.length === 1 ? "worksheet" : "worksheets"}
       </p>
-      <p className="canvas-export__note">
-        Detected paths and secrets appear as [redacted]. Other workbooks, summaries, discarded
-        directions and the rest of the Canvas are omitted.
-      </p>
+      <CanvasDownloadNotes
+        more={[
+          "Supported formulas, totals and formatting are kept. Unsupported formulas become values or errors.",
+          "The sample shows unformatted values. An ellipsis (…) marks shortened text.",
+          "Detected paths and secrets appear as [redacted].",
+          "Other workbooks, summaries, discarded directions and the rest of the Canvas are left out.",
+        ]}
+      >
+        Every row is saved, filtered rows too.
+      </CanvasDownloadNotes>
     </>
   );
 }
@@ -200,42 +202,42 @@ export function CanvasSpreadsheetDownloadDialog(props: CanvasSpreadsheetDownload
       }}
       details={
         <div className="canvas-export__form">
-          <label className="canvas-export__field">
-            <span>Workbook</span>
-            <OctantSelectField
-              aria-label="Workbook"
-              value={String(bookIndex)}
-              options={options(workbooks.map((item) => canvasSpreadsheetExportText(item.title)))}
-              onValueChange={(value) => {
-                setBookIndex(Number(value));
-                setSheetIndex(0);
-              }}
-            />
-          </label>
+          {/* One workbook of one worksheet is no choice: no field asks for it. */}
+          {workbooks.length > 1 ? (
+            <label className="canvas-export__field">
+              <span>Workbook</span>
+              <OctantSelectField
+                aria-label="Workbook"
+                value={String(bookIndex)}
+                options={options(workbooks.map((item) => canvasSpreadsheetExportText(item.title)))}
+                onValueChange={(value) => {
+                  setBookIndex(Number(value));
+                  setSheetIndex(0);
+                }}
+              />
+            </label>
+          ) : null}
           {excel ? (
             xlsx?.kind === "ready" ? (
               <ExcelPreview key={bookIndex} preview={xlsx} />
             ) : null
           ) : (
             <>
-              <label className="canvas-export__field">
-                <span>Worksheet</span>
-                <OctantSelectField
-                  aria-label="Worksheet"
-                  value={String(sheetIndex)}
-                  options={options(
-                    (book?.sheets ?? []).map((item) => canvasSpreadsheetExportText(item.name)),
-                  )}
-                  onValueChange={(value) => setSheetIndex(Number(value))}
-                />
-              </label>
+              {workbooks.length > 1 || (book?.sheets.length ?? 0) > 1 ? (
+                <label className="canvas-export__field">
+                  <span>Worksheet</span>
+                  <OctantSelectField
+                    aria-label="Worksheet"
+                    value={String(sheetIndex)}
+                    options={options(
+                      (book?.sheets ?? []).map((item) => canvasSpreadsheetExportText(item.name)),
+                    )}
+                    onValueChange={(value) => setSheetIndex(Number(value))}
+                  />
+                </label>
+              ) : null}
               {sheet === undefined || csv?.kind !== "ready" ? null : (
                 <>
-                  <p className="canvas-export__note" role="status">
-                    {csv.fileName} · {formatBytes(csv.byteLength)} · {sheet.columns.length}{" "}
-                    {sheet.columns.length === 1 ? "column" : "columns"} · {sheet.rows.length}{" "}
-                    {sheet.rows.length === 1 ? "data row" : "data rows"}
-                  </p>
                   <pre
                     key={`${bookIndex}-${sheetIndex}`}
                     className="canvas-export__payload"
@@ -245,11 +247,20 @@ export function CanvasSpreadsheetDownloadDialog(props: CanvasSpreadsheetDownload
                   >
                     {csv.sample}
                   </pre>
-                  <p className="canvas-export__note">
-                    CSV includes column labels and all rows, even filtered rows. Formulas become
-                    values. Detected paths and secrets are redacted. Other worksheets and workbooks,
-                    formatting, generated totals, summaries and the rest of the Canvas are omitted.
+                  <p className="canvas-export__file" role="status">
+                    {csv.fileName} · {formatBytes(csv.byteLength)} · {sheet.columns.length}{" "}
+                    {sheet.columns.length === 1 ? "column" : "columns"} · {sheet.rows.length}{" "}
+                    {sheet.rows.length === 1 ? "data row" : "data rows"}
                   </p>
+                  <CanvasDownloadNotes
+                    more={[
+                      "Column labels come first, and filtered rows are saved too.",
+                      "Detected paths and secrets are redacted.",
+                      "Other worksheets and workbooks, formatting, generated totals, summaries and the rest of the Canvas are left out.",
+                    ]}
+                  >
+                    Every row is saved. Formulas become values.
+                  </CanvasDownloadNotes>
                 </>
               )}
             </>

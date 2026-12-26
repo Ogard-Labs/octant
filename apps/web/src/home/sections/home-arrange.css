@@ -20,6 +20,16 @@
   margin-inline-start: auto;
 }
 
+.home-section__count + .home-section__hide {
+  margin-inline-start: 0;
+}
+
+/* What a section holds is shown as it will look, a step back from the names
+   and the controls that move them. */
+.home-section[draggable="true"] > .home-section__body {
+  opacity: 0.55;
+}
+
 .home-section[draggable="true"] {
   cursor: grab;
 }
@@ -60,69 +70,19 @@
   opacity: 0.55;
 }
 
-/* Anchor to the actual header bottom, including a wrapped Reset and Done.
-   The gallery scrolls on its own within the remaining height of Home. */
-.home-page:has(.home-gallery) {
-  container: home-arrange / size;
-}
-
-.home-page > .surface__head:has(.home-gallery) {
-  position: relative;
-  z-index: var(--oct-z-sticky);
-  overflow: visible;
-}
-
-.home-page .home-gallery {
-  outline-color: var(--oct-hairline-strong);
-  position: absolute;
-  inset-block-start: calc(100% + var(--oct-space-2));
-  inset-inline-end: var(--oct-space-3);
-  max-width: calc(100% - var(--oct-space-6));
-  /* Clear of the page's foot, so the last row does not meet the window's edge. */
-  max-height: calc(100cqh - 100% - var(--oct-space-8));
-}
-
-/* While the gallery is open the page steps aside for it, so no section's Hide
-   is under the panel: the columns end a gap before the gallery's edge and
-   reflow into the room left. A narrow page has no such room: its columns ran
-   at a word's width beside the panel, so there the panel lies over them. */
-@container home-arrange (width >= 640px) {
-  .home-page:has(.home-gallery) > .surface__body > .surface__inner {
-    padding-inline-end: calc(min(308px, 100vw - 20px) + var(--oct-space-3));
-  }
-}
+/* ── The widget sheet ──────────────────────────────────────────────── */
 
 .home-gallery {
-  display: flex;
-  width: min(308px, 100vw - 20px);
-  min-height: 0;
-  flex: 0 1 auto;
-  flex-direction: column;
-  overflow: hidden;
-  pointer-events: auto;
-}
-
-.home-gallery__head {
-  display: flex;
-  height: var(--oct-pane-header-h);
-  flex: none;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 var(--oct-space-1) 0 var(--oct-space-3);
-}
-
-/* The panel's title is the size and ink of the section names beside it. */
-.home-gallery__title {
-  margin: 0;
-  color: var(--oct-fg-strong);
-  font-size: var(--oct-text-base);
-  font-weight: var(--oct-weight-strong);
+  --octant-dialog-width: var(--oct-dialog-lg);
+  --octant-dialog-part-margin: 0px;
+  display: grid;
+  max-height: min(80vh, 760px);
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: var(--oct-space-3);
 }
 
 .home-gallery__search {
   position: relative;
-  flex: none;
-  margin: 0 var(--oct-space-3) var(--oct-space-2);
 }
 
 .home-gallery__search-glyph {
@@ -139,85 +99,158 @@
   padding-inline-start: var(--oct-space-8);
 }
 
-/* The list fades out over its last 32px, so a row cut by the panel's foot
-   reads as more below rather than as a row drawn in half; the same room at
-   the list's end lets the last row clear the fade. Over 16px the fade took
-   only the cut row's top and it read as a sliver. */
+/* The cards fade out over the last 32px, so a row cut by the sheet's foot
+   reads as more below, and the same room at the end clears the last row. */
 .home-gallery__body {
-  min-height: 0;
-  flex: 1 1 auto;
   overflow: hidden auto;
+  min-height: 0;
   padding-bottom: var(--oct-space-8);
   mask-image: linear-gradient(to bottom, black calc(100% - var(--oct-space-8)), transparent);
 }
 
 .home-gallery__section-title {
-  margin: var(--oct-space-2) 0 var(--oct-space-1);
-  padding: 0 var(--oct-space-3);
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
+  margin: 0;
+  color: var(--oct-fg-2);
+  font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-medium);
 }
 
+.home-gallery__section > .home-gallery__section-title {
+  margin-block: var(--oct-space-4) var(--oct-space-2);
+}
+
 .home-gallery__list {
+  display: grid;
   margin: 0;
   padding: 0;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 232px), 1fr));
+  gap: var(--oct-space-3);
   list-style: none;
 }
 
-.home-gallery__row {
-  display: flex;
-  min-height: 52px;
+/* What the widget looks like, then its name and what it shows, and Add. */
+.home-gallery__card {
+  display: grid;
+  min-width: 0;
+  align-content: start;
   align-items: center;
-  gap: var(--oct-space-2);
-  padding: var(--oct-space-1) var(--oct-space-3);
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: var(--oct-space-3) var(--oct-space-2);
+  padding: var(--oct-space-3);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-fill-4);
+  /* Add is a step above the card it lies on, not the sheet's own control fill. */
+  --secondary: var(--oct-fill-2);
 }
 
-/* One mark for every widget, on the first line of its two. */
-.home-gallery__mark {
+.home-preview {
   display: grid;
-  width: 28px;
-  height: 28px;
-  place-items: center;
-  flex: none;
+  min-width: 0;
+  height: 84px;
+  align-content: center;
+  grid-column: 1 / -1;
+  gap: var(--oct-space-2);
+  padding: 0 var(--oct-space-3);
   border-radius: var(--oct-radius-sm);
+  background: var(--octant-workspace);
   color: var(--oct-fg-2);
-  background: var(--oct-fg-soft);
+  font-size: var(--oct-text-xs);
+}
+
+.home-preview__row {
+  display: grid;
+  min-width: 0;
+  align-items: center;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  gap: var(--oct-space-2);
+}
+
+.home-preview__row .home-section__row-glyph {
+  align-items: center;
+}
+
+.home-preview__title {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--oct-fg);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-preview__end {
+  color: var(--oct-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.home-preview__meter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--oct-space-1) var(--oct-space-2);
+}
+
+.home-preview__track {
+  overflow: hidden;
+  height: 4px;
+  border-radius: var(--oct-radius-pill);
+  background: var(--oct-fill-2);
+  grid-column: 1 / -1;
+}
+
+.home-preview__track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--oct-accent);
+}
+
+.home-preview__bars {
+  display: flex;
+  height: 52px;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.home-preview__bars > span {
+  min-height: 2px;
+  flex: 1 1 0;
+  border-radius: 2px 2px 0 0;
+  background: var(--oct-accent);
+}
+
+.home-preview__count > strong {
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-strong);
 }
 
 .home-gallery__text {
   display: grid;
   min-width: 0;
-  flex: 1 1 auto;
+  gap: 2px;
 }
 
 .home-gallery__name {
   overflow: hidden;
-  color: var(--oct-fg);
+  color: var(--oct-fg-strong);
   font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* What the widget shows, whole: the line is why the row is here. */
+/* What the widget shows, whole: the line is why the card is here. */
 .home-gallery__summary {
   color: var(--oct-meta);
   text-wrap: pretty;
 }
 
-/* "On Home" is the row's state, so it is the shared chip and stands where
-   the other rows' Add does; as bare words it left the column uneven. */
-.home-gallery__placed {
-  flex: none;
-}
-
+.home-gallery__placed,
 .home-gallery__add {
   flex: none;
+  align-self: start;
 }
 
 .home-gallery__note {
   margin: var(--oct-space-1) 0;
-  padding: 0 var(--oct-space-3);
   color: var(--oct-meta);
   font-size: var(--oct-text-detail);
 }
@@ -225,9 +258,10 @@
 .home-gallery__section-head {
   display: flex;
   align-items: center;
+  min-height: var(--oct-rail-button-h);
   justify-content: space-between;
   gap: var(--oct-space-2);
-  padding-inline-end: var(--oct-space-3);
+  margin-bottom: var(--oct-space-2);
 }
 
 .home-gallery__delete {
@@ -237,7 +271,8 @@
 .home-gallery__maker {
   display: grid;
   gap: var(--oct-space-2);
-  margin: var(--oct-space-1) var(--oct-space-3) var(--oct-space-2);
+  max-width: 420px;
+  margin: 0 0 var(--oct-space-3);
   padding: var(--oct-space-3);
   border: 1px solid var(--oct-border-faint);
   border-radius: var(--oct-radius-md);

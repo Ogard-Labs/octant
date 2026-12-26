@@ -309,6 +309,15 @@ export function useComposerAtMenu(input: {
         choose: app.controller.choose,
       });
     }
+    const nativeProviderSkillNames = new Set(
+      providerMentions
+        .filter((mention) => mention.kind === "skill")
+        .map((mention) => mention.name.toLowerCase()),
+    );
+    const activeProviderFolderLabel =
+      input.provider?.label === undefined
+        ? undefined
+        : `${input.provider.label} folder · Octant skill`.toLowerCase();
     const resolve = input.onResolveExtensionReference;
     if (resolve !== undefined) {
       const addressable = commands.filter((command) => command.action.kind === "address");
@@ -319,6 +328,21 @@ export function useComposerAtMenu(input: {
         if (command.action.kind !== "address") continue;
         const reference = command.action.reference;
         const icon = command.group === "Skills" ? "skill" : "server";
+        if (command.group === "Skills" && nativeProviderSkillNames.size > 0) {
+          const normalizedTitle = command.title.trim().toLowerCase();
+          const skillNameCandidate =
+            command.keywords?.find((keyword) =>
+              nativeProviderSkillNames.has(keyword.toLowerCase()),
+            ) ?? (nativeProviderSkillNames.has(normalizedTitle) ? normalizedTitle : undefined);
+          if (
+            skillNameCandidate !== undefined &&
+            activeProviderFolderLabel !== undefined &&
+            command.detail?.toLowerCase() === activeProviderFolderLabel
+          ) {
+            // The provider already offers this exact skill natively from its own folder.
+            continue;
+          }
+        }
         if (input.serverReach !== undefined && !input.serverReach.hostedReferences.has(reference)) {
           extensions.push({
             id: command.id,
@@ -330,10 +354,22 @@ export function useComposerAtMenu(input: {
           });
           continue;
         }
+        const rawMeta = command.detail ?? command.group;
+        const overlapsNativeSkill =
+          command.group === "Skills" &&
+          nativeProviderSkillNames.size > 0 &&
+          (nativeProviderSkillNames.has(command.title.trim().toLowerCase()) ||
+            (command.keywords ?? []).some((keyword) =>
+              nativeProviderSkillNames.has(keyword.toLowerCase()),
+            ));
+        const meta =
+          overlapsNativeSkill && !rawMeta.toLowerCase().includes("octant")
+            ? `Octant · ${rawMeta}`
+            : rawMeta;
         extensions.push({
           id: command.id,
           title: command.title,
-          meta: command.detail ?? command.group,
+          meta,
           icon,
           choose: () => {
             const start = token.start;

@@ -38,8 +38,8 @@ export function settleSettingsRail(rail: HTMLElement): void {
   const selected = rail.querySelector<HTMLElement>('.setnav-item[aria-current="page"]');
   selected?.scrollIntoView?.({ block: "nearest" });
   const railBox = rail.getBoundingClientRect();
-  const rows = Array.from(rail.querySelectorAll<HTMLElement>(".setnav-section, .setnav-item")).map(
-    (row) => row.getBoundingClientRect(),
+  const rows = Array.from(rail.querySelectorAll<HTMLElement>(".setnav-item")).map((row) =>
+    row.getBoundingClientRect(),
   );
   const next = wholeRowScrollTop({
     scrollTop: rail.scrollTop,
