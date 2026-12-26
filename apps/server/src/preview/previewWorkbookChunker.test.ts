@@ -515,6 +515,8 @@ describe("local workbook number formats", () => {
     const rows = '<row><c s="1"><v>0.250</v></c></row>';
     for (const ambiguous of [
       "<numFmts/><numFmts/>" + percentages,
+      '<numFmts><numFmt numFmtId=" 9 " formatCode="0.00"/></numFmts>' + percentages,
+      '<numFmts><numFmt numFmtId="+9" formatCode="0.00"/></numFmts>' + percentages,
       percentages + percentages,
       '<cellXfs><xf/><other:xf xmlns:other="urn:other"/><xf numFmtId="9"/></cellXfs>',
     ]) {

@@ -83,6 +83,11 @@ function readFormats(bytes: Uint8Array): readonly CellFormat[] {
       if (name === "x:numFmt" && parent === "x:numFmts") {
         if (++numberFormats > MAX_NUMBER_FORMATS) throw new FormatLimitExceeded();
         const id = index(attrs.get("numFmtId") ?? "");
+        // An unreadable override could refer to a built-in format.
+        if (id < 0) {
+          ambiguous = true;
+          return;
+        }
         const code = attrs.get("formatCode");
         const format = code ? customFormat(code) : "unknown";
         const conflict = id < 164 && builtInFormat(id) !== format;
