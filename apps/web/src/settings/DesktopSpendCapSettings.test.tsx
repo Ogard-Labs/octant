@@ -1,8 +1,9 @@
 import type { DesktopPaneClient } from "@octant/client-runtime/desktop-pane-client";
 import type { DesktopPaneAnswer, DesktopPaneRequest } from "@octant/contracts/desktop-lease";
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { DesktopSpendCapSettings } from "./DesktopSpendCapSettings";
 
 function hostWith(cap: number | undefined, spent = 0) {
@@ -23,6 +24,91 @@ function hostWith(cap: number | undefined, spent = 0) {
 }
 
 describe("DesktopSpendCapSettings", () => {
+  it("keeps the cap draft without rendering or submitting it while spending is hidden", async () => {
+    const { client, request } = hostWith(73_400, 5_671);
+    const pane = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <DesktopSpendCapSettings client={client} />
+      </SettingsDisplayMaskContext>
+    );
+    const { rerender } = render(pane(false));
+    const label = "Monthly cap in US dollars";
+    const input = await screen.findByRole("spinbutton", { name: label });
+    expect(input).toHaveValue(734);
+    expect(screen.getByRole("status")).toHaveTextContent("$56.71 of $734.00");
+    fireEvent.change(input, { target: { value: "926" } });
+    const set = screen.getByRole("button", { name: "Set cap" });
+    const clear = screen.getByRole("button", { name: "Turn off" });
+    expect(set).toBeEnabled();
+
+    rerender(pane(true));
+    expect(screen.queryByRole("spinbutton", { name: label })).toBeNull();
+    const hidden = screen.getByRole("textbox", { name: label });
+    expect(hidden).toHaveValue("••••");
+    expect(hidden).toHaveAttribute("readonly");
+    expect(screen.getByRole("status")).toHaveTextContent(/hidden/);
+    expect(document.body.innerHTML).not.toMatch(/56\.71|734|926/);
+    expect(set).toBeDisabled();
+    expect(clear).toBeDisabled();
+    fireEvent.click(set);
+    fireEvent.click(clear);
+    expect(request).toHaveBeenCalledOnce();
+
+    rerender(pane(false));
+    const restored = screen.getByRole("spinbutton", { name: label });
+    expect(restored).toHaveValue(926);
+    // The stepper also holds unfinished edits that haven't reached the setting yet.
+    restored.focus();
+    fireEvent.change(restored, { target: { value: "1234567" } });
+    expect(restored).toHaveAccessibleDescription("Up to 999999 USD");
+    rerender(pane(true));
+    expect(document.body.innerHTML).not.toMatch(/1234567|999999|926/);
+    rerender(pane(false));
+    expect(screen.getByRole("spinbutton", { name: label })).toHaveValue(1234567);
+    expect(request).toHaveBeenCalledOnce();
+  });
+
+  it("projects late reads and writes with the current display setting and keeps the raw cents", async () => {
+    const read = Promise.withResolvers<DesktopPaneAnswer>();
+    const write = Promise.withResolvers<DesktopPaneAnswer>();
+    const request = vi.fn<DesktopPaneClient["request"]>((sent) =>
+      sent.kind === "spend" ? read.promise : write.promise,
+    );
+    const client = { request };
+    const pane = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <DesktopSpendCapSettings client={client} />
+      </SettingsDisplayMaskContext>
+    );
+    const { rerender } = render(pane(false));
+    rerender(pane(true));
+    await act(async () => {
+      read.resolve({ status: "spend", summary: { month: "2026-10", spentUsdCents: 8_713 } });
+    });
+    expect(screen.getByRole("status")).toHaveTextContent(/Off.*hidden/);
+    expect(document.body.innerHTML).not.toContain("87.13");
+    expect(screen.getByRole("button", { name: "Set cap" })).toBeDisabled();
+    rerender(pane(false));
+    expect(screen.getByRole("status")).toHaveTextContent("Off. $87.13 counted this month.");
+    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "946" } });
+    fireEvent.click(screen.getByRole("button", { name: "Set cap" }));
+    expect(request).toHaveBeenLastCalledWith({ kind: "set-spend-cap", monthlyCapUsdCents: 94_600 });
+    fireEvent.change(screen.getByRole("spinbutton"), { target: { value: "817" } });
+    rerender(pane(true));
+    await act(async () => {
+      write.resolve({
+        status: "spend",
+        summary: { month: "2026-10", spentUsdCents: 9_821, monthlyCapUsdCents: 94_600 },
+      });
+    });
+    expect(document.body.innerHTML).not.toMatch(/87\.13|98\.21|946|817/);
+    expect(screen.getByRole("button", { name: "Turn off" })).toBeDisabled();
+    rerender(pane(false));
+    expect(screen.getByRole("status")).toHaveTextContent("$98.21 of $946.00");
+    expect(screen.getByRole("spinbutton")).toHaveValue(817);
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
   it("says desktops that bill are off until a cap is set, and sets the one the person typed", async () => {
     const user = userEvent.setup();
     const { client, request } = hostWith(undefined, 125);

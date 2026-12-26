@@ -12,6 +12,8 @@ export interface OctantNumberStepperProps {
    * a plus beside a number made every numeric row louder than its label.
    */
   readonly field?: boolean;
+  /** Replace the editor without losing a partially typed number or committing it on blur. */
+  readonly readOnlyText?: string | undefined;
   readonly label: string;
   readonly max: number;
   readonly min: number;
@@ -40,6 +42,20 @@ export function OctantNumberStepper(props: OctantNumberStepperProps) {
   if (props.value !== shownValue) {
     setShownValue(props.value);
     setDraft(String(props.value));
+  }
+  if (props.readOnlyText !== undefined) {
+    return (
+      <span className="octant-number-field window-no-drag">
+        <OctantInput
+          key="read-only"
+          aria-label={props.label}
+          className={`octant-number-field__input ${fieldPaint}`}
+          readOnly
+          unstyled
+          value={props.readOnlyText}
+        />
+      </span>
+    );
   }
   const commit = (next: number) => {
     const bounded = Math.min(props.max, Math.max(props.min, next));

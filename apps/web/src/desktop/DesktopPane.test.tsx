@@ -12,6 +12,7 @@ import {
 } from "@octant/contracts";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import { DesktopPane } from "./DesktopPane";
 
 const threadId = "80000000-0000-4000-8000-000000000001";
@@ -344,7 +345,7 @@ describe("Desktop pane", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("tells the person what a cloud desktop could cost, how long it bills if this computer stops, and what the month has counted", async () => {
+  it("requires a visible estimate to confirm a billed desktop, even across display changes in an open dialog", async () => {
     const aws = {
       ...spaces,
       placements: [
@@ -369,7 +370,12 @@ describe("Desktop pane", () => {
         },
       }),
     });
-    render(<DesktopPane client={client} threadId={threadId} />);
+    const pane = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <DesktopPane client={client} threadId={threadId} />
+      </SettingsDisplayMaskContext>
+    );
+    const { rerender } = render(pane(false));
     fireEvent.click(await screen.findByRole("button", { name: "Start desktop" }));
     const dialog = await screen.findByRole("dialog");
     expect(
@@ -378,8 +384,20 @@ describe("Desktop pane", () => {
     expect(dialog.textContent).toContain("keep billing for up to 8 hours");
     expect(dialog.textContent).toContain("could cost up to $3.20");
     expect(dialog.textContent).toContain("$12.50 of this month's $50.00 cap");
+    const confirm = within(dialog).getByRole("button", { name: "Start desktop" });
+    rerender(pane(true));
+    expect(dialog).toHaveAccessibleDescription(/keep billing for up to 8 hours/);
+    expect(dialog).toHaveAccessibleDescription(/hidden/);
+    expect(document.body.innerHTML).not.toMatch(/3\.20|12\.50|50\.00/);
+    expect(confirm).toBeDisabled();
+    fireEvent.click(confirm);
+    expect(kinds(requests)).toEqual([]);
+
+    rerender(pane(false));
+    expect(dialog).toHaveAccessibleDescription(/\$3\.20.*\$12\.50.*\$50\.00/);
+    expect(confirm).toBeEnabled();
     // The host starts it only at the estimate the person saw.
-    fireEvent.click(within(dialog).getByRole("button", { name: "Start desktop" }));
+    fireEvent.click(confirm);
     await waitFor(() =>
       expect(requests).toContainEqual({
         kind: "acquire",
@@ -389,6 +407,38 @@ describe("Desktop pane", () => {
         confirmedEstimateUsdCents: 320,
       }),
     );
+  });
+
+  it("keeps a late billed offer private and cancellable without starting a desktop", async () => {
+    const answer = Promise.withResolvers<Overview>();
+    const request = vi.fn<DesktopPaneClient["request"]>(() => answer.promise);
+    const client = { request, frame: vi.fn<DesktopPaneClient["frame"]>() };
+    const pane = (enabled: boolean) => (
+      <SettingsDisplayMaskContext value={{ enabled }}>
+        <DesktopPane client={client} threadId={threadId} />
+      </SettingsDisplayMaskContext>
+    );
+    const { rerender } = render(pane(false));
+    rerender(pane(true));
+    await act(async () => {
+      answer.resolve(
+        overviewOf([], {
+          status: "available",
+          provider: { ...spaces, billed: true },
+          asks: "billed",
+          spend: {
+            estimateUsdCents: 8_153,
+            summary: { month: "2026-10", spentUsdCents: 3_742, monthlyCapUsdCents: 95_300 },
+          },
+        }),
+      );
+    });
+    fireEvent.click(await screen.findByRole("button", { name: "Start desktop" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(document.body.innerHTML).not.toMatch(/81\.53|37\.42|953\.00/);
+    expect(within(dialog).getByRole("button", { name: "Start desktop" })).toBeDisabled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(request).toHaveBeenCalledExactlyOnceWith({ kind: "overview", threadId });
   });
 
   it("says the monthly cap stopped a desktop that bills, and offers no Start", async () => {
