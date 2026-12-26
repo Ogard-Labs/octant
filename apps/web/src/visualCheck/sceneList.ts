@@ -555,7 +555,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   },
   {
     id: "shell-reader-scrolled",
-    scrollTo: ".inbox-layer .surface-list > li:nth-child(10)",
+    scrollTo: ".inbox-layer .inbox-group:last-of-type .inbox-row:last-child",
     waitFor: READER_READY,
   },
   { id: "shell-panel-tabs", waitFor: ".rail-usage-ring" },
