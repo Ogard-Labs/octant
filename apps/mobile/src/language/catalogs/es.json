@@ -5337,7 +5337,7 @@
   "tokens": "tokens",
   "tomorrow at {0}": "mañana a las {0}",
   "tools": "herramientas",
-  "translate locale norsk deutsch español français svenska polski русский 日本語 한국어 中文": "traducir idioma locale language norsk deutsch español français svenska polski русский 日本語 한국어 中文",
+  "translate locale norsk deutsch español français svenska polski 日本語 한국어 中文": "traducir idioma locale language norsk deutsch español français svenska polski 日本語 한국어 中文",
   "turns": "rondas",
   "unavailable": "no disponible",
   "unknown type": "tipo desconocido",

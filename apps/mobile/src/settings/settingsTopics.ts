@@ -15,7 +15,7 @@ export const SETTINGS_TOPICS = {
       [
         t("Language"),
         t(
-          "translate locale norsk deutsch español français svenska polski русский 日本語 한국어 中文",
+          "translate locale norsk deutsch español français svenska polski 日本語 한국어 中文",
         ),
       ],
       [t("Keep the screen on"), t("awake sleep dim display battery")],

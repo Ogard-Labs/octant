@@ -10,7 +10,6 @@ const LOAD: Readonly<Record<Exclude<AppLanguage, "en">, () => Catalogue>> = {
   fr: () => require("./catalogs/fr.json") as Catalogue,
   "pt-BR": () => require("./catalogs/pt-BR.json") as Catalogue,
   pl: () => require("./catalogs/pl.json") as Catalogue,
-  ru: () => require("./catalogs/ru.json") as Catalogue,
   ja: () => require("./catalogs/ja.json") as Catalogue,
   ko: () => require("./catalogs/ko.json") as Catalogue,
   "zh-Hans": () => require("./catalogs/zh-Hans.json") as Catalogue,

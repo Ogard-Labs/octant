@@ -179,10 +179,6 @@ export function pluralForm(spoken: AppLanguage, count: number): keyof PluralPhra
     if (count === 1) return "one";
     return units >= 2 && units <= 4 && !teen ? "few" : "many";
   }
-  if (spoken === "ru") {
-    if (units === 1 && !teen) return "one";
-    return units >= 2 && units <= 4 && !teen ? "few" : "many";
-  }
   if (spoken === "fr" || spoken === "pt-BR") return count === 0 || count === 1 ? "one" : "other";
   return count === 1 ? "one" : "other";
 }

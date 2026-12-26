@@ -12,7 +12,6 @@ export const APP_LANGUAGES = [
   { code: "fr", name: "Français" },
   { code: "pt-BR", name: "Português (Brasil)" },
   { code: "pl", name: "Polski" },
-  { code: "ru", name: "Русский" },
   { code: "ja", name: "日本語" },
   { code: "ko", name: "한국어" },
   { code: "zh-Hans", name: "简体中文" },

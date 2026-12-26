@@ -79,7 +79,6 @@ const SYSTEM_TEXT_LANGUAGES = [
   "fr",
   "pt-BR",
   "pl",
-  "ru",
   "ja",
   "ko",
   "zh-Hans",
