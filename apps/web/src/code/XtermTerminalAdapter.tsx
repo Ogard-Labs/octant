@@ -7,6 +7,7 @@ import {
   type OctantKeybindings,
   type OctantTerminalActionId,
 } from "@octant/domain";
+import { displayLabelText } from "@octant/domain/display-masking-policy";
 import { useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { TerminalColorProjection } from "@octant/theme/terminal-colors";
 import type { TerminalTypographyProjection } from "@octant/theme/typography";
@@ -24,6 +25,7 @@ import { useTypographyProjection } from "../theme/TypographyProvider";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { TranscriptFindBar } from "../transcript/TranscriptFindBar";
 import { useTerminalPreferences } from "./terminalPreferences";
+import { TerminalDisplayMaskContext, type TerminalDisplayMask } from "./terminalDisplayMask";
 import { MarkdownLinkActionsContext } from "../markdown/markdownLinkActions";
 import { openExternalUrl } from "../shell/openExternalUrl";
 import { NO_FILE_VIEW_NOTICE, TerminalLinkActionsContext } from "./terminalLinkActions";
@@ -85,6 +87,7 @@ export interface XtermAdapterSession {
   /** The text the user has selected in the terminal, empty when none is. */
   readonly readSelection?: () => string;
   readonly replaceOutput?: (output: string, opening?: boolean) => void;
+  readonly setDisplayMask?: (scope: TerminalDisplayMask | undefined) => void;
   readonly setInteractive: (interactive: boolean) => void;
   readonly setOutput: (output: string) => void;
   /** How many lines of output the terminal keeps above the screen. */
@@ -107,6 +110,7 @@ export interface XtermAdapterRuntime {
       readonly colors?: TerminalColorProjection;
       /** The id of the element that tells a keyboard user how to leave. */
       readonly describedBy?: string;
+      readonly displayMask?: TerminalDisplayMask | undefined;
       readonly interactive: boolean;
       /**
        * Offered every key event before the terminal engine sees it. `true`
@@ -175,6 +179,12 @@ export interface XtermTerminalAdapterProps {
 }
 
 export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
+  const displayMask = useContext(TerminalDisplayMaskContext);
+  const latestDisplayMask = useRef(displayMask);
+  const startingDirectory =
+    props.startingDirectory === undefined
+      ? undefined
+      : displayLabelText(props.startingDirectory, displayMask);
   const contextualTypography = useTypographyProjection("terminal");
   const typography = props.typography ?? contextualTypography;
   const colors = useTerminalColorProjection();
@@ -218,6 +228,13 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
   useLayoutEffect(() => {
     latestProps.current = props;
   }, [props]);
+
+  // Repaint before the browser can show a previous, less restrictive view.
+  // Keep the live session: streamed output may no longer be in props.output.
+  useLayoutEffect(() => {
+    latestDisplayMask.current = displayMask;
+    session.current?.setDisplayMask?.(displayMask);
+  }, [displayMask]);
 
   const deliverToSession = (
     target: XtermAdapterSession,
@@ -335,6 +352,7 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
         const mounted = runtime.mount(element.current, {
           colors: latestColors.current,
           describedBy: hintId,
+          displayMask: latestDisplayMask.current,
           interactive: latestProps.current.interactive,
           interceptKey: (event) => {
             const action = matchTerminalKeybinding(
@@ -504,7 +522,7 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
       ) : null}
       <section
         aria-describedby={hintId}
-        aria-label={props.ariaLabel}
+        aria-label={displayLabelText(props.ariaLabel, displayMask)}
         data-read-only={!props.interactive}
         {...{ [TERMINAL_SURFACE_ATTRIBUTE]: "" }}
         onBlur={(event) => {
@@ -535,10 +553,10 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
         tabIndex={0}
       />
       <div className="terminal-status">
-        {props.startingDirectory === undefined ? null : (
-          <span className="terminal-status__folder" title={`Started in ${props.startingDirectory}`}>
+        {startingDirectory === undefined ? null : (
+          <span className="terminal-status__folder" title={`Started in ${startingDirectory}`}>
             <span>Started in </span>
-            <bdi>{props.startingDirectory}</bdi>
+            <bdi>{startingDirectory}</bdi>
           </span>
         )}
         <p className="terminal-leave-hint" data-visible={focused} id={hintId}>
@@ -547,7 +565,7 @@ export function XtermTerminalAdapter(props: XtermTerminalAdapterProps) {
       </div>
       {linkNotice === undefined ? null : (
         <p className="terminal-link-notice" role="status">
-          {linkNotice}
+          {displayLabelText(linkNotice, displayMask)}
         </p>
       )}
       {runtimeUnavailable ? (

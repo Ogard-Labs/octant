@@ -15,6 +15,8 @@ import {
   type TerminalColorProjection,
 } from "@octant/theme/terminal-colors";
 import type { XtermAdapterRuntime, XtermAdapterSession } from "./XtermTerminalAdapter";
+import type { TerminalDisplayMask } from "./terminalDisplayMask";
+import { maskTerminalView, type MaskedTerminalView } from "./xtermDisplayMask";
 import { DEFAULT_TERMINAL_SCROLLBACK_LINES } from "./terminalPreferences";
 import { followTerminalClipboard } from "./terminalClipboard";
 import { disambiguatedKey, followKeyboardProtocol } from "./terminalKeyboardProtocol";
@@ -34,6 +36,7 @@ import {
 
 export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
   let interactive = options.interactive;
+  let masked: MaskedTerminalView | undefined;
   let output: string | null = options.output;
   const typography = options.typography ?? DEFAULT_TERMINAL_TYPOGRAPHY;
   let colors = options.colors ?? DEFAULT_TERMINAL_COLORS;
@@ -69,6 +72,7 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
         if (target !== undefined) activateLink(target, event);
       },
       hover: (_event, uri, range) => {
+        if (masked) return;
         // A link whose text hides where it goes says where, on hover.
         if (osc8LinkTarget(uri, options.fileLinkHost?.()) === undefined) return;
         if (rangeText(terminal, range).trim() !== uri) element.title = uri;
@@ -137,7 +141,25 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
   // Ligatures are set before the GPU renderer starts: it draws from a glyph
   // atlas built with the font features in force when it loads.
   const ligatures = followLigatures(terminal, element, typography.fontLigatures);
-  const gpu = claimGpuWhileVisible(element, terminal);
+  let gpu: ReturnType<typeof claimGpuWhileVisible> | undefined;
+  const setDisplayMask = (scope: TerminalDisplayMask | undefined) => {
+    if (scope?.enabled !== true) {
+      masked?.restore();
+      masked = undefined;
+      gpu ??= claimGpuWhileVisible(element, terminal);
+      return;
+    }
+    element.removeAttribute("title");
+    if (masked) {
+      masked.update(scope);
+      return;
+    }
+    masked = maskTerminalView(terminal, element, scope, () => {
+      gpu?.dispose();
+      gpu = undefined;
+    });
+  };
+  setDisplayMask(options.displayMask);
   applyTerminalTypography(terminal, element, typography);
   replay(options.output, options.outputIsOpening === true);
   const data = terminal.onData((value) => {
@@ -206,7 +228,7 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
       queries.dispose();
       answering.dispose();
       ligatures.dispose();
-      gpu.dispose();
+      gpu?.dispose();
       terminal.dispose();
     },
     endFind: () => {
@@ -239,6 +261,7 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
     setScrollback: (lines) => {
       terminal.options.scrollback = lines;
     },
+    setDisplayMask,
     setInteractive: (next) => {
       interactive = next;
       if (!interactive) clipboard.reset();
@@ -259,7 +282,7 @@ export const mount: XtermAdapterRuntime["mount"] = (element, options) => {
     setTypography: (next) => {
       // The GPU atlas keeps the font features it was built with, so a change
       // of ligatures rebuilds it.
-      if (ligatures.set(next.fontLigatures)) gpu.restart();
+      if (ligatures.set(next.fontLigatures)) gpu?.restart();
       applyTerminalTypography(terminal, element, next);
       scheduleFit();
     },

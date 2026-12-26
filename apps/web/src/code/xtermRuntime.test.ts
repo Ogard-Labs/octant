@@ -187,6 +187,32 @@ describe("Xterm runtime", () => {
     expect(mocks.webglDispose).toHaveBeenCalledOnce();
   });
 
+  it("withholds an incompatible renderer while continuing the same session off screen", () => {
+    const element = document.createElement("div");
+    const session = mount(element, {
+      interactive: true,
+      onData: vi.fn(),
+      onResize: vi.fn(),
+      output: "before",
+    });
+    // This test runtime deliberately has no xterm renderer internals.
+    const screen = document.createElement("div");
+    screen.textContent = "user@machine";
+    element.append(screen);
+    session.setDisplayMask?.({ enabled: true });
+    expect(mocks.webglDispose).toHaveBeenCalledOnce();
+    expect(element.textContent).toBe("••••");
+    session.appendOutput?.("latest", "live");
+    screen.append(" latest");
+    expect(mocks.write).toHaveBeenLastCalledWith("latest");
+    expect(element.textContent).toBe("••••");
+    session.setDisplayMask?.(undefined);
+    expect(element.textContent).toBe("user@machine latest");
+    expect(mocks.webglConstruct).toHaveBeenCalledTimes(2);
+    expect(mocks.reset).not.toHaveBeenCalled();
+    session.dispose();
+  });
+
   it("keeps more than a thousand lines of output", () => {
     const session = mount(document.createElement("div"), {
       interactive: false,
