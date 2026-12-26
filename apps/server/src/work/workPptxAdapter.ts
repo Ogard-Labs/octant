@@ -349,22 +349,15 @@ function resolveSlideOrderFromPresentation(
   return Array.from(paths);
 }
 
-export function decodeEditableSlides(entries: ReadonlyMap<string, Uint8Array>): string | undefined {
-  return decodeSlideParts(entries, "edit");
-}
-
 function decodePptx(bytes: Uint8Array): string | undefined {
   try {
-    return decodeSlideParts(readWorkZip(bytes), "export");
+    return decodeSlideParts(readWorkZip(bytes));
   } catch {
     return undefined;
   }
 }
 
-function decodeSlideParts(
-  entries: ReadonlyMap<string, Uint8Array>,
-  mode: "edit" | "export",
-): string | undefined {
+function decodeSlideParts(entries: ReadonlyMap<string, Uint8Array>): string | undefined {
   const slidePattern = /^ppt\/slides\/slide(\d+)\.xml$/;
   const orderedPaths = resolveSlideOrderFromPresentation(entries);
   let slideXmls: string[];
@@ -399,7 +392,7 @@ function decodeSlideParts(
     for (const bullet of slide.bullets) lines.push(`- ${bullet}`);
     // Only the legacy Markdown export needs a synthetic title. A real
     // "Untitled" placeholder remains editable in a local document.
-    if (mode === "export" && lines.length === 0) lines.push("# Untitled");
+    if (lines.length === 0) lines.push("# Untitled");
     slideTexts.push(lines.join("\n"));
   }
   return slideTexts.join("\n---\n");

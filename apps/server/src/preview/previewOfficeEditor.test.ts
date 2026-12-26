@@ -35,6 +35,7 @@ import {
   wordParts,
   presentationParts,
   speakerNotesParts,
+  textBoxParts,
   workbookParts,
   sharedWorkbookParts,
   packageBytes,
@@ -652,8 +653,8 @@ it("round-trips a Canvas PowerPoint bullet and preserves the second slide's tabl
   const saved = await roundTripCanvasFile(
     "pptx",
     buildCanvasEditablePptx(choice, new Date("2026-01-01T00:00:00Z"), {}),
-    "# Regions\n- North\n- South\n---\n# Teams",
-    "# Regions\n- North\n- East & West\n---\n# Teams",
+    "# Regions\n- North\n- South\n@1.1/256.8 1 / 2\n---\n# Teams\n@1.1/257.8 2 / 2",
+    "# Regions\n- North\n- East & West\n@1.1/256.8 1 / 2\n---\n# Teams\n@1.1/257.8 2 / 2",
     [["ppt/slides/slide1.xml", ">South<", ">East &amp; West<"]],
   );
   expect(readCanvasPowerPointImport(saved, undefined)).toMatchObject({
@@ -1511,4 +1512,193 @@ it("fills adjacent identically styled self-closing note runs without collapsing 
   expect(
     Buffer.compare(readWorkZip(readFileSync(path)).get(notesPath)!, parts.get(notesPath)!),
   ).toBe(0);
+});
+
+const boxSlide = "ppt/slides/slide2.xml";
+const lastBox = "@2.3/257.7 Revenue";
+const boxText =
+  "# First\n@1.1/257.9 Revenue\n- Revenue\n@2.1/257.7 Revenue\n" +
+  lastBox +
+  "\n> Discuss\n> Revenue\n---\n# Last\n- Fixed";
+
+it("keeps box fields local to the reviewed slide, with the same Work authority and file binding", async () => {
+  const { open, send, preview, bytes, path, authority, scope } = file("pptx", textBoxParts());
+  const { revision, text } = await open();
+  expect(text).toBe(boxText);
+  const change = { revision, text: text.replace(lastBox, "@2.3/257.7 Goal") };
+  for (const proposed of [
+    change.text.replace("# Last", "# New"),
+    change.text.replace("- Revenue", "- New"),
+    change.text.replace("> Discuss", "> Secret"),
+    change.text.replace("@2.3/257.7", "@2.3/257.9"),
+    change.text.replace("@2.3/257.7", "@2.1/257.7"),
+    change.text.replace("@2.3/257.7", "-"),
+    change.text.replace("Goal", "Goal\n@3.1/257.5 Hidden"),
+    change.text.replace("Goal", ""),
+  ])
+    expect(await send({ revision, text: proposed })).toEqual({ kind: "unsupported" });
+  expect(await send(change, { ...authority, posture: "plan" })).toEqual({ kind: "unauthorized" });
+  scope.mockReturnValueOnce(undefined);
+  expect(await send(change)).toEqual({ kind: "unauthorized" });
+  expect(readFileSync(path)).toEqual(Buffer.from(bytes));
+  expect((await send(change)).kind).toBe("saved");
+  expect((await preview()).content[0]).toMatchObject({
+    slideText: "First\nRevenue\nRevenue\nRevenue\nRevenue\nRevenue\nGoal",
+    speakerNotes: "Discuss\nRevenue",
+  });
+  expect(getWorkFormatAdapter("pptx")?.decode(readFileSync(path))).toBe(
+    "# First\n- Revenue\n---\n# Last\n- Fixed",
+  );
+  expect(await send(change)).toEqual({ kind: "conflict" });
+});
+
+it.each([
+  ["an ordinary shape", 'txBox="true"', 'txBox="0"'],
+  ["a hidden box", 'id="7"', 'id="7" hidden="1"'],
+  [
+    "a text lock",
+    '<p:cNvSpPr txBox="true"/>',
+    '<p:cNvSpPr txBox="true"><a:spLocks noTextEdit="1"/></p:cNvSpPr>',
+  ],
+  [
+    "a selection lock",
+    '<p:cNvSpPr txBox="true"/>',
+    '<p:cNvSpPr txBox="true"><a:spLocks noSelect="true"/></p:cNvSpPr>',
+  ],
+  [
+    "a link",
+    '<a:latin typeface="Georgia"/>',
+    '<a:hlinkClick action="ppaction://hlinkshowjump?jump=nextslide"/>',
+  ],
+  ["a field", "<a:t>Reve</a:t>", "<a:fld><a:t>Reve</a:t></a:fld>"],
+  ["a line break", '<a:pPr algn="ctr"/>', "<a:br/>"],
+  ["an encoded break", ">Reve<", ">Rev&#10;e<"],
+  ["WordArt", "<a:spAutoFit/>", '<a:prstTxWarp prst="textArchUp"><a:avLst/></a:prstTxWarp>'],
+  ["imported WordArt", 'wrap="none"', 'wrap="none" fromWordArt="1"'],
+  ["flat 3D text", "<a:spAutoFit/>", '<a:flatTx z="0"/>'],
+  ["an extension", '<a:latin typeface="Georgia"/>', "<a:extLst/>"],
+  [
+    "an animation range",
+    "</p:sld>",
+    '<p:timing><p:spTgt spid="7"><p:txEl><p:charRg st="1" end="3"/></p:txEl></p:spTgt></p:timing></p:sld>',
+  ],
+  [
+    "a footer",
+    '<p:cNvSpPr txBox="true"/><p:nvPr/>',
+    '<p:cNvSpPr txBox="true"/><p:nvPr><p:ph type="ftr"/></p:nvPr>',
+  ],
+  [
+    "an unspecified placeholder",
+    '<p:cNvSpPr txBox="true"/><p:nvPr/>',
+    '<p:cNvSpPr txBox="true"/><p:nvPr><p:ph/></p:nvPr>',
+  ],
+])("keeps %s and grouped text read-only beside a supported text box", async (_kind, from, to) => {
+  const parts = textBoxParts();
+  substitute(parts, boxSlide, from, to);
+  substitute(parts, boxSlide, 'name="Logo"/><p:cNvSpPr/>', 'name="Logo"/><p:cNvSpPr txBox="1"/>');
+  const { open, send, bytes, path } = file("pptx", parts);
+  const { revision, text } = await open();
+  expect(text).toBe(deckText.replace("- Revenue", "@1.1/257.9 Revenue\n- Revenue"));
+  expect(await send({ revision, text: boxText.replace(lastBox, "@2.3/257.7 New") })).toEqual({
+    kind: "unsupported",
+  });
+  expect(readFileSync(path)).toEqual(Buffer.from(bytes));
+  expect(
+    (await send({ revision, text: text.replace("@1.1/257.9 Revenue", "@1.1/257.9 Sales") })).kind,
+  ).toBe("saved");
+  substitute(parts, boxSlide, "<a:t>Revenue</a:t>", "<a:t>Sales</a:t>");
+  expect(readWorkZip(readFileSync(path))).toEqual(readWorkZip(packageBytes(parts)));
+});
+
+it.each([
+  [boxSlide, 'id="7"', 'id="0x7"'],
+  [boxSlide, 'id="7"', 'id="7e0"'],
+  ["ppt/presentation.xml", 'id="257"', 'id="257.0"'],
+  [
+    boxSlide,
+    "</p:sld>",
+    '<p:timing><p:spTgt spid="7e0"><p:txEl><p:charRg st="1" end="3"/></p:txEl></p:spTgt></p:timing></p:sld>',
+  ],
+])("refuses ambiguous PowerPoint IDs in %s (%s to %s)", async (part, from, to) => {
+  const parts = textBoxParts();
+  substitute(parts, part, from, to);
+  const { send, bytes, path } = file("pptx", parts);
+  expect(await send()).toEqual({ kind: "unsupported" });
+  expect(readFileSync(path)).toEqual(Buffer.from(bytes));
+});
+
+it("keeps text box edits within a single unambiguous run style", async () => {
+  const parts = textBoxParts();
+  substitute(parts, boxSlide, 'typeface="Georgia"', 'typeface="Arial"');
+  const { open, send, bytes, path } = file("pptx", parts);
+  const { revision, text } = await open();
+  expect(text).toBe(boxText);
+  expect(await send({ revision, text: text.replace(lastBox, "@2.3/257.7 Sales") })).toEqual({
+    kind: "unsupported",
+  });
+  expect(readFileSync(path)).toEqual(Buffer.from(bytes));
+  expect((await send({ revision, text: text.replace(lastBox, "@2.3/257.7 Revenues") })).kind).toBe(
+    "saved",
+  );
+});
+
+it("refuses a box field omitted by the review limit while still allowing notes", async () => {
+  const parts = textBoxParts();
+  substitute(
+    parts,
+    boxSlide,
+    '<a:pPr algn="ctr"/>',
+    "<a:r><a:t>More</a:t></a:r></a:p><a:p>".repeat(124),
+  );
+  const long = file("pptx", parts);
+  const current = await long.open();
+  expect(
+    await long.send({
+      revision: current.revision,
+      text: current.text.replace("@1.1/257.9 Revenue", "@1.1/257.9 Sales"),
+    }),
+  ).toEqual({ kind: "unsupported" });
+  expect(readFileSync(long.path)).toEqual(Buffer.from(long.bytes));
+  expect(
+    (
+      await long.send({
+        revision: current.revision,
+        text: current.text.replace("> Discuss", "> Plan"),
+      })
+    ).kind,
+  ).toBe("saved");
+});
+
+it("keeps the second box in place when the first is locked and there are no placeholders", async () => {
+  const parts = textBoxParts();
+  substitute(parts, boxSlide, 'type="title"', 'type="pic"');
+  substitute(parts, boxSlide, 'type="body"', 'type="pic"');
+  substitute(
+    parts,
+    boxSlide,
+    '<p:cNvSpPr txBox="1"/>',
+    '<p:cNvSpPr txBox="1"><a:spLocks noTextEdit="true"/></p:cNvSpPr>',
+  );
+  substitute(
+    parts,
+    boxSlide,
+    '<p:cNvSpPr txBox="true"/>',
+    '<p:cNvSpPr txBox="true"><a:spLocks noTextEdit="false"/></p:cNvSpPr>',
+  );
+  const { open, send } = file("pptx", parts);
+  const source = await open();
+  expect(source.text).toBe(
+    "@2.1/257.7 Revenue\n@2.3/257.7 Revenue\n> Discuss\n> Revenue\n---\n# Last\n- Fixed",
+  );
+  const text = source.text.replace(lastBox, "@2.3/257.7 Approved");
+  expect(await send({ revision: source.revision, text })).toMatchObject({ kind: "saved", text });
+  expect((await open()).text).toBe(text);
+});
+
+it("refuses duplicate text box IDs even when their text matches", async () => {
+  const parts = textBoxParts();
+  substitute(parts, boxSlide, 'id="7"', 'id="9"');
+  const { send, path, bytes } = file("pptx", parts);
+  expect(await send()).toEqual({ kind: "unsupported" });
+  expect(readFileSync(path)).toEqual(Buffer.from(bytes));
 });

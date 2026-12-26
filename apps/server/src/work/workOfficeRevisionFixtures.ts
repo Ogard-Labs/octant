@@ -360,3 +360,37 @@ export function speakerNotesParts(): Parts {
   );
   return parts;
 }
+
+/** Two boxes around a body placeholder and matching text in a group, table and notes. */
+export function textBoxParts(): Parts {
+  const parts = speakerNotesParts();
+  const slide = "ppt/slides/slide2.xml";
+  function box(id: number, flag: string, paragraphs: string, bodyPr = "<a:bodyPr/>") {
+    return (
+      `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="Text Box"/><p:cNvSpPr txBox="${flag}"/><p:nvPr/></p:nvSpPr>` +
+      '<p:spPr><a:xfrm><a:off x="123" y="456"/><a:ext cx="123000" cy="456000"/></a:xfrm>' +
+      '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/></p:spPr>' +
+      `<p:txBody>${bodyPr}<a:lstStyle/>` +
+      paragraphs +
+      "</p:txBody></p:sp>"
+    );
+  }
+  const repeated = "<a:p><a:r><a:t>Revenue</a:t></a:r></a:p>";
+  const styled = '<a:rPr b="1" sz="1800"><a:latin typeface="Georgia"/></a:rPr>';
+  substitute(parts, slide, "</p:sp>", "</p:sp>" + box(9, "1", repeated));
+  substitute(
+    parts,
+    slide,
+    "</p:spTree>",
+    box(
+      7,
+      "true",
+      repeated +
+        "<a:p/>" +
+        `<a:p><a:pPr algn="ctr"/><a:r>${styled}<a:t>Reve</a:t></a:r>` +
+        `<a:r>${styled}<a:t>nue</a:t></a:r><a:endParaRPr lang="en-US"/></a:p>`,
+      '<a:bodyPr wrap="none"><a:spAutoFit/></a:bodyPr>',
+    ) + "</p:spTree>",
+  );
+  return parts;
+}

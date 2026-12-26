@@ -22,6 +22,7 @@ export function selectionLabel(selection: OfficeSelection): string {
 
 interface Field {
   readonly label: string;
+  readonly textBox?: string;
   readonly speakerNotes?: true;
   readonly start: number;
   readonly end: number;
@@ -76,9 +77,23 @@ function slideFields(source: string, slide: number): Field[] {
   const lines = body.split("\n", maxSlideLines + 1);
   if (body && lines.length <= maxSlideLines) {
     for (const line of lines) {
-      if (!/^[#-] /.test(line)) return [];
-      const label = line.startsWith("# ") ? "Title" : "Line " + ++bullet;
-      fields.push({ label, start: offset + 2, end: offset + line.length, value: line.slice(2) });
+      // The label describes the position. Keep the host's slide and shape
+      // identities too so a conflict cannot show a different box's text.
+      const box = /^@([1-9]\d*)\.([1-9]\d*)\/\d+\.\d+ /.exec(line);
+      if (!box && !/^[#-] /.test(line)) return [];
+      const length = box?.[0].length ?? 2;
+      const label = box
+        ? `Text box ${box[1]}, line ${box[2]}`
+        : line.startsWith("# ")
+          ? "Title"
+          : "Line " + ++bullet;
+      fields.push({
+        label,
+        ...(box && { textBox: box[0] }),
+        start: offset + length,
+        end: offset + line.length,
+        value: line.slice(length),
+      });
       offset += line.length + 1;
     }
   }

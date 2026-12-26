@@ -992,3 +992,95 @@ it("keeps notes editable when the current slide exceeds the slide text field lim
     change: { revision: ready.revision, text: body + "\n> My cue revised\n---\n# Plan\n> My cue" },
   });
 });
+
+const boxSource =
+  "# Plan\n@1.1/256.3 Same\n> Cue\n---\n# Plan\n@1.1/257.9 Same\n- Same\n@2.1/257.7 Same\n@2.3/257.7 Same\n> Cue";
+function boxEditor(mode: "work" | "code") {
+  const manifest = forMode(
+    mode,
+    buildManifest({
+      kind: "slides",
+      displayName: "Review.pptx",
+      bounds: { slides: 2 },
+    }),
+  );
+  const editor = fixture(
+    manifest,
+    ["Plan\nSame", "Plan\nSame\nSame\nSame\nSame"].map((slideText, index) =>
+      buildChunk({
+        kind: "slides",
+        sequence: index,
+        isFinal: index === 1,
+        descriptor: { kind: "slides", slide: index + 1 },
+        payload: { kind: "slides", slideText, speakerNotes: "Cue" },
+      }),
+    ),
+  );
+  editor.text.mockResolvedValue({ ...ready, text: boxSource });
+  const selectBox = async () => {
+    await editor.user.click(button("Edit slide 2"));
+    await editor.user.click(await screen.findByRole("combobox", { name: "Slide text" }));
+    expect((await screen.findAllByRole("option")).map((item) => item.textContent)).toEqual([
+      "Title",
+      "Text box 1, line 1",
+      "Line 1",
+      "Text box 2, line 1",
+      "Text box 2, line 3",
+      "Speaker notes",
+    ]);
+    await editor.user.click(screen.getByRole("option", { name: "Text box 2, line 3" }));
+    expect(await edit()).toHaveValue("Same");
+    expect(screen.getByRole("region", { name: "Original" })).toHaveTextContent("Same");
+  };
+  return { ...editor, selectBox, manifest };
+}
+
+inBothModes("%s cancels then saves only the chosen PowerPoint text box line", async (mode) => {
+  const { user, text, client, manifest, selectBox, deactivate } = boxEditor(mode);
+  await user.click(await screen.findByRole("button", { name: "Next slide" }));
+  await selectBox();
+  await user.type(await edit(), " discarded");
+  await user.click(button("Cancel"));
+  expect(text).toHaveBeenCalledTimes(1);
+  await selectBox();
+  await user.clear(await edit());
+  expect(button("Save")).toBeDisabled();
+  expect(screen.getByText("Keep some text on this line.")).toBeVisible();
+  await user.type(await edit(), "Draft{Enter}extra");
+  expect(button("Save")).toBeDisabled();
+  await user.clear(await edit());
+  await user.type(await edit(), "Final");
+  const proposed = boxSource.replace("@2.3/257.7 Same", "@2.3/257.7 Final");
+  text.mockResolvedValueOnce({ ...saved, text: proposed });
+  await user.keyboard("{Control>}{Enter}{/Control}");
+  expect(text).toHaveBeenLastCalledWith({
+    target: manifest.target,
+    change: { revision: ready.revision, text: proposed },
+  });
+  await waitFor(() => expect(client.readChunks).toHaveBeenCalledTimes(2));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  deactivate();
+  expect(screen.queryByRole("button", { name: /Edit slide/ })).toBeNull();
+});
+
+it.each(["257.7", "257.8", "258.7"])(
+  "only shows a conflict at the same slide and box identity (%s)",
+  async (identity) => {
+    const { user, text, selectBox } = boxEditor("work");
+    await user.click(await screen.findByRole("button", { name: "Next slide" }));
+    await selectBox();
+    await user.type(await edit(), " proposal");
+    text.mockResolvedValueOnce({ kind: "conflict" }).mockResolvedValueOnce({
+      ...ready,
+      fileKey: "4".repeat(64),
+      text: boxSource.replace("@2.3/257.7 Same", `@2.3/${identity} Updated`),
+    });
+    await user.click(button("Save"));
+    await screen.findByText(/The file changed/);
+    expect(await edit()).toHaveValue("Same proposal");
+    expect(button("Save")).toBeDisabled();
+    if (identity === "257.7") expect(await screen.findByText("Updated")).toBeVisible();
+    else expect(screen.queryByRole("region", { name: "Current file" })).toBeNull();
+    expect(text).toHaveBeenCalledTimes(3);
+  },
+);

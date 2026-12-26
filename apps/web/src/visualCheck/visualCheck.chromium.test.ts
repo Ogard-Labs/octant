@@ -12,6 +12,7 @@ import type { PictureChange, PictureReport } from "./pictureReport.test-support"
 import { verifyDisplayMasking } from "./displayMasking.test-support";
 import { verifyThreadReturn } from "./threadReturn.test-support";
 import { verifyPdfReading } from "./pdfReading.test-support";
+import { verifySlideReading } from "./slideReading.test-support";
 import { verifyWordReading } from "./wordReading.test-support";
 import { verifyWorkbookReading } from "./workbookReading.test-support";
 import { verifyCloudDocumentReading } from "./cloudDocumentReading.test-support";
@@ -169,6 +170,7 @@ const READING_CHECKS = [
   verifyWorkbookReading,
   verifyCloudDocumentReading,
   verifyWordReading,
+  verifySlideReading,
 ];
 
 it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
