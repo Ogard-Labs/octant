@@ -67,6 +67,26 @@ describe("a navigation row's stopped turn", () => {
   });
 });
 
+describe("a worker waiting for its coordinator", () => {
+  const row = { threadId, executing: false, waitingSince: at };
+
+  it("says who the wait is for, and says nothing on a row from an older host", () => {
+    expect(decodeCodeNavigationRuntime({ ...row, waitingForCoordinator: true })).toEqual({
+      ...row,
+      waitingForCoordinator: true,
+    });
+    expect(decodeCodeNavigationRuntime(row)).toEqual(row);
+    expect(() => decodeCodeNavigationRuntime({ ...row, waitingForCoordinator: false })).toThrow();
+  });
+
+  it("lets a previous client read the wait without knowing who it is for", () => {
+    const previous = Schema.Struct(
+      Struct.omit(CodeNavigationRuntime.fields, ["waitingForCoordinator"]),
+    );
+    expect(decodeHostAnswer(previous)({ ...row, waitingForCoordinator: true })).toEqual(row);
+  });
+});
+
 describe("a Code check snooze", () => {
   const target = {
     projectId: threadId,

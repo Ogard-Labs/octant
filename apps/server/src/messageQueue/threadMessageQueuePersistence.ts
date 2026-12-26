@@ -235,6 +235,50 @@ export function isQueuePurged(
       .get(scope.mode, scope.threadId) !== undefined
   );
 }
+/** A thread's queue as last journaled: empty for a thread nothing was queued in. */
+export function readQueueState(
+  connection: SqliteConnection,
+  scope: ThreadMessageQueueScope,
+): QueueState {
+  const row = connection
+    .prepare("SELECT state_json AS value FROM thread_message_queue_projection WHERE queue_id=?")
+    .get(queueId(scope));
+  return row === undefined
+    ? decodeState({ scope, version: 0, paused: false, items: [] })
+    : decodeState(JSON.parse(jsonRow(row).value));
+}
+const decodeContentSender = Schema.decodeUnknownSync(
+  Schema.Struct({ sender: Schema.optional(MessageSender) }),
+);
+/** The messages in a thread's queue, who wrote them, and whether the queue is on hold. */
+export function readQueuedMessages(connection: SqliteConnection, scope: ThreadMessageQueueScope) {
+  const state = readQueueState(connection, scope);
+  const held = state.paused || state.holdReason !== undefined;
+  const content = connection.prepare(
+    "SELECT content_json AS value FROM thread_message_queue_content WHERE message_id=?",
+  );
+  return state.items.map((item) => {
+    const row = content.get(item.messageId);
+    return {
+      messageId: String(item.messageId),
+      operationId: item.codeOperationId,
+      writtenAt: item.createdAt,
+      sender:
+        row === undefined ? undefined : decodeContentSender(JSON.parse(jsonRow(row).value)).sender,
+      held,
+    };
+  });
+}
+/** Whether a message that left its queue reached the thread, whatever became of its turn. */
+export function queuedMessageReached(connection: SqliteConnection, messageId: string): boolean {
+  const row = connection
+    .prepare("SELECT status AS value FROM thread_message_queue_identity WHERE message_id=?")
+    .get(messageId);
+  return (
+    row !== undefined &&
+    ["accepted", "completed", "failed", "cancelled", "steered"].includes(jsonRow(row).value)
+  );
+}
 export interface QueueContent extends ThreadMessageQueueResource {
   readonly binding: string;
 }
@@ -266,12 +310,7 @@ export class ThreadMessageQueuePersistence {
     return isQueuePurged(this.#connection, scope);
   }
   state(scope: ThreadMessageQueueScope): QueueState {
-    const row = this.#connection
-      .prepare("SELECT state_json AS value FROM thread_message_queue_projection WHERE queue_id=?")
-      .get(queueId(scope));
-    return row === undefined
-      ? decodeState({ scope, version: 0, paused: false, items: [] })
-      : decodeState(JSON.parse(jsonRow(row).value));
+    return readQueueState(this.#connection, scope);
   }
   invalidateScopes(): void {
     activeScopesByConnection.delete(this.#connection);

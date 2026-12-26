@@ -1069,7 +1069,7 @@ const HELP_LINES: Readonly<Record<ThreadsToolOperation, string>> = {
   "move-to-worktree":
     "move-to-worktree moves this thread off the checkout it shares onto a new worktree of its own, with optional branch and continuationPrompt; only under Strict below Full access is the person asked. Uncommitted changes are copied there and the move runs after this turn ends.",
   start: `start creates a worker thread in this Project, as its coordinator: title (at most ${String(MAX_COORDINATOR_WORKER_TITLE_LENGTH)} characters) and prompt (at most ${String(MAX_COORDINATOR_WORKER_PROMPT_LENGTH)}), task (small-fix, feature, ui, tests, docs or review) and size (quick, normal or hard), which pick the worker's model role, and a level no higher than yours. Optionally retries (a worker that ended without Done; the new one starts a tier higher), reviews (the worker a review reviews), risk high (a review on the top tier), needsImages, and an override: role (quick-edit, builder, hard-problems, reviewer) or model (a handle from the role card), each with why (at most ${String(MAX_COORDINATOR_START_WHY_LENGTH)} characters). Optionally pass after (1–8 references to your sibling workers that must settle first) and baseFromDependency:true (with one after worker, branch from its delivery branch). When this turn carries review flows and the task changes files, pass flow (the name of the flow you chose): its Build role stands in for the role size picks, with no why, and the worker is told the flow's stages. A review and a linked worker take no flow. Octant chooses the model from the roles and says why; a refusal lists each model's reason. Only when this turn carries no role card, providerInstanceId with modelId names a model instead. The worker gets its own worktree and runs the prompt as its first message; its approvals wait for the person. The answer is started (with the worker's reference), queued (waiting on after), or proposed (a person approves it first). Message workers with send; you hear when one finishes or needs the person.`,
-  escalate: `escalate sends a structured escalation from a worker thread back to its coordinator when blocked or needing an architectural decision: kind (blocked, ambiguous, scope-change or needs-decision), summary (at most ${String(MAX_COORDINATOR_ESCALATION_SUMMARY_LENGTH)} characters), and optional options (1–${String(MAX_COORDINATOR_ESCALATION_OPTIONS)} concise choices). Wakes the coordinator immediately.`,
+  escalate: `escalate asks for a decision you cannot make yourself, from a worker thread: kind (blocked, ambiguous, scope-change or needs-decision), summary (at most ${String(MAX_COORDINATOR_ESCALATION_SUMMARY_LENGTH)} characters, written so it can be answered without reading this thread), and optional options (1–${String(MAX_COORDINATOR_ESCALATION_OPTIONS)} concise choices). Your coordinator is woken with it. The person is asked too: at once for blocked and needs-decision, and for the others when the coordinator does not answer. The answer arrives as a message in this thread, so end your turn when nothing is left to do without it. It grants nothing: an approval still waits for the person.`,
 };
 
 const WORK_START_HELP_LINE = `start proposes or starts a sibling Work worker in this Work Project: title (max ${String(MAX_COORDINATOR_WORKER_TITLE_LENGTH)}), prompt (max ${String(MAX_COORDINATOR_WORKER_PROMPT_LENGTH)}), optional rationale, workingDirectory inside this Project, providerInstanceId with modelId, and level no higher than yours. Below Full access a person approves before start. Message workers with send.`;
@@ -1168,7 +1168,9 @@ export function threadsToolDefinition(
         : []),
     ...(offers.has("board") ? ["read this Project's board as its planner"] : []),
     ...(offers.has("start") ? ["start local or linked workers as this Project's coordinator"] : []),
-    ...(offers.has("escalate") ? ["escalate a blocker or decision back to your coordinator"] : []),
+    ...(offers.has("escalate")
+      ? ["escalate a blocker or decision to your coordinator and the person"]
+      : []),
     ...(offers.has("move") ? ["suggest moving this thread to another computer"] : []),
     ...(offers.has("move-to-worktree") ? ["move this thread into a worktree of its own"] : []),
   ];
@@ -1410,7 +1412,7 @@ export function threadsToolDefinition(
               kind: {
                 type: "string",
                 enum: ["blocked", "ambiguous", "scope-change", "needs-decision"],
-                description: "For escalate: why you are escalating to your coordinator.",
+                description: "For escalate: why you are escalating.",
               },
               summary: {
                 type: "string",
@@ -1422,7 +1424,7 @@ export function threadsToolDefinition(
                 items: { type: "string", maxLength: MAX_COORDINATOR_ESCALATION_OPTION_LENGTH },
                 minItems: 1,
                 maxItems: MAX_COORDINATOR_ESCALATION_OPTIONS,
-                description: "For escalate: optional concise choices for the coordinator.",
+                description: "For escalate: optional concise choices to answer with.",
               },
             }
           : {}),

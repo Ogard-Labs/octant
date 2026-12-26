@@ -1787,6 +1787,8 @@ export interface CodeOperationServiceOptions {
     readonly thread: CodeThread;
     readonly checkout: CodeCheckoutIdentity;
     readonly executeOptions?: CodeOperationExecuteOptions;
+    /** The turn repeats the prompt a usage limit stopped, by itself or on Resume now. */
+    readonly resent?: true;
   }) => void;
   /** Refuses a new provider turn when the Project policy changed since thread creation. */
   readonly isProviderModelAllowed?: (thread: CodeThread) => boolean;
@@ -2098,6 +2100,23 @@ export interface CodeOperationServiceOptions {
    * A refused retry never gets here, so it leaves the parent's rest alone.
    */
   readonly onSideTaskReportAdmitted?: (threadId: CodeThreadId) => void;
+  /**
+   * The requests a coordinator's worker escalated, which its person answers
+   * as they answer a turn's own question. No turn waits on one, so the answer
+   * goes to the worker as a message rather than into a turn.
+   */
+  readonly workerRequests?: {
+    /** Whether this id names a request the thread raised, answered or not. */
+    readonly names: (threadId: CodeThreadId, requestId: string) => boolean;
+    readonly answer: (input: {
+      readonly windowId: WindowId;
+      readonly threadId: CodeThreadId;
+      readonly requestId: string;
+      readonly answer: string;
+    }) => Promise<
+      { readonly status: "answered" } | { readonly status: "refused"; readonly message: string }
+    >;
+  };
 }
 
 /**
@@ -2418,11 +2437,13 @@ export class CodeOperationService {
     if (recorded.kind === "unrecordable")
       return this.#failed(command.operationId, "invalid", MESSAGE_SENDER_UNRECORDED, "refused");
     const { sender } = recorded;
-    const turnSender =
-      sender ??
-      (command.kind === "start-provider-turn" && command.delivery === undefined
-        ? this.#stoppedTurnSender(command.threadId, command.prompt)
-        : undefined);
+    const resends =
+      sender === undefined &&
+      command.kind === "start-provider-turn" &&
+      command.delivery === undefined
+        ? this.#stoppedTurnSentAgain(command.threadId, command.prompt)
+        : undefined;
+    const turnSender = sender ?? resends?.sender;
     const hunkCommand = isSelectedHunkCommand(command);
     let hunkAdmissionCurrent: (() => boolean) | undefined;
     if (hunkCommand && options.admissionCurrent?.() !== true)
@@ -2708,6 +2729,7 @@ export class CodeOperationService {
       thread: scope.thread,
       checkout: scope.checkout,
       executeOptions: options,
+      ...(options.limitRecovery === true || resends !== undefined ? { resent: true } : {}),
     });
 
     let result: CodeOperationResult;
@@ -5233,17 +5255,17 @@ export class CodeOperationService {
   }
 
   /**
-   * Who sent the turn a usage limit stopped, when Resume now sends its exact
-   * prompt again. The person asked for the retry and did not write the words,
-   * so the new turn names the same sender.
+   * The turn a usage limit stopped, when Resume now sends its exact prompt
+   * again. The person asked for the retry and did not write the words, so the
+   * new turn names the same sender.
    */
-  #stoppedTurnSender(
+  #stoppedTurnSentAgain(
     threadId: CodeThreadId,
     prompt: CodeEvidenceReference,
-  ): MessageSender | undefined {
+  ): { readonly sender?: MessageSender | undefined } | undefined {
     const stopped = this.#options.stoppedTurn?.(threadId);
     return stopped?.evidence?.digest === prompt.digest && stopped.failure?.usageLimit !== undefined
-      ? stopped.sender
+      ? { sender: stopped.sender }
       : undefined;
   }
 
@@ -6526,7 +6548,14 @@ export class CodeOperationService {
           recordAuthorityRefusal,
         );
       case "answer-provider-input":
-        return this.#providerInput(command, thread, root.checkoutRoot, initiator, admissionCurrent);
+        return this.#providerInput(
+          windowId,
+          command,
+          thread,
+          root.checkoutRoot,
+          initiator,
+          admissionCurrent,
+        );
       case "answer-provider-approval": {
         // A standing Project answer is the person's alone, and only while the
         // request still speaks for them: a device lowered after it asked
@@ -9733,6 +9762,7 @@ export class CodeOperationService {
   }
 
   async #providerInput(
+    windowId: WindowId,
     command: Extract<CodeOperationCommand, { readonly kind: "answer-provider-input" }>,
     thread: CodeThread,
     checkoutRoot: string,
@@ -9784,6 +9814,26 @@ export class CodeOperationService {
         "unavailable",
         "Provider response evidence is unavailable.",
       );
+    const workerRequests = this.#options.workerRequests;
+    if (workerRequests?.names(thread.id, command.requestId) === true) {
+      // The worker reads the answer as the person's own message, so only the
+      // person gives one: a coordinator answers its worker by messaging it.
+      if (initiator !== "user" || admissionCurrent?.() === false)
+        return this.#failed(
+          command.operationId,
+          "unauthorized",
+          "Only you, from a window or a device you paired, can answer this worker.",
+        );
+      const answered = await workerRequests.answer({
+        windowId,
+        threadId: thread.id,
+        requestId: command.requestId,
+        answer: response,
+      });
+      return answered.status === "refused"
+        ? this.#failed(command.operationId, "unavailable", answered.message)
+        : this.#providerResult(command.operationId, { state: "running" });
+    }
     return this.#providerResult(
       command.operationId,
       await this.#options.turns.answerInput({

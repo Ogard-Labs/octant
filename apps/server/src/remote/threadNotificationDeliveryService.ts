@@ -57,6 +57,7 @@ import {
 import { deriveConservativeReadyToMerge } from "@octant/domain/thread-board-pull-request-policy";
 import type { PushDeliveryTransport } from "../automation/pushDeliveryTransport";
 import type { Journal } from "../persistence/journal";
+import { COORDINATOR_ESCALATION_EVENT_NAMES } from "../coordinator/coordinatorEscalationJournal";
 import { RemotePushRateWindows } from "../push/remotePushRateWindows";
 import type { PushNotificationTokenStore, PushTokenRecord } from "./pushNotificationTokenStore";
 
@@ -235,6 +236,11 @@ const CodeOperationEventRecorded = Schema.Struct({
   ]),
 });
 const HarnessAsked = Schema.Struct({ id: Id });
+const EscalationRaised = Schema.Struct({
+  escalationId: Id,
+  asks: Schema.Literal("person"),
+});
+const EscalationPassedOn = Schema.Struct({ escalationId: Id });
 
 const TestResult = Schema.Struct({
   threadId: Id,
@@ -437,6 +443,19 @@ export function threadNotificationFactOf(event: CommittedFact): ThreadNotificati
       return asked === undefined
         ? undefined
         : fact(event.aggregateId, "waiting", asked.id, "question");
+    }
+    // A worker's request counts from when it asks the person: at once, or when
+    // its coordinator left it unanswered. Keyed by the worker's thread; the
+    // request's own words stay in the thread.
+    case COORDINATOR_ESCALATION_EVENT_NAMES.raised:
+    case COORDINATOR_ESCALATION_EVENT_NAMES.passedOn: {
+      const asked =
+        event.eventName === COORDINATOR_ESCALATION_EVENT_NAMES.raised
+          ? read(EscalationRaised, event.payload)
+          : read(EscalationPassedOn, event.payload);
+      return asked === undefined
+        ? undefined
+        : fact(event.aggregateId, "waiting", asked.escalationId, "question");
     }
     default:
       return undefined;

@@ -502,6 +502,41 @@ describe("the Project report", () => {
     expect(article).toHaveFocus();
   });
 
+  it("says whom a stopped worker waits for on its newest report, never Finished", async () => {
+    const { props, worker } = await projectReportFixture();
+    const row = { ...worker, coordinatorThreadId: props.conversationId };
+    const reports = [2, 1].map((sequence) =>
+      decodeCodeProjectReport({
+        workerId: worker.threadId,
+        operationId: `00000000-0000-4000-8000-00000000006${String(sequence)}`,
+        sequence,
+        title: worker.title,
+        state: "completed",
+        summary: `Result ${String(sequence)}`,
+        updatedAt: "2026-11-10T12:10:00.000Z",
+      }),
+    );
+    vi.mocked(props.client.execute).mockResolvedValue({ kind: "project-report-page", reports });
+    const outcomes = () =>
+      screen
+        .getAllByRole("article")
+        .map((article) => article.querySelector(".project-work__outcome")?.textContent);
+    const view = render(<CodeProjectWork {...props} threads={[{ ...row, awaitingInput: true }]} />);
+    await screen.findByText("Result 2");
+    expect(outcomes()).toEqual(["Needs you", "Finished · Needs you"]);
+    view.rerender(
+      <CodeProjectWork {...props} threads={[{ ...row, waitingForCoordinator: true }]} />,
+    );
+    expect(outcomes()).toEqual(["Waiting", "Finished"]);
+    // A later turn that stops for an approval leaves the report before it as it ended.
+    view.rerender(
+      <CodeProjectWork {...props} threads={[{ ...row, awaitingInput: true, executing: true }]} />,
+    );
+    expect(outcomes()).toEqual(["Finished · Needs you", "Finished · Needs you"]);
+    view.rerender(<CodeProjectWork {...props} threads={[row]} />);
+    expect(outcomes()).toEqual(["Finished", "Finished"]);
+  });
+
   it("lists a worker that waits before its first report under Needs you", async () => {
     const { props, worker } = await projectReportFixture();
     const row = { ...worker, coordinatorThreadId: props.conversationId };

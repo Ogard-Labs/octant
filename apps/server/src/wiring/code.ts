@@ -1673,6 +1673,7 @@ export function wireCode(deps: CodeDependencies) {
     const buildCodeService = (
       codeOperationRuntime: CodeOperationRuntime | undefined,
       threadsWaitingSince?: (threadIds?: ReadonlyArray<string>) => ReadonlyMap<string, string>,
+      workerRequestWait?: CodeServiceOptions["workerRequestWait"],
     ) => {
       archivedWorktreeTurns = codeOperationRuntime;
       projectFolderPull = codeOperationRuntime;
@@ -1771,6 +1772,7 @@ export function wireCode(deps: CodeDependencies) {
           unfinishedWork: threadUnfinishedWork,
           openFollowUps: (threadId) => threadFollowUpSuggestions.holdsSettle(threadId),
           turnAwaiting: (threadId) => codeOperationRuntime?.turnAwaiting?.(threadId),
+          ...(workerRequestWait === undefined ? {} : { workerRequestWait }),
           readLatestFinishedReceipt: (threadId) => finishedReceipts.latest(threadId),
           putAwayWhenDone: () =>
             effectiveThreadSettleRules(

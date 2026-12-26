@@ -4,6 +4,12 @@ import type { ThreadSettledBy, WorkThread } from "@octant/contracts";
 export interface CoordinatorTurn {
   readonly id: string;
   readonly failed: boolean;
+  /** Where the turn began in the journal, to tell what it can have read. */
+  readonly sequence?: number | undefined;
+  /** Still under way, parked on a question included; a turn a stop or restart cut is not. */
+  readonly running?: boolean | undefined;
+  /** Stopped halfway, at a usage limit or by a restart, with the thread waiting for it to go on. */
+  readonly parked?: boolean | undefined;
 }
 
 export interface WorkerOutcome {

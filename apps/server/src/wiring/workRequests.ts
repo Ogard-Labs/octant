@@ -146,6 +146,7 @@ export type WorkRequestsDependencies = Pick<ServerStart, "persistence"> & {
     | "codeActiveWorkForWindow"
     | "codeOperationRuntime"
     | "codeTurnDecisions"
+    | "listCodeWorkerRequests"
     | "routeCodeService"
   > &
   Pick<
@@ -196,6 +197,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
     codeActiveWorkForWindow,
     codeOperationRuntime,
     codeTurnDecisions,
+    listCodeWorkerRequests,
     gitObservationPort,
     goalService,
     finishedReceipts,
@@ -504,6 +506,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
     ],
     code: async (windowId, history) => [
       ...((await codeOperationRuntime?.pendingRequests?.(windowId)) ?? []),
+      ...(await listCodeWorkerRequests(windowId)),
       ...(await codeTurnDecisions.listForWindow(windowId, history)),
     ],
     chat: () => chatService.listPendingQuestions(),
@@ -552,6 +555,7 @@ export function wireWorkRequests(deps: WorkRequestsDependencies) {
         windowsBoundToACodeProject(workspaces ?? persistence.readWindowWorkspaces()),
       codePending: async (windowId) => [
         ...((await codeOperationRuntime?.pendingRequests?.(windowId)) ?? []),
+        ...(await listCodeWorkerRequests(windowId)),
         ...(await codeTurnDecisions.listForWindow(windowId)).filter(
           (row) => row.kind !== "decision" || !attention.resolved(decisionKeyFor(row)),
         ),

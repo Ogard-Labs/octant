@@ -29,6 +29,7 @@ import {
   type MachineChangeTopic,
 } from "@octant/contracts/machine-changes";
 import { CANVAS_CHOICE_ANSWER_AGGREGATE_TYPE } from "./canvas/canvasChoiceAnswerService";
+import { COORDINATOR_ESCALATION_AGGREGATE_TYPE } from "./coordinator/coordinatorEscalationJournal";
 import { THREAD_MESSAGE_STEERING_AGGREGATE_TYPE } from "./messageQueue/threadMessageSteeredRecord";
 
 interface Subscriber {
@@ -485,6 +486,9 @@ function topicsForEvent(event: {
     aggregateType === CODE_PROJECT_GITLAB_MERGE_WHEN_READY_AGGREGATE
   )
     return ["thread-follow-ups", "code-navigation"];
+  // A worker's request to a person or its coordinator changes how the worker
+  // reads and what waits in Needs you, while the worker's thread records nothing.
+  if (aggregateType === COORDINATOR_ESCALATION_AGGREGATE_TYPE) return ["code-navigation"];
   // A thread's issue links ride on its Code navigation row but sit on an
   // aggregate of their own: without this the desktop's linking dialog kept
   // the list it opened with.

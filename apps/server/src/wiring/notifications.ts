@@ -20,7 +20,14 @@ import {
 } from "@octant/domain/push-notification-policy";
 import { Effect } from "effect";
 import type { CodeOperationRuntime } from "../code/codeOperationRuntime";
+import {
+  COORDINATOR_ESCALATION_EVENT_NAMES,
+  escalationWait,
+  type CoordinatorEscalations,
+} from "../coordinator/coordinatorEscalationJournal";
+import type { CoordinatorService } from "../coordinator/coordinatorService";
 import type { LiveTurnRegistry } from "../liveTurn/liveTurnRegistry";
+import { THREAD_MESSAGE_QUEUE_CHANGED } from "../messageQueue/threadMessageQueuePersistence";
 import {
   LiveStatusDeliveryService,
   type LiveStatusHostSnapshot,
@@ -56,6 +63,8 @@ export type ThreadNotificationDependencies = Pick<ServerStart, "persistence"> &
     readonly windowAuthorityStore: Pick<WindowAuthorityStore, "listDesktopWindowIds">;
     readonly shellService: Pick<ShellServiceApi, "readBootstrap">;
     readonly holdCompletion?: ThreadNotificationDeliveryOptions["holdCompletion"];
+    readonly coordinatorEscalations: Pick<CoordinatorEscalations, "openFor">;
+    readonly coordinatorService: Pick<CoordinatorService, "answerWaits">;
     readonly liveTurns?: Pick<LiveTurnRegistry, "read"> &
       Partial<Pick<LiveTurnRegistry, "subscribeProgress">>;
   };
@@ -283,6 +292,12 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       return fallback;
     };
 
+    /** A worker's requests nobody has answered yet: one whose answer is on its way asks nobody. */
+    const unansweredRequestsOf = (threadId: string) =>
+      deps.coordinatorEscalations
+        .openFor(threadId)
+        .filter(({ escalationId }) => !deps.coordinatorService.answerWaits(threadId, escalationId));
+
     // Recent non-working terminal/parked thread outcomes observed during this
     // host run, used when no ask is waiting and no live turn is running.
     const observedOutcomes = new Map<
@@ -497,6 +512,29 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
           }
           return;
         }
+        case THREAD_MESSAGE_QUEUE_CHANGED: {
+          // Pausing, resuming or removing an answer changes who is waiting
+          // without a new escalation or turn event.
+          const threadId = stringField(event.payload, "threadId");
+          if (
+            threadId !== undefined &&
+            deps.coordinatorEscalations
+              .openFor(threadId)
+              .some((request) => request.asks === "person" && request.answers !== undefined)
+          )
+            liveStatusNotifications.refreshAll();
+          return;
+        }
+        // The journal keeps a worker's request, so a restart loses none. It
+        // stays open while its answer waits for a busy worker, and asks nobody.
+        case COORDINATOR_ESCALATION_EVENT_NAMES.raised:
+        case COORDINATOR_ESCALATION_EVENT_NAMES.passedOn: {
+          const id = stringField(event.payload, "escalationId");
+          return () =>
+            unansweredRequestsOf(event.aggregateId).some(
+              (open) => open.escalationId === id && open.asks === "person",
+            );
+        }
         default: {
           const observed = threadNotificationFactOf(event);
           if (observed === undefined) return;
@@ -592,7 +630,12 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
       if (modes.includes("code")) {
         for (const thread of persistence.readCodeThreads()) {
           const id = String(thread.id);
-          const pending = pendingAskOf(id);
+          const request = escalationWait(unansweredRequestsOf(id));
+          const pending =
+            pendingAskOf(id) ??
+            (request?.on === "person"
+              ? { status: "needs-input" as const, updatedAt: request.since }
+              : undefined);
           const running = liveTurns?.read(id);
           const status: LiveStatusRowState | undefined =
             pending !== undefined
@@ -601,6 +644,8 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
                 ? "working"
                 : observedOutcomes.get(id)?.status;
           if (status === undefined) continue;
+          // Live status has no row for a wait on a coordinator or an answer in transit.
+          if (status === "done" && deps.coordinatorEscalations.openFor(id).length > 0) continue;
           const projectName = projectNames.get(String(thread.projectId));
           byThreadId.set(id, {
             threadId: id,
@@ -632,7 +677,11 @@ export function wireThreadNotifications(deps: ThreadNotificationDependencies) {
     };
 
     const threadNotifications = new ThreadNotificationDeliveryService({
-      ...(deps.holdCompletion === undefined ? {} : { holdCompletion: deps.holdCompletion }),
+      // A worker whose request still waits has not finished, so its turn's end
+      // is not announced as if it had.
+      holdCompletion: (threadId, turnId, deliver) =>
+        deps.coordinatorEscalations.openFor(threadId).length > 0 ||
+        deps.holdCompletion?.(threadId, turnId, deliver) === true,
       journal: persistence.journal,
       registrations: pushNotificationTokenStore,
       transport: pushDeliveryTransport,

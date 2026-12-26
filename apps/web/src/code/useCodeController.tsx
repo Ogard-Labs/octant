@@ -265,6 +265,8 @@ export interface CodeThreadNavigationItem {
   readonly stopId?: string;
   /** Between turns the thread waits on a pull request, since this time. */
   readonly waitingSince?: string;
+  /** The wait is for the thread's coordinator, so its ended turn is no finished one. */
+  readonly waitingForCoordinator?: true;
   /** Running terminals owned by this thread; absent when zero. */
   readonly runningTerminalCount?: number;
   /** Running child subagents owned by this thread; absent when zero. */
@@ -3012,6 +3014,7 @@ export function useCodeController(options: CodeControllerOptions) {
         readonly latestTurnFailed?: true;
         readonly stopId?: string;
         readonly waitingSince?: string;
+        readonly waitingForCoordinator?: true;
         readonly runningTerminalCount?: number;
         readonly runningSubagentCount?: number;
       }
@@ -3028,6 +3031,7 @@ export function useCodeController(options: CodeControllerOptions) {
         ...(entry.latestTurnFailed === true ? { latestTurnFailed: true as const } : {}),
         ...(entry.stoppedTurnId === undefined ? {} : { stopId: String(entry.stoppedTurnId) }),
         ...(entry.waitingSince === undefined ? {} : { waitingSince: entry.waitingSince }),
+        ...(entry.waitingForCoordinator === true ? { waitingForCoordinator: true as const } : {}),
         ...(entry.checkoutChip === undefined ? {} : { checkoutChip: entry.checkoutChip }),
         ...(entry.checkWaitSupported === true ? { checkWaitSupported: true as const } : {}),
         ...(entry.checkWait === undefined ? {} : { checkWait: entry.checkWait }),
@@ -3094,6 +3098,9 @@ export function useCodeController(options: CodeControllerOptions) {
             title: thread.title,
             followUp: followUpAwaitsPerson(followUps.get(String(thread.id))?.followUp),
             unread: (() => {
+              // Unread says Finished, which a worker that asked its coordinator
+              // is not; the read position is kept, so it is unread again after.
+              if (runtime?.waitingForCoordinator === true) return false;
               const state = readStateOf({
                 threadId: String(thread.id),
                 localReadThrough: readThrough(readBaseline, readCursors, String(thread.id)),
@@ -3124,6 +3131,9 @@ export function useCodeController(options: CodeControllerOptions) {
             ...(runtime?.latestTurnFailed === true ? { latestTurnFailed: true as const } : {}),
             ...(runtime?.stopId === undefined ? {} : { stopId: runtime.stopId }),
             ...(runtime?.waitingSince === undefined ? {} : { waitingSince: runtime.waitingSince }),
+            ...(runtime?.waitingForCoordinator === true
+              ? { waitingForCoordinator: true as const }
+              : {}),
             ...(runtime?.checkoutChip === undefined ? {} : { checkoutChip: runtime.checkoutChip }),
             codeVersion: thread.version,
             ...(runtime?.checkWaitSupported === true ? { checkWaitSupported: true as const } : {}),
