@@ -17,6 +17,7 @@ import {
   libraryListOf,
   libraryListPoint,
   libraryProgress,
+  libraryRowOf,
   libraryStanding,
   type LibraryCode,
   type LibraryExtent,
@@ -142,11 +143,6 @@ export class Service {
       ),
     );
   }
-  /** Whom an entry let in, on whichever list it is. */
-  memberBy(entry: string): string {
-    const lists = [...this.lists.values()].map((list) => list.read().computers.get(entry));
-    return lists.find((found) => found !== undefined)?.member ?? "";
-  }
   startList(list: SignedList): void {
     this.current = list;
     this.lists.set(list.read(1).id, list);
@@ -271,28 +267,16 @@ export class Computer {
   }
 
   #rows(): ReadonlyArray<LibraryRow> {
+    const lists = [...this.service.lists.values()].map((list) => list.read());
     return [...this.cache].flatMap(([row, stored]) => {
       const files = new Map<number, LibraryFile>();
       const shut = new Map<number, "no-key" | "broken">();
-      let statement: ConnectLibraryKeyFile["statement"] | undefined;
       for (const [number, { broken, file, locked }] of stored) {
-        if (file.holds.kind === "keys") statement = file.holds.keys.statement;
         if (broken === true) shut.set(number, "broken");
         else if (locked !== undefined && !this.keys.has(locked)) shut.set(number, "no-key");
         else files.set(number, file);
       }
-      return statement === undefined
-        ? []
-        : [
-            {
-              row,
-              entry: statement.entry,
-              statement: statement.number,
-              member: this.service.memberBy(statement.entry),
-              files,
-              shut,
-            },
-          ];
+      return libraryRowOf({ row, lists, files, shut }) ?? [];
     });
   }
 

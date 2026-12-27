@@ -122,6 +122,34 @@ export interface LibraryRow {
   readonly shut?: ReadonlyMap<number, "no-key" | "broken">;
 }
 
+/**
+ * A row, from its files that are genuine by themselves. The first key file
+ * that is there says whose it is, and one that says otherwise is not right.
+ * Nothing when no key file is there, or its computer is on none of the lists.
+ */
+export function libraryRowOf(given: {
+  readonly row: string;
+  readonly lists: ReadonlyArray<LibraryList>;
+  readonly files: ReadonlyMap<number, LibraryFile>;
+  readonly shut?: LibraryRow["shut"];
+}): LibraryRow | undefined {
+  const { lists, row } = given;
+  const files = new Map([...given.files].sort(([one], [other]) => one - other));
+  const shut = new Map(given.shut);
+  let statement: ConnectLibraryKeyFile["statement"] | undefined;
+  for (const [number, { holds }] of files) {
+    if (holds.kind !== "keys") continue;
+    statement ??= holds.keys.statement;
+    if (holds.keys.statement.signature === statement.signature) continue;
+    files.delete(number);
+    shut.set(number, "broken");
+  }
+  if (statement === undefined) return undefined;
+  const { entry, number } = statement;
+  const member = lists.flatMap(({ computers }) => computers.get(entry)?.member ?? [])[0];
+  return member === undefined ? undefined : { row, entry, statement: number, member, files, shut };
+}
+
 /** What one computer has to go by. */
 export interface LibraryHeld extends LibraryView {
   /** Its own acceptance on that list. */

@@ -200,7 +200,7 @@ const decodeLockedText = Schema.decodeUnknownSync(ConnectLibraryLockedText, STRI
 const canonical = (value: object): string => `${JSON.stringify(value, null, 2)}\n`;
 
 /** The one text of a key file: its keys in the order the contract declares. */
-export function encodeConnectLibraryKeyFile(file: ConnectLibraryKeyFile): string {
+export function encodeConnectLibraryKeyFile(file: typeof ConnectLibraryKeyFile.Encoded): string {
   // Decoding puts the keys in schema order, so every writer writes the same text.
   return canonical(decodeKeyFile(JSON.parse(JSON.stringify(file))));
 }
