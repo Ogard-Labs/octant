@@ -42,8 +42,10 @@ export interface AdminAnswer {
 /** After a restore: says which files of the artifact libraries nobody brought, and forgets those. */
 export async function missingFiles({ library }: ConnectStore): Promise<string> {
   let lost = 0;
-  for (const accountId of await library.accountsAnywhere()) {
-    lost += await library.forgetLost(accountId);
+  try {
+    for (const { accountId } of library.accounts()) lost += await library.forgetLost(accountId);
+  } catch {
+    return "\nThe folder with the artifact libraries could not be read. The service looks at it again within a day.";
   }
   return lost === 0
     ? ""

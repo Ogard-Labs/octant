@@ -611,18 +611,21 @@ A computer that is in has a **right**:
   that was still there does not lock out the one that was recovered.
 
 A computer that another one took off a list has none from before that, and a code gives
-it none either. The service goes by what key files say in the open, in the order they
-came. It notes at most 50,000 such things for an account. When there would be more, or
-more than 20 rows began with a code, no code gives a right there.
+it none either. A list that [an earlier one was put back](octant-connect.md#starting-the-list-over)
+in the place of says nothing about that: somebody in the person's mail could have let their
+computers in there and taken them off again. The service goes by what key files say in the
+open, in the order they came. It keeps at most 2,000 such things of one computer and
+50,000 for an account. When one has said more, or more than 20 rows began with a code, no
+code gives a right there.
 
-| Request                                   | Who may                                                                                                                        | What it checks                                                                                                                                                         |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Read rows, and the lists they name        | A computer that is in                                                                                                          |                                                                                                                                                                        |
-| Begin a row                               | A computer that is in                                                                                                          | The statement, that it names the entry that let this computer in, and that its number is higher than any it has for that entry                                         |
-| Add to a row                              | The computer whose row it is                                                                                                   | That it is the next number, its size, the space left, and for a key file the signature and what the file names of the list. A place is filled once                     |
-| Hand back what is missing after a restore | A computer with a right to it, counting the key files it hands in                                                              | The key files' signatures, their statements against the list, and that the place is empty. What the row's own computer sends takes the place of what another handed in |
-| Drop files                                | A computer with a right to all                                                                                                 | That it names a file this computer itself sent after all of those it drops. The other computers check that this file is the note                                       |
-| Delete rows                               | [As above](#deleting), and those begun on a [later list](#when-the-list-is-started-over) by a computer whose list was put back | The right, or which list came first                                                                                                                                    |
+| Request                                   | Who may                                                                                                                                                                                                 | What it checks                                                                                                                                                         |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Read rows, and the lists they name        | A computer that is in                                                                                                                                                                                   |                                                                                                                                                                        |
+| Begin a row                               | A computer that is in                                                                                                                                                                                   | The statement, that it names the entry that let this computer in, and that its number is higher than any it has for that entry                                         |
+| Add to a row                              | The computer whose row it is                                                                                                                                                                            | That it is the next number, its size, the space left, and for a key file the signature and what the file names of the list. A place is filled once                     |
+| Hand back what is missing after a restore | A computer with a right to it, counting the key files it hands in                                                                                                                                       | The key files' signatures, their statements against the list, and that the place is empty. What the row's own computer sends takes the place of what another handed in |
+| Drop files                                | A computer with a right to all                                                                                                                                                                          | That it names a file this computer itself sent after all of those it drops. The other computers check that this file is the note                                       |
+| Delete rows                               | [As above](#deleting), those begun on a [later list](#when-the-list-is-started-over) by a computer whose list was put back, and those of a computer that is off the list that stands, by one that is in | The right, which list came first, or who is off                                                                                                                        |
 
 - **It says that something is new.** A computer that is online hears it over its open
   contact, with nothing about what. Each looks every five minutes as well. Only one that
@@ -633,14 +636,14 @@ more than 20 rows began with a code, no code gives a right there.
   delete it, and send key files and notes.
 - **1 GB for each account and 10 GB for all of them together** to begin with, which the
   operator can change. 1 GB is about 25,000 versions of a 40 KB page. An account has at
-  most 200,000 files at once, a million places that ever had one, and 1,000 rows. A
+  most 200,000 files at once, a million places that ever had one, and 20,000 rows. A
   computer begins at most 50 rows for each time that it was let in. Rows that are over
   leave their names. Of rows that the service does not have, an account may say 1 MB and
   10,000 names, so that a restore is told of them and nobody fills the service with them.
 - **When it is full**, new versions wait on the computer, and Settings says so. Nothing
-  old is dropped to make room. Key files and notes still fit, up to 16 MB and 5,000
-  files that each computer sent, in whichever row, and 128 MB and 40,000 from it and all
-  that were let in before it. The service keeps 1 GB
+  old is dropped to make room. Key files and notes still fit, up to 8 MB that each
+  computer sent, in whichever row, and 256 MB for the account. What a computer has not
+  used of its part is kept for it from all that were let in later. The service keeps 1 GB
   of its disk free for them and for everything else it does.
 - **[The panel](octant-connect.md#the-panel)** shows how much each account and the whole
   service uses. It cannot open, change or list files.
@@ -655,9 +658,11 @@ more than 20 rows began with a code, no code gives a right there.
   bearing on another's.
 
 _Rationale, an end to what key files may take:_ a stolen computer that is still in could
-otherwise fill the disk for everybody. Each computer has a part of its own, and what came
-in after it does not count against it. So a stolen one cannot use up what the others need
-to take it off, not even with the help of those that it lets in itself.
+otherwise fill the disk for everybody. Each computer has a part of its own, so a stolen
+one cannot use up what the others need to take it off, not even with the help of those
+that it lets in itself. Once they are off, any computer that is in may delete what they
+left there, though they gave their keys to nobody. A stolen computer gains nothing by
+that: it has a right to the rows of all that gave it their keys as it is.
 
 ### Backup and restore
 

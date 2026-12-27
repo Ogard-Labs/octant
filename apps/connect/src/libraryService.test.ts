@@ -295,6 +295,23 @@ describe("the artifact library over the wire", () => {
     expect(await put(key, row, 2, body)).toEqual({ status: "done" });
   });
 
+  test("keeps no room for a reader that went away", async () => {
+    start();
+    const { key, row } = await computer();
+    expect(await put(key, row, 1, row.keys(1), "keys")).toEqual({ status: "done" });
+    expect(await put(key, row, 2, lockedFile(6 * MIB))).toEqual({ status: "done" });
+    const path = `${CONNECT_LIBRARY_ROUTES.files}?row=${row.row}&after=0`;
+    for (let time = 0; time < 24; time += 1) {
+      const response = await ask("GET", path, key);
+      expect(response.status).toBe(200);
+      const reader = response.body?.getReader();
+      await reader?.read();
+      await reader?.cancel();
+      if (time % 8 === 7) await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    expect(await read(key, row.row)).toHaveLength(3);
+  });
+
   test("counts toward the account's share", async () => {
     start(8);
     const { key, row } = await computer();

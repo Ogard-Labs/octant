@@ -98,7 +98,8 @@ export interface StoredLibraryFile {
   readonly sentAt: number;
 }
 
-export type LibraryFactKind = "gives" | "begun" | "made" | "given" | "ended";
+/** `cut` says that a row's computer said more than was kept of it. */
+export type LibraryFactKind = "gives" | "begun" | "made" | "given" | "ended" | "cut";
 export interface LibraryFact {
   readonly kind: LibraryFactKind;
   readonly what: string;
@@ -111,12 +112,6 @@ export interface LibrarySpace {
   readonly places: number;
 }
 
-/**
- * Far more than the computers of one person ever say of each other. Past it
- * nothing more of that kind is kept, and then no recovery code gives a right,
- * since what is not kept may have been that the code stands no more.
- */
-export const LIBRARY_MOST_FACTS = 50_000;
 /** Rows begun with a recovery code, of which a person has one for each time that all was lost. */
 const MOST_RECOVERED = 20;
 
@@ -215,15 +210,27 @@ export class LibraryRecords {
     return this.#space(SPACE);
   }
 
-  /** What the key files and notes take that each computer sent, by its acceptance. */
-  needed(accountId: string): ReadonlyMap<string, Omit<LibrarySpace, "places">> {
-    const all = this.#db
-      .query<{ entry: string; bytes: number; files: number }, [string]>(
-        `SELECT sent_by AS entry, sum(bytes) AS bytes, count(*) AS files FROM library_files
-         WHERE account_id = ? AND kind IN ('keys', 'note') GROUP BY sent_by`,
-      )
-      .all(accountId);
-    return new Map(all.map(({ bytes, entry, files }) => [entry, { bytes, files }]));
+  #byEntry(sql: string, accountId: string): ReadonlyMap<string, number> {
+    const all = this.#db.query<{ entry: string; sum: number }, [string]>(sql).all(accountId);
+    return new Map(all.map(({ entry, sum }) => [entry, sum]));
+  }
+
+  /** How many bytes of key files and notes each computer sent, by its acceptance. */
+  neededBytes(accountId: string): ReadonlyMap<string, number> {
+    return this.#byEntry(
+      `SELECT sent_by AS entry, sum(bytes) AS sum FROM library_files
+       WHERE account_id = ? AND kind IN ('keys', 'note') GROUP BY sent_by`,
+      accountId,
+    );
+  }
+
+  /** How much is kept of what the rows of each computer say, by its acceptance. */
+  factsKept(accountId: string): ReadonlyMap<string, number> {
+    return this.#byEntry(
+      `SELECT entry, count(*) AS sum FROM library_facts JOIN library_rows USING (account_id, row_id)
+       WHERE account_id = ? GROUP BY entry`,
+      accountId,
+    );
   }
 
   /** Accounts with something here, the largest first. */
@@ -254,6 +261,16 @@ export class LibraryRecords {
       )
       .all(accountId)
       .map(rowOf);
+  }
+
+  countRows(accountId: string): number {
+    return (
+      this.#db
+        .query<{ count: number }, [string]>(
+          "SELECT count(*) AS count FROM library_rows WHERE account_id = ?",
+        )
+        .get(accountId)?.count ?? 0
+    );
   }
 
   file({ accountId, row }: LibraryRowAt, number: number): StoredLibraryFile | undefined {
@@ -289,8 +306,10 @@ export class LibraryRecords {
     readonly sentBy: string;
     readonly bytes: number;
     readonly facts: ReadonlyArray<LibraryFact>;
+    /** How many of those may be kept, but for those that are already. */
+    readonly mostFacts: number;
   }): StoredLibraryFile | undefined {
-    const { bytes, facts, kind, name, number, sentBy } = input;
+    const { bytes, facts, kind, mostFacts, name, number, sentBy } = input;
     const { accountId, entry, list, row, statement } = input.row;
     const now = this.#clock();
     return this.#db.transaction(() => {
@@ -320,15 +339,16 @@ export class LibraryRecords {
       } else {
         this.#count(input.row);
       }
-      let room = facts.length === 0 ? 0 : LIBRARY_MOST_FACTS - this.countFacts(accountId);
+      const keep = this.#db.query(
+        "INSERT OR IGNORE INTO library_facts (account_id, row_id, kind, what) VALUES (?, ?, ?, ?)",
+      );
+      let room = mostFacts;
       for (const { kind: fact, what } of facts) {
-        if (room <= 0) break;
-        room -= this.#db
-          .query(
-            `INSERT OR IGNORE INTO library_facts (account_id, row_id, kind, what)
-             VALUES (?, ?, ?, ?)`,
-          )
-          .run(accountId, row, fact, what).changes;
+        if (room <= 0) {
+          keep.run(accountId, row, "cut", "");
+          break;
+        }
+        room -= keep.run(accountId, row, fact, what).changes;
       }
       return before;
     })();
@@ -382,6 +402,7 @@ export class LibraryRecords {
       made: new Map<string, number>(),
       given: new Map<string, number>(),
       ended: new Map<string, number>(),
+      cut: new Map<string, number>(),
     });
     const all = this.#db
       .query<{ row_id: string; seq: number; kind: LibraryFactKind; what: string }, [string]>(
@@ -393,8 +414,9 @@ export class LibraryRecords {
       if (facts === undefined) byRow.set(row, (facts = none()));
       facts[kind].set(what, seq);
     }
+    // What was not kept may have been that a code stands no more, so then none gives a right.
     const recovered = all.filter(({ kind }) => kind === "begun").length;
-    const isWhole = all.length < LIBRARY_MOST_FACTS && recovered <= MOST_RECOVERED;
+    const isWhole = recovered <= MOST_RECOVERED && all.every(({ kind }) => kind !== "cut");
     return this.rows(accountId).map(({ entry, row }) => {
       const { begun, ended, given, gives, made } = byRow.get(row) ?? none();
       const [used] = begun;

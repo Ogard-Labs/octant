@@ -292,6 +292,8 @@ export class LibraryApi {
             controller.enqueue(next.value);
           } catch (error) {
             giveBack();
+            // Whatever is open on the disk is closed, also where the reader went in between.
+            await pieces.return(undefined);
             controller.error(error);
           }
         },

@@ -219,6 +219,9 @@ const ends = (library: Library, who: Computer, list: List, rows: ReadonlyArray<s
 const rowNames = (count: number): ReadonlyArray<string> =>
   Array.from({ length: count }, () => randomUUID());
 
+const isWithoutCodes = ({ codesMade }: { readonly codesMade: ReadonlyMap<string, number> }) =>
+  codesMade.size === 0;
+
 describe("a row", () => {
   test("takes its computer's files in order and gives them to every computer that is in", async () => {
     const { library, one, other, row } = await two();
@@ -375,9 +378,8 @@ describe("the space", () => {
     theStore().library.setRules({ eachBytes: 0 });
     const large = lockedFile(7 * 1024 * 1024);
     expect(await send(library, one, row, 3, large, "note")).toBe("done");
-    expect(await send(library, one, row, 4, large, "note")).toBe("done");
-    expect(await send(library, one, row, 5, large, "note")).toBe("full");
-    expect(await send(library, one, row, 5, lockedFile(), "note")).toBe("done");
+    expect(await send(library, one, row, 4, large, "note")).toBe("full");
+    expect(await send(library, one, row, 4, lockedFile(), "note")).toBe("done");
   });
 
   test("one computer cannot use up what the others need, also not by what it hands back or whom it lets in", async () => {
@@ -386,17 +388,17 @@ describe("the space", () => {
     const large = lockedFile(7 * 1024 * 1024);
     // It has a right to the other one's row, and hands back what never was there.
     expect(await send(library, other, row, 10, large, "note")).toBe("done");
-    expect(await send(library, other, row, 11, large, "note")).toBe("done");
-    expect(await send(library, other, row, 12, large, "note")).toBe("full");
-    for (let more = 1; more <= 9; more += 1) {
+    expect(await send(library, other, row, 11, large, "note")).toBe("full");
+    let accomplices = 0;
+    for (let said = "done"; said === "done" && accomplices < 40; accomplices += 1) {
       const accomplice = computer();
       list.accept(other, accomplice);
       const own = list.row(accomplice);
-      expect(await send(library, accomplice, own, 1, own.keys(1))).toBe("done");
-      const fits = more < 9 ? "done" : "full";
-      expect(await send(library, accomplice, own, 2, large, "note")).toBe(fits);
-      expect(await send(library, accomplice, own, 3, large, "note")).toBe(fits);
+      said = await send(library, accomplice, own, 1, own.keys(1));
+      if (said === "done") said = await send(library, accomplice, own, 2, large, "note");
     }
+    expect(accomplices).toBeGreaterThan(20);
+    expect(accomplices).toBeLessThan(40);
     expect(await send(library, one, row, 3, large, "note")).toBe("done");
     expect(await send(library, one, row, 4, row.keys(4))).toBe("done");
   });
@@ -449,11 +451,11 @@ describe("the space", () => {
     expect(await send(library, other, row, 4, lockedFile(8192), "change")).toBe("done");
     expect(await send(library, one, row, 4, lockedFile(4096), "note")).toBe("done");
     const { accountId } = signedIn(one);
-    const { space, needed } = theStore().library;
+    const { space, neededBytes } = theStore().library;
     const before = space.call(theStore().library, accountId);
     expect(before).toMatchObject({ files: 3, places: 3 });
-    const [own] = [...needed.call(theStore().library, accountId).values()];
-    expect(own).toMatchObject({ files: 2 });
+    const needed = [...neededBytes.call(theStore().library, accountId).values()];
+    expect(needed).toEqual([(before.bytes ?? 0) - 4096]);
     expect(stateOf(library, one).rows).toMatchObject([{ newest: 4, empty: 1 }]);
     // Nothing is lost, so looking the disk over changes nothing.
     await library.lookOver();
@@ -554,6 +556,44 @@ describe("rows that are over", () => {
     expect(stateOf(library, one).rows).toEqual([]);
   });
 
+  test("a computer that is in clears away what one left behind that is off the list", async () => {
+    const { library, list, one, other, row } = await two();
+    const accomplice = computer();
+    list.accept(other, accomplice);
+    const own = list.row(accomplice);
+    expect(await send(library, accomplice, own, 1, own.keys(1))).toBe("done");
+    // It gave its keys to nobody, so nobody else has a right to it while it is in.
+    expect(await ends(library, one, list, [own.row])).toMatchObject({ kind: "not-allowed" });
+    list.remove(one, accomplice);
+    expect(await ends(library, one, list, [own.row])).toEqual({ status: "done" });
+    // On another list that is no reason: whoever starts one can take anybody off it.
+    const thief = computer();
+    const theirs = new List(thief);
+    theirs.accept(thief, one);
+    theirs.remove(thief, one);
+    expect(await ends(library, thief, theirs, [row.row])).toMatchObject({ kind: "not-allowed" });
+  });
+
+  test("a list that was put aside again takes no right from anybody", async () => {
+    const { library, list: earlier, one, row } = await two();
+    now += 1000;
+    const list = new List(one);
+    const own = list.row(one);
+    expect(await send(library, one, own, 1, own.keys(1))).toBe("done");
+    expect(await send(library, one, own, 2, lockedFile(), "note")).toBe("done");
+    // Somebody in the person's mail starts another, lets the computer in there and takes it off.
+    const thief = computer();
+    const theirs = new List(thief);
+    theirs.accept(thief, one);
+    theirs.remove(thief, one);
+    list.stand();
+    const files = [{ row: row.row, number: 2 }] as never;
+    const note = { row: own.row, number: 2 } as never;
+    expect(await library.drop(signedIn(one), { files, note })).toEqual({ status: "done" });
+    expect(await ends(library, one, list, [row.row])).toEqual({ status: "done" });
+    expect(earlier.id).not.toBe(list.id);
+  });
+
   test("nothing counts that a computer signed before another took it off", async () => {
     const { library, list, one, other, row } = await two();
     const said = rowsAreOver(list.standing(other), [row.row], now);
@@ -647,6 +687,32 @@ describe("a recovery code", () => {
     expect(await library.end(signedIn(found), over)).toEqual({ status: "done" });
   });
 
+  test("gives none once a computer said more than is kept", async () => {
+    const library = open();
+    const lost = computer();
+    const list = new List(lost);
+    const row = list.row(lost);
+    const code = testCode();
+    expect(await send(library, lost, row, 1, row.keys(1, { makes: code }))).toBe("done");
+    const many = (count: number) =>
+      Array.from({ length: count }, (): readonly [ReturnType<typeof testCode>, "replaced"] => [
+        testCode(),
+        "replaced",
+      ]);
+    const { accountId } = signedIn(lost);
+    for (let number = 2; !theStore().library.facts(accountId).every(isWithoutCodes); number += 1) {
+      expect(number).toBeLessThan(200);
+      expect(await send(library, lost, row, number, row.keys(number, { gone: many(20) }))).toBe(
+        "done",
+      );
+    }
+    const found = computer();
+    const next = new List(found);
+    const own = next.row(found);
+    expect(await send(library, found, own, 1, own.keys(1, { typed: code }))).toBe("done");
+    expect(await ends(library, found, next, [row.row])).toMatchObject({ kind: "not-allowed" });
+  });
+
   test("that was replaced before it was typed gives none", async () => {
     const library = open();
     const mine = computer();
@@ -662,6 +728,45 @@ describe("a recovery code", () => {
     expect(await send(library, thief, own, 1, own.keys(1, { typed: old }))).toBe("done");
     const over = rowsAreOver(theirs.standing(thief), [row.row], now);
     expect(await library.end(signedIn(thief), over)).toMatchObject({ kind: "not-allowed" });
+  });
+});
+
+describe("a reader", () => {
+  test("that stops in the middle leaves no file open", async () => {
+    const { library, one, row } = await two();
+    expect(await send(library, one, row, 3, lockedFile(1024 * 1024), "change")).toBe("done");
+    const { disk } = theStore().library;
+    const pieces = disk.pieces.bind(disk);
+    let open = 0;
+    Object.assign(disk, {
+      pieces: async function* (...given: Parameters<typeof pieces>) {
+        open += 1;
+        try {
+          yield* pieces(...given);
+        } finally {
+          open -= 1;
+        }
+      },
+    });
+    for (let taken = 0; taken < 9; taken += 1) {
+      const found = library.files(signedIn(one), row.row, 0);
+      if (found.status === "refused") throw new Error(found.kind);
+      for (let each = 0; each < taken; each += 1) await found.pieces.next();
+      await found.pieces.return(undefined);
+      expect(open).toBe(0);
+    }
+  });
+
+  test("is not told that a file is missing that cannot be read just now", async () => {
+    const { library, one, row } = await two();
+    const [, second = ""] = namesOnDisk(row.row);
+    const path = join(folderOf(row.row) ?? "", second);
+    chmodSync(path, 0o000);
+    try {
+      expect(await read(library, one, row.row).catch(() => "cut off")).toBe("cut off");
+    } finally {
+      chmodSync(path, 0o600);
+    }
   });
 });
 
@@ -701,8 +806,13 @@ describe("the disk", () => {
     const path = folderOf(row.row) ?? "";
     chmodSync(path, 0o000);
     try {
+      // What another account lost is found all the same.
+      const stranger = computer("other@example.com");
+      const theirs = new List(stranger).row(stranger);
+      expect(await send(library, stranger, theirs, 1, theirs.keys(1))).toBe("done");
+      rmSync(folderOf(theirs.row) ?? "", { recursive: true });
       expect(await library.lookOver().catch(() => "failed")).toBe("failed");
-      // The next thing that is asked does not wait for ever.
+      expect(stateOf(library, stranger).rows).toMatchObject([{ newest: 0 }]);
       expect(stateOf(library, one).rows).toMatchObject([{ newest: 2, empty: 0 }]);
     } finally {
       chmodSync(path, 0o700);

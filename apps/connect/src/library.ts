@@ -16,7 +16,11 @@ import {
 import type { ConnectRefusalKind } from "@octant/contracts/octant-connect";
 import { libraryFileBytes, libraryOverText } from "@octant/domain/connect-library-forms";
 import { readLibraryKeyFile } from "@octant/domain/connect-library-key-file";
-import { libraryRightsOf, type LibraryRowFacts } from "@octant/domain/connect-library-rights";
+import {
+  libraryListsThatCount,
+  libraryRightsOf,
+  type LibraryRowFacts,
+} from "@octant/domain/connect-library-rights";
 import {
   type LibraryAcceptance,
   type LibraryList,
@@ -24,6 +28,7 @@ import {
   libraryListPoint,
 } from "@octant/domain/connect-library-rows";
 import { keyFingerprint, sha256Hex, signatureHolds } from "./keys.ts";
+import { LibraryFileLost } from "./libraryDisk.ts";
 import { LIBRARY_KEY_FILE_CRYPTO } from "./libraryKeys.ts";
 import type {
   LibraryFact,
@@ -38,15 +43,19 @@ const MIB = 1024 * 1024;
 export const LIBRARY_MOST_FILES = 200_000;
 /** Those that were dropped keep their places, so there is a most of these too. */
 const MOST_PLACES = 1_000_000;
-/**
- * What key files and notes may take when nothing else fits any more. One
- * computer has a part of it, so a stolen one uses up no more than that.
- */
-const NEEDED_OF_ONE = { bytes: 16 * MIB, files: 5_000 } as const;
-const NEEDED_OF_ALL = { bytes: 128 * MIB, files: 40_000 } as const;
+/** What one computer may have of something, and all of them together. */
+interface Shares {
+  readonly each: number;
+  readonly all: number;
+}
+/** The bytes that key files and notes may take when nothing else fits any more. */
+const NEEDED_BYTES: Shares = { each: 8 * MIB, all: 256 * MIB };
+/** How much is kept of what key files say in the open. It is far more than one person's computers say. */
+const FACTS: Shares = { each: 2_000, all: 50_000 };
 /** Rows that a computer begins in the time that it is in once. It takes a restore or a deletion to begin another. */
 const ROWS_PER_ACCEPTANCE = 50;
-const ROWS_PER_ACCOUNT = 1_000;
+/** More than all that were ever let in on one list can begin, and as many as an answer names. */
+const ROWS_PER_ACCOUNT = 20_000;
 /** What an account may say of rows that are over and are not here, as somebody does after a restore. */
 const MOST_SAID = { rows: 10_000, bytes: MIB } as const;
 /** How far past the newest file somebody may hand back one, where those between are lost for good. */
@@ -144,6 +153,11 @@ export class Library {
     return own === undefined ? undefined : { accountId, own, list };
   }
 
+  /** Those by which somebody has a right to anything. */
+  #listsThatCount(accountId: string): ReadonlyArray<LibraryList> {
+    return libraryListsThatCount(this.#lists(accountId), this.#store.circlesBegun(accountId));
+  }
+
   /** Every list of the account in the order they last stood, with the one that stands last. */
   #lists(accountId: string): ReadonlyArray<LibraryList> {
     return this.#store
@@ -154,17 +168,17 @@ export class Library {
   #rights(accountId: string, entry: string, more?: LibraryRowFacts): ReadonlySet<string> {
     const facts = this.#records.facts(accountId);
     const rows = more === undefined ? facts : [...facts, more];
-    return libraryRightsOf({ lists: this.#lists(accountId), rows }, entry);
+    return libraryRightsOf({ lists: this.#listsThatCount(accountId), rows }, entry);
   }
 
   /**
    * What reading every list and working out a right takes, as if so many bytes
    * had been sent. It grows with what an account's own computers put there, so
-   * it slows that account and nobody else.
+   * it slows that account more than anybody else.
    */
   #effort(accountId: string): number {
     const facts = this.#records.countFacts(accountId);
-    return this.#store.circlesLength(accountId) * 16 + facts * 1024;
+    return this.#store.circlesLength(accountId) * 16 + facts * 128;
   }
 
   // Reading.
@@ -231,17 +245,21 @@ export class Library {
         continue;
       }
       const pieces = this.#records.disk.pieces(row, { bytes, name }, PIECE_BYTES);
-      let first: IteratorResult<Uint8Array>;
+      let isBegun = false;
       try {
-        first = await pieces.next();
-      } catch {
-        // Dropped meanwhile, or lost. It is as if nobody had sent it, until the disk is looked over.
-        continue;
+        const first = await pieces.next();
+        if (first.done === true) continue;
+        yield encodeConnectLibraryPartHead(kind === "keys" ? "keys" : "locked", number, bytes);
+        isBegun = true;
+        yield first.value;
+        yield* pieces;
+      } catch (error) {
+        // Dropped meanwhile, or lost. It is as if nobody had sent it, until the disk is looked
+        // over. After its head, or by any other error, the answer ends without its last word.
+        if (isBegun || !(error instanceof LibraryFileLost)) throw error;
+      } finally {
+        await pieces.return(undefined);
       }
-      if (first.done === true) continue;
-      yield encodeConnectLibraryPartHead(kind === "keys" ? "keys" : "locked", number, bytes);
-      yield first.value;
-      yield* pieces;
     }
     yield encodeConnectLibraryPartHead(found.length < ANSWER_FILES ? "end" : "more", last);
   }
@@ -281,37 +299,9 @@ export class Library {
       free >= DISK_KEPT_FREE;
     if (fits) return undefined;
     if (kind === "change") return notTaken("full");
-    const { own, upToIt } = this.#needed(asker);
-    const isLeft =
-      own.bytes + bytes <= NEEDED_OF_ONE.bytes &&
-      own.files < NEEDED_OF_ONE.files &&
-      upToIt.bytes + bytes <= NEEDED_OF_ALL.bytes &&
-      upToIt.files < NEEDED_OF_ALL.files;
-    return isLeft ? undefined : notTaken("full");
-  }
-
-  /**
-   * What the key files and notes take that this computer sent, and those of all
-   * that were let in up to it. Whoever came after it does not count against it,
-   * so a stolen computer cannot let others in to use up what is left for it.
-   */
-  #needed({ accountId, list, own }: Asker) {
-    const later = this.#store.circlesAfter(accountId, list.id);
-    const entries = [...list.computers.keys()];
-    const after = new Set([
-      ...entries.slice(entries.indexOf(own.entry) + 1),
-      ...this.#lists(accountId).flatMap(({ computers, id }) =>
-        later.has(id) ? [...computers.keys()] : [],
-      ),
-    ]);
-    const all = this.#records.needed(accountId);
-    const upToIt = { bytes: 0, files: 0 };
-    for (const [entry, { bytes, files }] of all) {
-      if (after.has(entry)) continue;
-      upToIt.bytes += bytes;
-      upToIt.files += files;
-    }
-    return { own: all.get(own.entry) ?? { bytes: 0, files: 0 }, upToIt };
+    const used = this.#records.neededBytes(accountId);
+    const left = leftOf(NEEDED_BYTES, used, asker.list, asker.own.entry);
+    return bytes <= left ? undefined : notTaken("full");
   }
 
   add(asking: StoredEntry, sent: Sent, bytes: Uint8Array): Promise<Done | Refused | NotTaken> {
@@ -348,7 +338,9 @@ export class Library {
         disk.removeAccount(accountId);
         return refused("not-allowed");
       }
-      const put = { row: target, number, kind, name, sentBy: asker.own.entry, facts };
+      const kept = facts.length === 0 ? new Map() : this.#records.factsKept(accountId);
+      const mostFacts = leftOf(FACTS, kept, asker.list, target.entry);
+      const put = { row: target, number, kind, name, sentBy: asker.own.entry, facts, mostFacts };
       const before = this.#records.put({ ...put, bytes: bytes.byteLength });
       if (before !== undefined) await disk.remove(target, [before.name]);
       this.#changed(accountId);
@@ -416,7 +408,7 @@ export class Library {
       if (number !== 1 || !isLast) return notTaken("not-next");
       const isFull =
         others.length >= ROWS_PER_ACCEPTANCE ||
-        this.#records.rows(accountId).length >= ROWS_PER_ACCOUNT;
+        this.#records.countRows(accountId) >= ROWS_PER_ACCOUNT;
       return isFull ? notTaken("full") : undefined;
     }
     if (number > held.newest + 1) return notTaken("not-next");
@@ -439,7 +431,7 @@ export class Library {
     const said = facts.length === 0 ? undefined : { row, entry, ...asFacts(facts) };
     if (!this.#rights(accountId, own.entry, said).has(row)) return refused("not-allowed");
     if (number > (held?.newest ?? 0) + HANDED_BACK_AHEAD) return notTaken("not-next");
-    if (held === undefined && this.#records.rows(accountId).length >= ROWS_PER_ACCOUNT) {
+    if (held === undefined && this.#records.countRows(accountId) >= ROWS_PER_ACCOUNT) {
       return notTaken("full");
     }
     const file = this.#records.file(target, number);
@@ -517,9 +509,14 @@ export class Library {
       if (rows.length < said.over.rows.length) return refused("invalid");
       const there = rows.flatMap((row) => this.#records.row({ accountId, row }) ?? []);
       const rights = this.#rights(accountId, by);
-      const isAfter =
-        id === standing.id ? this.#store.circlesAfter(accountId, id) : new Set<string>();
-      const mayAll = there.every(({ list, row }) => rights.has(row) || isAfter.has(list));
+      // On the list that stands it may clear away more: what was begun on lists that came
+      // after it, and what computers left behind that are off it, whoever they gave keys to.
+      const stands = id === standing.id && signer.off === undefined;
+      const isAfter = stands ? this.#store.circlesAfter(accountId, id) : new Set<string>();
+      const isLeft = (entry: string) => stands && standing.computers.get(entry)?.off !== undefined;
+      const mayAll = there.every(
+        ({ entry, list, row }) => rights.has(row) || isAfter.has(list) || isLeft(entry),
+      );
       if (!mayAll) return refused("not-allowed");
       const news = rows.filter((row) => !this.#records.isOver({ accountId, row }));
       if (news.length === 0) return DONE;
@@ -548,23 +545,25 @@ export class Library {
     { accountId }: StoredEntry,
     proof: LibraryProof | undefined,
   ): { readonly status: "ordered"; readonly at: number; readonly isNew: boolean } | Refused {
-    const rows = this.#records.rows(accountId);
-    if (proof === undefined) return refused("not-allowed");
-    if (proof !== "server") {
-      const rights = this.#rightsOfMember(accountId, proof.passkeyAddedBy);
-      if (!rows.every(({ row }) => rights.has(row))) return refused("not-allowed");
-    }
-    if (rows.length === 0) return refused("not-found");
+    if (!this.#mayOrder(accountId, proof)) return refused("not-allowed");
+    if (this.#records.countRows(accountId) === 0) return refused("not-found");
     const isNew = this.#records.order(accountId) === undefined;
     this.#records.setOrder(accountId, LIBRARY_ORDER_MS);
     this.#changed(accountId);
     return { status: "ordered", at: this.#records.order(accountId)?.dueAt ?? 0, isNew };
   }
 
-  /** Whether there is anything to find out before every row is ordered to go, or that is stopped. */
-  mayOrder(asking: StoredEntry, proof: LibraryProof | undefined): May | Refused {
-    if (proof === undefined) return refused("not-allowed");
-    return { status: "may", effort: this.#effort(asking.accountId) };
+  #mayOrder(accountId: string, proof: LibraryProof | undefined): boolean {
+    if (proof === undefined || proof === "server") return proof === "server";
+    const rights = this.#rightsOfMember(accountId, proof.passkeyAddedBy);
+    return this.#records.rows(accountId).every(({ row }) => rights.has(row));
+  }
+
+  /** Whether that is somebody's to ask, before the account's share is spent on it. */
+  mayOrder({ accountId }: StoredEntry, proof: LibraryProof | undefined): May | Refused {
+    return this.#mayOrder(accountId, proof)
+      ? { status: "may", effort: this.#effort(accountId) }
+      : refused("not-allowed");
   }
 
   mayTakeBackOrder({ accountId, memberKey }: StoredEntry): May | Refused {
@@ -593,7 +592,7 @@ export class Library {
 
   /** The last time it was in anywhere, unless another took it off then. */
   #lastIn(accountId: string, memberKey: string): LibraryAcceptance | undefined {
-    const last = this.#lists(accountId)
+    const last = this.#listsThatCount(accountId)
       .flatMap(({ computers }) => [...computers.values()])
       .findLast(({ member }) => member === memberKey);
     const isTakenOff = last?.off !== undefined && last.off.by !== last.entry;
@@ -604,13 +603,20 @@ export class Library {
 
   /** Carries out what was ordered and is due. */
   async sweep(): Promise<void> {
-    for (const accountId of this.#records.dueOrders()) {
-      await this.#inTurn(accountId, async () => {
-        const rows = this.#records.carryOutOrder(accountId);
-        this.#changed(accountId);
-        for (const row of rows) await this.#records.disk.removeRow({ accountId, row });
-      });
+    await this.#each(this.#records.dueOrders(), async (accountId) => {
+      const rows = this.#records.carryOutOrder(accountId);
+      this.#changed(accountId);
+      for (const row of rows) await this.#records.disk.removeRow({ accountId, row });
+    });
+  }
+
+  /** One account after another in its turn. What fails for one is told at the end, and keeps no other waiting. */
+  async #each(accounts: Iterable<string>, act: (accountId: string) => Promise<void>) {
+    const failed: unknown[] = [];
+    for (const accountId of accounts) {
+      await this.#inTurn(accountId, () => act(accountId)).catch((error) => failed.push(error));
     }
+    if (failed.length > 0) throw new AggregateError(failed);
   }
 
   /**
@@ -618,13 +624,32 @@ export class Library {
    * are lost is empty from then on, so that its computer hands them back.
    */
   async lookOver(unnamedMs = UNNAMED_MS): Promise<void> {
-    for (const accountId of await this.#records.accountsAnywhere()) {
-      await this.#inTurn(accountId, async () => {
-        await this.#records.removeUnnamed(accountId, unnamedMs);
-        await this.#records.forgetLost(accountId);
-      });
-    }
+    await this.#each(await this.#records.accountsAnywhere(), async (accountId) => {
+      await this.#records.removeUnnamed(accountId, unnamedMs);
+      await this.#records.forgetLost(accountId);
+    });
   }
+}
+
+/**
+ * How much more a computer may have of something that all of an account share.
+ * What those that were let in before it have not used of their own part stays
+ * theirs. So however many others a stolen computer lets in, they never use up
+ * what is left for the computers that were there.
+ */
+function leftOf(
+  { all, each }: Shares,
+  used: ReadonlyMap<string, number>,
+  { computers }: LibraryList,
+  entry: string,
+): number {
+  let left = all;
+  for (const amount of used.values()) left -= amount;
+  for (const [other, { off }] of computers) {
+    if (other === entry) break;
+    if (off === undefined) left -= Math.max(0, each - (used.get(other) ?? 0));
+  }
+  return Math.min(left, each - (used.get(entry) ?? 0));
 }
 
 /** Of the size that such a file always has, and called what it is in its first bytes. */

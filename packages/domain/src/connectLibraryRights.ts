@@ -24,9 +24,31 @@ export interface LibraryRowFacts {
 }
 
 interface Facts {
-  /** Every list of the account in the order that they last stood, so the one that stands comes last. */
+  /** The lists that count in the order that they last stood, so the one that stands comes last. */
   readonly lists: ReadonlyArray<LibraryList>;
   readonly rows: ReadonlyArray<LibraryRowFacts>;
+}
+
+/**
+ * The lists that say anything of who has a right to what. Where an earlier one
+ * was put back in the place of another, that other was nothing of the person's:
+ * somebody in their mail may have started it, let their computers in on it and
+ * taken them off again. `begun` names all in the order they first came.
+ */
+export function libraryListsThatCount(
+  lists: ReadonlyArray<LibraryList>,
+  begun: ReadonlyArray<string>,
+): ReadonlyArray<LibraryList> {
+  const at = new Map(begun.map((id, index) => [id, index]));
+  const counts: LibraryList[] = [];
+  let earliest = Infinity;
+  for (const list of lists.toReversed()) {
+    const its = at.get(list.id) ?? Infinity;
+    if (its > earliest) continue;
+    earliest = its;
+    counts.push(list);
+  }
+  return counts.reverse();
 }
 
 /** The rows that a computer has a right to by this acceptance. */

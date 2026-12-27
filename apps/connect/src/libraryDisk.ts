@@ -12,6 +12,9 @@ export interface LibraryRowFolder {
   readonly row: string;
 }
 
+/** A file whose bytes are gone or not all there. No other error says that. */
+export class LibraryFileLost extends Error {}
+
 interface Named {
   readonly name: string;
   readonly bytes: number;
@@ -75,19 +78,24 @@ export class LibraryDisk {
     }
   }
 
-  /** Reads it a piece at a time, so a slow reader holds only one piece in memory. Throws when it is not whole. */
+  /**
+   * Reads it a piece at a time, so a slow reader holds only one piece in
+   * memory. Whoever stops before the end has to return it, which closes the file.
+   */
   async *pieces(
     at: LibraryRowFolder,
     { bytes, name }: Named,
     size: number,
   ): AsyncGenerator<Uint8Array> {
-    const file = await open(this.#path(at, name), "r");
+    const file = await open(this.#path(at, name), "r").catch((error: unknown) => {
+      throw isMissing(error) ? new LibraryFileLost() : error;
+    });
     try {
-      if ((await file.stat()).size !== bytes) throw new Error("A library file is not whole.");
+      if ((await file.stat()).size !== bytes) throw new LibraryFileLost();
       for (let left = bytes; left > 0;) {
         const piece = new Uint8Array(Math.min(size, left));
         const { bytesRead } = await file.read(piece, 0, piece.byteLength, null);
-        if (bytesRead === 0) throw new Error("A library file is not whole.");
+        if (bytesRead === 0) throw new LibraryFileLost();
         left -= bytesRead;
         yield piece.subarray(0, bytesRead);
       }
@@ -152,7 +160,8 @@ export class LibraryDisk {
       const unnamed = names.filter((name) => !known.has(name));
       await someAtOnce(unnamed, async (name) => {
         const { ctimeMs } = await stat(this.#path(at, name));
-        if (Math.floor(ctimeMs) <= before) await rm(this.#path(at, name), { recursive: true, force: true });
+        if (Math.floor(ctimeMs) <= before)
+          await rm(this.#path(at, name), { recursive: true, force: true });
       });
     }
   }

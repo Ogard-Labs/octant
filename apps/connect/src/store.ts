@@ -1020,6 +1020,16 @@ export class ConnectStore {
     }
   }
 
+  /** The names of all of them in the order that they were first written here. */
+  circlesBegun(accountId: string): ReadonlyArray<string> {
+    return this.#db
+      .query<{ circle_id: string }, [string]>(
+        "SELECT circle_id FROM circle_order WHERE account_id = ? ORDER BY seq",
+      )
+      .all(accountId)
+      .map((row) => row.circle_id);
+  }
+
   /** Those that were first written here after this one was. Putting it back changes nothing in that. */
   circlesAfter(accountId: string, circleId: string): ReadonlySet<string> {
     const rows = this.#db

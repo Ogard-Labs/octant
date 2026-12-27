@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { libraryRightsOf, type LibraryRowFacts } from "./connectLibraryRights";
+import {
+  libraryListsThatCount,
+  libraryRightsOf,
+  type LibraryRowFacts,
+} from "./connectLibraryRights";
 import type { LibraryAcceptance, LibraryList } from "./connectLibraryRows";
 
 /** One computer let in, and by whom it was taken off when it was. */
@@ -146,6 +150,19 @@ describe("a right to rows of a library", () => {
         "row-n",
       ]);
     });
+  });
+
+  it("comes from no list that an earlier one was put back in the place of", () => {
+    const [one, two, three, four] = ["one", "two", "three", "four"].map((id) => listOf(id));
+    if (!one || !two || !three || !four) throw new Error("Not there.");
+    const begun = ["one", "two", "three", "four"];
+    const counts = (...stood: ReadonlyArray<LibraryList>) =>
+      libraryListsThatCount(stood, begun).map(({ id }) => id);
+    expect(counts(one, two, three)).toEqual(["one", "two", "three"]);
+    // The second was put back after the third, and the fourth was begun after that.
+    expect(counts(one, three, two)).toEqual(["one", "two"]);
+    expect(counts(one, three, two, four)).toEqual(["one", "two", "four"]);
+    expect(counts(three, two, four, one)).toEqual(["one"]);
   });
 
   it("is worked out at once, whatever an account put there", () => {
