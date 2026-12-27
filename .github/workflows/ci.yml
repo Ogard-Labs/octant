@@ -713,9 +713,17 @@ jobs:
           FIRST_EMAIL: someone@example.com
           SERVER_CODES: "1"
           PANEL_ADDRESS: https://panel.localhost
+          PUSH_KEYS_DIR: ${{ runner.temp }}/push-keys
+          APPLE_PUSH_KEY: apple.p8
+          APPLE_KEY_ID: ABCDE12345
+          APPLE_TEAM_ID: FGHIJ67890
+          APPLE_APP_ID: com.example.octant
         run: |
           printf 'services:\n  proxy:\n    ports: !override ["127.0.0.1::443"]\n' > "$RUNNER_TEMP/ports.yaml"
-          compose="docker compose -f apps/connect/compose.yaml -f apps/connect/compose.panel.yaml -f $RUNNER_TEMP/ports.yaml"
+          # A key made here and known to nobody at Apple, readable by its owner alone.
+          mkdir -m 700 "$PUSH_KEYS_DIR"
+          (umask 077 && openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$PUSH_KEYS_DIR/$APPLE_PUSH_KEY")
+          compose="docker compose -f apps/connect/compose.yaml -f apps/connect/compose.panel.yaml -f apps/connect/compose.notifications.yaml -f $RUNNER_TEMP/ports.yaml"
           $compose up -d --build
           port="$($compose port proxy 443 | sed 's/.*://')"
           ask() { curl --fail --silent --show-error --insecure --retry 20 --retry-delay 2 --retry-all-errors --connect-to "::127.0.0.1:$port" "$@"; }
@@ -735,13 +743,20 @@ jobs:
           asked="$(panel code/send '{}' | jq -er 'select(.sentTo == "log") | .askedId')"
           code="$($compose logs --no-color --no-log-prefix connect | sed -n 's/.*code for the panel: \([0-9]* [0-9]*\)\..*/\1/p' | tail -1)"
           panel code/use "$(jq -cn --arg askedId "$asked" --arg code "$code" '{askedId: $askedId, code: $code}')" | grep -q '"status":"ok"'
+          # Phone notifications answer under the same name, take nothing readable, and send nothing here.
+          ask https://connect.localhost/notifications/v1/about | tee /dev/stderr | grep -q '"platforms":{"ios":true,"android":false}'
+          notify() { curl --silent --insecure --connect-to "::127.0.0.1:$port" -H 'Content-Type: application/json' "https://connect.localhost/notifications/v1/alerts" -d "$1"; }
+          notify '{"title":"Words"}' | grep -q '"code":"malformed"'
+          # Its keys are not where people sign in.
+          test "$($compose exec -T connect sh -c 'ls /push-keys 2>/dev/null || echo none')" = none
       - name: Hold one address to its share of connections
         run: sudo apps/connect/firewall/test.sh
       - if: failure()
-        run: docker compose -f apps/connect/compose.yaml logs --no-color
+        run: docker compose -f apps/connect/compose.yaml -f apps/connect/compose.notifications.yaml logs --no-color
         env:
           CONNECT_DOMAIN: connect.localhost
           FIRST_EMAIL: someone@example.com
+          PUSH_KEYS_DIR: ${{ runner.temp }}/push-keys
 
   # Vitest runs web-app after the other projects. Reserve the last web
   # machine on each Node for it so it never waits behind a full shard.
