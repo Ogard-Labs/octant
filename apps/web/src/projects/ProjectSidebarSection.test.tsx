@@ -5194,6 +5194,10 @@ describe("ProjectSidebarSection long Status list", () => {
     window.localStorage.clear();
     const viewport = document.createElement("div");
     viewport.style.overflowY = "auto";
+    Object.defineProperties(viewport, {
+      clientHeight: { value: VIEWPORT },
+      clientWidth: { value: 320 },
+    });
     let scrollTop = 0;
     Object.defineProperty(viewport, "scrollTop", {
       configurable: true,
@@ -5209,7 +5213,7 @@ describe("ProjectSidebarSection long Status list", () => {
     const offsetHeight = vi
       .spyOn(HTMLElement.prototype, "offsetHeight", "get")
       .mockImplementation(function (this: HTMLElement) {
-        return this === viewport ? VIEWPORT : this.hasAttribute("data-index") ? ROW : 0;
+        return this.hasAttribute("data-index") ? ROW : 0;
       });
     const view = render(
       <ProjectSidebarSection
