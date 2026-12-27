@@ -293,7 +293,8 @@ brings it to their own devices over a private network.
 
 - **What it shows:** how many people, computers and connections there are, how
   much is carried and by which accounts, which limits were met in the last day,
-  mails that failed, memory, processor and disk, when the last backup was written
+  mails that failed, memory, processor and disk, how much the [artifact
+  libraries](connect-artifact-library.md) take, when the last backup was written
   and when the certificate ends. It draws how much was carried and the most
   computers and connections at once for each half hour of the last day. Those are
   totals for everybody together, held in memory, and start over with the service.
@@ -305,7 +306,8 @@ brings it to their own devices over a private network.
   something needs a look. Where there is no room for a sidebar the choice is
   along the top. The overview begins with what needs a look: somebody waiting, a mailed
   code that alone opens the panel, no mail or mails that failed, a missing or late backup, a
-  certificate about to end, and a server or a service that is nearly full. When
+  certificate about to end, and a server, a service or the room for artifact libraries
+  that is nearly full. When
   nothing does, it says that everything is running. It has the look of octant.sh
   and loads nothing from there or from anywhere else but itself.
 - **What it does:** adds, lets in, declines, removes and blocks addresses, signs
@@ -563,6 +565,7 @@ key is not on it, the sign-in waits:
 | Change ways to sign in: passkeys and the provider                                            | A window on a computer                                                | No                                               |
 | Read or write the profile, get a [share pass](#share-links), ask a computer to add it        | As its kind may                                                       | No                                               |
 | Read, write or delete the shared [thread settings](#thread-settings)                         | A computer                                                            | No                                               |
+| Use the [artifact library](connect-artifact-library.md#who-may-do-what)                      | A computer, as far as it has a right to it                            | No; only order that all of it goes, or stop that |
 | Put another list in place of the one stored                                                  | [Only so](#starting-the-list-over)                                    | [Only so](#starting-the-list-over)               |
 
 With no computer on the list there is nobody to wait for, and a sign-in may do
@@ -1051,7 +1054,8 @@ for secrets before it encrypts, as it does without a service.
   removes every Connect key and every passkey, so everyone signs in again and a
   device removed since the backup does not come back. What the same server has of
   an account's lists stands, the ended ones too, and of two copies of one list
-  the longer counts. The backup's list stands where the server has none, and the
+  the longer counts. An account that is newer than the backup goes, unless it has an
+  [artifact library](connect-artifact-library.md#backup-and-restore). The backup's list stands where the server has none, and the
   computers add the end it lacks. A new server cannot know that somebody signed
   out everywhere since the backup. Their computers then wait for one that never
   answers, so the command says to ask them to start over. The person signs in
@@ -1159,6 +1163,9 @@ decide.
 | Of each lock screen card, in the notification process: a digest of its name, its Apple channel, the app and Apple environment                        | Eight hours and ten minutes after it started, or until Apple takes the deletion                   |
 | A digest of each phone's push token and each card's name, to count its limits, in memory                                                             | An hour, or a restart                                                                             |
 | Published links, in the share service                                                                                                                | Expiry or revocation                                                                              |
+| Each file of an [artifact library](connect-artifact-library.md), locked, with its place, size and time, and what key files say in the open           | It is dropped, its row deleted, or the account removed                                            |
+| That a file was dropped                                                                                                                              | Its row is deleted, or the account removed                                                        |
+| Which rows of a library are over, and the signature that says so                                                                                     | The account is removed                                                                            |
 
 It keeps no relayed content and writes no access log, network address or user
 agent. Rate limits are counted in memory. The proxy in the Compose file logs no

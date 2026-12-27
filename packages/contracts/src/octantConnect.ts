@@ -602,6 +602,8 @@ export const ConnectReach = Schema.Struct({
   reachable: Schema.Boolean,
   /** This computer reads the messages of "Accept once"; an older one is sent none. */
   circle: Schema.optional(Schema.Literal(true)),
+  /** It keeps an artifact library here. Only a service that answered about one may be told this. */
+  library: Schema.optional(Schema.Literal(true)),
 });
 export type ConnectReach = typeof ConnectReach.Type;
 

@@ -177,6 +177,26 @@ stop, are in
 You answer for the data of everyone you let in. Tell them what you keep before
 you open it.
 
+## Artifact libraries
+
+People's computers can keep their artifacts in step through your service. What they
+send is locked on the computers, so you cannot read it, and you answer for
+storing it. It is off until you turn it on:
+
+```sh
+connect library on        # take new versions
+connect library           # whether it is on, and how much there is
+connect library-each 1    # gigabytes for each account
+connect library-all 10    # gigabytes for all of them together
+connect library off       # take no new versions; what is there can be read and deleted
+```
+
+The files are in the `library` folder of Connect's data. Give them a disk with at least
+2 GB more than `library-all`, since key files still fit when the storage is full, and
+new versions stop when less than 1 GB is free. The panel shows how much each account
+has. [How it works, and what somebody with your server could
+do](../../docs/design/connect-artifact-library.md).
+
 ## The panel
 
 A page for you alone: who may sign in, who waits, how much is used, which limits
@@ -377,8 +397,9 @@ docker compose -f apps/connect/compose.yaml cp connect:/data/backup.sqlite .
 ```
 
 To take one every night, install the timer in [`backup/`](backup) on a server
-with systemd. It copies Connect's data and the published pages while both run,
-reads the copy back, and deletes those older than 14 days:
+with systemd. It copies Connect's data, the artifact libraries and the published pages
+while both services run, and deletes backups older than 14 days. A file of an artifact
+library never changes, so each backup takes room only for the new ones:
 
 ```sh
 cd apps/connect/backup
@@ -393,22 +414,26 @@ For another place, run `sudo systemctl edit octant-connect-backup.service` and
 add `Environment=COMPOSE_FILE=<path>` under `[Service]`. `KEEP_DAYS` and
 `BACKUP_DIR` are set the same way, and a `BACKUP_DIR` outside `/var/backups`
 needs `ReadWritePaths=<path>` beside it. The backups are on the same server, so
-copy them to another place too. They leave out `.env`, which holds your mail
+copy them to another place too, with something that keeps hard links, such as
+`rsync -aH`. They leave out `.env`, which holds your mail
 password, so keep that where you keep passwords.
 
-To put one back, hand its `connect.sqlite` to the `connect` service and restore
-it. Published pages are put back only on an empty share service, because one that
+To put one back, hand its `library` folder and then its `connect.sqlite` to the
+`connect` service, and restore it. Published pages are put back only on an empty share service, because one that
 was withdrawn since the backup would be public again:
 
 ```sh
+tar -C library -cf - . | docker compose -f apps/connect/compose.yaml exec -T connect sh -c 'mkdir -p /data/library && tar -C /data/library --skip-old-files -xf -'
 docker compose -f apps/connect/compose.yaml exec -T connect sh -c 'cat > /data/restore.sqlite' < connect.sqlite
 connect restore /data/restore.sqlite
 docker compose -f apps/connect/compose.yaml exec connect rm /data/restore.sqlite
 docker compose -f apps/connect/compose.yaml exec -T share tar -C /data -xzf - < share.tar.gz
 ```
 
-A backup holds email addresses, computer names, profiles and shared thread
-settings. `connect restore <file>` puts it back without any app's key or
+A backup holds email addresses, computer names, profiles, shared thread settings
+and locked artifacts. What the libraries got since the backup stays, and so does what
+was deleted since. An account that is newer than the backup stays when it has a library,
+and has to be added with `connect add <address>` again. Computers send again what is missing. `connect restore <file>` puts it back without any app's key or
 anyone's passkey, so everyone signs in again and a device you signed out since
 stays out. Sign in on one of your own computers first: until one is signed in,
 someone who reads your mail could start your list over. Then add your passkeys

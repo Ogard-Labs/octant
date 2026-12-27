@@ -219,12 +219,16 @@ export class SignIn {
    * ago with the server's code, or with a passkey that is still there.
    */
   proves(entryId: string): boolean {
+    return this.proofOf(entryId) !== undefined;
+  }
+
+  /** The same, with what showed it: the server's code, or a passkey and the computer that added it. */
+  proofOf(entryId: string): "server" | { readonly passkeyAddedBy: string } | undefined {
     const proof = this.#proofs.get(entryId);
-    if (proof === undefined || proof.until <= this.#clock()) return false;
-    const { credentialId } = proof;
-    return (
-      credentialId === undefined || this.#store.passkeyByCredential(credentialId) !== undefined
-    );
+    if (proof === undefined || proof.until <= this.#clock()) return undefined;
+    if (proof.credentialId === undefined) return "server";
+    const passkey = this.#store.passkeyByCredential(proof.credentialId);
+    return passkey === undefined ? undefined : { passkeyAddedBy: passkey.addedBy };
   }
 
   #waiting(requestId: string): Waiting | undefined {

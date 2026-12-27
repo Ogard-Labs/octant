@@ -247,7 +247,9 @@
     "./phone-notification-service-policy": "./src/phoneNotificationServicePolicy.ts",
     "./octant-connect-circle": "./src/octantConnectCircle.ts",
     "./connect-library-forms": "./src/connectLibraryForms.ts",
+    "./connect-library-key-file": "./src/connectLibraryKeyFile.ts",
     "./connect-library-recovery": "./src/connectLibraryRecovery.ts",
+    "./connect-library-rights": "./src/connectLibraryRights.ts",
     "./connect-library-rows": "./src/connectLibraryRows.ts",
     "./connect-library-standing": "./src/connectLibraryStanding.ts",
     "./connect-library-writing": "./src/connectLibraryWriting.ts"

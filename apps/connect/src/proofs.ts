@@ -13,7 +13,8 @@ export interface ProvenRequest {
   readonly proof: string | null | undefined;
   readonly method: string;
   readonly path: string;
-  readonly body: string | Uint8Array;
+  /** What was sent, or its digest where who sends it is asked before it is read. */
+  readonly body: string | Uint8Array | { readonly digest: string };
 }
 
 /**
@@ -46,12 +47,14 @@ export class Proofs {
     const publicKey = keyFor(proof.keyFingerprint);
     if (publicKey === undefined) return refuse("not-signed-in");
     if (keyFingerprint(publicKey) !== proof.keyFingerprint) return refuse("bad-proof");
+    const { body } = request;
+    const isDigest = typeof body === "object" && "digest" in body;
     const holds = signatureHolds({
       payload: connectProofPayload({
         address: this.#address(),
         method: request.method,
         path: request.path,
-        bodyDigest: sha256Base64Url(request.body),
+        bodyDigest: isDigest ? body.digest : sha256Base64Url(body),
         at: proof.at,
         nonce: proof.nonce,
       }),
