@@ -62,13 +62,13 @@ const names = (groups: ReturnType<typeof arrangeMobileThreads>) =>
   groups.map((group) => [group.label, group.rows.map((entry) => entry.threadId)]);
 
 describe("the person's folders on the phone", () => {
-  it("shows folders of one name on two computers and in two kinds of thread as one", () => {
+  it("shows folders of one name on two computers and in both of a computer's lists as one", () => {
     const { folders, folderOf } = phoneFolders([
       {
         hostId: "studio",
         lists: [
           list("code", [{ name: "Launch", holds: ["a"], colour: "purple" }, { name: "Later" }]),
-          list("chat", [{ name: "launch", holds: ["b"] }]),
+          list("work", [{ name: "launch", holds: ["b", "talk"] }]),
         ],
       },
       { hostId: "laptop", lists: [list("code", [{ name: "LAUNCH", holds: ["a"] }])] },
@@ -79,7 +79,9 @@ describe("the person's folders on the phone", () => {
     ]);
     const launch = folders[0];
     expect(folderOf(row("a"))).toBe(launch);
-    expect(folderOf(row("b", { mode: "chat" }))).toBe(launch);
+    expect(folderOf(row("b", { mode: "work" }))).toBe(launch);
+    // A computer files its Chat threads with Work.
+    expect(folderOf(row("talk", { mode: "chat" }))).toBe(launch);
     expect(folderOf(row("a", { hostId: "laptop" }))).toBe(launch);
     // The same id in another kind of thread is another thread.
     expect(folderOf(row("a", { mode: "chat" }))).toBeUndefined();
@@ -93,12 +95,13 @@ describe("the person's folders on the phone", () => {
           list("code", [
             { name: "Bugs", holds: ["a"] },
             { name: "Bugs", holds: ["b"] },
+            { name: "Bugs:2", holds: ["c"] },
           ]),
         ],
       },
     ]);
-    expect(folders).toHaveLength(2);
-    expect(folderOf(row("a"))).not.toBe(folderOf(row("b")));
+    expect(folders).toHaveLength(3);
+    expect(new Set(["a", "b", "c"].map((id) => folderOf(row(id))))).toHaveProperty("size", 3);
   });
 
   it("lists Pinned, the folders with the pinned ones first, the unfiled threads and Working", () => {
@@ -167,9 +170,15 @@ describe("filing threads", () => {
   if (launch === undefined) throw new Error("no folder");
   const held = launch.parts[0]?.folder.id;
 
-  it("asks each computer once for each kind, and makes the folder where it has no share", () => {
+  it("asks each computer once for each list, Chat with Work, and makes the folder where it has no share", () => {
     const steps = filingSteps(
-      [row("one"), row("two"), row("talk", { mode: "chat" }), row("far", { hostId: "laptop" })],
+      [
+        row("one"),
+        row("two"),
+        row("talk", { mode: "chat" }),
+        row("draft", { mode: "work" }),
+        row("far", { hostId: "laptop" }),
+      ],
       { kind: "folder", folder: launch },
       folders,
     );
@@ -181,7 +190,7 @@ describe("filing threads", () => {
         threadIds: ["one", "two"],
         into: { kind: "folder", folderId: held },
       },
-      { hostId: "studio", mode: "chat", threadIds: ["talk"], into: make },
+      { hostId: "studio", mode: "work", threadIds: ["talk", "draft"], into: make },
       { hostId: "laptop", mode: "code", threadIds: ["far"], into: make },
     ]);
   });

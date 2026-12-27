@@ -20,11 +20,10 @@ function computer(answer: (path: string, body: unknown) => Response | Promise<Re
 }
 
 describe("a paired computer's thread folders", () => {
-  it("reads the folders of every kind of thread", async () => {
+  it("reads both lists a computer keeps its folders in", async () => {
     const studio = computer((path) => Response.json(empty(path.split("mode=")[1] ?? "")));
     const answer = await readMobileThreadFolders(studio);
     expect(answer.status === "on" && answer.lists.map(({ mode }) => mode)).toEqual([
-      "chat",
       "work",
       "code",
     ]);

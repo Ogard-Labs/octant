@@ -24,8 +24,6 @@ function json(value: unknown, status = 200): Response {
   });
 }
 
-const MODES: ReadonlyArray<OctantMode> = ["chat", "work", "code"];
-
 /**
  * The sample computer's thread folders, changed through the same policy a
  * computer applies. One folder has a Work and a Code thread in it, so the
@@ -39,35 +37,28 @@ export function createMockThreadFolders(input: {
   const { clock } = input;
   let made = 0;
   const nextId = () => `9f000000-0000-4000-8000-${String(++made).padStart(12, "0")}`;
-  const sample = (mode: OctantMode, threadId: string | undefined): ThreadFolderState => {
+  const sample = (mode: OctantMode, threadId: string): ThreadFolderState => {
     const folderId = nextId();
     return decodeThreadFolderState({
       mode,
-      folders:
-        threadId === undefined
-          ? []
-          : [
-              {
-                id: folderId,
-                mode,
-                name: "Launch week",
-                icon: { kind: "icon", name: "rocket" },
-                colour: "purple",
-                pinned: false,
-                order: 0,
-                createdAt: clock.earlier,
-                updatedAt: clock.earlier,
-              },
-            ],
-      memberships:
-        threadId === undefined
-          ? []
-          : [{ threadId, folderId, assignedBy: "manual", assignedAt: clock.earlier }],
+      folders: [
+        {
+          id: folderId,
+          mode,
+          name: "Launch week",
+          icon: { kind: "icon", name: "rocket" },
+          colour: "purple",
+          pinned: false,
+          order: 0,
+          createdAt: clock.earlier,
+          updatedAt: clock.earlier,
+        },
+      ],
+      memberships: [{ threadId, folderId, assignedBy: "manual", assignedAt: clock.earlier }],
       version: 1,
     });
   };
   const lists = new Map<OctantMode, ThreadFolderState>([
-    ["chat", sample("chat", undefined)],
     ["work", sample("work", input.filed.work)],
     ["code", sample("code", input.filed.code)],
   ]);
@@ -128,10 +119,9 @@ export function createMockThreadFolders(input: {
     if (!input.on()) return refuse(403, "disabled", "Thread folders are turned off.");
     if (path === "/api/thread-folders") {
       const asked = new URLSearchParams(query).get("mode");
-      const mode = MODES.find((known) => known === asked);
-      const list = mode === undefined ? undefined : lists.get(mode);
+      const list = [...lists.values()].find(({ mode }) => mode === asked);
       return list === undefined
-        ? refuse(400, "invalid", "Mode must be chat, work, or code.")
+        ? refuse(400, "invalid", "The demo keeps no such list.")
         : json(list);
     }
     const command = decodeThreadFolderCommand(JSON.parse(String(request.body ?? "{}")));

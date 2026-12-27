@@ -10,7 +10,7 @@ import {
 } from "@octant/contracts/thread-folders";
 import { sortThreadFolders } from "@octant/domain/thread-folder-policy";
 
-/** One computer's folders, a list for each kind of thread. */
+/** One computer's folders: a list for Chat and Work, and one for Code. */
 export interface ComputerFolders {
   readonly hostId: string;
   readonly lists: ReadonlyArray<ThreadFolderState>;
@@ -24,9 +24,9 @@ export interface FolderPart {
 }
 
 /**
- * A folder as the phone shows it. A computer keeps folders apart for Chat,
- * Work and Code, and the phone's list holds every kind from every computer, so
- * folders of one name are one folder here.
+ * A folder as the phone shows it. A computer keeps the folders of its Code
+ * threads apart from the others, and the phone's list holds every thread from
+ * every computer, so folders of one name are one folder here.
  */
 export interface PhoneFolder {
   readonly key: string;
@@ -46,6 +46,9 @@ export interface PhoneFolders {
 }
 
 export const folderNameKey = (name: string): string => name.trim().normalize().toLowerCase();
+
+/** The list a computer files a thread in. Chat threads are filed with Work, as its sidebar lists them. */
+const listOf = (mode: OctantMode): OctantMode => (mode === "code" ? "code" : "work");
 
 const memberKey = (hostId: string, mode: OctantMode, threadId: string) =>
   `${hostId}:${mode}:${threadId}`;
@@ -82,7 +85,7 @@ export function phoneFolders(computers: ReadonlyArray<ComputerFolders>): PhoneFo
         const name = folderNameKey(folder.name);
         const nth = (seen.get(name) ?? 0) + 1;
         seen.set(name, nth);
-        const key = nth === 1 ? `folder:${name}` : `folder:${name}:${nth}`;
+        const key = `folder:${nth}:${name}`;
         keyOfFolder.set(partKey(hostId, String(folder.id)), key);
         const held = parts.get(key);
         if (held === undefined) parts.set(key, [{ hostId, mode, folder }]);
@@ -110,7 +113,7 @@ export function phoneFolders(computers: ReadonlyArray<ComputerFolders>): PhoneFo
   }
   return {
     folders: [...folders].sort(byPlace),
-    folderOf: (row) => members.get(memberKey(row.hostId, row.mode, row.threadId)),
+    folderOf: (row) => members.get(memberKey(row.hostId, listOf(row.mode), row.threadId)),
   };
 }
 
@@ -119,12 +122,12 @@ export type FolderChoice =
   | { readonly kind: "new"; readonly name: string }
   | { readonly kind: "none" };
 
-/** What one computer is asked to do to file its share of the threads, one step for each kind. */
+/** What one computer is asked to do to file its share of the threads, one step for each list. */
 export interface FilingStep {
   readonly hostId: string;
   readonly mode: OctantMode;
   readonly threadIds: ReadonlyArray<string>;
-  /** The folder there; `make` where that kind has none of the name yet. */
+  /** The folder there; `make` where that list has none of the name yet. */
   readonly into:
     | { readonly kind: "folder"; readonly folderId: ThreadFolder["id"] }
     | {
@@ -159,15 +162,14 @@ export function filingSteps(
     if (choice.kind === "none" ? now === undefined : folder !== undefined && now === folder) {
       continue;
     }
-    const key = `${row.hostId}:${row.mode}`;
+    const mode = listOf(row.mode);
+    const key = `${row.hostId}:${mode}`;
     const held = steps.get(key);
     if (held !== undefined) {
       held.threadIds.push(row.threadId);
       continue;
     }
-    const part = folder?.parts.find(
-      (entry) => entry.hostId === row.hostId && entry.mode === row.mode,
-    );
+    const part = folder?.parts.find((entry) => entry.hostId === row.hostId && entry.mode === mode);
     const into: FilingStep["into"] =
       choice.kind === "none"
         ? { kind: "none" }
@@ -180,7 +182,7 @@ export function filingSteps(
               colour: folder?.colour ?? DEFAULT_THREAD_FOLDER_COLOUR,
             };
     steps.set(key, {
-      step: { hostId: row.hostId, mode: row.mode, into },
+      step: { hostId: row.hostId, mode, into },
       threadIds: [row.threadId],
     });
   }

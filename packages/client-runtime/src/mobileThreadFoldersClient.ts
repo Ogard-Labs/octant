@@ -8,10 +8,11 @@ import type { MobileRemoteTransport } from "./mobileInboxClient";
 import { changeMobileHostSettings } from "./mobileThreadViewsClient";
 
 const PATH = "/api/thread-folders";
-const MODES: ReadonlyArray<OctantMode> = ["chat", "work", "code"];
+/** A computer files Chat threads in the Work list. */
+const LISTS: ReadonlyArray<OctantMode> = ["work", "code"];
 
 export type MobileThreadFolders =
-  /** Each kind of thread keeps its own folders. */
+  /** Code threads have folders of their own; Chat and Work share theirs. */
   | { readonly status: "on"; readonly lists: ReadonlyArray<ThreadFolderState> }
   /** The person has not turned Thread folders on there. */
   | { readonly status: "off" }
@@ -41,12 +42,12 @@ async function refusal(
   }
 }
 
-/** The person's folders on one computer. A computer with folders off is asked once, not per kind. */
+/** The person's folders on one computer. A computer with folders off is asked once, not per list. */
 export async function readMobileThreadFolders(
   transport: MobileRemoteTransport,
 ): Promise<MobileThreadFolders> {
   const lists: ThreadFolderState[] = [];
-  for (const mode of MODES) {
+  for (const mode of LISTS) {
     let response: Response;
     try {
       response = await transport.authenticatedFetch({
@@ -70,7 +71,7 @@ export async function readMobileThreadFolders(
   return { status: "on", lists };
 }
 
-/** One change to a computer's folders, answered with that kind's list as it now stands. */
+/** One change to a computer's folders, answered with that list as it now stands. */
 export async function changeMobileThreadFolders(
   transport: MobileRemoteTransport,
   command: ThreadFolderCommand,
