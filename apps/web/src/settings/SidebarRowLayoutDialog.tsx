@@ -308,7 +308,7 @@ export function SidebarRowPreviewList(props: {
                   ...(sample.projectId === undefined ? {} : { projectId: sample.projectId }),
                 }
               : {})}
-            {...(sidebarRowShowsComputer(sample.environment)
+            {...(sidebarRowShowsComputer(sample.environment, props.layout)
               ? { environment: sample.environment }
               : {})}
             {...(sample.checkout === undefined ? {} : { checkout: sample.checkout })}

@@ -27,6 +27,7 @@ import { NavigatorSidePanel } from "../navigator/NavigatorSidePanel";
 import { ACTIVE_WORK_COMPUTERS } from "./finishedThreadScenes";
 import { ProjectActionButtons } from "../projects/ProjectActionButtons";
 import { ProjectSidebarSection } from "../projects/ProjectSidebarSection";
+import { ThreadSnoozeProvider } from "../projects/ThreadSnooze";
 import { ProjectViewsSwitch } from "../projects/ProjectViewsSwitch";
 import {
   ServerCodeProjectsContext,
@@ -746,6 +747,16 @@ function useStoredList(projectTree: boolean) {
   });
 }
 
+/** What the window's own rows offer, so a pointed-at row draws its actions. */
+const ROW_ACTIONS = {
+  onArchiveThread: noop,
+  onCompleteThread: noop,
+  onPinThread: noop,
+  onReopenThread: noop,
+  onSnoozeThread: noop,
+  onWakeThread: noop,
+} as const;
+
 function ThreadList(props: {
   readonly reader: boolean;
   readonly headings?: boolean;
@@ -754,38 +765,41 @@ function ThreadList(props: {
 }) {
   useStoredList(props.projectTree === true);
   return (
-    <SidebarRowLayoutContext.Provider value={resolveSidebarRowLayouts(STORED_SETTINGS).projects}>
-      <SidebarRowPropertiesContext.Provider value={STORED_SETTINGS.sidebarRowProperties.projects}>
-        <ProjectSidebarSection
-          activeProjectId={CODE_PROJECT.id}
-          // A reader page takes the selection from the thread's row.
-          {...(props.reader ? {} : { activeThreadId: SHELL_THREAD_ID })}
-          activityMode="code"
-          archivedProjects={[]}
-          availabilityByProject={new Map()}
-          newThreadVerb="thread"
-          now={new Date(VISUAL_NOW)}
-          onAddProject={noop}
-          onArchive={noop}
-          onMove={noop}
-          onNewThreadInProject={noop}
-          onProjectOpen={noop}
-          onReorder={noop}
-          onRestore={noop}
-          onSelectThread={noop}
-          openThreadIds={[SHELL_THREAD_ID]}
-          projects={SHELL_PROJECTS}
-          projectViewsEnabled
-          projectViewsMode="code"
-          projectViewSwitcherPresentation={STORED_SETTINGS.projectViewSwitcherPresentation}
-          rowProperties={STORED_SETTINGS.sidebarRowProperties}
-          showThreadProviderIcons={STORED_SETTINGS.showThreadProviderIcons}
-          statusHeadings={props.headings === true}
-          threads={props.pinned === true ? PINNED_SHELL_THREADS : SHELL_THREADS}
-          unfiledLabel="No Project"
-        />
-      </SidebarRowPropertiesContext.Provider>
-    </SidebarRowLayoutContext.Provider>
+    <ThreadSnoozeProvider>
+      <SidebarRowLayoutContext.Provider value={resolveSidebarRowLayouts(STORED_SETTINGS).projects}>
+        <SidebarRowPropertiesContext.Provider value={STORED_SETTINGS.sidebarRowProperties.projects}>
+          <ProjectSidebarSection
+            activeProjectId={CODE_PROJECT.id}
+            // A reader page takes the selection from the thread's row.
+            {...(props.reader ? {} : { activeThreadId: SHELL_THREAD_ID })}
+            activityMode="code"
+            archivedProjects={[]}
+            availabilityByProject={new Map()}
+            newThreadVerb="thread"
+            now={new Date(VISUAL_NOW)}
+            onAddProject={noop}
+            onArchive={noop}
+            onMove={noop}
+            onNewThreadInProject={noop}
+            onProjectOpen={noop}
+            onReorder={noop}
+            onRestore={noop}
+            onSelectThread={noop}
+            openThreadIds={[SHELL_THREAD_ID]}
+            projects={SHELL_PROJECTS}
+            projectViewsEnabled
+            projectViewsMode="code"
+            projectViewSwitcherPresentation={STORED_SETTINGS.projectViewSwitcherPresentation}
+            rowProperties={STORED_SETTINGS.sidebarRowProperties}
+            showThreadProviderIcons={STORED_SETTINGS.showThreadProviderIcons}
+            statusHeadings={props.headings === true}
+            threadActions={ROW_ACTIONS}
+            threads={props.pinned === true ? PINNED_SHELL_THREADS : SHELL_THREADS}
+            unfiledLabel="No Project"
+          />
+        </SidebarRowPropertiesContext.Provider>
+      </SidebarRowLayoutContext.Provider>
+    </ThreadSnoozeProvider>
   );
 }
 

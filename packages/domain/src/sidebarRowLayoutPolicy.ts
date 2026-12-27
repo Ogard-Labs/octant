@@ -2,7 +2,6 @@ import {
   DEFAULT_SIDEBAR_ROW_LAYOUTS,
   DEFAULT_SIDEBAR_ROW_PROPERTIES,
   MAX_SIDEBAR_ROW_ITEMS_PER_LINE,
-  PROJECT_FIRST_ACTIVITY_ROW_LAYOUT,
   SIDEBAR_ROW_LINE_KEYS,
   type SidebarRowFieldId,
   type SidebarRowHeightMode,
@@ -143,25 +142,91 @@ const DETAILED_SIDEBAR_ROW_LAYOUTS: Readonly<Record<SidebarRowLayoutView, Sideba
   },
   activity: {
     lines: {
-      top: [{ kind: "field", field: "title", display: "one-line" }],
-      middle: [
-        { kind: "field", field: "time-and-status", display: "with-label" },
+      top: [
         { kind: "field", field: "project-icon" },
         { kind: "field", field: "project-name" },
-        { kind: "field", field: "branch", display: "icon-and-name" },
+        { kind: "spacer" },
+        { kind: "field", field: "time-and-status", display: "with-label" },
       ],
+      middle: [{ kind: "field", field: "title", display: "one-line" }],
       bottom: [
         { kind: "field", field: "environment", display: "icon-and-name" },
+        { kind: "field", field: "branch", display: "icon-and-name" },
+        { kind: "spacer" },
         { kind: "field", field: "running-terminals" },
         { kind: "field", field: "running-subagents" },
         { kind: "field", field: "pull-request", display: "with-checks" },
         { kind: "field", field: "linked-issues" },
-        { kind: "spacer" },
         { kind: "field", field: "provider" },
       ],
     },
     rowHeight: "fit",
   },
+};
+
+/** The list's Detailed row until 2026-12-27, whose title stood over two quiet lines. */
+const TITLE_FIRST_DETAILED_ACTIVITY_ROW: SidebarRowLayout = {
+  lines: {
+    top: [{ kind: "field", field: "title", display: "one-line" }],
+    middle: [
+      { kind: "field", field: "time-and-status", display: "with-label" },
+      { kind: "field", field: "project-icon" },
+      { kind: "field", field: "project-name" },
+      { kind: "field", field: "branch", display: "icon-and-name" },
+    ],
+    bottom: [
+      { kind: "field", field: "environment", display: "icon-and-name" },
+      { kind: "field", field: "running-terminals" },
+      { kind: "field", field: "running-subagents" },
+      { kind: "field", field: "pull-request", display: "with-checks" },
+      { kind: "field", field: "linked-issues" },
+      { kind: "spacer" },
+      { kind: "field", field: "provider" },
+    ],
+  },
+  rowHeight: "fit",
+};
+
+/** The list's default row from 2026-12-07 until 2026-12-26, its linked work beside the computer. */
+const LINKED_WORK_BESIDE_COMPUTER_ACTIVITY_ROW: SidebarRowLayout = {
+  lines: {
+    top: [
+      { kind: "field", field: "project-icon" },
+      { kind: "field", field: "project-name" },
+      { kind: "spacer" },
+      { kind: "field", field: "time-and-status", display: "with-label" },
+    ],
+    middle: [{ kind: "field", field: "title", display: "one-line" }],
+    bottom: [
+      { kind: "field", field: "environment", display: "icon-and-name" },
+      { kind: "field", field: "running-subagents" },
+      { kind: "field", field: "pull-request", display: "icon-and-number" },
+      { kind: "field", field: "linked-issues" },
+      { kind: "spacer" },
+      { kind: "field", field: "provider" },
+    ],
+  },
+  rowHeight: "fit",
+};
+
+/** The list's default row on 2026-12-27, whose title stood over one quiet line. */
+const TITLE_FIRST_ACTIVITY_ROW: SidebarRowLayout = {
+  lines: {
+    top: [{ kind: "field", field: "title", display: "one-line" }],
+    middle: [
+      { kind: "field", field: "time-and-status", display: "with-label" },
+      { kind: "field", field: "project-icon" },
+      { kind: "field", field: "project-name" },
+      { kind: "field", field: "environment", display: "icon-and-name" },
+      { kind: "field", field: "running-subagents" },
+      { kind: "field", field: "pull-request", display: "icon-and-number" },
+      { kind: "field", field: "linked-issues" },
+      { kind: "spacer" },
+      { kind: "field", field: "provider" },
+    ],
+    bottom: [],
+  },
+  rowHeight: "fit",
 };
 
 /** The title's line as the built-in rows drew it until 2026-12-27, ending in the state or the time. */
@@ -239,9 +304,11 @@ const SUPERSEDED_SIDEBAR_ROWS: Readonly<
     { row: withStateBesideTitle(DETAILED_SIDEBAR_ROW_LAYOUTS.projects), preset: "detailed" },
   ],
   activity: [
-    { row: PROJECT_FIRST_ACTIVITY_ROW_LAYOUT, preset: "default" },
+    { row: LINKED_WORK_BESIDE_COMPUTER_ACTIVITY_ROW, preset: "default" },
     { row: LINKED_WORK_AT_END_ACTIVITY_ROW, preset: "default" },
-    { row: withStateBesideTitle(DETAILED_SIDEBAR_ROW_LAYOUTS.activity), preset: "detailed" },
+    { row: TITLE_FIRST_ACTIVITY_ROW, preset: "default" },
+    { row: withStateBesideTitle(TITLE_FIRST_DETAILED_ACTIVITY_ROW), preset: "detailed" },
+    { row: TITLE_FIRST_DETAILED_ACTIVITY_ROW, preset: "detailed" },
   ],
 };
 
@@ -468,10 +535,10 @@ function deriveViewLayoutFromLegacy(
       extras.push(defaultSidebarRowSlotItem("linked-issues"));
     }
     // Beside the computer, before what the line carries.
-    const computer = middle.findIndex(
+    const computer = bottom.findIndex(
       (item) => item.kind === "field" && item.field === "environment",
     );
-    middle.splice(computer + 1, 0, ...extras);
+    bottom.splice(computer + 1, 0, ...extras);
   }
 
   top = [...collapseLineSpacers(top)];

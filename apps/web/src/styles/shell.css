@@ -1957,6 +1957,14 @@ html[data-octant-density="compact"]
   font-weight: var(--oct-weight-medium);
 }
 
+/* A running turn's word takes its mark's blue at the line's own weight, so what
+   is under way is found by its colour without speaking up like an ask. */
+.sidebar-navigation__thread-state-word[data-activity="working"],
+.sidebar-navigation__thread-state-word[data-activity="working"]
+  ~ .sidebar-navigation__thread-state-time {
+  color: var(--oct-in-progress);
+}
+
 /* A failed turn takes the danger ink the theme gives its negative tone, so it
    never reads as the muted Waiting or an idle row. */
 .sidebar-navigation__thread-state-word[data-activity="failed"],
@@ -2057,55 +2065,33 @@ html[data-octant-density="compact"]
 }
 
 .project-nav[data-activity-feed]
-  .sidebar-navigation__thread-context
+  .sidebar-navigation__thread-detail
   > .sidebar-navigation__thread-count {
   flex: none;
 }
 
 /* The issue the thread belongs to outlasts the size of its stack, so it stands
-   before it. Where not even a short key fits, the key and its "+N" go and the
-   ticket stays, as long as the glyph has room: the words wrap to a second line
-   inside a box one line tall. */
+   before it, and its key fills out before the computer's name does. */
 .project-nav[data-activity-feed]
-  .sidebar-navigation__thread-context
+  .sidebar-navigation__thread-detail
   > .sidebar-navigation__thread-count {
   &[data-count="stack"] {
     order: 1;
   }
 
   &[data-count="issue-key"] {
-    display: inline-flex;
-    flex: 1500 1 0;
-    flex-wrap: wrap;
-    align-content: flex-start;
-    min-width: var(--oct-icon-md);
-    max-height: var(--thread-line-context);
-    overflow: hidden;
-  }
-
-  &[data-count="issue-key"] > svg {
-    margin-block: calc((var(--thread-line-context) - var(--oct-icon-md)) / 2);
-  }
-
-  &[data-count="issue-key"] > .sidebar-navigation__thread-issue {
-    flex: 1 1 0;
-  }
-
-  &[data-count="issue-key"][data-floor="none"] > * {
-    flex: none;
+    flex: 1000000 1 0;
   }
 }
 
-/* In a list this narrow the Project's mark stands for its name once the thread
-   carries linked work, so the pull request and the issue keep their place. */
 .project-nav[data-activity-feed] .sidebar-navigation__thread-copy {
   container: thread-row / inline-size;
 }
 
-/* A list at its usual width has room for the state, the Project, linked work and
-   the time. The provider's mark comes back when the list is widened. */
+/* A row the title opens has the state, linked work and the time on one line, so
+   at the usual width its provider's mark waits until the list is widened. */
 @container thread-row (max-width: 260px) {
-  .sidebar-navigation__thread-led:has(
+  .sidebar-navigation__thread-led[data-line="middle"]:has(
       .sidebar-navigation__thread-state,
       .sidebar-navigation__thread-pr,
       .sidebar-navigation__thread-count[data-count="issue-key"]
@@ -2115,19 +2101,14 @@ html[data-octant-density="compact"]
   }
 }
 
+/* In a list this narrow the computer's mark stands for its name once the thread
+   carries linked work, so the pull request and the issue keep their place. */
 @container thread-row (max-width: 212px) {
   .project-nav[data-activity-feed]
-    .sidebar-navigation__thread-context:has(> .sidebar-navigation__thread-pr)
-    > .sidebar-navigation__thread-project-icon
-    + .sidebar-navigation__thread-project {
+    .sidebar-navigation__thread-detail:has(> .sidebar-navigation__thread-pr)
+    > .sidebar-navigation__thread-environment
+    > .sidebar-navigation__thread-environment-label {
     display: none;
-  }
-}
-
-@container thread-row (max-width: 190px) {
-  .project-nav[data-activity-feed]
-    .sidebar-navigation__thread-context:has(> .sidebar-navigation__thread-pr) {
-    gap: var(--oct-space-1);
   }
 }
 
@@ -2231,6 +2212,11 @@ html[data-octant-density="compact"]
   pointer-events: none;
 }
 
+/* Over a quiet line the actions centre on it, not on a title's taller one. */
+.sidebar-navigation__thread-actions[data-over="quiet-line"] {
+  top: calc(var(--thread-row-inset) + var(--thread-line-context) / 2);
+}
+
 .sidebar-navigation__thread-row:hover .sidebar-navigation__thread-actions,
 .sidebar-navigation__thread-row:focus-within .sidebar-navigation__thread-actions,
 .sidebar-navigation__thread-actions:has([aria-expanded="true"]),
@@ -2239,9 +2225,9 @@ html[data-octant-density="compact"]
   pointer-events: auto;
 }
 
-/* What the actions stand over fades out while they show: the line's end, 50px
-   for two actions and one 24px button more on a forked row. The title keeps
-   its cut and the quiet line under it stays whole. */
+/* What the actions stand over fades out while they show: the first line's end,
+   50px for two actions and one 24px button more on a forked row. The title
+   keeps its cut and the quiet line under it stays whole. */
 @media (pointer: fine) and (width > 560px) {
   .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions):is(
       :hover,
@@ -2249,8 +2235,17 @@ html[data-octant-density="compact"]
       :has([aria-expanded="true"]),
       :has([data-popup-open])
     )
-    .sidebar-navigation__thread-main {
-    mask-image: linear-gradient(to left, transparent 52px, black 72px);
+    :is(.sidebar-navigation__thread-main, .sidebar-navigation__thread-line[data-line="top"]) {
+    mask-image: linear-gradient(
+      to left,
+      transparent var(--thread-actions-room, 52px),
+      black calc(var(--thread-actions-room, 52px) + 20px)
+    );
+  }
+
+  /* A worded action stands over a quiet line: Snooze's 24px and "✓ Settle". */
+  .sidebar-navigation__thread-row:has(.sidebar-navigation__thread-actions[data-over="quiet-line"]) {
+    --thread-actions-room: calc(38px + 5.5 * var(--oct-type-meta));
   }
 
   .sidebar-navigation__thread-row[data-has-lineage="true"]:is(
@@ -2259,8 +2254,12 @@ html[data-octant-density="compact"]
       :has([aria-expanded="true"]),
       :has([data-popup-open])
     )
-    .sidebar-navigation__thread-main {
-    mask-image: linear-gradient(to left, transparent 78px, black 98px);
+    :is(.sidebar-navigation__thread-main, .sidebar-navigation__thread-line[data-line="top"]) {
+    mask-image: linear-gradient(
+      to left,
+      transparent calc(var(--thread-actions-room, 52px) + 26px),
+      black calc(var(--thread-actions-room, 52px) + 46px)
+    );
   }
 }
 
@@ -2272,6 +2271,16 @@ html[data-octant-density="compact"]
   padding: 0;
   color: var(--oct-meta);
   border-radius: var(--oct-radius-sm);
+}
+
+/* An action with its word beside its mark is as wide as both. */
+.sidebar-navigation__thread-action[data-worded] {
+  display: inline-flex;
+  width: auto;
+  gap: var(--oct-space-1);
+  padding-inline: var(--oct-space-1);
+  font-size: var(--oct-type-meta);
+  font-weight: var(--oct-weight-regular);
 }
 
 .sidebar-navigation__thread-action:hover,

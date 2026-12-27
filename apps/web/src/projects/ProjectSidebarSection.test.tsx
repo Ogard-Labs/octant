@@ -1980,9 +1980,15 @@ describe("ProjectSidebarSection activity view", () => {
       ).toBeVisible();
       // Finished, never Settled: nobody has put the thread aside.
       expect(screen.getByRole("button", { name: /Check work/ })).toHaveTextContent("Finished");
+      // The time stands beside the word it belongs to, once.
       for (const name of [/Pick one/, /Check work/]) {
         const row = screen.getByRole("button", { name });
-        expect(row.querySelector(".sidebar-navigation__thread-state-time")).toBeNull();
+        expect(
+          row.querySelector(
+            ".sidebar-navigation__thread-state .sidebar-navigation__thread-state-time",
+          ),
+        ).not.toBeNull();
+        expect(row.querySelector(".sidebar-navigation__thread-age")).toBeNull();
       }
     } finally {
       window.localStorage.clear();
@@ -2080,7 +2086,7 @@ describe("ProjectSidebarSection activity view", () => {
         );
         const group = screen.getByRole("region", { name: "Needs you" });
         const row = within(group).getByRole("button", { name: /Pick one.*Needs you/ });
-        expect(row.querySelector(".sidebar-navigation__thread-state")).toHaveTextContent(
+        expect(row.querySelector(".sidebar-navigation__thread-state-word")).toHaveTextContent(
           new RegExp(`^${word}$`),
         );
       } finally {
@@ -2368,21 +2374,18 @@ describe("ProjectSidebarSection activity view", () => {
       expect(within(list).getAllByText("Test")).toHaveLength(2);
       for (const title of ["Review sidebar activity features", "Draft the release notes"]) {
         const card = screen.getByRole("button", { name: new RegExp(`^${title},`) });
-        expect(card?.querySelector('[data-line="top"]')).toHaveTextContent(title);
-        expect(card?.querySelector('[data-line="middle"]')).toHaveTextContent("Test");
-        // Two lines say it all: this computer goes without saying, and no
-        // other fact opens a third.
-        expect(card?.querySelector('[data-line="bottom"]')).toBeNull();
+        expect(card?.querySelector('[data-line="top"]')).toHaveTextContent("Test");
+        expect(card?.querySelector('[data-line="middle"]')).toHaveTextContent(title);
       }
       await user.click(screen.getByText("Settled"));
       const settled = screen.getByRole("button", { name: /Filed under the old project/ });
-      expect(settled.querySelector('[data-line="middle"]')).toHaveTextContent(chatProjectB.name);
+      expect(settled.querySelector('[data-line="top"]')).toHaveTextContent(chatProjectB.name);
       expect(settled).toHaveAccessibleName(expect.stringContaining(chatProjectB.name));
       // The strongest state is said in words at the end of the row's top line,
       // and the row's one accessible name carries them all.
       expect(
         within(list).getByRole("button", {
-          name: /^Update AuroraDocs logos, Test, Needs you: permission, \d+ \w+, Snooze ended, Unread, Follow-up$/,
+          name: /^Update AuroraDocs logos, Test, This computer, Needs you: permission, \d+ \w+, Snooze ended, Unread, Follow-up$/,
         }),
       ).toBeVisible();
       expect(within(list).getAllByTitle(/^Needs you: permission/)).toHaveLength(2);
@@ -4503,7 +4506,7 @@ describe("ProjectSidebarSection row property visibility", () => {
     expect(onArchiveThread).toHaveBeenCalledWith(codeThread.threadId);
   });
 
-  it("leads with the title in the list, over the Project and linked work, with no word of this computer, while keeping the Project tree compact", async () => {
+  it("leads with the Project in the list, over the title, this computer and linked work, while keeping the Project tree compact", async () => {
     const user = userEvent.setup();
     render(
       <HostNetworkNameContext.Provider value="Studio">
@@ -4523,10 +4526,10 @@ describe("ProjectSidebarSection row property visibility", () => {
     expect(treeRow.querySelector('[data-line="bottom"]')).toBeNull();
     await chooseArrangement(user, "List");
     const row = screen.getByRole("button", { name: /Planning/ });
-    expect(row.querySelector('[data-line="top"]')).toHaveTextContent(/^Planning$/);
-    expect(row.querySelector('[data-line="middle"]')).toHaveTextContent(/octant.*2.*#12.*2h$/);
-    expect(row.querySelector('[data-line="bottom"]')).toBeNull();
-    expect(row).not.toHaveTextContent("Studio");
+    expect(row.querySelector('[data-line="top"]')).toHaveTextContent(/octant.*2h$/);
+    expect(row.querySelector('[data-line="middle"]')).toHaveTextContent(/^Planning$/);
+    expect(row.querySelector('[data-line="bottom"]')).toHaveTextContent(/^Studio.*2.*#12/);
+    expect(treeRow).not.toHaveTextContent("Studio");
     expect(within(row).getByText("#12").closest("[data-forge-state]")).toHaveAttribute(
       "data-forge-state",
       "open",
@@ -4556,12 +4559,11 @@ describe("ProjectSidebarSection row property visibility", () => {
     // Changing the tree leaves the list’s own row as it was.
     await chooseArrangement(user, "List");
     const activityCard = screen.getByRole("button", { name: /Planning/ });
-    expect(activityCard).not.toHaveAccessibleName(/This computer/);
-    expect(
-      within(screen.getByRole("button", { name: /Planning/ }))
-        .getByText("octant")
-        .closest("[data-line]"),
-    ).toHaveAttribute("data-line", "middle");
+    expect(activityCard).toHaveAccessibleName(/This computer/);
+    expect(within(activityCard).getByText("octant").closest("[data-line]")).toHaveAttribute(
+      "data-line",
+      "top",
+    );
     expect(within(screen.getByRole("button", { name: /Planning/ })).getByText("#12")).toBeVisible();
 
     await openRowCustomizer(user);

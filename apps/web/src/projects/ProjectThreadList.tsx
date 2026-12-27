@@ -82,6 +82,7 @@ import { useMinuteClock } from "./minuteClock";
 import { FollowUpLineageContext } from "../followUps/followUpLineage";
 import {
   SidebarThreadRowContent,
+  sidebarRowOpensOnTitle,
   sidebarRowShowsComputer,
   sidebarThreadRowLabel,
   similarTitles,
@@ -338,8 +339,11 @@ function ThreadRowTrailing(props: ThreadRowTrailingProps & { readonly inlineActi
 }
 
 /**
- * Keep two inline actions. Snoozed rows offer Wake first and keep Pin in
- * the menus. Coarse pointers and narrow windows use the overflow menu.
+ * What a pointed-at row offers without its menu: Snooze and Settle, the two
+ * ways to put a thread away. A snoozed row offers Wake first, and a settled one
+ * only its way back; Pin and the rest are in the menus, and Pin stands in where
+ * a thread cannot be snoozed. Coarse pointers and narrow windows use the
+ * overflow menu.
  */
 export function ThreadRowActionsGutter(props: ThreadRowTrailingProps) {
   const threadId = props.thread.navigationId ?? props.thread.threadId;
@@ -347,9 +351,9 @@ export function ThreadRowActionsGutter(props: ThreadRowTrailingProps) {
   const pinLabel = pinned ? "Unpin thread" : "Pin thread";
   const PinIcon = pinned ? PinOff : Pin;
   const wake = snoozed ? props.actions.onWakeThread : undefined;
-  // The gutter's second button settles or un-settles the thread, the action a
-  // finished row most often wants; Archive moves to the menus for such rows,
-  // since the slot holds two buttons and a third would cut every title short.
+  // Over a quiet line there is room for the second action's word; over the
+  // title it would cover the name, so both stay marks there.
+  const worded = !sidebarRowOpensOnTitle(useSidebarRowLayout());
   // The overflow menu is flat, so it lists only the first few pull requests;
   // the right-click menu and the hover card reach the rest.
   const pullRequestDestinations = threadRowPullRequestDestinations(
@@ -447,10 +451,19 @@ export function ThreadRowActionsGutter(props: ThreadRowTrailingProps) {
               ]),
         ]),
   ];
-  function inlineAction(label: string, Icon: IconComponent, onClick: () => void) {
+  function chooseSnooze() {
+    openSnooze?.({
+      title: props.thread.title,
+      choosePreset: true,
+      checkChoices: props.actions.checkChoicesFor?.(threadId),
+      onSnooze: (until) => snoozeRow(props.thread, props.actions, until),
+    });
+  }
+  function inlineAction(label: string, Icon: IconComponent, onClick: () => void, word?: string) {
     return (
       <OctantIconButton
         className="sidebar-navigation__thread-action sidebar-navigation__thread-action--inline"
+        data-worded={word === undefined ? undefined : "true"}
         size="icon-sm"
         label={label}
         onClick={onClick}
@@ -459,22 +472,47 @@ export function ThreadRowActionsGutter(props: ThreadRowTrailingProps) {
         variant="bare"
       >
         <Icon aria-hidden="true" size={16} />
+        {word === undefined ? null : <span aria-hidden="true">{word}</span>}
       </OctantIconButton>
     );
   }
   const { onPinThread, onReopenThread, onCompleteThread, onArchiveThread } = props.actions;
+  const snoozes = props.actions.onSnoozeThread !== undefined && openSnooze !== undefined;
+  const wordFor = (word: string) => (worded ? word : undefined);
   return (
-    <span className="sidebar-navigation__thread-actions">
+    <span
+      className="sidebar-navigation__thread-actions"
+      data-over={worded ? "quiet-line" : undefined}
+    >
       {props.lineage}
       {wake
         ? inlineAction("Wake thread", BellRing, () => wake(threadId))
-        : onPinThread && inlineAction(pinLabel, PinIcon, () => onPinThread(threadId, !pinned))}
+        : closed
+          ? null
+          : snoozes
+            ? inlineAction("Snooze thread", Clock, chooseSnooze)
+            : onPinThread && inlineAction(pinLabel, PinIcon, () => onPinThread(threadId, !pinned))}
       {closed && onReopenThread
-        ? inlineAction(`${reopenLabel} thread`, Undo2, () => onReopenThread(threadId))
+        ? inlineAction(
+            `${reopenLabel} thread`,
+            Undo2,
+            () => onReopenThread(threadId),
+            wordFor(reopenLabel),
+          )
         : !closed && onCompleteThread
-          ? inlineAction("Settle thread", CircleCheck, () => onCompleteThread(threadId))
+          ? inlineAction(
+              "Settle thread",
+              worded ? Check : CircleCheck,
+              () => onCompleteThread(threadId),
+              wordFor("Settle"),
+            )
           : onArchiveThread &&
-            inlineAction("Archive thread", Archive, () => onArchiveThread(threadId))}
+            inlineAction(
+              "Archive thread",
+              Archive,
+              () => onArchiveThread(threadId),
+              wordFor("Archive"),
+            )}
       {overflowItems.length === 0 && props.actions.onArchiveThread === undefined ? null : (
         <OctantMenu
           actions={
@@ -504,13 +542,7 @@ export function ThreadRowActionsGutter(props: ThreadRowTrailingProps) {
             if (value === "complete") props.actions.onCompleteThread?.(threadId);
             if (value === "reopen") props.actions.onReopenThread?.(threadId);
             if (value === "wake") props.actions.onWakeThread?.(threadId);
-            if (value === "snooze")
-              openSnooze?.({
-                title: props.thread.title,
-                choosePreset: true,
-                checkChoices: props.actions.checkChoicesFor?.(threadId),
-                onSnooze: (until) => snoozeRow(props.thread, props.actions, until),
-              });
+            if (value === "snooze") chooseSnooze();
             if (value === "remove-folder") {
               props.actions.folderMove?.onRemoveFromFolder(threadId);
             } else if (value.startsWith("move-folder:")) {
@@ -805,7 +837,7 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
   const showsEnvironment =
     rowLayout !== undefined &&
     sidebarRowLayoutHasField(rowLayout, "environment") &&
-    sidebarRowShowsComputer(environment);
+    sidebarRowShowsComputer(environment, rowLayout);
   const showsTerminals =
     rowLayout === undefined || sidebarRowLayoutHasField(rowLayout, "running-terminals");
   const showsSubagents =

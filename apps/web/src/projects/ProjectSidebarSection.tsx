@@ -2415,7 +2415,7 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
   const showsEnvironment =
     rowLayout !== undefined &&
     sidebarRowLayoutHasField(rowLayout, "environment") &&
-    sidebarRowShowsComputer(environment);
+    sidebarRowShowsComputer(environment, rowLayout);
   const showsTerminals =
     rowLayout === undefined || sidebarRowLayoutHasField(rowLayout, "running-terminals");
   const showsSubagents =

@@ -1688,24 +1688,26 @@ them, and the first stands 8px under the head. A thread row has up to three
 groups of fields, one button with one accessible name ("title, Project, branch, pull
 request, status or time"). [Workspace](docs/design/workspace-presentation.md#sidebar)
 defines the fields and their order. Both arrangements give the title its whole
-line by default, over one line that opens with the state and ends in the time.
-Saved custom layouts keep their chosen fields and line breaks.
+line by default. In the list it stands between the Project with the state over it and
+the computer with linked work under it (maintainer decision, 2026-12-27). In the
+Project tree, whose heading names the Project, it stands over one line that opens with
+the state and ends in the time. Saved custom layouts keep their chosen fields and line
+breaks.
 
-- **First line** (maintainer decision, 2026-12-27). The title alone, 14px on one line
+- **The title's line** (maintainer decision, 2026-12-27). The title alone, 14px on one line
   in the reading ink, strong while the thread is open, asks or has finished unread.
   Nothing else stands on its line, so it is cut only where the sidebar ends. A title
   that gives way loses its middle, so two that start alike still differ. A hover or
   keyboard preview wraps it whole.
-- **Second line** (muted ink). The state first, when the thread has one: its 16px
-  mark and its word (**Needs you**, **Working**, **Finished**), a middle dot after it.
-  Then the 16px Project mark and the name, which keeps about
-  eight letters; the Project tree names the Project in its heading and leaves it out
-  here. Then come the computer when it is another one, and linked work. The provider's
-  mark and the time close the line, and they stay when chips leave it for want of
-  room; at the sidebar's usual width a row with a state or linked work gives the
-  provider's place to the Project's name, the pull request and the issue. This line also holds the counted marks (running
-  terminals and agents; the pull requests by state glyph and number with the
-  rest counted, #1205 +2; the stack's size; one ticket chip with the issue it
+- **The quiet lines** (muted ink). Over the title, the 16px Project mark and the name,
+  with the state at the line's end: its 16px mark, its word and its time together
+  (**Needs you** 2m, **Working** 9m, **Finished** 18h), or the age alone. Under it, the
+  computer, this one included, then linked work and the provider's mark at the line's
+  end. In the Project tree the one quiet line opens with the state's mark and word and
+  closes with the provider's mark and the time; at the sidebar's usual width a row there
+  with a state or linked work gives the provider's place to them. These lines also hold the counted marks (running
+  terminals and agents; the pull request by state glyph and number, or in the list by
+  how many more there are, +2, when the thread has several; the stack's size; one ticket chip with the issue it
   belongs to and how many other issues it wrote to, OCT-7 +2), each a 16px
   glyph, as is every glyph on the line, each with its words in a tooltip and the row's
   name, the worktree or branch chip in the mono face one step under the line
@@ -1717,13 +1719,13 @@ Saved custom layouts keep their chosen fields and line breaks.
   followed for a server Project by the server's glyph and name in a hairline.
 - **A thread in a state** is said once (maintainer decisions, 2026-12-04 and
   2026-12-27), as the [state table](#colour-roles-and-surfaces)'s mark in its tone and its
-  word. The word takes the state's colour and the medium weight only where something
+  word. The word takes the state's colour and the medium weight where something
   waits on the person or went wrong: Needs you and Limited in the warning tone, Failed in
-  the danger tone. Working, Finished, Waiting and Snooze ended keep the line's ink,
-  so a list of running and finished work stays quiet. The mark of Needs you says which
+  the danger tone. Working and its time take the running blue at the line's own weight,
+  so it is found without speaking up. Finished, Waiting and Snooze ended keep the line's ink. The mark of Needs you says which
   kind of request it is, a shield or a question mark; under a **Needs you** heading,
   which says the state for its rows, the word is the kind, Permission or Input, and
-  under **Finished** the row draws neither. A row that names no place and carries
+  under **Finished** the row draws neither. In the Project tree a row that carries
   nothing is one line: its title, its state's mark and its time, with the word in the
   tooltip and the name. In a custom layout without Time and status
   drawn with its label, the word stands in for a folded provider mark at the

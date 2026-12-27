@@ -721,11 +721,12 @@ export const MobileThreadViews = Schema.Struct({
 export type MobileThreadViews = typeof MobileThreadViews.Type;
 
 /**
- * The row a new install draws (maintainer decision, 2026-12-27): the title has
- * its line to itself, over one quiet line that opens with how the thread
- * stands, goes on with where it lives and what it carries, and ends in the
- * provider's mark and the time. A Projects row sits under its Project's
- * heading, so its quiet line leaves the Project out.
+ * The rows a new install draws (maintainer decision, 2026-12-27). A list holds
+ * threads from every Project, so its row says where before what: the Project
+ * and how the thread stands, then the title on a line of its own, then the
+ * computer and what the thread carries. A Projects row sits under its Project's
+ * heading, so it opens with the title, over one quiet line that starts with how
+ * the thread stands and ends in the provider's mark and the time.
  */
 export const DEFAULT_SIDEBAR_ROW_LAYOUTS: SidebarRowLayouts = {
   projects: {
@@ -748,48 +749,24 @@ export const DEFAULT_SIDEBAR_ROW_LAYOUTS: SidebarRowLayouts = {
   },
   activity: {
     lines: {
-      top: [{ kind: "field", field: "title", display: "one-line" }],
-      middle: [
-        { kind: "field", field: "time-and-status", display: "with-label" },
+      top: [
         { kind: "field", field: "project-icon" },
         { kind: "field", field: "project-name" },
+        { kind: "spacer" },
+        { kind: "field", field: "time-and-status", display: "with-label" },
+      ],
+      middle: [{ kind: "field", field: "title", display: "one-line" }],
+      bottom: [
         { kind: "field", field: "environment", display: "icon-and-name" },
+        { kind: "spacer" },
         { kind: "field", field: "running-subagents" },
         { kind: "field", field: "pull-request", display: "icon-and-number" },
         { kind: "field", field: "linked-issues" },
-        { kind: "spacer" },
         { kind: "field", field: "provider" },
       ],
-      bottom: [],
     },
     rowHeight: "fit",
   },
-};
-
-/**
- * The list's default row from 2026-12-07 until 2026-12-26. Settings hold a full
- * copy of the row, so a copy that still says this is the default that was
- * saved, not an arrangement a person made.
- */
-export const PROJECT_FIRST_ACTIVITY_ROW_LAYOUT: SidebarRowLayout = {
-  lines: {
-    top: [
-      { kind: "field", field: "project-icon" },
-      { kind: "field", field: "project-name" },
-      { kind: "spacer" },
-      { kind: "field", field: "time-and-status", display: "with-label" },
-    ],
-    middle: [{ kind: "field", field: "title", display: "one-line" }],
-    bottom: [
-      { kind: "field", field: "environment", display: "icon-and-name" },
-      { kind: "field", field: "running-subagents" },
-      { kind: "field", field: "pull-request", display: "icon-and-number" },
-      { kind: "field", field: "linked-issues" },
-      { kind: "spacer" },
-      { kind: "field", field: "provider" },
-    ],
-  },
-  rowHeight: "fit",
 };
 
 /** How the Code sidebar offers its saved project views: a dropdown or inline icon buttons. */

@@ -90,7 +90,7 @@ describe("SidebarRowLayoutDialog", () => {
     expect(previewRowTexts()).toEqual([expect.stringContaining("My actual sidebar thread")]);
   });
 
-  it("names every row's Project in the list, and only another computer, whatever the row height", async () => {
+  it("names every row's Project and computer in the list, whatever the row height", async () => {
     const user = userEvent.setup();
     render(<ControlledDialog initialView="activity" />);
     const rows = () => previewRowTexts();
@@ -98,14 +98,13 @@ describe("SidebarRowLayoutDialog", () => {
       expect(rows()).toHaveLength(5);
       for (const row of rows()) expect(row).toMatch(/Octant|Website|Docs/);
       expect(rows().filter((row) => /Studio|build-linux/.test(row))).toHaveLength(2);
-      // The rows on this computer leave the place to nothing, as the sidebar's do.
-      expect(rows().some((row) => row.includes("Laptop"))).toBe(false);
+      expect(rows().filter((row) => row.includes("Laptop"))).toHaveLength(3);
     };
     expectNames();
     await user.click(screen.getByRole("radio", { name: /Same height/ }));
     expectNames();
 
-    // The Project tree keeps the same rule for the computer.
+    // In the Project tree this computer goes without saying, as in the sidebar.
     await user.click(screen.getByRole("button", { name: "Project tree" }));
     await user.click(screen.getByRole("button", { name: "Copy from List" }));
     expect(rows().filter((row) => /Studio|build-linux/.test(row))).toHaveLength(2);
@@ -223,23 +222,23 @@ describe("SidebarRowLayoutDialog", () => {
     // Apply Detailed preset: Time and status renders the state and PR shows checks.
     await user.click(screen.getByRole("button", { name: "Detailed" }));
     expect(preview.querySelector(".sidebar-navigation__thread-state")).toHaveTextContent(
-      /^Working$/,
+      /^Working 4m$/,
     );
     expect(preview.querySelector('[data-checks="passing"]')).not.toBeNull();
 
-    // Shift Project name left past Project icon within the middle line.
+    // Shift Project name left past Project icon within the top line.
     await user.click(screen.getByRole("button", { name: "Move Project name left" }));
-    const middleZone = screen.getByLabelText("Middle line");
-    const middleFields = Array.from(middleZone.querySelectorAll("[data-field]")).map((el) =>
+    const topZone = screen.getByLabelText("Top line");
+    const topFields = Array.from(topZone.querySelectorAll("[data-field]")).map((el) =>
       el.getAttribute("data-field"),
     );
-    expect(middleFields.slice(0, 3)).toEqual(["time-and-status", "project-name", "project-icon"]);
+    expect(topFields).toEqual(["project-name", "project-icon", "time-and-status"]);
 
     // Switch to Project tree and copy from List: Project fields are stripped cleanly.
     await user.click(screen.getByRole("button", { name: "Project tree" }));
     await user.click(screen.getByRole("button", { name: "Copy from List" }));
     expect(preview.querySelector(".sidebar-navigation__thread-state")).toHaveTextContent(
-      /^Working$/,
+      /^Working 4m$/,
     );
     expect(screen.queryByRole("button", { name: "Hide Project name" })).toBeNull();
   });
