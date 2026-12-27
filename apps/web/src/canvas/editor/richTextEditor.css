@@ -134,6 +134,11 @@
   align-items: baseline;
 }
 
+/* 14px of box and 6px of room: the text starts where a bullet's does. */
+.rich-text-editor__content li[data-task] > input[type="checkbox"] {
+  margin-inline-end: 6px;
+}
+
 .rich-text-editor__task-text {
   min-width: 0;
 }
