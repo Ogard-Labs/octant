@@ -1315,10 +1315,10 @@ export const ShellSettings = Schema.Struct({
    */
   sidebarListHeadings: Schema.optional(Schema.Boolean),
   /**
-   * Experimental opt-in sidebar thread folders. Off by default so the sidebar
-   * keeps its existing arrangement options, makes no folder requests, runs no
-   * folder rules, and registers no folder tools until the person turns it on.
-   * Turning it off preserves stored folders and memberships on disk.
+   * The person's thread groups, kept as thread folders. Off until the person
+   * chooses Groups for the thread list or turns them on, so that until then no
+   * folder is read, no rule runs and agents get no folder tools. Turning it off
+   * preserves stored folders and memberships on disk.
    */
   threadFoldersEnabled: Schema.Boolean.pipe(Schema.withDecodingDefaultType(Effect.succeed(false))),
   /**

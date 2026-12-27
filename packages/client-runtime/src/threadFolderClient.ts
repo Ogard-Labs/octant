@@ -80,7 +80,7 @@ export function createThreadFolderClient(options: ThreadFolderClientOptions): Th
       try {
         validated = decodeThreadFolderCommand(command);
       } catch {
-        throw new ThreadFolderClientFailure("invalid", "Thread folder command is invalid.");
+        throw new ThreadFolderClientFailure("invalid", "The change to the group is not valid.");
       }
       return request(
         fetch,
@@ -98,7 +98,7 @@ export function createThreadFolderClient(options: ThreadFolderClientOptions): Th
       try {
         validated = decodeThreadFolderRulePreviewRequest(previewRequest);
       } catch {
-        throw new ThreadFolderClientFailure("invalid", "Folder rule preview request is invalid.");
+        throw new ThreadFolderClientFailure("invalid", "The group’s rule is not valid.");
       }
       return request(
         fetch,
@@ -118,7 +118,7 @@ export function createThreadFolderClient(options: ThreadFolderClientOptions): Th
       } catch {
         throw new ThreadFolderClientFailure(
           "invalid",
-          "Related threads suggestion request is invalid.",
+          "The request for related threads is not valid.",
         );
       }
       return request(
@@ -147,7 +147,10 @@ export function createThreadFolderClient(options: ThreadFolderClientOptions): Th
       try {
         validated = decodeThreadFolderProposalDecisionRequest(decision);
       } catch {
-        throw new ThreadFolderClientFailure("invalid", "Folder proposal decision is invalid.");
+        throw new ThreadFolderClientFailure(
+          "invalid",
+          "The decision on the proposed groups is not valid.",
+        );
       }
       return request(
         fetch,
@@ -165,7 +168,7 @@ export function createThreadFolderClient(options: ThreadFolderClientOptions): Th
       try {
         validated = decodeThreadFolderUndoRequest(undoRequest);
       } catch {
-        throw new ThreadFolderClientFailure("invalid", "Folder undo request is invalid.");
+        throw new ThreadFolderClientFailure("invalid", "The request to undo is not valid.");
       }
       return request(
         fetch,
@@ -191,20 +194,20 @@ async function request<T>(
   try {
     response = await fetch(url, init);
   } catch {
-    throw new ThreadFolderClientFailure("unavailable", "Thread folders service is unavailable.");
+    throw new ThreadFolderClientFailure("unavailable", "The groups cannot be reached now.");
   }
   let body: unknown;
   try {
     body = await response.json();
   } catch {
-    throw new ThreadFolderClientFailure("unavailable", "Thread folders service is unavailable.");
+    throw new ThreadFolderClientFailure("unavailable", "The groups cannot be reached now.");
   }
   if (!response.ok) {
     const record =
       typeof body === "object" && body !== null ? (body as Record<string, unknown>) : {};
     const category = typeof record.category === "string" ? record.category : "unavailable";
     const message =
-      typeof record.message === "string" ? record.message : "Thread folders request failed.";
+      typeof record.message === "string" ? record.message : "The groups could not be changed.";
     throw new ThreadFolderClientFailure(category, message);
   }
   try {
@@ -212,7 +215,7 @@ async function request<T>(
   } catch {
     throw new ThreadFolderClientFailure(
       "unavailable",
-      "Thread folders service returned an unexpected response.",
+      "The computer gave an answer Octant cannot read.",
     );
   }
 }
