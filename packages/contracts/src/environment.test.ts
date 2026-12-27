@@ -49,6 +49,21 @@ describe("Code environment observation", () => {
         commitsAhead: 2,
       }),
     ).toMatchObject({ insertions: 84, deletions: 61, changedFileCount: 3, commitsAhead: 2 });
+    const branchChanges = {
+      baseRef: "origin/main",
+      insertions: 368,
+      deletions: 234,
+      changedFileCount: 12,
+    };
+    expect(decodeCodeEnvironmentObservation({ ...ready, branchChanges })).toMatchObject({
+      branchChanges,
+    });
+    expect(() =>
+      decodeCodeEnvironmentObservation({
+        ...ready,
+        branchChanges: { ...branchChanges, baseRef: "" },
+      }),
+    ).toThrow();
     expect(
       decodeCodeEnvironmentObservation({ ...ready, insertions: 84, newFilesUncounted: true }),
     ).toMatchObject({ insertions: 84, newFilesUncounted: true });

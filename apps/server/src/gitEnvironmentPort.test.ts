@@ -320,6 +320,57 @@ describe("GitEnvironmentPort", () => {
     await expect(port.commitsBehind(checkout, "origin", "main")).resolves.toBe(2);
   });
 
+  it("counts everything a branch changes from where it left its base, committed or not", async () => {
+    const root = temporaryDirectory();
+    const remote = join(root, "remote.git");
+    const repository = join(root, "repository");
+    mkdirSync(remote);
+    mkdirSync(repository);
+    git(remote, "init", "--bare", "--initial-branch=main");
+    git(repository, "init", "--initial-branch=main");
+    git(repository, "config", "user.name", "Octant Test");
+    git(repository, "config", "user.email", "test@octant.local");
+    writeFileSync(join(repository, "README.md"), "one\ntwo\nthree\n");
+    git(repository, "add", "README.md");
+    git(repository, "commit", "-m", "initial");
+    git(repository, "checkout", "--quiet", "-b", "feature/rows");
+    writeFileSync(join(repository, "rows.ts"), "a\nb\n");
+    git(repository, "add", "rows.ts");
+    git(repository, "commit", "-m", "rows");
+    writeFileSync(join(repository, "README.md"), "one\nthree\n");
+    const port = new GitEnvironmentPort(undefined, confinedOptions());
+    const checkout = realpathSync(repository);
+
+    // Two lines committed and one removed since, against the local branch while
+    // no remote copy exists.
+    await expect(port.branchChanges(checkout, "origin", "main")).resolves.toEqual({
+      baseRef: "main",
+      insertions: 2,
+      deletions: 1,
+      changedFileCount: 2,
+    });
+
+    // Work that lands on the base later is not this branch's change.
+    git(repository, "remote", "add", "origin", remote);
+    git(repository, "stash", "--quiet");
+    git(repository, "checkout", "--quiet", "main");
+    writeFileSync(join(repository, "other.ts"), "c\n");
+    git(repository, "add", "other.ts");
+    git(repository, "commit", "-m", "other");
+    git(repository, "push", "--quiet", "origin", "main");
+    git(repository, "checkout", "--quiet", "feature/rows");
+    await expect(port.branchChanges(checkout, "origin", "main")).resolves.toEqual({
+      baseRef: "origin/main",
+      insertions: 2,
+      deletions: 0,
+      changedFileCount: 1,
+    });
+
+    await expect(port.branchChanges(checkout, "origin", "absent")).resolves.toBeUndefined();
+    await expect(port.branchChanges(checkout, "--upload-pack=x", "main")).resolves.toBeUndefined();
+    await expect(port.branchChanges(checkout, "origin", "--output=x")).resolves.toBeUndefined();
+  });
+
   it("counts a renamed file's lines from both its old and new path", async () => {
     const root = temporaryDirectory();
     const repository = join(root, "repository");

@@ -7,7 +7,11 @@ import {
   type ProjectId,
   type WindowId,
 } from "@octant/contracts";
-import type { GitEnvironmentChangedFiles, GitEnvironmentPort } from "./gitEnvironmentPort";
+import type {
+  GitEnvironmentBranchChanges,
+  GitEnvironmentChangedFiles,
+  GitEnvironmentPort,
+} from "./gitEnvironmentPort";
 import { ProjectServiceError, type ProjectServiceApi } from "./projectService";
 
 export interface CodeEnvironmentServiceApi {
@@ -47,13 +51,8 @@ export class CodeEnvironmentService implements CodeEnvironmentServiceApi {
       readonly observation: ReturnType<GitEnvironmentPort["observe"]>;
     }
   >();
-  readonly #commitsBehindCache = new Map<
-    string,
-    {
-      readonly expiresAt: number | undefined;
-      readonly count: Promise<number | undefined>;
-    }
-  >();
+  readonly #commitsBehindCache: RefReadCache<number | undefined> = new Map();
+  readonly #branchChangesCache: RefReadCache<GitEnvironmentBranchChanges | undefined> = new Map();
   readonly #now: () => number;
   readonly #cacheMs: number;
   readonly #maxCachedRoots: number;
@@ -62,7 +61,7 @@ export class CodeEnvironmentService implements CodeEnvironmentServiceApi {
     private readonly options: {
       readonly projects: Pick<ProjectServiceApi, "bootstrap">;
       readonly git: Pick<GitEnvironmentPort, "observe"> &
-        Partial<Pick<GitEnvironmentPort, "commitsBehind">>;
+        Partial<Pick<GitEnvironmentPort, "branchChanges" | "commitsBehind">>;
       /**
        * Why background fetch is not keeping a Project's remote-tracking refs
        * current, or undefined while it runs as set.
@@ -238,20 +237,46 @@ export class CodeEnvironmentService implements CodeEnvironmentServiceApi {
     if (result.status === "ready") {
       // Behind is counted for the branch HEAD holds, against the delivery
       // remote the thread pushes to; a detached HEAD has no such branch.
-      const countBehind = this.options.git.commitsBehind;
-      const remote = countBehind === undefined ? undefined : thread.deliveryTarget.remoteName;
-      const commitsBehind =
-        countBehind !== undefined && remote !== undefined && result.branch.kind === "named"
-          ? await waitForCachedRead(
-              this.#observeCommitsBehind(countBehind, root, remote, result.branch.name, fresh),
+      const git = this.options.git;
+      const delivery =
+        git.commitsBehind === undefined && git.branchChanges === undefined
+          ? undefined
+          : thread.deliveryTarget;
+      const remote = delivery?.remoteName;
+      const baseBranch = delivery?.proposedBaseBranch;
+      const branch = result.branch.kind === "named" ? result.branch.name : undefined;
+      const [commitsBehind, branchChanges] = await Promise.all([
+        git.commitsBehind === undefined || remote === undefined || branch === undefined
+          ? undefined
+          : waitForCachedRead(
+              this.#observeRef(
+                this.#commitsBehindCache,
+                [root, remote, branch],
+                async () => git.commitsBehind?.(root, remote, branch, undefined),
+                fresh,
+              ),
               signal,
-            )
-          : undefined;
+            ),
+        git.branchChanges === undefined || remote === undefined || baseBranch === undefined
+          ? undefined
+          : waitForCachedRead(
+              this.#observeRef(
+                this.#branchChangesCache,
+                [root, remote, baseBranch],
+                async () => git.branchChanges?.(root, remote, baseBranch, undefined),
+                fresh,
+              ),
+              signal,
+            ),
+      ]);
       const stopped = this.options.backgroundFetchStopped?.(project.id);
       return {
         observation: decodeCodeEnvironmentObservation({
           ...base,
           ...withoutChangedFiles(result),
+          ...(branchChanges === undefined
+            ? {}
+            : { branchChanges: withNewFiles(branchChanges, result.newFiles) }),
           ...(commitsBehind === undefined ? {} : { commitsBehind }),
           ...(stopped === undefined ? {} : { backgroundFetchStopped: stopped }),
         }),
@@ -314,61 +339,76 @@ export class CodeEnvironmentService implements CodeEnvironmentServiceApi {
     return observation;
   }
 
-  #observeCommitsBehind(
-    countBehind: NonNullable<GitEnvironmentPort["commitsBehind"]>,
-    root: string,
-    remote: string,
-    branch: string,
-    fresh = false,
-  ): Promise<number | undefined> {
+  /**
+   * One Git read shared by every caller that asks for the same thing about a
+   * checkout, kept as long as its status observation is. An entry belongs to the
+   * service, not to the window that asked first.
+   */
+  #observeRef<Value>(
+    cache: RefReadCache<Value>,
+    parts: readonly [root: string, remote: string, branch: string],
+    read: () => Promise<Value>,
+    fresh: boolean,
+  ): Promise<Value> {
     const now = this.#now();
-    for (const [cachedKey, entry] of this.#commitsBehindCache) {
-      if (entry.expiresAt !== undefined && entry.expiresAt <= now) {
-        this.#commitsBehindCache.delete(cachedKey);
-      }
+    for (const [cachedKey, entry] of cache) {
+      if (entry.expiresAt !== undefined && entry.expiresAt <= now) cache.delete(cachedKey);
     }
-    const key = `${root}\0${remote}\0${branch}`;
-    const cached = this.#commitsBehindCache.get(key);
+    const key = parts.join("\0");
+    const cached = cache.get(key);
     if (
       !fresh &&
       cached !== undefined &&
       (cached.expiresAt === undefined || cached.expiresAt > now)
     ) {
-      return cached.count;
+      return cached.value;
     }
-    this.#commitsBehindCache.delete(key);
-    while (this.#commitsBehindCache.size >= this.#maxCachedRoots) {
-      const oldestKey = this.#commitsBehindCache.keys().next().value;
+    cache.delete(key);
+    while (cache.size >= this.#maxCachedRoots) {
+      const oldestKey = cache.keys().next().value;
       if (typeof oldestKey !== "string") break;
-      this.#commitsBehindCache.delete(oldestKey);
+      cache.delete(oldestKey);
     }
-    const count = countBehind.call(this.options.git, root, remote, branch, undefined);
-    this.#commitsBehindCache.set(key, { expiresAt: undefined, count });
-    void count.then(
+    const value = read();
+    cache.set(key, { expiresAt: undefined, value });
+    void value.then(
       () => {
-        if (this.#commitsBehindCache.get(key)?.count === count) {
-          this.#commitsBehindCache.set(key, {
-            expiresAt: this.#now() + this.#cacheMs,
-            count,
-          });
+        if (cache.get(key)?.value === value) {
+          cache.set(key, { expiresAt: this.#now() + this.#cacheMs, value });
         }
       },
       () => {
-        if (this.#commitsBehindCache.get(key)?.count === count) {
-          this.#commitsBehindCache.delete(key);
-        }
+        if (cache.get(key)?.value === value) cache.delete(key);
       },
     );
-    return count;
+    return value;
   }
 }
+
+type RefReadCache<Value> = Map<
+  string,
+  { readonly expiresAt: number | undefined; readonly value: Promise<Value> }
+>;
 
 /** The observation as the strict Environment contract carries it. */
 function withoutChangedFiles(
   result: Extract<Awaited<ReturnType<GitEnvironmentPort["observe"]>>, { status: "ready" }>,
 ) {
-  const { changedFiles: _changedFiles, ...observation } = result;
+  const { changedFiles: _changedFiles, newFiles: _newFiles, ...observation } = result;
   return observation;
+}
+
+/** A branch's changes with the files nobody has added yet, which its diff leaves out. */
+function withNewFiles(
+  changes: GitEnvironmentBranchChanges,
+  newFiles: { readonly count: number; readonly lines: number } | undefined,
+): GitEnvironmentBranchChanges {
+  if (newFiles === undefined) return changes;
+  return {
+    ...changes,
+    insertions: changes.insertions + newFiles.lines,
+    changedFileCount: changes.changedFileCount + newFiles.count,
+  };
 }
 
 function waitForGitObservation(

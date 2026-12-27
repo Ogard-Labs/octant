@@ -238,6 +238,69 @@ describe("CodeEnvironmentService", () => {
     );
   });
 
+  it("adds up what the thread's branch changes against its delivery base, new files included", async () => {
+    const git = {
+      observe: vi.fn().mockResolvedValue({
+        status: "ready",
+        repositoryRoot: "/repo",
+        worktreeRoot: "/repo",
+        branch: { kind: "named", name: "feature/issue-204" },
+        changes: "dirty",
+        insertions: 6,
+        deletions: 0,
+        changedFileCount: 1,
+        newFiles: { count: 1, lines: 6 },
+      }),
+      branchChanges: vi.fn().mockResolvedValue({
+        baseRef: "upstream/main",
+        insertions: 362,
+        deletions: 234,
+        changedFileCount: 11,
+      }),
+    };
+    const service = new CodeEnvironmentService({
+      projects: { bootstrap: vi.fn().mockResolvedValue(bootstrapFixture()) },
+      git: git as never,
+      clock: () => observedAt,
+      code: {
+        readThread: vi.fn(() => ({
+          id: codeThreadId,
+          projectId: codeProjectId,
+          checkoutId: codeCheckoutId,
+          deliveryTarget: { remoteName: "upstream", proposedBaseBranch: "main" },
+        })),
+        readCheckout: vi.fn(() => ({
+          id: codeCheckoutId,
+          kind: "managed-worktree",
+          availability: "available",
+        })),
+        resolveCheckoutRoot: vi.fn().mockResolvedValue("/repo"),
+      } as never,
+    });
+
+    const observed = await service.observeThread(windowId, codeProjectId, codeThreadId);
+    expect(observed).toMatchObject({
+      branchChanges: {
+        baseRef: "upstream/main",
+        insertions: 368,
+        deletions: 234,
+        changedFileCount: 12,
+      },
+      insertions: 6,
+    });
+    expect(observed).not.toHaveProperty("newFiles");
+    // A second reader shares the first one's count, and a fresh read asks again.
+    await service.observeThread(windowId, codeProjectId, codeThreadId);
+    expect(git.branchChanges).toHaveBeenCalledTimes(1);
+    await service.observeThread(windowId, codeProjectId, codeThreadId, undefined, true);
+    expect(git.branchChanges).toHaveBeenCalledTimes(2);
+
+    git.branchChanges.mockResolvedValue(undefined);
+    await expect(
+      service.observeThread(windowId, codeProjectId, codeThreadId, undefined, true),
+    ).resolves.not.toHaveProperty("branchChanges");
+  });
+
   it("coalesces simultaneous clients and reuses the recent Git observation", async () => {
     const pending = deferred<{
       readonly status: "ready";
