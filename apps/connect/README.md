@@ -45,6 +45,19 @@ docker compose -f apps/connect/compose.yaml up -d --build
 curl --fail https://octant.example.com/healthz
 ```
 
+Shared pages can have names of their own instead of `share.` and `content.`
+under the domain. Point both at the server, and add them to `.env`:
+
+```sh
+SHARE_DOMAIN=share.example.com
+CONTENT_DOMAIN=content.example.com
+```
+
+Choose them before you publish a link. A link keeps the name it was made under
+and stops opening when that name changes. Computers that are signed in learn the
+new name the next time Octant starts there, and each one's public links go to it
+once you choose **Use this address** under **Settings › Computers & devices**.
+
 Then enter `octant.example.com` under **Settings › Computers & devices** in Octant,
 or run `octant connect sign-in octant.example.com` on a computer without a
 window. Do it on a computer first: that one accepts the others. Each new one

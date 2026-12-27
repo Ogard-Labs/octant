@@ -9,9 +9,9 @@ service](canvas-public-links.md) is deployed beside it.
 [Remote client authority](remote-client-authority.md) owns pairing with a code
 and what a paired device may do; Connect changes neither.
 
-Ogard Labs will run one public Connect (maintainer decision, 2026-12-27). It
-does not run yet, so Octant has no built-in address for one. [The address Octant
-comes with](#the-address-octant-comes-with) says what changes once it has.
+Ogard Labs runs one public Connect at `connect.octant.sh` (maintainer decision,
+2026-12-27), and that is [the address Octant comes
+with](#the-address-octant-comes-with).
 Everything in Octant works without it, and anyone can run their own. See [Hosted Connect feasibility](#hosted-connect-feasibility)
 for the proposed alternative. Connect can also keep a person's artifacts in step,
 locked so that the service cannot read them. The [Connect artifact
@@ -56,7 +56,7 @@ whether something was the person's own. One accept answers it for all of them.
 processes: Connect (sign-in, the list, profiles, thread settings, the relay), the share service,
 and a proxy that holds the certificates. The person sets one domain, such as
 `octant.example.com`; the share pages and their design frames use `share.` and
-`content.` under it. A second Compose file adds [phone
+`content.` under it, or names of their own. A second Compose file adds [phone
 notifications](#phone-notifications) as a process of its own.
 
 - The app needs only the Connect address. Connect answers which sign-in methods
@@ -87,6 +87,14 @@ to set up. The share service reads what is published and answers anonymous
 visitors, while the relay carries connections to private computers. Keeping them
 in separate processes and on separate host names means a fault in drawing a
 stranger-facing page does not sit beside the relay's keys.
+
+_Rationale, names of their own:_ a page may ask for a passkey, and set a cookie,
+for any name above its own. Shared pages that are not under the Connect name
+cannot do either for it. Connect refuses both, whatever they are called, so this
+is a second lock. Names under one registered domain still share that domain.
+
+- **A computer learns where the share service is** when it signs in, and again
+  each time Octant starts. Where its links go stays what the person chose.
 
 ## Signing in
 
@@ -354,11 +362,9 @@ alone opens it, so the panel says so until a passkey or an app is added.
 ### The address Octant comes with
 
 The phone, the desktop window, the command line and the computer read one shared
-address, `PUBLIC_OCTANT_CONNECT`. It is undefined until the public Connect runs.
-Octant then asks for an address to sign in at, sends notifications through no
-service unless its person chose one, and contacts nobody by itself.
-
-Once it is set:
+address, `PUBLIC_OCTANT_CONNECT`: `https://connect.octant.sh`. A build without one
+asks for an address to sign in at, sends notifications through no service unless
+its person chose one, and contacts nobody by itself. With it:
 
 - **Signing in starts at the email address.** Nobody is asked where their Connect
   is. The page names the service that will mail the code, and offers a passkey.
@@ -1594,8 +1600,9 @@ change to [the distribution model](../legal/README.md).
 ## Hosted Connect feasibility
 
 The maintainer decided on 2026-12-27 that Ogard Labs runs one public Connect,
-with [phone notifications](#phone-notifications) for the published app. Starting
-it, and what must be in place first, stay separate maintainer actions. The
+with [phone notifications](#phone-notifications) for the published app, at
+`connect.octant.sh`. Whom it lets [sign up](#letting-people-sign-up), and what
+must be in place first, stay separate maintainer actions. The
 notification process alone needs no account and receives what [its
 section](#phone-notifications) says. The rest of this section is about sign-in,
 the directory and the relay, and its questions are still open.

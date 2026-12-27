@@ -20,10 +20,10 @@
 	}
 }
 
-share.{$CONNECT_DOMAIN} {
+{$SHARE_DOMAIN} {
 	reverse_proxy share:4100
 }
 
-content.{$CONNECT_DOMAIN} {
+{$CONTENT_DOMAIN} {
 	reverse_proxy share:4101
 }

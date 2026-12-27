@@ -369,9 +369,9 @@
   provider payloads, unsent drafts, paired-device keys, and window
   capabilities — and why. User-facing terms and privacy documentation are
   limited to the MIT licence, distributor/contact information, the self-hosted
-  data boundary, and external connections. Ogard Labs does not receive or
-  process workspace data and operates no content service or telemetry
-  collection. The pages live in `Ogard-Labs/octant-site`: `docs/advanced/terms.md` and
+  data boundary, and external connections. Ogard Labs collects no telemetry and
+  receives no workspace data, apart from what a person sends through [its public
+  Octant Connect](octant-connect.md#the-address-octant-comes-with). The pages live in `Ogard-Labs/octant-site`: `docs/advanced/terms.md` and
   `docs/advanced/privacy-notice.md`; operational export/purge limits stay
   in `docs/advanced/privacy-and-security.md` there. There is no separate EULA,
   DPA/SCC template, or automatic assignment of a GDPR role to a host owner or
