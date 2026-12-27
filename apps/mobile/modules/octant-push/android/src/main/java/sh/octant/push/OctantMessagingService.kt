@@ -1,7 +1,8 @@
-// Receives the data-only v2 message a paired computer sends directly through
-// FCM, validates its fields and display text, and posts the notification
-// itself. Messages from a computer the person removed from this phone are
-// dropped. Tapping opens the deep link in the app, behind its own unlock.
+// Receives the data-only message a paired computer sends through FCM, opens
+// its text when the computer sealed it to this phone, validates its fields and
+// display text, and posts the notification itself. Messages from a computer
+// the person removed from this phone are dropped. Tapping opens the deep link
+// in the app, behind its own unlock.
 
 package sh.octant.push
 
@@ -30,10 +31,9 @@ class OctantMessagingService : FirebaseMessagingService() {
       }
       return
     }
-    val hostId = data["hostId"]
-    if (hostId != null && forgotten.contains(hostId)) return
-    val parsed = DirectNotificationParser.parse(data, forgotten)
-    post(this, parsed)
+    val fields = SealedPushText.fields(data) { NotificationKeyVault(this).keys() }
+    if (SealedPushText.isFromRemoved(fields, forgotten)) return
+    post(this, fields?.let { DirectNotificationParser.parse(it, forgotten) })
   }
 
   // A new token is noticed the next time the app opens, which compares it with
@@ -79,11 +79,12 @@ class OctantMessagingService : FirebaseMessagingService() {
      */
     fun postLiveStatus(
       context: Context,
-      status: ParsedLiveStatus,
+      parsed: ParsedLiveStatus,
       rawPayloadJson: String? = null,
       silentRedraw: Boolean = false,
     ) {
       OctantOutsideWords.load(context)
+      val status = LiveStatusNotificationParser.named(parsed) { OctantComputerNames.name(context, it) }
       val manager = NotificationManagerCompat.from(context)
       if (!manager.areNotificationsEnabled()) {
         OctantLiveStatusRedrawReceiver.cancelAlarmAndCache(context, status.hostId)

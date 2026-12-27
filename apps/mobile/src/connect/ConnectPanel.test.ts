@@ -33,6 +33,13 @@ vi.mock("react-native", async () => ({
   },
   Linking: { openURL: async (url: string) => void opened.push(url) },
 }));
+// The address Octant comes with is not set yet; a test that needs one says so.
+const octant = vi.hoisted(() => ({ address: undefined as string | undefined }));
+vi.mock("@octant/domain/public-octant-connect", () => ({
+  get PUBLIC_OCTANT_CONNECT() {
+    return octant.address;
+  },
+}));
 vi.mock("expo-web-browser", () => ({ openAuthSessionAsync: async () => ({ type: "cancel" }) }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 vi.mock("../../design-system", async () => ({
@@ -192,6 +199,7 @@ const NONE = computersHere().computers;
 let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
+  octant.address = undefined;
   alerts.length = 0;
   opened.length = 0;
   container = document.createElement("div");
@@ -329,8 +337,10 @@ describe("signing this phone in to Octant Connect", () => {
       studio,
     ]);
     const onDone = vi.fn();
-    const props = { connect, computers, hosts: [paired], notifications: "Notifications", onDone };
-    await show(props);
+    const notificationStep = vi.fn((done: () => void) =>
+      createElement("button", { "data-testid": "question", onClick: done }),
+    );
+    await show({ connect, computers, hosts: [paired], notificationStep, onDone });
     expect(seen("mobile-connect-arrival")).toBeNull();
     // Opened again long after, so it says when and not how many minutes ago.
     const at = new Date(Date.now() - 26 * 3_600_000).toISOString();
@@ -344,10 +354,15 @@ describe("signing this phone in to Octant Connect", () => {
     await press("mobile-connect-not-you");
     expect(alerts.at(-1)?.title).toBe("Sign out of Octant Connect?");
     expect(arrival?.textContent).toContain("Your computers are here");
-    expect(arrival?.textContent).toContain("Notifications");
     expect(seen(`mobile-connect-arrived-${STUDIO}`)?.textContent).toContain("Ready");
     expect(seen(`mobile-connect-arrived-${LAPTOP}`)?.textContent).toContain("Being added");
+    // The question about notifications comes next, and leads on itself.
+    expect(seen("mobile-connect-done")?.textContent).toBe("Continue");
+    expect(notificationStep).not.toHaveBeenCalled();
     await press("mobile-connect-done");
+    expect(seen("mobile-connect-arrival")).toBeNull();
+    expect(onDone).not.toHaveBeenCalled();
+    await press("question");
     expect(onDone).toHaveBeenCalledOnce();
     // The page behind it is the list from then on.
     expect(seen("mobile-connect-arrival")).toBeNull();
@@ -418,6 +433,82 @@ describe("signing this phone in to Octant Connect", () => {
     const ended = { signedIn: { ...signedIn.signedIn, ended: true } } as ConnectDeviceStatus;
     await show({ connect: phone(ended).connect });
     expect(container.textContent).toContain("connect.example.com has ended");
+    expect((seen("mobile-connect-address") as HTMLInputElement).value).toBe("connect.example.com");
+  });
+});
+
+describe("with a service that Octant comes with", () => {
+  beforeEach(() => {
+    octant.address = ADDRESS;
+  });
+
+  it("goes straight to the email address, and contacts nobody before Send code", async () => {
+    const { calls, connect } = phone({});
+    await show({ connect });
+    expect(seen("mobile-connect-address")).toBeNull();
+    expect(container.textContent).toContain("connect.example.com mails you an eight-digit code.");
+    expect(container.querySelector('[aria-label="Step 1 of 3"]')).not.toBeNull();
+    await type("mobile-connect-email", "me@example.com");
+    expect(calls).toEqual([]);
+    await press("mobile-connect-email-submit");
+    expect(calls).toEqual([
+      ["look", ADDRESS],
+      ["email", "me@example.com"],
+    ]);
+    expect(container.textContent).toContain("Type the code from the mail");
+    await type("mobile-connect-code", "12345678");
+    expect(seen("mobile-connect-waiting")?.textContent).toContain("Accept this phone");
+  });
+
+  it("offers a passkey at once, and says why when the service does not answer", async () => {
+    const { connect } = phone({});
+    let answers = false;
+    const look: PhoneConnect["look"] = async (address) =>
+      answers ? await connect.look(address) : { status: "refused", kind: "unreachable" };
+    await show({ connect: { ...connect, look, offersPasskey: async () => true } });
+    await press("mobile-connect-passkey");
+    expect(seen("mobile-connect-problem")?.textContent).toContain("did not answer");
+    expect(opened).toEqual([]);
+    answers = true;
+    await press("mobile-connect-passkey");
+    expect(opened).toEqual([`${ADDRESS}/sign-in/passkey`]);
+  });
+
+  it("still takes another server, which it says does not carry the notifications", async () => {
+    octant.address = "https://octant.example";
+    const { calls, connect } = phone({});
+    const reopen = async () => {
+      act(() => root.unmount());
+      root = createRoot(container);
+      await show({ connect });
+    };
+    await show({ connect });
+    expect(seen("mobile-connect-change-address")?.textContent).toBe("Use another server");
+    await press("mobile-connect-change-address");
+    expect(seen("mobile-connect-own-notifications")?.textContent).toBe(
+      "Notifications still come through octant.example, since only it can send to this app.",
+    );
+    await press("mobile-connect-use-octants");
+    expect(seen("mobile-connect-email")).not.toBeNull();
+    await press("mobile-connect-change-address");
+    await type("mobile-connect-address", "connect.example.com");
+    // The choice outlives the lock that closes the screens.
+    await reopen();
+    await press("mobile-connect-address-submit");
+    expect(calls).toEqual([["look", ADDRESS]]);
+    expect(container.textContent).toContain("connect.example.com mails you");
+    expect(container.querySelector('[aria-label="Step 2 of 4"]')).not.toBeNull();
+  });
+
+  it("starts again at the server a sign-in that ended was made with", async () => {
+    const ended = { signedIn: { ...signedIn.signedIn, ended: true } } as ConnectDeviceStatus;
+    await show({ connect: phone(ended).connect });
+    expect(container.textContent).toContain("connect.example.com has ended");
+    expect((seen("mobile-connect-email") as HTMLInputElement).value).toBe("me@example.com");
+    act(() => root.unmount());
+    root = createRoot(container);
+    octant.address = "https://octant.example";
+    await show({ connect: phone(ended).connect });
     expect((seen("mobile-connect-address") as HTMLInputElement).value).toBe("connect.example.com");
   });
 });

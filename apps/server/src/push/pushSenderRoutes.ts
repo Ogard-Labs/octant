@@ -11,6 +11,7 @@ import {
   decodeHubDirectPushEnvironmentRequest,
   decodeHubDirectPushSwitchRequest,
   decodeHostPushDeviceRequestV1,
+  decodePushSenderRouteRequest,
   type AuditActingPrincipal,
   type HostPushReceivingDevicesV1,
   type RemotePushTestResultV1,
@@ -25,6 +26,7 @@ const WINDOW_PRINCIPAL: AuditActingPrincipal = { kind: "local-window" };
 
 export const PUSH_SENDER_ROUTES = {
   status: "/api/desktop/push-sender",
+  route: "/api/desktop/push-sender/route",
   environment: "/api/desktop/push-sender/environment",
   credential: "/api/desktop/push-sender/credential",
   credentialRemove: "/api/desktop/push-sender/credential/remove",
@@ -64,7 +66,7 @@ function failure(error: string, status: number): Response {
 
 function outcomeResponse(result: PushSenderChangeOutcome): Response {
   if (result.status === "changed") return json({ status: "changed" });
-  const status = result.kind === "invalid-credential" ? 409 : 503;
+  const status = result.kind === "invalid-credential" || result.kind === "no-service" ? 409 : 503;
   return json({ status: "refused", reason: result.kind }, status);
 }
 
@@ -163,6 +165,10 @@ export function createPushSenderRouteHandler(options: PushSenderRouteOptions) {
         case PUSH_SENDER_ROUTES.status: {
           const value = decodeHubDirectPushSwitchRequest(parsed);
           return outcomeResponse(options.pushSender.setEnabled(value.enabled, WINDOW_PRINCIPAL));
+        }
+        case PUSH_SENDER_ROUTES.route: {
+          const value = decodePushSenderRouteRequest(parsed);
+          return outcomeResponse(await options.pushSender.setRoute(value, WINDOW_PRINCIPAL));
         }
         case PUSH_SENDER_ROUTES.environment: {
           const value = decodeHubDirectPushEnvironmentRequest(parsed);

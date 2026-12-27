@@ -2,6 +2,7 @@ import type { CanvasClient } from "@octant/client-runtime/canvas-client";
 import { connectAddressName, connectRefusalWords } from "@octant/client-runtime/connect-words";
 import type { ConnectHostStatus } from "@octant/contracts/octant-connect";
 import type { ShellSettings } from "@octant/contracts/shell";
+import { PUBLIC_OCTANT_CONNECT } from "@octant/domain/public-octant-connect";
 import { useRef, useState, type ReactNode } from "react";
 import { useSettingsDisplay } from "../privacy/displayMask";
 import {
@@ -62,14 +63,15 @@ export interface OctantConnectParts {
   readonly section: ReactNode;
 }
 
-const INTRO =
-  "A service you run yourself. Sign in once on each device, and all your computers connect wherever you are.";
+/** With no service that Octant comes with, there is only one a person runs. */
+const introduction = (): string =>
+  `${PUBLIC_OCTANT_CONNECT === undefined ? "A service you run yourself. " : ""}Sign in once on each device, and all your computers connect wherever you are.`;
 
 /** A paired browser signs nothing in: that is done on the computer itself. */
 export function OctantConnectElsewhere() {
   return (
     <SettingAnchor settingId="connect-address">
-      <SettingsSection description={INTRO} title="Octant Connect">
+      <SettingsSection description={introduction()} title="Octant Connect">
         <SettingsEmptyRow>
           Each computer signs itself in, in its own Octant app or with the{" "}
           <code>octant connect</code> command.
@@ -101,7 +103,7 @@ export function OctantConnect(
       accept: null,
       list: undefined,
       section: (
-        <SettingsSection description={INTRO} title="Octant Connect">
+        <SettingsSection description={introduction()} title="Octant Connect">
           <SettingsState kind={connect.unread === undefined ? "loading" : "error"}>
             {connect.unread ?? "Reading Octant Connect…"}
           </SettingsState>
@@ -119,7 +121,11 @@ export function OctantConnect(
       accept: null,
       list: undefined,
       section: (
-        <SettingsSection description={INTRO} id="settings-octant-connect" title="Octant Connect">
+        <SettingsSection
+          description={introduction()}
+          id="settings-octant-connect"
+          title="Octant Connect"
+        >
           <div className="setgroup">
             <ConnectSignIn
               connect={connect}
@@ -334,7 +340,11 @@ function SignedIn(
     setProblem((await connect.run(command)).refused);
   const focused = (settingId: string) => props.focusedSetting === settingId;
   return (
-    <SettingsSection description={INTRO} id="settings-octant-connect" title="Octant Connect">
+    <SettingsSection
+      description={introduction()}
+      id="settings-octant-connect"
+      title="Octant Connect"
+    >
       <div className="setgroup">
         <SettingRow
           description={`${display.text(connectAddressName(signedIn.address), "host")} · ${CONTACT[signedIn.contact]}`}

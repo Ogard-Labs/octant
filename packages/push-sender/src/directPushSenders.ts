@@ -1,13 +1,14 @@
-// Direct push delivery from any Octant host to Apple (APNs) and Google (FCM)
-// using the signing account's own credentials.
+// Push delivery to Apple (APNs) and Google (FCM) with the signing account's own
+// credentials: from an Octant host that holds them, and from the notification
+// service of an Octant Connect.
 //
-// Only `CheckedPushMessageV2` (branded by the domain push builder after the
-// host-side secret check) is accepted. No gateway or third-party push service
-// is ever contacted: the only origins this module reaches are APNs (production
-// or sandbox, and Apple's two channel-management hosts for Live Activities),
-// Google's OAuth token service, and FCM v1. None is read from a credential
-// file or a request. Redirects are refused and every call has a 10-second
-// timeout.
+// A readable message is only ever a `CheckedPushMessageV2` (branded by the
+// domain push builder after the host-side secret check). A sealed alert has no
+// readable text at all. The only origins this module reaches are APNs
+// (production or sandbox, and Apple's two channel-management hosts for Live
+// Activities), Google's OAuth token service, and FCM v1. None is read from a
+// credential file or a request. Redirects are refused and every call has a
+// 10-second timeout.
 //
 // A Live Activity the host starts by push is followed over an Apple broadcast
 // channel the host makes for that one phone. The start push names the channel,
@@ -17,12 +18,15 @@
 
 import { createPrivateKey, sign } from "node:crypto";
 import { connect, constants as http2Constants } from "node:http2";
-import type {
-  HubDirectPushEnvironment,
-  LiveStatusV1,
-  PushAlertV2,
-  RemotePushFailureReason,
-  RemotePushPlatform,
+import {
+  REMOTE_PUSH_PLACEHOLDER_ALERT,
+  type HubDirectPushEnvironment,
+  type LiveStatusV1,
+  type PushAlertV2,
+  type RemotePushFailureReason,
+  type RemotePushPlatform,
+  type RemotePushUrgency,
+  type SealedPushTextV1,
 } from "@octant/contracts";
 import {
   liveStatusSummary,
@@ -86,6 +90,15 @@ export type DirectPushSendOutcome =
   | "failed"
   /** This host holds no credential for that platform. */
   | "unavailable";
+
+/** An alert as the notification service has it: everything it says is sealed, or it says nothing. */
+export interface SealedPushAlertInput {
+  readonly platform: RemotePushPlatform;
+  readonly token: string;
+  readonly collapseId: string;
+  readonly urgency: RemotePushUrgency;
+  readonly sealed?: SealedPushTextV1 | undefined;
+}
 
 /** The outcome with, for a failure, the closed reason it can name. */
 export type DirectPushSendResult =
@@ -160,6 +173,8 @@ export interface DirectPushSender {
   readonly send: (input: DirectPushSendInput) => Promise<DirectPushSendOutcome>;
   /** The same send, naming why a failure failed. */
   readonly sendDetailed: (input: DirectPushSendInput) => Promise<DirectPushSendResult>;
+  /** Sends the fixed placeholder, with the words sealed to the phone beside it. */
+  readonly sendSealed: (input: SealedPushAlertInput) => Promise<DirectPushSendResult>;
   readonly liveActivityChannels: LiveActivityChannelSender;
 }
 
@@ -268,6 +283,36 @@ function buildApnsAlertRequest(
       octant,
     }),
   };
+}
+
+/**
+ * The placeholder is what Apple, and a phone that cannot open the words, show.
+ * The phone's own extension replaces it, and adds the thread and the actions,
+ * so nothing here says what the alert is about.
+ */
+function buildApnsSealedRequest(
+  credential: AppleCredential,
+  jwt: string,
+  alert: SealedPushAlertInput,
+): { readonly headers: Record<string, string>; readonly body: string } {
+  return {
+    headers: {
+      authorization: `bearer ${jwt}`,
+      "apns-topic": credential.bundleId,
+      "apns-push-type": "alert",
+      "apns-priority": alert.urgency === "high" ? "10" : "5",
+      "apns-collapse-id": alert.collapseId,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      aps: { alert: REMOTE_PUSH_PLACEHOLDER_ALERT, "mutable-content": 1 },
+      ...(alert.sealed === undefined ? {} : { octant: sealedFields(alert.sealed) }),
+    }),
+  };
+}
+
+function sealedFields(sealed: SealedPushTextV1) {
+  return { v: 3, key: sealed.encapsulatedKey, text: sealed.ciphertext } as const;
 }
 
 /**
@@ -401,6 +446,20 @@ function buildFcmAlertBody(token: string, alert: PushAlertV2): string {
   });
 }
 
+function buildFcmSealedBody(alert: SealedPushAlertInput): string {
+  const fields = alert.sealed === undefined ? undefined : sealedFields(alert.sealed);
+  return JSON.stringify({
+    message: {
+      token: alert.token,
+      data: { v: "3", ...(fields === undefined ? {} : { key: fields.key, text: fields.text }) },
+      android: {
+        collapse_key: alert.collapseId,
+        priority: alert.urgency === "high" ? "HIGH" : "NORMAL",
+      },
+    },
+  });
+}
+
 function buildFcmLiveStatusBody(token: string, liveStatus: LiveStatusV1): string {
   // Android live-status messages carry no collapse_key: collapsible messages
   // are throttled by FCM to a burst of 20 then 1 per 3 minutes.
@@ -453,7 +512,13 @@ export function createDirectPushSender(options: DirectPushSenderOptions): Direct
       ? origins.apnsChannelsDevelopment
       : origins.apnsChannelsProduction;
 
-  const sendApple = async (input: DirectPushSendInput): Promise<DirectPushSendResult> => {
+  const sendApple = async (
+    input: Pick<DirectPushSendInput, "token" | "requestCurrent">,
+    build: (
+      credential: AppleCredential,
+      jwt: string,
+    ) => { readonly headers: Record<string, string>; readonly body: string },
+  ): Promise<DirectPushSendResult> => {
     const credential = await options.credentials.apple();
     if (credential === undefined || input.requestCurrent?.() === false)
       return { outcome: "unavailable" };
@@ -461,10 +526,7 @@ export function createDirectPushSender(options: DirectPushSenderOptions): Direct
     if (!/^[0-9a-fA-F]{1,512}$/.test(input.token)) return { outcome: "destination-gone" };
     const jwt = appleJwt(credential);
     if (jwt === undefined) return failed("apns-key-unreadable");
-    const built =
-      input.message.type === "alert"
-        ? buildApnsAlertRequest(credential, jwt, input.message.alert)
-        : buildApnsLiveActivityRequest(credential, jwt, input.message.liveStatus);
+    const built = build(credential, jwt);
     const answer = await appleRequest({
       origin: apnsOrigin(options.environment()),
       path: `/3/device/${input.token.toLowerCase()}`,
@@ -663,17 +725,16 @@ export function createDirectPushSender(options: DirectPushSenderOptions): Direct
     }
   };
 
-  const sendGoogle = async (input: DirectPushSendInput): Promise<DirectPushSendResult> => {
+  const sendGoogle = async (
+    input: Pick<DirectPushSendInput, "requestCurrent">,
+    body: string,
+  ): Promise<DirectPushSendResult> => {
     const credential = await options.credentials.google();
     if (credential === undefined || input.requestCurrent?.() === false)
       return { outcome: "unavailable" };
     const accessToken = await googleAccessToken(credential);
     if (input.requestCurrent?.() === false) return { outcome: "unavailable" };
     if (accessToken === undefined) return failed("fcm-token-refused");
-    const body =
-      input.message.type === "alert"
-        ? buildFcmAlertBody(input.token, input.message.alert)
-        : buildFcmLiveStatusBody(input.token, input.message.liveStatus);
     try {
       const response = await fetchImpl(
         `${origins.fcm}/v1/projects/${credential.projectId}/messages:send`,
@@ -698,12 +759,34 @@ export function createDirectPushSender(options: DirectPushSenderOptions): Direct
     }
   };
 
-  const sendDetailed = (input: DirectPushSendInput) =>
-    input.platform === "ios" ? sendApple(input) : sendGoogle(input);
+  const sendDetailed = (input: DirectPushSendInput): Promise<DirectPushSendResult> => {
+    const { message, token } = input;
+    if (input.platform === "ios") {
+      return sendApple(input, (credential, jwt) =>
+        message.type === "alert"
+          ? buildApnsAlertRequest(credential, jwt, message.alert)
+          : buildApnsLiveActivityRequest(credential, jwt, message.liveStatus),
+      );
+    }
+    return sendGoogle(
+      input,
+      message.type === "alert"
+        ? buildFcmAlertBody(token, message.alert)
+        : buildFcmLiveStatusBody(token, message.liveStatus),
+    );
+  };
+
+  const sendSealed = (input: SealedPushAlertInput): Promise<DirectPushSendResult> =>
+    input.platform === "ios"
+      ? sendApple({ token: input.token }, (credential, jwt) =>
+          buildApnsSealedRequest(credential, jwt, input),
+        )
+      : sendGoogle({}, buildFcmSealedBody(input));
 
   return {
     send: async (input) => (await sendDetailed(input)).outcome,
     sendDetailed,
+    sendSealed,
     liveActivityChannels,
   };
 }

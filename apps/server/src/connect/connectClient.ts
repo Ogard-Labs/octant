@@ -129,7 +129,8 @@ export interface ConnectBytes {
   readonly bytes: Buffer;
 }
 
-async function boundedBytes(response: Response, most: number): Promise<Buffer> {
+/** An answer no longer than `most` bytes; throws on a longer one without reading on. */
+export async function boundedBytes(response: Response, most: number): Promise<Buffer> {
   if (response.body === null) return Buffer.alloc(0);
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];

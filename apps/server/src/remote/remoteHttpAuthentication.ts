@@ -1259,13 +1259,21 @@ async function handlePushTokenRoute(
     // belong to the local listener's device, never the forwarding hub.
     // Live status is closed wherever its registration below is refused, and
     // the phone is told so here instead of finding out by being refused.
-    const liveStatusClosed = !liveStatusOpen(options);
+    // Through a service it opens once the person has turned notifications on,
+    // so a phone nobody asked yet keeps its start token to itself.
+    const liveStatusClosed =
+      !liveStatusOpen(options) ||
+      (status.status === "available" &&
+        status.service !== undefined &&
+        store.get({ hostId, deviceId }) === undefined);
     const available =
       status.status === "available"
         ? {
             status: status.status,
             platforms: status.platforms,
+            ...(status.service === undefined ? {} : { service: status.service }),
             ...(liveStatusClosed ? { liveStatus: false } : {}),
+            takesTextKey: true,
           }
         : { status: status.status, reason: status.reason };
     if (!principalActsAsHostPerson(handoff.principal) || !options.readPushViewIds) {
@@ -1353,6 +1361,7 @@ async function handlePushTokenRoute(
         platform: current.platform,
         token: current.token,
         preferences: current.preferences,
+        textKey: current.textKey,
         viewProfiles: change.viewProfiles,
         now: occurredAt,
       });
@@ -1366,6 +1375,7 @@ async function handlePushTokenRoute(
       platform: body.platform,
       token: body.token,
       preferences: body.preferences,
+      textKey: body.textKey,
       now: occurredAt,
     });
     if (outcome.result === "registered") {

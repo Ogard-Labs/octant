@@ -9,6 +9,7 @@
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
     "start": "bun src/main.ts",
+    "start:notifications": "bun src/notifications/main.ts",
     "admin": "bun src/adminCli.ts",
     "test": "bun ../../scripts/run-verification.ts test",
     "typecheck": "bun ../../scripts/run-verification.ts run tsc -p tsconfig.json"
@@ -18,6 +19,7 @@
     "@fontsource-variable/geist-mono": "6.0.0",
     "@octant/contracts": "workspace:*",
     "@octant/domain": "workspace:*",
+    "@octant/push-sender": "workspace:*",
     "lean-qr": "2.7.4"
   },
   "devDependencies": {

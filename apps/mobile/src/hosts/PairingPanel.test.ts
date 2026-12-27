@@ -6,7 +6,7 @@ import type { RemoteDeviceKeyStore, RemoteSessionBridge } from "@octant/client-r
 import { ThemeProvider } from "../../design-system/theme";
 import type { MobileHostRegistry } from "./HostRegistry";
 import { MOBILE_COPY } from "../copy";
-import { PairedNotificationsStep, PairingPanel } from "./PairingPanel";
+import { PairingPanel, type PairingPanelProps } from "./PairingPanel";
 
 const pairing = vi.hoisted(() => ({
   finish: vi.fn(async () => true),
@@ -77,7 +77,7 @@ afterEach(() => {
   system.permission = { granted: false, canAskAgain: true };
 });
 
-function show(props: { readonly openScanner?: boolean } = {}): HTMLElement {
+function show(props: Pick<PairingPanelProps, "openScanner" | "onPaired"> = {}): HTMLElement {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -183,77 +183,23 @@ describe("the camera sheet", () => {
   });
 });
 
-describe("the notifications step right after pairing", () => {
-  it("connects to the newly paired computer before the step is shown, and navigates only on Continue", async () => {
-    const approved = vi.fn();
-    const paired = vi.fn();
-    const host = document.createElement("div");
-    document.body.append(host);
-    const root = createRoot(host);
-    roots.push(root);
-    act(() =>
-      root.render(
-        createElement(
-          ThemeProvider,
-          null,
-          createElement(PairingPanel, {
-            registry: {} as MobileHostRegistry,
-            deviceKeyStore: {} as RemoteDeviceKeyStore,
-            bridge: {} as RemoteSessionBridge,
-            onApproved: approved,
-            onPaired: paired,
-            notificationStep: (computer) =>
-              createElement("span", { "data-testid": "step-content" }, computer.hostId),
-          }),
-        ),
-      ),
-    );
+describe("once the computer is paired", () => {
+  it("hands it to the page around the panel, and no longer says how to scan a code", async () => {
+    const onPaired = vi.fn();
+    const host = show({ onPaired });
     await press(host, "mobile-pairing-use-link");
     await type(host, "mobile-pairing-link", "https://computer.example/#ticket");
     await press(host, "mobile-pairing-start");
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
+    expect(onPaired).not.toHaveBeenCalled();
     await press(host, "mobile-pairing-poll");
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    expect(find(host, "step-content")?.textContent).toBe("host-1");
-    // How to scan a code no longer applies once the computer is paired.
+    expect(onPaired.mock.calls).toEqual([[{ hostId: "host-1", label: "Studio Mac" }]]);
+    expect(host.textContent).toContain("Paired with Studio Mac.");
     expect(host.textContent).not.toContain(MOBILE_COPY.pairWhere);
-    expect(approved).toHaveBeenCalledTimes(1);
-    expect(paired).not.toHaveBeenCalled();
-    await press(host, "mobile-pairing-notifications-continue");
-    expect(paired).toHaveBeenCalledTimes(1);
-  });
-
-  it("offers the computer's notification choice and carries on only when the person does", async () => {
-    const host = document.createElement("div");
-    document.body.append(host);
-    const root = createRoot(host);
-    roots.push(root);
-    const done = vi.fn();
-    act(() =>
-      root.render(
-        createElement(
-          ThemeProvider,
-          null,
-          createElement(PairedNotificationsStep, {
-            label: "Studio Mac",
-            onDone: done,
-            children: createElement(
-              "span",
-              { "data-testid": "step-content" },
-              "Turn on notifications",
-            ),
-          }),
-        ),
-      ),
-    );
-    expect(find(host, "mobile-pairing-notifications")?.textContent).toContain("Studio Mac");
-    expect(find(host, "step-content")?.textContent).toBe("Turn on notifications");
-    expect(done).not.toHaveBeenCalled();
-    await press(host, "mobile-pairing-notifications-continue");
-    expect(done).toHaveBeenCalledTimes(1);
   });
 });

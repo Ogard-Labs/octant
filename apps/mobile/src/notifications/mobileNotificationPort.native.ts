@@ -36,6 +36,8 @@ async function requestAndroidRuntimePermission(): Promise<boolean> {
 export const mobileNotificationPort: MobileNotificationPermissionPort =
   createNativeNotificationPermissionPort(native, {
     platform: Platform.OS === "android" ? "android" : "ios",
+    // The system's own cipher for the text came with iOS 17.
+    opensSealedText: Platform.OS !== "ios" || Number.parseInt(String(Platform.Version), 10) >= 17,
     ...(Platform.OS === "android"
       ? { requestRuntimePermission: requestAndroidRuntimePermission }
       : {}),

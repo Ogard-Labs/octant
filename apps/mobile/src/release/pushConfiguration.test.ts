@@ -50,7 +50,7 @@ describe("mobile push notification configuration", () => {
     expect(other.plugins).toContainEqual(["./plugins/withOctantPush", { enabled: false }]);
   });
 
-  it("shares one non-secret status App Group between the app and keyless notification extension, with no Keychain group", async () => {
+  it("shares one non-secret status App Group between the app and its notification extension, with no Keychain group", async () => {
     const resolved = await resolvedPushConfig(true);
     expect(resolved.ios?.entitlements).toMatchObject({
       "com.apple.security.application-groups": [group],

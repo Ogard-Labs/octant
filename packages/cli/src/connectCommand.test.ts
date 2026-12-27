@@ -1,10 +1,20 @@
 import { CONNECT_HOST_ROUTES, type ConnectHostStatus } from "@octant/contracts";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   resolveConnectCliCommand,
   runConnectCliCommand,
   type ConnectCliCommand,
 } from "./connectCommand";
+
+const octant = vi.hoisted(() => ({ address: undefined as string | undefined }));
+vi.mock("@octant/domain/public-octant-connect", () => ({
+  get PUBLIC_OCTANT_CONNECT() {
+    return octant.address;
+  },
+}));
+afterEach(() => {
+  octant.address = undefined;
+});
 
 const ADDRESS = "https://octant.example.com";
 const EMAIL = "me@example.com";
@@ -160,6 +170,20 @@ describe("octant connect", () => {
     ] as const) {
       expect(resolveConnectCliCommand(positional, flags)).toBeUndefined();
     }
+  });
+
+  it("signs in at the service Octant comes with when no address is given", async () => {
+    octant.address = ADDRESS;
+    expect(resolveConnectCliCommand(["sign-in"], { email: EMAIL })).toEqual({
+      action: "sign-in",
+      address: ADDRESS,
+      email: EMAIL,
+      provider: false,
+    });
+    expect(resolveConnectCliCommand(["sign-in", "own.example.com"], {})).toMatchObject({
+      address: "own.example.com",
+    });
+    expect(resolveConnectCliCommand(["sign-in"], { yes: true })).toBeUndefined();
   });
 
   it("defaults to Settle and archive, and only resolves the groups in conflict", async () => {

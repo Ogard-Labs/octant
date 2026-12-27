@@ -147,6 +147,7 @@ describe("turning phone notifications on for a computer", () => {
     for (const [hostReason, expectedReason] of [
       ["off", "host-push-off"],
       ["no-credentials", "host-no-credentials"],
+      ["service-unreachable", "host-service-unreachable"],
     ] as const) {
       const host = recordingHost({
         getStatus: async () => Response.json({ status: "unavailable", reason: hostReason }),
@@ -162,6 +163,9 @@ describe("turning phone notifications on for a computer", () => {
       expect(host.bodies).toHaveLength(0);
       expect(await book.list()).toEqual([]);
     }
+    expect(formatEnableRefusal("host-service-unreachable", "Studio Mac")).toBe(
+      "The notification service that Studio Mac uses did not answer. Try again later.",
+    );
   });
 
   it("refuses registration when the host lacks a credential for this phone's platform, while allowing hub delivery without platforms", async () => {
@@ -408,6 +412,208 @@ describe("focus on a registered phone", () => {
     expect(host.bodies[1]).toMatchObject({
       preferences: { waiting: false, completion: true, failure: true },
     });
+  });
+});
+
+describe("handing a computer the key it seals alerts to", () => {
+  const textKey = "K".repeat(43);
+  const takesKey = () =>
+    Response.json({
+      status: "available",
+      platforms: { ios: true, android: true },
+      takesTextKey: true,
+    });
+  const sentKeys = (bodies: ReadonlyArray<unknown>) =>
+    bodies.map((body) => (body as { readonly textKey?: string }).textKey);
+  const registeredEarlier = async (book: PushRegistrationBook) =>
+    book.record({
+      hostId,
+      deviceId,
+      tokenDigest: await digestPlatformToken(platformToken),
+      threadTitles: true,
+      completion: false,
+    });
+  const rotate = (
+    book: PushRegistrationBook,
+    transport: MobileRemoteTransport | undefined,
+    port: MobileNotificationPermissionPort,
+  ) =>
+    rotatePhoneNotifications({
+      book,
+      decisionsOnly: false,
+      deviceIdForHost: async () => deviceId,
+      permission: port,
+      transportForHost: () => transport,
+    });
+
+  it("sends the key with the registration only where the computer takes one", async () => {
+    const getTextKey = vi.fn(async () => textKey);
+    for (const [status, expected] of [
+      [takesKey, textKey],
+      [undefined, undefined],
+    ] as const) {
+      const host = recordingHost(status === undefined ? {} : { getStatus: async () => status() });
+      const book = memoryBook();
+      const result = await enablePhoneNotifications({
+        transport: host.transport,
+        deviceId,
+        permission: permission({ getTextKey }),
+        book,
+      });
+      expect(result).toEqual({ status: "registered" });
+      expect(sentKeys(host.bodies)).toEqual([expected]);
+      // An older computer refuses a field it does not know, so it is not even named.
+      expect(Object.hasOwn(host.bodies[0] as object, "textKey")).toBe(expected !== undefined);
+      expect((await book.list())[0]?.textKey).toBe(expected);
+    }
+    expect(getTextKey.mock.calls).toEqual([[hostId, deviceId]]);
+  });
+
+  it("registers without a key on a phone that could not open what is sealed to it", async () => {
+    const host = recordingHost({ getStatus: async () => takesKey() });
+    const book = memoryBook();
+    await enablePhoneNotifications({
+      transport: host.transport,
+      deviceId,
+      permission: permission({ getTextKey: async () => undefined }),
+      book,
+    });
+    expect(host.bodies).toHaveLength(1);
+    expect(host.bodies[0]).not.toHaveProperty("textKey");
+
+    // Nor is anything asked of the computer about it later.
+    const before = host.requests.length;
+    const report = await rotate(
+      book,
+      host.transport,
+      permission({ getTextKey: async () => undefined }),
+    );
+    expect(report.hosts).toEqual([{ hostId, outcome: "unchanged" }]);
+    expect(host.requests).toHaveLength(before);
+  });
+
+  it("hands it over once from a phone registered earlier, keeps every choice, and asks no more", async () => {
+    const host = recordingHost({ getStatus: async () => takesKey() });
+    const book = memoryBook();
+    await registeredEarlier(book);
+    const port = permission({ getTextKey: async () => textKey });
+
+    expect((await rotate(book, host.transport, port)).hosts).toEqual([
+      { hostId, outcome: "rotated" },
+    ]);
+    expect(host.requests).toEqual([
+      "GET /api/remote/auth/push-token",
+      "PUT /api/remote/auth/push-token",
+    ]);
+    expect(host.bodies).toEqual([
+      {
+        version: 2,
+        platform: "ios",
+        token: platformToken,
+        textKey,
+        preferences: {
+          approvalNeeded: true,
+          waiting: true,
+          failure: true,
+          completion: false,
+          threadTitles: true,
+        },
+      },
+    ]);
+    expect((await book.list())[0]).toMatchObject({
+      textKey,
+      threadTitles: true,
+      completion: false,
+    });
+
+    expect((await rotate(book, host.transport, port)).hosts).toEqual([
+      { hostId, outcome: "unchanged" },
+    ]);
+    expect(host.requests).toHaveLength(2);
+
+    // A key the phone lost and made again is handed over again.
+    const remade = "L".repeat(43);
+    await rotate(book, host.transport, permission({ getTextKey: async () => remade }));
+    expect(sentKeys(host.bodies)).toEqual([textKey, remade]);
+  });
+
+  it("asks an older computer once for each connection and changes nothing", async () => {
+    const book = memoryBook();
+    await registeredEarlier(book);
+    const before = await book.list();
+    const port = permission({ getTextKey: async () => textKey });
+    const older = recordingHost();
+    for (let opening = 0; opening < 3; opening += 1) {
+      expect((await rotate(book, older.transport, port)).hosts).toEqual([
+        { hostId, outcome: "unchanged" },
+      ]);
+    }
+    expect(older.requests).toEqual(["GET /api/remote/auth/push-token"]);
+
+    // Updated since, it is asked over its new connection.
+    const updated = recordingHost({ getStatus: async () => takesKey() });
+    expect(await book.list()).toEqual(before);
+    await rotate(book, updated.transport, port);
+    expect(sentKeys(updated.bodies)).toEqual([textKey]);
+  });
+
+  it("keeps the registration, and tries again, whatever keeps the key from being handed over", async () => {
+    const book = memoryBook();
+    await registeredEarlier(book);
+    const before = await book.list();
+    const forgetHost = vi.fn(async () => undefined);
+    const port = permission({ getTextKey: async () => textKey, forgetHost });
+    let status = () => Response.json({ status: "unavailable", reason: "service-unreachable" });
+    let put = async () => undefined as void;
+    const host = recordingHost({ getStatus: async () => status(), onPut: () => put() });
+
+    const unchanged = { status: "checked", hosts: [{ hostId, outcome: "unchanged" }] };
+    expect(await rotate(book, undefined, port)).toEqual(unchanged);
+    expect(await rotate(book, host.transport, port)).toEqual(unchanged);
+    status = () => new Response("Not Found", { status: 404 });
+    expect(await rotate(book, host.transport, port)).toEqual(unchanged);
+    status = takesKey;
+    put = async () => {
+      throw new Error("connection lost");
+    };
+    expect(await rotate(book, host.transport, port)).toEqual(unchanged);
+    expect(await book.list()).toEqual(before);
+    expect(forgetHost).not.toHaveBeenCalled();
+
+    put = async () => undefined;
+    expect((await rotate(book, host.transport, port)).hosts).toEqual([
+      { hostId, outcome: "rotated" },
+    ]);
+    expect((await book.list())[0]?.textKey).toBe(textKey);
+  });
+
+  it("forgets the key with the computer, and hands over a new one when notifications go on again", async () => {
+    const host = recordingHost({ getStatus: async () => takesKey() });
+    const book = memoryBook();
+    // The phone's own store: one key for each computer, made when asked for.
+    const keys = new Map<string, string>();
+    let made = 0;
+    const port = permission({
+      getTextKey: async (id) => {
+        if (!keys.has(id)) keys.set(id, String((made += 1)).repeat(43));
+        return keys.get(id);
+      },
+      forgetHost: async (id) => void keys.delete(id),
+    });
+    const enable = () =>
+      enablePhoneNotifications({ transport: host.transport, deviceId, permission: port, book });
+    await enable();
+    await forgetPhoneNotificationsForHost({
+      hostId,
+      permission: port,
+      book,
+      transport: host.transport,
+    });
+    expect(keys.size).toBe(0);
+    expect(await book.list()).toEqual([]);
+
+    await enable();
+    expect(sentKeys(host.bodies)).toEqual(["1".repeat(43), "2".repeat(43)]);
   });
 });
 
