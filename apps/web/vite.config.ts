@@ -28,7 +28,7 @@ const domSetupFiles =
 const appTestFiles = ["src/App.test.tsx", "src/App.workspace.test.tsx"];
 
 const domTestFilesWithoutJsx = [
-  "src/renderingScheduler.test.ts",
+  "src/jsdomCompatibility.test.ts",
   "src/apple/useAppleSimulatorPaneOffer.test.ts",
   "src/android/useAndroidEmulatorPaneOffer.test.ts",
   "src/browser/browserCookieImport.test.ts",

@@ -9,3 +9,11 @@ diff --git a/lib/jsdom/browser/RenderingScheduler.js b/lib/jsdom/browser/Renderi
 +
  // Each top-level window and its descendant frames share one rendering opportunity.
  // https://html.spec.whatwg.org/multipage/webappapis.html#update-the-rendering
+diff --git a/lib/generated/idl/utils.js b/lib/generated/idl/utils.js
+new file mode 100644
+--- /dev/null
++++ b/lib/generated/idl/utils.js
+@@ -0,0 +1,3 @@
++// Vitest 5.1.2 reads Blob bytes via implForWrapper at the old bindings path.
++// Keep Node's object URLs and Request bodies backed by the real jsdom bytes.
++module.exports = require("./webidl2js-api.js");
