@@ -5,7 +5,6 @@ import type {
   SidebarRowLineKey,
   SidebarRowPullRequestDisplay,
   SidebarRowSlotItem,
-  SidebarRowTimeDisplay,
   ThreadBoardPullRequestSummaries,
 } from "@octant/contracts";
 import type { SidebarThreadStatus } from "@octant/contracts/sidebar-thread-status";
