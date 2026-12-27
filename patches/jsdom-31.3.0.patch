@@ -1,0 +1,11 @@
+diff --git a/lib/jsdom/browser/RenderingScheduler.js b/lib/jsdom/browser/RenderingScheduler.js
+--- a/lib/jsdom/browser/RenderingScheduler.js
++++ b/lib/jsdom/browser/RenderingScheduler.js
+@@ -3,2 +3,7 @@
++// Keep the document's internal rendering clock alive across fake-timer resets.
++// Discarding a queued focus fixup otherwise leaves #timer set indefinitely,
++// so future frames cannot run even when the test restores real timers.
++const { setTimeout, clearTimeout } = require("node:timers");
++
+ // Each top-level window and its descendant frames share one rendering opportunity.
+ // https://html.spec.whatwg.org/multipage/webappapis.html#update-the-rendering
