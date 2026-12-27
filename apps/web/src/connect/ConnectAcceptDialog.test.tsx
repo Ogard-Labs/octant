@@ -84,23 +84,27 @@ afterEach(() => {
 describe("accepting a device by its code", () => {
   it("sends each typed code once, by itself, and stays for another try", async () => {
     const { commands, dialog, field, say } = await openDialog({
-      answer: accepts("482 915", { name: "Android device", computer: false }),
+      answer: accepts("4829 1507", { name: "Android device", computer: false }),
     });
     expect(field).toHaveFocus();
     // The code lets a device in, so Settings never keeps it as unsaved text.
     expect(field).toHaveAttribute("data-secret");
     expect(within(dialog).getByText("It asked 2 minutes ago.")).toBeVisible();
-    await userEvent.type(field, "48291");
+    await userEvent.type(field, "4829140");
     expect(commands).toEqual([]);
-    await userEvent.type(field, "4");
-    expect(await within(dialog).findByText("That is not the code on its screen.")).toBeVisible();
+    await userEvent.type(field, "7");
+    expect(
+      await within(dialog).findByText(
+        /^That is not the code on its screen\. The code from the mail/,
+      ),
+    ).toBeVisible();
     // Tries are few, so neither the button, the key nor the same digits spend another.
     await userEvent.click(within(dialog).getByRole("button", { name: "Accept" }));
-    await userEvent.type(field, "{Enter}{Backspace}4");
-    expect(commands).toEqual([{ kind: "accept", code: "482 914" }]);
-    await userEvent.type(field, "{Backspace}5");
+    await userEvent.type(field, "{Enter}{Backspace}7");
+    expect(commands).toEqual([{ kind: "accept", code: "4829 1407" }]);
+    await userEvent.type(field, "{Backspace}{Backspace}{Backspace}507");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(commands.slice(1)).toEqual([{ kind: "accept", code: "482 915" }]);
+    expect(commands.slice(1)).toEqual([{ kind: "accept", code: "4829 1507" }]);
     // The code says who was let in, whatever the row was called.
     expect(say).toHaveBeenCalledExactlyOnceWith({
       title: "The new Android device is accepted",
@@ -109,30 +113,28 @@ describe("accepting a device by its code", () => {
     });
   });
 
-  it("waits half a second for another digit, so the code from the mail spends no try", async () => {
+  it("waits half a second, so a slip that is seen at once spends no try", async () => {
     const { commands, dialog, field } = await openDialog({
-      answer: accepts("000 000", { name: PHONE_KIND, computer: false }),
+      answer: accepts("0000 0007", { name: PHONE_KIND, computer: false }),
     });
     vi.useFakeTimers();
     const type = (value: string) => fireEvent.change(field, { target: { value } });
     const wait = async (ms: number) => await act(async () => vi.advanceTimersByTimeAsync(ms));
-    // Typed by hand, the eight digits pass six on their way.
-    for (const typed of ["1234 56", "1234 567", "1234 5678"]) {
-      type(typed);
-      await wait(499);
-    }
+    type("4829 1406");
+    await wait(499);
+    type("4829 140");
     await wait(5_000);
-    expect(within(dialog).getByText(/That is the code from the mail/)).toBeVisible();
+    expect(within(dialog).queryByRole("alert")).toBeNull();
     expect(commands).toEqual([]);
-    type("482 914");
+    type("4829 1407");
     await wait(499);
     expect(commands).toEqual([]);
     await wait(1);
-    expect(commands).toEqual([{ kind: "accept", code: "482 914" }]);
+    expect(commands).toEqual([{ kind: "accept", code: "4829 1407" }]);
     // The person who says it is all of it waits for nothing, and sends it once.
-    type("482 915");
+    type("4829 1507");
     fireEvent.keyDown(field, { key: "Enter" });
-    expect(commands.slice(1)).toEqual([{ kind: "accept", code: "482 915" }]);
+    expect(commands.slice(1)).toEqual([{ kind: "accept", code: "4829 1507" }]);
     await wait(5_000);
     expect(commands).toHaveLength(2);
   });
@@ -142,7 +144,7 @@ describe("accepting a device by its code", () => {
       answer: (_command, status) => ({ status: "refused", kind: "unreachable", connect: status }),
     });
     vi.useFakeTimers();
-    fireEvent.change(field, { target: { value: "482 915" } });
+    fireEvent.change(field, { target: { value: "4829 1507" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Not mine" }));
     await act(async () => vi.advanceTimersByTimeAsync(5_000));
     expect(commands).toEqual([{ kind: "decline", joinId: JOIN }]);
@@ -155,7 +157,7 @@ describe("accepting a device by its code", () => {
       const { commands, dialog, field, onLater } = await openDialog();
       fadesFromNowOn();
       vi.useFakeTimers();
-      fireEvent.change(field, { target: { value: "482 915" } });
+      fireEvent.change(field, { target: { value: "4829 1507" } });
       await act(async () => vi.advanceTimersByTimeAsync(499));
       if (how === "Not now") {
         fireEvent.click(within(dialog).getByRole("button", { name: how }));
@@ -177,23 +179,23 @@ describe("accepting a device by its code", () => {
 
   it("tells who only hears the field where the code is shown, and why one was refused", async () => {
     const { field } = await openDialog({
-      answer: accepts("482 915", { name: PHONE_KIND, computer: false }),
+      answer: accepts("4829 1507", { name: PHONE_KIND, computer: false }),
     });
     const where = /^Once accepted, .* Only the Octant app on that device shows this code\./;
     expect(field).toHaveAccessibleDescription(where);
-    await userEvent.type(field, "482914{Enter}");
+    await userEvent.type(field, "48291407{Enter}");
     await waitFor(() =>
       expect(field).toHaveAccessibleDescription(
-        /^That is not the code on its screen\. Once accepted, .* choose Not mine\.$/,
+        /^That is not the code on its screen\. .* Once accepted, .* choose Not mine\.$/,
       ),
     );
   });
 
   it("sends the person back to a computer that was accepted, where they say yes", async () => {
     const { field, say } = await openDialog({
-      answer: accepts("482 915", { name: "Linux computer", computer: true }),
+      answer: accepts("4829 1507", { name: "Linux computer", computer: true }),
     });
-    await userEvent.type(field, "482 915{Enter}");
+    await userEvent.type(field, "4829 1507{Enter}");
     await waitFor(() =>
       expect(say).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -204,19 +206,14 @@ describe("accepting a device by its code", () => {
     );
   });
 
-  it("knows the code from the mail by its eight digits, and sends no part of it", async () => {
+  it("sends no six digits, and says to update the device that shows them", async () => {
     const { commands, dialog, field } = await openDialog();
     await userEvent.click(field);
-    await userEvent.paste("1234 5678");
-    expect(within(dialog).getByText(/That is the code from the mail/)).toBeVisible();
-    await userEvent.click(within(dialog).getByRole("button", { name: "Accept" }));
-    expect(commands).toEqual([]);
+    await userEvent.paste("482 915");
     // An unfinished code is no mistake until the person says it is all of it.
-    await userEvent.clear(field);
-    await userEvent.type(field, "48");
-    expect(within(dialog).queryByText("Type the six digits.")).toBeNull();
+    expect(within(dialog).queryByText(/^Type all eight digits/)).toBeNull();
     await userEvent.click(within(dialog).getByRole("button", { name: "Accept" }));
-    expect(within(dialog).getByText("Type the six digits.")).toBeVisible();
+    expect(within(dialog).getByText(/If the new device shows six, update Octant/)).toBeVisible();
     expect(commands).toEqual([]);
   });
 

@@ -138,10 +138,10 @@ describe("octant connect", () => {
       action: "reach",
       reachable: true,
     });
-    for (const typed of ["123456", "123 456"]) {
+    for (const typed of ["12345607", "1234 5607"]) {
       expect(resolveConnectCliCommand(["accept", typed], {})).toEqual({
         action: "accept",
-        code: "123 456",
+        code: "1234 5607",
       });
     }
     for (const action of ["decline", "put-back", "start-over"] as const) {
@@ -152,7 +152,7 @@ describe("octant connect", () => {
       [["sign-in"], {}],
       [["sign-in", ADDRESS], { email: EMAIL, provider: true }],
       [["reach"], {}],
-      [["accept", "12345"], {}],
+      [["accept", "123456"], {}],
       [["decline", "123456"], {}],
       [["put-back", "now"], {}],
       [["status", "extra"], {}],
@@ -285,8 +285,8 @@ describe("octant connect", () => {
         { status: "refused", kind: "code-refused", connect: waiting(4) },
         ok({ ...signedIn, standing: { kind: "unknown" } }),
         { ...signedIn, standing: { kind: "waiting" } },
-        { ...signedIn, standing: { kind: "waiting", code: "123 456" } },
-        { ...signedIn, standing: { kind: "confirm", code: "123 456" } },
+        { ...signedIn, standing: { kind: "waiting", code: "1234 5607" } },
+        { ...signedIn, standing: { kind: "confirm", code: "1234 5607" } },
         ok(signedIn),
       ],
       [EMAIL, "0000 0000", "1234 5678", "yes"],
@@ -306,15 +306,15 @@ describe("octant connect", () => {
       { path: CONNECT_HOST_ROUTES.status },
       {
         path: CONNECT_HOST_ROUTES.command,
-        body: { kind: "confirm", code: "123 456", matches: true },
+        body: { kind: "confirm", code: "1234 5607", matches: true },
       },
     ]);
     expect(stdout).toContain("an eight-digit code is on its way to that address.");
     expect(stdout).toContain(`That code did not work. It must be the newest one for ${EMAIL}.`);
     expect(asked.at(-1)).toBe(
-      "Did you just type the code 123 456 on one of your other computers? (yes/no) ",
+      "Did you just type the code 1234 5607 on one of your other computers? (yes/no) ",
     );
-    expect(stdout.split("Code  123 456")).toHaveLength(2);
+    expect(stdout.split("Code  1234 5607")).toHaveLength(2);
     expect(stdout).toContain("octant connect accept");
     expect(stdout).toContain("Accepted          yes");
   });
@@ -355,28 +355,28 @@ describe("octant connect", () => {
         refused("wrong-code", twoAsk),
         { ...ok(phoneAsks), accepted: { name: "Mac", computer: true } },
       ],
-      ["12345678", "123", "654321", "123-456"],
+      ["123456", "123456789", "65432107", "1234-5607"],
     );
     expect(code).toBe(0);
     const typed = { path: CONNECT_HOST_ROUTES.command };
     expect(sent).toEqual([
       { path: CONNECT_HOST_ROUTES.status },
-      { ...typed, body: { kind: "accept", code: "654 321" } },
-      { ...typed, body: { kind: "accept", code: "123 456" } },
+      { ...typed, body: { kind: "accept", code: "6543 2107" } },
+      { ...typed, body: { kind: "accept", code: "1234 5607" } },
     ]);
     expect(stdout.split("\n")).toEqual([
       "A new iPhone or iPad asks to be accepted, asked 2 minutes ago.",
       "A new Mac asks to be accepted, asked just now.",
       "Only the Octant app on that device shows the code. If it came in a mail or a message, use `octant connect decline`.",
-      "That is the code from the mail. Type the six digits on the new device's screen.",
-      "Type the six digits.",
-      "That is not the code on its screen.",
+      "Type all eight digits. If the new device shows six, update Octant on it first.",
+      "A code has eight digits.",
+      "That is not the code on its screen. The code from the mail is typed on the new device.",
       // The code says which of them it was, not this list.
       "The new Mac is accepted. Go back to it and answer yes, and it can use all your computers.",
       "",
     ]);
     expect(new Set(asked)).toEqual(
-      new Set(["Type the six digits on its screen, or nothing to stop: "]),
+      new Set(["Type the eight digits on its screen, or nothing to stop: "]),
     );
     expect(await run(accept, [phoneAsks], [""])).toMatchObject({
       code: 1,
@@ -389,14 +389,14 @@ describe("octant connect", () => {
     const { code, stderr } = await run(
       { action: "accept" },
       [phoneAsks, refused("too-many", phoneAsks)],
-      ["654321", "123456"],
+      ["65432107", "12345607"],
     );
     expect(code).toBe(1);
     expect(stderr).toBe("Too many tries. Wait a while and try again.\n");
   });
 
   it("tries a code it was given once, without a terminal", async () => {
-    const accept: ConnectCliCommand = { action: "accept", code: "123 456" };
+    const accept: ConnectCliCommand = { action: "accept", code: "1234 5607" };
     const phone = { name: "iPhone or iPad", computer: false };
     const done = await run(
       accept,
@@ -407,7 +407,7 @@ describe("octant connect", () => {
       code: 0,
       stdout: "The new iPhone or iPad is accepted. It can now use all your computers.\n",
     });
-    const wrong = await run(accept, [phoneAsks, refused("wrong-code", phoneAsks)], ["123456"]);
+    const wrong = await run(accept, [phoneAsks, refused("wrong-code", phoneAsks)], ["12345607"]);
     expect(wrong).toMatchObject({ code: 1, asked: [], stdout: "" });
     expect(wrong.sent).toHaveLength(2);
   });
@@ -450,7 +450,7 @@ describe("octant connect", () => {
     const answers = [
       standing({ kind: "stopped" }),
       ok(standing({ kind: "waiting" })),
-      standing({ kind: "waiting", code: "123 456" }),
+      standing({ kind: "waiting", code: "1234 5607" }),
       signedIn,
     ];
     const { asked, code, sent } = await run({ action: "accept" }, answers, ["yes"]);
@@ -477,11 +477,11 @@ describe("octant connect", () => {
     );
     const yes = await run(
       { action: "accept" },
-      [replaced, ok(standing({ kind: "waiting", code: "123 456" })), signedIn],
+      [replaced, ok(standing({ kind: "waiting", code: "1234 5607" })), signedIn],
       ["yes"],
     );
     expect(yes.sent[1]?.body).toEqual({ kind: "answer-replaced", mine: true });
-    expect(yes.stdout).toContain("Code  123 456");
+    expect(yes.stdout).toContain("Code  1234 5607");
     const status = await run({ action: "status", json: false }, [kept]);
     expect(status.stdout).toContain("Accepted          no");
     expect(status.stdout).toContain("octant connect put-back");
@@ -490,7 +490,7 @@ describe("octant connect", () => {
   it("does not ask that again once they said no, and names what is left to do", async () => {
     const at = new Date(2026, 11, 22, 14, 5).toISOString();
     const began = "Another computer started your list over on 22 December at 14:05.\n";
-    const waits = standing({ kind: "waiting", code: "123 456", ownList: true });
+    const waits = standing({ kind: "waiting", code: "1234 5607", ownList: true });
     for (const [replaced, words] of [
       [
         standing({ kind: "replaced", at, kept: true }),
@@ -527,7 +527,7 @@ describe("octant connect", () => {
     const back = await run({ action: "put-back" }, [refused("list-ended", ended)]);
     expect(back).toMatchObject({ code: 1, stderr: words });
     // Taken off it, this computer goes on as one that has none.
-    const waits = standing({ kind: "waiting", code: "123 456" });
+    const waits = standing({ kind: "waiting", code: "1234 5607" });
     expect(await run({ action: "put-back" }, [refused("list-ended", waits)])).toMatchObject({
       code: 1,
       stderr: "This computer was signed out of that list, so it cannot be put back.\n",
@@ -558,7 +558,7 @@ describe("octant connect", () => {
   });
 
   it("names both ways on while this computer still has its own list", async () => {
-    const own = standing({ kind: "waiting", code: "123 456", ownList: true });
+    const own = standing({ kind: "waiting", code: "1234 5607", ownList: true });
     const both =
       "Put yours back with `octant connect put-back`, or start a new list with `octant connect start-over`.\n";
     const words = `This computer still has the list it was on. ${both}`;
@@ -617,11 +617,11 @@ describe("octant connect", () => {
   it("is signed out when the other computer showed another code", async () => {
     const { code, sent, stderr } = await run(
       { action: "accept" },
-      [{ ...signedIn, standing: { kind: "confirm", code: "123 456" } }, ok(signedOut)],
+      [{ ...signedIn, standing: { kind: "confirm", code: "1234 5607" } }, ok(signedOut)],
       ["no"],
     );
     expect(code).toBe(1);
-    expect(sent.at(-1)?.body).toEqual({ kind: "confirm", code: "123 456", matches: false });
+    expect(sent.at(-1)?.body).toEqual({ kind: "confirm", code: "1234 5607", matches: false });
     expect(stderr).toContain("signed out");
   });
 
@@ -655,7 +655,7 @@ describe("octant connect", () => {
   it("says so when the running Octant is another version than the command", async () => {
     // One from before the code was the person's alone to read.
     const [asks] = phoneAsks.asking;
-    const { askedAt: _askedAt, ...older } = { ...asks, code: "123 456" };
+    const { askedAt: _askedAt, ...older } = { ...asks, code: "1234 5607" };
     for (const action of ["accept", "decline"] as const) {
       const { code, stderr, stdout } = await run({ action }, [{ ...signedIn, asking: [older] }]);
       expect(code).toBe(1);

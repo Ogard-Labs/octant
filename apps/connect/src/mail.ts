@@ -193,7 +193,7 @@ export function codeMail(input: {
     text: [
       `Your code is ${input.code.slice(0, 4)} ${input.code.slice(4)}`,
       "",
-      "Type it in the Octant app that asked for it. It works once, for ten minutes. It is not the six digits a computer asks for.",
+      "Type it in the Octant app that asked for it. It works once, for ten minutes. If a computer asks for the code on a new device's screen, it is not this one.",
       "",
       `Asked for at ${time(input.at)}, for the Octant Connect at ${new URL(input.address).host}.`,
       "Give it to nobody. If you did not ask for it, someone else typed your address, and you can ignore this mail.",

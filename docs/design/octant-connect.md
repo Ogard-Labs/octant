@@ -12,13 +12,12 @@ Ogard Labs runs no Connect service, and Octant has no default address for one.
 Everything in Octant works without it. See [Hosted Connect feasibility](#hosted-connect-feasibility)
 for the proposed alternative. Keeping a person's artifacts on Connect, locked so
 that the service cannot read them, is designed and not built. The [Connect
-artifact library](connect-artifact-library.md) owns that, and the eight digits it
-needs where [accepting](#accept-once) shows six.
+artifact library](connect-artifact-library.md) owns that.
 
 ## What signing in gives
 
 The person signs in once on each computer and phone, and accepts it once by
-typing its six digits on a computer they already use. From then on it has all
+typing its eight digits on a computer they already use. From then on it has all
 their computers, the ones added later too, and it connects to each by whichever
 way works. There is nothing to pair one by one, no route to choose, and no need
 to be on the same network.
@@ -348,7 +347,7 @@ alone opens it, so the panel says so until a passkey or an app is added.
 
 ## Accept once
 
-A new phone or computer that signs in shows six digits. Every computer already
+A new phone or computer that signs in shows eight digits. Every computer already
 in says, in whatever window is open there, that it asks: **Accept a new iPhone or
 iPad?**, with when it asked. The person types the digits
 there, on any one of them, and that lets the new one in on all.
@@ -409,7 +408,7 @@ sent somebody else's code and types it in, and the question tells them not to.
 _Rationale, typing it (maintainer decision, 2026-12-23):_ with the same code on
 both screens and a button beside it, the question was answered by a look, or by
 habit, and someone who had signed in as the person could wait for that. Typing
-six digits cannot be done without having read them off the new device. It is
+eight digits cannot be done without having read them off the new device. It is
 done once for each, and nothing is asked again after it. There is no QR code: a
 person who signs in should see their computers, and not first have to point one
 device at another.
@@ -453,8 +452,8 @@ device at another.
 - **The code covers the new key and the list.** The new device first sends a
   digest of its random half, a computer answers with its own half, signed, and
   only then does the new device show the half it had hidden. The new device
-  shows six digits made from both halves, the new key and the list. Each
-  computer that is in works out the same six and keeps them to itself. A service
+  shows eight digits made from both halves, the new key and the list. Each
+  computer that is in works out the same eight and keeps them to itself. A service
   in the middle that swaps a key cannot try first, and is left with the digits
   it happened to get.
 - **It gets few tries.** A new device shows its hidden half at most three times
@@ -465,8 +464,18 @@ device at another.
   an answer is good for thirty minutes. One that did not reach Connect is sent
   again as it was, never made anew, and a request that found no answer left gets
   one as soon as there is. So a service that swaps the new key gets
-  at most ninety chances in a million from each computer that is in, for one new
-  device in half an hour. That is about one in 11,000.
+  at most ninety chances in a hundred million from each computer that is in, for
+  one new device in half an hour. That is about one in 1.1 million.
+- **Six digits are never taken.** Octant showed six at first, which left about one
+  chance in 11,000. A computer that asks for eight takes no six, whatever the
+  service says about the other's version, and says to update Octant on the new
+  device. A new device shows eight and never six, and says to update a computer
+  that asks for six. The two numbers are made under different names, so no part
+  of the eight fits a computer that knows only six. Taking both would let a false
+  service choose the weaker one.
+- **The code from the mail has eight digits too,** and nothing can tell the two
+  apart by their length. The mail says that it is not the code on a new device's
+  screen, and a code that fits nothing is answered with where the mail's is typed.
 - **Adding a computer to an app.** The app makes a key for that one computer and
   sends it through Connect, signed with the key it was accepted by. The computer
   checks it against its own copy of the list and adds the device as if it had
@@ -493,7 +502,7 @@ device at another.
 - **What has to go while remote access is off goes when it is on again,** also
   once the computer's sign-in has ended or while a new one waits.
 
-_Rationale, six digits after a hidden half:_ codes sent in the open could be
+_Rationale, digits after a hidden half:_ codes sent in the open could be
 matched by a service that tries keys until one fits. Hiding the first half until
 the second is fixed leaves it only as many tries as there are codes shown and
 answers given. Both are counted by the person's own devices, so the code can

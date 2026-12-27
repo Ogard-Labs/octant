@@ -366,10 +366,11 @@ describe("a computer whose person types a code", () => {
     await made.sync();
     return { me, entries, asking, made, service, ...rest };
   };
-  /** Six digits that are none of these. */
+  /** Eight digits that are none of these. */
   const wrong = (asking: ReadonlyArray<{ readonly code: string }>) =>
-    ["000 000", "111 111", "222 222"].find((code) => !asking.some((each) => each.code === code)) ??
-    "";
+    ["0000 0000", "1111 1111", "2222 2222"].find(
+      (code) => !asking.some((each) => each.code === code),
+    ) ?? "";
 
   it("lets in whose screen shows it, and shows nobody's code itself", async () => {
     const { asking, kept, made, service } = await setUp(2);
@@ -395,7 +396,13 @@ describe("a computer whose person types a code", () => {
     const me = person();
     const entries = await circleOf(me);
     // A letter that looks like a digit, and a code in two halves, as well as the code itself.
-    const names = ["iPhone, code 291 500", "Phone \u01a791 500", "Starts 291", "Ends 500", "Phone"];
+    const names = [
+      "iPhone, code 2915 0007",
+      "Phone \u01a7915 0007",
+      "Starts 2915",
+      "Ends 0007",
+      "Phone",
+    ];
     const joins = [];
     for (const name of names) joins.push((await asks(me, entries, { name: name as never })).join);
     const mac = await asks(me, entries, { name: "Studio" as never, platform: "macos" });
@@ -527,7 +534,7 @@ describe("a computer whose list was started over somewhere else", () => {
     expect(made.standing).toEqual({ kind: "replaced", at: LATER, kept: false });
     // Nor when it is asked again, and nobody is let in to a list that is not there.
     await made.sync();
-    expect(await made.accept("482 915")).toEqual({ refusal: "not-allowed" });
+    expect(await made.accept("4829 1507")).toEqual({ refusal: "not-allowed" });
     expect(service.asked).toEqual([]);
     expect(heard).toEqual({ changed: 0, takenOut: [] });
     expect(kept().circle).toEqual(entries);

@@ -30,27 +30,25 @@ const signIn = (over: object): ConnectHostSignIn => {
 const openUrl = "https://octant.example.com/sign-in/provider?request=1";
 const provider = { kind: "provider", name: "Google", openUrl };
 
-describe("the six digits a person types", () => {
+describe("the eight digits a person types", () => {
   it("says why what was typed cannot be a code", () => {
-    for (const few of ["", "  ", "48", "482-91"]) {
-      expect(connectJoinCodeProblem(few)).toBe("Type the six digits.");
-    }
-    for (const mailed of ["12345678", "1234 5678"]) {
-      expect(connectJoinCodeProblem(mailed)).toBe(
-        "That is the code from the mail. Type the six digits on the new device's screen.",
+    // A device that shows six runs an Octant from before eight, and is never taken.
+    for (const few of ["", "  ", "48", "482-915", "4829 150"]) {
+      expect(connectJoinCodeProblem(few)).toBe(
+        "Type all eight digits. If the new device shows six, update Octant on it first.",
       );
     }
-    for (const other of ["1234567", "123456789", "48291O", "ZZZZ-ZZZZ-ZZZZ-ZZZZ"]) {
-      expect(connectJoinCodeProblem(other)).toBe("A code has six digits.");
+    for (const other of ["123456789", "4829150O", "ZZZZ-ZZZZ-ZZZZ-ZZZZ"]) {
+      expect(connectJoinCodeProblem(other)).toBe("A code has eight digits.");
     }
   });
 
   it("takes a code however it was spaced, and nothing it has a problem with", () => {
-    for (const typed of ["482915", "482-915", " 482 915 ", "482\u00a0915"]) {
+    for (const typed of ["48291507", "4829-1507", " 4829 1507 ", "4829\u00a01507"]) {
       expect(connectJoinCodeProblem(typed)).toBeUndefined();
-      expect(connectJoinCodeFrom(typed)).toBe("482 915");
+      expect(connectJoinCodeFrom(typed)).toBe("4829 1507");
     }
-    for (const wrong of ["", "48291", "12345678", "48291O"]) {
+    for (const wrong of ["", "482915", "482 915", "4829150", "4829150O"]) {
       expect(connectJoinCodeFrom(wrong)).toBeUndefined();
     }
   });

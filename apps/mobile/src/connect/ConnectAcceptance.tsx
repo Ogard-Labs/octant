@@ -116,7 +116,7 @@ export function ConnectAcceptance(props: {
         >
           <AcceptCode code={code} />
           <Waiting words="Waiting for you to type it…" />
-          <Quiet words="Give this code to nobody. Nothing asks? Open Settings › Computers & devices on that computer." />
+          <Quiet words="Give this code to nobody. Nothing asks? Open Settings › Computers & devices on that computer. If it asks for six digits, update Octant there first." />
           <StepLinks links={[signOut]} />
         </ConnectStep>
       );
@@ -220,7 +220,7 @@ function NoComputer(props: {
   );
 }
 
-/** The six digits this phone alone shows, large enough to read across a desk. */
+/** The eight digits this phone alone shows, large enough to read across a desk. */
 function AcceptCode(props: { readonly code: string }) {
   const { colors } = useTheme();
   const styles = useMemo(

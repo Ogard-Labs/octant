@@ -825,7 +825,7 @@ export const ConnectHostRefusalKind = Schema.Union([
 ]);
 export type ConnectHostRefusalKind = typeof ConnectHostRefusalKind.Type;
 
-export const ConnectJoinCode = Schema.String.check(Schema.isPattern(/^\d{3} \d{3}$/));
+export const ConnectJoinCode = Schema.String.check(Schema.isPattern(/^\d{4} \d{4}$/));
 
 export const ConnectHostStanding = Schema.Union([
   /** Not signed in, or Connect has not been asked yet. */

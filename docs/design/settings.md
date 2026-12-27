@@ -1197,8 +1197,7 @@ shows one line saying so.
 - **Signed out,** the section is one group: **Address** with **Continue**, then the
   ways that service offers: **Email address** with its send button, **Passkey**
   when one can work there, and the provider's button. After a mail, a row asks
-  for its eight-digit code and says how long it is, so nobody takes it for the
-  six digits. After a passkey or a provider it says **Finish in your browser**,
+  for its eight-digit code. After a passkey or a provider it says **Finish in your browser**,
   with **Open it again** and **Cancel**, and goes on by itself. A refusal is
   said in red under its field. **Set up your own Octant Connect** is a fold with
   the steps and the Compose commands. A sign-in that ended says so and keeps the
@@ -1212,9 +1211,9 @@ shows one line saying so.
   - **Accept a new iPhone or iPad?** says when it asked, with **Enter its
     code…** and **Not mine**. It names what the device is, never what it calls
     itself, and no code is on this screen. The dialog behind the first has a
-    field for the six digits on the other device's screen and says that only the
+    field for the eight digits on the other device's screen and says that only the
     Octant app there shows them. It sends them by itself half a second after the
-    sixth, and stays open when a code is wrong.
+    eighth, and stays open when a code is wrong.
   - **Waiting to be accepted** has this computer's own code, to be typed on a
     computer already in, and **Start over…**. **Put my list back** stands beside
     it while the computer still holds a list of its own. With nobody's computer

@@ -31,7 +31,7 @@ import type { ConnectHost } from "./useConnectHost";
 
 /** What an unfinished code is told. It is said once the person presses Accept, not while they type. */
 const UNFINISHED = connectJoinCodeProblem("");
-/** The code from the mail passes six digits on its way to eight, and tries are few. */
+/** A moment to see a slip in the last digit, since tries are few. */
 const SENDS_ITSELF_AFTER_MS = 500;
 
 /**
@@ -166,7 +166,7 @@ function ConnectAcceptDialog(props: {
                   event.preventDefault();
                   press();
                 }}
-                placeholder="000 000"
+                placeholder="0000 0000"
                 ref={field}
                 spellCheck={false}
                 value={typed}

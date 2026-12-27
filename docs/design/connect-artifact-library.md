@@ -548,7 +548,7 @@ it none either.
 
 ## Accepting takes eight digits
 
-[Accepting](octant-connect.md#accept-once) shows six digits today. With six, a false
+[Accepting](octant-connect.md#accept-once) showed six digits at first. With six, a false
 service has about one chance in 11,000 for each new device and half hour, and what it
 won was a list of computers it still could not open. With the library it would win every
 artifact. Eight make it about one in 1.1 million.

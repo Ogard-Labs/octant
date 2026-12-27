@@ -288,7 +288,8 @@ async function accept(
   for (;;) {
     let code = typed;
     if (code === undefined) {
-      const answer = (await ask?.("Type the six digits on its screen, or nothing to stop: ")) ?? "";
+      const answer =
+        (await ask?.("Type the eight digits on its screen, or nothing to stop: ")) ?? "";
       if (answer.trim() === "") return fail("Nothing was accepted.");
       code = connectJoinCodeFrom(answer);
       if (code === undefined) {
@@ -417,6 +418,7 @@ async function waitToBeAccepted(
       waits = true;
       say("Accept this computer in Octant on one you already use, or with");
       say(`\`${commandName} connect accept\` there. Press Ctrl+C to do it later.`);
+      say("If it asks for six digits, update Octant there first.");
       if (standing.ownList === true) say(ownListText(commandName));
     }
     if (standing.kind === "waiting" && standing.code !== undefined && standing.code !== said) {

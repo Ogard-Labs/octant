@@ -83,19 +83,19 @@ describe("accepting by typing", () => {
     };
     expect(decodeConnectHostStatus(status)).toEqual(status);
     expect(() =>
-      decodeConnectHostStatus({ ...status, asking: [{ ...asking, code: "482 915" }] }),
+      decodeConnectHostStatus({ ...status, asking: [{ ...asking, code: "4829 1507" }] }),
     ).toThrow();
   });
 
   it("accepts by the typed code alone, never by a request the window picks", () => {
-    const accept = { kind: "accept", code: "482 915" };
+    const accept = { kind: "accept", code: "4829 1507" };
     expect(decodeConnectHostCommand(accept)).toEqual(accept);
     const joinId = "44444444-4444-4444-8444-444444444444";
     for (const wrong of [
       { ...accept, joinId },
       { kind: "accept", joinId },
-      { ...accept, code: "482915" },
-      { ...accept, code: "4829 1537" },
+      { ...accept, code: "48291507" },
+      { ...accept, code: "482 915" },
     ]) {
       expect(() => decodeConnectHostCommand(wrong)).toThrow();
     }

@@ -155,7 +155,9 @@ describe("what a mail says", () => {
   };
 
   test("tells its own code from the one a computer asks for", () => {
-    expect(mail.text).toContain("It is not the six digits a computer asks for.");
+    expect(mail.text).toContain(
+      "If a computer asks for the code on a new device's screen, it is not this one.",
+    );
   });
 
   test("tells whoever did not sign in how to end it, also when no computer asks", () => {
