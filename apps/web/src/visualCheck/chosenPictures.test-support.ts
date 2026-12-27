@@ -153,7 +153,6 @@ export const CHOSEN_PICTURES: ReadonlyArray<string> = [
   "settings-octant-connect-light-1280",
   "settings-sync-connect-light-1280",
   "octant-connect-accept-light-1280",
-  "qa-remote-access-light-1280",
   "qa-paired-devices-light-1280",
   "qa-paired-devices-light-760",
   "remote-review-flows-light-1280",

@@ -319,7 +319,7 @@ export function ConnectLibrarySection(props: ConnectLibrarySectionProps) {
         )}
         {earlier === 0 ? null : (
           <SettingRow
-            description="Sent before your list of computers was started over. This computer cannot open them, and they take up room."
+            description="This computer cannot open what was sent before your list was started over."
             focused={focusedSetting === "sync-connect-earlier"}
             label="Older artifacts"
             scope="host"
@@ -344,7 +344,7 @@ export function ConnectLibrarySection(props: ConnectLibrarySectionProps) {
         )}
         {isKept && bytes > 0 ? (
           <SettingRow
-            description="Every version there goes, for all your computers. What is on them stays."
+            description="Every version there goes for all your computers, and what is on them stays."
             focused={focusedSetting === "sync-connect-delete"}
             label="Delete everything on Octant Connect"
             scope="host"
@@ -499,7 +499,7 @@ function GoesRow(props: {
 }) {
   return (
     <SettingRow
-      description="Then nothing is left there, for any of your computers. If you did not ask for that, stop it."
+      description="Nothing is left there after that, so stop it if you did not ask for it."
       focused={props.focused}
       label={`Everything on Octant Connect goes ${connectMoment(props.goesAt, props.now)}`}
       scope="host"
