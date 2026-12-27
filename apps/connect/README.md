@@ -178,8 +178,9 @@ you open it.
 ## The panel
 
 A page for you alone: who may sign in, who waits, how much is used, which limits
-were met, what went wrong, and how the server is. It shows nothing of what goes
-through Connect, which the service cannot read. It is off unless you turn it on.
+were met, what went wrong, and how the server is. It opens on what needs you, and a
+chart of the last day. It shows nothing of what goes through Connect, which the
+service cannot read. It is off unless you turn it on.
 
 It never answers at the address your apps use. It listens on the server itself,
 and you bring it to your own devices with something private. With Tailscale on
@@ -196,7 +197,8 @@ compose up -d
    `PANEL_EMAIL` if you set that in `.env`. If mail is not set up, or the mail
    cannot be sent, [read the code in the log](#without-mail).
 2. Type the code. The panel opens.
-3. Under **What opens this panel**, add a passkey, an authenticator app, or both.
+3. Open **Security**. Under **What opens this panel**, add a passkey, an authenticator
+   app, or both.
 
 Until you do the last step, whoever reads your mail and reaches that address can
 run your service. After it, a code alone no longer opens the panel: a passkey does,

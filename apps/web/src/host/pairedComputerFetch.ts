@@ -86,7 +86,7 @@ export function createPairedComputerFetch(
     // Another of the computer's routes answered: the session that follows
     // stays on it, so the connection must know which one.
     if (answer.dialledOrigin !== undefined) markDialledOrigin(response, answer.dialledOrigin);
-    return answer.relayed === true ? markCarriedByRelay(response) : response;
+    return answer.relayed === true ? markCarriedByRelay(response, answer.relay) : response;
   };
 }
 

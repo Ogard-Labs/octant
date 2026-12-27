@@ -35,7 +35,7 @@ import {
 } from "./remoteConnectionFixtures";
 import { ListenerUnreachable } from "./remoteListenerTrust";
 import { createRouteFallbackFetch } from "./hostRouteChoice";
-import { carriedByRelay, markCarriedByRelay } from "./hostConnectionFailure";
+import { carriedByRelay, hostRelayOf, markCarriedByRelay } from "./hostConnectionFailure";
 
 const ORIGIN = "https://mac.example.test";
 const HOST_ID = "11111111-1111-4111-8111-111111111111";
@@ -465,13 +465,14 @@ describe("RemoteConnection state machine", () => {
       webBuildVersion: WEB_BUILD_VERSION,
       fetch: async (request, init) => {
         const reply = await server.fetch(request, init);
-        return throughRelay ? markCarriedByRelay(reply) : reply;
+        return throughRelay ? markCarriedByRelay(reply, "connect") : reply;
       },
       deviceKey: store,
       pairing: { ticketId: TICKET_ID, ticketProof: TICKET_PROOF, deviceLabel: DEVICE_LABEL },
     });
     await connection.connect();
     expect(carriedByRelay(connection.session())).toBe(true);
+    expect(hostRelayOf(connection.session())).toBe("connect");
     throughRelay = false;
     connection.disconnect();
     await connection.reconnect();

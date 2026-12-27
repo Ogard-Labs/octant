@@ -11,7 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import type { RemotePairingClient } from "@octant/client-runtime";
-import { carriedByRelay } from "@octant/client-runtime/host-connection-failure";
+import { carriedByRelay, hostRelayOf } from "@octant/client-runtime/host-connection-failure";
 import type { FederatedHostLifecycleSnapshot } from "@octant/client-runtime/host-federation-lifecycle";
 import { classifyMachineConnectionPath, machineConnectionPathLabel } from "@octant/domain";
 import { failureMessage } from "../lib/failureMessage";
@@ -199,6 +199,17 @@ interface PairedComputersOptions {
   readonly searchRequests?: number;
 }
 
+const relayWords = (relay: ReturnType<typeof hostRelayOf>): string => {
+  switch (relay) {
+    case "connect":
+      return "Through Octant Connect";
+    case "entrance":
+      return "Through its public entrance";
+    case undefined:
+      return "Through a relay";
+  }
+};
+
 /** What a computer's row says and offers on top of its pairing, where it is on Octant Connect too. */
 export interface PairedComputerOnConnect {
   readonly note: string;
@@ -213,6 +224,8 @@ export interface PairedComputerParts {
   readonly count: number | undefined;
   /** What the list calls a paired computer, as far as this window has met it. */
   readonly nameOfHost: (hostId: string) => string | undefined;
+  /** The paired computer with that address, and the other addresses it has. */
+  readonly pairedAt: (origin: string) => PairedComputer | undefined;
   /** One row for each paired computer. */
   readonly rows: (onConnect: (hostId: string) => PairedComputerOnConnect | undefined) => ReactNode;
   /** The rows that pair another one, and what came of it. */
@@ -798,7 +811,7 @@ function PairedComputers({
       const paths = computer.routeOrder;
       const changeOrder = bridge.setPairedComputerRouteOrder;
       const inUse = relayed
-        ? ["Through a relay"]
+        ? [relayWords(hostRelayOf(session))]
         : active && paths && changeOrder
           ? [machineConnectionPathLabel(classifyMachineConnectionPath(active)) + " in use"]
           : [];
@@ -951,6 +964,7 @@ function PairedComputers({
     });
   return children({
     count: read === undefined ? undefined : computers.length,
+    pairedAt: (origin) => read?.find((computer) => computer.origin === origin),
     nameOfHost: (hostId) => {
       const origin = connected?.find((host) => String(host.hostId) === hostId)?.origin;
       const computer = computers.find((each) => each.origin === origin);

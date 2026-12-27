@@ -5002,17 +5002,54 @@ menu bar: they are not notifications, and a stop is not in them.
 
 ## Desktop menu bar
 
-The menu bar is the closed-window fleet roster; the Inbox is the in-window list.
-It prioritizes Open Octant, New task, and three compact sections: **Needs you**,
-**Working**, and **Finished since you looked**, at most six rows each. Empty
-sections disappear. A row names the thread title, its mode, and its Project,
-and choosing it opens and focuses that thread in the main window, opening the
-window first when none is open. Local host contains status, browser access,
-applicable lifecycle controls, and redacted diagnostics; Quit Octant retains
-the existing active-work confirmation. The text beside the glyph is `!` while
-the host itself needs attention (provider readiness, a lost host), otherwise the
-count of threads that need the person. The status line and the diagnostics say
-why in plain words ("A provider needs setup (Settings › Providers)", "A provider
+The native menu bar keeps working with every window closed. A host problem
+comes first, then **Needs you** and **Open Inbox** while any thread needs
+an answer. **Bots**, **Open Octant**, **New thread…** and **Search threads…** precede
+**Working** and **Finished since you looked**. Each group shows its count
+and at most six rows. Empty groups disappear. Rows name the thread, mode and
+Project. A wait says **Permission** for an approval or **Input** for a question,
+decision or service offer when the host supplies the kind. Waiting and working
+rows show the short age of the oldest request or current turn when known.
+Choosing a row opens the thread, opening the window first if necessary. An
+offer stays with the window that raised it. Only the thread can answer it.
+
+**Bots** offers Navigator, the host's lead bot, while the host is running
+and supports it. A workspace can report the same status as the rail in
+words (needs you, replying, new reply or reply failed). Without a workspace
+there is no status to show. A bot's status adds nothing to the thread count.
+An identity reservation alone never supplies a conversation.
+
+On macOS choosing Navigator opens a compact text chat under the menu-bar
+icon. The local workspace opens in the background if necessary. Only that
+workspace, following a menu pick, can draw this named blank panel. The panel
+cannot navigate, redirect or open windows. It has no host credentials.
+The workspace opens Navigator on the host's configured model, shows the
+latest exchange with the same display masking and sends ordinary Chat turns
+without attaching the current page. The usual composer send key applies.
+By default Enter sends, Shift+Enter inserts a line
+break, and Escape or losing focus closes the panel. Its separate draft stays
+in the workspace until the host accepts the message or the workspace closes.
+**Open in Octant** opens the same conversation, where the person can answer
+cards and use the full composer. Model setup goes to Navigator settings.
+Other desktop systems and a refused panel open the full conversation directly.
+
+When all three groups are empty and the host is running, **Recent threads**
+offers up to two shortcuts from the last focused local window. Visits in that
+window come first. Its newest listed activity fills any remaining places.
+Only currently listed active threads in enabled modes and active Projects
+qualify, including unfiled Chat. The shell keeps these display hints in memory
+across window closure and drops them when the host changes. A shortcut still
+opens through the window's ordinary authorized navigation. Search opens the
+thread finder with the query focused.
+
+On macOS the aperture stands alone at rest. A steady dot means work is
+underway, a number takes its place for the count of threads needing the
+person, and `!` takes precedence for host trouble. Hovering gives counts
+without titles. A host warning names the problem at the top of the menu
+and offers Provider Settings for a provider problem or redacted diagnostics
+otherwise. Local host keeps status, browser access, applicable lifecycle
+controls and diagnostics. Quit Octant retains active-work confirmation.
+The status line and diagnostics describe the cause ("A provider needs setup (Settings › Providers)", "A provider
 stopped during a task", "The host did not answer"), from a category the host's
 health answer carries; that answer is unauthenticated, so it never names a
 provider. A provider whose check is still running raises nothing.
@@ -5022,7 +5059,7 @@ every window closed. The shell registers its own local-window authority for the
 menu bar with the desktop bridge secret it already holds, replaces it when the
 host instance changes, and revokes it when the menu bar goes; it reads exactly
 what any local window could. It polls `GET /api/fleet-activity` with the host
-probe (every 2 s while a window is visible, 10 s otherwise). Every row names its
+probe (every 5 s while a window is visible, 15 s otherwise). Every activity row names its
 `activitySource`:
 
 - **Needs you** is the pending-requests read
@@ -5041,8 +5078,8 @@ probe (every 2 s while a window is visible, 10 s otherwise). Every row names its
   open, whether or not that window is open now; a window bound to no Project
   adds none. A Chat thread's own approval is listed for any local window. Each parent is one needs-you
   row whose `activitySource` is `session`, and like every fleet row it carries
-  the thread title, mode, Project name, state, and time, never the request
-  text, the child's task, or its role. A thread that is both waiting and
+  the thread title, mode, Project name, state, time and optional wait kind,
+  never the request text, the child's task, or its role. A thread that is both waiting and
   running is listed once, as needs you.
 - **Working** is each mode's own navigation run state, the journaled fold the
   sidebar and board already use, so it is `journal`.
@@ -5058,14 +5095,20 @@ probe (every 2 s while a window is visible, 10 s otherwise). Every row names its
   toward the menu-bar number, and its row reads "seen in terminal". No current
   producer emits it: Octant does not scrape a PTY or screen for agent state.
 
-Each row's tooltip names its source ("read from the journal", "read from the
+Each activity row's tooltip names its source ("read from the journal", "read from the
 live session"). The menu bar raises no notifications; banners and the dock badge
 stay with the renderer's attention signals. The dock badge counts the threads
-that need the person (as the Inbox does), never a finished turn. Windows report only which thread
-they show, which clears that thread's done row and tells the shell the window
-can open a thread it is asked for. The read is answered to a local window or
-a paired device, like pending requests (maintainer decision, 2026-11-12; not built
-yet: today both are local-window only). Titles never enter the public health response or redacted
+that need the person (as the Inbox does), never a finished turn. A window
+reports which thread it shows, clearing that thread's finished row and
+signalling that the window can open a requested thread or destination.
+The last focused window also supplies the mode, thread ID, title and optional
+Project name for its two shortcuts. It can refresh labels and remove rows
+while in the background. Both the preload and shell bound these labels.
+Native display masking applies before shortening them.
+
+[Fleet activity](approvals.md#pending-requests-and-turn-decisions) answers
+a local window or a device the host's own person paired. Titles never enter
+the public health response or redacted
 diagnostics. Separately managed hosts retain their existing lifecycle
 restrictions. Nothing here writes provider MCP or hook configuration.
 
