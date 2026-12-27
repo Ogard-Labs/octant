@@ -225,8 +225,8 @@ something, and a row whose control is not ready takes focus itself.
 - **Sidebar** holds the sidebar's width, destinations, headings and rows, and
   the **Views switcher** of a Project's page. The provider icon is one of the
   details a thread row can show, chosen in the Thread rows editor alone.
-- **Navigator & background tasks** says which model Octant itself uses:
-  Navigator's models, then Automatic model calls (thread titles, the judge,
+- **Navigator & background tasks** starts with Navigator's [avatar and color](bots.md#navigator-avatar)
+  and default model, then Automatic model calls (thread titles, the judge,
   memory and decision review).
 - **Threads** holds how a thread starts, answers and ends, in this order:
   Access (Default access, Auto reviewer, Strict), New threads (the
@@ -657,7 +657,7 @@ route, under the rule its model roles follow), whether its threads start agents,
 with the agents' limits, and its stalled turns. Coordinators, Waiting for agents,
 Coordinator playbooks and Automations are this computer's own and are hidden
 while another computer is selected. **Navigator & background tasks** edits that
-computer's Navigator models and automatic model calls. **Compaction** uses its
+computer's Navigator avatar, models and automatic model calls. **Compaction** uses its
 defaults and provider accounts. A link to any other row opens this computer's
 page. No credential, model or local desktop bridge follows a change of computer.
 A settings replacement uses the version the person edited. If it has changed,

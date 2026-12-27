@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { NavigatorAvatarContext } from "../bots/BotAvatar";
 import { railProjectStates, resolveRailPins, savedRailPins, SidebarRail } from "./SidebarRail";
 
 describe("railProjectStates", () => {
@@ -60,15 +61,17 @@ describe("SidebarRail", () => {
   it("anchors Navigator in the lower rail above the account control and reports its activity", async () => {
     const onToggle = vi.fn();
     const quietActivity = { asks: 0, replying: false, failed: false, unread: false };
-    const rail = (activity = quietActivity, open = false) => (
-      <SidebarRail
-        destinations={[]}
-        home={{ onOpen: vi.fn(), active: true }}
-        navigator={{ onToggle, open, activity }}
-        onOpenSettings={vi.fn()}
-        placement="beside"
-        projects={[]}
-      />
+    const rail = (activity = quietActivity, open = false, avatar: "scout" | null = null) => (
+      <NavigatorAvatarContext value={{ avatar, avatarColor: "teal" }}>
+        <SidebarRail
+          destinations={[]}
+          home={{ onOpen: vi.fn(), active: true }}
+          navigator={{ onToggle, open, activity }}
+          onOpenSettings={vi.fn()}
+          placement="beside"
+          projects={[]}
+        />
+      </NavigatorAvatarContext>
     );
     const { rerender } = render(rail());
 
@@ -84,8 +87,10 @@ describe("SidebarRail", () => {
     await userEvent.click(quiet);
     expect(onToggle).toHaveBeenCalledTimes(1);
 
-    rerender(rail({ ...quietActivity, asks: 2, replying: true }, true));
+    rerender(rail({ ...quietActivity, asks: 2, replying: true }, true, "scout"));
     const asking = screen.getByRole("button", { name: "Navigator, 2 waiting for you" });
+    expect(asking.querySelector("use")).toHaveAttribute("href", "./bot-avatars.svg#scout-16");
+    expect(asking.querySelector("svg")?.style.color).toContain("--octant-palette-teal");
     expect(asking).toHaveTextContent("2");
     expect(asking).toHaveAttribute("aria-expanded", "true");
     expect(asking).not.toHaveAttribute("aria-current");

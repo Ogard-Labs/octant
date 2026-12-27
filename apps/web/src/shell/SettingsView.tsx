@@ -497,7 +497,7 @@ const SECTION_DESCRIPTIONS: Readonly<Partial<Record<SettingsSectionId, string>>>
   sidebar: "What the sidebar lists, and in what order.",
   keybindings: "The keys for each command.",
   providers: "Accounts, API providers and model endpoints, and the models each offers.",
-  navigator: "The models for Navigator and for Octant's background tasks.",
+  navigator: "Navigator's avatar and model, and the models for background tasks.",
   voice: "Speech, text-to-speech, image and video providers.",
   usage: "What your threads used and how turns went.",
   code: "How a new thread starts, what sending does, and when a thread settles.",
@@ -834,6 +834,11 @@ export function SettingsView(props: SettingsViewProps) {
     }
     if (appliedLink.current === pendingDeepLink) return;
     appliedLink.current = pendingDeepLink;
+    // The face in the window belongs to this computer, even if a kept
+    // Settings page was last editing a paired computer.
+    if (pendingDeepLink.section === "navigator" && pendingDeepLink.setting === "navigator-avatar") {
+      setSelectedProviderHostId(String(LOCAL_HOST_ID));
+    }
     route.applyDeepLink(currentSettingsLink(pendingDeepLink, props.settings.workflowsEnabled));
     onDeepLinkApplied?.();
   }, [pendingDeepLink, route, onDeepLinkApplied]);

@@ -1,3 +1,4 @@
+import { NavigatorAvatar } from "../bots/BotAvatar";
 import {
   messageHostNote,
   messageSenderFirstWords,
@@ -37,7 +38,6 @@ import {
   Plug,
   Users,
   type IconComponent,
-  BotSparkle,
 } from "../ui/icons";
 import { useTranscriptDisplayMask, useTranscriptMarkdown } from "./displayMask";
 import {
@@ -59,7 +59,7 @@ const KIND_ICONS: Readonly<Record<MessageSenderKind, IconComponent<16>>> = {
   thread: MessagesSquare,
   coordinator: Users,
   worker: Users,
-  navigator: BotSparkle,
+  navigator: NavigatorAvatar,
   automation: CalendarClock,
   computer: Monitor,
   "outside-agent": Plug,

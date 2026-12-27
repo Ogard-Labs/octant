@@ -20,6 +20,24 @@ track. Today Navigator is built as the lead bot on the rail and thread dock
 remaining bot registry, per-bot home Projects, unattended bot jobs, and channel
 bots are planned and tracked in Linear.
 
+## Navigator avatar
+
+Open **Settings → Models → Navigator & background tasks → Avatar** or
+press the face beside Navigator's name. Choose one of 40 designs or the
+original **Robot**. The palette below the grid previews all designs in one
+of eight theme colors. **Automatic** uses the surrounding ink. Choose a
+shape and color in either order. Each change saves immediately for the
+selected computer. **Done** closes the picker.
+
+The choice works before a model is configured and with the experimental
+Bots switch off. In that computer's workspace it follows Navigator on the
+rail, in the account menu, command palette, dock, panel, sender lines and Zen.
+The journal stores only the built-in identifiers in `navigatorAssistant.avatar`
+and `navigatorAssistant.avatarColor`. Older records default to Robot and
+Automatic. Older clients that omit either field preserve the saved choice.
+An explicit `null` resets just that field. Both choices leave the model and
+conversation alone.
+
 ## Experimental host switch
 
 **Settings → Experimental → Workspace → Bots** starts off on fresh and

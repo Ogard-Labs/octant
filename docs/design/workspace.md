@@ -4222,7 +4222,7 @@ streams, renders as markdown, shows its tool activity and can be stopped.
 Opening Navigator is what creates the conversation, if the host has none, and
 puts it on the configured model; the composer names that model and offers no
 other, and **Change model** opens the setting. Navigator is one surface: its
-head holds its face (its solid robot head on a round tile), its name and
+head holds its chosen avatar on a round tile (press it to open the Avatar setting), its name and
 three icon controls (read replies aloud, Change model, Close), the thread runs
 to its edges on the head's inset, and the caret starts in the composer. Closed, the main workspace surface only hides: its conversation keeps following a reply still on its
 way, and it opens again where it was, the draft in its composer included.
