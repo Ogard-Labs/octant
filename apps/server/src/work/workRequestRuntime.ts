@@ -1,4 +1,5 @@
 import { OwnerApprovalId } from "@octant/contracts/owner-approvals";
+import { approvalRequestText } from "../providers/approvalRequestText";
 import type { RuntimeApprovalRecovery } from "../providers/runtimeApprovalRecovery";
 import {
   MAX_WORK_REQUEST_OPTIONS,
@@ -11,6 +12,7 @@ import {
   type WorkThreadId,
   type Questionnaire,
   type ProjectId,
+  type ProviderApprovalCall,
   type ProviderInstanceId,
   type ProviderRuntimeEvent,
   type ProviderSessionId,
@@ -56,6 +58,10 @@ type RequestConnection = Pick<
   | "approvalCall"
   | "changeLevelInPlace"
 >;
+
+/** What `WorkRequestSanitizedText` accepts. */
+const MAX_REQUEST_TEXT_CHARACTERS = 2_000;
+const APPROVAL_CUT_SUFFIX = " [truncated]";
 
 export interface WorkRequestRuntimeOptions {
   readonly requests: Pick<WorkRequestService, "record" | "interruptSession">;
@@ -296,15 +302,7 @@ export class WorkRequestRuntime {
     }
     const projectRoot = input.projectRoot;
     return Effect.promise(async () => {
-      let call: ReturnType<NonNullable<RequestConnection["approvalCall"]>>;
-      try {
-        call = connection.approvalCall?.({
-          sessionId: event.sessionId,
-          requestId: event.requestId,
-        });
-      } catch {
-        call = undefined;
-      }
+      const call = pendingCall(connection, event);
       let decision: ShieldDecision | undefined;
       try {
         decision = await shield.review({
@@ -684,7 +682,17 @@ export class WorkRequestRuntime {
             ? {
                 kind: "approval",
                 action: sanitizeRequestText(event.action, "Approval requested"),
-                description: sanitizeRequestText(event.description, "Provider approval required"),
+                description: sanitizeApprovalText(
+                  event.levelChange === undefined
+                    ? approvalRequestText({
+                        text: event.description,
+                        call: pendingCall(this.#connections.get(String(input.sessionId)), event),
+                        root: input.projectRoot,
+                        files: "names",
+                      })
+                    : event.description,
+                  "Provider approval required",
+                ),
                 ...(event.levelChange === undefined
                   ? // A provider runtime's own tool call: its denial may carry a
                     // reason, and where the host keeps answers for the session,
@@ -855,6 +863,18 @@ export function attachWorkRequestRuntime(
   };
 }
 
+/** The call an approval names, from the connection that holds it; nothing once it is gone. */
+function pendingCall(
+  connection: RequestConnection | undefined,
+  event: Extract<ProviderRuntimeEvent, { readonly kind: "approval-request" }>,
+): ProviderApprovalCall | undefined {
+  try {
+    return connection?.approvalCall?.({ sessionId: event.sessionId, requestId: event.requestId });
+  } catch {
+    return undefined;
+  }
+}
+
 function isRequestEvent(
   event: ProviderRuntimeEvent,
 ): event is Extract<
@@ -878,14 +898,38 @@ export function normalizedProviderCallbackId(value: string): string | undefined 
  * this, so none is looser than the Work request contract.
  */
 export function sanitizeRequestText(value: string, fallback: string): string {
-  const withoutPathOrUrl = value
+  const folded = withoutPathOrUrl(value).replace(/\s+/g, " ").trim();
+  return (folded.length === 0 ? fallback : folded).slice(0, MAX_REQUEST_TEXT_CHARACTERS).trim();
+}
+
+/**
+ * The call an approval asks about, under the same redaction. Its line breaks
+ * stay, since a command after a comment would otherwise read as part of the
+ * comment, and a cut says so: the person approves the whole call, not the part
+ * that fitted.
+ */
+function sanitizeApprovalText(value: string, fallback: string): string {
+  const lines = withoutPathOrUrl(value)
+    .split("\n")
+    .map((line) => line.replace(/\s+/g, " ").trim())
+    .filter((line) => line !== "")
+    .join("\n");
+  if (lines.length === 0) return fallback;
+  if (lines.length <= MAX_REQUEST_TEXT_CHARACTERS) return lines;
+  const start = lines
+    .slice(0, MAX_REQUEST_TEXT_CHARACTERS - APPROVAL_CUT_SUFFIX.length)
+    // Never half a character.
+    .replace(/[\uD800-\uDBFF]$/, "")
+    .trimEnd();
+  return `${start}${APPROVAL_CUT_SUFFIX}`;
+}
+
+function withoutPathOrUrl(value: string): string {
+  return value
     .trim()
     .replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s]*/gi, "[redacted reference]")
-    .replace(/(?:^|\s|[[({<])file:[^\s]*/gi, " [redacted reference]")
-    .replace(/(^|[\s[({<])[^\s]*[\\/][^\s]*/g, "$1[redacted path]")
-    .replace(/\s+/g, " ")
-    .trim();
-  return (withoutPathOrUrl.length === 0 ? fallback : withoutPathOrUrl).slice(0, 2_000).trim();
+    .replace(/(?:^|(\n)|\s|[[({<])file:[^\s]*/gi, "$1 [redacted reference]")
+    .replace(/(^|[\s[({<])[^\s]*[\\/][^\s]*/g, "$1[redacted path]");
 }
 
 /**

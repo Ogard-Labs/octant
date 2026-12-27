@@ -28,7 +28,9 @@ import { elapsedLabel } from "../lib/relativeTime";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
 import { modeIcons } from "../shell/ModeSwitcher";
 import type { ThreadProviderIdentity } from "../shell/navigationModel";
+import { approvalAsk, type ApprovalAsk } from "../transcript/approvalAsk";
 import { AskAnswer } from "../ui/base/AskAnswer";
+import { AskWell } from "../ui/base/OctantApprovalCard";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { ProjectMark } from "../projects/ProjectMark";
@@ -342,6 +344,10 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
   const review = decision?.review;
   const reviewed = review?.status === "reviewed" ? review : undefined;
   const differs = reviewed !== undefined && reviewed.backs !== recommendation?.label;
+  const said: ApprovalAsk =
+    request.kind === "approval"
+      ? approvalAsk(request.text, request.answers)
+      : { summary: request.text };
   const child = isChildPendingRequest(request) ? request : undefined;
   const lead = isLeadApprovalPendingRequest(request) ? request : undefined;
   const groupLabel =
@@ -383,7 +389,7 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
       ? `Deferred until ${new Date(request.deferredUntil ?? "").toLocaleString()}`
       : [
           props.projectName,
-          request.text,
+          said.summary,
           // A worker's own mark says it where the Project's does not stand in its place.
           props.slotMark === undefined || props.coordinatorTitle === undefined
             ? undefined
@@ -636,10 +642,13 @@ export function PendingRequestRow(props: PendingRequestRowProps) {
           className="oct-row-detail pending-request__text"
           ref={question}
           tabIndex={props.inThread === true ? -1 : undefined}
-          title={request.text}
+          title={said.summary}
         >
-          {request.text}
+          {said.summary}
         </p>
+      )}
+      {deferred || said.command === undefined ? null : (
+        <AskWell copyable label="The call it asks about" text={said.command} />
       )}
       {deferred || questionnaire === undefined ? null : (
         <p className="oct-meta pending-request__questions">

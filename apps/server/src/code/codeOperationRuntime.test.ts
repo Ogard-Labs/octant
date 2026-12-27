@@ -5060,6 +5060,21 @@ describe("CodeOperationRuntime", () => {
       fixture.close();
     });
 
+    it("asks with the whole command, and names the checkout's folder where the command holds its path", async () => {
+      const long = `cd /Users/dev/app && ${"bun test src/one.test.ts && ".repeat(12)}bun run build`;
+      const { fixture, frames } = await runWith(undefined, long, true);
+      await vi.waitFor(async () =>
+        expect((await frames()).some((event) => event.kind === "approval-requested")).toBe(true),
+      );
+      const asked = (await frames()).find((event) => event.kind === "approval-requested");
+      expect(asked).toMatchObject({
+        summary: `Bash · ${long.replace("/Users/dev/app", "…/app")}`,
+      });
+      expect(JSON.stringify(asked)).not.toContain("[CHECKOUT]");
+      await fixture.runtime.close();
+      fixture.close();
+    });
+
     it("lets Shield decide a pull-request change from the runtime's own shell where it reviews the thread", async () => {
       const { connection, review, fixture } = await runWith("deny", "gh pr merge 7 --squash");
       await vi.waitFor(() =>

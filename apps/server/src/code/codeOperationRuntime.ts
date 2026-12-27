@@ -16,6 +16,7 @@ import { sanitizeLoopNoticeToolName, type StalledTurnScope } from "../providers/
 import type { OctantInstructionsBlock } from "../octantInstructions/octantInstructionsStore";
 import type { ReviewFlowsBlock } from "../reviewFlows/reviewFlowsBlock";
 import type { DesignSystemTurnContext } from "../designSystems/designSystemContext";
+import { approvalRequestText } from "../providers/approvalRequestText";
 import type { RestartCutOffNotes } from "../providers/restartCutOffTasks";
 import type {
   CodeCutOffOperationSettlement,
@@ -6921,6 +6922,40 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       );
       return;
     }
+    let call: ReturnType<NonNullable<ProviderConnection["approvalCall"]>>;
+    try {
+      call = connection.approvalCall?.({
+        sessionId: active.sessionId as never,
+        requestId,
+      });
+    } catch {
+      call = undefined;
+    }
+    const summary = event.text ?? "Provider approval requested.";
+    const described = summary.replaceAll(CHECKOUT_PLACEHOLDER, active.checkoutRoot);
+    // The journal never holds where the checkout is, and the placeholder is no
+    // word of the person's, so the folder's name stands in for its path.
+    const readable = (text: string) =>
+      text.replaceAll(CHECKOUT_PLACEHOLDER, `…/${basename(active.checkoutRoot)}`);
+    // What the person is asked names the whole call.
+    const asked: CodeTurnEvent =
+      event.levelChange === undefined
+        ? {
+            ...event,
+            text: readable(
+              sanitizeProviderText(
+                approvalRequestText({
+                  text: described,
+                  call,
+                  root: active.checkoutRoot,
+                  files: "paths",
+                }),
+                active.checkoutRoot,
+                active.secrets,
+              ),
+            ),
+          }
+        : event;
     // A level change is the person's alone: no reviewer answers it.
     if (event.levelChange !== undefined || event.requiresUser === true) {
       let planRef: RecordedThreadPlanRef | undefined;
@@ -6967,26 +7002,14 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         planRef = recorded.planRef;
         formattedPlan = recorded.formattedPlan;
       }
-      this.#persistNormalized(active, event, planRef, formattedPlan);
+      this.#persistNormalized(active, asked, planRef, formattedPlan);
       return;
-    }
-    const restore = (text: string | undefined) =>
-      text?.replaceAll("[CHECKOUT]", active.checkoutRoot);
-    const summary = event.text ?? "Provider approval requested.";
-    let call: ReturnType<NonNullable<ProviderConnection["approvalCall"]>>;
-    try {
-      call = connection.approvalCall?.({
-        sessionId: active.sessionId as never,
-        requestId,
-      });
-    } catch {
-      call = undefined;
     }
     const pendingCall = shieldCallFromProviderRequest({
       tool: call?.tool ?? "provider-action",
       input: call?.input,
       workingDirectory: call?.workingDirectory,
-      description: restore(summary) ?? summary,
+      description: described,
       boundRoot: active.checkoutRoot,
     });
     // A push or pull-request change from the runtime's own shell is an
@@ -6995,7 +7018,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     // Octant's structured Git and pull-request tools stay an option, not a
     // requirement; the runtime forge observer journals the change as it starts.
     if (shield === undefined) {
-      this.#persistNormalized(active, event);
+      this.#persistNormalized(active, asked);
       return;
     }
     let decision: ShieldDecision | undefined;
@@ -7011,12 +7034,16 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     }
     if (active.state !== "running" && active.state !== "waiting") return;
     if (decision === undefined) {
-      this.#persistNormalized(active, event);
+      this.#persistNormalized(active, asked);
       return;
     }
-    this.recordShieldReview({ threadId: String(active.thread.id), summary, decision });
+    this.recordShieldReview({
+      threadId: String(active.thread.id),
+      summary: readable(summary),
+      decision,
+    });
     if (decision.verdict === "ask") {
-      this.#persistNormalized(active, event);
+      this.#persistNormalized(active, asked);
       return;
     }
     // Shield's answer covers this one call. Shield's own brake hands the next
@@ -7034,7 +7061,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     } catch {
       // A provider that cannot take the answer is asked by the person instead,
       // through the ordinary approval, which cannot widen what Shield decided.
-      this.#persistNormalized(active, event);
+      this.#persistNormalized(active, asked);
     }
   }
 
@@ -12004,13 +12031,16 @@ function boundProviderSummary(text: string): string | undefined {
   return boundProviderText(text, MAX_CODE_OPERATION_SUMMARY_BYTES, SUMMARY_SUFFIX);
 }
 
+/** Stands where a provider's text named the folder the checkout is in. */
+const CHECKOUT_PLACEHOLDER = "[CHECKOUT]";
+
 /**
  * The one treatment every provider-authored string gets before it is journaled:
  * the checkout root and the turn's secrets are replaced. Event text and a
  * typed failure's message share it, so neither has a path the other lacks.
  */
 function sanitizeProviderText(value: string, checkoutRoot: string, secrets: readonly string[]) {
-  let sanitized = value.replaceAll(checkoutRoot, "[CHECKOUT]");
+  let sanitized = value.replaceAll(checkoutRoot, CHECKOUT_PLACEHOLDER);
   for (const secret of secrets) sanitized = sanitized.replaceAll(secret, "[REDACTED]");
   return sanitized;
 }

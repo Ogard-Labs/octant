@@ -289,6 +289,7 @@ import { TurnActionMenu, type TurnAction } from "../transcript/TurnActionMenu";
 import { RewindDialog, composerAfterRewind } from "../transcript/RewindDialog";
 import { runningStepTitle, NO_TURN_ACTIVITY, toolStepsActivity } from "../transcript/turnActivity";
 import { useToolCallRecordsReader } from "../transcript/toolCallRecordsReader";
+import { approvalAsk } from "../transcript/approvalAsk";
 import { ProviderApprovalPrompt } from "../transcript/ProviderApprovalPrompt";
 import { approvalReason } from "../transcript/approvalReason";
 import { AskAnswer, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
@@ -3529,7 +3530,13 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                   )) !== false,
                 sessionOnly: request.detail.answers.session === "only",
               })}
-          summary={`${request.detail.action}: ${request.detail.description}`}
+          {...approvalAsk(
+            // A description that already names its tool is not headed with it again.
+            request.detail.description.startsWith(`${request.detail.action} `)
+              ? request.detail.description
+              : `${request.detail.action}: ${request.detail.description}`,
+            request.detail.answers,
+          )}
           {...(thread === undefined ? {} : { reason: approvalReason(workModeOf(thread.access)) })}
           {...(levelChange === undefined
             ? {}
