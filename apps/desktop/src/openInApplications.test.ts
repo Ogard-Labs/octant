@@ -141,22 +141,40 @@ describe("Open in applications", () => {
     expect(readIcon).not.toHaveBeenCalled();
   });
 
-  it("reads an application's icon once and leaves an empty or failed one out", async () => {
-    const getFileIcon = vi.fn(async (path: string) => {
-      if (path === "/gone") throw new Error("no such file");
-      return {
-        isEmpty: () => path === "/empty",
-        toDataURL: (options?: { readonly scaleFactor?: number }) =>
-          `data:image/png;base64,${String(options?.scaleFactor)}`,
-      };
-    });
-    const read = applicationIconReader(getFileIcon);
+  function pictures() {
+    const draw = (name: string) =>
+      vi.fn(async (path: string, size?: { readonly width: number }) => {
+        if (path === "/gone") throw new Error("no such file");
+        return {
+          isEmpty: () => path === "/empty",
+          toDataURL: (options?: { readonly scaleFactor?: number }) =>
+            `data:image/png;base64,${name}-${String(size?.width)}-${String(options?.scaleFactor)}`,
+        };
+      });
+    return { getFileIcon: draw("kind"), createThumbnailFromPath: draw("preview") };
+  }
 
-    expect(await read("/Applications/Zed.app")).toBe("data:image/png;base64,2");
-    expect(await read("/Applications/Zed.app")).toBe("data:image/png;base64,2");
-    expect(getFileIcon).toHaveBeenCalledTimes(1);
+  it("previews a Mac application once, since its kind's icon is a blank placeholder", async () => {
+    const electron = pictures();
+    const read = applicationIconReader(electron, "darwin");
+
+    expect(await read("/Applications/Zed.app")).toBe("data:image/png;base64,preview-36-undefined");
+    expect(await read("/Applications/Zed.app")).toBe("data:image/png;base64,preview-36-undefined");
+    expect(electron.createThumbnailFromPath).toHaveBeenCalledTimes(1);
+    // No icon leaves the row to Octant's own glyph; the placeholder never stands in.
     expect(await read("/empty")).toBeUndefined();
     expect(await read("/gone")).toBeUndefined();
+    expect(electron.getFileIcon).not.toHaveBeenCalled();
+  });
+
+  it("reads a Windows executable's own icon, and leaves an empty or failed one out", async () => {
+    const electron = pictures();
+    const read = applicationIconReader(electron, "win32");
+
+    expect(await read("C:\\Code.exe")).toBe("data:image/png;base64,kind-undefined-2");
+    expect(await read("/empty")).toBeUndefined();
+    expect(await read("/gone")).toBeUndefined();
+    expect(electron.createThumbnailFromPath).not.toHaveBeenCalled();
   });
 
   it("resolves the checkout through the authenticated desktop route before launching", async () => {

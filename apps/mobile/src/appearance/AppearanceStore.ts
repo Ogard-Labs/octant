@@ -351,7 +351,9 @@ export function parseAppearancePreferences(raw: string | null): AppearancePrefer
     // A device that stored the retired Activity arrangement opens the list,
     // and the next save writes the list in its place.
     const threadArrangement: MobileThreadArrangement =
-      record.threadArrangement === "projects" ? "projects" : "status";
+      record.threadArrangement === "projects" || record.threadArrangement === "folders"
+        ? record.threadArrangement
+        : "status";
     const threadDensity: ThreadDensity =
       record.threadDensity === "compact" || record.threadDensity === "spacious"
         ? record.threadDensity

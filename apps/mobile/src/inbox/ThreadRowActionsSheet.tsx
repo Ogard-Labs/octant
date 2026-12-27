@@ -24,6 +24,7 @@ export function ThreadRowActionsSheet(props: {
   readonly onClose: () => void;
   readonly onChanged: () => void;
   readonly onSelect?: (() => void) | undefined;
+  readonly onMoveToFolder?: (() => void) | undefined;
   /** Turns a scratch-folder Work thread into a named Work Project (host-person only). */
   readonly onPromoteScratch?: (() => void) | undefined;
   /** Opens on the new-title field, as the row menu's Rename does. */
@@ -195,6 +196,20 @@ export function ThreadRowActionsSheet(props: {
         {renaming || first === undefined ? null : (
           <ListSection title={first.kind === "action" ? undefined : first.label}>
             {offered(first, true)}
+          </ListSection>
+        )}
+        {renaming || props.snoozeOnly || props.onMoveToFolder === undefined ? null : (
+          <ListSection>
+            <ListRow
+              icon="folder-outline"
+              label={MOBILE_COPY.moveToFolder}
+              last
+              onPress={() => {
+                setVisible(false);
+                props.onMoveToFolder?.();
+              }}
+              testID="mobile-thread-action-move-to-folder"
+            />
           </ListSection>
         )}
         {renaming || (rest.length === 0 && props.onPromoteScratch === undefined) ? null : (

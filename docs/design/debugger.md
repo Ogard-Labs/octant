@@ -266,10 +266,22 @@ needs and the maintainer approves them. Rejected: allowing all of
 refusing port-using adapters on macOS (it rules out most interpreted-language
 adapters).
 
-Two rules for a package that runs an adapter on macOS, both measured with
-debugpy. It declares `debugPorts: 1` and binds debugpy's `Launcher` listener
-to `{{debugPort}}`, or Seatbelt denies loopback and the adapter cannot reach
-the program. Its interpreter sits where the session's profile can read it: a
+**Python on macOS.** The built-in preset recognizes a `debugpy-adapter`
+console script with an absolute Python shebang. Discovery reads the script
+without running it. Approval covers the script and the interpreter's path,
+resolved target and digest. Start verifies both again and invokes Python
+through the original path so a virtual environment stays selected.
+
+The stdio adapter chooses ephemeral ports even with `debugServer` set.
+For launch only, an isolated Python bootstrap runs the verified script with
+debugpy's socket helper bound to the session's three assigned ports.
+`Launcher` uses `{{debugPort}}`. `Client` and `Server` use the two child ports
+from DB9. This depends on an internal debugpy interface tested with 1.8.22.
+An incompatible listener cannot request extra access. The bootstrap changes
+only that process. Attach, custom adapters and other platforms retain their
+normal commands.
+
+The interpreter must sit where the session's profile can read it, such as a
 venv inside the checkout (`<checkout>/.venv`) or a system or Homebrew install.
 The profile denies reading `/private` and the home folder and re-allows only
 the checkout and the install folder, so an interpreter under the home folder
@@ -955,17 +967,15 @@ The rule:
   ports on every platform, so one package serves both. _Measured on
   2026-10-28_ with debugpy 1.8.22 on CPython 3.14 on macOS: no supported flag
   or `launch` field pins either listener (the stdio adapter refuses `--port`,
-  and its listener for the program's processes takes a free port), but a
-  package wrapper that wraps debugpy's own `debugpy.common.sockets.serve`
+  and its listener for the program's processes takes a free port). The Mac
+  Python preset's wrapper around `debugpy.common.sockets.serve`
   binds the `Client` listener to `OCTANT_DEBUG_CHILD_PORT` and the `Server`
   listener to `OCTANT_DEBUG_CHILD_SERVER_PORT`. With it, the announcement
   named the child port, and under `sandbox-exec` with loopback denied except
   the session's ports, a child stopped at its breakpoint; with the child
   server port left closed the child never connected back. So children are
-  not refused on macOS. Residual: the wrapper depends on a debugpy internal,
-  pinned by the package's own version. debugpy's parent also opens a
-  `Launcher` listener; the package binds it to the declared debug port (see
-  the package rules above), and a process test on 2026-10-29 measured the
+  not refused on macOS. The parent also opens a `Launcher` listener, which
+  the preset binds to the declared debug port (see DB6). A process test on 2026-10-29 measured the
   parent session stopping at its breakpoint under Seatbelt.
 - **What the host sends on a child connection.** The closed list is
   unchanged, except that `attach` takes the place of `launch`, sent once. Its

@@ -28,9 +28,11 @@ import { ThreadChangeResult } from "../inbox/ThreadUndo";
 import { ActionMenu } from "../ui/ActionMenu";
 import { useThreadViews } from "../inbox/useThreadViews";
 import {
-  MOBILE_THREAD_ARRANGEMENTS,
+  shownArrangement,
+  threadArrangementChoices,
   type MobileThreadArrangement,
 } from "../inbox/threadArrangement";
+import { useThreadFolders } from "../inbox/useThreadFolders";
 import type { ThreadRoleFilter } from "../inbox/threadFilters";
 import { THREAD_ROLE_OPTIONS, ThreadsScreen } from "../inbox/ThreadsScreen";
 import { PullsAndIssuesScreen } from "../issues/PullsAndIssuesScreen";
@@ -222,6 +224,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
 
   // The page's actions first, then how the sidebar's threads are narrowed
   // and arranged, then the destinations kept off the rail.
+  const foldersOn = useThreadFolders().on;
   const { pageActions, role, arrangement, onSelectRole, onSelectArrangement, onQuickOpen } = props;
   // What the list opens takes the stage, which the search field's keyboard would cover.
   const leaveSearch = useCallback(() => searchInputRef.current?.blur(), []);
@@ -293,10 +296,10 @@ export function PadWorkbench(props: PadWorkbenchProps) {
               title: MOBILE_COPY.arrangement,
               icon: "layers-outline" as const,
               folded: true,
-              items: MOBILE_THREAD_ARRANGEMENTS.map((option) => ({
+              items: threadArrangementChoices(foldersOn).map((option) => ({
                 id: option.id,
                 label: option.label,
-                checked: arrangement === option.id,
+                checked: shownArrangement(arrangement, foldersOn) === option.id,
                 onPress: () => onSelectArrangement(option.id),
               })),
             },

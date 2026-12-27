@@ -102,6 +102,7 @@ export function useThreadSelection(items: ReadonlyArray<ThreadListItem>) {
     all,
     end,
     count: rows.length,
+    rows,
     actions,
     perform,
     snoozeUntil,

@@ -391,8 +391,8 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
   },
   {
     // The same hidden panel over a Browser of three pages: the thread's own
-    // card and one for each other page, in one stack at the thread's trailing
-    // top corner that ends above the composer.
+    // card with the other two behind it, at the thread's foot in the margin
+    // beside it.
     id: "shell-browser-cards",
     iconRail: "always",
     sidebarHidden: true,
@@ -404,7 +404,7 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
   },
   {
     // Environment pinned as the thread's column takes those cards at its
-    // foot: one column at its width, flat on its surface.
+    // foot, flat on its surface.
     id: "shell-browser-cards-docked",
     iconRail: "always",
     sidebarHidden: true,
@@ -460,9 +460,9 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     projectTree: true,
   },
   {
-    // The thread beside a Browser in the side panel: Environment is one line
-    // under the thread's header, the thread keeps its width, and the panel's
-    // leading line runs from the window's top to its bottom.
+    // The thread beside a Browser in the side panel: Environment floats over
+    // the thread, which keeps its width, and ends above what stands at the
+    // thread's foot. The panel's leading line runs the window's whole height.
     id: "shell-environment-browser",
     iconRail: "always",
     sidebarHidden: false,
@@ -471,14 +471,15 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     projectAction: false,
   },
   {
-    // The same line pressed: the card opens over the thread, under the line,
-    // and ends above what asks at the thread's foot.
-    id: "shell-environment-line-open",
+    // Environment's card beside the thread, unpinned, with those cards at the
+    // foot of its column: its width, its corner and its trailing edge.
+    id: "shell-environment-browser-cards",
     iconRail: "always",
-    sidebarHidden: false,
+    sidebarHidden: true,
     desktop: true,
-    dock: "browser",
+    dock: "environment",
     projectAction: false,
+    browserCards: true,
   },
   {
     // Only Environment's card is open and the thread's toggle asked for the
@@ -1307,11 +1308,11 @@ export function shellRenderers(
       // and never settled, in light on one run and dark on the next (2026-12-05).
       if (window.search === true)
         await drawn(".sidebar-search-results__list > .sidebar-search-result:nth-child(2)")();
-      // Each card reads its own page, and the two page cards load with the
-      // first card: the picture waits for the last of the three.
+      // Each page is read on its own, and the cards load with the first: the
+      // picture waits for the stack of all three.
       if (window.browserCards === true)
         await drawn(
-          `${window.environmentPinned === true ? ".floating-environment__pictures" : ".thread-activity-pip-stack"} .thread-activity-pip--browser:nth-child(3) img`,
+          `${window.panelHidden === true ? ".thread-activity-pip-stack" : ".floating-environment__pictures"} .thread-activity-pip[data-deck="3"] img`,
         )();
       if (
         window.reader === true ||

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Alert, StyleSheet, View } from "react-native";
 import type { MobileThreadDetail } from "@octant/contracts";
 import { useTheme } from "../../design-system";
 import { useAppearance } from "../appearance/AppearanceContext";
@@ -7,11 +7,14 @@ import { ActivityChoices } from "../inbox/ActivityChoices";
 import { ReplyDetailDefaults } from "../inbox/ReplyDetailChoice";
 import { RowDensityChoice } from "../inbox/RowDensityChoice";
 import { sayViewsNotSaved, ThreadDetailChoices } from "../inbox/ThreadDetailChoices";
-import { MOBILE_THREAD_ARRANGEMENTS } from "../inbox/threadArrangement";
+import { shownArrangement, threadArrangementChoices } from "../inbox/threadArrangement";
+import { useThreadFolders } from "../inbox/useThreadFolders";
 import { useThreadViews } from "../inbox/useThreadViews";
 import { ChoiceRow } from "../ui/ChoiceRow";
 import { ListSection } from "../ui/NativeChrome";
 import { SegmentedControl } from "../ui/SegmentedControl";
+import { SwitchRow } from "../ui/SwitchRow";
+import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { TurnSendSetting } from "./TurnSendSetting";
 import { t } from "../language/translate";
 
@@ -20,6 +23,7 @@ export function ThreadSettings() {
   const { colors } = useTheme();
   const { preferences, setThreadArrangement } = useAppearance();
   const { demo, save, sources } = useThreadViews();
+  const foldersOn = useThreadFolders().on;
   return (
     <>
       <ListSection
@@ -30,12 +34,13 @@ export function ThreadSettings() {
           <SegmentedControl
             onSelect={setThreadArrangement}
             optionTestID={(id) => `mobile-settings-arrangement-${id}`}
-            options={MOBILE_THREAD_ARRANGEMENTS}
-            selected={preferences.threadArrangement}
+            options={threadArrangementChoices(foldersOn)}
+            selected={shownArrangement(preferences.threadArrangement, foldersOn)}
           />
         </View>
         <RowDensityChoice />
       </ListSection>
+      <FolderSwitches />
       <RowDetails
         demo={demo}
         layout={preferences.threadArrangement === "projects" ? "projects" : "activity"}
@@ -48,6 +53,38 @@ export function ThreadSettings() {
         <ActivityChoices last />
       </ListSection>
     </>
+  );
+}
+
+/** Whether each computer keeps folders. The choice is that computer's, for every device. */
+function FolderSwitches() {
+  const { computers, turn } = useThreadFolders();
+  const [asked, setAsked] = useState<ReadonlyMap<string, boolean>>(new Map());
+  if (computers.length === 0) return null;
+  const change = async (hostId: string, on: boolean) => {
+    if (asked.has(hostId)) return;
+    setAsked((held) => new Map(held).set(hostId, on));
+    const failed = await turn(hostId, on);
+    setAsked((held) => new Map([...held].filter(([id]) => id !== hostId)));
+    if (failed !== undefined) Alert.alert(t("Couldn’t save the change"), failed);
+  };
+  return (
+    <ListSection
+      title={t("Thread folders")}
+      footer={t(
+        "Hold a thread to move it to a folder of your own, then choose Folders for the thread list. Turning this off keeps the folders. Saved on the computer for all your devices.",
+      )}
+    >
+      {computers.map(({ hostId, label, on }) => (
+        <SwitchRow
+          key={hostId}
+          label={computers.length === 1 ? t("Folders") : formatScreenshotSafeLabel(label)}
+          onValueChange={(next) => void change(hostId, next)}
+          testID={`mobile-settings-folders-${hostId}`}
+          value={asked.get(hostId) ?? on}
+        />
+      ))}
+    </ListSection>
   );
 }
 

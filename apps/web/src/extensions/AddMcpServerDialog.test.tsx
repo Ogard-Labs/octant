@@ -319,6 +319,24 @@ describe("Add MCP server", () => {
     expect(narrow).toMatch(/\.mcp-server-values__row > input \{ min-width: 0; \}/);
   });
 
+  it("explains which launchers Strict blocks on macOS and how it treats the network opt-in", () => {
+    render(
+      <AddMcpServerDialog
+        client={{ addUserMcpServer: vi.fn() }}
+        onAdded={vi.fn()}
+        onClose={vi.fn()}
+        open
+        secretsAvailable
+      />,
+    );
+    expect(screen.getByRole("textbox", { name: "Command" })).toHaveAccessibleDescription(
+      /Strict runs supported commands offline\. On macOS, Strict blocks launchers such as npx and uvx\./,
+    );
+    expect(
+      screen.getByRole("checkbox", { name: "Allow outbound network access outside Strict" }),
+    ).toHaveAccessibleDescription(/Strict ignores this setting\./);
+  });
+
   it("keeps outbound network access unchecked by default and sends allowNetwork when opted in", async () => {
     const user = userEvent.setup();
     const addUserMcpServer = vi.fn(async () => ({

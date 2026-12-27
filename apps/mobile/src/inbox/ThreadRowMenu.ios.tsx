@@ -7,11 +7,16 @@ import { MOBILE_COPY } from "../copy";
 import { OPEN_BESIDE_ACTION, OpenBesideContext, openBesideFor } from "./openBeside";
 import { ThreadRowActionsSheet } from "./ThreadRowActionsSheet";
 import type { ThreadRowMenuProps } from "./ThreadRowMenu";
-import { threadRowActions, type ThreadRowAction } from "./threadRowActions";
+import {
+  threadRowActions,
+  type ThreadRowAction,
+  type ThreadRowActionOffer,
+} from "./threadRowActions";
 import { useRowWatchOnly, useThreadRowAction } from "./useThreadRowAction";
 import { tShared } from "../language/translate";
 
 const PROMOTE_SCRATCH_ACTION = "promote-scratch";
+const MOVE_TO_FOLDER_ACTION = "move-to-folder";
 
 function item(action: ThreadRowAction): MenuAction {
   const symbol = systemSymbol(action.icon);
@@ -22,6 +27,16 @@ function item(action: ThreadRowAction): MenuAction {
   };
 }
 
+/** A choice opens a menu of its own; a refused action still says its name, and why once tapped. */
+function offered(offer: ThreadRowActionOffer): MenuAction {
+  if (offer.kind === "action") return item(offer.action);
+  const symbol = systemSymbol(offer.icon);
+  const image = symbol === undefined ? {} : { image: symbol };
+  return offer.kind === "choice"
+    ? { id: offer.label, title: offer.label, ...image, subactions: offer.actions.map(item) }
+    : { id: offer.id, title: offer.label, ...image };
+}
+
 /** A thread row with its actions in the system's menu, the row lifted over it. */
 export function ThreadRowMenu(props: ThreadRowMenuProps) {
   const [open, setOpen] = useState(false);
@@ -30,6 +45,8 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
   const watchOnly = useRowWatchOnly(props.row);
   const openBeside = openBesideFor(useContext(OpenBesideContext), props.row);
   const offers = threadRowActions(props.row, new Date(), { watchOnly });
+  // More stands after everything else a person can do with the thread.
+  const direct = offers.filter((offer) => offer.kind !== "choice" || offer.id !== "more");
   const { busy, run } = useThreadRowAction({
     row: props.row,
     transport: props.transport,
@@ -67,24 +84,17 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
                   image: "rectangle.split.2x1",
                 } satisfies MenuAction,
               ]),
-          ...offers.map((offer): MenuAction => {
-            if (offer.kind === "action") return item(offer.action);
-            if (offer.kind === "choice") {
-              const choiceSymbol = systemSymbol(offer.icon);
-              return {
-                id: offer.label,
-                title: offer.label,
-                ...(choiceSymbol === undefined ? {} : { image: choiceSymbol }),
-                subactions: offer.actions.map(item),
-              };
-            }
-            const symbol = systemSymbol(offer.icon);
-            return {
-              id: offer.id,
-              title: offer.label,
-              ...(symbol === undefined ? {} : { image: symbol }),
-            };
-          }),
+          ...direct.map(offered),
+          ...(props.onMoveToFolder === undefined
+            ? []
+            : [
+                {
+                  id: MOVE_TO_FOLDER_ACTION,
+                  title: MOBILE_COPY.moveToFolder,
+                  image: "folder",
+                } satisfies MenuAction,
+              ]),
+          ...offers.slice(direct.length).map(offered),
           ...(props.onPromoteScratch === undefined
             ? []
             : [
@@ -102,6 +112,10 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
           }
           if (nativeEvent.event === OPEN_BESIDE_ACTION) {
             openBeside?.();
+            return;
+          }
+          if (nativeEvent.event === MOVE_TO_FOLDER_ACTION) {
+            props.onMoveToFolder?.();
             return;
           }
           if (nativeEvent.event === PROMOTE_SCRATCH_ACTION) {
@@ -144,6 +158,7 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
             setRenaming(false);
             setCustomSnooze(false);
           }}
+          onMoveToFolder={props.onMoveToFolder}
           onPromoteScratch={props.onPromoteScratch}
           renaming={renaming}
           row={props.row}

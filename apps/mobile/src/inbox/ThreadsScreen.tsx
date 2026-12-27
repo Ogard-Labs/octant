@@ -24,9 +24,10 @@ import { ThreadViewsSheet } from "./ThreadViewsSheet";
 import { ADD_PROJECT_COPY } from "../projects/addProjectCopy";
 import { AddProjectSheet } from "../projects/AddProjectSheet";
 import { useProjectComputers } from "../projects/useProjectComputers";
+import { useThreadFolders } from "./useThreadFolders";
 import { useThreadViews } from "./useThreadViews";
 import { ChoicePill } from "../ui/ChoicePill";
-import { ListRow, ListSection } from "../ui/NativeChrome";
+import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { searchHitsBesideList, threadMatchesQuery } from "./agentsListPresentation";
 import { EmptyPlace } from "../ui/EmptyPlace";
 import { useMobileThreadActions, useMobileThreads } from "./MobileThreadsContext";
@@ -44,8 +45,9 @@ import {
   arrangeMobileThreads,
   drawsGroupHeading,
   flattenThreadGroups,
-  MOBILE_THREAD_ARRANGEMENTS,
-  THREAD_SHELVES,
+  foldsGroup,
+  shownArrangement,
+  threadArrangementChoices,
   threadRowKey,
   type ThreadListItem,
   type MobileThreadArrangement,
@@ -102,6 +104,8 @@ export function ThreadsScreen(props: {
   const [addingProject, setAddingProject] = useState(false);
   const projectComputers = useProjectComputers();
   const shared = useThreadViews();
+  const threadFolders = useThreadFolders();
+  const arrangement = shownArrangement(props.arrangement, threadFolders.on);
   const { rows, restricted, ready } = shared.focus;
   const [actionsOpen, setActionsOpen] = useState(false);
   // The place keeps these, so folding or unfolding the phone keeps them too.
@@ -145,10 +149,10 @@ export function ThreadsScreen(props: {
       new Map(
         [...shared.byHost].map(([hostId, views]) => [
           hostId,
-          views.hidden[props.arrangement === "projects" ? "projects" : "activity"],
+          views.hidden[arrangement === "projects" ? "projects" : "activity"],
         ]),
       ),
-    [shared.byHost, props.arrangement],
+    [shared.byHost, arrangement],
   );
   const filteredRows = useMemo(() => {
     if (savedUnavailable) return [];
@@ -178,18 +182,29 @@ export function ThreadsScreen(props: {
       ),
     [filteredRows, query, projectName, hostLabel],
   );
+  // Folders alone draws its empty groups, and only in the whole list.
+  const whole =
+    query.trim() === "" &&
+    !restricted &&
+    collectionId === undefined &&
+    saved === undefined &&
+    heldProject === "all" &&
+    inboxHostFilter === "all" &&
+    props.role === "all";
   // A snooze that runs out moves its thread with no word from the computer.
   const now = useMinute();
   const groups = useMemo(
     () =>
       arrangeMobileThreads({
         rows: shown,
-        arrangement: props.arrangement,
+        arrangement,
         projectName,
         isScratchProject,
+        folders: threadFolders.current,
+        whole,
         now,
       }),
-    [isScratchProject, now, projectName, props.arrangement, shown],
+    [isScratchProject, now, projectName, arrangement, shown, threadFolders, whole],
   );
   // A computer in the view may have its first matching row on a later page.
   const viewHosts = hosts
@@ -218,13 +233,14 @@ export function ThreadsScreen(props: {
           index,
           id: group.id,
           count: group.rows.length,
-          arrangement: props.arrangement,
+          arrangement,
         })
           ? formatScreenshotSafeLabel(group.label)
           : undefined,
         rows: group.rows,
         folded: folded.has(group.id),
-        foldable: THREAD_SHELVES.has(group.id),
+        foldable: foldsGroup(group),
+        folder: group.folder,
       })),
       props.selectedKey,
       olderSettled,
@@ -235,7 +251,7 @@ export function ThreadsScreen(props: {
       return [...items, { kind: "older-settled", key: "older-settled", count: olderSettled }];
     }
     return items;
-  }, [folded, groups, hasSettledGroup, olderSettled, props.arrangement, props.selectedKey]);
+  }, [folded, groups, hasSettledGroup, olderSettled, arrangement, props.selectedKey]);
   const toggleGroup = useCallback(
     (groupId: string) => {
       const next = new Set(livePlaceListState.threads.read().folded);
@@ -316,7 +332,7 @@ export function ThreadsScreen(props: {
   // the list, and the computer and Project pills fit the column on one line.
   const showRolePill =
     props.role === "coordinators" || (!embedded && rows.some((row) => row.coordinator === true));
-  const showArrangementPill = !embedded || props.arrangement !== "status";
+  const showArrangementPill = !embedded || arrangement !== "status";
   // One computer leaves nothing to choose. A filter left on a computer that is
   // gone keeps the pill, which is where it is cleared.
   const showComputerPill = hosts.length > 1 || inboxHostFilter !== "all";
@@ -594,8 +610,8 @@ export function ThreadsScreen(props: {
               {showArrangementPill ? (
                 <ChoicePill
                   onSelect={props.onSelectArrangement}
-                  options={MOBILE_THREAD_ARRANGEMENTS}
-                  selected={props.arrangement}
+                  options={threadArrangementChoices(threadFolders.on)}
+                  selected={arrangement}
                   testID="mobile-home-arrangement"
                   title={MOBILE_COPY.arrangement}
                 />
@@ -619,6 +635,14 @@ export function ThreadsScreen(props: {
                 last
                 onPress={() => props.onOpenActivity?.(overviewId)}
                 testID="mobile-threads-project-overview"
+              />
+            ) : null}
+            {arrangement === "folders" && threadFolders.current.folders.length === 0 ? (
+              <ListNote
+                icon="folder-outline"
+                last
+                testID="mobile-threads-first-folder"
+                text={t("Hold a thread and choose Move to folder to make your first folder.")}
               />
             ) : null}
             <AwayRecap onOpenThread={props.onOpenThread} />
@@ -756,7 +780,7 @@ export function ThreadsScreen(props: {
       <ThreadViewsSheet
         visible={viewsOpen}
         shared={shared}
-        arrangement={props.arrangement}
+        arrangement={arrangement}
         onSelectArrangement={props.onSelectArrangement}
         project={heldProject}
         role={props.role}

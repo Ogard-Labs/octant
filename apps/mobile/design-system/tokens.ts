@@ -899,6 +899,9 @@ export type ThemeColors = {
   palettePurple: string;
   paletteGreen: string;
   paletteTeal: string;
+  paletteRed: string;
+  paletteYellow: string;
+  palettePink: string;
   /** In-content links retain the selected colour style. */
   link: string;
   /** Active interactive accent (Colour) or strong neutral ink (Mono / increased contrast). */
@@ -1071,6 +1074,9 @@ function resolveMobileColors(
   const paletteOrange = readableAccent(token("palette-orange"), scheme, grounds);
   const palettePurple = readableAccent(token("palette-purple"), scheme, grounds);
   const paletteTeal = readableAccent(token("palette-teal"), scheme, grounds);
+  const paletteRed = readableAccent(token("palette-red"), scheme, grounds);
+  const paletteYellow = readableAccent(token("palette-yellow"), scheme, grounds);
+  const palettePink = readableAccent(token("palette-pink"), scheme, grounds);
 
   const glassFillThin = withAlpha(card, light ? 0.64 : 0.56);
   const glassFillRegular = withAlpha(elevated, light ? 0.8 : 0.72);
@@ -1140,6 +1146,9 @@ function resolveMobileColors(
     palettePurple,
     paletteGreen,
     paletteTeal,
+    paletteRed,
+    paletteYellow,
+    palettePink,
     link,
     accent,
     accentForeground,

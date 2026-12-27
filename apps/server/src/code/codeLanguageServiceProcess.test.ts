@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import {
   existsSync,
   lstatSync,
@@ -49,6 +50,7 @@ import {
 import { configureSandboxRestrictionsAuthority } from "../process/sandboxRuntimePolicy";
 import { deriveCodeFileId } from "./codeFileIdentity";
 import { withProjectExtraFolders } from "./codeProjectFolderRoot";
+import { CodeToolchainRegistry } from "./codeToolchainRegistry";
 import {
   CodeLanguageService,
   type CodeLanguageAgentReadResult,
@@ -189,7 +191,7 @@ function harness(input: {
   readonly effectiveThread?: CodeLanguageServiceOptions["authority"]["effectiveThread"];
   readonly processes?: Pick<
     NonNullable<ConstructorParameters<typeof LanguageServerProcessPort>[0]>,
-    "platform" | "stopWindowsTree"
+    "platform" | "stopWindowsTree" | "spawn"
   >;
   readonly usesProjectToolchain?: CodeLanguageServiceOptions["usesProjectToolchain"];
 }): Harness {
@@ -721,6 +723,99 @@ describe("Code language service authority", () => {
       reason: "confinement-unavailable",
     });
   });
+
+  it.each([
+    { platform: "darwin", preset: "sourcekit-lsp", file: "main.swift", expected: "1" },
+    { platform: "linux", preset: "sourcekit-lsp", file: "main.swift", expected: undefined },
+    { platform: "darwin", preset: "gopls", file: "main.go", expected: undefined },
+  ] as const)(
+    "selects in-process SourceKit only for the macOS Swift preset ($platform, $preset)",
+    async ({ platform, preset, file, expected }) => {
+      const paths = workspace();
+      writeFileSync(join(paths.checkout, file), "");
+      const bin = join(paths.root, "bin");
+      const lib = join(paths.root, "lib");
+      const framework = join(lib, "sourcekitdInProc.framework", "sourcekitdInProc");
+      mkdirSync(bin);
+      mkdirSync(dirname(framework), { recursive: true });
+      writeFileSync(join(bin, preset), "fixture", { mode: 0o755 });
+      writeFileSync(framework, "in-process");
+      writeFileSync(join(lib, "libsourcekitd.dylib"), "XPC");
+      writeFileSync(join(lib, "libIndexStore.dylib"), "index");
+      const registry = new CodeToolchainRegistry({
+        settings: () => undefined,
+        env: () => ({ PATH: bin, SOURCEKIT_TOOLCHAIN_PATH: paths.outside }),
+        platform,
+      });
+      const [component] = registry.languageServerComponents();
+      if (component === undefined) throw new Error("Missing language server preset");
+      const environments: NodeJS.ProcessEnv[] = [];
+      const test = harness({
+        ...paths,
+        component,
+        platform: platform === "darwin" ? "macos" : "linux",
+        confinement: passthrough,
+        approvals: { holds: () => true, record: () => "recorded" },
+        egress: {
+          start: async () => ({
+            status: "listening",
+            endpoint: { kind: "loopback", port: 9 },
+            token: "language-server-egress",
+            close: async () => undefined,
+          }),
+        },
+        processes: {
+          platform,
+          spawn: (_command, _args, options) => {
+            environments.push(options.env);
+            return spawn(process.execPath, [fakeServer], { ...options, detached: true });
+          },
+        },
+      });
+      expect(await test.open(file)).toMatchObject({ status: "refused", reason: "plan-read-only" });
+      expect(environments).toEqual([]);
+      test.state.thread = codeThread({ executionPolicy: "approval-gated" });
+      test.state.threads = [test.state.thread];
+      expect((await test.open(file)).status).toBe("synced");
+      expect(environments).toHaveLength(1);
+      const [env] = environments;
+      expect(env?.SOURCEKIT_LSP_RUN_SOURCEKITD_IN_PROCESS).toBe(expected);
+      const toolchain = env?.SOURCEKIT_TOOLCHAIN_PATH;
+      if (expected === undefined) {
+        expect(toolchain).toBeUndefined();
+        return;
+      }
+      if (toolchain === undefined) throw new Error("Missing Swift toolchain");
+      expect(dirname(toolchain)).toBe(env?.TMPDIR);
+      expect(realpathSync(join(toolchain, "bin"))).toBe(bin);
+      const libraries = join(toolchain, "lib");
+      expect(realpathSync(join(libraries, "libsourcekitdInProc.dylib"))).toBe(framework);
+      expect(realpathSync(join(libraries, "libIndexStore.dylib"))).toBe(
+        join(lib, "libIndexStore.dylib"),
+      );
+      expect(existsSync(join(libraries, "libsourcekitd.dylib"))).toBe(false);
+
+      // Restart with a toolchain shipping only the dylib, then with neither
+      // library. Never reuse a prior server's writable links.
+      const restart = async () => {
+        test.state.turnedOff = true;
+        await test.service.sweep();
+        test.state.turnedOff = false;
+        syncedFileId(await test.open(file));
+        return environments.at(-1)?.SOURCEKIT_TOOLCHAIN_PATH;
+      };
+      rmSync(framework);
+      const dylib = join(lib, "libsourcekitdInProc.dylib");
+      writeFileSync(dylib, "in-process");
+      const next = await restart();
+      if (next === undefined) throw new Error("Missing Swift toolchain after restart");
+      expect(existsSync(toolchain)).toBe(false);
+      expect(realpathSync(join(next, "lib", "libsourcekitdInProc.dylib"))).toBe(dylib);
+      rmSync(dylib);
+      expect(await restart()).toBeUndefined();
+      expect(existsSync(next)).toBe(false);
+    },
+  );
 
   it("suspends a repository-tooling server's Project rules while a tainted thread of any Project can write its folder", async () => {
     const scopes: LanguageServerEgressScope[] = [];

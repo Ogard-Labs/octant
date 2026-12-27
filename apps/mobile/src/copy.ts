@@ -59,6 +59,7 @@ export const MOBILE_COPY = {
   countedNoneToReview: t("No finished turns waiting."),
   projects: t("Projects"),
   arrangement: t("Arrange"),
+  moveToFolder: t("Move to folder…"),
   threadsNone: t("No threads yet. Start one with New."),
   allProjects: t("All Projects"),
   newThread: t("New thread"),

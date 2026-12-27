@@ -162,8 +162,8 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
   const { minimum } = environmentWidths(useTypographyProjection("ui").fontSize);
   // Pinned, Environment is a column of the thread's own beside the panel, and
   // a wide workspace shows all three by lending it some of the Browser's
-  // default width. Never borrow from another pane. Unpinned it is one line
-  // under the thread's header and needs no room.
+  // default width. Never borrow from another pane. Unpinned it floats
+  // over the thread and needs no room.
   const pinned = useEnvironmentPinned();
   const reserve =
     inspecting &&

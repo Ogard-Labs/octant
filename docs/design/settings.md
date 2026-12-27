@@ -1292,7 +1292,9 @@ older hosts cannot replay settings they do not understand.
   choice and Navigator cannot change it.
   Turning on Thread folders reveals **Let agents propose folders** (on by
   default) and **Auto-file new threads** (off by default). Turning it off
-  keeps saved folders and rules. Links from This computer and Sidebar follow
+  keeps saved folders and rules. The person's paired phone has the same
+  Thread folders switch for each computer under Settings › Threads, and the
+  two choices under it stay on the computer. Links from This computer and Sidebar follow
   the controls here. A hidden folder option leads to the Thread folders switch.
 - **Browser and cloud** holds two host switches, both off by default.
   With [Browser page tools](browser-agent-tool.md#page-declared-tools) on,
