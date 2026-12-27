@@ -204,6 +204,32 @@ describe("EnvironmentThreadIssues", () => {
     expect(getIssue).toHaveBeenCalledTimes(2);
   });
 
+  it("asks once for a linked issue while each streamed event hands over a new list of the same links", async () => {
+    const answer = Promise.withResolvers<void>();
+    const getIssue = vi.fn(async (key: string) => {
+      await answer.promise;
+      return {
+        kind: "resolved" as const,
+        title: `Title of ${key}`,
+        url: `https://linear.app/ogard/issue/${key}`,
+        state: "open" as const,
+      };
+    });
+    const asking: TrackerReferenceResolvePorts = { linear: { available: true, getIssue } };
+    const view = () => (
+      <TrackerReferenceProvider ports={asking}>
+        <EnvironmentThreadIssues linkedIssues={linked(linear("ENG-7"))} />
+      </TrackerReferenceProvider>
+    );
+    const { rerender } = render(view());
+    await waitFor(() => expect(getIssue).toHaveBeenCalled());
+    rerender(view());
+    rerender(view());
+    answer.resolve();
+    expect(await screen.findByText("Title of ENG-7")).toBeVisible();
+    expect(getIssue).toHaveBeenCalledTimes(1);
+  });
+
   it("draws nothing for a thread that touched no issues", () => {
     const { container } = render(
       <EnvironmentThreadIssues issues={{ items: [], hiddenCount: 0 }} />,
