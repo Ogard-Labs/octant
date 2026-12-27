@@ -2307,8 +2307,9 @@ one constant (`CANVAS_DECK_KIT_SCHEMA_VERSION`).
   theme or Reduce motion reaches it, and its slides are measured in its own
   window. On desktop it carries the app window's frame and WebRTC guards and
   opens full screen on a display the app is not on, or as a window
-  when there is one display; the desktop app opens no other window from a
-  page, and the audience window navigates nowhere and opens nothing. In a
+  when there is one display. Apart from the
+  [menu-bar chat](workspace.md#desktop-menu-bar), this is the only blank
+  window a desktop page may open. It navigates nowhere and opens nothing. In a
   browser it is a pop-up the presenter moves to the other display; when the
   browser refuses it, Present says so and keeps the Notes panel.
 - **Craft and checks.** `describe` with guide `deck` returns the deck craft

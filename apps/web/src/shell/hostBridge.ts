@@ -62,7 +62,10 @@ import type {
   HubWindowIntroductionOutcome,
   HubWindowIntroductionRequest,
   LocalPluginFolderPickerResult,
+  MenuBarNavigatorStatus,
   MenuBarOpenThread,
+  MenuBarRecentThread,
+  MenuBarTask,
   OpenInApplicationDescriptor,
   PairedComputer,
   PairedComputerAnswer,
@@ -128,7 +131,10 @@ export type {
   HostCapabilities,
   KeepAwakeStatus,
   LocalPluginFolderPickerResult,
+  MenuBarNavigatorStatus,
   MenuBarOpenThread,
+  MenuBarRecentThread,
+  MenuBarTask,
   OpenInApplicationDescriptor,
   PairedComputer,
   PairedComputerAnswer,
@@ -586,8 +592,14 @@ export interface OctantHostBridge
   readonly setManagedToolAutomaticUpdates?: (enabled: boolean) => Promise<unknown>;
   readonly notifyAttention?: (request: AttentionNotificationRequest) => Promise<void>;
   /** Tells the menu bar which thread this window shows, so its done row clears. */
-  readonly setMenuBarOpenThread?: (thread: MenuBarOpenThread | null) => Promise<void>;
-  readonly subscribeMenuBarTask?: (listener: (target: MenuBarOpenThread) => void) => () => void;
+  readonly setMenuBarOpenThread?: (
+    thread: MenuBarOpenThread | null,
+    recent?: ReadonlyArray<MenuBarRecentThread>,
+    navigatorStatus?: MenuBarNavigatorStatus,
+  ) => Promise<void>;
+  readonly subscribeMenuBarTask?: (listener: (target: MenuBarTask) => void) => () => void;
+  /** Bring this workspace to the front when leaving the menu-bar chat. */
+  readonly showMenuBarWindow?: () => Promise<void>;
   readonly setAttentionBadge?: (count: number) => Promise<void>;
   /**
    * Closes the network of the surface a running Canvas prototype is drawn in.

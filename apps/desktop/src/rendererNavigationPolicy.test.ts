@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import {
   createRendererNavigationPolicy,
   installRendererNavigationGuards,
+  NAVIGATOR_PANEL_WINDOW_NAME,
+  navigatorPanelWindowOptions,
+  type NavigatorPanelWindowOptions,
   PRESENT_AUDIENCE_WINDOW_NAME,
   presentAudienceWindowOptions,
 } from "./rendererNavigationPolicy";
@@ -76,9 +79,9 @@ describe("renderer navigation policy", () => {
   });
 });
 
-describe("Present's audience window", () => {
+describe("guarded blank windows", () => {
   type OpenHandler = (details: { readonly url: string; readonly frameName?: string }) => unknown;
-  const port = () => {
+  const port = (takeNavigatorPanel?: () => NavigatorPanelWindowOptions | undefined) => {
     let openHandler: OpenHandler | undefined;
     const children: Array<{
       on: ReturnType<typeof vi.fn>;
@@ -90,8 +93,9 @@ describe("Present's audience window", () => {
       setWindowOpenHandler: (handler: OpenHandler) => {
         openHandler = handler;
       },
-      presentAudience: {
-        windowOptions: () =>
+      blankChildren: {
+        ...(takeNavigatorPanel === undefined ? {} : { takeNavigatorPanel }),
+        audienceWindowOptions: () =>
           presentAudienceWindowOptions(
             [
               { id: 1, bounds: { x: 0, y: 0, width: 1512, height: 982 } },
@@ -144,21 +148,80 @@ describe("Present's audience window", () => {
     expect(open({ url: "about:blank" })).toEqual({ action: "deny" });
   });
 
-  it("keeps the audience window on its blank page and lets it open nothing", () => {
-    const child = port().openChild();
-    const prevent = vi.fn();
-    for (const [event, listener] of child?.on.mock.calls ?? []) {
-      expect(["will-navigate", "will-redirect"]).toContain(event);
-      (listener as (event: { preventDefault: () => void }, details: { url: string }) => void)(
-        { preventDefault: prevent },
-        { url: "http://localhost:5173/" },
-      );
+  const tray = { x: 500, y: 0, width: 32, height: 24 };
+  const workArea = { x: 0, y: 24, width: 1512, height: 900 };
+  const panel = navigatorPanelWindowOptions(tray, workArea);
+
+  it("requires the exact blank Navigator request and a fresh grant for each panel", () => {
+    const request = { url: "about:blank", frameName: NAVIGATOR_PANEL_WINDOW_NAME };
+    expect(port().open(request)).toEqual({ action: "deny" });
+    const take = vi.fn<() => NavigatorPanelWindowOptions | undefined>().mockReturnValueOnce(panel);
+    const { open } = port(take);
+    for (const url of ["about:blank#other", "http://localhost:5173/", "https://example.org/"]) {
+      expect(open({ ...request, url })).toEqual({ action: "deny" });
     }
-    expect(prevent).toHaveBeenCalledTimes(2);
-    expect(
-      child?.open()?.({ url: "about:blank", frameName: PRESENT_AUDIENCE_WINDOW_NAME }),
-    ).toEqual({ action: "deny" });
+    expect(open({ ...request, frameName: "octant-navigator" })).toEqual({ action: "deny" });
+    expect(take).not.toHaveBeenCalled();
+    expect(open(request)).toEqual({ action: "allow", overrideBrowserWindowOptions: panel });
+    expect(open(request)).toEqual({ action: "deny" });
+    expect(take).toHaveBeenCalledTimes(2);
   });
+
+  it("places a hidden, sandboxed Navigator panel just below the tray icon", () => {
+    expect(panel).toEqual({
+      x: 318,
+      y: 28,
+      width: 396,
+      height: 212,
+      type: "panel",
+      title: "Navigator",
+      frame: false,
+      show: false,
+      skipTaskbar: true,
+      resizable: false,
+      minimizable: false,
+      maximizable: false,
+      fullscreenable: false,
+      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
+    });
+  });
+
+  it("keeps the panel within an offset display and shrinks it on a tiny work area", () => {
+    const area = { x: -1440, y: -276, width: 1440, height: 860 };
+    expect(navigatorPanelWindowOptions({ ...tray, x: -1440, y: -310 }, area)).toMatchObject({
+      x: -1440,
+      y: -276,
+    });
+    expect(navigatorPanelWindowOptions({ ...tray, x: -32, y: -300 }, area)).toMatchObject({
+      x: -396,
+      y: -272,
+    });
+    const tiny = { x: 30, y: 30, width: 280, height: 170 };
+    expect(navigatorPanelWindowOptions(tray, tiny)).toMatchObject(tiny);
+  });
+
+  it.each([PRESENT_AUDIENCE_WINDOW_NAME, NAVIGATOR_PANEL_WINDOW_NAME])(
+    "keeps %s on its blank page and lets it open nothing",
+    (frameName) => {
+      const { open, openChild } = port(() => panel);
+      expect(open({ url: "", frameName })).toMatchObject({ action: "allow" });
+      const child = openChild();
+      const prevent = vi.fn();
+      for (const [event, listener] of child?.on.mock.calls ?? []) {
+        expect(["will-navigate", "will-redirect"]).toContain(event);
+        (listener as (event: { preventDefault: () => void }, details: { url: string }) => void)(
+          { preventDefault: prevent },
+          { url: "http://localhost:5173/" },
+        );
+      }
+      expect(prevent).toHaveBeenCalledTimes(2);
+      for (const name of [PRESENT_AUDIENCE_WINDOW_NAME, NAVIGATOR_PANEL_WINDOW_NAME]) {
+        expect(child?.open()?.({ url: "about:blank", frameName: name })).toEqual({
+          action: "deny",
+        });
+      }
+    },
+  );
 
   it("opens beside the app on the one display there is", () => {
     expect(

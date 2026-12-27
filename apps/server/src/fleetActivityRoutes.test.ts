@@ -1,5 +1,6 @@
 import {
   FLEET_OFFER_WINDOWS_MEDIA_TYPE,
+  FLEET_WAIT_KIND_HEADER,
   decodePendingRequest,
   decodeProjectId,
   decodeWindowId,
@@ -30,8 +31,8 @@ const windowId = decodeWindowId("00000000-0000-4000-8000-000000000801");
 const projectId = decodeProjectId("00000000-0000-4000-8000-000000000901");
 const codeThread = "00000000-0000-4000-8000-000000000904";
 
-it("marks an offer's thread as needing you without listing the offer itself", async () => {
-  const offer = decodeWaitingAsk({
+function serviceOffer(requestedAt: string): WaitingAsk {
+  return decodeWaitingAsk({
     kind: "service-offer",
     askId: "00000000-0000-4000-8000-000000000919",
     mode: "code",
@@ -39,8 +40,12 @@ it("marks an offer's thread as needing you without listing the offer itself", as
     threadId: codeThread,
     threadTitle: "Fix the parser",
     text: "Generate an image?",
-    requestedAt: "2026-10-06T08:03:00.000Z",
+    requestedAt,
   });
+}
+
+it("marks an offer's thread as needing you without listing the offer itself", async () => {
+  const offer = serviceOffer("2026-10-06T08:03:00.000Z");
   const { route } = fixture({
     pending: [],
     asks: [offer],
@@ -102,6 +107,66 @@ const waitingChild = (kind: "child-approval" | "child-question", requestedAt: st
   });
 
 describe("fleet activity route", () => {
+  it("reports each thread's oldest wait across bound windows and orders threads by that wait", async () => {
+    const bound = decodeWindowId("00000000-0000-4000-8000-000000000802");
+    const question = waitingChild("child-question", "2026-10-06T07:59:00.000Z");
+    const decision = decodePendingRequest({
+      mode: "code",
+      kind: "decision",
+      projectId,
+      threadId: codeThread,
+      threadTitle: "Fix the parser",
+      text: "Which format?",
+      requestedAt: "2026-10-06T07:58:00.000Z",
+      options: [{ label: "Text", recommended: true }],
+      answer: {
+        threadId: codeThread,
+        checkoutId: "00000000-0000-4000-8000-000000000905",
+        operationId: "00000000-0000-4000-8000-000000000906",
+      },
+    });
+    const { route } = fixture({
+      pending: [workApproval, codeApproval],
+      boundProjectWindows: [bound],
+      childPending: async () => [question],
+      boundCodeWindows: [bound],
+      codePending: async () => [decision],
+    });
+    const body = await (await route(menuRequest()))?.json();
+    expect(body.threads).toMatchObject([
+      {
+        threadId: codeThread,
+        waitKind: "input",
+        since: decision.requestedAt,
+        activitySource: "journal",
+      },
+      {
+        threadId: workThread,
+        waitKind: "input",
+        since: question.requestedAt,
+        activitySource: "session",
+      },
+    ]);
+  });
+
+  it("sends a question's kind only when the menu asks for it, without its text or answer handle", async () => {
+    const question = decodePendingRequest({
+      ...workApproval,
+      kind: "question",
+      text: "Which quarter?",
+      options: [],
+    });
+    const { route } = fixture({ pending: [question] });
+    const legacy = request();
+    legacy.headers.set(FLEET_WAIT_KIND_HEADER, "1");
+    const older = await (await route(legacy))?.json();
+    expect(older.threads[0]).not.toHaveProperty("waitKind");
+    const menu = await (await route(menuRequest()))?.json();
+    expect(menu.threads).toEqual([{ ...older.threads[0], waitKind: "input" }]);
+    expect(menu.threads[0]).not.toHaveProperty("text");
+    expect(menu.threads[0]).not.toHaveProperty("answer");
+  });
+
   it("lists a parent thread with waiting subagents as one needs-you row read from the session", async () => {
     const { route } = fixture({
       pending: [
@@ -109,13 +174,15 @@ describe("fleet activity route", () => {
         waitingChild("child-question", "2026-10-06T08:03:00.000Z"),
       ],
     });
-    expect((await (await route(request()))!.json()).threads).toEqual([
+    const body = await (await route(menuRequest()))?.json();
+    expect(body.threads).toEqual([
       {
         mode: "work",
         threadId: workThread,
         title: "Quarterly report",
         projectName: "Reports",
         state: "needs-you",
+        waitKind: "permission",
         activitySource: "session",
         since: "2026-10-06T08:02:00.000Z",
       },
@@ -123,11 +190,11 @@ describe("fleet activity route", () => {
   });
 
   it.each([
-    ["approval", "lead-approval"],
-    ["question", "lead-question"],
+    ["approval", "lead-approval", "permission"],
+    ["question", "lead-question", "input"],
   ] as const)(
     "lists a thread whose agent waits on its own %s as one needs-you row read from the session, never the request text",
-    async (_wait, kind) => {
+    async (_wait, kind, waitKind) => {
       const { route } = fixture({
         pending: [
           decodePendingRequest({
@@ -141,7 +208,7 @@ describe("fleet activity route", () => {
           }),
         ],
       });
-      const body = await (await route(request()))?.json();
+      const body = await (await route(menuRequest()))?.json();
       expect(body.threads).toEqual([
         {
           mode: "work",
@@ -149,6 +216,7 @@ describe("fleet activity route", () => {
           title: "Quarterly report",
           projectName: "Reports",
           state: "needs-you",
+          waitKind,
           activitySource: "session",
           since: "2026-10-06T08:02:00.000Z",
         },
@@ -171,7 +239,7 @@ describe("fleet activity route", () => {
         },
       ],
     });
-    const response = await route(request());
+    const response = await route(menuRequest());
     expect(response?.status).toBe(200);
     expect(await response?.json()).toEqual({
       threads: [
@@ -181,6 +249,7 @@ describe("fleet activity route", () => {
           title: "Quarterly report",
           projectName: "Reports",
           state: "needs-you",
+          waitKind: "permission",
           activitySource: "journal",
           since: "2026-10-06T08:00:00.000Z",
         },
@@ -190,6 +259,7 @@ describe("fleet activity route", () => {
           title: "Fix the parser",
           projectName: "Reports",
           state: "needs-you",
+          waitKind: "permission",
           activitySource: "session",
           since: "2026-10-06T08:01:00.000Z",
         },
@@ -255,18 +325,33 @@ describe("fleet activity route", () => {
     expect(sources.codePending).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["2026-10-06T08:00:00.000Z", "input"],
+    ["2026-10-06T08:02:00.000Z", "permission"],
+  ] as const)(
+    "keeps the offer's window when an offer at %s shares a thread with an approval",
+    async (requestedAt, waitKind) => {
+      const bound = decodeWindowId("00000000-0000-4000-8000-000000000802");
+      const { route } = fixture({
+        pending: [codeApproval],
+        offerWindows: [bound],
+        offerPending: async () => [serviceOffer(requestedAt)],
+      });
+      const body = await (await route(menuRequest()))?.json();
+      expect(body.threads).toMatchObject([
+        {
+          threadId: codeThread,
+          waitKind,
+          since: waitKind === "input" ? requestedAt : codeApproval.requestedAt,
+          offerWindowId: bound,
+        },
+      ]);
+    },
+  );
+
   it("lists waiting service offers from bound local windows for the menu bar, while a person-paired device sees only its own", async () => {
     const boundWindow = decodeWindowId("00000000-0000-4000-8000-000000000802");
-    const boundOffer = decodeWaitingAsk({
-      kind: "service-offer",
-      askId: "00000000-0000-4000-8000-000000000921",
-      mode: "code",
-      projectId,
-      threadId: codeThread,
-      threadTitle: "Fix the parser",
-      text: "Generate an image?",
-      requestedAt: "2026-10-06T08:03:00.000Z",
-    });
+    const boundOffer = serviceOffer("2026-10-06T08:03:00.000Z");
     const { route, sources } = fixture({
       pending: [],
       offerWindows: [boundWindow],
@@ -274,6 +359,7 @@ describe("fleet activity route", () => {
     });
     const legacy = await (await route(request()))?.json();
     expect(legacy.threads[0]).not.toHaveProperty("offerWindowId");
+    expect(legacy.threads[0]).not.toHaveProperty("waitKind");
     const menu = request();
     menu.headers.set("accept", FLEET_OFFER_WINDOWS_MEDIA_TYPE);
     const localBody = await (await route(menu))?.json();
@@ -290,6 +376,8 @@ describe("fleet activity route", () => {
       },
     ]);
     expect(sources.offerPending).toHaveBeenCalledWith(boundWindow);
+    const current = await (await route(menuRequest()))?.json();
+    expect(current.threads).toEqual([{ ...localBody.threads[0], waitKind: "input" }]);
 
     sources.offerPending.mockClear();
     const deviceId = "22222222-2222-4222-8222-222222222222" as DeviceId;
@@ -415,7 +503,9 @@ describe("fleet activity route", () => {
 
   it("refuses a read without the window capability", async () => {
     const { route, sources } = fixture();
-    const response = await route(new Request("http://127.0.0.1/api/fleet-activity"));
+    const menu = menuRequest();
+    menu.headers.delete("x-octant-window-capability");
+    const response = await route(menu);
     expect(response?.status).toBe(401);
     expect(sources.pending).not.toHaveBeenCalled();
   });
@@ -444,13 +534,15 @@ describe("fleet activity route", () => {
   it("does not include other windows' bound waits for a device the person paired", async () => {
     const bound = decodeWindowId("00000000-0000-4000-8000-000000000802");
     const { route, sources } = fixture({
-      pending: [],
+      pending: [workApproval],
       boundCodeWindows: [bound],
       codePending: async () => [codeApproval],
       boundProjectWindows: [bound],
       childPending: async () => [waitingChild("child-approval", "2026-10-06T08:02:00.000Z")],
     });
     const remote = new Request("http://127.0.0.1/api/fleet-activity");
+    remote.headers.set("accept", FLEET_OFFER_WINDOWS_MEDIA_TYPE);
+    remote.headers.set(FLEET_WAIT_KIND_HEADER, "1");
     const deviceId = "22222222-2222-4222-8222-222222222222" as DeviceId;
     const scopeId = decodeWindowId(deviceId);
     const principal = createRemoteDevicePrincipal({
@@ -469,7 +561,10 @@ describe("fleet activity route", () => {
     });
     const response = await route(remote);
     expect(response?.status).toBe(200);
-    expect(await response?.json()).toEqual({ threads: [], truncated: false });
+    const body = await response?.json();
+    expect(body.threads).toEqual([expect.objectContaining({ threadId: workThread })]);
+    expect(body.threads[0]).not.toHaveProperty("waitKind");
+    expect(body.threads[0]).not.toHaveProperty("offerWindowId");
     expect(sources.pending).toHaveBeenCalledExactlyOnceWith(
       scopeId,
       "person-paired-device",
@@ -510,6 +605,13 @@ function request(search = ""): Request {
   return new Request(`http://127.0.0.1/api/fleet-activity${search}`, {
     headers: { "x-octant-window-capability": capability },
   });
+}
+
+function menuRequest(): Request {
+  const menu = request();
+  menu.headers.set("accept", FLEET_OFFER_WINDOWS_MEDIA_TYPE);
+  menu.headers.set(FLEET_WAIT_KIND_HEADER, "1");
+  return menu;
 }
 
 function fixture(
