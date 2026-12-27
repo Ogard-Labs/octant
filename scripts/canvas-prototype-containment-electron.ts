@@ -65,6 +65,8 @@ const hostEntry = process.env.OCTANT_PROBE_HOST ?? "";
 const packagedApp = process.env.OCTANT_PROBE_PACKAGED_APP ?? "";
 const bridgeSecret = process.env.OCTANT_PROBE_BRIDGE_SECRET ?? "";
 const watchMs = Number(process.env.OCTANT_PROBE_WATCH_MS ?? "9000");
+/** How long a page may take to start. Beside other work a CI Mac took over nine seconds (2026-12-26). */
+const START_MS = 30_000;
 
 app.setPath("userData", mkdtempSync(join(tmpdir(), "octant-prototype-probe-")));
 const hostLogPath = join(app.getPath("userData"), "host-net.json");
@@ -86,6 +88,21 @@ function finish(result: Record<string, unknown>): never {
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Waits for a page's first heartbeat, so that what it is watched for counts
+ * from when it runs. One that never starts is watched all the same, and then
+ * fails for having sent nothing.
+ */
+async function pageStarted(
+  bridge: () => ReadonlyArray<BridgeRecord> | Promise<ReadonlyArray<BridgeRecord>>,
+): Promise<void> {
+  const deadline = Date.now() + START_MS;
+  while (Date.now() < deadline) {
+    if ((await bridge()).some((message) => message.type === "heartbeat")) return;
+    await sleep(50);
+  }
+}
 
 interface LogReading {
   /** Whether the log holds the given address at all: the page's own requests were logged. */
@@ -244,6 +261,7 @@ async function pointerRun(): Promise<never> {
     scaleFactor: 2,
   });
   if (opened.status !== "open") finish({ mode, prepared, opened });
+  await pageStarted(() => recorded.bridge);
   await sleep(4000);
   const taken = () =>
     recorded.bridge
@@ -346,6 +364,7 @@ async function containedRun(): Promise<never> {
     ...declared,
   });
   if (opened.status !== "open") finish({ mode, prepared, opened });
+  await pageStarted(() => recorded.bridge);
   await sleep(watchMs);
   // The reserved shortcut and a plain Escape, sent as a person's keys would
   // be. The page listens for both and reports what it saw.
@@ -415,10 +434,11 @@ async function uncontainedRun(): Promise<ReadonlyArray<BridgeRecord>> {
     addEventListener("message", (event) => { if (event.source === frame.contentWindow) window.__bridge.push(event.data); });
     document.body.append(frame);
     0`);
+  const heard = async () =>
+    (await window.webContents.executeJavaScript("window.__bridge")) as ReadonlyArray<BridgeRecord>;
+  await pageStarted(heard);
   await sleep(watchMs);
-  return (await window.webContents.executeJavaScript(
-    "window.__bridge",
-  )) as ReadonlyArray<BridgeRecord>;
+  return await heard();
 }
 
 app.whenReady().then(async () => {
