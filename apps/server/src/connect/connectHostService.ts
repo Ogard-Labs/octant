@@ -322,6 +322,7 @@ export class ConnectHostService {
   /** Picks up where the last run left off, and forgets keys no sign-in uses. */
   start(): void {
     this.#later(() => this.#reconcile());
+    void this.#learnShareAddress().catch(() => undefined);
   }
 
   stop(): void {
@@ -456,6 +457,26 @@ export class ConnectHostService {
       connectAddress: signedIn.address,
       hello: key.hello(signedIn.address, CONNECT_ROUTES.open, request, this.#now()),
     };
+  }
+
+  /**
+   * Whoever runs the service may have moved its share service since this
+   * computer signed in. Where links go stays the person's choice.
+   */
+  async #learnShareAddress(): Promise<void> {
+    const { signedIn: asked } = this.#state;
+    if (asked === undefined || asked.ended === true) return;
+    const about = await this.#client.about(asked.address);
+    if (about.status === "refused") return;
+    const { shareAddress } = about.value;
+    await this.#next(async () => {
+      const { signedIn } = this.#state;
+      if (signedIn?.address !== asked.address || signedIn.shareAddress === shareAddress) return;
+      const { shareAddress: _before, ...rest } = signedIn;
+      this.#save({
+        signedIn: { ...rest, ...(shareAddress === undefined ? {} : { shareAddress }) },
+      });
+    });
   }
 
   /** A pass to publish one link on Connect's own share service; undefined for any other service. */
