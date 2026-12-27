@@ -63,7 +63,7 @@ import { ProjectMark } from "./ProjectMark";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantContextMenu } from "../ui/base/OctantContextMenu";
-import { RAIL_PROJECT_LIMIT } from "../shell/SidebarRail";
+import { RAIL_FULL_REASON, RAIL_PROJECT_LIMIT } from "../shell/SidebarRail";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantField, OctantFieldLabel } from "../ui/base/OctantField";
@@ -346,9 +346,6 @@ function CodeProjectViewGlyph(props: {
  * read as data loss.
  */
 const FILTERED_THREADS_EMPTY_MESSAGE = "No threads match. Nothing was deleted. Clear the filters.";
-
-/** Why Pin to rail is disabled once the rail holds as many Projects as it draws. */
-const RAIL_FULL_REASON = `The rail holds ${RAIL_PROJECT_LIMIT} Projects`;
 
 const PROJECT_SORT_ITEMS: ReadonlyArray<OctantMenuItem> = [
   {

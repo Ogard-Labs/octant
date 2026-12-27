@@ -14,6 +14,7 @@
 }
 
 .project-card {
+  position: relative;
   display: grid;
   min-width: 0;
 }
@@ -47,6 +48,34 @@
   min-width: 0;
   align-items: center;
   gap: var(--oct-space-3);
+}
+
+/* Pin to rail stands on the mark's line at the card's end and waits for the
+   pointer or the keyboard. What is pinned the rail itself shows. */
+.project-card__pin {
+  position: absolute;
+  top: calc(var(--oct-space-4) + 3px);
+  right: var(--oct-space-3);
+  opacity: 0;
+}
+
+.project-card:is(:hover, :focus-within) .project-card__pin {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .project-card__pin {
+    opacity: 1;
+  }
+}
+
+.project-card__pin[aria-disabled="true"] > svg {
+  opacity: var(--oct-disabled-opacity);
+}
+
+/* The name ends before the pin whether or not it shows, so it never moves. */
+.project-card:has(.project-card__pin) .project-card__top {
+  padding-inline-end: var(--oct-space-8);
 }
 
 .project-card__name {

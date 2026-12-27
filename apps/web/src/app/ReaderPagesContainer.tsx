@@ -77,6 +77,7 @@ import type { ShellActions } from "./shellActions";
 import { archiveReaderOf } from "./archiveReader";
 import { listedThreadSettle } from "./listedThreadSettle";
 import type { ThreadRestShellActions } from "./threadRestRowActions";
+import type { RailPins } from "./useRailPins";
 
 type ProjectController = ReturnType<typeof useProjectController>;
 type ShellController = ReturnType<typeof useShellController>;
@@ -178,6 +179,8 @@ export interface ReaderPagesContainerProps {
   /** Only populated while the Automation center is open. */
   readonly automationCatalogSource?: AutomationCatalogSource;
   readonly availabilityByProject: ProjectController["availabilityByProject"];
+  /** Pinning a Project to the icon rail from its card; absent in a window that draws no rail. */
+  readonly railPins?: RailPins;
   readonly boundCodeProjectId: ShellController["boundCodeProjectId"];
   readonly clients: ReturnType<typeof createLaunchedShellClients>;
   /** The clients the Inbox answers a host-held ask through, kept by identity. */
@@ -967,6 +970,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
               : {})}
             onOpenProject={(project) => void openSelectedProject(project)}
             projects={listedProjects(allProjects)}
+            {...(props.railPins === undefined ? {} : { railPins: props.railPins })}
             {...(activeProjectId === undefined ? {} : { selectedProjectId: activeProjectId })}
           />
         </div>

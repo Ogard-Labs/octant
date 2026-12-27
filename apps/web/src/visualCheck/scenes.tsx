@@ -1466,6 +1466,11 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
           onCloneRepositories={noop}
           onOpenProject={noop}
           projects={DIRECTORY_PROJECTS}
+          railPins={{
+            pinnedIds: new Set([String(CODE_PROJECT.id)]),
+            pinnableIds: new Set(DIRECTORY_PROJECTS.map((project) => String(project.id))),
+            onChange: noop,
+          }}
           selectedProjectId={CODE_PROJECT.id}
           workByProject={
             new Map(

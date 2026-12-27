@@ -255,10 +255,14 @@ to the directory. Neither view adds a second sidebar. Other destinations
 replace the directory while preserving the underlying Project selection.
 
 **Pinning Projects to the rail.** A Project can be pinned to the icon rail from
-its row menu in the sidebar (Pin to rail, then Unpin from rail) or unpinned from
-the context menu of its tile (the context-menu key or Shift+F10 opens it from the
-keyboard). A pinned Project is a tile after Projects and More, under the rail's last
-divider, in the order it was pinned, in the rail beside the sidebar and in the
+its row menu in the sidebar or its card on the Projects page (Pin to rail, then
+Unpin from rail), or unpinned from the context menu of its tile (the context-menu
+key or Shift+F10 opens it from the keyboard). The card's pin stands beside the
+card's own button, so pressing it leaves the page open. It shows with the pointer
+or the keyboard on the card, and always on a touch screen. It is absent where the
+rail would draw no tile: an archived Project, a Project of a mode that is off, and
+a window without the rail. A pinned Project is a tile after Projects and More,
+under the rail's last divider, in the order it was pinned, in the rail beside the sidebar and in the
 collapsed rail, where it stands at the same height; it shows the Project's icon or its initial, is named in the
 label beside the rail, and is current while that Project is the open one.
 A pinned Code Project always opens its conversation and preserves the remembered
@@ -267,7 +271,7 @@ collapsed rail the automatic list follows them and fills
 what is left of six Project tiles without repeating a pinned one; the rail draws no more
 than six pinned tiles, so a long list of pins never pushes the account face out
 of the window; once six Projects are pinned, Pin to rail in another
-Project's menu is disabled with the reason "The rail holds 6 Projects" and
+Project's menu or on its card is held back with the reason "The rail holds 6 Projects" and
 Unpin from rail stays available, and pins saved beyond six are kept, and the Projects page still lists every Project. Pins
 are the shell setting `sidebarPinnedProjects`, a list of Project ids saved the
 way the sidebar destinations are; a store saved before pins decodes to none, and
@@ -823,8 +827,9 @@ Overview until switched). Its pane header keeps **Workers** beside
 routing…**). In a narrow pane Workers drops its word and keeps its icon and
 count, so the Project's name stays; narrower still, the switch offers only the
 view that is not open, and the Workers panel lies over the conversation. On
-Code it shows **New coordinator**, worker activity, pending decisions, the Project's reports, and a folded
-**Project brief**. The brief's
+Code it shows worker activity, pending decisions, the Project's reports, and a folded
+**Project brief**. It offers no **New coordinator**, because this conversation is the
+Project's one dedicated coordinator (maintainer decision, 2026-12-27). The brief's
 closed line says how workers start and whether they are reviewed on their own;
 opening it loads the model roles in use by name, the Project's and the
 orchestration instructions, and the Project's memory, with **Edit in
