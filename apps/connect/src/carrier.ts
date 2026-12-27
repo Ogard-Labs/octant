@@ -86,6 +86,8 @@ interface AccountLoad {
   allowedAt: number;
   /** Those with something held back, the one whose turn it is first. */
   readonly waiting: Set<LineLoad>;
+  /** What is about to be carried another way than over a connection. */
+  spending: number;
 }
 
 /**
@@ -132,19 +134,49 @@ export class Carrier {
     return new Map([...this.#accounts].map(([accountId, { carried }]) => [accountId, carried]));
   }
 
-  join(line: CarrierLine): void {
-    let account = this.#accounts.get(line.accountId);
-    if (account === undefined) {
-      account = {
-        lines: new Set(),
-        queued: 0,
-        carried: 0,
-        allowance: this.#burst,
-        allowedAt: this.#now(),
-        waiting: new Set(),
-      };
-      this.#accounts.set(line.accountId, account);
+  #account(accountId: string): AccountLoad {
+    const held = this.#accounts.get(accountId);
+    if (held !== undefined) return held;
+    const account: AccountLoad = {
+      lines: new Set(),
+      queued: 0,
+      carried: 0,
+      allowance: this.#burst,
+      allowedAt: this.#now(),
+      waiting: new Set(),
+      spending: 0,
+    };
+    this.#accounts.set(accountId, account);
+    return account;
+  }
+
+  /**
+   * Counts what an account sends or reads without a connection, and what takes
+   * as long as that. It waits until the account may carry something again, and
+   * its connections go first.
+   */
+  async spend(accountId: string, bytes: number): Promise<void> {
+    const account = this.#account(accountId);
+    account.spending += 1;
+    try {
+      while (!this.#mayCarry(account)) {
+        const seconds = -account.allowance / this.#limits.accountBytesPerSecond;
+        await new Promise((resolve) => setTimeout(resolve, Math.min(1000, seconds * 1000 + 1)));
+      }
+      account.allowance -= bytes + PASSED_COST;
+    } finally {
+      account.spending -= 1;
     }
+  }
+
+  /** What was carried that way, for whoever looks at how much there is. */
+  count(accountId: string, bytes: number): void {
+    this.#account(accountId).carried += bytes;
+    this.#total += bytes;
+  }
+
+  join(line: CarrierLine): void {
+    const account = this.#account(line.accountId);
     const load: LineLoad = { line, account, held: [], heldBytes: 0, finishing: false, queued: 0 };
     account.lines.add(load);
     this.#lines.set(line, load);
@@ -205,7 +237,7 @@ export class Carrier {
   /** An account is remembered for a while after its last connection, so opening another gives it no more. */
   sweep(): void {
     for (const [accountId, account] of this.#accounts) {
-      if (account.lines.size === 0) this.#accounts.delete(accountId);
+      if (account.lines.size === 0 && account.spending === 0) this.#accounts.delete(accountId);
     }
   }
 

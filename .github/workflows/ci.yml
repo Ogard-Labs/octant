@@ -735,6 +735,24 @@ jobs:
           asked="$(panel code/send '{}' | jq -er 'select(.sentTo == "log") | .askedId')"
           code="$($compose logs --no-color --no-log-prefix connect | sed -n 's/.*code for the panel: \([0-9]* [0-9]*\)\..*/\1/p' | tail -1)"
           panel code/use "$(jq -cn --arg askedId "$asked" --arg code "$code" '{askedId: $askedId, code: $code}')" | grep -q '"status":"ok"'
+      - name: Back it up twice, with the files of artifact libraries
+        env:
+          CONNECT_DOMAIN: connect.localhost
+          FIRST_EMAIL: someone@example.com
+        run: |
+          export COMPOSE_FILE="$PWD/apps/connect/compose.yaml" BACKUP_DIR="$RUNNER_TEMP/backups"
+          inside() { docker compose exec -T connect sh -c "$1" </dev/null; }
+          inside 'mkdir -p /data/library/a/b && cd /data/library/a/b && echo one > 1 && echo two > 2 && echo half > x.part'
+          apps/connect/backup/octant-connect-backup
+          sleep 1
+          inside 'cd /data/library/a/b && rm 1 && echo three > 3'
+          apps/connect/backup/octant-connect-backup
+          first="$(find "$BACKUP_DIR" -maxdepth 1 -name '2*' | sort | head -1)/library/a/b"
+          last="$(find "$BACKUP_DIR" -maxdepth 1 -name '2*' | sort | tail -1)/library/a/b"
+          test "$(ls "$first" | xargs) / $(ls "$last" | xargs)" = "1 2 / 2 3"
+          test "$(cat "$last/3")" = three
+          # What did not change is there once.
+          test "$first/2" -ef "$last/2"
       - name: Hold one address to its share of connections
         run: sudo apps/connect/firewall/test.sh
       - if: failure()

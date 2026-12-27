@@ -376,20 +376,20 @@ HKDF-SHA256, whose salt is empty where none is named. Digests are SHA-256 in low
 hex. The text of a file is canonical, as [Artifact
 format](artifact-format.md#canonical-text) defines it.
 
-| What                     | Made with                                                                              | Name and parts                                                                                                                              |
-| ------------------------ | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Statement                | Host identity key, ECDSA P-256 with SHA-256                                            | `octant/library-keys/v1`, the digest of the list entry that let the computer in, the statement's number, the writing key, the receiving key |
-| A file's digest          | SHA-256                                                                                | `octant/library-place/v1`, row, number, the digest of the file before it, the digest of its text                                            |
-| File of either kind      | Writing key, Ed25519                                                                   | `octant/library-file/v1`, the digest of the file                                                                                            |
-| Code at hand             | The recovery code's signing key, Ed25519, beside a key file's signature                | `octant/library-code-here/v1`, the digest of the key file                                                                                   |
-| Library deleted          | Host identity key                                                                      | `octant/library-over/v1`, the digest of a canonical list of the rows and the number of the last file of each                                |
-| Eight digits once more   | As [accepting](octant-connect.md#accept-once): a hidden half, a signed half, then both | `octant/library-match/v1`, `-answer/v1` and `-code/v1`, with the list and the list entries of both computers in each                        |
-| Which lock key it is     | 32 bytes from the lock key                                                             | `octant/library-key-id/v1`                                                                                                                  |
-| The ring key, sealed     | ECDH with a key made for this seal, then AES-256-GCM with a random nonce               | `octant/library-seal/v1`, row, number, the public key it is sealed by, the one it is sealed to                                              |
-| The ring                 | AES-256-GCM under a key from the ring key, nonce zero                                  | `octant/library-ring/v1`, row, number                                                                                                       |
-| A locked file            | AES-256-GCM under a key from the lock key with the 32 random bytes as salt, nonce zero | `octant/library-lock/v1`, row, number, which lock key                                                                                       |
-| The code's receiving key | 48 bytes from the code, modulo the order of P-256 less one, plus one                   | `octant/library-code-receive/v1`                                                                                                            |
-| The code's signing key   | 32 bytes from the code, an Ed25519 seed                                                | `octant/library-code-sign/v1`                                                                                                               |
+| What                     | Made with                                                                              | Name and parts                                                                                                                                                             |
+| ------------------------ | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Statement                | Host identity key, ECDSA P-256 with SHA-256                                            | `octant/library-keys/v1`, the digest of the list entry that let the computer in, the statement's number, the writing key, the receiving key                                |
+| A file's digest          | SHA-256                                                                                | `octant/library-place/v1`, row, number, the digest of the file before it, the digest of its text                                                                           |
+| File of either kind      | Writing key, Ed25519                                                                   | `octant/library-file/v1`, the digest of the file                                                                                                                           |
+| Code at hand             | The recovery code's signing key, Ed25519, beside a key file's signature                | `octant/library-code-here/v1`, the digest of the key file                                                                                                                  |
+| Library deleted          | Host identity key                                                                      | `octant/library-over/v1`, the digest of a canonical text: the signed list, the entry that let the computer in, the rows with the number of the last file of each, and when |
+| Eight digits once more   | As [accepting](octant-connect.md#accept-once): a hidden half, a signed half, then both | `octant/library-match/v1`, `-answer/v1` and `-code/v1`, with the list and the list entries of both computers in each                                                       |
+| Which lock key it is     | 32 bytes from the lock key                                                             | `octant/library-key-id/v1`                                                                                                                                                 |
+| The ring key, sealed     | ECDH with a key made for this seal, then AES-256-GCM with a random nonce               | `octant/library-seal/v1`, row, number, the public key it is sealed by, the one it is sealed to                                                                             |
+| The ring                 | AES-256-GCM under a key from the ring key, nonce zero                                  | `octant/library-ring/v1`, row, number                                                                                                                                      |
+| A locked file            | AES-256-GCM under a key from the lock key with the 32 random bytes as salt, nonce zero | `octant/library-lock/v1`, row, number, which lock key                                                                                                                      |
+| The code's receiving key | 48 bytes from the code, modulo the order of P-256 less one, plus one                   | `octant/library-code-receive/v1`                                                                                                                                           |
+| The code's signing key   | 32 bytes from the code, an Ed25519 seed                                                | `octant/library-code-sign/v1`                                                                                                                                              |
 
 A zero nonce stands only where a key is used for one text ever.
 
@@ -605,13 +605,15 @@ A computer that is in has a **right**:
 - to every row that gave it keys, and to every row that a computer which gave it keys
   has a right to;
 - to every row that a recovery code opens, when that code has signed this computer's
-  first key file. A code gives none, to any row, when a computer with a right to one of
-  them had said before that file came that the code was replaced, or was at hand on a
-  computer that is off. That it was used takes no right away, so a computer that was
-  still there does not lock out the one that was recovered.
+  first key file. A code gives none, to any row, when a computer with a right to the row
+  that it was made in had said before that file came that the code was replaced, or was
+  at hand on a computer that is off. That it was used takes no right away, so a computer
+  that was still there does not lock out the one that was recovered.
 
 A computer that another one took off a list has none from before that, and a code gives
-it none either.
+it none either. The service goes by what key files say in the open, in the order they
+came. It notes at most 50,000 such things for an account. When there would be more, or
+more than 20 rows began with a code, no code gives a right there.
 
 | Request                                   | Who may                                                                                                                        | What it checks                                                                                                                                                         |
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -623,25 +625,45 @@ it none either.
 | Delete rows                               | [As above](#deleting), and those begun on a [later list](#when-the-list-is-started-over) by a computer whose list was put back | The right, or which list came first                                                                                                                                    |
 
 - **It says that something is new.** A computer that is online hears it over its open
-  contact, with nothing about what. Each looks every five minutes as well.
-- **Off until the operator turns it on**, with a limit for all accounts together.
-  Turning it off again stops new versions. It still takes key files and notes, and lets
-  people read and delete.
-- **1 GB for each account** to begin with, which the operator can change. That is about
-  25,000 versions of a 40 KB page. An account has at most 200,000 files.
+  contact, with nothing about what. Each looks every five minutes as well. Only one that
+  has said that it keeps a library is told, and it says so only to a service that has
+  answered it about one.
+- **Off until the operator turns it on.** Turning it off again stops new versions, and
+  an account that never had a library begins none. Whoever has one can still read and
+  delete it, and send key files and notes.
+- **1 GB for each account and 10 GB for all of them together** to begin with, which the
+  operator can change. 1 GB is about 25,000 versions of a 40 KB page. An account has at
+  most 200,000 files at once, a million places that ever had one, and 1,000 rows. A
+  computer begins at most 50 rows for each time that it was let in.
 - **When it is full**, new versions wait on the computer, and Settings says so. Nothing
-  old is dropped to make room. Key files and notes always fit.
+  old is dropped to make room. Key files and notes still fit, up to 16 MB and 5,000
+  files from each computer and 128 MB and 40,000 for the account. The service keeps 1 GB
+  of its disk free for them and for everything else it does.
 - **[The panel](octant-connect.md#the-panel)** shows how much each account and the whole
   service uses. It cannot open, change or list files.
-- **Its other limits hold here too:** what an account sends and reads counts toward [its
-  share](octant-connect.md#reaching-a-computer-when-away).
+- **What an account sends and reads counts toward [its
+  share](octant-connect.md#reaching-a-computer-when-away)**, and so does the work of
+  finding out who has a right to what, which grows with what its own computers put
+  there. A request that comes too soon is told how long to wait.
+- **Who sends is known before anything is read.** The request is signed over the digest
+  of what follows, and the service reads no more than was announced.
+
+_Rationale, an end to what key files may take:_ a stolen computer that is still in could
+otherwise fill the disk for everybody. Each computer has a part of its own, so it cannot
+use up what the others need to take it off.
 
 ### Backup and restore
 
-- A file never changes, so a backup copies it once. What the service knows of each is
-  copied every time.
-- What was deleted leaves the backups within 30 days, and the operator's privacy text
-  says so.
+- A file never changes, so a backup copies it once and names it again in each later one.
+  What the service knows of each is copied every time.
+- What was deleted leaves the backups on the server after 14 days, unless the operator
+  sets another time. Copies kept elsewhere last as long as the operator keeps them, and
+  the operator's privacy text says how long that is.
+- **A restore adds and never takes away.** What came since the backup stays, and so does
+  what was deleted since: a file that was dropped is not put back, and a row that is
+  over stays over.
+- The service looks its disk over once a day. A place whose file is lost there counts as
+  empty from then on, so that a computer hands it back.
 - **After a restore** the service has less than the computers. Each sends what is
   missing from its own row before anything new, and what is missing from a row whose
   computer has not come within a day. A locked file is locked anew, and the digests

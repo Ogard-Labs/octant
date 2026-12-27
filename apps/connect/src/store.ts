@@ -23,6 +23,8 @@ import {
 import { connectEntryIsIdle } from "@octant/domain/octant-connect-policy";
 import { Admissions, ADMISSION_TABLES } from "./admissions.ts";
 import { keyFingerprint, sha256Hex } from "./keys.ts";
+import { LibraryDisk } from "./libraryDisk.ts";
+import { LIBRARY_TABLES, LibraryRecords } from "./libraryRecords.ts";
 import type { Clock } from "./limits.ts";
 import { Operators, OPERATOR_TABLES } from "./operators.ts";
 import type { NewPasskey, PasskeyAlgorithm } from "./webauthn.ts";
@@ -80,6 +82,11 @@ const TABLES = `
     account_id TEXT NOT NULL REFERENCES accounts(account_id) ON DELETE CASCADE,
     entries TEXT NOT NULL, closed INTEGER NOT NULL, replaced_at INTEGER NOT NULL
   ) STRICT;
+  CREATE TABLE IF NOT EXISTS circle_order (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id TEXT NOT NULL REFERENCES accounts(account_id) ON DELETE CASCADE,
+    circle_id TEXT NOT NULL UNIQUE
+  ) STRICT;
   CREATE TABLE IF NOT EXISTS server_codes (
     email TEXT PRIMARY KEY, digest TEXT NOT NULL, expires_at INTEGER NOT NULL
   ) STRICT;
@@ -92,6 +99,7 @@ const TABLES = `
   CREATE INDEX IF NOT EXISTS passkeys_by_account ON passkeys(account_id);
   ${ADMISSION_TABLES}
   ${OPERATOR_TABLES}
+  ${LIBRARY_TABLES}
 `;
 
 /** What a restore brings back. Keys, passkeys and codes are left out on purpose. */
@@ -174,6 +182,10 @@ const NAMED_CIRCLES = `SELECT * FROM (
     UNION ALL
     SELECT circle_id, account_id, entries, closed, replaced_at FROM past_circles
   )`;
+
+const CIRCLES_WITHOUT_ORDER = `SELECT account_id, circle_id FROM (${NAMED_CIRCLES})
+  WHERE circle_id NOT IN (SELECT circle_id FROM circle_order)
+  ORDER BY replaced_at IS NULL, replaced_at`;
 
 function namedCircleOf(row: CircleRow): NamedCircle {
   return {
@@ -313,6 +325,7 @@ export class ConnectStore {
   readonly #clock: Clock;
   readonly admissions: Admissions;
   readonly operators: Operators;
+  readonly library: LibraryRecords;
 
   constructor(dataDir: string, clock: Clock = Date.now) {
     mkdirSync(dataDir, { recursive: true, mode: 0o700 });
@@ -334,6 +347,8 @@ export class ConnectStore {
     this.#db.exec(`PRAGMA user_version = ${String(SCHEMA_VERSION)}`);
     this.admissions = new Admissions(this.#db, clock);
     this.operators = new Operators(this.#db, clock);
+    this.library = new LibraryRecords(this.#db, new LibraryDisk(dataDir), clock);
+    this.#orderCircles();
   }
 
   close(): void {
@@ -479,7 +494,11 @@ export class ConnectStore {
   }
 
   deleteAccount(email: string): boolean {
-    return this.#db.query("DELETE FROM accounts WHERE email = ?").run(email).changes > 0;
+    const accountId = this.#accountId(email);
+    if (accountId === undefined) return false;
+    this.#db.query("DELETE FROM accounts WHERE account_id = ?").run(accountId);
+    this.library.disk.removeAccount(accountId);
+    return true;
   }
 
   providerLink(issuer: string, subject: string): StoredProviderLink | undefined {
@@ -960,6 +979,58 @@ export class ConnectStore {
     return row === null ? undefined : namedCircleOf(row);
   }
 
+  /** The one that stands now. */
+  standingCircle(accountId: string): NamedCircle | undefined {
+    const row = this.#db
+      .query<CircleRow, [string]>(`${NAMED_CIRCLES} WHERE account_id = ? AND replaced_at IS NULL`)
+      .get(accountId);
+    return row === null ? undefined : namedCircleOf(row);
+  }
+
+  /** How much text all the lists of an account are, which reading them takes time by. */
+  circlesLength(accountId: string): number {
+    return (
+      this.#db
+        .query<{ length: number }, [string]>(
+          `SELECT coalesce(sum(length(entries)), 0) AS length FROM (${NAMED_CIRCLES})
+           WHERE account_id = ?`,
+        )
+        .get(accountId)?.length ?? 0
+    );
+  }
+
+  /** Every circle of an account in the order they last stood, with the one that stands now last. */
+  circlesOf(accountId: string): ReadonlyArray<NamedCircle> {
+    return this.#db
+      .query<CircleRow, [string]>(
+        `${NAMED_CIRCLES} WHERE account_id = ? ORDER BY replaced_at IS NULL, replaced_at`,
+      )
+      .all(accountId)
+      .map(namedCircleOf);
+  }
+
+  /** Those from before the order was kept, as far as it can still be told. */
+  #orderCircles(): void {
+    for (const { account_id: accountId, circle_id: id } of this.#db
+      .query<Pick<CircleRow, "account_id" | "circle_id">, []>(CIRCLES_WITHOUT_ORDER)
+      .all()) {
+      this.#db
+        .query("INSERT INTO circle_order (account_id, circle_id) VALUES (?, ?)")
+        .run(accountId, id);
+    }
+  }
+
+  /** Those that were first written here after this one was. Putting it back changes nothing in that. */
+  circlesAfter(accountId: string, circleId: string): ReadonlySet<string> {
+    const rows = this.#db
+      .query<{ circle_id: string }, [string, string]>(
+        `SELECT circle_id FROM circle_order WHERE account_id = ?1
+           AND seq > (SELECT seq FROM circle_order WHERE circle_id = ?2 AND account_id = ?1)`,
+      )
+      .all(accountId, circleId);
+    return new Set(rows.map((row) => row.circle_id));
+  }
+
   /**
    * Writes in place of the list the caller checked, unless another came first.
    * A circle is one account's alone: a computer that was removed still has the
@@ -991,6 +1062,9 @@ export class ConnectStore {
              entries = excluded.entries, updated_at = excluded.updated_at`,
         )
         .run(accountId, id, JSON.stringify(entries), this.#clock());
+      this.#db
+        .query("INSERT OR IGNORE INTO circle_order (account_id, circle_id) VALUES (?, ?)")
+        .run(accountId, id);
       return "written";
     })();
   }
@@ -1062,6 +1136,8 @@ export class ConnectStore {
     try {
       this.#db.transaction(() => {
         const known = this.#db.query<CircleRow, []>(NAMED_CIRCLES).all().map(namedCircleOf);
+        this.#db.exec("CREATE TEMP TABLE kept_order AS SELECT * FROM main.circle_order");
+        const library = this.library.setAside();
         for (const table of ALL_DATA_TABLES) this.#db.exec(`DELETE FROM main.${table}`);
         const optional = RESTORED_IF_THERE.filter((table) => tables.has(table));
         for (const table of [...RESTORED_TABLES, ...optional]) {
@@ -1077,7 +1153,20 @@ export class ConnectStore {
           this.removeAddress(email);
           this.admissions.stopWaiting(email);
         }
+        const orders = tables.has("circle_order")
+          ? ["backup.circle_order", "kept_order"]
+          : ["kept_order"];
+        for (const order of orders) {
+          this.#db.exec(
+            `INSERT OR IGNORE INTO main.circle_order (account_id, circle_id)
+             SELECT account_id, circle_id FROM ${order}
+             WHERE account_id IN (SELECT account_id FROM main.accounts) ORDER BY seq`,
+          );
+        }
+        this.#db.exec("DROP TABLE kept_order");
+        this.#orderCircles();
         for (const circle of known) this.#keepAfterRestore(circle);
+        library.putBack(tables);
         // Whoever puts a backup back looks at it first, and then lets new people in.
         this.admissions.setRules({ mode: "closed" });
         this.#db.exec("INSERT OR IGNORE INTO meta (key, value) VALUES ('seeded', '1')");
