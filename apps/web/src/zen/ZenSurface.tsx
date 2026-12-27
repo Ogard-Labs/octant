@@ -1006,8 +1006,8 @@ export function ZenSurface(props: ZenSurfaceProps) {
         <div className="zen-surface__empty">
           <strong>Put your threads side by side</strong>
           <span>
-            Open Threads to pin the ones you are following, from any mode. Add brings a terminal, a
-            browser, notes, a checklist, or a timer.
+            Open Threads to pin the ones you are following. Add brings a terminal, a browser, notes,
+            a checklist, or a timer.
           </span>
         </div>
       ) : null}
@@ -1415,8 +1415,8 @@ export function ZenSurface(props: ZenSurfaceProps) {
                       {toolCandidates.length === 0 ? (
                         <p className="zen-add-picker__hint" role="status">
                           {toolTarget === "terminal"
-                            ? "No Code thread can open a terminal yet. Start a Code thread in a Project first."
-                            : "No Work or Code thread yet. Start one first."}
+                            ? "No thread can open a terminal yet. Start a thread in a Project with a checkout first."
+                            : "Start a thread with folder access first."}
                         </p>
                       ) : (
                         toolCandidates.map((entry) => (
@@ -1435,7 +1435,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
                           >
                             <span className="zen-add-target__title">{entry.title}</span>
                             <span className="zen-add-target__detail">
-                              {entry.projectLabel} · {entry.mode === "code" ? "Code" : "Work"}
+                              {entry.hostLabel} · {entry.projectLabel}
                             </span>
                           </OctantButton>
                         ))
@@ -1918,8 +1918,7 @@ const REACH_MARGIN_PX = 48;
 
 /** Where a thread runs, for the mark that stands for its Project. */
 function threadPlace(entry: ZenThreadCatalogEntry): string {
-  const mode = `${entry.mode.slice(0, 1).toUpperCase()}${entry.mode.slice(1)}`;
-  return `${entry.hostLabel} · ${mode} · ${entry.projectLabel}`;
+  return `${entry.hostLabel} · ${entry.projectLabel}`;
 }
 
 /** True when a window's title bar cannot be reached on a desk this size. */

@@ -7,7 +7,6 @@ import {
 } from "@octant/contracts/automation";
 import { useId, useState } from "react";
 import {
-  automationModeLabel,
   automationTriggerIssues,
   MAX_AUTOMATION_NAME_LENGTH,
   MAX_AUTOMATION_PROMPT_LENGTH,
@@ -178,8 +177,7 @@ export function EnvironmentRoutineForm(props: {
                   id: "new-thread",
                   label: "Starts a new thread",
                   disabled: true,
-                  disabledReason:
-                    "A Chat automation that starts new threads is made in Automations.",
+                  disabledReason: "Create an automation that starts new threads in Automations.",
                 }
               : { id: "new-thread", label: "Starts a new thread" },
             { id: "same-thread", label: "Continues in this thread" },
@@ -240,7 +238,7 @@ export function EnvironmentRoutineForm(props: {
             : props.mode === "chat"
               ? "Each run is a new turn in this thread with this task."
               : "Each run is a new turn in this thread with this task, at this thread's level when it runs."
-          : `Each run starts a new ${automationModeLabel(props.mode)} thread in this Project with this task, asking first.`}
+          : "Each run starts a new thread in this Project with this task, asking first."}
       </p>
       <div className="environment-routine__actions">
         <OctantButton className="window-no-drag" disabled={props.busy} size="sm" type="submit">

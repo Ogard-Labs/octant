@@ -258,7 +258,7 @@ describe("GitHubRepositoryOnboardingFlow", () => {
 
     await waitFor(() => expect(createProject).toHaveBeenCalledWith("repo-1", RECEIPT_ID));
     await waitFor(() => expect(onProjectCreated).toHaveBeenCalledWith("project-1", "repo-1"));
-    expect(await screen.findByText(/Code Project is ready/)).toBeInTheDocument();
+    expect(await screen.findByText(/Project is ready/)).toBeInTheDocument();
   });
 
   it("cancels an in-flight clone and preserves the repository selection", async () => {
@@ -788,8 +788,8 @@ describe("GitHubRepositoryOnboardingFlow bulk multi-profile cloning", () => {
     expect(await screen.findByText("Repos")).toBeInTheDocument();
     expect(screen.queryByText("Choose a destination folder to continue.")).toBeNull();
 
-    // Uncheck "Add cloned repositories as Code Projects" to clone to disk only.
-    fireEvent.click(screen.getByLabelText("Add cloned repositories as Code Projects"));
+    // Uncheck "Add cloned repositories as Projects" to clone to disk only.
+    fireEvent.click(screen.getByLabelText("Add cloned repositories as Projects"));
     fireEvent.click(screen.getByRole("button", { name: "Review clone plan (2)" }));
 
     expect(

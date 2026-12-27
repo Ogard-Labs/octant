@@ -3692,7 +3692,7 @@ function renderNonCodeTab(
   }
   if (tab.kind === "side-chat") {
     return (
-      <Suspense fallback={<OctantEmpty state="loading" title="Loading chat" />}>
+      <Suspense fallback={<OctantEmpty state="loading" title="Loading Side Chat" />}>
         <SideChatWorkspaceTab
           key={tab.id}
           chatClient={props.chatClient}
@@ -4384,7 +4384,7 @@ function PairedStartOnHome(
   )?.displayName;
   return (
     <p className="home-composer__elsewhere">
-      <span>{`New Code threads start on ${computer ?? "another computer"}.`}</span>
+      <span>{`New threads start on ${computer ?? "another computer"}.`}</span>
       {props.onOpenNewThread === undefined ? null : (
         <OctantButton onClick={props.onOpenNewThread} type="button" variant="outline">
           New thread
@@ -4636,7 +4636,7 @@ function ChatThreadWorkspace(props: ChatThreadWorkspaceProps) {
   // moves or the browser preview. A Tools off conversation uses none of them.
   if (controller.activeView === undefined || controller.activeView.thread.toolsOff === true) {
     return (
-      <Suspense fallback={<OctantEmpty state="loading" title="Loading chat" />}>
+      <Suspense fallback={<OctantEmpty state="loading" title="Loading thread" />}>
         <ChatWorkspace
           controller={controller}
           {...(props.hostId === undefined ? {} : { hostId: props.hostId as HostId })}
@@ -4718,7 +4718,7 @@ function OrdinaryChatThreadWorkspace(
           {...(props.hostBridge === undefined ? {} : { hostBridge: props.hostBridge })}
           threadId={props.threadId as never}
         >
-          <Suspense fallback={<OctantEmpty state="loading" title="Loading chat" />}>
+          <Suspense fallback={<OctantEmpty state="loading" title="Loading thread" />}>
             <ChatWorkspace
               {...(transfer?.notice === undefined
                 ? {}

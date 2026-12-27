@@ -1,3 +1,4 @@
+import { THREAD_TYPE_OPTIONS } from "../shell/threadTypeLabels";
 import "../styles/surface-table.css";
 import "../styles/automation.css";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
@@ -91,7 +92,6 @@ import {
   automationFinishWaitSummary,
   automationLifecycleLabel,
   automationMissedRunPolicyLabel,
-  automationModeLabel,
   automationNextRunLabel,
   automationRunIsActive,
   automationRunResultLabel,
@@ -185,9 +185,7 @@ const SORT_OPTIONS = (["recent", "name"] as const satisfies ReadonlyArray<ListSo
 
 const FILTERS: readonly { readonly value: AutomationCenterFilter; readonly label: string }[] = [
   { value: "all", label: "All" },
-  { value: "chat", label: "Chat" },
-  { value: "work", label: "Work" },
-  { value: "code", label: "Code" },
+  ...THREAD_TYPE_OPTIONS.map(({ id, label }) => ({ value: id, label })),
 ];
 
 export function AutomationCenter(props: AutomationCenterProps) {
@@ -570,7 +568,7 @@ export function AutomationCenter(props: AutomationCenterProps) {
                         value={arrangement.sort}
                       />
                       <FilterMenuGroup<AutomationCenterFilter>
-                        label="Mode"
+                        label="Threads"
                         onChange={controller.setFilter}
                         options={FILTERS}
                         separated
@@ -1425,7 +1423,6 @@ function AutomationDetail(props: {
             <dd>
               {[
                 props.projectNames.get(String(automation.projectId)) ?? "Project",
-                automationModeLabel(automation.mode),
                 String(automation.hostId) === props.localHostId
                   ? "This computer"
                   : props.environmentLabel(String(automation.hostId)),

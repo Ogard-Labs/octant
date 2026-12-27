@@ -360,9 +360,9 @@ export type CodeAttachmentClient = Pick<
  * called: the composer only offers attaching when a real client is present.
  */
 const UNAVAILABLE_ATTACHMENT_CLIENT: CodeAttachmentClient = {
-  putAttachment: () => Promise.reject(new Error("Code attachments are unavailable.")),
-  discardAttachment: () => Promise.reject(new Error("Code attachments are unavailable.")),
-  attachment: () => Promise.reject(new Error("Code attachments are unavailable.")),
+  putAttachment: () => Promise.reject(new Error("Attachments are unavailable.")),
+  discardAttachment: () => Promise.reject(new Error("Attachments are unavailable.")),
+  attachment: () => Promise.reject(new Error("Attachments are unavailable.")),
 };
 
 export interface CodeThreadWorkspaceProps {

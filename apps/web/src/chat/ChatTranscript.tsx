@@ -559,7 +559,7 @@ export function ChatTranscript(props: ChatTranscriptProps) {
       {...(detached === undefined ? {} : { followOutput: false })}
       lead={lead}
       listClassName="chat-transcript__turns thread-column"
-      listLabel="Chat transcript"
+      listLabel="Thread transcript"
       listTag="ol"
       renderItem={(turn) => {
         const userContent = resolvedContent(contentById, turn.userMessageRef, "user");
@@ -1596,7 +1596,7 @@ function AnsweredQuestionRow(props: { readonly question: ChatAttemptAnsweredQues
 }
 
 /**
- * Finished assistant prose that offers "Add to chat" when the user selects
+ * Finished assistant prose that offers "Add to thread" when the user selects
  * text. The selection becomes a composer chip, not pasted draft text. The
  * children carry whatever the attempt renders — one plain reply or a reply
  * with its reasoning folded out of the way.
@@ -1637,7 +1637,7 @@ function QuoteableAssistantBody(props: {
             type="button"
             variant="secondary"
           >
-            Add to chat
+            Add to thread
           </OctantButton>
         </div>
       )}

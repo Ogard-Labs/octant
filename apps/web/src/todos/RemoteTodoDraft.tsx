@@ -270,7 +270,7 @@ export function RemoteTodoDraft(props: {
     if (mode !== "chat" && selectedProject === undefined)
       return refuseCreate("The Project is no longer available.");
     if (selectedProject !== undefined && selectedProject.type !== mode)
-      return refuseCreate("The selected Project is not available in this mode.");
+      return refuseCreate("Choose a different Project for this thread.");
     if (selectedProject?.type === "code") return false;
 
     setBusy(true);

@@ -810,7 +810,7 @@ describe("useCodeController", () => {
       .fn()
       .mockRejectedValueOnce({
         category: "disconnected",
-        message: "The local Octant Code service is unavailable.",
+        message: "The thread service is unavailable.",
       })
       .mockResolvedValue(bootstrap());
     const client = fakeClient({ bootstrap: bootstrapCall });

@@ -388,7 +388,7 @@ export function ProjectPullRequestReviewPane(props: ProjectPullRequestReviewPane
               variant="secondary"
             >
               <MessageSquare aria-hidden="true" size={16} />
-              Open chat
+              Open thread
             </OctantButton>
           )}
           {!mergeOffered ? null : (

@@ -194,7 +194,7 @@ export function ModelRoleModels(props: ModelRoleModelsProps) {
       .then((outcome) => {
         if (outcome === "supported") setNote(`${name} can use Octant's tools.`);
         else if (outcome === "unsupported") {
-          setNote(`${name} did not call the test tool, so it stays Chat only.`);
+          setNote(`${name} did not call the test tool. Tools stay off.`);
         } else setNote(`Could not verify tools for ${name}.`);
       })
       .finally(() => setVerifying(undefined));
@@ -311,7 +311,7 @@ export function ModelRoleModels(props: ModelRoleModelsProps) {
                   ))}
                   {chatOnly ? (
                     <span className="model-role__tag">
-                      Chat only
+                      No tools
                       {props.onVerifyTools === undefined ? null : (
                         <>
                           {" · "}

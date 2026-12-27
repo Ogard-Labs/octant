@@ -56,7 +56,7 @@ function relationshipLabel(
   relationship: ThreadBoardPullRequestSummaryList["items"][number]["relationship"],
 ): string | undefined {
   if (relationship === undefined) return undefined;
-  return relationship === "promoted" ? "Promoted Code thread" : "Linked Code thread";
+  return relationship === "promoted" ? "Promoted thread" : "Linked thread";
 }
 
 /**

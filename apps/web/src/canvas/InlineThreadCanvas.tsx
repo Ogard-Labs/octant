@@ -125,12 +125,6 @@ export interface InlineCanvasThreadContext {
   readonly queueClient: ThreadMessageQueueClient;
 }
 
-const INLINE_CHOICE_MODE_NAMES: Record<InlineCanvasThreadContext["mode"], string> = {
-  chat: "Chat",
-  work: "Work",
-  code: "Code",
-};
-
 export interface InlineThreadCanvasProps {
   readonly client: CanvasClient;
   readonly card: CanvasThreadReferenceCard;
@@ -460,7 +454,7 @@ export function InlineThreadCanvas(props: InlineThreadCanvasProps) {
     }
     return {
       kind: "can-send",
-      threadLabel: `the ${INLINE_CHOICE_MODE_NAMES[thread.mode]} thread`,
+      threadLabel: "this thread",
       // A chosen look or template is kept through the person's own library;
       // the code that keeps it loads only when the person sends or keeps.
       ...(choiceKeeper === undefined

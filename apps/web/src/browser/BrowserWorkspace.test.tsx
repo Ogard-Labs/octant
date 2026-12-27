@@ -1286,7 +1286,7 @@ describe("BrowserWorkspace", () => {
     expect(screen.getByText("Browser needs a thread")).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Open it from a Work or Code thread. A page is isolated to the thread that owns it.",
+        "Open it from a thread with folder access. A page is isolated to the thread that owns it.",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText("Browser unavailable")).not.toBeInTheDocument();
@@ -2065,7 +2065,7 @@ describe("BrowserWorkspace", () => {
           "aria-pressed",
           "true",
         );
-        expect(within(bar).getByRole("button", { name: "Add to chat" })).toBeEnabled();
+        expect(within(bar).getByRole("button", { name: "Add to thread" })).toBeEnabled();
         const layer = screen.getByRole("application", { name: "Page capture to draw on" });
         expect(layer).toBeVisible();
         // Drawing opens ready for keys, not with focus left on the page body.
@@ -2134,7 +2134,7 @@ describe("BrowserWorkspace", () => {
             [20, 20],
             [120, 60],
           );
-          fireEvent.click(within(bar).getByRole("button", { name: "Add to chat" }));
+          fireEvent.click(within(bar).getByRole("button", { name: "Add to thread" }));
           await waitFor(() => expect(taken).toHaveBeenCalledOnce());
           const [file] = taken.mock.calls[0] as [File];
           expect(file.type).toBe("image/png");
@@ -2184,7 +2184,7 @@ describe("BrowserWorkspace", () => {
           const bar = await openDrawing(browser);
           const layer = screen.getByRole("application", { name: "Page capture to draw on" });
           drag(layer, [20, 20], [120, 60]);
-          fireEvent.click(within(bar).getByRole("button", { name: "Add to chat" }));
+          fireEvent.click(within(bar).getByRole("button", { name: "Add to thread" }));
           expect(
             await screen.findByText(
               "The picture was not added to the message: Choose an image-capable model to attach images.",
@@ -2199,7 +2199,7 @@ describe("BrowserWorkspace", () => {
           // It sits in the stage, so it does not move the still.
           expect(screen.getByRole("alert").closest(".browser-markup")).not.toBeNull();
           await waitFor(() =>
-            expect(within(bar).getByRole("button", { name: "Add to chat" })).toBeEnabled(),
+            expect(within(bar).getByRole("button", { name: "Add to thread" })).toBeEnabled(),
           );
         } finally {
           unsubscribe();
@@ -2218,7 +2218,7 @@ describe("BrowserWorkspace", () => {
         try {
           const browser = drawable();
           const bar = await openDrawing(browser);
-          fireEvent.click(within(bar).getByRole("button", { name: "Add to chat" }));
+          fireEvent.click(within(bar).getByRole("button", { name: "Add to thread" }));
           // The composer is still uploading; the person discards and draws again.
           fireEvent.click(screen.getByRole("button", { name: "Discard drawing" }));
           await chooseDrawOnPage();
@@ -2244,7 +2244,7 @@ describe("BrowserWorkspace", () => {
       it("says the picture waits for the thread when its composer is not open", async () => {
         const browser = drawable();
         const bar = await openDrawing(browser);
-        fireEvent.click(within(bar).getByRole("button", { name: "Add to chat" }));
+        fireEvent.click(within(bar).getByRole("button", { name: "Add to thread" }));
         expect(
           await screen.findByText("Added to the message when you open this thread"),
         ).toBeVisible();

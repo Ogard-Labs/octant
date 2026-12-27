@@ -106,7 +106,7 @@ export function BrowserUploadPermissionsSection(props: {
     : props.profiles.length === 0
       ? "This computer has no Browser profile to grant one in."
       : targets.length === 0
-        ? "No local Work or Code automation in this Project can take one yet."
+        ? "No local automation in this Project can take one yet."
         : undefined;
   // Opened from the section's menu, a review starts as the row's button started it.
   const partEditing = props.part?.editing === true;

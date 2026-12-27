@@ -78,7 +78,7 @@ function FirstSendNotice({
 
   if (!outcome || dismissed) return null;
   const { mode, threadId } = receipt;
-  const label = mode === "chat" ? "Chat" : mode === "work" ? "Work" : "Code";
+
   const resolve = async (remove = false) => {
     if (busy.current) return;
     busy.current = true;
@@ -120,7 +120,7 @@ function FirstSendNotice({
     <>
       <OctantToast
         lasting
-        title={`First ${label} message · ${threadId.slice(0, 8)}`}
+        title={`First message · ${threadId.slice(0, 8)}`}
         detail={
           error ??
           (unknown

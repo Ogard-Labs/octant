@@ -6,7 +6,7 @@ import type {
   UtcTimestamp,
 } from "@octant/contracts";
 import type { ProviderInstanceId, ProviderModelId } from "@octant/contracts";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -185,7 +185,7 @@ describe("ModelPicker", () => {
     const observedByInstance = new Map([[a.id, observed(a.id, [chat, tool])]]);
     render(<ModelPicker groups={groups([a], observedByInstance, "code")} onSelect={vi.fn()} />);
     expect(screen.getByRole("group", { name: "Tool-capable" })).toBeVisible();
-    expect(screen.getByRole("group", { name: "Chat and analysis only" })).toBeVisible();
+    expect(screen.getByRole("group", { name: "Conversation and analysis only" })).toBeVisible();
     expect(screen.getByText(/does not support tool calling|has not been verified/)).toBeVisible();
   });
 
@@ -222,7 +222,8 @@ describe("ModelPicker", () => {
     const listbox = screen.getByRole("listbox");
     listbox.focus();
     await user.keyboard("{ArrowDown}");
-    const toolOption = screen.getByRole("option", { name: /Tool/ });
+    const tools = screen.getByRole("group", { name: "Tool-capable" });
+    const toolOption = within(tools).getByRole("option", { name: /Tool/ });
     expect(toolOption.id).not.toBe("");
     expect(listbox).toHaveAttribute("aria-activedescendant", toolOption.id);
     await user.keyboard("{Enter}");

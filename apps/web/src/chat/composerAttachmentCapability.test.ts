@@ -75,7 +75,7 @@ describe("chatFileRefusal", () => {
     const textOnly = observation({ nativeAttachments: "unsupported", modalities: ["text"] });
     expect(
       chatFileRefusal(textOnly, "model-a", { type: "application/zip" }, binary, "bundle.zip"),
-    ).toMatch(/^bundle\.zip is not text.*Work or Code thread/);
+    ).toMatch(/^bundle\.zip is not text.*thread with folder access/);
   });
 });
 

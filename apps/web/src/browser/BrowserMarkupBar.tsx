@@ -54,7 +54,7 @@ export interface BrowserMarkupBarProps {
  * drawn into the picture, so each swatch shows the ink's own colour from the
  * ink table rather than an interface token. The six inks sit behind one control
  * and the two widths behind another, so the bar stays one row at an ordinary
- * dock width; Add to chat and Discard are the trailing pair and wrap together.
+ * dock width; Add to thread and Discard are the trailing pair and wrap together.
  */
 export function BrowserMarkupBar(props: BrowserMarkupBarProps) {
   const [inkOpen, setInkOpen] = useState(false);
@@ -187,7 +187,7 @@ export function BrowserMarkupBar(props: BrowserMarkupBarProps) {
           title="Put the marked-up picture in this thread's message"
           type="button"
         >
-          Add to chat
+          Add to thread
         </OctantButton>
         <OctantButton
           aria-label="Discard drawing"

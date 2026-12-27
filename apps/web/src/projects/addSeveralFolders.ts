@@ -116,7 +116,7 @@ export function describeFolderAdds(outcomes: ReadonlyArray<FolderAddOutcome>): s
   const already = outcomes.filter((outcome) => outcome.status === "already-added").length;
   const failed = outcomes.filter((outcome) => outcome.status === "failed").length;
   const parts = [
-    added === 0 ? undefined : `${countLabel(added, "Code Project")} added`,
+    added === 0 ? undefined : `${countLabel(added, "Project")} added`,
     already === 0 ? undefined : `${String(already)} already a Project`,
     failed === 0 ? undefined : `${String(failed)} could not be added`,
   ].filter((part): part is string => part !== undefined);

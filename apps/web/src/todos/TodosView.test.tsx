@@ -490,7 +490,7 @@ describe("the To-dos page layout", () => {
 });
 
 describe("starting from a to-do", () => {
-  it("starts in the to-do's only Project at once, and offers Chat or a Project when it has none", async () => {
+  it("starts in the to-do's only Project at once, and offers No Project or a Project when it has none", async () => {
     const user = userEvent.setup();
     const host = fakeHost();
     host.apply({
@@ -516,7 +516,7 @@ describe("starting from a to-do", () => {
 
     await user.click(screen.getByRole("button", { name: "Start Loose end" }));
     const choices = await screen.findAllByRole("menuitem");
-    expect(choices.map((choice) => choice.textContent)).toEqual(["Chat", "Octant web"]);
+    expect(choices.map((choice) => choice.textContent)).toEqual(["No Project", "Octant web"]);
     await user.click(choices[0] ?? document.body);
     expect(start.onStart).toHaveBeenLastCalledWith(
       expect.objectContaining({ title: "Loose end" }),

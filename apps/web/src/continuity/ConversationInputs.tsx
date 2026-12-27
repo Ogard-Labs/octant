@@ -126,9 +126,7 @@ export function ConversationInputs(props: {
                   {item.status === "included"
                     ? "Included"
                     : `Omitted: ${item.reason === "person-excluded" ? "text-only choice" : item.reason}`}
-                  <small>
-                    Source: {item.input.source.mode} thread {item.input.source.threadId}
-                  </small>
+                  <small>Source: thread {item.input.source.threadId}</small>
                 </li>
               ))}
             </ul>

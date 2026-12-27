@@ -285,7 +285,7 @@ const CANVAS_TOOL_DIALOGS = [
   "network",
   "suggestions",
 ] as const;
-const CHOICE_MODE_NAMES = { chat: "Chat", work: "Work", code: "Code" } as const;
+
 /** Whose pictures a Canvas's thread holds, by the thread's mode. */
 const IMAGE_THREAD_KINDS: Readonly<Record<string, ImageJobThreadKind | undefined>> = {
   chat: "chat-thread",
@@ -3085,7 +3085,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
             }
           : {
               kind: "can-send",
-              threadLabel: `the ${CHOICE_MODE_NAMES[reviseBase.mode]} thread`,
+              threadLabel: "this thread",
               ...answersField,
               onSendForm: async (block, answers) => {
                 const answer = [

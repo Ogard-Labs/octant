@@ -96,8 +96,8 @@ export function MoveContentReview({
       ) : null}
       {work ? (
         <span>
-          {work.source.scratch ? "No Project · New scratch folder" : work.project.name} · Work ·
-          Strict on · {accessLevelName(work.source.plan ? "plan" : "ask-first")}.{" "}
+          {work.source.scratch ? "No Project · New scratch folder" : work.project.name} · Strict on
+          · {accessLevelName(work.source.plan ? "plan" : "ask-first")}.{" "}
           {work.source.scratch ? "The original folder stays here." : "Project files stay here."} The
           next message includes up to 12,000 characters of recent history.
         </span>

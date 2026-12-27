@@ -486,7 +486,7 @@ function ModelsSection(props: ModelEndpointDetailProps & { readonly disabled: bo
             : outcome === "unsupported"
               ? {
                   tone: "neutral",
-                  text: `${String(modelId)} answered without calling a tool, so it stays Chat only.`,
+                  text: `${String(modelId)} answered without calling a tool. Tools stay off.`,
                 }
               : {
                   tone: "warning",
@@ -1042,8 +1042,8 @@ function DiagnosticsSection(props: ModelEndpointDetailProps & { readonly failing
           : observed.capabilities.appManagedTools === "supported"
             ? "Every model"
             : verified === 0
-              ? "Not verified on any model · all are Chat only"
-              : `Verified on ${verified} ${verified === 1 ? "model" : "models"} · others are Chat only`,
+              ? "No models verified for tools"
+              : `Verified on ${verified} ${verified === 1 ? "model" : "models"} · others can answer without tools`,
     },
     ...(observed === undefined
       ? []

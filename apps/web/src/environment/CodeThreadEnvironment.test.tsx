@@ -797,7 +797,7 @@ describe("CodeThreadEnvironment", () => {
       "data-environment-status",
       "unavailable",
     );
-    expect(screen.getByText("Code · No Project")).toBeVisible();
+    expect(screen.getByText("Issue 204 · No Project")).toBeVisible();
   });
 
   it("keeps open state as renderer state and closes when the pane is no longer active", async () => {

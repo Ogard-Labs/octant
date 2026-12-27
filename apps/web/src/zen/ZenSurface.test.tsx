@@ -147,9 +147,7 @@ describe("ZenSurface", () => {
     );
 
     expect(screen.getByText("Put your threads side by side")).toBeVisible();
-    expect(
-      screen.getByText(/Open Threads to pin the ones you are following, from any mode/),
-    ).toBeVisible();
+    expect(screen.getByText(/Open Threads to pin the ones you are following\./)).toBeVisible();
   });
 
   it("keeps the docked research browser out of the transformed canvas", () => {
@@ -2375,9 +2373,7 @@ describe("ZenSurface live thread cards", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add terminal" }));
     const group = screen.getByRole("group", { name: "Choose where the terminal runs" });
     expect(within(group).queryByRole("button", { name: /Thread 1/ })).not.toBeInTheDocument();
-    expect(within(group).getByRole("status")).toHaveTextContent(
-      /No Code thread can open a terminal/,
-    );
+    expect(within(group).getByRole("status")).toHaveTextContent(/No thread can open a terminal/);
   });
 
   it("offers the thread whose live composer has focus first", () => {

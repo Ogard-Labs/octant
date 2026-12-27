@@ -160,7 +160,7 @@ describe("AutomationCenter default surface", () => {
     const { client } = renderCenter();
     await screen.findByRole("list", { name: "Automations" });
 
-    await chooseFilter("Mode", "Work");
+    await chooseFilter("Threads", "Folder threads");
     await waitFor(() =>
       expect(client.list).toHaveBeenLastCalledWith(
         expect.objectContaining({ mode: "work" }),
@@ -323,7 +323,7 @@ describe("AutomationCenter detail disclosure", () => {
     const detail = await openDetail();
 
     expect(within(detail).getByText("Once at Sep 1, 2026, 09:00")).toBeVisible();
-    expect(within(detail).getByText("Docs Project · Work · This computer")).toBeVisible();
+    expect(within(detail).getByText("Docs Project · This computer")).toBeVisible();
     expect(
       within(detail).getByText("A confirmed weekly summary document exists in the Project."),
     ).toBeVisible();
@@ -887,7 +887,7 @@ describe("AutomationCenter narrow layout, keyboard, and focus", () => {
   it("uses one full-height detail view on narrow layouts and preserves list state", async () => {
     renderCenter({ narrow: true });
     await screen.findByRole("list", { name: "Automations" });
-    await chooseFilter("Mode", "Work");
+    await chooseFilter("Threads", "Folder threads");
     await userEvent.type(screen.getByLabelText("Search automations"), "weekly");
     const rows = await screen.findByRole("list", { name: "Automations" });
 

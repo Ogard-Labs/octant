@@ -1625,7 +1625,7 @@ export function useCodeController(options: CodeControllerOptions) {
         }
         if (!page.hasMore) break;
         if (page.nextCursor <= cursor || (pageCount += 1) >= 100) {
-          throw new Error("Code conversation pagination did not advance.");
+          throw new Error("The next page of this conversation could not be loaded.");
         }
         cursor = page.nextCursor;
       }

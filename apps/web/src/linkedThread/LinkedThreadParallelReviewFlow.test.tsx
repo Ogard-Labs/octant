@@ -254,7 +254,7 @@ describe("useParallelRunOutcomes", () => {
         "no-outcome",
       ]);
       expect(result.current.message).toBe(
-        state === "no-outcome" ? "This computer's Code threads could not be read." : undefined,
+        state === "no-outcome" ? "This computer's threads could not be read." : undefined,
       );
       expect(result.current.busy).toBe(false);
       expect(executeOperation).toHaveBeenCalledTimes(state === "uncommitted" ? 2 : 1);

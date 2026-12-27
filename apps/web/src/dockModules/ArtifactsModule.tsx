@@ -524,7 +524,7 @@ export default function ArtifactsModule(props: Props) {
               {creatingDesign ? "Creating design…" : "New design"}
             </OctantButton>
           }
-          detail="Artifacts created in this Chat thread show here."
+          detail="Artifacts created in this thread show here."
           icon={<Compass size={16} />}
           layout="line"
           title="No artifacts yet"

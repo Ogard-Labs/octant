@@ -141,7 +141,7 @@ export function PullRequestSwitches(props: {
     props.onAutoFix === undefined
       ? "This computer cannot change Auto-fix."
       : autoFixThread === undefined
-        ? `Link a Code thread to this ${noun} to use Auto-fix.`
+        ? `Link a thread to this ${noun} to use Auto-fix.`
         : !open && !autoFixOn
           ? `Only an open ${noun} can be fixed automatically.`
           : undefined;

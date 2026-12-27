@@ -396,10 +396,10 @@ export interface ProjectSidebarSectionProps {
   readonly onColorChange?: (projectId: ProjectId, color: ProjectColor | null) => void;
   readonly onMove: (projectId: ProjectId, pinned: boolean) => void;
   readonly onNewChatInProject?: (projectId: ProjectId) => void;
+  readonly newThreadVerb?: "thread";
   readonly onNewThreadInProject?: (projectId: ProjectId) => void;
   /** New coordinator in a Code Project's menu; absent outside Code. */
   readonly onNewCoordinatorInProject?: (projectId: ProjectId) => void;
-  readonly newThreadVerb?: "chat" | "thread";
   readonly onReorder: (
     projectId: ProjectId,
     pinned: boolean,
@@ -758,7 +758,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     );
   }, [onSearchScopeChange, searchScopeKey]);
   const onNewThread = props.onNewThreadInProject ?? props.onNewChatInProject;
-  const newThreadVerb = props.newThreadVerb ?? "chat";
+  const newThreadLabel = `New ${props.newThreadVerb ?? "thread"}`;
   const nestThreads = threads !== undefined && props.onSelectThread !== undefined;
   // With neither Projects nor threads, the arrangement switch has nothing to
   // arrange and floated alone at the row's far edge (seen in Work before its
@@ -968,7 +968,8 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
         onMove={props.onMove}
         {...(props.railPins === undefined ? {} : { railPins: props.railPins })}
         onRestore={props.onRestore}
-        {...(onNewThread === undefined ? {} : { newThreadVerb, onNewThreadInProject: onNewThread })}
+        newThreadLabel={newThreadLabel}
+        {...(onNewThread === undefined ? {} : { onNewThreadInProject: onNewThread })}
         {...(props.onNewCoordinatorInProject === undefined
           ? {}
           : { onNewCoordinatorInProject: props.onNewCoordinatorInProject })}
@@ -1790,7 +1791,7 @@ function ProjectGroup(props: {
   readonly onMove: (projectId: ProjectId, pinned: boolean) => void;
   readonly railPins?: ProjectSidebarSectionProps["railPins"];
   readonly onRestore: (projectId: ProjectId) => void;
-  readonly newThreadVerb?: "chat" | "thread";
+  readonly newThreadLabel: string;
   readonly onNewThreadInProject?: (projectId: ProjectId) => void;
   readonly onNewCoordinatorInProject?: (projectId: ProjectId) => void;
   readonly onReorder: (
@@ -1957,15 +1958,11 @@ function ProjectGroup(props: {
             />
             {props.onNewThreadInProject === undefined ? null : (
               <OctantButton
-                aria-label={
-                  props.newThreadVerb === "thread"
-                    ? `New thread in ${project.name}`
-                    : `New chat in ${project.name}`
-                }
+                aria-label={`${props.newThreadLabel} in ${project.name}`}
                 className="project-row__action project-row__action--icon project-row__new-thread window-no-drag"
                 onClick={() => props.onNewThreadInProject!(project.id)}
                 size="icon-sm"
-                title={props.newThreadVerb === "thread" ? "New thread" : "New chat"}
+                title={props.newThreadLabel}
                 type="button"
                 variant="ghost"
               >

@@ -68,7 +68,7 @@ describe("CodeTerminalPane", () => {
     expect(screen.queryByRole("button", { name: "Stop terminal" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "More terminal actions" })).toBeVisible();
     fireEvent.contextMenu(screen.getByRole("region", { name: "Terminal pane" }));
-    expect(await screen.findByRole("menuitem", { name: "Add selection to chat" })).toBeVisible();
+    expect(await screen.findByRole("menuitem", { name: "Add selection to thread" })).toBeVisible();
     expect(screen.getByRole("menuitem", { name: "New terminal" })).toBeVisible();
     expect(screen.getByRole("menuitem", { name: "Stop terminal" })).toBeVisible();
   });
@@ -1582,7 +1582,7 @@ describe("CodeTerminalPane", () => {
 
     await waitFor(() => expect(runtime.options).toBeDefined());
     fireEvent.contextMenu(screen.getByRole("region", { name: "Terminal pane" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Add selection to chat" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Add selection to thread" }));
 
     expect(onAddSelectionToChat).toHaveBeenCalledWith("error: missing token\n");
   });
@@ -1604,7 +1604,7 @@ describe("CodeTerminalPane", () => {
 
     await waitFor(() => expect(runtime.options).toBeDefined());
     fireEvent.contextMenu(screen.getByRole("region", { name: "Terminal pane" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Add selection to chat" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Add selection to thread" }));
 
     expect(onAddSelectionToChat).not.toHaveBeenCalled();
     expect(await screen.findByText(/Select terminal output first/i)).toBeVisible();

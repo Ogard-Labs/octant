@@ -147,9 +147,9 @@ describe("a synced artifact's other states", () => {
       status: "current",
       threads: [],
     } as ArtifactSyncedDetail);
-    expect(screen.getByText(/No thread on this computer can take it/)).toBeTruthy();
+    expect(screen.getByText(/No thread on this computer can open this artifact/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Open" })).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Start a thread" }));
+    await userEvent.click(screen.getByRole("button", { name: "New thread" }));
     expect(onCreate).toHaveBeenCalledOnce();
     await userEvent.click(screen.getByRole("button", { name: "Keep it in the library" }));
     expect(onClose).toHaveBeenCalled();
@@ -164,11 +164,11 @@ describe("a synced artifact's other states", () => {
   });
 });
 
-describe("when no thread here can take a Work artifact", () => {
-  it("names the mode to start a thread in, without offering the library's Chat thread", () => {
+describe("when a synced artifact requires folder access", () => {
+  it("explains the folder requirement without offering an incompatible new thread", () => {
     dialog({ ...twoVersions, status: "current", threads: [] } as ArtifactSyncedDetail);
-    expect(screen.getByText(/Start a Work thread, then open it here/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Start a thread" })).toBeNull();
+    expect(screen.getByText(/Start a folder thread in an active Project/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "New thread" })).toBeNull();
     expect(screen.getByRole("button", { name: "Keep it in the library" })).toBeTruthy();
   });
 });

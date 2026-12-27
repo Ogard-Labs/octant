@@ -78,7 +78,7 @@ export function sendLineNotesAsFollowUp(
 
 export default function ReviewModule(props: Props) {
   if (props.subject.mode !== "code") {
-    return unavailable("review", "It opens from a Code thread.");
+    return unavailable("review", "Open a thread with a checkout.");
   }
   const threadId = decodeCodeThreadId(props.subject.threadId);
   const controller = props.codeController;

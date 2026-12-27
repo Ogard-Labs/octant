@@ -411,7 +411,7 @@ function AvailableEditor(
         if (!mounted.current || request !== requestGeneration.current) return;
         setLoadState({
           kind: "unavailable",
-          message: safeMessage(error, "Code file content is unavailable."),
+          message: safeMessage(error, "File content is unavailable."),
         });
       });
   }, [
@@ -492,7 +492,7 @@ function AvailableEditor(
           setMessage("Save was interrupted. Rescan the file before retrying.");
           return;
         case "failed":
-          setMessage("Code file save failed. The draft remains in this editor.");
+          setMessage("The file could not be saved. The draft remains in this editor.");
       }
     }
   }, [
@@ -1767,9 +1767,9 @@ function saveFailureMessage(error: unknown): string {
     return "Octant is disconnected. Your draft remains in this editor; reconnect and retry save.";
   }
   if (category === "unavailable") {
-    return "Code save is unavailable. Your draft remains in this editor; confirm editing is enabled for this thread and retry save.";
+    return "Saving is unavailable. Your draft remains in this editor. Check that editing is enabled for this thread and try again.";
   }
-  return safeMessage(error, "Code file save failed.");
+  return safeMessage(error, "The file could not be saved.");
 }
 
 function editorFileRevision(metadata: CodeFileMetadata): string {

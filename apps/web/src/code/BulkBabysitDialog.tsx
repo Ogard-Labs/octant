@@ -230,8 +230,8 @@ export function BulkBabysitDialog(props: {
             ? []
             : [
                 unlinked === 1
-                  ? `1 ${noun} has no linked Code thread and is not listed.`
-                  : `${unlinked} ${noun}s have no linked Code thread and are not listed.`,
+                  ? `1 ${noun} has no linked thread and is not listed.`
+                  : `${unlinked} ${noun}s have no linked thread and are not listed.`,
               ]),
         ].join(" ")}
         descriptionId={descriptionId}

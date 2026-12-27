@@ -335,9 +335,9 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
       </div>
 
       <div className="automation-editor__field automation-editor__mode">
-        <span>Mode</span>
+        <span>Runs in</span>
         <OctantToggleGroup<AutomationMode>
-          aria-label="Mode"
+          aria-label="Runs in"
           onValueChange={(value) => {
             const next = value[0];
             if (next !== undefined) changeMode(next);
@@ -383,7 +383,7 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
         />
         {projectOptions.length === 0 ? (
           <p className="automation-editor__note" role="status">
-            No {automationModeLabel(mode)} Projects are available on this computer.
+            No matching Projects are available on this computer.
           </p>
         ) : null}
       </div>
@@ -488,7 +488,7 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
           />
           {threadOptions.length === 0 && currentThreadId === "" ? (
             <p className="automation-editor__note" role="status">
-              This Project has no open {automationModeLabel(mode)} threads.
+              This Project has no open threads.
             </p>
           ) : null}
         </div>
@@ -513,8 +513,8 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
 
       {mode === "chat" ? (
         <p className="automation-editor__note">
-          A Chat automation keeps Chat&apos;s limits: its thread has no files, commands, or Git, so
-          there is no access to pick.
+          This automation runs without access to files, commands or Git. There is no access level to
+          choose.
         </p>
       ) : (
         <div className="automation-editor__field">

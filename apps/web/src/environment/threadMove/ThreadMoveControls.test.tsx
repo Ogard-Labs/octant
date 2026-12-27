@@ -595,8 +595,7 @@ it.each(["chat", "code", "work"] as const)(
         expect(attachments).toHaveTextContent("Turn 3 · draft.txt · 380 B");
         expect(screen.getByText(/1.*280 bytes total/)).toBeVisible();
       }
-      if (mode === "work")
-        expect(screen.getByText(/Design.*Work.*Strict on.*Ask first/)).toBeVisible();
+      if (mode === "work") expect(screen.getByText(/Design · Strict on · Ask first/)).toBeVisible();
       if (mode === "code") {
         expect(screen.getByText(/Site.*feature\/demo at dddddddd/)).toBeVisible();
         expect(screen.getByText(/1.*280 bytes total/)).toBeVisible();

@@ -3754,7 +3754,7 @@ html[data-octant-increased-contrast="true"] .workspace-split .workspace-pane[dat
 }
 
 /* The section name only earns a line when a provider is split ("Tool-capable"
-   against "Chat and analysis only"); a lone "Models" would repeat the header. */
+   against "Conversation and analysis only"); a lone "Models" would repeat the header. */
 .model-picker__section-label {
   padding: 8px 0 2px;
   color: var(--octant-text-muted);

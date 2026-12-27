@@ -3,7 +3,7 @@ import {
   decodePersonalMoveCommand,
   type PersonalMoveCommand as MoveCommand,
 } from "@octant/contracts/thread-move-requests";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it, vi } from "vitest";
 import { PrepareShutdown } from "./PrepareShutdown";
@@ -85,12 +85,17 @@ function open(
   });
   render(
     <PrepareShutdown
+      projectNames={new Map()}
       chat={[
-        { threadId: chat, title: "Trip" },
+        { threadId: chat, title: "Trip", updatedAt: "2026-01-02T10:00:00.000Z" },
         { threadId: destination, title: "Active", activity: "working" },
       ]}
       work={[
-        { threadId: "44444444-4444-4444-8444-444444444444", title: "Outline" },
+        {
+          threadId: "44444444-4444-4444-8444-444444444444",
+          title: "Outline",
+          updatedAt: "2026-01-03T10:00:00.000Z",
+        },
         {
           threadId: "55555555-5555-4555-8555-555555555555",
           title: "Live terminal",
@@ -120,6 +125,68 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("shows one list with blocked threads first and the latest idle threads together", () => {
+  open(() => Response.json({ status: "refused", message: "Unavailable" }));
+  const list = screen.getByRole("list", { name: "Threads on this computer" });
+  expect(screen.getAllByRole("list")).toHaveLength(1);
+  expect(screen.queryByRole("heading", { name: /^(Chat|Work|Code)$/ })).toBeNull();
+  expect(
+    within(list)
+      .getAllByRole("listitem")
+      .map((row) => row.textContent),
+  ).toEqual([
+    expect.stringContaining("Active"),
+    expect.stringContaining("Live terminal"),
+    "Outline",
+    "Trip",
+    "Fix",
+  ]);
+});
+
+it("distinguishes equal titles by Project and keeps rows in place as a turn finishes", () => {
+  const projectNames = new Map([
+    [studio, "Journal"],
+    [destination, "Website"],
+  ]);
+  function batch(running: boolean) {
+    return (
+      <PrepareShutdown
+        projectNames={projectNames}
+        chat={[
+          {
+            threadId: chat,
+            title: "Notes",
+            projectId: studio,
+            updatedAt: "2026-01-03T10:00:00.000Z",
+          },
+        ]}
+        work={[
+          {
+            threadId: code,
+            title: "Notes",
+            projectId: destination,
+            activity: running ? "working" : "idle",
+          },
+        ]}
+        code={[]}
+        baseUrl="http://localhost:4545"
+        windowCapability="window"
+        hold={{ current: false }}
+        onOpen={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+  }
+  const { rerender } = render(batch(true));
+  expect(screen.getByRole("button", { name: "Open Notes · Website" })).toBeVisible();
+  const ready = screen.getByRole("checkbox", { name: "Select Notes · Journal" });
+  expect(ready).toBeEnabled();
+  rerender(batch(false));
+  const nowIdle = screen.getByRole("checkbox", { name: "Select Notes · Website" });
+  expect(nowIdle).toBeEnabled();
+  expect(screen.getAllByRole("checkbox")).toEqual([nowIdle, ready]);
+});
+
 it("shows what is running, lets the person open the right Project, and offers review only after work stops", async () => {
   const user = userEvent.setup();
   const onOpen = vi.fn();
@@ -128,6 +195,7 @@ it("shows what is running, lets the person open the right Project, and offers re
   function batch(working: boolean) {
     return (
       <PrepareShutdown
+        projectNames={new Map()}
         chat={[]}
         work={[{ ...thread, ...(working ? { activity: "working" as const } : {}) }]}
         code={[]}

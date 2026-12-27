@@ -12,6 +12,7 @@ import {
   type ProviderRefusalReason,
   type KeyProviderDriverKind,
 } from "@octant/contracts";
+import { THREAD_TYPE_LABELS } from "../shell/threadTypeLabels";
 import { isAcpAgentInstance } from "@octant/domain";
 import { thisComputerName } from "../platform";
 import { interfaceLocale } from "../theme/interfaceLocale";
@@ -70,24 +71,27 @@ export function reviewVerdictsLabel(
  */
 /**
  * Where the runtime runs turns on this host, said only when that is narrower
- * than every mode, so a person reads why Chat or Plan does not offer it.
+ * than all threads, so a person can tell where an account is available.
  */
 export function turnModesLabel(
   capabilities: ProviderObservedState["capabilities"],
 ): string | undefined {
   const modes = capabilities.turnModes;
   if (modes === undefined) return undefined;
-  const offered = [
-    modes.chat === "supported" ? "Chat" : undefined,
-    modes.work === "supported" ? "Work" : undefined,
-    modes.code === "supported" ? "Code" : undefined,
-  ].filter((mode) => mode !== undefined);
-  const where =
-    offered.length === 0
-      ? "No mode on this computer"
-      : `${offered.join(" and ")}${modes.plan === "supported" ? "" : " outside Plan"}`;
+  const offered = (["chat", "work", "code"] as const)
+    .filter((mode) => modes[mode] === "supported")
+    .map((mode) => THREAD_TYPE_LABELS[mode]);
+  const scope =
+    offered.length === 3
+      ? "All threads"
+      : modes.work === "supported" && modes.code === "supported"
+        ? "Threads with folder access"
+        : offered.join(" and ");
+  const where = scope
+    ? scope + (modes.plan === "supported" ? "" : " outside Plan")
+    : "No threads on this computer";
   return modes.unsupportedReason === "host-confinement"
-    ? `${where}. This computer's sandbox cannot confine it in the other modes.`
+    ? `${where}. This computer’s sandbox limits where the provider can run.`
     : `${where}.`;
 }
 
@@ -103,10 +107,10 @@ export function windowsChatBoundaryLabel(
 ): string | undefined {
   if (hostPlatform !== "win32") return undefined;
   if (driverKind === "opencode") {
-    return "Outside Strict on Windows, OpenCode’s own permission rules—not Octant—keep its file and shell tools off in Chat; its command templates and plugins run as they do in OpenCode itself. Strict stays refused until Windows has an Octant sandbox.";
+    return "Outside Strict on Windows, OpenCode’s own permission rules keep its file and shell tools off in text conversations. Octant adds no sandbox. Its command templates and plugins run as they do in OpenCode itself. Strict stays unavailable until Windows has an Octant sandbox.";
   }
   if (isAcpAgentKind(driverKind) || driverKind === "acp-agent") {
-    return "Outside Strict on Windows, this agent’s own permission handling—not Octant confinement—applies in Chat; Octant adds no sandbox around its built-in tools. Strict stays refused until Windows has an Octant sandbox.";
+    return "Outside Strict on Windows, the agent controls permissions in text conversations. Octant adds no sandbox around its built-in tools. Strict stays unavailable until Windows has an Octant sandbox.";
   }
   return undefined;
 }

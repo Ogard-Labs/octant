@@ -158,7 +158,7 @@ function ChatEnvironmentFacts(props: {
     return (
       <p className="environment-row__note" role="status">
         {props.controller.status === "loading"
-          ? "Loading Chat context."
+          ? "Loading thread context."
           : (props.controller.errorMessage ?? unresolvedProject ?? props.unavailableMessage)}
       </p>
     );
@@ -207,11 +207,7 @@ function ChatEnvironmentCounts(props: {
   > = [
     // Project-scoped memory is the constant case, so it stays unsaid; only the
     // unfiled thread, where memory is unavailable, is worth a row.
-    [
-      "Memory",
-      NotebookPen,
-      props.project === undefined ? "Unavailable for unfiled Chat" : undefined,
-    ],
+    ["Memory", NotebookPen, props.project === undefined ? "Choose a Project first" : undefined],
     [
       "Attachments",
       Paperclip,

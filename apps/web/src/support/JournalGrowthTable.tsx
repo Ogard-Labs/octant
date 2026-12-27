@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import type { DiagnosticsExportClient } from "@octant/client-runtime/diagnostics-export-client";
 import type { JournalGrowth } from "@octant/contracts";
+import { THREAD_LABEL } from "@octant/domain/thread-type-labels";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { SettingsFold } from "../settings/primitives";
 
@@ -140,13 +141,17 @@ function JournalGrowthFold(props: {
   );
 }
 
-/**
- * A kind as a person reads it: "code-thread" is "Code thread". The kind is a
- * fixed word list on the host, so its words are already plain; only the
- * hyphens and the lower-case start were machine.
- */
+/** The host counts each journal kind separately, even for earlier threads and their settings. */
 function kindName(kind: string): string {
-  const words = kind.replace(/[-_.]+/g, " ").trim();
+  let name = kind;
+  for (const mode of ["chat", "work", "code"] as const) {
+    if (!kind.startsWith(mode + "-")) continue;
+    name = kind.slice(mode.length + 1);
+    if (name === "thread") return THREAD_LABEL[mode];
+    if (name === "settings") return THREAD_LABEL[mode] + " settings";
+    break;
+  }
+  const words = name.replace(/[-_.]+/g, " ").trim();
   return words.length === 0 ? kind : words.charAt(0).toUpperCase() + words.slice(1);
 }
 

@@ -1153,7 +1153,7 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
         className="browser-workspace browser-workspace--state"
       >
         <ToolUnavailable
-          reason="Open it from a Work or Code thread. A page is isolated to the thread that owns it."
+          reason="Open it from a thread with folder access. A page is isolated to the thread that owns it."
           title="Browser needs a thread"
           tool="browser"
         />

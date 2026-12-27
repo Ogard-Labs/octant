@@ -5,7 +5,12 @@ import { describe, expect, it, vi } from "vitest";
 import { readTerminalSplits, writeTerminalSplits } from "./terminalSplits";
 import { busyTerminalPromptSnapshot } from "./busyTerminalPrompt";
 import { publishRunningProgram } from "./terminalShellPrograms";
-import { closeTerminalTab, noteShellStarted, stopTabShells } from "./terminalTabShells";
+import {
+  closeDockTerminal,
+  closeTerminalTab,
+  noteShellStarted,
+  stopTabShells,
+} from "./terminalTabShells";
 
 const terminalId = Schema.decodeUnknownSync(CodeTerminalId);
 const checkoutId = Schema.decodeUnknownSync(CodeCheckoutId);
@@ -231,6 +236,23 @@ describe("stopping the shells a Terminal tab ran", () => {
         }),
       ).resolves.toEqual({ status: "out-of-reach", reason: failure.message });
     }
+  });
+
+  it("recognizes the host's ownership refusal and leaves the thread type out of the notice", async () => {
+    const { client } = refusing({
+      category: "unauthorized",
+      message: "Terminal belongs to another code thread.",
+    });
+    const tabTerminalId = terminalId("50000000-0000-4000-8000-0000000000ff");
+    await expect(
+      closeDockTerminal({
+        programKey: String(tabTerminalId),
+        ends: { kind: "added", client, tabTerminalId, threadId, checkoutId: threadCheckout },
+      }),
+    ).resolves.toEqual({
+      status: "may-run-on",
+      notice: "Terminal belongs to another thread, so it may still be running.",
+    });
   });
 
   it("brings the tab back when any of its shells is refused for now", async () => {

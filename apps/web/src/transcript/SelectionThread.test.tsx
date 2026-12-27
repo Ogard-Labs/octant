@@ -100,7 +100,7 @@ describe("SelectionThreadSurface", () => {
     }
     render(<WorkThread />);
     selectAll();
-    fireEvent.click(await screen.findByRole("button", { name: "Add to chat" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add to thread" }));
 
     expect(
       await screen.findByRole("button", {

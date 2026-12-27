@@ -99,7 +99,7 @@ export function useLinkedThreadParallelReview(
         }
         setPreview(result.preview);
         setNotice(
-          "Read-only reviewers will be created as independent Chat threads and started after confirmation.",
+          "Read-only reviewers will be created as independent threads without folder access and started after confirmation.",
         );
         setDialogOpen(true);
         return true;

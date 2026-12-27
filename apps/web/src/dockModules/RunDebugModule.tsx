@@ -51,7 +51,7 @@ export default function RunDebugModule(props: RunDebugModuleProps) {
       ? view.thread.projectId
       : undefined;
   if (props.subject.mode !== "code" || threadId === undefined) {
-    return unavailable("debug", "It opens from a Code thread.");
+    return unavailable("debug", "Open a thread with a checkout.");
   }
   if (checkoutId === undefined) {
     return unavailable("debug", "This thread has no checkout to run a program in yet.");

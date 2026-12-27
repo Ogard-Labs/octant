@@ -311,7 +311,7 @@ async function addQuoteFromTranscript(
   selection?.removeAllRanges();
   selection?.addRange(range);
   fireEvent(document, new Event("selectionchange"));
-  await user.click(await screen.findByRole("button", { name: "Add to chat" }));
+  await user.click(await screen.findByRole("button", { name: "Add to thread" }));
 }
 
 function providerSnapshot(
@@ -1424,7 +1424,7 @@ describe("Tools off conversations", () => {
     expect(hostPrompt).not.toHaveBeenCalled();
     expect(queue.read).not.toHaveBeenCalled();
     expect(queue.execute).not.toHaveBeenCalled();
-    const composer = screen.getByRole("region", { name: "Chat composer" });
+    const composer = screen.getByRole("region", { name: "Thread composer" });
     expect(within(composer).getAllByRole("button")).toHaveLength(1);
     const input = within(composer).getByRole("textbox", { name: "Message" });
     pasteImages(input, [new File(["test"], "picture.png", { type: "image/png" })]);
@@ -3082,7 +3082,7 @@ describe("ChatWorkspace", () => {
     expect(alerts[0]).toHaveTextContent("Can't reach this computer");
     // With no window to say it (the remote browser client), the pane's own
     // notice is the only one and is not dimmed.
-    expect(screen.getByRole("region", { name: "Chat workspace" })).not.toHaveAttribute(
+    expect(screen.getByRole("region", { name: "Thread workspace" })).not.toHaveAttribute(
       "data-connection-lost",
     );
     expect(screen.queryByText(/authoritative transcript/i)).not.toBeInTheDocument();
@@ -3100,7 +3100,7 @@ describe("ChatWorkspace", () => {
 
     expect(report).toHaveBeenCalledOnce();
     expect(screen.queryByText(/Can't reach this computer/)).toBeNull();
-    expect(screen.getByRole("region", { name: "Chat workspace" })).toHaveAttribute(
+    expect(screen.getByRole("region", { name: "Thread workspace" })).toHaveAttribute(
       "data-connection-lost",
       "true",
     );
@@ -3115,7 +3115,7 @@ describe("ChatWorkspace", () => {
       </WindowConnectionContext>,
     );
     expect(noticePill()).toHaveTextContent("Can't reach this computer");
-    expect(screen.getByRole("region", { name: "Chat workspace" })).not.toHaveAttribute(
+    expect(screen.getByRole("region", { name: "Thread workspace" })).not.toHaveAttribute(
       "data-connection-lost",
     );
   });
@@ -3148,7 +3148,7 @@ describe("ChatWorkspace", () => {
         providerSnapshot={providerSnapshot()}
       />,
     );
-    expect(screen.getByRole("heading", { name: "Chat is disconnected" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Thread disconnected" })).toBeVisible();
     expect(screen.getByText("The connection to this computer is unavailable.")).toBeVisible();
   });
 
@@ -3922,7 +3922,7 @@ describe("ChatWorkspace", () => {
     window.getSelection()?.removeAllRanges();
     window.getSelection()?.addRange(range);
     fireEvent(document, new Event("selectionchange"));
-    const add = await screen.findByRole("button", { name: "Add to chat" });
+    const add = await screen.findByRole("button", { name: "Add to thread" });
     add.focus();
     expect(add).toHaveFocus();
     await user.keyboard("{Enter}");
@@ -4894,7 +4894,9 @@ describe("ChatWorkspace", () => {
     await user.click(await screen.findByRole("menuitem", { name: "Rewind to here…" }));
     const dialog = await screen.findByRole("dialog", { name: "Rewind to here" });
     expect(dialog).toHaveTextContent("This removes this message and its reply");
-    expect(dialog).toHaveTextContent("Chat has no files, so only the conversation can be rewound.");
+    expect(dialog).toHaveTextContent(
+      "This thread has no files. Rewind changes the conversation only.",
+    );
     expect(execute.mock.calls.some(([command]) => command.kind === "rewind-chat-thread")).toBe(
       false,
     );
@@ -5490,7 +5492,7 @@ describe("ChatWorkspace", () => {
         />
       </ArchivedThreadRestoreContext.Provider>,
     );
-    expect(await screen.findByRole("region", { name: "Chat workspace" })).toBeVisible();
+    expect(await screen.findByRole("region", { name: "Thread workspace" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Restore" })).toBeNull();
   });
 

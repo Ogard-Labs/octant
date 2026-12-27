@@ -1923,7 +1923,7 @@ describe("useChatController", () => {
     const thread = vi
       .fn()
       .mockResolvedValueOnce(threadView(1))
-      .mockRejectedValueOnce(new Error("Octant Chat service is unavailable."))
+      .mockRejectedValueOnce(new Error("The thread service is unavailable."))
       .mockResolvedValue(threadView(5));
     const client = createMockClient({
       bootstrap: vi.fn(async () => bootstrap()),

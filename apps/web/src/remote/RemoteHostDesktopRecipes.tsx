@@ -86,12 +86,12 @@ export function RemoteHostDesktopRecipes(props: RemoteHostDesktopRecipesProps) {
       ) : activeProject === undefined ? (
         <SettingsSection title="Desktop recipes">
           <p className="text-xs text-muted-foreground">
-            No Code or Work Projects on this computer yet.
+            No Projects with folders on this computer yet.
           </p>
         </SettingsSection>
       ) : (
         <SettingsSection
-          description="Choose the disposable desktop provider, screen size, and lease limits each Code or Work Project uses."
+          description="Choose the disposable desktop provider, screen size, and lease limits each Project with a folder uses."
           title="Desktop recipes"
         >
           {projects.length > 1 ? (

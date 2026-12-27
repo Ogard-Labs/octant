@@ -328,10 +328,10 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
   const view = props.controller.activeView;
   if (view === undefined) {
     return (
-      <section aria-label="Chat workspace" className="chat-workspace">
+      <section aria-label="Thread workspace" className="chat-workspace">
         <div className="chat-workspace__load-state">
           <OctantEmpty
-            action={{ label: "Retry chat", onClick: props.controller.retry }}
+            action={{ label: "Retry connection", onClick: props.controller.retry }}
             {...(props.controller.errorMessage !== undefined
               ? { message: props.controller.errorMessage }
               : props.controller.status === "disconnected"
@@ -341,7 +341,7 @@ export function ChatWorkspace(props: ChatWorkspaceProps) {
             state={props.controller.status === "disconnected" ? "disconnected" : "loading"}
             title={
               props.controller.status === "disconnected"
-                ? "Chat is disconnected"
+                ? "Thread disconnected"
                 : "Loading conversation"
             }
           />
@@ -1882,7 +1882,7 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
     <ThreadTranscriptScope thread={{ mode: "chat", threadId: String(view.thread.id) }}>
       <ThreadConnectionLostContext value={connectionLost}>
         <section
-          aria-label="Chat workspace"
+          aria-label="Thread workspace"
           className="chat-workspace"
           {...(connectionLost && windowSaysConnection ? { "data-connection-lost": "true" } : {})}
         >
@@ -2352,7 +2352,7 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
                 busy={rewind?.busy === true}
                 files={{
                   kind: "unavailable",
-                  reason: "Chat has no files, so only the conversation can be rewound.",
+                  reason: "This thread has no files. Rewind changes the conversation only.",
                 }}
                 {...(rewind?.message === undefined ? {} : { message: rewind.message })}
                 onClose={() => {
@@ -3093,7 +3093,7 @@ function recoverClaimedAttachments(
 function branchTitle(sourceTitle: string): string {
   const suffix = " (branch)";
   const trimmed = sourceTitle.trim();
-  const base = trimmed.length === 0 ? "Chat" : trimmed;
+  const base = trimmed.length === 0 ? "Thread" : trimmed;
   return `${base.slice(0, 200 - suffix.length)}${suffix}`;
 }
 

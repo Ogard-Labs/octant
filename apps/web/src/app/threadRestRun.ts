@@ -189,7 +189,7 @@ function senders(actions: ThreadRestShellActions) {
               ...(change.undoesSettle === true ? { undoesSettle: true } : {}),
             });
       case "snooze-checks":
-        return { status: "refused", message: "Only a linked code thread can wait for checks." };
+        return { status: "refused", message: "Link a thread to wait for checks." };
       case "snooze":
         return actions.snoozeChatThread(id, change.until);
       case "wake":
@@ -244,7 +244,7 @@ function senders(actions: ThreadRestShellActions) {
           deliveryTarget: thread.title,
         }));
       case "snooze-checks":
-        return { status: "refused", message: "Only a linked code thread can wait for checks." };
+        return { status: "refused", message: "Link a thread to wait for checks." };
       case "snooze":
         return actions.tryWorkRestCommand(threadId, (expectedVersion) => ({
           kind: "snooze-work-thread",

@@ -240,9 +240,9 @@ describe("CodeOverview", () => {
     const row = screen.getByRole("button", { name: "Manage Coordinator and workers" });
     expect(row).toHaveAttribute("aria-expanded", "true");
     expect(row).toHaveAccessibleDescription("1 proposal awaits your decision");
-    expect(
-      screen.getByRole("combobox", { name: "Code thread for board survey" }),
-    ).toHaveTextContent(thread.title);
+    expect(screen.getByRole("combobox", { name: "Thread for board survey" })).toHaveTextContent(
+      thread.title,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Designate coordinator" }));
     await waitFor(() =>
       expect(executePlanner).toHaveBeenCalledWith({

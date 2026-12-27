@@ -3804,7 +3804,7 @@ describe("App", () => {
     expect(
       (
         await screen.findByText(
-          "The chat was created, but it could not be opened. Open it from the sidebar to continue.",
+          "The thread was created, but it could not be opened. Open it from the sidebar to continue.",
         )
       ).closest("[role='alert']"),
     ).not.toBeNull();
@@ -3867,7 +3867,7 @@ describe("App", () => {
 
     const remainingWelcome = await screen.findByRole("region", { name: "Thread welcome" });
     expect(await within(remainingWelcome).findByRole("alert")).toHaveTextContent(
-      "The chat was created, but it could not be opened. Open it from the sidebar to continue.",
+      "The thread was created, but it could not be opened. Open it from the sidebar to continue.",
     );
     expect(within(remainingWelcome).getByRole("textbox", { name: "First message" })).toHaveValue(
       "",
@@ -4650,7 +4650,7 @@ describe("App", () => {
       await screen.findByRole("region", { name: "Workspace pane: Draft brief" }),
     ).toBeVisible();
     expect(screen.queryByRole("textbox", { name: "Start a new thread" })).toBeNull();
-    expect(await screen.findByRole("textbox", { name: "Work prompt" })).toHaveValue("");
+    expect(await screen.findByRole("textbox", { name: "Message" })).toHaveValue("");
     expect(await screen.findByRole("button", { name: "Check again" })).toBeVisible();
     const saved = [...firstSendDisk.values()][0]?.firstSend;
     if (saved?.mode !== "work") throw new Error("Missing Work receipt");

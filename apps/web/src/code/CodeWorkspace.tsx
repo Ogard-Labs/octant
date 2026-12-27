@@ -1725,7 +1725,7 @@ function checkoutRebindRefusal(reason: CodeThreadCheckoutRebindRefusal): string 
     case "already-bound":
       return "This thread is already on the checkout its Project binds. Reload the window to pick up the current state.";
     case "managed-worktree":
-      return "This thread owns its own worktree, so it cannot take up the Project's checkout. Start a fresh Code thread instead.";
+      return "This thread owns its own worktree, so it cannot take up the Project's checkout. Start a new thread instead.";
     case "checkout-unavailable":
       return "Octant could not read the Project's repository, so there is no checkout to move to. Relink the Project and try again.";
   }
@@ -1758,7 +1758,7 @@ function ThreadCheckoutUnavailable(props: {
   return (
     <CheckoutUnreadable
       action={{ label: "Use the Project's checkout", onClick: () => void rebind(), glyph: Folder }}
-      reason={refusal ?? props.reason ?? "Code checkout is unavailable."}
+      reason={refusal ?? props.reason ?? "The thread's checkout is unavailable."}
       tool={props.tool}
     />
   );

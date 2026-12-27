@@ -45,7 +45,7 @@ describe("JournalGrowthTable", () => {
     );
     fireEvent.click(summary);
     const rows = screen.getAllByRole("row");
-    expect(within(rows[1] as HTMLElement).getByText("Chat thread")).toBeInTheDocument();
+    expect(within(rows[1] as HTMLElement).getByText("Text conversation")).toBeInTheDocument();
     expect(within(rows[1] as HTMLElement).getByText("9")).toBeInTheDocument();
     expect(within(rows[2] as HTMLElement).getByText("Automation")).toBeInTheDocument();
     // The sparkline is decorative; each day's count is in the accessible tree.
@@ -76,9 +76,48 @@ describe("JournalGrowthTable", () => {
     );
     fireEvent.click(await screen.findByText(/6 events in 2 kinds/));
     expect(screen.queryByRole("columnheader", { name: "14 days" })).toBeNull();
-    expect(screen.getByRole("rowheader", { name: /Code thread/ })).toHaveTextContent(
+    expect(screen.getByRole("rowheader", { name: /General thread/ })).toHaveTextContent(
       /2026-10-16: 5$/,
     );
+  });
+
+  it("distinguishes saved scopes without showing internal names or combining counts", async () => {
+    const kinds = [
+      "work-thread",
+      "work-settings",
+      "code-settings",
+      "chat-settings",
+      "code-checkout",
+      "work-artifact",
+    ];
+    const read = vi.fn(async () =>
+      decodeJournalGrowth({
+        generatedAt: "2026-10-16T09:30:00.000Z",
+        days,
+        kinds: kinds.map((kind, index) => ({
+          kind,
+          counts: days.map((_, day) => (day === 0 ? index + 1 : 0)),
+          total: index + 1,
+        })),
+        journalHead: 21,
+        databaseBytes: 512,
+      }),
+    );
+    render(<JournalGrowthTable client={clientReading(read)} focused />);
+    const headings = await screen.findAllByRole("rowheader");
+    const names = [
+      "Folder thread",
+      "Folder thread settings",
+      "General thread settings",
+      "Text conversation settings",
+      "Checkout",
+      "Artifact",
+    ];
+    expect(headings).toHaveLength(names.length);
+    for (const [index, name] of names.entries()) {
+      expect(headings[index]).toHaveTextContent(name);
+      expect(headings[index]).not.toHaveTextContent(/^(Chat|Work|Code)\b/);
+    }
   });
 
   it("says so when the host cannot read the journal", async () => {

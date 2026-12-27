@@ -83,7 +83,7 @@ describe("moving a Work or Code thread to another Project", () => {
       mode: "code",
       onCreateProject,
     });
-    expect(screen.getByText(/There is no other Code Project/)).toBeVisible();
+    expect(screen.getByText(/No other Project here can take this thread/)).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Add Project" }));
     expect(onCreateProject).toHaveBeenCalledOnce();
   });
@@ -149,7 +149,7 @@ describe("moving a Work or Code thread to another Project", () => {
     open({ projects: [projects[0]!, projects[5]!] });
 
     expect(screen.getByText(/belongs to .Reports.\./i)).toBeVisible();
-    expect(screen.getByText(/no other Work Project/i)).toBeVisible();
+    expect(screen.getByText(/no other Project here can take this thread/i)).toBeVisible();
   });
 
   it("greys every Project with the bound-folder refusal once the thread has a working folder", () => {
@@ -175,7 +175,7 @@ describe("moving a Work or Code thread to another Project", () => {
     });
 
     expect(screen.getByRole("radio", { name: /App/ })).toBeDisabled();
-    expect(screen.getByText(/Code thread checkout is unavailable\./)).toBeVisible();
+    expect(screen.getByText(/The thread's checkout is unavailable\./)).toBeVisible();
   });
 
   it("greys every destination while the checkout is unavailable", () => {
@@ -187,7 +187,7 @@ describe("moving a Work or Code thread to another Project", () => {
     });
 
     expect(screen.getByRole("radio", { name: /App/ })).toBeDisabled();
-    expect(screen.getByText(/Code thread checkout is unavailable\./)).toBeVisible();
+    expect(screen.getByText(/The thread's checkout is unavailable\./)).toBeVisible();
   });
 
   it("does not refuse a plain-folder checkout on its own", () => {

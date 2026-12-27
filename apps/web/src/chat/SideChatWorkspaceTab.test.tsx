@@ -144,7 +144,7 @@ describe("SideChatWorkspaceTab", () => {
     await act(async () => {
       await vi.dynamicImportSettled();
     });
-    expect(await screen.findByRole("region", { name: "Chat workspace" })).toBeVisible();
+    expect(await screen.findByRole("region", { name: "Thread workspace" })).toBeVisible();
   });
 
   it("says what the Side Chat can read until the first message, and never again after it", async () => {
@@ -199,7 +199,7 @@ describe("SideChatWorkspaceTab", () => {
       />,
     );
     await waitFor(() => expect(started.thread).toHaveBeenCalledWith(sidecarThreadId));
-    await screen.findByRole("region", { name: "Chat workspace" });
+    await screen.findByRole("region", { name: "Thread workspace" });
     // Only once the thread's own message is on screen is the view loaded; the
     // notice was absent before that for a different reason.
     await screen.findByText("What changed?");
@@ -241,10 +241,10 @@ describe("SideChatWorkspaceTab", () => {
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent("This conversation no longer exists"),
     );
-    expect(screen.queryByRole("region", { name: "Chat workspace" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Thread workspace" })).toBeNull();
   });
 
-  it("fails closed with the host's words when the sidecar thread cannot be read", async () => {
+  it("reports a missing Side Chat thread without the legacy thread type", async () => {
     const chatClient = chatClientStub({
       thread: vi.fn(async () => {
         throw new ChatClientFailure({
@@ -263,9 +263,9 @@ describe("SideChatWorkspaceTab", () => {
     );
 
     await waitFor(() =>
-      expect(screen.getByRole("alert")).toHaveTextContent("Chat thread was not found."),
+      expect(screen.getByRole("alert")).toHaveTextContent("Thread was not found."),
     );
-    expect(screen.queryByRole("region", { name: "Chat workspace" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Thread workspace" })).toBeNull();
   });
 
   it("tells the shell the sidecar identity when a launcher tab has not recorded one", async () => {
@@ -298,7 +298,7 @@ describe("SideChatWorkspaceTab", () => {
     );
 
     await waitFor(() =>
-      expect(screen.getByRole("region", { name: "Chat workspace" })).toBeVisible(),
+      expect(screen.getByRole("region", { name: "Thread workspace" })).toBeVisible(),
     );
     expect(onSidecarOpened).not.toHaveBeenCalled();
   });

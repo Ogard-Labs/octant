@@ -432,7 +432,7 @@ function WorkflowsPage(props: WorkflowsViewProps) {
         <div className="surface-page-empty">
           <OctantEmpty
             layout="line"
-            detail="Workflows belong to a Work or Code Project. Add one first."
+            detail="Add a Project with a folder to use workflows."
             title="No Projects"
           />
         </div>

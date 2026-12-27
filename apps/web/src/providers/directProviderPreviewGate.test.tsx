@@ -248,13 +248,13 @@ describe("Direct-provider preview gate web coverage", () => {
     const { rerender } = render(
       <ModelPicker groups={groups([openai], observedByInstance, "work")} onSelect={vi.fn()} />,
     );
-    expect(screen.getByRole("group", { name: "Chat and analysis only" })).toBeVisible();
+    expect(screen.getByRole("group", { name: "Conversation and analysis only" })).toBeVisible();
     expect(screen.getByText(/has not been verified|does not support tool calling/)).toBeVisible();
 
     rerender(
       <ModelPicker groups={groups([openai], observedByInstance, "code")} onSelect={vi.fn()} />,
     );
-    expect(screen.getByRole("group", { name: "Chat and analysis only" })).toBeVisible();
+    expect(screen.getByRole("group", { name: "Conversation and analysis only" })).toBeVisible();
   });
 
   it("keeps credential sentinel values out of renderer DOM state across all direct-provider types", () => {

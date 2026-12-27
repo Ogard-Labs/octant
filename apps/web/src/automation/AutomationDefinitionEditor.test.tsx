@@ -488,13 +488,13 @@ describe("AutomationDefinitionEditor creation", () => {
 
   it("offers file arrivals for Code and refuses them for Chat", async () => {
     render(<AutomationDefinitionEditor {...editorProps()} />);
-    await userEvent.click(screen.getByRole("button", { name: "Code" }));
+    await userEvent.click(screen.getByRole("button", { name: "General threads" }));
     await userEvent.click(screen.getByLabelText("Schedule"));
     expect(
       await screen.findByRole("option", { name: "When files arrive or change" }),
     ).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
-    await userEvent.click(screen.getByRole("button", { name: "Chat" }));
+    await userEvent.click(screen.getByRole("button", { name: "Text conversations" }));
     await userEvent.click(screen.getByLabelText("Schedule"));
     expect(
       screen.queryByRole("option", { name: "When files arrive or change" }),
@@ -600,10 +600,10 @@ describe("AutomationDefinitionEditor creation", () => {
     const props = editorProps();
     render(<AutomationDefinitionEditor {...props} />);
 
-    await userEvent.click(screen.getByRole("button", { name: "Chat" }));
+    await userEvent.click(screen.getByRole("button", { name: "Text conversations" }));
     expect(screen.queryByLabelText("Access for each run")).toBeNull();
     expect(screen.queryByLabelText(/Stay quiet/)).toBeNull();
-    expect(screen.getByText(/no files, commands, or Git/)).toBeVisible();
+    expect(screen.getByText(/without access to files, commands or Git/)).toBeVisible();
     // A Chat routine may also continue in a Chat thread of its Project.
     expect(screen.getByLabelText("Each run")).toHaveTextContent("Starts a new thread");
     await userEvent.type(screen.getByLabelText("Name"), "Morning briefing");
@@ -639,7 +639,7 @@ describe("AutomationDefinitionEditor creation", () => {
     await chooseLabeledOption("Project", "Docs Project");
     expect(screen.queryByLabelText("Merge the pull requests it opens")).not.toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "Code" }));
+    await userEvent.click(screen.getByRole("button", { name: "General threads" }));
     await chooseLabeledOption("Project", "Repo Project");
     await chooseLabeledOption("Execution profile", "Code default");
     await chooseLabeledOption("Authority profile", "Ask first Code");
@@ -768,7 +768,7 @@ describe("AutomationDefinitionEditor creation", () => {
     expect(screen.queryByRole("option", { name: "Repo Project" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("option", { name: "Docs Project" }));
 
-    await userEvent.click(screen.getByRole("button", { name: "Code" }));
+    await userEvent.click(screen.getByRole("button", { name: "General threads" }));
     expect(screen.getByLabelText("Project")).toHaveTextContent("Choose a Project");
     await userEvent.click(screen.getByLabelText("Project"));
     expect(await screen.findByRole("option", { name: "Repo Project" })).toBeInTheDocument();
@@ -783,7 +783,7 @@ describe("AutomationDefinitionEditor creation", () => {
         })}
       />,
     );
-    expect(screen.getByText("No Work Projects are available on this computer.")).toBeVisible();
+    expect(screen.getByText("No matching Projects are available on this computer.")).toBeVisible();
     expect(screen.getByText("No profiles fit this choice.")).toBeVisible();
     expect(screen.getByText("No access profiles fit this choice.")).toBeVisible();
   });
@@ -1031,7 +1031,7 @@ describe("choosing where a routine runs", () => {
     const props = editorProps({ initial: inThread, catalog: catalog() });
     render(<AutomationDefinitionEditor {...props} />);
     expect(screen.getByLabelText("Thread")).toHaveTextContent("Current thread");
-    await userEvent.click(screen.getByRole("button", { name: "Code" }));
+    await userEvent.click(screen.getByRole("button", { name: "General threads" }));
     expect(screen.getByLabelText("Thread")).toHaveTextContent("Choose a thread");
     await userEvent.click(screen.getByLabelText("Thread"));
     expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([

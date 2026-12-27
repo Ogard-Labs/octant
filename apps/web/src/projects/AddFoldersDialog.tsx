@@ -161,7 +161,7 @@ export function AddFoldersDialog(props: AddFoldersDialogProps) {
         ) : (
           <>
             <p>
-              {`Choose up to ${String(MAX_FOLDERS_AT_ONCE)} folders${where}. Each becomes its own Code Project, named after the folder. A folder that is already a Code Project is left as it is.`}
+              {`Choose up to ${String(MAX_FOLDERS_AT_ONCE)} folders${where}. Each folder becomes a Project with the same name. Existing Projects stay as they are.`}
             </p>
             <label className="project-dialog__git-init" htmlFor="add-folders-initialize-git">
               <OctantCheckbox

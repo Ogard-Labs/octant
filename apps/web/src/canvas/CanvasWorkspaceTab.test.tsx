@@ -3022,7 +3022,7 @@ describe("CanvasWorkspaceTab choice blocks", () => {
     );
     await user.click(await screen.findByRole("radio", { name: /Staged/ }));
     expect(queue.execute).not.toHaveBeenCalled();
-    await user.click(screen.getByRole("button", { name: "Send to the Chat thread" }));
+    await user.click(screen.getByRole("button", { name: "Send to this thread" }));
 
     await waitFor(() => expect(queue.execute).toHaveBeenCalledTimes(1));
     expect(queue.execute.mock.calls[0]?.[0]).toMatchObject({
@@ -3051,7 +3051,7 @@ describe("CanvasWorkspaceTab choice blocks", () => {
         />,
       );
       await user.click(await screen.findByRole("radio", { name: /Staged/ }));
-      await user.click(screen.getByRole("button", { name: "Send to the Chat thread" }));
+      await user.click(screen.getByRole("button", { name: "Send to this thread" }));
       expect(await screen.findByText(/Answers sent/)).toBeInTheDocument();
       view.unmount();
     };

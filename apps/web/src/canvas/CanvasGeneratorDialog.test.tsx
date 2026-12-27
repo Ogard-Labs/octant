@@ -83,7 +83,7 @@ describe("CanvasGeneratorDialog", () => {
     expect(screen.getByRole("heading", { level: 2, name: "New look" })).toHaveClass(
       "octant-dialog__title",
     );
-    expect(dialog).toHaveAccessibleDescription(/An agent makes it in a new Chat thread/);
+    expect(dialog).toHaveAccessibleDescription(/An agent makes it in a new thread/);
     const model = screen.getByRole("button", { name: "Model that makes it" });
     expect(model).toHaveTextContent("first");
     await userEvent.click(model);

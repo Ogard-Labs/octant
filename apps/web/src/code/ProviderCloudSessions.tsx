@@ -58,7 +58,7 @@ export function ProviderCloudSessions(props: {
       .then((result) => {
         if (abort.signal.aborted || active.current !== context) return;
         if (result.status === "ready") setView(result);
-        else setMessage("Cloud sessions are unavailable for this local Code thread.");
+        else setMessage("Cloud sessions are unavailable for this local thread.");
         setBusy(false);
       });
     return () => abort.abort();
@@ -125,8 +125,7 @@ export function ProviderCloudSessions(props: {
   return (
     <OctantCollapsible className="provider-cloud-sessions" summary="Provider cloud sessions">
       <p>
-        Run a separate task in this provider's remote sandbox. Your local Code thread and checkout
-        stay local.
+        Run a separate task in this provider's remote sandbox. Your thread and checkout stay local.
       </p>
       {message === "" ? null : <OctantAlert tone="warning">{message}</OctantAlert>}
       {busy && view === undefined ? (

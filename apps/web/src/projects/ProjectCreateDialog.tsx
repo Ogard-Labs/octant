@@ -211,7 +211,10 @@ function ChatProjectCreateDialog(props: ProjectCreateDialogProps) {
       popupId="create-project-dialog"
     >
       <OctantDialogHeader title="Add Project" titleId="create-project-title" />
-      <p>A place for chats and what they remember. It cannot open files or run commands.</p>
+      <p>
+        A place for text conversations and their shared memory. It cannot open files or run
+        commands.
+      </p>
       <form noValidate onSubmit={submit}>
         <ProjectNameField autoFocus inputRef={nameInputRef} name={name} onChange={setName} />
         <AddProjectFailure>{failure}</AddProjectFailure>

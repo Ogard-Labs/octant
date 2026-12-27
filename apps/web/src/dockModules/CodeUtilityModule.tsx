@@ -27,7 +27,7 @@ export function CodeUtilityModule(
 ) {
   const label = surfaceLabel(props.surface);
   if (props.subject.mode !== "code")
-    return unavailable(props.surface, "It opens from a Code thread.");
+    return unavailable(props.surface, "Open a thread with a checkout.");
   const controller = props.codeController;
   const threadId = decodeCodeThreadId(props.subject.threadId);
   if (

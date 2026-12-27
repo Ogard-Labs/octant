@@ -49,7 +49,7 @@ import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggl
  */
 const BLOCK_REASON_LABELS: Readonly<Record<ExtensionBlockReason, string>> = {
   "host-prohibited": "Blocked on this computer",
-  "mode-prohibited": "Mode prohibited",
+  "mode-prohibited": "Unavailable for this thread",
   "project-prohibited": "Project prohibited",
   "thread-prohibited": "Thread prohibited",
   "stale-catalog-epoch": "Catalog changed",
@@ -1349,11 +1349,6 @@ function InstalledServerCard(props: InstalledServerCardProps) {
             {platform}
           </span>
         ))}
-        {pkg.compatibility.modes.map((mode) => (
-          <span className="tag" key={`mode:${mode}`}>
-            {mode}
-          </span>
-        ))}
         {pkg.compatibility.providerFamilies.map((family) => (
           <span className="tag" key={`provider:${family}`}>
             {family}
@@ -1441,8 +1436,8 @@ function InstalledServerCard(props: InstalledServerCardProps) {
           variant="inline"
         >
           <p className="extensions-settings__effective">
-            A pinned server is offered on every Work and Code turn in that Project without typing @.
-            Each tool call still asks for approval.
+            Threads with tool access in this Project can use a pinned server without typing @. Each
+            tool call still asks for approval.
           </p>
           <ul aria-label="Projects" className="extensions-settings__pins">
             {props.projectPins.projects.map((project) => {
@@ -1461,12 +1456,7 @@ function InstalledServerCard(props: InstalledServerCardProps) {
                     label={`Use in ${project.name}`}
                     onCheckedChange={(next) => void props.onPin?.(String(project.projectId), next)}
                   />
-                  <span className="extensions-settings__pin-name">
-                    {project.name}
-                    <span className="extensions-settings__pin-type">
-                      {project.type === "work" ? " · Work" : " · Code"}
-                    </span>
-                  </span>
+                  <span className="extensions-settings__pin-name">{project.name}</span>
                 </li>
               );
             })}

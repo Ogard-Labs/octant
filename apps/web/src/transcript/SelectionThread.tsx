@@ -59,7 +59,7 @@ export function SelectionThreadScope(props: {
   const { mode, projectId, onAddToChat } = props;
   const quote = useMemo(
     () => [
-      ...(onAddToChat === undefined ? [] : [{ label: "Add to chat", run: onAddToChat }]),
+      ...(onAddToChat === undefined ? [] : [{ label: "Add to thread", run: onAddToChat }]),
       ...(start === undefined || projectId === undefined
         ? []
         : [
@@ -88,7 +88,7 @@ function selectionWithin(container: HTMLElement | null): string {
 }
 
 /**
- * Wraps one assistant reply. Selecting text in it offers "Add to chat" (a quote
+ * Wraps one assistant reply. Selecting text in it offers "Add to thread" (a quote
  * chip in this thread's composer) and "New thread from selection" as small
  * actions under the reply and in the right-click menu.
  */
@@ -99,13 +99,14 @@ export function SelectionThreadSurface(props: {
 }) {
   const actions = useContext(QuoteSelectionContext);
   const { resultSource, onResultQuote } = props;
-  const addToChat = onResultQuote ?? actions.find((action) => action.label === "Add to chat")?.run;
+  const addToChat =
+    onResultQuote ?? actions.find((action) => action.label === "Add to thread")?.run;
   const quote =
     resultSource === undefined
       ? actions
       : addToChat === undefined
         ? []
-        : [{ label: "Add to chat", run: (text: string) => addToChat(text, resultSource) }];
+        : [{ label: "Add to thread", run: (text: string) => addToChat(text, resultSource) }];
   const containerRef = useRef<HTMLDivElement>(null);
   const offerRef = useRef<HTMLDivElement>(null);
   const [offer, setOffer] = useState("");

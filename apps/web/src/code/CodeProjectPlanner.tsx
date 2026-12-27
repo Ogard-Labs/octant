@@ -16,7 +16,7 @@ import {
 } from "./plannerProposalReview";
 
 const BOARD_SURVEY_RULE =
-  "Designate one Code thread to survey this Project's board. Its workers need your approval even when you choose Start without asking.";
+  "Designate one thread to survey this Project's board. Its workers need your approval even when you choose Start without asking.";
 
 type PlannerProps = Extract<CodeOverviewProps, { readonly projectId: ProjectId }>;
 
@@ -114,10 +114,10 @@ export function CodeProjectPlannerSection({
       ) : activePlanner === undefined ? (
         <div className="code-project-planner__controls">
           <OctantSelectField
-            aria-label="Code thread for board survey"
+            aria-label="Thread for board survey"
             value={selected === undefined ? "" : String(selected.id)}
             options={threads.map((thread) => ({ id: String(thread.id), label: thread.title }))}
-            placeholder={threads.length === 0 ? "No eligible Code threads" : "Choose a thread"}
+            placeholder={threads.length === 0 ? "No eligible threads" : "Choose a thread"}
             onValueChange={choose}
             disabled={disabled}
           />
@@ -138,7 +138,7 @@ export function CodeProjectPlannerSection({
             Designate coordinator
           </OctantButton>
           {threads.length === 0 ? (
-            <p className="oct-meta">Create a Code thread in this Project first.</p>
+            <p className="oct-meta">Create a thread in this Project first.</p>
           ) : null}
         </div>
       ) : (

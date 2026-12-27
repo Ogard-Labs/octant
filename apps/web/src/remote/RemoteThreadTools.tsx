@@ -626,7 +626,7 @@ export function RemoteCodeTerminal(props: { readonly controller: CodeController 
   if (view.checkout.availability === "unavailable") {
     return (
       <OctantEmpty
-        message="Code checkout is unavailable."
+        message="The thread's checkout is unavailable."
         role="alert"
         state="warning"
         title="This checkout can't be read"

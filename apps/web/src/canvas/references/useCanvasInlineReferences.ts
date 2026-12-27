@@ -9,7 +9,6 @@ import {
 } from "@octant/domain/canvas-document-policy";
 import { useContext, useMemo, useRef } from "react";
 import { ThreadReferencesContext } from "../../threadReferences/ThreadReferences";
-import { threadModeLabel } from "../../threadReferences/threadModeLabel";
 import type { RichTextReferenceOption } from "../editor/RichTextEditor";
 import type { CanvasInlineReferences, CanvasInlineReferenceTarget } from "./canvasInlineReferences";
 
@@ -150,27 +149,20 @@ export function useInlineReferenceSearch(
         title: canvasFileReferenceName(path),
         meta: path,
       }));
-      const rows =
-        threads === undefined
-          ? []
-          : [
-              ...threads.chat.map((thread) => ({ thread, mode: "chat" as const })),
-              ...threads.work.map((thread) => ({ thread, mode: "work" as const })),
-              ...threads.code.map((thread) => ({ thread, mode: "code" as const })),
-            ];
+      const rows = threads === undefined ? [] : [...threads.chat, ...threads.work, ...threads.code];
       const named = rows
         .filter(
-          ({ thread }) =>
+          (thread) =>
             (needle === "" || thread.title.toLowerCase().includes(needle)) &&
             canvasInlineReference(
               canvasInlineReferenceHref({ kind: "thread", id: thread.threadId }),
             ) !== undefined,
         )
         .slice(0, MATCHES_PER_KIND)
-        .map(({ thread, mode }) => ({
+        .map((thread) => ({
           href: canvasInlineReferenceHref({ kind: "thread", id: thread.threadId }),
           title: thread.title,
-          meta: `${threadModeLabel(mode)} thread`,
+          meta: "Thread",
         }));
       return [...canvases, ...fileOptions, ...named];
     };

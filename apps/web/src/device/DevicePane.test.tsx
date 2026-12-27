@@ -561,10 +561,10 @@ describe("DevicePane", () => {
 
   it("says a device bound to another thread is unavailable, with nothing to press", () => {
     pane({
-      view: { kind: "unavailable", message: "This Simulator belongs to another Code thread." },
+      view: { kind: "unavailable", message: "This Simulator belongs to another thread." },
     });
     const line = screen.getByRole("status");
-    expect(line).toHaveTextContent("This Simulator belongs to another Code thread.");
+    expect(line).toHaveTextContent("This Simulator belongs to another thread.");
     expect(within(line).queryByRole("button")).not.toBeInTheDocument();
   });
 

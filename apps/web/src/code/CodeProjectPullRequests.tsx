@@ -1026,7 +1026,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
       ) : !hasProjects ? (
         dock ? (
           <ToolUnavailable
-            reason="Only a Code Project on GitHub lists pull requests."
+            reason="Choose a Project with a GitHub repository to see pull requests."
             title={toolCannotOpen("pull-requests")}
             tool="pull-requests"
           />
@@ -1034,9 +1034,9 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
           <div className="surface-page-empty">
             <OctantEmpty
               layout="line"
-              detail="Add a Code Project to see pull requests here."
+              detail="Add a Project with a repository to see pull requests here."
               icon={<GitPullRequest size={24} />}
-              title="No Code Projects yet"
+              title="No Projects with repositories yet"
             />
           </div>
         )

@@ -1,17 +1,5 @@
-import type { OctantMode } from "@octant/contracts/modes";
-
-/** Settings and notices name the conversations a stored preference applies to. */
-export const THREAD_TYPE_LABELS: Readonly<Record<OctantMode, string>> = {
-  chat: "Text conversations",
-  work: "Folder threads",
-  code: "General threads",
-};
-
-export const THREAD_LABEL: Readonly<Record<OctantMode, string>> = {
-  chat: "Text conversation",
-  work: "Folder thread",
-  code: "General thread",
-};
+import { THREAD_TYPE_LABELS } from "@octant/domain/thread-type-labels";
+export { THREAD_LABEL, THREAD_TYPE_LABELS } from "@octant/domain/thread-type-labels";
 
 export const THREAD_TYPE_OPTIONS = (["chat", "work", "code"] as const).map((id) => ({
   id,

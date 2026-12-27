@@ -347,11 +347,12 @@ describe("ProjectSidebarSection chat thread nesting", () => {
     await user.click(await screen.findByRole("menuitem", { name: "Open Project" }));
     expect(onProjectOpen).toHaveBeenCalledWith(chatProjectA);
 
-    const newChat = screen.getByRole("button", { name: "New chat in Test" });
+    const newChat = screen.getByRole("button", { name: "New thread in Test" });
+    expect(newChat).toHaveAttribute("title", "New thread");
     expect(newChat).toHaveClass("project-row__new-thread");
     expect(newChat.closest(".project-row")).not.toBeNull();
     expect(newChat.closest(".project-threads")).toBeNull();
-    expect(newChat).not.toHaveTextContent("New chat in Test");
+    expect(newChat).not.toHaveTextContent("New thread in Test");
     await user.click(newChat);
     expect(onNewChatInProject).toHaveBeenCalledWith(chatProjectA.id);
     await user.click(screen.getByRole("button", { name: /Planning/i }));

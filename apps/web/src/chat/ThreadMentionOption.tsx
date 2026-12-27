@@ -5,7 +5,6 @@ import { threadRowShortAge } from "../projects/threadRowShortAge";
 import { threadRowState } from "../projects/threadRowState";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
 import { threadRowActivity } from "../shell/navigationModel";
-import { threadModeLabel } from "../threadReferences/threadModeLabel";
 import { useThreadReferences } from "../threadReferences/useThreadReferences";
 import { Hash } from "../ui/icons";
 import { threadPlacementLabel } from "./threadPlacementLabel";
@@ -57,9 +56,7 @@ export function ThreadMentionOption(props: { readonly candidate: ThreadMentionCa
             {model ?? thread.provider.displayName}
           </span>
         )}
-        <span>
-          {`${threadModeLabel(candidate.mode)} · ${threadPlacementLabel(candidate.placement)}`}
-        </span>
+        <span>{threadPlacementLabel(candidate.placement)}</span>
         {state !== undefined || age === undefined ? null : <span>{age}</span>}
       </span>
     </>

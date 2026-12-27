@@ -11,7 +11,7 @@ export type AndroidEmulatorModuleProps = Pick<
 
 export default function AndroidEmulatorModule(props: AndroidEmulatorModuleProps) {
   if (props.subject.mode !== "code")
-    return unavailable("android-emulator", "It opens from a Code thread.");
+    return unavailable("android-emulator", "Open a thread with a checkout.");
   const view = props.codeThreadView;
   const threadId = decodeCodeThreadId(props.subject.threadId);
   if (view === undefined || String(view.thread.id) !== String(threadId)) {

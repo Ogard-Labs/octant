@@ -1,3 +1,4 @@
+import { THREAD_TYPE_OPTIONS } from "../shell/threadTypeLabels";
 import "../styles/agents-center.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type {
@@ -44,7 +45,6 @@ import {
   agentRunAcknowledgementLabel,
   agentRunAuthoritySummary,
   agentRunCenterThreadTarget,
-  agentRunModeLabel,
   agentRunRecoveryLabel,
   agentRunRouteLabel,
   agentRunUsageQualityLabel,
@@ -88,10 +88,8 @@ const STATUS_FILTERS = [
 ] as const;
 
 const MODE_FILTERS = [
-  { value: "all", label: "All modes" },
-  { value: "chat", label: "Chat" },
-  { value: "work", label: "Work" },
-  { value: "code", label: "Code" },
+  { value: "all", label: "All threads" },
+  ...THREAD_TYPE_OPTIONS.map(({ id, label }) => ({ value: id, label })),
 ] as const;
 
 type AgentsCenterView = "active" | "list" | "graph";
@@ -327,7 +325,7 @@ function AgentsCenterToolbar(props: {
           value={controller.statusFilter}
         />
         <FilterMenuGroup<(typeof MODE_FILTERS)[number]["value"]>
-          label="Mode"
+          label="Threads"
           onChange={controller.setModeFilter}
           options={MODE_FILTERS}
           separated
@@ -827,10 +825,6 @@ function AgentsCenterDetail(props: {
         <div>
           <dt>Parent thread</dt>
           <dd>{props.summary.parentThreadTitle}</dd>
-        </div>
-        <div>
-          <dt>Mode</dt>
-          <dd>{agentRunModeLabel(props.summary.mode)}</dd>
         </div>
         <div>
           <dt>Project</dt>

@@ -15,7 +15,7 @@ export interface ClaudeArtifactDeliverySettingProps {
 
 /** What enabling the setting changes, said the same way under the switch and in the dialog. */
 export const CLAUDE_ARTIFACTS_TELEMETRY_WARNING =
-  "Claude artifacts need Claude Code’s usage telemetry to Anthropic. Outside Strict it follows your own Claude Code settings, as it does on its own. Under Strict, enabling Claude artifacts turns that telemetry on for this account’s Work and Code threads that use them; error reports and conversation uploads stay off.";
+  "Claude artifacts need Claude Code’s usage telemetry to Anthropic. Outside Strict it follows your own Claude Code settings, as it does on its own. Under Strict, enabling Claude artifacts turns that telemetry on for threads that use Claude artifacts with this account; error reports and conversation uploads stay off.";
 
 /**
  * The person's setting that makes Claude's own Artifact tool available to
@@ -35,7 +35,7 @@ const HOST_OPT_OUT_VARIABLES =
 
 /** What the switch does, with the data that leaves this computer in the same sentence. */
 const PUBLISHES =
-  "Lets Work and Code threads publish to your claude.ai account instead of a Canvas; a page published leaves this computer.";
+  "Lets threads with folder access publish to your claude.ai account instead of a Canvas; a page published leaves this computer.";
 
 export function ClaudeArtifactDeliverySetting(props: ClaudeArtifactDeliverySettingProps) {
   const [confirming, setConfirming] = useState(false);

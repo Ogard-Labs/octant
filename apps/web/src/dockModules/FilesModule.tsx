@@ -73,7 +73,7 @@ export default function FilesModule(props: Props) {
     );
   }
   if (props.subject.mode !== "code") {
-    return unavailable("files", "It opens from a Work or Code thread.");
+    return unavailable("files", "Open a thread with folder access.");
   }
   const explorer = {
     ...(props.subject.checkoutId === undefined ? {} : { checkoutId: props.subject.checkoutId }),

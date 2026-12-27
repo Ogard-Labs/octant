@@ -45,6 +45,7 @@ describe("Troubleshoot Octant", () => {
     await user.click(await screen.findByRole("checkbox", { name: /Host 0\.2\.1/ }));
     await user.click(screen.getByRole("button", { name: "Review brief" }));
     const brief = screen.getByLabelText<HTMLTextAreaElement>("Brief");
+    expect(screen.getByText(/Send starts a new Tools off thread with/)).toBeVisible();
     expect(brief.value).not.toContain("0.2.1");
     expect(brief.value).toContain("Startup failed.");
     for (const value of [

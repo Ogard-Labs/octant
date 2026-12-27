@@ -870,7 +870,7 @@ describe("useProjectController", () => {
       initializeGit: true,
     });
     expect(api.bootstrap).toHaveBeenCalledTimes(2);
-    expect(result.current.announcement).toBe("Prototype is now a Code Project.");
+    expect(result.current.announcement).toBe("Prototype is now a Project.");
   });
 
   it.each(["type", "binding"])(

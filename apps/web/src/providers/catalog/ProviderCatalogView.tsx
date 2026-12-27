@@ -1,3 +1,4 @@
+import { THREAD_TYPE_LABELS } from "@octant/domain/thread-type-labels";
 import type {
   DiscoveryCandidate,
   DiscoverySnapshot,
@@ -377,15 +378,15 @@ function ProviderCatalogDetail(
       >
         <dl className="provider-catalog__facts">
           <div className="provider-catalog__fact">
-            <dt>Chat</dt>
+            <dt>{THREAD_TYPE_LABELS.chat}</dt>
             <dd>{modeSupportLabel(modes.chat)}</dd>
           </div>
           <div className="provider-catalog__fact">
-            <dt>Work</dt>
+            <dt>{THREAD_TYPE_LABELS.work}</dt>
             <dd>{modeSupportLabel(modes.work)}</dd>
           </div>
           <div className="provider-catalog__fact">
-            <dt>Code</dt>
+            <dt>{THREAD_TYPE_LABELS.code}</dt>
             <dd>{modeSupportLabel(modes.code)}</dd>
           </div>
           <div className="provider-catalog__fact">

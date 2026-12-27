@@ -420,7 +420,7 @@ function placementLabel(placement: ThreadMentionCandidate["placement"]): string 
 /** Words for the host's refusal reason; never a bare code. */
 function unavailableLabel(reason: "unauthorized" | "not-found" | "unsupported-mode"): string {
   if (reason === "not-found") return "the thread could not be read";
-  if (reason === "unsupported-mode") return "this thread's mode cannot be mentioned";
+  if (reason === "unsupported-mode") return "this thread cannot be mentioned";
   return "you cannot open this thread";
 }
 

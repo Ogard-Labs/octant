@@ -1,11 +1,7 @@
 import type { AgentRunCenterSummary } from "@octant/contracts";
 import { buildAgentRunForest } from "@octant/domain";
 import { RUN_STATUS_PRESENTATION } from "@octant/theme/work-presentation";
-import {
-  agentRunModeLabel,
-  agentRunRouteLabel,
-  type AgentsCenterThreadTarget,
-} from "./agentsCenterModel";
+import { agentRunRouteLabel, type AgentsCenterThreadTarget } from "./agentsCenterModel";
 import { layoutAgentRunForest, type AgentRunGraphBox } from "./layoutAgentRunForest";
 import { agentRunGraphUsageLine, formatAgentRunRecency } from "./agentRunGraphFacts";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -87,7 +83,6 @@ function GraphCard(props: {
         >
           <span className="agents-center-graph__eyebrow">Parent thread</span>
           <span className="agents-center-graph__title">{box.thread.title}</span>
-          <span className="agents-center-graph__meta">{agentRunModeLabel(box.thread.mode)}</span>
         </OctantButton>
       </div>
     );

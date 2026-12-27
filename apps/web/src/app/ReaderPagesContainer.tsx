@@ -744,7 +744,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
               if (typeof until !== "string")
                 return Promise.resolve({
                   status: "refused",
-                  message: "Only a linked code thread can wait for checks.",
+                  message: "Link a thread to wait for checks.",
                 });
               if (entry.mode === "chat") {
                 return actions.snoozeChatThread(decodeChatThreadId(entry.threadId), until);

@@ -726,7 +726,7 @@ describe("WorkspaceView's composer on Home", () => {
       />,
     );
     const place = screen.getByTestId("home-place");
-    expect(await within(place).findByText("New Code threads start on Devbox.")).toBeVisible();
+    expect(await within(place).findByText("New threads start on Devbox.")).toBeVisible();
     await user.click(within(place).getByRole("button", { name: "New thread" }));
     expect(onOpenNewThread).toHaveBeenCalledOnce();
   });
@@ -3577,7 +3577,7 @@ describe("WorkspaceView Work thread tab", () => {
     expect(await screen.findByRole("region", { name: "Environment details" })).toBeVisible();
     expect(screen.getByText(/Knowledge Base · work-root/)).toBeVisible();
     expect(screen.queryByRole("button", { name: "Open Environment" })).not.toBeInTheDocument();
-    const composer = screen.getByRole("textbox", { name: "Work prompt" });
+    const composer = screen.getByRole("textbox", { name: "Message" });
     await userEvent.type(composer, "Ship the preview");
     await userEvent.click(screen.getByRole("button", { name: "Create artifact" }));
     await waitFor(() => {
@@ -3732,7 +3732,7 @@ describe("WorkspaceView Chat surfaces", () => {
 
     expect(await screen.findByText("Side Chat is not available on this computer.")).toBeVisible();
     expect(screen.queryByRole("region", { name: "Thread conversation" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Chat workspace" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Thread workspace" })).not.toBeInTheDocument();
   });
 
   it("mounts Chat quick start in the existing Project workspace tab", async () => {

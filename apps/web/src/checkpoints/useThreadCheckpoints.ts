@@ -39,7 +39,7 @@ const refusalText: Record<ThreadCheckpointRefusalReason, string> = {
   "revision-unavailable": "This computer did not record a revision for this message.",
   "checkpoint-forgotten": "This checkpoint has been put away.",
   "project-unavailable": "This thread's Project is unavailable.",
-  "restore-unavailable": "This computer cannot take up threads in that mode.",
+  "restore-unavailable": "This computer cannot start a thread from this checkpoint.",
   "restore-refused": "This computer turned the new thread down.",
 };
 

@@ -596,7 +596,7 @@ describe("CodeWorkspaceTab code files", () => {
     await screen.findByRole("button", { name: "Discard draft and reload" });
     await user.click(screen.getByRole("button", { name: "Discard draft and reload" }));
 
-    expect(await screen.findByText("Code file is unavailable. Reconnect and retry.")).toBeVisible();
+    expect(await screen.findByText("The file is unavailable. Reconnect and retry.")).toBeVisible();
     expect(screen.queryByText("src/index.ts can't be read")).not.toBeInTheDocument();
   });
 

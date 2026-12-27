@@ -70,16 +70,10 @@ export interface MoveThreadToProjectDialogProps {
   readonly onCreateProject?: () => void;
 }
 
-const CODE_SAME_FOLDER =
-  "A Code thread can only move to a Project bound to the same repository folder.";
+const CODE_SAME_FOLDER = "This thread can only move to a Project with the same repository folder.";
 const WORKING_FOLDER_BOUND =
   "This thread's working folder is bound to its current Project. Start a new thread in the destination Project.";
-const CHECKOUT_UNAVAILABLE = "Code thread checkout is unavailable.";
-
-const KIND: Record<MovableThreadMode, { readonly noun: string; readonly project: string }> = {
-  work: { noun: "thread", project: "Work Project" },
-  code: { noun: "thread", project: "Code Project" },
-};
+const CHECKOUT_UNAVAILABLE = "The thread's checkout is unavailable.";
 
 /**
  * Files a Work or Code thread into another Project of the same kind. The host
@@ -97,7 +91,6 @@ export function MoveThreadToProjectDialog(props: MoveThreadToProjectDialogProps)
   const [pending, setPending] = useState<
     Extract<MoveThreadOutcome, { readonly status: "deferred" }> | undefined
   >(undefined);
-  const kind = KIND[props.mode];
 
   const bound = (project: ProjectSummary) =>
     project.type === "chat" ? undefined : project.binding.canonicalRoot;
@@ -212,15 +205,15 @@ export function MoveThreadToProjectDialog(props: MoveThreadToProjectDialogProps)
       <p id={descriptionId}>
         {/* A title's own closing stop inside the quotes read as two sentences. */}
         &ldquo;{props.threadTitle.replace(/[.。]+$/u, "")}&rdquo; keeps its history and its access
-        level, and stays a {props.mode === "work" ? "Work thread" : "Code thread"}.{" "}
+        level.{" "}
         {props.mode === "work"
-          ? "It can move to another Work Project whose folder is the same as, or contains, its folder."
-          : "It can move to another Code Project with the same repository folder."}
+          ? "Choose a Project whose folder is the same as or contains this thread's folder."
+          : "Choose a Project with the same repository folder."}
       </p>
       {props.busy === true ? (
         pending === undefined ? (
           <fieldset className="move-thread__when" disabled={busy}>
-            <legend id={whenId}>This {kind.noun} is still working</legend>
+            <legend id={whenId}>This thread is still working</legend>
             <OctantRadioGroup<"after-turn" | "stop-now">
               aria-labelledby={whenId}
               className="move-thread__when-choices"
@@ -251,12 +244,12 @@ export function MoveThreadToProjectDialog(props: MoveThreadToProjectDialogProps)
       {candidates.length === 0 ? (
         <p>
           {current === undefined
-            ? `There is no other ${kind.project} to move this ${kind.noun} into.`
-            : `This thread belongs to “${isScratchProject(current) ? SCRATCH_PROJECT_GROUP_LABEL : current.name}”. There is no other ${kind.project} to move this ${kind.noun} into.`}
+            ? "No other Project here can take this thread."
+            : `This thread belongs to “${isScratchProject(current) ? SCRATCH_PROJECT_GROUP_LABEL : current.name}”. No other Project here can take this thread.`}
         </p>
       ) : (
         <OctantRadioGroup<string>
-          aria-label={`${kind.project}s`}
+          aria-label="Projects"
           className="move-thread__list"
           disabled={busy || pending !== undefined}
           onValueChange={setChosen}

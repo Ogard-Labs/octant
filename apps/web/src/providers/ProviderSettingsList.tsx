@@ -2308,7 +2308,7 @@ function ProviderRow(props: ProviderRowProps) {
                   )}
                   {windowsChatNotice === undefined ? null : (
                     <div>
-                      <dt>Chat on Windows</dt>
+                      <dt>Text conversations on Windows</dt>
                       <dd>{windowsChatNotice}</dd>
                     </div>
                   )}

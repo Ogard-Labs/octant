@@ -97,7 +97,7 @@ const MAX_RECONNECT_DELAY_MS = 10_000;
 
 /** The first wait after a failed catch-up, before the delay starts doubling. */
 const MIN_RECONNECT_BACKOFF_MS = 100;
-const CHAT_UNAVAILABLE = "Octant Chat service is unavailable.";
+const CHAT_UNAVAILABLE = "The thread service is unavailable.";
 const TOOLS_OFF_REFUSAL = "This action is unavailable with Tools off.";
 const MAX_RECENT_CHAT_THREADS = 8;
 

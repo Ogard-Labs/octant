@@ -65,11 +65,11 @@ export function MoveToProjectDialog(props: MoveToProjectDialogProps) {
     >
       <OctantDialogHeader title="Move to Project" titleId={titleId} />
       <p id={descriptionId}>
-        This conversation stays a Chat. It keeps its history and gets no folder access; the
-        Project&rsquo;s memory applies to its next messages.
+        This thread keeps its history and gets no folder access. The Project&rsquo;s memory applies
+        to its next messages.
       </p>
       {props.projects.length === 0 ? null : (
-        <ul aria-label="Chat Projects" className="move-to-project__list">
+        <ul aria-label="Projects" className="move-to-project__list">
           {props.projects.map((project) => (
             <li key={String(project.id)}>
               <OctantButton

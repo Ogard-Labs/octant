@@ -59,7 +59,7 @@ describe("owner Code recovery controls", () => {
     render(<OwnerPostureSection spokes={[spoke]} />);
     await user.click(screen.getByRole("button", { name: "Refresh access levels" }));
     await user.click(screen.getByLabelText("Thread or Project"));
-    await user.click(await screen.findByRole("option", { name: "Work thread: Work task" }));
+    await user.click(await screen.findByRole("option", { name: "Thread: Work task" }));
     await user.click(screen.getByLabelText("Requested level"));
     await screen.findByRole("option", { name: "Auto" });
     expect(screen.getByRole("option", { name: "Plan" })).toBeInTheDocument();

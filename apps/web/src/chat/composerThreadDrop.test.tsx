@@ -191,7 +191,7 @@ describe("composer thread drop target", () => {
     setActiveComposerThreadDropKey("composer-1");
     render(
       <ThreadComposer
-        ariaLabel="Chat composer"
+        ariaLabel="Thread composer"
         input={<textarea aria-label="Message" className="composer-input" defaultValue="Draft" />}
         row={{ actions: { kind: "send", send: { ariaLabel: "Send", onSend: vi.fn() } } }}
         threadDropKey="composer-1"
@@ -199,7 +199,7 @@ describe("composer thread drop target", () => {
     );
 
     expect(screen.getByText("Attach as context")).toBeVisible();
-    expect(screen.getByLabelText("Chat composer")).toHaveAttribute("data-drop-target", "true");
+    expect(screen.getByLabelText("Thread composer")).toHaveAttribute("data-drop-target", "true");
     expect(screen.getByLabelText("Message")).toHaveValue("Draft");
     act(() => setActiveComposerThreadDropKey(undefined));
   });

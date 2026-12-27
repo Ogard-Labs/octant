@@ -136,7 +136,7 @@ export function SubagentModelPicker(props: {
       rows.push({
         key: item.projectId,
         title: item.name,
-        meta: item.mode === "code" ? "Code" : "Work",
+        meta: "Project",
         icon: "project",
         choose: () => {
           setProjectId(item.projectId);

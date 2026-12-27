@@ -865,7 +865,7 @@ export function ChatComposer(props: ChatComposerProps) {
       {...(props.threadBusy === undefined ? {} : { threadBusy: props.threadBusy })}
       presentation="follow-up"
       {...(props.info === undefined ? {} : { info: props.info })}
-      ariaLabel="Chat composer"
+      ariaLabel="Thread composer"
       chips={chips}
       className={`thread-composer chat-composer thread-column${props.isSending ? " chat-composer--running" : ""}`}
       {...(props.threadDropKey === undefined ? {} : { threadDropKey: props.threadDropKey })}

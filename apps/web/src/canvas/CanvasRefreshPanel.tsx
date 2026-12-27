@@ -73,7 +73,7 @@ const DENIAL_COPY: Record<CanvasRefreshDenialCode, string> = {
   unavailable: "This canvas cannot be refreshed right now.",
   unauthorized: "Refreshing this canvas is not authorized here.",
   "scope-mismatch": "This canvas belongs to a different workspace.",
-  "mode-mismatch": "This canvas belongs to a different mode.",
+  "mode-mismatch": "This thread cannot refresh this canvas.",
   "origin-thread-mismatch": "This canvas belongs to a different thread.",
   "stale-version": "This canvas changed. Reopen it and refresh again.",
   revoked: "Access to this canvas's sources was withdrawn.",

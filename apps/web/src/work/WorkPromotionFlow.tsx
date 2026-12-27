@@ -30,7 +30,7 @@ export interface WorkPromotionFlowProps {
 }
 
 export function WorkPromotionFlow(props: WorkPromotionFlowProps) {
-  const [summary, setSummary] = useState("Continue this work in Code with explicit approval.");
+  const [summary, setSummary] = useState("Continue in a linked thread after approval.");
   const [artifactIndex, setArtifactIndex] = useState("0");
   const [targetIndex, setTargetIndex] = useState("0");
   const [providerIndex, setProviderIndex] = useState("0");
@@ -62,8 +62,8 @@ export function WorkPromotionFlow(props: WorkPromotionFlowProps) {
       ) : null}
       <SurfaceSection
         className="work-promotion__propose"
-        label="Continue in Code"
-        note="Work never becomes Code by itself. A linked Code thread is proposed; you approve or dismiss it. It starts asking first, with no access to this Project's files."
+        label="Continue in another Project"
+        note="You can approve or dismiss the proposed thread. It starts with Ask first access and cannot access this Project's files."
       >
         <form
           noValidate
@@ -98,17 +98,17 @@ export function WorkPromotionFlow(props: WorkPromotionFlowProps) {
           </label>
           <div className="work-promotion__selection-fields">
             <label className="work-promotion__field">
-              <span className="oct-row-detail">Selected Work artifact</span>
+              <span className="oct-row-detail">Selected artifact</span>
               {noArtifacts ? (
                 <OctantEmpty
                   layout="line"
                   detail="Create a starter note below, then propose."
-                  title="No Work artifact to hand over yet"
+                  title="No artifact to hand over yet"
                   tone="lane"
                 />
               ) : (
                 <OctantSelectField
-                  aria-label="Selected Work artifact"
+                  aria-label="Selected artifact"
                   onValueChange={setArtifactIndex}
                   options={props.controller.availableArtifactRefs.map((ref, index) => ({
                     id: String(index),
@@ -119,17 +119,17 @@ export function WorkPromotionFlow(props: WorkPromotionFlowProps) {
               )}
             </label>
             <label className="work-promotion__field">
-              <span className="oct-row-detail">Code Project</span>
+              <span className="oct-row-detail">Destination Project</span>
               {noTargets ? (
                 <OctantEmpty
                   layout="line"
-                  detail="Add a Code Project from the sidebar, then propose."
-                  title="No active Code Project"
+                  detail="Add a destination Project from the sidebar, then propose."
+                  title="No active destination Project"
                   tone="lane"
                 />
               ) : (
                 <OctantSelectField
-                  aria-label="Code Project"
+                  aria-label="Destination Project"
                   onValueChange={setTargetIndex}
                   options={props.targetCodeProjectLabels.map((project, index) => ({
                     id: String(index),
@@ -147,7 +147,7 @@ export function WorkPromotionFlow(props: WorkPromotionFlowProps) {
               type="submit"
               variant="secondary"
             >
-              Propose a Code thread
+              Propose a linked thread
             </OctantButton>
           )}
         </form>
@@ -156,7 +156,7 @@ export function WorkPromotionFlow(props: WorkPromotionFlowProps) {
         {props.controller.pendingProposals.length === 0 ? (
           <OctantEmpty
             layout="line"
-            detail="A proposed Code thread stays here until you accept or decline it."
+            detail="A proposed thread stays here until you accept or decline it."
             title={`Nothing waiting in ${props.originProjectName}`}
           />
         ) : (
@@ -166,7 +166,7 @@ export function WorkPromotionFlow(props: WorkPromotionFlowProps) {
                 <div className="surface-row__copy">
                   <span className="oct-row-label">{proposal.selectedContext.summary}</span>
                   <span className="oct-row-detail">
-                    Code Project:{" "}
+                    Destination Project:{" "}
                     {props.targetCodeProjectLabels.find(
                       (project) => String(project.id) === String(proposal.targetCodeProjectId),
                     )?.name ?? "Unknown"}
@@ -189,8 +189,8 @@ export function WorkPromotionFlow(props: WorkPromotionFlowProps) {
                   )}
                   {noUsableCodeModel ? (
                     <p className="work-promotion__unavailable">
-                      No usable Code model is available. Configure a provider that reports a
-                      tool-capable model before approving this.
+                      Choose a provider with a model that can use tools before approving this
+                      request.
                     </p>
                   ) : null}
                   <OctantButton
@@ -205,9 +205,7 @@ export function WorkPromotionFlow(props: WorkPromotionFlowProps) {
                         String(proposal.targetCodeProjectId),
                       );
                       if (deliveryTarget === undefined) {
-                        setLocalError(
-                          "Choose a Code Project with an available Git branch and remote.",
-                        );
+                        setLocalError("Choose a Project with an available Git branch and remote.");
                         return;
                       }
                       setLocalError(undefined);
@@ -258,7 +256,7 @@ export function WorkPromotionFlow(props: WorkPromotionFlowProps) {
         )}
       </SurfaceSection>
       {approvedLinks.length > 0 ? (
-        <SurfaceSection className="work-promotion__approved" label="Approved Code threads">
+        <SurfaceSection className="work-promotion__approved" label="Approved threads">
           <ul className="surface-list">
             {approvedLinks.map((entry) => (
               <li className="surface-row" key={entry.proposalId}>
@@ -272,7 +270,7 @@ export function WorkPromotionFlow(props: WorkPromotionFlowProps) {
                       props.onOpenLinkedCodeThread?.(entry.threadId, entry.title, entry.projectId)
                     }
                   >
-                    Open linked Code thread
+                    Open linked thread
                   </OctantButton>
                 ) : null}
               </li>

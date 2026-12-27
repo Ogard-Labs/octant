@@ -548,7 +548,7 @@
   gap: var(--oct-space-1);
 }
 
-/* Open chat and the menu are the recipe's 28px (a rule here once stretched
+/* Open thread and the menu are the recipe's 28px (a rule here once stretched
    them to 32px). The last one's glyph stands on the content's trailing edge,
    as a page header's Back does on its leading one: its button ran to the edge
    and the glyph stood 8px inside the card under it. */
@@ -583,7 +583,7 @@
   font-size: var(--oct-type-row-label);
 }
 
-/* A narrow pane keeps the bar on one row: Open chat keeps its icon, and its
+/* A narrow pane keeps the bar on one row: Open thread keeps its icon, and its
    name for a screen reader. At 900 wide the pane is 660px and the checks
    summary beside four tabs left no room for the word. */
 @container pr-detail (max-width: 719px) {

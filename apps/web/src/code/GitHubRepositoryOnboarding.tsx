@@ -1464,7 +1464,7 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
                 id="github-bulk-add-projects"
                 onChange={(event) => setAddAsCodeProjects(event.target.checked)}
               />
-              <span>Add cloned repositories as Code Projects</span>
+              <span>Add cloned repositories as Projects</span>
             </label>
           </div>
         </div>
@@ -1521,8 +1521,8 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
         </h2>
         <p className="github-onboarding__note">
           {addAsCodeProjects
-            ? "Each verified repository will be added as an ordinary Code Project."
-            : "Repositories will be cloned to disk only. No Code Projects will be created."}
+            ? "Each verified repository will be added as a Project."
+            : "Repositories will be cloned to disk only. No Projects will be created."}
         </p>
         {refusedEntries.length > 0 ? (
           <OctantAlert tone="warning">
@@ -1613,7 +1613,7 @@ export function GitHubRepositoryOnboardingFlow(props: GitHubRepositoryOnboarding
           <p role="status">
             {completedCount > 0
               ? projectCount > 0
-                ? `${String(completedCount)} ${completedCount === 1 ? "repository" : "repositories"} cloned, ${String(projectCount)} added as Code ${projectCount === 1 ? "Project" : "Projects"}.`
+                ? `${String(completedCount)} ${completedCount === 1 ? "repository" : "repositories"} cloned, ${String(projectCount)} added as ${projectCount === 1 ? "Project" : "Projects"}.`
                 : `${String(completedCount)} ${completedCount === 1 ? "repository" : "repositories"} cloned to disk.`
               : "No repositories were completed."}
             {withoutProjectCount > 0 && projectCount > 0
@@ -1873,7 +1873,7 @@ function SingleFlowBody(props: SingleFlowBodyProps) {
     case "creating-project":
       return (
         <div className="github-onboarding__body">
-          <p role="status">Creating the Code Project…</p>
+          <p role="status">Creating the Project…</p>
         </div>
       );
     case "project-failed":
@@ -1898,7 +1898,7 @@ function SingleFlowBody(props: SingleFlowBodyProps) {
         <div className="github-onboarding__body">
           <p role="status">
             {phase.addedProject
-              ? `The Code Project is ready. “${phase.projectName}” is bound to the verified checkout.`
+              ? `The Project is ready. “${phase.projectName}” is bound to the verified checkout.`
               : `“${phase.projectName}” was cloned to disk on ${props.hostName}.`}
           </p>
           <OctantDialogFooter>
@@ -2059,7 +2059,7 @@ function ConfirmationCard(props: {
             id="github-single-add-project"
             onChange={(event) => props.onAddAsCodeProjectsChange(event.target.checked)}
           />
-          <span>Add as a Code Project</span>
+          <span>Add as a Project</span>
         </label>
       ) : null}
       <OctantDialogFooter>
@@ -2094,7 +2094,7 @@ function describeBatchStatus(status: BatchExecutionStatus): string {
     case "running":
       return status.progressMessage ?? "Cloning…";
     case "completed":
-      return status.addedProject ? "Added as Code Project" : "Cloned to disk";
+      return status.addedProject ? "Added as Project" : "Cloned to disk";
     case "cloned-without-project":
       return "Cloned · not added as a Project";
     case "failed":

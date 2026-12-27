@@ -71,7 +71,7 @@ export function useProjectFileView(): ProjectFileView | undefined {
       // Work's preview shows only the Project's folder; the desktop app's
       // editor opens a path anywhere outside Strict.
       if (answer.reason === "outside-folder")
-        return `${file.path} is outside this Project's folder, the only one Work's file preview shows.`;
+        return `${file.path} is outside the Project folder available for preview.`;
       if (answer.reason === "missing") return `Octant could not find ${file.path} in this Project.`;
       return NO_FILE_VIEW_NOTICE;
     };

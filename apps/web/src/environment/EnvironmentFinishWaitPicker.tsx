@@ -295,7 +295,7 @@ export function EnvironmentFinishWaitPicker(props: {
                 ]
               : visibleTargets.map((entry) => ({
                   id: String(entry.threadId),
-                  label: `${entry.title} (${entry.mode} · ${TARGET_STATUS_LABEL[entry.status]})`,
+                  label: `${entry.title} (${TARGET_STATUS_LABEL[entry.status]})`,
                 }))
           }
           value={targetId}

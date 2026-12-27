@@ -234,11 +234,11 @@ describe("cycling terminals from the keyboard in the shell", () => {
   it("brings an added Terminal's tab back, and says why, when Plan refuses to stop its shell", async () => {
     const { addedId } = await addedTerminalWhoseStopIsRefused({
       category: "unauthorized",
-      message: "Code operation is unauthorized.",
+      message: "Operation is unauthorized.",
     });
     // A close after Plan can stop the shell, so its tab stays the way to reach it.
     expect(await screen.findByText(/so its tab is open again/)).toHaveTextContent(
-      "Couldn't stop the Terminal's shell. Code operation is unauthorized, so",
+      "Couldn't stop the Terminal's shell. Operation is unauthorized, so",
     );
     await waitFor(() =>
       expect(sessionTabs().map((tab) => tab.getAttribute("data-panel-tab"))).toContain(addedId),
@@ -250,10 +250,10 @@ describe("cycling terminals from the keyboard in the shell", () => {
     // from this window reaches: a tab that came back could never be closed.
     const { addedId } = await addedTerminalWhoseStopIsRefused({
       category: "invalid",
-      message: "Code thread or checkout is invalid.",
+      message: "Thread or checkout is invalid.",
     });
     expect(await screen.findByText(/so it may still be running/)).toHaveTextContent(
-      "Couldn't stop the Terminal's shell. Code thread or checkout is invalid, so",
+      "Couldn't stop the Terminal's shell. Thread or checkout is invalid, so",
     );
     expect(sessionTabs().map((tab) => tab.getAttribute("data-panel-tab"))).not.toContain(addedId);
   }, 30_000);

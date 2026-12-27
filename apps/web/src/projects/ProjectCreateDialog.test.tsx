@@ -341,7 +341,7 @@ describe("ProjectCreateDialog renderer flows", () => {
     );
     expect(bridge.selectProjectRoots).toHaveBeenCalledWith("code");
     expect(
-      await screen.findByText("1 Code Project added, 1 already a Project, 1 could not be added."),
+      await screen.findByText("1 Project added, 1 already a Project, 1 could not be added."),
     ).toBeVisible();
     const rows = within(screen.getByRole("list", { name: "Folders added" })).getAllByRole(
       "listitem",
@@ -385,7 +385,7 @@ describe("ProjectCreateDialog renderer flows", () => {
     expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
 
     await act(async () => adding.resolve([{ status: "added", displayName: "api", projectId }]));
-    expect(await screen.findByText("1 Code Project added.")).toBeVisible();
+    expect(await screen.findByText("1 Project added.")).toBeVisible();
     expect(onClose).not.toHaveBeenCalled();
   });
 

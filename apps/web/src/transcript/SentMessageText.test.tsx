@@ -23,11 +23,7 @@ describe("SentMessageText", () => {
     // The chip is a lazy chunk; under a full parallel run its first load
     // outlasted the default 1s wait and failed this test once.
     expect(
-      await screen.findByRole(
-        "button",
-        { name: "Thread: Roadmap, Code, octant" },
-        { timeout: 5_000 },
-      ),
+      await screen.findByRole("button", { name: "Thread: Roadmap, octant" }, { timeout: 5_000 }),
     ).toBeVisible();
     expect(container.querySelector("p")).toHaveTextContent(/^Continue from .*Roadmap today$/);
     expect(container).not.toHaveTextContent("#[");

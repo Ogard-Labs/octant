@@ -90,9 +90,9 @@ export function PullRequestDiffWithNotes(props: PullRequestDiffWithNotesProps) {
   const sendUnavailable = gitlab
     ? "Line notes from a GitLab merge request are not available yet."
     : props.linkedThreads.length === 0
-      ? "Link a Code thread to send notes"
+      ? "Link a thread to send notes"
       : sendLineNotes === undefined
-        ? "Open this pull request in a Code window to send notes."
+        ? "Open this pull request in its Project to send notes."
         : undefined;
 
   // Keep CodeLineNotes mounted across empty or raw-fallback refreshes so

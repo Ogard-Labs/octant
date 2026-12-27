@@ -504,14 +504,6 @@ function newThreadTargetFor(
   return "new-thread";
 }
 
-function newThreadLabel(
-  mode: OctantMode,
-  target: Exclude<NativeHarnessFollowUpTarget, "same-thread">,
-): string {
-  if (target === "new-worktree") return "New worktree";
-  return mode === "chat" ? "New chat" : "New thread";
-}
-
 /**
  * The next tasks the latest reply suggested, as cards at the foot of the
  * thread, just above the composer. Clicking a destination starts it directly
@@ -755,7 +747,11 @@ export function FollowUpSuggestionChips(props: FollowUpSuggestionChipsProps) {
               type="button"
               variant={prefersHere ? "secondary" : "default"}
             >
-              {busyHere === "new" ? "Starting…" : newThreadLabel(props.mode, newTarget)}
+              {busyHere === "new"
+                ? "Starting…"
+                : newTarget === "new-worktree"
+                  ? "New worktree"
+                  : "New thread"}
             </OctantButton>
           );
         const hereButton = (

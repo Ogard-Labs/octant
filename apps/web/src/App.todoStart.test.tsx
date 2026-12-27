@@ -166,7 +166,7 @@ describe("starting a thread from a to-do", () => {
       await openMoreDestination(user, "To-dos");
       await act(() => vi.dynamicImportSettled());
       await user.click(await screen.findByRole("button", { name: "Start Draft the launch post" }));
-      await user.click(await screen.findByRole("menuitem", { name: "Chat" }));
+      await user.click(await screen.findByRole("menuitem", { name: "No Project" }));
       await act(() => vi.dynamicImportSettled());
       const draft = await screen.findByRole("region", { name: "New thread" });
       const input = within(draft).getByRole("textbox", { name: "First message" });
@@ -216,7 +216,7 @@ describe("starting a thread from a to-do", () => {
       await openMoreDestination(user, "To-dos");
       await act(() => vi.dynamicImportSettled());
       await user.click(await screen.findByRole("button", { name: "Start Draft the launch post" }));
-      await user.click(await screen.findByRole("menuitem", { name: "Chat" }));
+      await user.click(await screen.findByRole("menuitem", { name: "No Project" }));
 
       const draft = await screen.findByRole("region", { name: "New thread" });
       expect(within(draft).getByText("From to-do")).toBeVisible();
@@ -269,7 +269,7 @@ describe("starting a thread from a to-do", () => {
     const startIntoChat = async () => {
       await openMoreDestination(user, "To-dos");
       await user.click(await screen.findByRole("button", { name: "Start Draft the launch post" }));
-      await user.click(await screen.findByRole("menuitem", { name: "Chat" }));
+      await user.click(await screen.findByRole("menuitem", { name: "No Project" }));
       return screen.findByRole("region", { name: "New thread" });
     };
 
@@ -332,7 +332,7 @@ describe("starting a thread from a to-do", () => {
 
     await openMoreDestination(user, "To-dos");
     await user.click(await screen.findByRole("button", { name: "Start Draft the launch post" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Chat" }));
+    await user.click(await screen.findByRole("menuitem", { name: "No Project" }));
     const draft = await screen.findByRole("region", { name: "New thread" });
     expect(await within(draft).findByText("From to-do")).toBeVisible();
     await user.click(within(draft).getByRole("button", { name: "Create thread" }));
@@ -364,7 +364,7 @@ describe("starting a thread from a to-do", () => {
     await openMoreDestination(user, "To-dos");
     await act(() => vi.dynamicImportSettled());
     await user.click(await screen.findByRole("button", { name: "Start Draft the launch post" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Chat" }));
+    await user.click(await screen.findByRole("menuitem", { name: "No Project" }));
 
     const keptDraft = await screen.findByRole("region", { name: "New thread" });
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
@@ -427,7 +427,7 @@ describe("starting a thread from a to-do", () => {
       await openMoreDestination(user, "To-dos");
       await act(() => vi.dynamicImportSettled());
       await user.click(await screen.findByRole("button", { name: "Start Draft the launch post" }));
-      await user.click(await screen.findByRole("menuitem", { name: "Chat" }));
+      await user.click(await screen.findByRole("menuitem", { name: "No Project" }));
 
       const keptDraft = await screen.findByRole("region", { name: "New thread" });
       await act(() => new Promise((resolve) => setTimeout(resolve, 50)));

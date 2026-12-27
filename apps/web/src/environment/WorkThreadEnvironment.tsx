@@ -154,7 +154,11 @@ export function WorkThreadEnvironment(props: WorkThreadEnvironmentProps) {
   const scratchProject = isScratchProject(project);
   const projection = deriveWorkEnvironmentProjection({
     projectName:
-      project === undefined ? "Work" : scratchProject ? SCRATCH_PROJECT_GROUP_LABEL : project.name,
+      project === undefined
+        ? props.tab.title
+        : scratchProject
+          ? SCRATCH_PROJECT_GROUP_LABEL
+          : project.name,
     ...(project === undefined ? {} : { boundRoot: project.binding.canonicalRoot }),
   });
 
@@ -207,7 +211,7 @@ export function WorkThreadEnvironment(props: WorkThreadEnvironmentProps) {
                 setThread(result.thread);
                 return;
               }
-              throw new Error("Work working directory was not updated.");
+              throw new Error("Working directory was not updated.");
             }}
           />
         ) : (

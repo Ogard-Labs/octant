@@ -45,7 +45,7 @@ export function openUsageSubject(
   }
   const row = openers.chatThreadRow(subjectId);
   const projectId = row?.projectId === undefined ? undefined : decodeProjectId(row.projectId);
-  const title = row?.title ?? "Chat thread";
+  const title = row?.title ?? "Thread";
   void openers.openChatThread(decodeChatThreadId(subjectId), title, projectId);
   return true;
 }

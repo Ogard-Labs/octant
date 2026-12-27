@@ -31,7 +31,7 @@ describe("opening a thread from a Usage row", () => {
   it("opens a thread with no known row under a plain title", () => {
     const deps = openers();
     openUsageSubject("chat-thread", THREAD, deps);
-    expect(deps.openChatThread).toHaveBeenCalledWith(THREAD, "Chat thread", undefined);
+    expect(deps.openChatThread).toHaveBeenCalledWith(THREAD, "Thread", undefined);
   });
 
   it("selects a Chat thread the sidebar lists, so its snooze is acknowledged", () => {

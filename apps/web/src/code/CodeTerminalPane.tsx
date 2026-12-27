@@ -847,7 +847,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
   const addSelectionToChat = () => {
     const selected = readSelection.current?.() ?? "";
     if (selected.trim() === "") {
-      setNotice("Select terminal output first, then add it to the chat.");
+      setNotice("Select terminal output first, then add it to the thread.");
       return;
     }
     setNotice(undefined);
@@ -889,7 +889,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
     { value: "clear", label: "Clear" },
     ...(props.onAddSelectionToChat === undefined
       ? []
-      : [{ value: "add-selection", label: "Add selection to chat" }]),
+      : [{ value: "add-selection", label: "Add selection to thread" }]),
     ...(props.onPinTerminal === undefined ? [] : [{ value: "pin", label: "Pin to Zen desk" }]),
     ...(props.onOpenAnotherTerminal === undefined ? [] : [{ value: "new", label: "New terminal" }]),
     ...(props.onSplit === undefined || props.executionPolicy === "plan"
@@ -1192,7 +1192,7 @@ function browserGrantRefusal(grant: TerminalBrowserGrantOutcome | undefined): st
 const REFUSALS: Readonly<Record<TerminalBrowserGrantRefusalReason, string>> = {
   "not-local-window":
     "Only the person at a window on this computer can let a terminal use the Browser.",
-  "not-a-code-thread": "Only a Code thread's terminal can use the Browser.",
+  "not-a-code-thread": "Open the Browser from a terminal in a thread with a checkout.",
   "thread-not-active":
     "This thread is archived or settled, so its terminal cannot use the Browser.",
   "window-cannot-open-thread": "This window cannot open this thread's Project.",

@@ -153,7 +153,7 @@ export function useCodeFileListingController(
     } catch (error) {
       if (!mounted.current || request !== generation.current) return;
       setListing(undefined);
-      setErrorMessage(failureMessage(error, "Octant Code file listing is unavailable."));
+      setErrorMessage(failureMessage(error, "Octant cannot list the files right now."));
       setStatus("error");
     } finally {
       if (active.current === controller) active.current = undefined;

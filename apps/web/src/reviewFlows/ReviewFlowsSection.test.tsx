@@ -802,7 +802,7 @@ describe("Review flows: where they apply and their limits", () => {
 
     const useIn = await screen.findByRole("combobox", { name: "Use flows in" });
     expect(useIn).toHaveTextContent("Coordinator threads");
-    await chooseSelectFieldOption(user, useIn, "Every Code thread");
+    await chooseSelectFieldOption(user, useIn, "Every general thread");
     await waitFor(() => expect(flows.saved().useFlowsIn).toBe("every-code-thread"));
     expect(screen.getByText("Default Coordinator threads")).toBeVisible();
   });

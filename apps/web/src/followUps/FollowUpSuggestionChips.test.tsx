@@ -613,7 +613,7 @@ describe("FollowUpSuggestionChips", () => {
         threadId={chatThread}
       />,
     );
-    const button = await screen.findByRole("button", { name: "New chat" });
+    const button = await screen.findByRole("button", { name: "New thread" });
     expect(screen.queryByRole("button", { name: "New worktree" })).not.toBeInTheDocument();
     await userEvent.click(button);
     expect(client.activate).toHaveBeenCalledWith(chatThread, {

@@ -86,8 +86,6 @@ const PLACEHOLDERS: Readonly<Record<CanvasGeneratorKind, string>> = {
   sheet: "A hiring budget: roles, start months, salaries, and the yearly total.",
 };
 
-const MODE_NAMES = { work: "Work", code: "Code" } as const;
-
 interface ChosenPicture {
   readonly key: string;
   readonly label: string;
@@ -263,8 +261,7 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
     else setRefusal(failed);
   }
 
-  const placeName =
-    project === undefined ? undefined : `${project.name} (${MODE_NAMES[project.mode]})`;
+  const placeName = project?.name;
   return (
     <OctantDialog
       className="canvas-generator-dialog"
@@ -288,7 +285,7 @@ export function CanvasGeneratorDialog(props: CanvasGeneratorDialogProps) {
           description={
             inProject && placeName !== undefined
               ? `It opens as a new thread in ${placeName}, ready for you to send. The agent makes it in a Canvas you can watch, and you save it from that Canvas when it is right.`
-              : "An agent makes it in a new Chat thread, in a Canvas you can watch, and checks its work. You save it from that Canvas when it is right."
+              : "An agent makes it in a new thread, in a Canvas you can watch, and checks its work. You save it from that Canvas when it is right."
           }
           descriptionId={`${fieldId}-about`}
           title={kind === "look" ? "New look" : "New template"}

@@ -112,7 +112,7 @@ export function WorkFilesPanel(props: WorkFilesPanelProps) {
     // them, and a truncation notice about a listing that no longer exists.
     if (client === undefined || projectId === undefined) {
       setStatus("error");
-      setMessage("Work files are unavailable in this window.");
+      setMessage("Project files are unavailable in this window.");
       setEntries([]);
       setTruncated(false);
       return;
@@ -142,7 +142,7 @@ export function WorkFilesPanel(props: WorkFilesPanelProps) {
       .catch(() => {
         if (cancelled) return;
         setStatus("error");
-        setMessage("Work files could not be read.");
+        setMessage("Project files could not be read.");
         setEntries([]);
         setTruncated(false);
       });
@@ -367,7 +367,7 @@ export function WorkFilesPanel(props: WorkFilesPanelProps) {
 
       {status === "error" ? (
         <OctantAlert className="work-files-panel__error" tone="danger">
-          {display.text(message ?? "Work files are unavailable.")}
+          {display.text(message ?? "Project files are unavailable.")}
         </OctantAlert>
       ) : null}
 

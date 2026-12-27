@@ -153,7 +153,7 @@ export function useCodeEditorFile(options: {
  */
 function editorFileOpenError(error: unknown): string {
   if (error instanceof CodeClientFailure) return checkoutUnreadableReason(error.message);
-  return "Code file is unavailable. Reconnect and retry.";
+  return "The file is unavailable. Reconnect and retry.";
 }
 
 /**

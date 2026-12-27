@@ -112,7 +112,7 @@ describe("Work host queue", () => {
       />,
       { wrapper: move.Scope },
     );
-    const field = await screen.findByLabelText("Work prompt");
+    const field = await screen.findByLabelText("Message");
     await user.type(field, "Please continue on @off");
     expect(await screen.findByRole("option", { name: /Office Mac/ })).toBeVisible();
     await user.keyboard("{Enter}");
@@ -145,7 +145,7 @@ describe("Work host queue", () => {
         title="Draft brief"
       />,
     );
-    const composer = await screen.findByLabelText("Work prompt");
+    const composer = await screen.findByLabelText("Message");
     // With nothing written while the turn runs, Stop stands in Send's place.
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Stop turn" })).toBeInTheDocument(),
@@ -210,7 +210,7 @@ describe("Work host queue", () => {
           title="Draft brief"
         />,
       );
-      const composer = await screen.findByLabelText("Work prompt");
+      const composer = await screen.findByLabelText("Message");
       await user.type(composer, "Wait for the next turn");
       await user.click(await screen.findByRole("button", { name: "Queue for the next turn" }));
       await waitFor(() => expect(composer).toHaveValue(""));
@@ -246,7 +246,7 @@ describe("Work host queue", () => {
           title="Draft brief"
         />,
       );
-      const composer = await screen.findByLabelText("Work prompt");
+      const composer = await screen.findByLabelText("Message");
       await user.type(composer, "After Resume");
       await user.click(await screen.findByRole("button", { name: "Queue message" }));
       await waitFor(() => expect(host.execute).toHaveBeenCalledOnce());
@@ -278,7 +278,7 @@ describe("Work host queue", () => {
           title="Draft brief"
         />,
       );
-      const composer = await screen.findByLabelText("Work prompt");
+      const composer = await screen.findByLabelText("Message");
       await user.type(composer, "Keep this");
       fireEvent.paste(composer, {
         clipboardData: {
@@ -318,7 +318,7 @@ describe("Work host queue", () => {
         title="Draft brief"
       />,
     );
-    const composer = await screen.findByLabelText("Work prompt");
+    const composer = await screen.findByLabelText("Message");
     await user.type(composer, "Keep this");
     await user.keyboard("{Enter}");
     expect(screen.getByRole("button", { name: "Send into the running turn" })).toBeDisabled();
@@ -357,7 +357,7 @@ describe("Work host queue", () => {
         title="Draft brief"
       />,
     );
-    const composer = await screen.findByLabelText("Work prompt");
+    const composer = await screen.findByLabelText("Message");
     await user.type(composer, "Attach both");
     fireEvent.paste(composer, {
       clipboardData: {
@@ -402,7 +402,7 @@ describe("WorkThreadWorkspace", () => {
       />,
     );
 
-    expect(await screen.findByRole("log", { name: "Work transcript" })).toBeInTheDocument();
+    expect(await screen.findByRole("log", { name: "Thread transcript" })).toBeInTheDocument();
     expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
   });
 
@@ -419,7 +419,7 @@ describe("WorkThreadWorkspace", () => {
       />,
     );
 
-    expect(await screen.findByRole("log", { name: "Work transcript" })).toBeInTheDocument();
+    expect(await screen.findByRole("log", { name: "Thread transcript" })).toBeInTheDocument();
     expect(screen.queryByText("This thread is no longer available.")).not.toBeInTheDocument();
     expect(threadClient.thread).toHaveBeenCalledWith(String(threadId), expect.anything());
     expect(threadClient.bootstrap).not.toHaveBeenCalled();
@@ -1555,7 +1555,7 @@ describe("WorkThreadWorkspace", () => {
     await user.click(await screen.findByRole("menuitem", { name: "Rewind to here…" }));
     const dialog = await screen.findByRole("dialog", { name: "Rewind to here" });
     // Work keeps no copies of files, so the conversation is the only choice.
-    expect(within(dialog).getByText(/Work keeps no file checkpoints/)).toBeVisible();
+    expect(within(dialog).getByText(/This thread keeps no file checkpoints/)).toBeVisible();
     expect(within(dialog).queryByRole("button", { name: "Files only" })).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Rewind" }));
 
@@ -1567,7 +1567,7 @@ describe("WorkThreadWorkspace", () => {
     await waitFor(() =>
       expect(screen.queryByText("Here is the short one.")).not.toBeInTheDocument(),
     );
-    expect(screen.getByRole("textbox", { name: "Work prompt" })).toHaveValue("Shorten it");
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("Shorten it");
   });
 
   it("forks a Work thread from a reply into a new thread and opens it", async () => {
@@ -1811,7 +1811,7 @@ describe("WorkThreadWorkspace", () => {
     );
 
     await waitFor(() => expect(document.querySelector(".composer-handoff")).not.toBeNull());
-    await user.type(await screen.findByLabelText("Work prompt"), "Carry on");
+    await user.type(await screen.findByLabelText("Message"), "Carry on");
     await user.click(screen.getByRole("button", { name: "Send follow-up" }));
     // The sent message is drawn above the composer before the host has a turn
     // for it; under it the line still said "your next message".
@@ -2179,7 +2179,7 @@ describe("WorkThreadWorkspace", () => {
     );
 
     expect(await screen.findByRole("button", { name: "Provider and model" })).toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "Work prompt" })).toBeDisabled();
+    expect(screen.getByRole("textbox", { name: "Message" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Provider and model" })).toBeDisabled();
     expect(screen.getByText("This thread is marked Done.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reopen" })).toBeEnabled();
@@ -2983,7 +2983,7 @@ describe("WorkThreadWorkspace", () => {
     await user.click(screen.getByRole("button", { name: "Deny" }));
     await waitFor(() => expect(requestClient.execute).toHaveBeenCalledOnce());
     // The person goes on typing while the denial is on its way.
-    const composer = screen.getByLabelText("Work prompt");
+    const composer = screen.getByLabelText("Message");
     await user.clear(composer);
     await user.type(composer, "Also check README.");
     answer({ kind: "work-request-resolved", declineReason: "not-delivered" });
@@ -3030,7 +3030,7 @@ describe("WorkThreadWorkspace", () => {
       return { host, requestClient };
     }
     async function send(user: ReturnType<typeof userEvent.setup>, text: string, button: string) {
-      const composer = await screen.findByLabelText("Work prompt");
+      const composer = await screen.findByLabelText("Message");
       await screen.findByText(/Save brief\.md\./);
       // The thread's draft outlives a mount, so each send starts from empty.
       await user.clear(composer);
@@ -3403,7 +3403,7 @@ describe("WorkThreadWorkspace", () => {
     ).toBeVisible();
     expect(entry).not.toHaveTextContent("grants no authority");
     expect(screen.queryByRole("article", { name: "Your message" })).not.toBeInTheDocument();
-    const composer = screen.getByRole("textbox", { name: "Work prompt" });
+    const composer = screen.getByRole("textbox", { name: "Message" });
     fireEvent.keyDown(composer, { key: "ArrowUp" });
     expect(composer).toHaveValue("");
   });
@@ -3517,7 +3517,7 @@ describe("WorkThreadWorkspace", () => {
       const row = (await screen.findByText("Prompt 1")).closest<HTMLElement>(
         "[data-transcript-row]",
       );
-      const frame = screen.getByRole("log", { name: "Work transcript" });
+      const frame = screen.getByRole("log", { name: "Thread transcript" });
       expect(row?.style.transform).toBe(`translateY(${String(frame.scrollTop + 16)}px)`);
       expect(screen.getByRole("button", { name: "Jump to latest" })).toBeVisible();
     });
@@ -3670,7 +3670,7 @@ describe("WorkThreadWorkspace", () => {
     );
     watcher.observe(document.body, { childList: true, subtree: true });
     await waitFor(() => expect(turnClient.transcriptWindow).toHaveBeenCalledOnce());
-    expect(screen.getByLabelText("Work prompt")).toBeVisible();
+    expect(screen.getByLabelText("Message")).toBeVisible();
     expect(screen.queryByText(prompt)).not.toBeInTheDocument();
 
     await act(async () => {
@@ -4373,7 +4373,7 @@ describe("WorkThreadWorkspace", () => {
     // The bound provider is read once the thread has loaded; typing sooner
     // would race the bootstrap and offer the tool permissively.
     await screen.findByRole("button", { name: "Provider and model" });
-    await user.type(screen.getByLabelText("Work prompt"), "@b");
+    await user.type(screen.getByLabelText("Message"), "@b");
     expect(screen.queryByRole("option", { name: /Browser/ })).not.toBeInTheDocument();
   });
 
@@ -4770,7 +4770,7 @@ describe("WorkThreadWorkspace", () => {
     );
     await waitFor(() => expect(subscribe).toHaveBeenCalledOnce());
 
-    await user.type(screen.getByLabelText("Work prompt"), "Quick turn");
+    await user.type(screen.getByLabelText("Message"), "Quick turn");
     await user.click(screen.getByRole("button", { name: "Send follow-up" }));
     await waitFor(() => expect(startFirstTurn).toHaveBeenCalledOnce());
     settlement.resolve({ kind: "turn-settled", sequence: 1, threadId, turn: settledTurn });
@@ -4801,13 +4801,13 @@ describe("WorkThreadWorkspace", () => {
       { wrapper: CompactingThread },
     );
 
-    await user.type(screen.getByLabelText("Work prompt"), "Quick turn");
+    await user.type(screen.getByLabelText("Message"), "Quick turn");
     const send = screen.getByRole("button", { name: "Send follow-up" });
     expect(send).toBeDisabled();
     expect(send).toHaveAccessibleDescription("Compacting session");
     await user.keyboard("{Enter}");
     expect(startFirstTurn).not.toHaveBeenCalled();
-    expect(screen.getByLabelText("Work prompt")).toHaveValue("Quick turn");
+    expect(screen.getByLabelText("Message")).toHaveValue("Quick turn");
   });
 
   it("queues a follow-up sent while a rule compacts the session, for the host to send when it ends", async () => {
@@ -4840,7 +4840,7 @@ describe("WorkThreadWorkspace", () => {
       },
     );
 
-    await user.type(screen.getByLabelText("Work prompt"), "Quick turn");
+    await user.type(screen.getByLabelText("Message"), "Quick turn");
     await user.keyboard("{Enter}");
     await waitFor(() => expect(host.execute).toHaveBeenCalledOnce());
     expect(host.execute.mock.calls[0]?.[0]).toMatchObject({
@@ -4909,7 +4909,7 @@ describe("WorkThreadWorkspace", () => {
       },
     );
 
-    const prompt = screen.getByLabelText("Work prompt");
+    const prompt = screen.getByLabelText("Message");
     await user.type(prompt, "Quick turn");
     await user.keyboard("{Enter}");
     await waitFor(() => expect(compactFirst).toHaveBeenCalledOnce());
@@ -4958,7 +4958,7 @@ describe("WorkThreadWorkspace", () => {
         turnClient={turnClient as never}
       />,
     );
-    const composer = await screen.findByLabelText("Work prompt");
+    const composer = await screen.findByLabelText("Message");
     await user.type(composer, "Use the updated tools");
     await user.click(screen.getByRole("button", { name: "Send follow-up" }));
     const action = await screen.findByRole("button", { name: "Continue with updated tools" });
@@ -5009,12 +5009,12 @@ describe("WorkThreadWorkspace", () => {
       />,
     );
 
-    const composer = await screen.findByLabelText("Work prompt");
+    const composer = await screen.findByLabelText("Message");
     await user.type(composer, "one more pass");
     await user.click(screen.getByRole("button", { name: "Send follow-up" }));
 
     expect(await screen.findByText(reason)).toBeInTheDocument();
-    expect(screen.queryByText("The Work turn could not be started.")).not.toBeInTheDocument();
+    expect(screen.queryByText("The turn could not be started.")).not.toBeInTheDocument();
   });
 
   it.each([
@@ -5073,7 +5073,7 @@ describe("WorkThreadWorkspace", () => {
           turnClient={turnClient as never}
         />,
       );
-      const composer = await screen.findByLabelText("Work prompt");
+      const composer = await screen.findByLabelText("Message");
       await user.type(composer, "one more pass");
       await user.click(screen.getByRole("button", { name: "Send follow-up" }));
 
@@ -5149,7 +5149,7 @@ describe("WorkThreadWorkspace", () => {
         />
       );
       const { rerender } = render(thread(turnClient));
-      await user.type(await screen.findByLabelText("Work prompt"), "one more pass");
+      await user.type(await screen.findByLabelText("Message"), "one more pass");
       await user.click(screen.getByRole("button", { name: "Send follow-up" }));
       await screen.findByText("Could not prepare this Work turn for launch.");
 
@@ -5212,7 +5212,7 @@ describe("WorkThreadWorkspace", () => {
       />,
     );
 
-    const composer = await screen.findByLabelText("Work prompt");
+    const composer = await screen.findByLabelText("Message");
     await user.type(composer, "same draft");
     await user.click(screen.getByRole("button", { name: "Send follow-up" }));
     store.clear("work", String(threadId));
@@ -5252,7 +5252,7 @@ describe("WorkThreadWorkspace", () => {
     );
 
     await screen.findByRole("button", { name: "Provider and model" });
-    await user.type(screen.getByRole("textbox", { name: "Work prompt" }), "Revise that");
+    await user.type(screen.getByRole("textbox", { name: "Message" }), "Revise that");
     await user.click(screen.getByRole("button", { name: "Send follow-up" }));
 
     expect(mutate).not.toHaveBeenCalled();
@@ -5332,7 +5332,7 @@ describe("WorkThreadWorkspace", () => {
     await screen.findByRole("button", { name: "Provider and model" });
     await expect(act(async () => offer())).resolves.toEqual({ status: "added" });
     expect(await screen.findByAltText("browser-markup.png")).toBeInTheDocument();
-    expect(screen.getByLabelText("Work prompt")).toHaveFocus();
+    expect(screen.getByLabelText("Message")).toHaveFocus();
     first.unmount();
 
     render(
@@ -5390,7 +5390,7 @@ describe("WorkThreadWorkspace", () => {
 
     await screen.findByRole("button", { name: "Provider and model" });
     const file = new File([new Uint8Array([137, 80, 78])], "pasted.png", { type: "image/png" });
-    fireEvent.paste(screen.getByLabelText("Work prompt"), {
+    fireEvent.paste(screen.getByLabelText("Message"), {
       clipboardData: { files: [file], items: [] },
     });
     // The refusal is a card above the box, not a line among the chips.
@@ -5415,7 +5415,7 @@ describe("WorkThreadWorkspace", () => {
       />,
     );
     await screen.findByRole("button", { name: "Provider and model" });
-    await user.type(screen.getByLabelText("Work prompt"), "look at @notes");
+    await user.type(screen.getByLabelText("Message"), "look at @notes");
     expect(
       screen.queryByRole("listbox", { name: "Files you can mention" }),
     ).not.toBeInTheDocument();
@@ -5442,9 +5442,7 @@ describe("WorkThreadWorkspace", () => {
         title="Draft brief"
       />,
     );
-    expect(await screen.findByRole("textbox", { name: "Work prompt" })).toHaveValue(
-      "quarterly notes",
-    );
+    expect(await screen.findByRole("textbox", { name: "Message" })).toHaveValue("quarterly notes");
     first.unmount();
 
     render(
@@ -5456,7 +5454,7 @@ describe("WorkThreadWorkspace", () => {
         title="Draft brief"
       />,
     );
-    const prompt = await screen.findByRole("textbox", { name: "Work prompt" });
+    const prompt = await screen.findByRole("textbox", { name: "Message" });
     expect(prompt).toHaveValue("quarterly notes");
     expect((prompt as HTMLTextAreaElement).selectionStart).toBe(9);
   });
@@ -5483,7 +5481,7 @@ describe("WorkThreadWorkspace", () => {
       />,
     );
 
-    expect(await screen.findByRole("textbox", { name: "Work prompt" })).toHaveValue("Draft brief");
+    expect(await screen.findByRole("textbox", { name: "Message" })).toHaveValue("Draft brief");
     expect(screen.getByText(COMPOSER_STAGED_DROPPED_NOTE)).toBeVisible();
   });
 
@@ -5507,9 +5505,7 @@ describe("WorkThreadWorkspace", () => {
         title="Draft brief"
       />,
     );
-    expect(await screen.findByRole("textbox", { name: "Work prompt" })).toHaveValue(
-      "artifact body",
-    );
+    expect(await screen.findByRole("textbox", { name: "Message" })).toHaveValue("artifact body");
     store.clear("work", String(threadId));
     unmount();
 
@@ -5522,7 +5518,7 @@ describe("WorkThreadWorkspace", () => {
         title="Draft brief"
       />,
     );
-    expect(await screen.findByRole("textbox", { name: "Work prompt" })).toHaveValue("");
+    expect(await screen.findByRole("textbox", { name: "Message" })).toHaveValue("");
   });
 
   it("purges a Work draft when the thread is no longer available", async () => {
@@ -5634,7 +5630,7 @@ describe("WorkThreadWorkspace", () => {
         title="Draft brief"
       />,
     );
-    await screen.findByLabelText("Work prompt");
+    await screen.findByLabelText("Message");
     expect(await plusMenuRows(user)).not.toContain("Create image…");
     expect(onOpenImageSettings).not.toHaveBeenCalled();
   });
@@ -5654,7 +5650,7 @@ describe("WorkThreadWorkspace", () => {
         title="Draft brief"
       />,
     );
-    await screen.findByRole("textbox", { name: "Work prompt" });
+    await screen.findByRole("textbox", { name: "Message" });
     expect(await plusMenuRows(user)).not.toContain("Create image…");
   });
 });
@@ -5827,7 +5823,7 @@ it("refuses a native folder as an attachment when the desktop extraction bridge 
       }}
     />,
   );
-  const input = screen.getByRole("textbox", { name: "Work prompt" });
+  const input = screen.getByRole("textbox", { name: "Message" });
   fireEvent.drop(input, { dataTransfer: nativeFolderTransfer() });
   expect(await screen.findByText(/Folder drops need the desktop app/)).toBeVisible();
 });

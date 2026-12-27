@@ -7,7 +7,7 @@ export const SERVER_CODE_THREAD_PROVIDER_UNAVAILABLE =
 
 /** Why a runtime is not offered for a Work thread in a server Project. */
 export const SERVER_WORK_THREAD_PROVIDER_UNAVAILABLE =
-  "A Work thread in a Project on a server runs on the Octant Harness.";
+  "This thread needs the Octant Harness to run in a Project on a server.";
 
 /**
  * Whether a runtime runs in a server Project: the Octant Harness, whose hands

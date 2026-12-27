@@ -200,7 +200,7 @@ export function useWorkPromotionController(
 
 function readFailureMessage(error: unknown): string {
   if (error instanceof WorkPromotionClientFailure) return error.message;
-  return "Work promotion is unavailable.";
+  return "This thread cannot propose a linked thread right now.";
 }
 
 export type { WorkPromotionProposalId };

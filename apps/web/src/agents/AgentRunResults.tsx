@@ -222,7 +222,7 @@ function EvidenceReference(props: { readonly label: string; readonly reference: 
 
 export function agentResultWorkspaceLabel(packet: AgentRunResultPacket): string {
   const workspace = packet.workspace;
-  if (workspace.kind === "chat-virtual") return "Workspace: virtual chat; no filesystem workspace.";
+  if (workspace.kind === "chat-virtual") return "This agent has no folder access.";
   if (workspace.kind === "work-root")
     return `Workspace: ${workspace.canonicalRoot} · Binding: ${workspace.bindingRevisionId}`;
   return `Workspace: ${workspace.worktreeRoot} · Checkout: ${workspace.checkoutRoot} · ${workspace.verified ? "Verified workspace receipt" : "Unverified workspace receipt"}`;

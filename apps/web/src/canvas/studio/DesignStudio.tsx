@@ -1323,8 +1323,8 @@ export function DesignStudio({
     const items: OctantMenuItem[] = [];
     if (host?.buildInCode !== undefined) {
       items.push({
-        label: "Build in Code",
-        description: "A Code thread in this Project with the design",
+        label: "Build in a new thread",
+        description: "Use this design in a new thread in this Project",
         value: "build",
       });
     }

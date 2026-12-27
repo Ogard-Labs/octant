@@ -33,7 +33,7 @@ import {
 import { workCoordinatorWorkerRows } from "./workCoordinatorWorkerPanel";
 
 const COORDINATOR_RULE =
-  "One Work thread may coordinate sibling workers in this Project. Below Full access, every proposed worker waits for your approval.";
+  "One thread may coordinate sibling workers in this Project. Below Full access, every proposed worker waits for your approval.";
 
 export interface WorkProjectCoordinatorProps {
   readonly projectId: ProjectId;
@@ -153,7 +153,7 @@ export function WorkProjectCoordinator(props: WorkProjectCoordinatorProps) {
       ? workerRows.length > 0
         ? `Coordinator: ${activeCoordinator?.title ?? "a thread in this Project"} · ${workerRows.length} ${workerRows.length === 1 ? "worker" : "workers"}`
         : `Coordinator: ${activeCoordinator?.title ?? "a thread in this Project"}`
-      : "Designate a Work thread to coordinate workers in this Project";
+      : "Designate a thread to coordinate workers in this Project";
 
   function executeDesignation(command: WorkCoordinatorCommand) {
     return state.mutate(async () => {
@@ -216,7 +216,7 @@ export function WorkProjectCoordinator(props: WorkProjectCoordinatorProps) {
                 id: String(thread.id),
                 label: thread.title,
               }))}
-              placeholder={eligibleThreads.length === 0 ? "No Work threads yet" : "Choose a thread"}
+              placeholder={eligibleThreads.length === 0 ? "No threads yet" : "Choose a thread"}
               value={selected === undefined ? "" : String(selected.id)}
             />
             <OctantButton
@@ -238,7 +238,7 @@ export function WorkProjectCoordinator(props: WorkProjectCoordinatorProps) {
               Designate coordinator
             </OctantButton>
             {eligibleThreads.length === 0 ? (
-              <p className="oct-meta">Create a Work thread in this Project first.</p>
+              <p className="oct-meta">Create a thread in this Project first.</p>
             ) : null}
           </div>
         ) : (

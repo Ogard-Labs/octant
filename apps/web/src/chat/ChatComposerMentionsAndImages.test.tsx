@@ -170,7 +170,8 @@ describe("ChatComposer thread mentions", () => {
     // sidebar row's mark carries.
     await waitFor(() => expect(option).toHaveTextContent("Needs you: permission"));
     expect(option).toHaveTextContent("Opus 5.5");
-    expect(option).toHaveTextContent("Code · octant");
+    expect(option).toHaveTextContent("octant");
+    expect(option).not.toHaveTextContent("Code ·");
     expect(option.querySelector(".project-mark, .project-icon")).not.toBeNull();
   });
 
@@ -191,7 +192,7 @@ describe("ChatComposer thread mentions", () => {
     expect(onQueryChange).toHaveBeenLastCalledWith(undefined);
   });
 
-  it("shows each hit with its mode and placement in words", async () => {
+  it("shows the Project without labeling a thread by host mode", async () => {
     const user = userEvent.setup();
     renderComposer({
       draft: "#rel",
@@ -213,7 +214,7 @@ describe("ChatComposer thread mentions", () => {
     const listbox = screen.getByRole("listbox", { name: "Threads you can mention" });
     const option = within(listbox).getByRole("option");
     expect(option).toHaveTextContent("Release notes");
-    expect(option).toHaveTextContent("Work");
+    expect(option).not.toHaveTextContent("Work");
     expect(option).toHaveTextContent("Launch");
     expect(option).toHaveAttribute("aria-selected", "true");
   });
@@ -288,7 +289,7 @@ describe("ChatComposer thread mentions", () => {
     });
 
     const chip = await screen.findByRole("button", {
-      name: "Thread: Release notes, Work, Launch, Read-only",
+      name: "Thread: Release notes, Launch, Read-only",
     });
     expect(screen.getByRole("textbox", { name: "Message" })).toContainElement(chip);
     expect(screen.getByRole("textbox", { name: "Message" })).not.toHaveTextContent("#[");
@@ -376,7 +377,7 @@ describe("ChatComposer thread mentions", () => {
 
     expect(
       await screen.findByRole("button", {
-        name: "Thread: Target Chat, Chat, Recents, Can receive a message",
+        name: "Thread: Target Chat, Recents, Can receive a message",
       }),
     ).toBeVisible();
   });

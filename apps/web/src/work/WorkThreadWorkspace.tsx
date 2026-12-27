@@ -455,7 +455,7 @@ type WorkTranscriptRow =
       readonly handoff?: TranscriptHandoffEntry;
     };
 
-const WORK_TRANSCRIPT_RECONNECTING_MESSAGE = "Work transcript is reconnecting.";
+const WORK_TRANSCRIPT_RECONNECTING_MESSAGE = "The thread is reconnecting.";
 const MAX_RECENT_WORK_THREADS = 8;
 const recentWorkThreadsByClient = new WeakMap<WorkTurnClient, Map<string, WorkLoadedTurns>>();
 
@@ -1816,7 +1816,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
       setErrorMessage(
         error instanceof WorkTurnClientFailure
           ? error.message
-          : "The Work turn could not be stopped. Try again.",
+          : "The turn could not be stopped. Try again.",
       );
     }
   }, [props.threadId, props.turnClient, stoppableTurn, forceStop.requestStop]);
@@ -2722,15 +2722,15 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
             : { modelOptionValues: selection.modelOptionValues }),
         });
         if (!("kind" in result) || result.kind !== "thread-updated") {
-          setErrorMessage("The selected Work provider could not be applied.");
+          setErrorMessage("The selected provider could not be applied.");
           return;
         }
         setThread(result.thread);
         props.onThreadUpdated?.(result.thread);
         setStatus(
           selection.modelOptionValues === undefined
-            ? "Provider handoff ready for the next Work turn."
-            : "Model options saved for the next Work turn.",
+            ? "Provider handoff ready for the next turn."
+            : "Model options saved for the next turn.",
         );
       } catch {
         setErrorMessage("Could not use that provider. Pick a ready provider and model.");
@@ -2869,7 +2869,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
         });
         if (currentThreadKeyRef.current !== threadKey) return;
         if (started.kind !== "accepted") {
-          setErrorMessage("The Work turn could not be started.");
+          setErrorMessage("The turn could not be started.");
           return;
         }
         setTurns((current) =>
@@ -2880,9 +2880,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
       } catch (error) {
         if (currentThreadKeyRef.current !== threadKey) return;
         setErrorMessage(
-          error instanceof WorkTurnClientFailure
-            ? error.message
-            : "The Work turn could not be started.",
+          error instanceof WorkTurnClientFailure ? error.message : "The turn could not be started.",
           answeredTurn(error, turnId),
         );
       } finally {
@@ -3068,7 +3066,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
         });
         if (started.kind !== "accepted") {
           await discardUploadedAttachments();
-          setErrorMessage("The Work turn could not be started.");
+          setErrorMessage("The turn could not be started.");
           return false;
         }
         rememberSentResultQuotes(typedScope, `${started.turn.turnId}:0`, draft, resultQuotes);
@@ -3098,9 +3096,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
           error instanceof WorkTurnClientFailure && error.category === "tools-changed",
         );
         setErrorMessage(
-          error instanceof WorkTurnClientFailure
-            ? error.message
-            : "The Work turn could not be started.",
+          error instanceof WorkTurnClientFailure ? error.message : "The turn could not be started.",
           answeredTurn(error, pendingTurnId),
         );
         return false;
@@ -3583,7 +3579,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                 answer: value,
               });
             } catch {
-              setStatus("The answer contains text that Work cannot deliver.");
+              setStatus("The answer contains text this thread cannot send.");
               return false;
             }
           }}
@@ -3775,7 +3771,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
             projectId={thread?.projectId ?? projectId}
           >
             <TranscriptWindow
-              ariaLabel="Work transcript"
+              ariaLabel="Thread transcript"
               className="work-thread-workspace__conversation transcript-scroll"
               estimateSize={92}
               gap={20}
@@ -4287,7 +4283,8 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                 busy={rewind?.busy === true}
                 files={{
                   kind: "unavailable",
-                  reason: "Work keeps no file checkpoints. Rewind changes the conversation only.",
+                  reason:
+                    "This thread keeps no file checkpoints. Rewind changes the conversation only.",
                 }}
                 {...(rewind?.message === undefined ? {} : { message: rewind.message })}
                 onClose={() => {
@@ -4681,7 +4678,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
                   : { onPasteAsFile: (file: File) => images.attach([file]) })}
                 inlineChips={mention.inlineChips}
                 renderAgentChip={atMenu.renderAgentChip}
-                aria-label="Work prompt"
+                aria-label="Message"
                 aria-autocomplete="list"
                 aria-expanded={atMenu.open || slash.open || mention.listed}
                 aria-controls={

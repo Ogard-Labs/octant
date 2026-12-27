@@ -101,7 +101,7 @@ export function chatFileRefusal(
     isTextContent(bytes)
   )
     return undefined;
-  return `${displayName} is not text, and the selected model does not read this kind of file. Attach it in a Work or Code thread, where the agent opens it from the thread's attachments folder.`;
+  return `${displayName} is not text, and the selected model does not read this kind of file. Attach it in a thread with folder access so the agent can open the file.`;
 }
 
 /**

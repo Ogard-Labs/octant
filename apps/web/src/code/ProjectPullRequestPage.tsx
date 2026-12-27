@@ -493,13 +493,13 @@ export function ProjectPullRequestPage(props: ProjectPullRequestPageProps) {
             <div aria-label="Pull request actions" className="pr-detail__tools" role="group">
               {props.onOpenChat === undefined ? null : (
                 <OctantButton
-                  aria-label="Open chat"
+                  aria-label="Open thread"
                   onClick={() => props.onOpenChat?.(detail)}
                   type="button"
                   variant="secondary"
                 >
                   <MessageSquare aria-hidden="true" size={16} />
-                  <span className="pr-detail__tool-label">Open chat</span>
+                  <span className="pr-detail__tool-label">Open thread</span>
                 </OctantButton>
               )}
               {/* One row at every width: opening, copying and refreshing live in

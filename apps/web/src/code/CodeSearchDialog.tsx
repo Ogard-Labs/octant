@@ -199,7 +199,7 @@ export function CodeSearchDialog(props: CodeSearchDialogProps) {
           if (controller.signal.aborted) return;
           setMatches([]);
           setTruncated(false);
-          setErrorMessage(failureMessage(error, "Octant Code search is unavailable."));
+          setErrorMessage(failureMessage(error, "File search is unavailable."));
         })
         .finally(() => {
           if (!controller.signal.aborted) setSearching(false);

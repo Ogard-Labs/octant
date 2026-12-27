@@ -291,7 +291,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
     ...(props.serverUrl === undefined ? {} : { serverUrl: props.serverUrl }),
     ...(props.windowCapability === undefined ? {} : { windowCapability: props.windowCapability }),
   });
-  const projectName = props.project?.name ?? "Code";
+  const projectName = props.project?.name ?? props.tab.title;
   const developerControls = useProjectDeveloperControls(props.project?.id);
   const observed = controller.observation;
   const readyObservation = observed?.status === "ready" ? observed : undefined;
@@ -759,7 +759,7 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                 workingDirectory: nextWorkingDirectory,
               });
               if (result === undefined || !("kind" in result) || result.kind !== "thread-updated") {
-                throw new Error("Code working directory was not updated.");
+                throw new Error("Working directory was not updated.");
               }
               returnToWorkingFolder.current = true;
               await controller.refresh();

@@ -9,7 +9,7 @@ export interface ChatOnlyVerifyProps {
 }
 
 /**
- * "Chat only · Verify tools": the one label every surface uses for a model
+ * "No tools · Verify tools": the one label every surface uses for a model
  * Octant has not seen call a tool, so the endpoint row, its models, the model
  * pickers and Add endpoint name the state and its way out the same way. The
  * check sends one request, which the service may bill.
@@ -21,7 +21,7 @@ export function ChatOnlyVerify(props: ChatOnlyVerifyProps) {
         className="chat-only-verify__label"
         title="Octant hasn't seen this model call a tool, so it answers without Octant's tools."
       >
-        Chat only
+        No tools
       </span>
       <span aria-hidden="true" className="chat-only-verify__separator">
         ·

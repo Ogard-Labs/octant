@@ -306,7 +306,7 @@ export function useProjectController(options: ProjectControllerOptions) {
         expectedVersion: project.version,
         codeAccessPersistence,
       },
-      "Code Project access persistence updated.",
+      "Project access persistence updated.",
     );
   }
 
@@ -358,7 +358,7 @@ export function useProjectController(options: ProjectControllerOptions) {
           ...(permissionMode === undefined ? {} : { permissionMode }),
           ...sandboxField,
         },
-        "Work Project default access updated.",
+        "Project default access updated.",
       );
     }
     return execute(
@@ -369,7 +369,7 @@ export function useProjectController(options: ProjectControllerOptions) {
         ...(permissionMode === undefined ? {} : { permissionMode }),
         ...sandboxField,
       },
-      "Code Project default access updated.",
+      "Project default access updated.",
     );
   }
 
@@ -410,7 +410,7 @@ export function useProjectController(options: ProjectControllerOptions) {
           expectedVersion: project.version,
           ...(autoReviewer === undefined ? {} : { autoReviewer }),
         },
-        "Work Project Auto reviewer updated.",
+        "Project Auto reviewer updated.",
       );
     }
     return execute(
@@ -420,7 +420,7 @@ export function useProjectController(options: ProjectControllerOptions) {
         expectedVersion: project.version,
         ...(autoReviewer === undefined ? {} : { autoReviewer }),
       },
-      "Code Project Auto reviewer updated.",
+      "Project Auto reviewer updated.",
     );
   }
 
@@ -455,7 +455,7 @@ export function useProjectController(options: ProjectControllerOptions) {
         expectedVersion: project.version,
         newThreadWorkspace,
       },
-      "Code Project new-thread workspace updated.",
+      "Project workspace for new threads updated.",
     );
   }
 
@@ -946,7 +946,7 @@ export function useProjectController(options: ProjectControllerOptions) {
         ...(initializeGit === true ? { initializeGit: true } : {}),
       };
     }
-    return (await execute(command, `${modeLabel(type)} Project created.`)) ? projectId : undefined;
+    return (await execute(command, "Project created.")) ? projectId : undefined;
   }
 
   /**
@@ -1003,7 +1003,7 @@ export function useProjectController(options: ProjectControllerOptions) {
       if (result.created) {
         await load("retry");
         if (!mounted.current) return undefined;
-        announce(`${modeLabel(type)} Project created in the default folder.`);
+        announce("Project created in the default folder.");
       }
       return { projectId: result.project.id, name: result.project.name };
     } catch (error) {
@@ -1162,7 +1162,7 @@ export function useProjectController(options: ProjectControllerOptions) {
 
     await load("revision");
     if (!mounted.current) return { status: "refused", message: PROJECT_UNAVAILABLE };
-    announce(`${promoted.name} is now a ${modeLabel(promoted.type)} Project.`);
+    announce(`${promoted.name} is now a Project.`);
     return {
       status: "promoted",
       project: promoted,
@@ -1251,7 +1251,10 @@ export function useProjectController(options: ProjectControllerOptions) {
   ): Promise<ExtraFolderChange> {
     const project = projectById.get(projectId);
     if (project === undefined || project.type === "chat") {
-      return { status: "refused", message: "Only a Work or Code Project can have extra folders." };
+      return {
+        status: "refused",
+        message: "Choose a Project with a folder before adding extra folders.",
+      };
     }
     return executeReporting(
       {
@@ -1280,7 +1283,10 @@ export function useProjectController(options: ProjectControllerOptions) {
   ): Promise<ProjectChange> {
     const project = projectById.get(projectId);
     if (project === undefined || project.type === "chat") {
-      return { status: "refused", message: "Only a Work or Code Project can have extra folders." };
+      return {
+        status: "refused",
+        message: "Choose a Project with a folder before adding extra folders.",
+      };
     }
     return executeReporting(
       {
@@ -1579,8 +1585,4 @@ function failureCategory(error: unknown): string {
   return typeof error === "object" && error !== null && "category" in error
     ? String(error.category)
     : "unavailable";
-}
-
-function modeLabel(type: ProjectType): string {
-  return type === "chat" ? "Chat" : type === "work" ? "Work" : "Code";
 }

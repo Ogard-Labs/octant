@@ -441,7 +441,7 @@ export function AddRepositoryToComputerDialog(props: AddRepositoryToComputerDial
         setPhase({
           kind: "failed",
           code: "unavailable",
-          message: `Cloned the repository, but ${activeDestination.displayName} could not bind it as a Code Project.`,
+          message: `Cloned the repository, but ${activeDestination.displayName} could not add it as a Project.`,
         });
         return;
       }
@@ -596,7 +596,7 @@ export function AddRepositoryToComputerDialog(props: AddRepositoryToComputerDial
         </OctantAlert>
       ) : selectableProjects.length === 0 ? (
         <OctantAlert tone="warning">
-          No local Code Projects on {props.sourceHostName} are available to clone yet.
+          No local Projects on {props.sourceHostName} are available to clone yet.
         </OctantAlert>
       ) : (
         <>
@@ -813,7 +813,7 @@ export function AddRepositoryToComputerDialog(props: AddRepositoryToComputerDial
                 {phase.stage === "cloning"
                   ? "Cloning repository…"
                   : phase.stage === "binding"
-                    ? "Binding Code Project…"
+                    ? "Adding Project…"
                     : "Copying selected files…"}
               </strong>
               <span className="repo-bootstrap-dialog__progress-detail">{phase.detail}</span>

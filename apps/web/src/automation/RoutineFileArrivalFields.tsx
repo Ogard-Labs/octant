@@ -115,9 +115,8 @@ export function RoutineFileArrivalFields(props: {
           </p>
         ) : (
           <p>
-            Set up and re-arm from a window on this computer. Runs the fixed task in a new{" "}
-            {props.mode === "code" && !props.workflow ? "Code" : "Work"} thread, under the Project,
-            profile and level you choose here.
+            Set up and re-arm from a window on this computer. Runs the fixed task in a new thread,
+            under the Project, profile and level you choose here.
           </p>
         )}
         {props.mode === "code" && !props.workflow ? (

@@ -76,7 +76,7 @@ describe("ZenThreadPicker", () => {
     );
 
     expect(screen.getByText("Release blocker")).toBeInTheDocument();
-    expect(screen.getByText(/^AuroraDocs · Chat/)).toBeInTheDocument();
+    expect(screen.getByText(/^AuroraDocs ·/)).toBeInTheDocument();
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "release" } });
     fireEvent.click(screen.getByRole("button", { name: "Pin Release blocker" }));
     expect(onQueryChange).toHaveBeenCalledWith("release");
@@ -104,11 +104,8 @@ describe("ZenThreadPicker", () => {
       />,
     );
 
-    const places = screen.getAllByText(/^AuroraDocs · Chat/).map((line) => line.textContent);
-    expect(places).toEqual([
-      "AuroraDocs · Chat · Model Local",
-      "AuroraDocs · Chat · Archived · Model Local",
-    ]);
+    const places = screen.getAllByText(/^AuroraDocs ·/).map((line) => line.textContent);
+    expect(places).toEqual(["AuroraDocs · Model Local", "AuroraDocs · Archived · Model Local"]);
     expect(screen.queryByText(/Active/)).not.toBeInTheDocument();
   });
 
@@ -125,10 +122,12 @@ describe("ZenThreadPicker", () => {
     const { unmount } = render(
       <HostPlatformContext.Provider value="linux">{picker}</HostPlatformContext.Provider>,
     );
-    expect(screen.getByText(/^Threads on this computer,/)).toBeVisible();
+    expect(
+      screen.getByText(/Choose a thread on this computer to pin it to the desk/),
+    ).toBeVisible();
     unmount();
 
     render(<HostPlatformContext.Provider value="darwin">{picker}</HostPlatformContext.Provider>);
-    expect(screen.getByText(/^Threads on this Mac,/)).toBeVisible();
+    expect(screen.getByText(/Choose a thread on this Mac to pin it to the desk/)).toBeVisible();
   });
 });

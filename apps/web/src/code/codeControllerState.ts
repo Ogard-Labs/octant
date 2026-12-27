@@ -455,7 +455,7 @@ export function codeFailure(error: unknown): Pick<CodeFailure, "category" | "mes
   ) {
     return { category: error.category as CodeFailure["category"], message: error.message };
   }
-  return { category: "disconnected", message: "The local Octant Code service is unavailable." };
+  return { category: "disconnected", message: "The thread service is unavailable." };
 }
 
 /** Whether the host took an answer to a provider's approval or question. */

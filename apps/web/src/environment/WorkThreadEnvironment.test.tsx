@@ -124,7 +124,7 @@ describe("WorkThreadEnvironment", () => {
       "data-environment-status",
       "unavailable",
     );
-    expect(screen.getByText("Work · No folder Project")).toBeVisible();
+    expect(screen.getByText("Research brief · No folder Project")).toBeVisible();
   });
 
   it("shows no goal group until the task has a goal, and offers Set a goal in the Add menu", async () => {

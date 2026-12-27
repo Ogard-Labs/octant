@@ -97,7 +97,7 @@ const composers: ReadonlyArray<readonly [string, string, () => ReactElement]> = 
   ],
   [
     "a Work thread",
-    "Work prompt",
+    "Message",
     () => (
       <WorkThreadWorkspace
         {...server}

@@ -155,7 +155,7 @@ describe("DockProjectPullRequestReviewTool", () => {
 
     await waitFor(() => expect(onOpenChat).not.toHaveBeenCalled());
     await screen.findByText("Adds manual refresh.", { selector: "p" });
-    screen.getByRole("button", { name: "Open chat" }).click();
+    screen.getByRole("button", { name: "Open thread" }).click();
     expect(onOpenChat).toHaveBeenCalledOnce();
   });
 
@@ -357,7 +357,7 @@ describe("DockProjectPullRequestReviewTool", () => {
     expect(setMergeWhenReady).not.toHaveBeenCalled();
   });
 
-  it("keeps Auto-fix off and says why when no Code thread is linked", async () => {
+  it("keeps Auto-fix off and says why when no thread is linked", async () => {
     const off = decodeCodeProjectPullRequestSwitchesView({
       version: 1,
       target: query,
@@ -379,7 +379,7 @@ describe("DockProjectPullRequestReviewTool", () => {
     expect(autoFix).toHaveAttribute("aria-disabled", "true");
     expect(autoFix).toHaveAttribute(
       "aria-description",
-      "Link a Code thread to this pull request to use Auto-fix.",
+      "Link a thread to this pull request to use Auto-fix.",
     );
   });
 
@@ -906,9 +906,9 @@ describe("a GitLab merge request in the review", () => {
       "href",
       "https://code.acme.io/acme/platform/app/-/merge_requests/12",
     );
-    // No merge, chat or copy link is offered.
+    // No merge, open thread or copy link action is offered.
     expect(screen.queryByRole("button", { name: /^Merge/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Open chat/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Open thread/ })).toBeNull();
     expect(screen.queryByRole("button", { name: "Copy link" })).toBeNull();
     expect(loadSwitches).not.toHaveBeenCalled();
 
@@ -984,7 +984,7 @@ describe("a GitLab merge request in the review", () => {
     expect(autoFix).toHaveAttribute("aria-disabled", "true");
     expect(autoFix).toHaveAttribute(
       "aria-description",
-      "Link a Code thread to this merge request to use Auto-fix.",
+      "Link a thread to this merge request to use Auto-fix.",
     );
     await user.click(await screen.findByRole("switch", { name: "Merge when ready" }));
     await user.click(screen.getByRole("button", { name: "Merge when ready" }));

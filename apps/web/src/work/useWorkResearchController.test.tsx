@@ -216,7 +216,7 @@ describe("useWorkResearchController", () => {
     // happens to share the name. The pick is refused, and the message says why.
     expect(outcome.kind).toBe("rejected");
     expect(outcome.kind === "rejected" ? outcome.message : "").toBe(
-      "Octant can only use a file that sits directly in the folder Work is bound to, not one inside a subfolder. Move or copy the file to the top level of that folder and pick it again.",
+      "Octant can only use a file that sits directly in the Project folder, not one inside a subfolder. Move or copy the file to the top level of that folder and pick it again.",
     );
     expect(client.execute).not.toHaveBeenCalled();
   });
@@ -706,7 +706,7 @@ describe.each(HOSTS)("useWorkResearchController on a $hostPlatform host", (host)
 
     expect(outcome).toEqual({
       kind: "rejected",
-      message: `Octant could not read that file at the top level of the folder Work is bound to. Only a file that sits directly in that folder — not in a subfolder and not elsewhere on ${host.computer} — can become a source.`,
+      message: `Octant could not read that file at the top level of the Project folder. Only a file that sits directly in that folder — not in a subfolder and not elsewhere on ${host.computer} — can become a source.`,
     });
   });
 });

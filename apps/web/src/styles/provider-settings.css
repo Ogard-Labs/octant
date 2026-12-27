@@ -738,7 +738,7 @@
   gap: var(--oct-space-3);
 }
 
-/* "Chat only · Verify tools": the same words wherever a model has not been
+/* "No tools · Verify tools": the same words wherever a model has not been
    seen calling a tool. The dashed chip matches the tag it replaced. */
 .chat-only-verify {
   display: inline-flex;

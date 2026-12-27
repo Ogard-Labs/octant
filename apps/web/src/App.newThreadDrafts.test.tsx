@@ -449,7 +449,7 @@ describe("New thread's drafts", () => {
     expect(last).toHaveTextContent("Site");
     expect(
       list.getByRole("button", { name: "Restore “Review launch”" }),
-    ).toHaveAccessibleDescription(/Chat .*1 file.*file mention/i);
+    ).toHaveAccessibleDescription(/1 file.*file mention/i);
     expect(dialog).not.toHaveTextContent("missing-project");
     expect(dialog).toHaveAccessibleDescription(/composer in Planning without sending/);
     // The search waits to be chosen, so the dialog opens on its list.

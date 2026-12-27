@@ -451,7 +451,7 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
 
   return (
     <section
-      aria-label="Code file explorer"
+      aria-label="File explorer"
       className="code-file-explorer"
       data-bar-hosted={hosted ? "true" : undefined}
     >

@@ -242,7 +242,7 @@ function Destination(
     !props.capable ||
     !stack.lifecycle.mutationDecision(host.hostId, "code.create-thread").allowed
   ) {
-    return <ComputerRow name={host.displayName} detail="Code unavailable" />;
+    return <ComputerRow name={host.displayName} detail="Cannot start a thread" />;
   }
   if (props.project && host.through === "hub")
     return <ComputerRow name={host.displayName} detail="Pair directly" />;

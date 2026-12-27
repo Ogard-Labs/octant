@@ -72,7 +72,7 @@ export function ToolsOffConversation(props: ToolsOffConversationProps) {
   );
 
   return (
-    <section aria-label="Chat workspace" className="chat-workspace">
+    <section aria-label="Thread workspace" className="chat-workspace">
       <h1 className="sr-only">{thread.title}</h1>
       <div className="chat-workspace__conversation">
         <ToolsOffTranscript {...props} readOnly={readOnly} />
@@ -130,7 +130,7 @@ function ToolsOffTranscript(props: ToolsOffConversationProps) {
       itemTag="li"
       key={transcriptWindow?.shownRun}
       listClassName="chat-transcript__turns thread-column"
-      listLabel="Chat transcript"
+      listLabel="Thread transcript"
       listTag="ol"
       restoreKey={shown.thread.id}
       role="region"
@@ -311,7 +311,7 @@ function ToolsOffComposer(props: {
   );
   return (
     <section
-      aria-label="Chat composer"
+      aria-label="Thread composer"
       className="composer thread-composer chat-composer thread-column composer--carded composer--follow-up"
     >
       <div className="composer-frame">

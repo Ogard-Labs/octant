@@ -356,7 +356,7 @@ describe("ChatTranscript", () => {
       "https://example.test/guide",
     );
 
-    const content = screen.getByRole("list", { name: "Chat transcript" });
+    const content = screen.getByRole("list", { name: "Thread transcript" });
     expect(content.textContent).toMatch(
       // Exceptional outcomes stay visible; successful replies speak for themselves.
       /Please summarize this\.\s*diagram\.png[\s\S]*Interrupted[\s\S]*Context handoff[\s\S]*Model A[\s\S]*Model B[\s\S]*Here is the summary\./,
@@ -387,7 +387,7 @@ describe("ChatTranscript", () => {
       "Sent while the turn ran",
     );
     expect(screen.getByText("Keep it short.")).toBeVisible();
-    const content = screen.getByRole("list", { name: "Chat transcript" });
+    const content = screen.getByRole("list", { name: "Thread transcript" });
     expect(content.textContent).toMatch(/Here is the summary\.[\s\S]*Keep it short\./);
   });
 
@@ -2148,7 +2148,7 @@ describe("ChatTranscript", () => {
         />,
       );
 
-      const content = screen.getByRole("list", { name: "Chat transcript" });
+      const content = screen.getByRole("list", { name: "Thread transcript" });
       expect(content.textContent).toMatch(
         /Please summarize this\.[\s\S]*Context handoff[\s\S]*Model A[\s\S]*Model B[\s\S]*Continue on the second provider\.[\s\S]*Taking over now\./,
       );
@@ -2333,7 +2333,7 @@ describe("ChatTranscript", () => {
     vi.unstubAllGlobals();
   });
 
-  it("quotes a finished selection into the composer via Add to chat", async () => {
+  it("quotes a finished selection into the composer via Add to thread", async () => {
     const user = userEvent.setup();
     const onQuoteSelection = vi.fn();
     render(<ChatTranscript onQuoteSelection={onQuoteSelection} view={viewFixture()} />);
@@ -2346,7 +2346,7 @@ describe("ChatTranscript", () => {
     selection?.addRange(range);
     fireEvent(document, new Event("selectionchange"));
 
-    await user.click(await screen.findByRole("button", { name: "Add to chat" }));
+    await user.click(await screen.findByRole("button", { name: "Add to thread" }));
     expect(onQuoteSelection).toHaveBeenCalledWith({
       turnId: ids.turn,
       text: "Here is the summary.",

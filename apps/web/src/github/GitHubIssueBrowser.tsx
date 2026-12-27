@@ -840,7 +840,7 @@ function IssueReader(props: GitHubIssueBrowserProps) {
               Choose a repository
             </OctantButton>
           }
-          detail="Repositories a Code thread has used are listed here together."
+          detail="Repositories your threads have used appear here."
           icon={<Folder size={24} />}
           layout="line"
           title="Choose a repository to read its issues"

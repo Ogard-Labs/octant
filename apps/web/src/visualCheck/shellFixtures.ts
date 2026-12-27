@@ -280,7 +280,6 @@ export const SHELL_INBOX_ITEMS = buildInboxAttentionItems(
     },
   ],
   new Map(SHELL_PROJECTS.map((project) => [String(project.id), project.name])),
-  "code",
 );
 
 /**
@@ -316,7 +315,6 @@ export const SHELL_LONG_INBOX_ITEMS = buildInboxAttentionItems(
     } as const;
   }),
   new Map(SHELL_PROJECTS.map((project) => [String(project.id), project.name])),
-  "code",
 );
 
 /**

@@ -334,7 +334,11 @@ export async function closeDockTerminal(input: {
   }
   const stop = await stopTabShells(ends);
   if (stop.status === "stopped") return stop;
-  const reason = stop.reason.replace(/\.$/, "");
+  // The host's exact reply identifies a shell held elsewhere. Only change the displayed notice.
+  const reason =
+    stop.reason === SHELL_HELD_ELSEWHERE
+      ? "Terminal belongs to another thread"
+      : stop.reason.replace(/\.$/, "");
   // A tab that came back on a refusal no close can get past could never be
   // closed, so only Plan's, or this computer out of reach, brings it back.
   return stop.status === "out-of-reach"

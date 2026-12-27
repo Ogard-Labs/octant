@@ -1,3 +1,4 @@
+import { THREAD_TYPE_OPTIONS } from "../shell/threadTypeLabels";
 import "../styles/artifacts.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type {
@@ -95,7 +96,6 @@ const KINDS: ReadonlyArray<ArtifactKind> = [
   "video",
   "mixed",
 ];
-const MODES: ReadonlyArray<OctantMode> = ["chat", "work", "code"];
 /**
  * The "no filter" radio item; a menu radio needs a value, and the filter key
  * is removed instead. Empty, because no kind, mode, Project id or tag name can
@@ -394,16 +394,13 @@ export function ArtifactLibraryView(props: ArtifactLibraryViewProps) {
                 value={filters.projectId === undefined ? ANY : String(filters.projectId)}
               />
               <FilterMenuGroup<string>
-                label="Mode"
+                label="Threads"
                 onChange={(value) =>
                   value === ANY ? clear("mode") : change({ mode: value as OctantMode })
                 }
                 options={[
-                  { value: ANY, label: "Any mode" },
-                  ...MODES.map((mode) => ({
-                    value: mode as string,
-                    label: `${mode[0]?.toUpperCase()}${mode.slice(1)}`,
-                  })),
+                  { value: ANY, label: "All threads" },
+                  ...THREAD_TYPE_OPTIONS.map(({ id, label }) => ({ value: id as string, label })),
                 ]}
                 separated
                 value={filters.mode ?? ANY}

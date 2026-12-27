@@ -90,7 +90,7 @@ function section(
       message:
         input.sectionMessage?.[key] ??
         unavailableReason(input.availability) ??
-        "This Work Project root is unavailable.",
+        "This Project folder is unavailable.",
       items: [],
     };
   }

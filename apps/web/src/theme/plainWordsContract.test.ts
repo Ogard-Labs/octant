@@ -391,6 +391,14 @@ describe("the interface says things in plain words", () => {
     expect(sentencesSaying(/\btasks?\b/i, TASK_NOT_A_THREAD)).toEqual([]);
   });
 
+  it("names threads and their actions without the host's internal modes", () => {
+    expect(
+      sentencesSaying(
+        /\b(?:(?<!Side )Chat|Work|(?<!Claude |Kimi |Qwen |VS )Code) (?:threads?|Projects?|drafts?|turns?)\b|\b(?:New chat|Open chat|(?:Add(?: selection)?|Attach) to chat)\b|\b(?:Chat, Work (?:and|or) Code|Work (?:and|or) Code)\b/,
+      ),
+    ).toEqual([]);
+  });
+
   // DESIGN.md, Voice: Agents, never "subagent", "helper", or "child agent" for
   // an agent a thread starts. Coordinator "workers" (full peer threads a
   // coordinator starts, docs/design/coordinator-threads.md) and "test workers"

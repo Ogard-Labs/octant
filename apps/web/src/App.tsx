@@ -4657,12 +4657,9 @@ function LaunchedShell(
     () =>
       buildInboxAttentionItems(
         attentionSignals,
-        // Every mode's Projects: the Inbox lists threads from all of them, and
-        // the current mode's list alone left other modes' rows unnamed.
         projectNamesWithNoProject(projectController.allProjects),
-        visibleModeOf(activeMode),
       ),
-    [attentionSignals, projectController.allProjects, activeMode],
+    [attentionSignals, projectController.allProjects],
   );
   useEffect(() => {
     const target = props.hostBridge?.initialProjectTarget;
@@ -6476,7 +6473,7 @@ function LaunchedShell(
         : await controller.openChatThread(threadId, title, projectId);
     if (opened) return true;
     chatController.reportError(
-      "The chat was created, but it could not be opened. Open it from the sidebar to continue.",
+      "The thread was created, but it could not be opened. Open it from the sidebar to continue.",
     );
     seedOpenedComposerDraft("chat", String(threadId), prompt, false, typedByPerson);
     return false;
@@ -13927,6 +13924,7 @@ function LaunchedShell(
               chat={chatController.navigation}
               work={workNavigation.navigation}
               code={codeController.navigation}
+              projectNames={workingNowProjectNames}
               baseUrl={props.launch.serverUrl}
               windowCapability={props.projectWindowCapability}
               hold={moveInProgress}

@@ -25,12 +25,6 @@ const CATEGORY_LABELS: Readonly<Record<HostDataMapOutboundCategory["category"], 
   "speech-model-downloads": "Speech model",
 };
 
-const PROJECT_TYPE_LABELS: Readonly<Record<HostDataMapProject["type"], string>> = {
-  chat: "Chat",
-  work: "Work",
-  code: "Code",
-};
-
 export interface HostDataMapViewProps {
   readonly report: HostDataMap;
 }
@@ -143,10 +137,7 @@ function ProjectList({ report }: { readonly report: HostDataMap }) {
             className="host-data-map__project"
             key={String(project.projectId)}
           >
-            <h3 className="host-data-map__project-name">
-              {project.name}
-              <span className="oct-meta">{` · ${PROJECT_TYPE_LABELS[project.type]}`}</span>
-            </h3>
+            <h3 className="host-data-map__project-name">{project.name}</h3>
             <ProjectFacts project={project} />
           </section>
         ))}

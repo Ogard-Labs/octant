@@ -207,7 +207,7 @@ function ProjectCard(props: {
             )}{" "}
             {root === undefined ? (
               status === "Available" ? (
-                "Chat Project"
+                "No folder"
               ) : null
             ) : (
               <span className="project-card__path" title={root}>

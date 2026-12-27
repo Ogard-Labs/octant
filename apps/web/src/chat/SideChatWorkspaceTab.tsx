@@ -182,7 +182,7 @@ function SideChatSidecarSurface(props: {
     );
   }
   return (
-    <Suspense fallback={<OctantEmpty state="loading" title="Loading chat" />}>
+    <Suspense fallback={<OctantEmpty state="loading" title="Loading Side Chat" />}>
       <ChatWorkspace
         controller={controller}
         emptyConversation={{ title: "Ask about this thread", detail: props.reach }}

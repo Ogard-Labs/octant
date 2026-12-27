@@ -1,6 +1,5 @@
 import type { ThreadMentionCandidate } from "@octant/contracts";
 import { lazyOr } from "../lib/lazyOr";
-import { threadModeLabel } from "../threadReferences/threadModeLabel";
 import { Hash } from "../ui/icons";
 import { threadPlacementLabel } from "./threadPlacementLabel";
 
@@ -14,9 +13,7 @@ function PlainOption({ candidate }: OptionProps) {
     <>
       <Hash aria-hidden="true" size={16} />
       <span>{candidate.title}</span>
-      <span className="thread-mention__meta">
-        {`${threadModeLabel(candidate.mode)} · ${threadPlacementLabel(candidate.placement)}`}
-      </span>
+      <span className="thread-mention__meta">{threadPlacementLabel(candidate.placement)}</span>
     </>
   );
 }

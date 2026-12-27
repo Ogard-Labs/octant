@@ -32,12 +32,6 @@ export function agentRunUsageQualityLabel(quality: AgentRunUsageQuality): string
   return usageQualityLabels[quality];
 }
 
-export function agentRunModeLabel(mode: OctantMode): string {
-  if (mode === "chat") return "Chat";
-  if (mode === "work") return "Work";
-  return "Code";
-}
-
 export function agentRunAuthoritySummary(authority: AgentRunCenterSummary["authority"]): string {
   const capabilities = (
     ["filesystem", "shell", "git", "network", "tools", "subagents"] as const
@@ -54,9 +48,9 @@ export function agentRunAuthoritySummary(authority: AgentRunCenterSummary["autho
 }
 
 export function agentRunWorkspaceLabel(kind: AgentRunCenterSummary["workspaceKind"]): string {
-  if (kind === "chat-virtual") return "Chat virtual workspace";
-  if (kind === "work-root") return "Work project root";
-  return "Code child worktree";
+  if (kind === "chat-virtual") return "No folder access";
+  if (kind === "work-root") return "Project folder";
+  return "Agent worktree";
 }
 
 export function agentRunRouteLabel(summary: AgentRunCenterSummary): string {

@@ -639,7 +639,7 @@ describe("the pull-request reading pane", () => {
     expect(screen.queryByText("No comments")).toBeNull();
   });
 
-  it("keeps the toolbar to Open chat and one menu that opens, copies and refreshes", async () => {
+  it("keeps the toolbar to Open thread and one menu that opens, copies and refreshes", async () => {
     const user = userEvent.setup();
     renderPage({ onOpenChat: vi.fn() });
     const toolBar = await screen.findByRole("group", { name: "Pull request actions" });
@@ -647,7 +647,7 @@ describe("the pull-request reading pane", () => {
       within(toolBar)
         .getAllByRole("button")
         .map((button) => button.getAttribute("aria-label")),
-    ).toEqual(["Open chat", "More pull request actions"]);
+    ).toEqual(["Open thread", "More pull request actions"]);
     await user.click(within(toolBar).getByRole("button", { name: "More pull request actions" }));
     expect(await menuWords()).toEqual([
       "Open in side panel",
@@ -1337,7 +1337,7 @@ describe("the pull-request reading pane", () => {
 
     expect(within(notes).getByText("Check edge case")).toBeVisible();
     expect(within(notes).getByRole("button", { name: "Send 1 note" })).toBeDisabled();
-    expect(within(notes).getByText("Link a Code thread to send notes")).toBeVisible();
+    expect(within(notes).getByText("Link a thread to send notes")).toBeVisible();
     expect(onSendLineNotes).not.toHaveBeenCalled();
   });
 
@@ -2008,7 +2008,7 @@ describe("line comments on a GitLab merge request", () => {
     expect(
       within(notes).getByText("Line notes from a GitLab merge request are not available yet."),
     ).toBeVisible();
-    expect(within(notes).queryByText(/Link a Code thread/)).toBeNull();
+    expect(within(notes).queryByText(/Link a thread/)).toBeNull();
   });
 
   it("GitHub and GitLab line drafts with the same number do not share a draft", async () => {

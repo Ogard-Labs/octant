@@ -392,7 +392,7 @@ describe("WorkFilesPanel", () => {
     render(<WorkFilesPanel client={listClient} threadId={threadId} />);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Work files are unavailable in this window.",
+      "Project files are unavailable in this window.",
     );
   });
 

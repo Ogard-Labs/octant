@@ -946,7 +946,7 @@ function TodoStartControl(props: {
   return (
     <OctantMenu
       items={targets.map((target) => ({
-        label: target.kind === "chat" ? "Chat" : target.name,
+        label: target.kind === "chat" ? "No Project" : target.name,
         value: valueOf(target),
       }))}
       onValueChange={(value) => {

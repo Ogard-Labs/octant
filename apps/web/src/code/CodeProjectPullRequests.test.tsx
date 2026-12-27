@@ -534,7 +534,7 @@ describe("CodeProjectPullRequests", () => {
     // Two lines under the title were two detail lines; the count joins the one.
     expect(screen.getByRole("dialog")).toHaveAccessibleDescription(
       "Each thread repairs its pull request until it is ready to merge. " +
-        "1 pull request has no linked Code thread and is not listed.",
+        "1 pull request has no linked thread and is not listed.",
     );
   });
 
@@ -853,9 +853,11 @@ describe("CodeProjectPullRequests", () => {
       load: vi.fn(async () => view({ projects: [], rows: [] })),
     });
 
-    const title = await screen.findByText("No Code Projects yet");
+    const title = await screen.findByText("No Projects with repositories yet");
     expect(title.closest("[role='status']")).toHaveClass("surface-empty");
-    expect(screen.getByText("Add a Code Project to see pull requests here.")).toBeVisible();
+    expect(
+      screen.getByText("Add a Project with a repository to see pull requests here."),
+    ).toBeVisible();
     expect(screen.queryByRole("button", { name: "Refresh pull requests" })).toBeNull();
     expect(screen.queryByRole("searchbox", { name: "Search pull requests" })).toBeNull();
   });
@@ -2254,8 +2256,10 @@ describe("CodeProjectPullRequests", () => {
     );
 
     expect(await screen.findByText("Pull requests can't open here")).toBeVisible();
-    expect(screen.getByText("Only a Code Project on GitHub lists pull requests.")).toBeVisible();
-    expect(screen.queryByText("No Code Projects yet")).toBeNull();
+    expect(
+      screen.getByText("Choose a Project with a GitHub repository to see pull requests."),
+    ).toBeVisible();
+    expect(screen.queryByText("No Projects with repositories yet")).toBeNull();
   });
 
   it("says a Project is not on GitHub instead of asking for a refresh that cannot help", async () => {

@@ -16,7 +16,6 @@ import { useSayInThread } from "../shell/threadNotices";
 import { AskAnswer, AskWell, OctantApprovalCard } from "../ui/base/OctantApprovalCard";
 import {
   automationMissedRunPolicyLabel,
-  automationModeLabel,
   formatAutomationInstant,
 } from "@octant/domain/automation-center-model";
 import { routineScheduleLabel, threadWaitPhrase } from "@octant/domain/routine-presentation";
@@ -199,7 +198,7 @@ export function RoutineProposalPrompt(props: {
               ? `Once, ${formatAutomationInstant(pending.firstRunAt)}. It sends this prompt as a new turn in this thread${levelClause}, and is skipped if the thread is busy, settled, or archived by then.`
               : inThisThread
                 ? `${schedule} · First run ${formatAutomationInstant(pending.firstRunAt)} · ${automationMissedRunPolicyLabel(pending.missedRunPolicy)}. Each run is a new turn in this thread${pending.sessionPolicy === "fresh-each-run" ? " on a fresh session" : ""} with this prompt${levelClause}.${pending.playbookName === undefined ? "" : ` Each run first starts the playbook ${pending.playbookName}.`}`
-                : `${schedule} · First run ${formatAutomationInstant(pending.firstRunAt)} · ${automationMissedRunPolicyLabel(pending.missedRunPolicy)}. Each run starts a new ${automationModeLabel(pending.mode)} thread in this Project with this prompt${levelClause}.`}
+                : `${schedule} · First run ${formatAutomationInstant(pending.firstRunAt)} · ${automationMissedRunPolicyLabel(pending.missedRunPolicy)}. Each run starts a new thread in this Project with this prompt${levelClause}.`}
           </p>
           <AskWell label="The prompt it would send" text={pending.taskPrompt} />
         </>
@@ -246,7 +245,7 @@ function RoutineFinishWaitCard(
         : "It sends this prompt as a new turn in this thread, at this thread's level when it runs."
       : proposal.action === "run-routine"
         ? "It runs that automation once more, at the level it already has."
-        : `It starts a new ${automationModeLabel(proposal.mode)} thread in this Project with this prompt, asking first.`;
+        : "It starts a new thread in this Project with this prompt, asking first.";
   return (
     <OctantApprovalCard
       actions={

@@ -113,7 +113,7 @@ const FAILURE_COPY: Record<string, string> = {
  */
 function addSourceFailureCopy(hostPlatform: HostPlatform | undefined): Record<string, string> {
   return {
-    unsupported: `Octant could not read that file at the top level of the folder Work is bound to. Only a file that sits directly in that folder — not in a subfolder and not elsewhere on ${thisComputerName(hostPlatform)} — can become a source.`,
+    unsupported: `Octant could not read that file at the top level of the Project folder. Only a file that sits directly in that folder — not in a subfolder and not elsewhere on ${thisComputerName(hostPlatform)} — can become a source.`,
     stale: "The file changed while it was being added. Nothing was recorded; try again.",
     conflict: "That file is already a source on this brief, or the brief's source budget is full.",
   };
@@ -139,7 +139,7 @@ const SOURCE_LIMIT_LABEL = `${MAX_WORK_RESEARCH_SOURCE_BYTES / 1024 / 1024} MiB`
  * files can become sources rather than to send a name that means another file.
  */
 const SUBFOLDER_PICK_REJECTION =
-  "Octant can only use a file that sits directly in the folder Work is bound to, not one inside a subfolder. Move or copy the file to the top level of that folder and pick it again.";
+  "Octant can only use a file that sits directly in the Project folder, not one inside a subfolder. Move or copy the file to the top level of that folder and pick it again.";
 
 /**
  * Does the browser report a containing folder for this pick? `File.name` is a

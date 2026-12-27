@@ -108,7 +108,7 @@ export function useParallelRunOutcomes(options: ParallelRunOutcomesOptions): Par
       setReview({
         ...reading,
         busy: false,
-        message: "This computer's Code threads could not be read.",
+        message: "This computer's threads could not be read.",
       });
       return;
     }

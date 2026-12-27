@@ -7,6 +7,7 @@ import type {
 import { MAX_ARTIFACT_BACKFILL_VERSIONS } from "@octant/contracts/artifact-library";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { artifactEditedAgo } from "@octant/domain";
+import { THREAD_LABEL } from "@octant/domain/thread-type-labels";
 import { useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
@@ -35,8 +36,6 @@ export interface SyncedArtifactDialogProps {
   readonly onDeleteSynced?: (previewToken: string) => void;
   readonly onClose: () => void;
 }
-
-const MODE_LABEL = { chat: "Chat", work: "Work", code: "Code" } as const;
 
 /**
  * One synced artifact: which computer wrote each version, and what is left
@@ -76,7 +75,7 @@ export function SyncedArtifactDialog(props: SyncedArtifactDialogProps) {
         <>
           <OctantDialogHeader title={detail.title} titleId="synced-artifact-title" />
           <p className="oct-row-detail synced-artifact__detail" id="synced-artifact-detail">
-            {detail.projectName} · {MODE_LABEL[detail.mode]} ·{" "}
+            {detail.projectName} ·{" "}
             {detail.openHere ? "Open in a thread here" : "Not open on this computer"}
           </p>
           {props.message === undefined ? null : (
@@ -253,8 +252,9 @@ function ThreadChoice(props: {
   readonly busy: boolean;
   readonly onChange: (threadId: string) => void;
   readonly onAct: (threadId: string) => void;
+
   readonly mode: ArtifactSyncedDetail["mode"];
-  /** Offered only for Chat: the library starts a Chat thread. */
+  /** The library can only start a text conversation. */
   readonly onCreate?: () => void;
   readonly onClose: () => void;
 }) {
@@ -263,13 +263,14 @@ function ThreadChoice(props: {
     return (
       <div className="synced-artifact__none">
         <p className="oct-row-detail">
-          No thread on this computer can take it. Start a {MODE_LABEL[props.mode]} thread, then open
-          it here, or keep it in the library.
+          No thread on this computer can open this artifact. Start a{" "}
+          {THREAD_LABEL[props.mode].toLowerCase()} in an active Project, or keep the artifact in the
+          library.
         </p>
         <div className="synced-artifact__row">
           {props.onCreate === undefined ? null : (
             <OctantButton onClick={props.onCreate} size="sm" type="button" variant="secondary">
-              Start a thread
+              New thread
             </OctantButton>
           )}
           <OctantButton onClick={props.onClose} size="sm" type="button" variant="outline">

@@ -167,7 +167,7 @@ export function collectThreadAttention(
   for (const [threadId, pending] of Object.entries(requests ?? {})) {
     const shared = namedThreads.get(threadId) ?? {
       threadId,
-      title: "Code thread",
+      title: "Thread",
       source: "code" as const,
     };
     for (const request of pending) {

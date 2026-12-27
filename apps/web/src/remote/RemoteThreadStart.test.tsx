@@ -587,13 +587,13 @@ describe("starting a Code thread from a browser the host's own person paired", (
     );
     await user.click(screen.getByRole("button", { name: "Add 2 folders" }));
 
-    expect(await screen.findByText("2 Code Projects added.")).toBeVisible();
+    expect(await screen.findByText("2 Projects added.")).toBeVisible();
     // The Projects now listed do not reset the dialog: each folder's outcome
     // stays. The start form behind the modal dialog is hidden from roles.
     expect(
       await screen.findByRole("button", { name: "Start thread", hidden: true }),
     ).toBeInTheDocument();
-    expect(screen.getByText("2 Code Projects added.")).toBeVisible();
+    expect(screen.getByText("2 Projects added.")).toBeVisible();
     expect(
       within(screen.getByRole("list", { name: "Folders added" })).getAllByRole("listitem"),
     ).toHaveLength(2);

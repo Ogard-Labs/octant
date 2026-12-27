@@ -101,7 +101,7 @@ describe("useCodeEditorFile when the open is refused or fails", () => {
       }),
     );
     await waitFor(() => expect(result.current.openError).toBeDefined());
-    expect(result.current.openError).toBe("Code file is unavailable. Reconnect and retry.");
+    expect(result.current.openError).toBe("The file is unavailable. Reconnect and retry.");
   });
 
   it("keeps the mounted file when a refresh is refused, and reports the refusal", async () => {

@@ -80,8 +80,8 @@ describe("WorkPromotionFlow", () => {
       />,
     );
 
-    expect(screen.getByText(/Work never becomes Code by itself/i)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Propose a Code thread" }));
+    expect(screen.getByText(/You can approve or dismiss the proposed thread/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Propose a linked thread" }));
     expect(propose).toHaveBeenCalled();
     expect(onOpenLinkedCodeThread).not.toHaveBeenCalled();
 
@@ -91,7 +91,7 @@ describe("WorkPromotionFlow", () => {
         deliveryTarget,
       }),
     );
-    await user.click(screen.getByRole("button", { name: "Open linked Code thread" }));
+    await user.click(screen.getByRole("button", { name: "Open linked thread" }));
     expect(onOpenLinkedCodeThread).toHaveBeenCalledWith(
       pendingProposal.linkedCodeThreadId ?? "00000000-0000-4000-8000-000000000910",
       pendingProposal.selectedContext.summary,
@@ -128,22 +128,22 @@ describe("WorkPromotionFlow", () => {
         />,
       );
 
-      expect(screen.queryByRole("button", { name: "Propose a Code thread" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Propose a linked thread" })).toBeNull();
       expect(propose).not.toHaveBeenCalled();
-      const proposal = screen.getByRole("region", { name: "Continue in Code" });
+      const proposal = screen.getByRole("region", { name: "Continue in another Project" });
       expect(within(proposal).getByRole("status")).toHaveTextContent(
         missing === "artifact"
-          ? "No Work artifact to hand over yetCreate a starter note below, then propose."
-          : "No active Code ProjectAdd a Code Project from the sidebar, then propose.",
+          ? "No artifact to hand over yetCreate a starter note below, then propose."
+          : "No active destination ProjectAdd a destination Project from the sidebar, then propose.",
       );
       expect(
         screen.queryByRole("combobox", {
-          name: missing === "artifact" ? "Selected Work artifact" : "Code Project",
+          name: missing === "artifact" ? "Selected artifact" : "Destination Project",
         }),
       ).toBeNull();
       expect(
         screen.getByRole("combobox", {
-          name: missing === "artifact" ? "Code Project" : "Selected Work artifact",
+          name: missing === "artifact" ? "Destination Project" : "Selected artifact",
         }),
       ).toBeEnabled();
       expect(propose).not.toHaveBeenCalled();
@@ -224,7 +224,7 @@ describe("WorkPromotionFlow", () => {
       />,
     );
 
-    expect(screen.getByText(/No usable Code model/i)).toBeVisible();
+    expect(screen.getByText(/Choose a provider with a model that can use tools/i)).toBeVisible();
     const approveButton = screen.getByRole("button", { name: "Approve" });
     expect(approveButton).toBeDisabled();
     await user.click(approveButton);

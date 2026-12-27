@@ -199,7 +199,7 @@ function PendingCredentialRequest(props: Parameters<typeof CredentialRequestCard
         <div className="ask-card__where">
           <OctantCollapsible
             className="credential-request-card__details"
-            summary="Not saved or added to chat"
+            summary="Not saved or added to messages"
             summaryProps={{ id: `${id}-privacy` }}
           >
             <p>

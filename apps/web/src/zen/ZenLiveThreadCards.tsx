@@ -208,7 +208,7 @@ function ZenChatCardSurface(props: {
     <Suspense
       fallback={
         <div className="zen-thread-element__unreachable">
-          <p role="status">Opening this Chat thread…</p>
+          <p role="status">Opening this thread…</p>
         </div>
       }
     >
@@ -255,7 +255,7 @@ function ZenWorkCardSurface(props: {
     <Suspense
       fallback={
         <div className="zen-thread-element__unreachable">
-          <p role="status">Opening this Work thread…</p>
+          <p role="status">Opening this thread…</p>
         </div>
       }
     >
@@ -322,7 +322,7 @@ function ZenCodeCardSurface(props: {
   if (controller === undefined) {
     return (
       <div className="zen-thread-element__unreachable">
-        <p role="status">Opening this Code thread…</p>
+        <p role="status">Opening this thread…</p>
       </div>
     );
   }
@@ -330,7 +330,7 @@ function ZenCodeCardSurface(props: {
     <Suspense
       fallback={
         <div className="zen-thread-element__unreachable">
-          <p role="status">Opening this Code thread…</p>
+          <p role="status">Opening this thread…</p>
         </div>
       }
     >
