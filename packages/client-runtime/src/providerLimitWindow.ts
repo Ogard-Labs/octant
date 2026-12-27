@@ -7,8 +7,8 @@
 export interface ProviderLimitWindowName {
   readonly label: string;
   /**
-   * What the provider said the window meters (a plan or model id), when the
-   * window id carried one. It is the provider's spelling, kept so two windows
+   * What the provider said the window meters (a model or a group of them), when
+   * the window id carried one that is not simply the whole plan. It is the provider's spelling, kept so two windows
    * of the same length on different scopes stay apart.
    */
   readonly scope?: string;
@@ -27,10 +27,17 @@ const KNOWN_SCOPES: Readonly<Record<string, string>> = {
   claude_gpt: "Claude & GPT",
 };
 
+/**
+ * Scopes that name the whole plan rather than one model of it. The provider is
+ * already on screen wherever its limits are, so "7-day limit, codex" said the
+ * same thing twice, in the provider's own spelling.
+ */
+const WHOLE_PLAN_SCOPES: ReadonlySet<string> = new Set(["account", "codex"]);
+
 export function providerLimitWindowName(window: string): ProviderLimitWindowName {
   const separator = window.lastIndexOf(":");
   const rawScope = separator < 0 ? "" : window.slice(0, separator).trim();
-  const scope = KNOWN_SCOPES[rawScope] ?? rawScope;
+  const scope = WHOLE_PLAN_SCOPES.has(rawScope) ? "" : (KNOWN_SCOPES[rawScope] ?? rawScope);
   const label = localWindowLabel(separator < 0 ? window : window.slice(separator + 1));
   return scope.length === 0 ? { label } : { label, scope };
 }

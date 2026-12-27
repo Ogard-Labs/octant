@@ -675,19 +675,37 @@ describe("NativeHarnessRoutingPanel fallbacks", () => {
     const updateRouting = savedAs(swapped);
     renderPanel({ routing: async () => chain, updateRouting, fixtures: [local, router] });
 
-    expect(await screen.findByRole("button", { name: "Move scribe-2 up" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Move router-text down" })).toBeDisabled();
-    screen.getByRole("button", { name: "Move router-text up" }).focus();
+    const menuOf = async (model: string) => {
+      const more = await screen.findByRole("button", {
+        name: `More actions for ${model} in Scout`,
+      });
+      await waitFor(() => expect(more).toBeEnabled());
+      more.focus();
+      await user.keyboard("{Enter}");
+      return screen.findByRole("menu");
+    };
+    let menu = await menuOf("router-text");
+    expect(within(menu).getByRole("menuitem", { name: "Move down" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    const moveUp = within(menu).getByRole("menuitem", { name: "Move up" });
+    await waitFor(() => expect(moveUp).toHaveFocus());
     await user.keyboard("{Enter}");
     expect(updateRouting).toHaveBeenLastCalledWith({
       configuration: swapped.configuration,
       expectedVersion: 1,
     });
 
-    const remove = "Remove scribe-2 from Scout";
-    await waitFor(() => expect(screen.getByRole("button", { name: remove })).toBeEnabled());
-    screen.getByRole("button", { name: remove }).focus();
-    await user.keyboard(" ");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    menu = await menuOf("scribe-2");
+    const remove = within(menu).getByRole("menuitem", { name: "Remove" });
+    await waitFor(() =>
+      expect(within(menu).getByRole("menuitem", { name: "Move up" })).toHaveFocus(),
+    );
+    await user.keyboard("{End}");
+    await waitFor(() => expect(remove).toHaveFocus());
+    await user.keyboard("{Enter}");
     expect(updateRouting).toHaveBeenLastCalledWith({
       configuration: roles({ task: [candidate(endpointB, "router-text")] }).configuration,
       expectedVersion: 1,

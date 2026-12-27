@@ -4224,6 +4224,56 @@ describe("BrowserAutomationService", () => {
       await f.service.close();
     });
 
+    it("keeps a Private page the person opened until they close it, and closes it once its thread's authority ends", async () => {
+      const f = harness();
+      const open = { windowId, threadId: threadOne, action: action(), policy };
+      const opened = await f.service.create({ ...open, openedByPerson: true });
+      expect(opened.staysOpen).toBe(true);
+      f.advance(24 * 3_600_000);
+      f.expire();
+      expect(f.service.inspectThread(windowId, threadOne)).toMatchObject({
+        staysOpen: true,
+        context: { state: "active" },
+      });
+      expect(f.contexts.size).toBe(1);
+
+      // Nobody has to touch the page for its end to be noticed.
+      f.revoke(threadOne);
+      f.advance(policy.sessionTimeoutMs);
+      f.expire();
+      await vi.waitFor(() => expect(f.contexts.size).toBe(0));
+      await f.service.close();
+    });
+
+    it.each([
+      ["an agent opened", policy, {}],
+      [
+        "the person opened in a stored profile",
+        { ...policy, profile: { kind: "personal" } },
+        { openedByPerson: true },
+      ],
+      [
+        "a paired device opened",
+        policy,
+        { openedByPerson: true, profileCaller: "person-paired-device" },
+      ],
+    ] as const)("lets a page %s expire after its idle interval", async (_, own, by) => {
+      const f = harness();
+      const opened = await f.service.create({
+        windowId,
+        threadId: threadOne,
+        action: action(),
+        policy: own,
+        ...by,
+      });
+      expect(opened.context?.state).toBe("active");
+      expect(opened.staysOpen).toBeUndefined();
+      f.advance(policy.sessionTimeoutMs);
+      f.expire();
+      await vi.waitFor(() => expect(f.contexts.size).toBe(0));
+      await f.service.close();
+    });
+
     it("keeps the page open through a wait as long as the idle interval, then lets it expire", async () => {
       const f = harness();
       await f.service.create({
@@ -6007,7 +6057,8 @@ describe("Browser session recording", () => {
 
     const expiredSessions = recorder();
     const expired = harness({ pageSessions: expiredSessions });
-    await open(expired);
+    // A Private page has no idle deadline; one in a stored profile does.
+    await open(expired, { policy: { ...policy, profile: { kind: "personal" } } });
     expired.advance(policy.sessionTimeoutMs);
     expired.expire();
     await vi.waitFor(() =>

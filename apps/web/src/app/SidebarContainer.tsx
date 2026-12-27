@@ -725,11 +725,12 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     },
     [actions, readyModes],
   );
-  // Settings and the Archive cover the thread they opened over, so no row
-  // looks like the page on screen.
   const accountPageOpen = props.accountPageOpen === true;
+  // A page covers the thread it opened over, so no row looks like the page on
+  // screen: Home and Navigator are marked in the rail alone.
+  const threadsCovered = props.pageOpen || accountPageOpen;
   const activeThreadId =
-    activeSidebarDestination !== undefined || accountPageOpen || !readyModes.includes(activeMode)
+    activeSidebarDestination !== undefined || threadsCovered || !readyModes.includes(activeMode)
       ? undefined
       : { chat: activeChatThreadId, code: activeCodeThreadId, work: activeWorkThreadId }[
           activeMode
@@ -801,10 +802,10 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     activeThreadId === undefined ? undefined : sidebarThreadKey(activeMode, activeThreadId);
   const openThreadKeys = useMemo(
     () =>
-      accountPageOpen
+      threadsCovered
         ? undefined
         : openSidebarThreadIds?.map((id) => sidebarThreadKey(activeMode, id)),
-    [accountPageOpen, activeMode, openSidebarThreadIds],
+    [threadsCovered, activeMode, openSidebarThreadIds],
   );
   const threadSearch: SidebarThreadSearchModel = {
     ...listing,

@@ -572,7 +572,8 @@ The Project tree places each active thread under its listed Project or under
 the Projects with no horizontal divider or separate section heading. It is
 absent when empty and does not create a Project or filesystem authority.
 Sidebar search draws its results in the list's place and leaves every
-group's collapse as it was. The sidebar arranges threads from all enabled
+group's collapse as it was. The preview of a row closes with the list it stood
+beside. The sidebar arranges threads from all enabled
 kinds in one **List** or **Project tree**. Both show the same conversations.
 **Folders** stands beside them behind its own setting
 ([Sidebar thread folders](#sidebar-thread-folders)). There is no third
@@ -1966,8 +1967,9 @@ remote resources, macros and formulas are off, and a missing source restores as
 a placeholder, never as another file.
 
 In an active local Work or Code thread with [cloud document access](connectors.md#operation-authority-and-handoff),
-**Document** offers the connected accounts. Choosing one opens its files
-or primary mailbox. A search stays with that account and folder. Mail is plain
+**Document** offers the connected accounts, each with its service and access on
+one line and the account and its route under them. Choosing one opens its files
+or primary mailbox, and a folder's row ends in an arrow. A search stays with that account and folder. Mail is plain
 text, attachments open read-only and a linked attachment requires separate
 Files access. The reader can open a Google paragraph, cell range or slide shape
 and edit that selection where allowed. **Save** applies one change to the
@@ -3038,7 +3040,7 @@ other available conversations usable.
 **New thread** offers the available Projects on that computer. A writable
 session acting as the host's person can also select an existing Work
 Project, or **No Project** when the host permits a plain folder. A new
-thread with **No Project** gets its own folder on Send. Its **Turn into project**
+thread with **No Project** gets its own folder on Send. Its **Turn into Project**
 action promotes the same binding. Changing Projects keeps the draft.
 A missing Project or incompatible model requires a new choice before
 sending. The read-only view omits creation. All actions remain subject to
@@ -3314,6 +3316,17 @@ column and moves under the name in the smallest panes. The trailing columns
 have fixed widths, so nothing moves when a run
 arrives or the switch flips (maintainer request, 2026-11-17).
 
+An open automation reads in parts under its actions: **Events** for one that
+waits for events (its source and state, how often it is checked, its runs left
+and what was left out), then **Setup**: its schedule when it has one, where it
+runs on one line (Project, mode and computer), its model and access, how a run
+is confirmed and its latest run. Seven loose lines under the deliveries read as
+part of them. Dates follow the interface's locale and a 24-hour clock in every
+part, the row's Next run and its schedule line say a time the same way
+("Mon 9:00", "Weekly on Mon at 9:00"), and **Run now** is an outlined button,
+since the page's New automation is the primary one (maintainer decision,
+2026-12-27).
+
 The Agents List view and the Artifacts list view are tables of the same kind:
 one quiet head of column names over the rows, each row one press that opens the
 item and is named for it, and the row's other cells read as its description.
@@ -3430,7 +3443,9 @@ group heading. The title opens the thread.
   two never count different threads: a turn that ended in a thread that is not
   settled (maintainer decision, 2026-12-23). The heading and the rows start on the
   page's left edge, under the title and the tabs. The heading has the state's mark, the
-  count and "Not settled yet"; a row has the title, the Project and the age.
+  count and "Not settled yet"; a row has the title over what came of the thread (the
+  files it changed and its pull request, or what it made, as Home says it; no line
+  when the host knows of nothing), the Project and the age.
   A row opens the thread, and **Settle** at its end
   [puts it away](#settling-a-finished-thread). The first 25 are drawn, then **Show all**.
   A finished thread asks nothing, so it counts neither in the page's count, the
@@ -3467,9 +3482,10 @@ each live in a context of their own. One page is in front, and the others wait
 behind it as the edges of one card, or of two where there are more. Its header
 says which page this is, as "1/3", and a press there brings the next one
 forward, round in the order of the page row, the thread's own first; the
-keyboard's focus goes along. The page of the thread's session, the one an agent
-works in, is in front until the person chooses another, and again when a new
-session starts. Collapsing folds them all to one pill, which counts the rest,
+keyboard's focus goes along. The page the side panel showed last is in front, so
+hiding the panel shows the page the person was looking at; without one it is the
+page of the thread's session, the one an agent works in. A new session after
+another comes to the front. Collapsing folds them all to one pill, which counts the rest,
 and dismissing takes them all away; a page that gets something to show
 later has its card. Why: a card each, one under another, took the thread's whole
 side for three pages (maintainer request, 2026-12-27).
@@ -3707,7 +3723,9 @@ trigger this fetch. Otherwise, when the host included GitLab and
 some listed Projects already have a check, each unchecked connected GitLab
 Project is refreshed alone, one at a time; GitHub Projects with a cached check
 and GitLab Projects already checked (fresh, or stale such as refused) are left
-to Refresh, and GitLab has no background cadence. Where no listed Project has a
+to Refresh, and GitLab has no background cadence. The folder Octant makes for a
+thread started with no Project is not a Project the person chose, so without a
+remote it is left out of the page and of every count on it. Where no listed Project has a
 remote Octant can read, the page is one empty state that names them: "Storefront
 has no GitHub or GitLab remote", "Storefront and Atlas have no …", or "None of
 your 6 Projects has a …" over the first four names and "2 more". Its one button
@@ -3760,19 +3778,19 @@ request created** and **Open merge request !12**. User-facing copy says
 **The Pull requests and Issues lists.** The Pull requests destination is a
 list column and a reading pane, not a full-width list. One
 [page header](../../DESIGN.md#page-shell) stands over both, as on every
-destination: the title, **Saved views** in words and a **…** menu for Repository
-settings (only while the list is not grouped), then how old the list is with
-**Refresh pull requests**. Under 760px, where a chosen pull
+destination: the title with the **Repository** control under it, then how old the
+list is with **Refresh pull requests**, then **Saved views** in words, a **…** menu
+for Repository settings (only while the list is not grouped) and **Babysit pull
+requests**. Under 760px, where a chosen pull
 request takes the list's place, **Back to pull requests** leads the title. The
 list column is 384px with its own scroll (the same width whether or not a row is
-chosen, so choosing one moves nothing): the count with **Filter** and **Sort** as
-words at the end of its row, on a 16px inset line that the count, the search field
-and the chips share; a search field that also takes
-a pasted pull-request link and narrows the list to the one it names; quiet
+chosen, so choosing one moves nothing): a search field that also takes a pasted pull-request link and narrows the list to
+the one it names, with **Filter** and **Sort** as words at the end of its row, on a
+16px inset line that the field and the chips share; quiet
 status chips with counts (All, Open, Drafts, bound to the Filter menu's
 Status; each counts the rows the list would hold under every other choice, so a
-chip never promises rows the list lacks); a **Repository** control beside the
-count (below); then the rows and, once more than 50 are listed, a quiet **Show more**.
+chip never promises rows the list lacks), then the count, only while it says more
+than **All** does (a search's matches, or rows read before now); then the rows and, once more than 50 are listed, a quiet **Show more**.
 A soft one-line note at the foot says when some Project repositories could not
 be refreshed; it says nothing about cached rows, because the count already says
 how many are cached, and with none cached the list adds no empty line of its own.
@@ -4257,14 +4275,15 @@ the latest turns says those rows cover only the turns still listed. There is no 
 Project overviews retain loaded content during same-Project refreshes
 on the same client connection. Changing Project or client clears retained
 content; disconnect and authorization failures remain explicit unavailable
-states. Project memory lives on every mode's Project Overview. Navigator is one host-owned conversation. By default it opens as a primary thread in the main workspace stage at every window width, using the full centered reading column of a thread while leaving the sidebar and icon rail in place (maintainer decision, 2026-12-07). On the icon rail, Home leads the places at the top while Navigator (and future pinned bots) sit anchored in the lower rail directly above the usage rings and account control, separated by a hairline rule. Navigator opens from its lower-rail icon, the account menu, the command palette's Open Navigator, or its chord; the rail icon, the chord, or Close return to the active thread underneath without changing the active Project or thread. In addition, Navigator can be added as a tab inside any thread's side dock (directly from the [Add tool menu](workspace-presentation.md#side-panel-tabs)), automatically binding that thread as Navigator's context chip (`pageThread`) so Navigator receives the thread's context without leaving it. The account menu shows the Navigator row in every window that has a Navigator, before a model is chosen too: Navigator then says "Choose a model for Navigator" on one line with the model chooser at its end and saves the choice as its default model, and it never picks a model itself. The chooser there is an outline button, without the provider's 7px mark: the model's name already says whose it is. In the workspace that line is a card at the foot of the view, where the composer stands once there is a model. Every state stands in the one centred column the conversation has, at the Transcript width: what is waiting first, then a notice or the thread, and the setup card or the composer last. It
+states. Project memory lives on every mode's Project Overview. Navigator is one host-owned conversation. By default it opens as a primary thread in the main workspace stage at every window width, using the full centered reading column of a thread while leaving the sidebar and icon rail in place (maintainer decision, 2026-12-07). On the icon rail, Home leads the places at the top while Navigator (and future pinned bots) sit anchored in the lower rail directly above the usage rings and account control, separated by a hairline rule. Navigator opens from its lower-rail icon, the account menu, the command palette's Open Navigator, or its chord; the rail icon, the chord, or, with a conversation, Close return to the active thread underneath without changing the active Project or thread. While it or any other page covers the workspace, no thread's row in the sidebar is marked as the one on screen: the rail marks the page. In addition, Navigator can be added as a tab inside any thread's side dock (directly from the [Add tool menu](workspace-presentation.md#side-panel-tabs)), automatically binding that thread as Navigator's context chip (`pageThread`) so Navigator receives the thread's context without leaving it. The account menu shows the Navigator row in every window that has a Navigator, before a model is chosen too: Navigator then says "Choose a model for Navigator" on one line with the model chooser at its end and saves the choice as its default model, and it never picks a model itself. The chooser there is an outline button, without the provider's 7px mark: the model's name already says whose it is. In the workspace that line is a card right under what is waiting, where the composer stands once there is a model; both move to the foot of the view with the first message. Every state stands in the one centred column the conversation has, at the Transcript width: what is waiting first, then a notice or the thread, and the setup card or the composer last. It
 shows the conversation with the Chat thread workspace, so a reply
 streams, renders as markdown, shows its tool activity and can be stopped.
 Opening Navigator is what creates the conversation, if the host has none, and
 puts it on the configured model; the composer names that model and offers no
 other, and **Change model** opens the setting. Navigator is one surface: its
-head holds its face (its solid robot head on a round tile), its name and
-three icon controls (read replies aloud, Change model, Close), the thread runs
+head holds its chosen avatar on a round tile (press it to open the Avatar setting), its name and
+three icon controls (read replies aloud, Change model and, with a conversation or in
+a panel, Close), the thread runs
 to its edges on the head's inset, and the caret starts in the composer. Closed, the main workspace surface only hides: its conversation keeps following a reply still on its
 way, and it opens again where it was, the draft in its composer included.
 The thread menu is not offered, because
@@ -5313,7 +5332,7 @@ access. The owner can review and stage changes on ordinary Git roots.
   root, or a folder an agent made itself, would bind a folder nobody chose.
   The [paired browser](#threads-in-a-paired-browser) and
   [phone](mobile-maturity.md#the-phone-stays-a-remote-client) can request
-  **No Project** and **Turn into project** for a writable session acting
+  **No Project** and **Turn into Project** for a writable session acting
   as the host's person. **No Project** requests a Code scratch checkout
   even when the first phone message includes files. The phone stages them
   on the confirmed thread before its first turn. It retries as Work only
@@ -5332,7 +5351,7 @@ access. The owner can review and stage changes on ordinary Git roots.
   A folder an agent replaced with a symbolic link
   is refused at the next turn, as for every bound root
   ([Thread lifecycle](thread-lifecycle.md#mode-and-capability-invariants)).
-- **Turn into project.** `promote-scratch-project` removes the scratch mark
+- **Turn into Project.** `promote-scratch-project` removes the scratch mark
   and assigns the new name in `project.scratch-promoted@1`. The Project and
   thread kinds, folder, binding revision, history, trust, hooks and access stay
   the same. The host rechecks the Code folder before promotion. Only an explicit
@@ -5386,7 +5405,7 @@ access. The owner can review and stage changes on ordinary Git roots.
   partial removal, leftover and keep for a reason other than recent use or
   rules off goes to the host's own log by Project id, with one line per pass
   counting the rest. Relinking a Work scratch
-  Project drops its scratch mark, as Turn into project does, since a folder
+  Project drops its scratch mark, as Turn into Project does, since a folder
   the person chose is never the host's to remove; a promoted Project is never
   a candidate. The number of scratch folders is not capped.
 

@@ -2030,7 +2030,7 @@ describe("a prompt link and an open draft", () => {
   });
 });
 
-describe("Work scratch folders and Turn into project", () => {
+describe("Work scratch folders and Turn into Project", () => {
   const defaultWorkProjectId = decodeProjectId("00000000-0000-4000-8000-000000000841");
   const scratchProjectId = decodeProjectId("00000000-0000-4000-8000-000000000842");
   const scratchBindingRevisionId = decodeBindingRevisionId("30000000-0000-4000-8000-000000000842");
@@ -2452,7 +2452,7 @@ describe("Work scratch folders and Turn into project", () => {
     expect(within(nextDialog).queryByRole("option", { name: /Plan offsite agenda/ })).toBeNull();
   });
 
-  it("groups scratch-Project threads under No Project, keeps default-folder Projects intact, promotes via Turn into project with Git, and surfaces promotion refusals without mutating state", async () => {
+  it("groups scratch-Project threads under No Project, keeps default-folder Projects intact, promotes via Turn into Project with Git, and surfaces promotion refusals without mutating state", async () => {
     const user = userEvent.setup();
     writeThreadArrangement("projects", undefined, globalThis, "all");
     const defaultFolderProject = workProjectSummary({
@@ -2630,21 +2630,21 @@ describe("Work scratch folders and Turn into project", () => {
     });
     expect(scratchThreadButton).toBeVisible();
 
-    // Ordinary Work Project thread does not offer Turn into project.
+    // Ordinary Work Project thread does not offer Turn into Project.
     const defaultRow = defaultThreadButton.closest(".sidebar-navigation__thread-row");
     if (!(defaultRow instanceof HTMLElement)) throw new Error("Expected default thread row");
     await user.click(within(defaultRow).getByRole("button", { name: "Thread actions" }));
-    expect(screen.queryByRole("menuitem", { name: "Turn into project…" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Turn into Project…" })).toBeNull();
     await user.keyboard("{Escape}");
 
-    // Scratch thread offers Turn into project.
+    // Scratch thread offers Turn into Project.
     const scratchRow = scratchThreadButton.closest(".sidebar-navigation__thread-row");
     if (!(scratchRow instanceof HTMLElement)) throw new Error("Expected scratch thread row");
     await user.click(within(scratchRow).getByRole("button", { name: "Thread actions" }));
-    await user.click(await screen.findByRole("menuitem", { name: "Turn into project…" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Turn into Project…" }));
     await act(() => vi.dynamicImportSettled());
 
-    const dialog = await screen.findByRole("dialog", { name: "Turn into project" });
+    const dialog = await screen.findByRole("dialog", { name: "Turn into Project" });
     const nameInput = within(dialog).getByLabelText("Project name");
     expect(nameInput).toHaveValue("Draft Q3 launch brief");
     const gitCheckbox = within(dialog).getByRole("checkbox", { name: "Initialise Git" });
@@ -2653,7 +2653,7 @@ describe("Work scratch folders and Turn into project", () => {
     await user.clear(nameInput);
     await user.type(nameInput, "Q3 Launch");
     await user.click(gitCheckbox);
-    await user.click(within(dialog).getByRole("button", { name: "Turn into project" }));
+    await user.click(within(dialog).getByRole("button", { name: "Turn into Project" }));
 
     // Refusal is surfaced inline without closing the dialog or mutating sidebar grouping.
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
@@ -2664,7 +2664,7 @@ describe("Work scratch folders and Turn into project", () => {
     // Retry succeeds: promotes the scratch Project, enables Developer tools at the promoted version,
     // and moves the thread into the new named Work Project out of No Project.
     shouldRefusePromote = false;
-    await user.click(within(dialog).getByRole("button", { name: "Turn into project" }));
+    await user.click(within(dialog).getByRole("button", { name: "Turn into Project" }));
 
     await waitFor(() =>
       expect(promoteScratchProject).toHaveBeenLastCalledWith({
@@ -2683,7 +2683,7 @@ describe("Work scratch folders and Turn into project", () => {
       }),
     );
     await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "Turn into project" })).toBeNull(),
+      expect(screen.queryByRole("dialog", { name: "Turn into Project" })).toBeNull(),
     );
     expect(
       await within(sidebar).findByRole("button", { name: /Collapse Q3 Launch/ }),

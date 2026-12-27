@@ -12,7 +12,11 @@ import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
-import { automationAuthoritySummary } from "@octant/domain/automation-center-model";
+import {
+  automationAuthoritySummary,
+  type AutomationFormatOptions,
+} from "@octant/domain/automation-center-model";
+import { intervalCadence } from "@octant/domain/routine-presentation";
 import { automationDraftOfDefinition } from "@octant/domain/automation-editor-form";
 import type { AutomationCenterController } from "./useAutomationCenterController";
 import {
@@ -44,6 +48,7 @@ export function AutomationEventSourceStatus(props: {
   readonly notRun?: number;
   /** Reads a webhook routine's recent deliveries; absent where the host offers none. */
   readonly webhookDeliveries?: LoadWebhookDeliveries;
+  readonly format?: AutomationFormatOptions;
   readonly execute: AutomationCenterController["execute"];
   readonly refresh: () => void;
 }) {
@@ -114,6 +119,10 @@ export function AutomationEventSourceStatus(props: {
             </dd>
           </div>
           <div>
+            <dt>Checked</dt>
+            <dd>{intervalCadence(automation.trigger.pollMinutes)}</dd>
+          </div>
+          <div>
             <dt>Runs</dt>
             <dd>
               {automation.trigger.automaticStartLimit === undefined
@@ -178,7 +187,11 @@ export function AutomationEventSourceStatus(props: {
       ) : null}
       {deliveries === undefined ? null : (
         <PageSection ariaLabel="Delivery history" label="Recent deliveries">
-          <AutomationWebhookDeliveries automationId={automation.id} load={deliveries} />
+          <AutomationWebhookDeliveries
+            automationId={automation.id}
+            load={deliveries}
+            {...(props.format === undefined ? {} : { format: props.format })}
+          />
         </PageSection>
       )}
       <OctantDialogPresence>

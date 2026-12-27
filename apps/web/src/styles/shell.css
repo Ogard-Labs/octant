@@ -1315,8 +1315,10 @@ html[data-octant-native-host="true"] .shell-frame > .window-controls {
   min-width: 0;
 }
 
-/* The glyph buttons end the row, whether or not anything leads it. */
-.project-nav__toolbar > button:first-child {
+/* The buttons end the row, whether or not a heading leads it. The margin is the
+   group's own: an open menu puts its focus guard in front of its button, and a
+   margin on the row's first button sent the button to the other edge. */
+.project-nav__quiet-head > .project-section__header-actions {
   margin-inline-start: auto;
 }
 

@@ -4892,7 +4892,7 @@ describe("ProjectSidebarSection scratch Projects", () => {
     expect(screen.getByRole("button", { name: /Review vendor quotes/ })).toBeVisible();
   });
 
-  it("offers Turn into project in the row menu only for scratch-Project threads", async () => {
+  it("offers Turn into Project in the row menu only for scratch-Project threads", async () => {
     const user = userEvent.setup();
     const onTurnIntoProject = vi.fn();
     chooseProjectTree();
@@ -4934,7 +4934,7 @@ describe("ProjectSidebarSection scratch Projects", () => {
       .closest(".sidebar-navigation__thread-row");
     if (!(defaultRow instanceof HTMLElement)) throw new Error("Expected default thread list item");
     await user.click(within(defaultRow).getByRole("button", { name: "Thread actions" }));
-    expect(screen.queryByRole("menuitem", { name: "Turn into project…" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Turn into Project…" })).toBeNull();
     await user.keyboard("{Escape}");
 
     const scratchRow = screen
@@ -4942,7 +4942,7 @@ describe("ProjectSidebarSection scratch Projects", () => {
       .closest(".sidebar-navigation__thread-row");
     if (!(scratchRow instanceof HTMLElement)) throw new Error("Expected scratch thread list item");
     await user.click(within(scratchRow).getByRole("button", { name: "Thread actions" }));
-    const promoteItem = await screen.findByRole("menuitem", { name: "Turn into project…" });
+    const promoteItem = await screen.findByRole("menuitem", { name: "Turn into Project…" });
     expect(promoteItem).toBeVisible();
     await user.click(promoteItem);
     expect(onTurnIntoProject).toHaveBeenCalledWith(
@@ -5120,7 +5120,7 @@ describe("ProjectSidebarSection selecting several threads", () => {
     expect(rows().some((row) => row.dataset.selected === "true")).toBe(false);
   });
 
-  it("lays out the selection's menu as a single row's: placement, then state, then Archive apart and marked destructive", async () => {
+  it("lays out the selection's menu as a single row's: placement, then state, then Archive apart", async () => {
     renderList({
       onArchiveThread: vi.fn(),
       onCompleteThread: vi.fn(),
@@ -5149,12 +5149,8 @@ describe("ProjectSidebarSection selecting several threads", () => {
       "|",
       "Archive",
     ]);
-    expect(within(menu).getByRole("menuitem", { name: "Archive" })).toHaveAttribute(
-      "data-destructive",
-    );
-    expect(within(menu).getByRole("menuitem", { name: "Pin to sidebar" })).not.toHaveAttribute(
-      "data-destructive",
-    );
+    // An archived thread comes back, so nothing here is marked as final.
+    expect(menu.querySelector("[data-destructive]")).toBeNull();
   });
 
   it("clears the selection on a plain click, which still opens that row, and on Escape", () => {

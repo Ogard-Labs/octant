@@ -36,6 +36,31 @@ describe("a webhook routine's recent deliveries", () => {
     expect(screen.queryByRole("dialog", { name: "Webhook delivery" })).toBeNull();
   });
 
+  it("lists the five newest in the page's own dates, and the rest once asked for", async () => {
+    const user = userEvent.setup();
+    const load = async (automationId: AutomationId) => ({
+      kind: "automation-webhook-deliveries" as const,
+      automationId,
+      deliveries: Array.from({ length: 7 }, (_, at) => ({
+        at: Date.parse("2026-08-17T09:04:00.000Z") - at * 60_000,
+        outcome: "accepted" as const,
+      })),
+    });
+    render(
+      <AutomationWebhookDeliveries
+        automationId={first}
+        format={{ locale: "en-GB", timeZone: "UTC" }}
+        load={load}
+      />,
+    );
+    expect(await screen.findAllByRole("listitem")).toHaveLength(5);
+    expect(screen.getByText("17 Aug 2026, 09:04")).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Show all 7" }));
+    expect(screen.getAllByRole("listitem")).toHaveLength(7);
+    expect(screen.queryByRole("button", { name: /Show all/ })).toBeNull();
+  });
+
   it("says the deliveries could not be read when the automation client's chunk fails to load, and loads them for the next routine", async () => {
     // The delivery log's schemas load with the lazy automation client, so a
     // failed chunk reaches this view as the load's rejection.

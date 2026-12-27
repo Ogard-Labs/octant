@@ -9,7 +9,8 @@
  * sideways, a permission card squeezed to its heading above a long transcript,
  * and groups whose text sat flush against their own border. The fourth, a
  * sidebar as light as its page, changes too few colour values for a picture to
- * tell from drawing noise.
+ * tell from drawing noise. The fifth, a card that took half the thread it
+ * floated over, showed only in a thread of a few words, which no picture drew.
  *
  * `findLayoutFaults` runs inside the page (the check hands it to
  * `page.evaluate`), so it reads nothing from this module's scope.
@@ -250,6 +251,18 @@ export function findLayoutFaults(): ReadonlyArray<string> {
       say(`${name(shell)} does not paint a sidebar's ground and a page's`);
     else if (sidebar > stage - 0.005)
       say(`the sidebar is not darker than the page beside it (${grounds.join(" and ")})`);
+  }
+  // 5. Environment's card takes no room from a thread it floats over. A card
+  // that still held a track of the pane's grid took half the pane from any
+  // thread with nothing in it as wide as the column.
+  for (const card of document.querySelectorAll(
+    ".floating-environment:is([data-placement='over'], [data-placement='margin'])",
+  )) {
+    const pane = card.closest(".workspace-pane");
+    const thread = pane?.querySelector(":scope > .workspace-pane__panel");
+    if (!drawn(card) || pane === null || thread === null || thread === undefined) continue;
+    const lost = pane.clientWidth - thread.getBoundingClientRect().width;
+    if (lost > 1) say(`the thread under Environment's card is ${px(lost)} short of its pane`);
   }
   return faults;
 }

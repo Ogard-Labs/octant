@@ -6,6 +6,7 @@ import {
   WORKER_STATE_PRESENTATION,
 } from "@octant/theme/work-presentation";
 import { AUTOMATION_RUN_PRESENTATION, type AutomationFormatOptions } from "./automationCenterModel";
+import { routineClockTime } from "./routineSchedule";
 
 /** How many recent runs a row draws, oldest on the left. */
 export const RUN_STRIP_LENGTH = 7;
@@ -61,7 +62,7 @@ export function compactSpan(milliseconds: number): string {
 }
 
 export interface NextRunCell {
-  /** "Wed 09:55". */
+  /** "Wed 9:55". */
   readonly time: string;
   /** "in 21h 55m", or "due now". */
   readonly due: string;
@@ -78,12 +79,12 @@ export function nextRunCell(
   const due = Date.parse(summary.nextDueAt);
   const span = due - Date.parse(now);
   return {
-    time: new Intl.DateTimeFormat("en-GB", {
+    // The clock the row's own schedule line reads: "Weekly on Mon at 9:00" stood
+    // beside "Mon 09:00".
+    time: `${new Intl.DateTimeFormat("en-GB", {
       ...(options.timeZone === undefined ? {} : { timeZone: options.timeZone }),
       weekday: "short",
-      hour: "2-digit",
-      minute: "2-digit",
-    }).format(new Date(due)),
+    }).format(new Date(due))} ${routineClockTime(summary.nextDueAt, options)}`,
     due: span <= 60_000 ? "due now" : `in ${compactSpan(span)}`,
   };
 }

@@ -1121,10 +1121,11 @@ runs, not when it was recorded.
 
 A Browser context is a live resource on this host, not a persistent owner or an
 approval grant. Its existing `sessionTimeoutMs` is an idle interval: ten minutes
-for an agent-opened page and five minutes for the person's ordinary toolbar
-page. Creation has that same finite bound from its start; activation starts a
-fresh idle interval. A late native creation is closed after timeout rather than
-made active.
+for an agent-opened page and five minutes for the person's own page in a stored
+profile. A Private page the person opened at a window of this computer has none:
+it stays until they close it (maintainer decision, 2026-12-27). Creation has
+that same finite bound from its start; activation starts a fresh idle interval.
+A late native creation is closed after timeout rather than made active.
 
 - **Meaningful activity renews idle.** Terminal-grant operations use host-owned
   activity attribution independently of capture retention: an explicit terminal
@@ -1136,6 +1137,15 @@ made active.
   screenshots, waits, tab operations, diagnostics and audits count, as navigation and
   input do. A runtime failure after true admission is still a recent attempt;
   a refusal, a held call or a call waiting in the queue is not activity.
+- **The person's Private page stays.** Its cookies, history and typed text are
+  kept nowhere else, so five quiet minutes threw away a page the person had only
+  stopped looking at, and its live card left the window without a word. The host
+  still checks the page's authority at the same interval and closes the page once
+  its thread is archived or the grant ends; closing its tab, quitting and every
+  other teardown below are unchanged. The cost is one live page of memory for as
+  long as its tab is open. A page an agent, a routine, a paired device or a
+  terminal grant opened keeps its idle interval, and so does a page in a stored
+  profile, which opens again signed in.
 - **The person's input counts.** Native keys and clicks, and the existing
   meaningful actions relayed through the pane, renew idle. An intentional
   screenshot taken by the person also counts. Moving the pointer, focus,
@@ -1143,7 +1153,8 @@ made active.
   input invalidates the agent's refs.
 - **Watching does not keep a page open.** Renderer inspection, preview pictures,
   dashboard listings and automatic polling never renew it. The toolbar names
-  the page's idle interval, or its separate person hold; it is not a countdown.
+  the page's idle interval, its separate person hold, or that it is open until
+  the person closes it; it is not a countdown.
 - **Active work can last longer than ten minutes.** There is no new
   creation-based cap that closes a page while meaningful authorized work
   continues. Each operation still revalidates authority. Without activity, the

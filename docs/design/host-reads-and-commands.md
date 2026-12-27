@@ -620,7 +620,9 @@ others are still searched. Each hit carries its mode, the thread, its title,
 changed, the field that matched (`title`, `prompt`, `reply`, `tool`, or
 `canvas`), the turn that holds it (a Chat or Work `turnId`, or a Code
 `operationId`; none for a title or a Canvas, which names its `canvasId`), and a
-snippet of at most 160 characters with every term marked.
+snippet of at most 160 characters with every term marked. A snippet from a
+streamed reply runs on into the pieces that followed it, so it never ends
+where the stream happened to pause.
 
 Every word of the query must appear, in any order and ignoring case; text in
 double quotes is one phrase that must appear as written, and at most eight

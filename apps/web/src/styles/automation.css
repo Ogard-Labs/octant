@@ -524,11 +524,18 @@
   min-width: 0;
 }
 
-.automation-events > * {
+.automation-events > :is(*, .page-section) {
   margin-block: 0;
 }
 
-.automation-events .automation-detail__facts {
+/* The detail's parts stand one step closer than a page's own, in a column
+   half as wide. */
+.automation-events > .page-section + .page-section,
+.automation-events + .page-section {
+  margin-block-start: var(--oct-space-2);
+}
+
+.automation-detail .page-section > .automation-detail__facts {
   padding-block-start: var(--oct-space-3);
 }
 
@@ -543,6 +550,13 @@
 .automation-delivery {
   font-size: var(--oct-text-detail);
   font-weight: var(--oct-weight-regular);
+}
+
+/* On the rows' own edge: the button's inset would step it in from them. */
+.automation-delivery__all {
+  justify-self: start;
+  margin-inline-start: calc(-1 * var(--oct-space-2));
+  margin-block-start: var(--oct-space-2);
 }
 
 .automation-delivery__open {

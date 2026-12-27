@@ -68,6 +68,23 @@ function parseList(text: string): ReadonlyArray<string> {
     .filter((entry) => entry.length > 0);
 }
 
+/** Where the tool stands on this computer, in the words of its row. */
+function whereToolIs(entry: {
+  readonly available: boolean;
+  readonly executablePath?: string | undefined;
+}): string {
+  if (!entry.available) return "Not installed";
+  return entry.executablePath ?? "Installed";
+}
+
+/**
+ * A built-in tool that is not on this computer has nothing to turn on: a lit
+ * switch beside "Not found on PATH" said that it worked and that it did not.
+ */
+function offersSwitch(entry: { readonly available: boolean; readonly source: string }): boolean {
+  return entry.available || entry.source === "custom";
+}
+
 export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
   const [inventory, setInventory] = useState<CodeToolchainInventory>();
   const [loadError, setLoadError] = useState<string>();
@@ -299,41 +316,42 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
   return (
     <>
       <SettingsSection
-        description="The language servers on your PATH. Nothing is installed, and a Project's own servers ask before they start."
+        description="Octant uses the ones on this computer's PATH and installs none."
         title="Language servers"
       >
         <div className="setgroup" id="code-toolchains-language-servers">
           {inventory?.languageServers.map((entry) => {
             const checked =
               entry.source === "preset" ? !disabledPresets.has(entry.id) : entry.enabled;
-            const status = entry.available
-              ? entry.executablePath
-                ? `Found at ${entry.executablePath}`
-                : "Found on PATH"
-              : "Not found on PATH";
-            const classLabel = entry.launchClass === "static" ? "Static" : "Project tooling";
             return (
               <SettingRow
                 key={`${entry.source}:${entry.id}`}
-                description={`${entry.languages.join(", ")} · ${classLabel} · ${status}`}
+                description={[
+                  whereToolIs(entry),
+                  ...(entry.available && entry.launchClass !== "static"
+                    ? ["Asks before it starts"]
+                    : []),
+                ].join(" · ")}
                 focused={props.focusedSetting === "code-toolchains-language-servers"}
                 label={entry.displayName}
                 scope="host"
                 settingId="code-toolchains-language-servers"
               >
                 <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
-                  <OctantSwitch
-                    checked={checked}
-                    disabled={saving}
-                    label={entry.displayName}
-                    onCheckedChange={(next) => {
-                      if (entry.source === "preset") {
-                        togglePreset(entry.id as CodeToolchainPresetId, next);
-                      } else {
-                        toggleCustomLsp(entry.id, next);
-                      }
-                    }}
-                  />
+                  {offersSwitch(entry) ? (
+                    <OctantSwitch
+                      checked={checked}
+                      disabled={saving}
+                      label={entry.displayName}
+                      onCheckedChange={(next) => {
+                        if (entry.source === "preset") {
+                          togglePreset(entry.id as CodeToolchainPresetId, next);
+                        } else {
+                          toggleCustomLsp(entry.id, next);
+                        }
+                      }}
+                    />
+                  ) : null}
                   {entry.source === "custom" ? (
                     <OctantButton
                       disabled={saving}
@@ -451,33 +469,30 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
           {inventory?.debugAdapters.map((entry) => {
             const checked =
               entry.source === "preset" ? !disabledPresets.has(entry.id) : entry.enabled;
-            const status = entry.available
-              ? entry.executablePath
-                ? `Found at ${entry.executablePath}`
-                : "Found on PATH"
-              : "Not found on PATH";
             return (
               <SettingRow
                 key={`${entry.source}:${entry.id}`}
-                description={`${entry.runtimes.join(", ")} · ${status}`}
+                description={whereToolIs(entry)}
                 focused={props.focusedSetting === "code-toolchains-debug-adapters"}
                 label={entry.displayName}
                 scope="host"
                 settingId="code-toolchains-debug-adapters"
               >
                 <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
-                  <OctantSwitch
-                    checked={checked}
-                    disabled={saving}
-                    label={entry.displayName}
-                    onCheckedChange={(next) => {
-                      if (entry.source === "preset") {
-                        togglePreset(entry.id as CodeToolchainPresetId, next);
-                      } else {
-                        toggleCustomDap(entry.id, next);
-                      }
-                    }}
-                  />
+                  {offersSwitch(entry) ? (
+                    <OctantSwitch
+                      checked={checked}
+                      disabled={saving}
+                      label={entry.displayName}
+                      onCheckedChange={(next) => {
+                        if (entry.source === "preset") {
+                          togglePreset(entry.id as CodeToolchainPresetId, next);
+                        } else {
+                          toggleCustomDap(entry.id, next);
+                        }
+                      }}
+                    />
+                  ) : null}
                   {entry.source === "custom" ? (
                     <OctantButton
                       disabled={saving}

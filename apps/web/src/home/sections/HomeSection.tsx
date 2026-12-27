@@ -5,7 +5,6 @@ import type {
 } from "@octant/contracts/home-widgets";
 import { PULL_REQUEST_PRESENTATION } from "@octant/theme/status-presentation";
 import {
-  Fragment,
   useId,
   useLayoutEffect,
   useMemo,
@@ -45,7 +44,8 @@ import {
   type IconComponent,
 } from "../../ui/icons";
 import { StatusGlyph } from "../../ui/StatusGlyph";
-import { homeListMetaLine, type HomeListFact } from "../homeListModel";
+import { homeListMetaLine } from "../homeListModel";
+import { factLine } from "../../surface/factLine";
 import { HomeRowsSkeleton } from "../HomeRowsSkeleton";
 import { HomeSectionEnd, HomeSectionGrip, type HomeSectionArrange } from "./HomeSectionArrange";
 import {
@@ -720,22 +720,6 @@ function lineFacts(row: HomeRow): ReactNode {
       )}
     </>
   );
-}
-
-/** Facts joined by a middle dot, a number in the ink of what it names. */
-function factLine(facts: ReadonlyArray<HomeListFact>): ReactNode {
-  if (facts.every((fact) => typeof fact === "string")) return homeListMetaLine(facts);
-  return facts.map((fact, index) => {
-    const separator = index === 0 ? "" : " · ";
-    if (typeof fact === "string") return separator + fact;
-    return (
-      <Fragment key={fact.reference}>
-        {separator}
-        {fact.prefix}
-        <span data-forge-state={fact.state}>{fact.reference}</span>
-      </Fragment>
-    );
-  });
 }
 
 function HomeRowFace(props: { readonly row: HomeRow }) {

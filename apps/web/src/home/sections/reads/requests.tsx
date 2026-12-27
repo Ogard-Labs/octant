@@ -15,6 +15,7 @@ import { WorkflowQuestionRow } from "../../../pendingRequests/WorkflowQuestionRo
 import { workflowQuestionsForModes } from "../../../pendingRequests/workflowQuestionsForModes";
 import { workflowQuestionHeadline } from "../../../palette/workflowQuestionCommands";
 import { useMinuteNow } from "../../../polling/useMinuteTick";
+import { askLine } from "../../../transcript/approvalAsk";
 import { OctantButton } from "../../../ui/base/OctantButton";
 import { StatusGlyph } from "../../../ui/StatusGlyph";
 import { homeRowProject } from "../../homeListModel";
@@ -263,7 +264,7 @@ export function useWaitingRequestsReading(
       computer,
       threadId: String(request.threadId),
       title: request.threadTitle,
-      fact: request.text,
+      fact: "askId" in request ? request.text : askLine(request),
       at: String(request.requestedAt),
     }),
   );

@@ -7,6 +7,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, expect, it, vi } from "vitest";
+import { NavigatorAvatarContext } from "../bots/BotAvatar";
 import { TranscriptDisplayMaskContext } from "../transcript/displayMask";
 import { NavigatorPanel, type NavigatorPanelProps } from "./NavigatorPanel";
 import {
@@ -177,6 +178,27 @@ it("projects a masked, text-only answer while a reply is streaming", async () =>
   expect(screen.getByRole("log")).not.toHaveTextContent(/Sam|hidden|example\.com|\*\*/);
   expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
   expect(screen.getByRole("textbox")).toBeDisabled();
+});
+
+it("shows the saved avatar in quick chat and opens its setting without a model", async () => {
+  const { Panel, controller, onOpenSettings } = fixture();
+  render(
+    <NavigatorAvatarContext value={{ avatar: "iris", avatarColor: "teal" }}>
+      <Panel state={{ kind: "unconfigured", settingsTarget: undefined }} />
+    </NavigatorAvatarContext>,
+  );
+  const face = screen.getByRole("button", { name: "Change Navigator avatar" });
+  await act(() => vi.dynamicImportSettled());
+  expect(face.querySelector('[data-bot-avatar="iris"]')).toHaveAttribute(
+    "data-avatar-color",
+    "teal",
+  );
+  await userEvent.setup().click(face);
+  expect(onOpenSettings).toHaveBeenCalledWith({
+    section: "navigator",
+    setting: "navigator-avatar",
+  });
+  expect(controller.open).not.toHaveBeenCalled();
 });
 
 it("opens the host's Navigator model setting without creating a conversation when unconfigured", async () => {

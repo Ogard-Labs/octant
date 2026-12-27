@@ -144,6 +144,13 @@ describe("NavigatorPanel", () => {
     expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
     expect(navigator.commands).toEqual([]);
 
+    await user.click(screen.getByRole("button", { name: "Change Navigator avatar" }));
+    expect(onOpenSettings).toHaveBeenCalledWith({
+      section: "navigator",
+      setting: "navigator-avatar",
+    });
+    expect(navigator.commands).toEqual([]);
+
     // A surface that cannot save the choice still names where it is made.
     await user.click(screen.getByRole("button", { name: "Open Navigator settings" }));
     expect(onOpenSettings).toHaveBeenCalledWith({

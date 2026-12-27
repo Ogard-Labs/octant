@@ -10,7 +10,7 @@ import { maskedMarkdown } from "../transcript/maskedMarkdown";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
-import { ArrowUp, BotSparkle, Maximize2, X } from "../ui/icons";
+import { ArrowUp, Maximize2, X } from "../ui/icons";
 import type { NavigatorAssistantState } from "./useNavigatorAssistant";
 
 export interface NavigatorQuickChatOptions {
@@ -21,6 +21,7 @@ export interface NavigatorQuickChatOptions {
 }
 
 export function NavigatorQuickChat(props: {
+  readonly avatar: ReactNode;
   readonly state: NavigatorAssistantState;
   readonly model: string | undefined;
   readonly replying: boolean;
@@ -39,9 +40,7 @@ export function NavigatorQuickChat(props: {
     >
       <header className="navigator-panel__header">
         <div className="navigator-panel__identity">
-          <span aria-hidden="true" className="navigator-panel__face">
-            <BotSparkle size={16} />
-          </span>
+          {props.avatar}
           <div className="navigator-panel__about">
             <h2>Navigator</h2>
             <p role="status">

@@ -1766,8 +1766,24 @@ strong {
   grid-column: 1;
 }
 
-.workspace-pane > .workspace-pane__environment:has(> [data-placement="thread"]) {
+.workspace-pane > .workspace-pane__environment:has(> [data-placement="thread"]),
+.workspace-pane > .workspace-pane__environment:has(> [data-placement="over"]) {
   display: contents;
+}
+
+/* In the margin beside the conversation the card has the room and takes no
+   track: its place lies over the pane, under the header, and lets every press
+   beside the card through to the thread. */
+.workspace-pane > .workspace-pane__environment:has(> [data-placement="margin"]) {
+  position: absolute;
+  z-index: var(--oct-z-overlay);
+  inset: var(--oct-pane-header-h) 0 0 auto;
+  grid-area: auto;
+  pointer-events: none;
+}
+
+.workspace-pane__environment:has(> [data-placement="margin"]) > * {
+  pointer-events: auto;
 }
 
 /* When the inspector takes the tool column it stands under the panel's bar,

@@ -20,6 +20,8 @@ import {
   threadBoardGroupLabel,
   threadBoardGroupNote,
 } from "../threadBoard/threadBoardGrouping";
+import { finishedOutcome } from "../threadBoard/finishedOutcome";
+import { factLine } from "../surface/factLine";
 import { PageSection } from "../surface/PageSection";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -162,6 +164,7 @@ function FinishedRow(props: {
     useThreadAgeAt(threadId, props.entry.lastMeaningfulActivityAt),
     props.now,
   );
+  const outcome = finishedOutcome(card);
   const open = () =>
     props.onOpenThread({
       threadId,
@@ -172,7 +175,10 @@ function FinishedRow(props: {
     });
   const row = (
     <OctantButton className="page-row__open" onClick={open} type="button" variant="bare">
-      <span className="page-row__title">{card.title}</span>
+      <span className="page-row__title">
+        {card.title}
+        {outcome.length === 0 ? null : <span className="oct-meta">{factLine(outcome)}</span>}
+      </span>
       {props.projectName === undefined ? null : (
         <span className="page-row__meta page-row__meta--project">
           <ProjectNamed name={props.projectName} projectId={String(card.projectId)} />

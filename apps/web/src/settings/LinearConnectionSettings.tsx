@@ -28,7 +28,7 @@ import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
 import { THREAD_TYPE_LABELS } from "../shell/threadTypeLabels";
 import { OctantSelectField } from "../ui/base/OctantSelect";
-import { IntegrationServiceCard } from "./IntegrationServiceCard";
+import { IntegrationServiceCard, IntegrationServiceStatus } from "./IntegrationServiceCard";
 import {
   SettingRow,
   SettingsFactList,
@@ -327,27 +327,33 @@ export function LinearConnectionSettings({
 
   if (snapshotState.kind === "loading") {
     return (
-      <section aria-label="Linear" className="linear-settings" id="settings-linear">
+      <IntegrationServiceStatus id="settings-linear" mark="linear" name="Linear">
         <SettingsState kind="loading">Loading Linear status…</SettingsState>
-      </section>
+      </IntegrationServiceStatus>
     );
   }
 
   if (snapshotState.kind === "error") {
     return (
-      <section aria-label="Linear" className="linear-settings" id="settings-linear">
+      <IntegrationServiceStatus
+        action={
+          <OctantButton
+            onClick={() => {
+              setSnapshotState({ kind: "loading" });
+              void refresh();
+            }}
+            type="button"
+            variant="secondary"
+          >
+            Retry
+          </OctantButton>
+        }
+        id="settings-linear"
+        mark="linear"
+        name="Linear"
+      >
         <SettingsState kind="error">{snapshotState.message}</SettingsState>
-        <OctantButton
-          onClick={() => {
-            setSnapshotState({ kind: "loading" });
-            void refresh();
-          }}
-          type="button"
-          variant="secondary"
-        >
-          Retry
-        </OctantButton>
-      </section>
+      </IntegrationServiceStatus>
     );
   }
 

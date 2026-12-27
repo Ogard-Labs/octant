@@ -115,11 +115,11 @@ jobs:
       # On macOS restoring the 527 MB Bun cache alone took longer than
       # installing directly. Keep the separate pinned Electron cache.
       - run: bun install --frozen-lockfile
-      - if: runner.os == 'Linux'
+      - name: Prepare Ubuntu sandbox dependencies
+        if: runner.os == 'Linux'
         run: |
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends bubblewrap socat
+          bash scripts/ci-install-ubuntu-packages.sh bubblewrap socat
       # The workflow worker runs only on Electron's Node, so its confinement
       # and protocol tests need the pinned binary.
       - name: Read the pinned Electron version
@@ -1152,9 +1152,9 @@ jobs:
       # restricts by default. Only this throwaway runner relaxes it; the user
       # guide gives people an AppArmor profile instead.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
-      - run: >-
-          sudo apt-get update &&
-          sudo apt-get install -y --no-install-recommends
+      - name: Install Ubuntu desktop dependencies
+        run: >-
+          bash scripts/ci-install-ubuntu-packages.sh
           bubblewrap dbus gnome-keyring libsecret-tools
           xvfb xdotool imagemagick x11-utils
       # The real-page Browser suite drives the runner's Chrome through

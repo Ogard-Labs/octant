@@ -257,6 +257,8 @@ export const BrowserAutomationSnapshot = Schema.Struct({
    * thread brings its Browser forward), `take-over` when the person took it.
    */
   waitingForPerson: Schema.optional(Schema.Literals(["sign-in", "take-over"])),
+  /** The page has no idle deadline: it stays until the person closes it. */
+  staysOpen: Schema.optional(Schema.Literal(true)),
   /** Set when a person-paired device holds a live remote control lease on this page. */
   remoteHolder: Schema.optional(
     Schema.Struct({

@@ -323,8 +323,7 @@ describe("AutomationCenter detail disclosure", () => {
     const detail = await openDetail();
 
     expect(within(detail).getByText("Once at Sep 1, 2026, 09:00")).toBeVisible();
-    expect(within(detail).getByText("Docs Project")).toBeVisible();
-    expect(within(detail).getByText("Work")).toBeVisible();
+    expect(within(detail).getByText("Docs Project · Work · This computer")).toBeVisible();
     expect(
       within(detail).getByText("A confirmed weekly summary document exists in the Project."),
     ).toBeVisible();

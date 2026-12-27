@@ -792,6 +792,26 @@ describe("CodeThreadBoard", () => {
     expect(within(cardFor("Read thread")).queryByText("Unread")).toBeNull();
   });
 
+  it("says No Project on the card of a thread that belongs to no listed Project", async () => {
+    const loadBoard = vi.fn(async () =>
+      view([
+        card({
+          id: "01",
+          status: "waiting",
+          title: "Loose thread",
+          projectId: "00000000-0000-4000-8000-0000000050c9" as ProjectId,
+          lastMeaningfulActivityAt: "2026-07-22T08:00:00.000Z" as never,
+        }),
+      ]),
+    );
+    render(<CodeThreadBoard loadBoard={loadBoard} projects={projects} storage={memoryStorage()} />);
+
+    await screen.findByRole("button", { name: "Loose thread" });
+    expect(cardFor("Loose thread").querySelector(".board-card-eyebrow")).toHaveTextContent(
+      /^No Project/,
+    );
+  });
+
   it("ages a card by its thread's own last move, as the sidebar row does, not by the host's last look at it", async () => {
     vi.useFakeTimers({ now: Date.parse("2026-07-22T10:00:00.000Z"), toFake: ["Date"] });
     try {

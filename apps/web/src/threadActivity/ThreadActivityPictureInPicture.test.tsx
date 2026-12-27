@@ -1176,6 +1176,25 @@ describe("Browser pages", () => {
     );
   });
 
+  it("starts with the page the side panel showed last, and brings a later session of the agent's to the front", async () => {
+    const lookedAt = [
+      { tabId: "browser" },
+      { tabId: "tab-a", contextId: pageA },
+      { tabId: "tab-b", contextId: pageB, viewed: true as const },
+    ];
+    const browser = pagesBrowser({ pages: namedPages, session: contextId });
+    const { rerender } = render(
+      view(browser.client, { browserPages: lookedAt, pollIntervalMs: 20 }),
+    );
+
+    await screen.findByRole("button", { name: "Next page, 3 of 3 is in front" });
+    expect(cardNames()).toEqual(["Browser preview: Page B"]);
+
+    const later = pagesBrowser({ pages: namedPages, session: pageA });
+    rerender(view(later.client, { browserPages: lookedAt, pollIntervalMs: 20 }));
+    await waitFor(() => expect(cardNames()).toEqual(["Browser preview: Page A"]));
+  });
+
   it("reads and draws no page while the window lists none, as when the side panel shows the Browser", async () => {
     const browser = pagesBrowser({ pages: namedPages, session: contextId });
     render(view(browser.client, { browserPages: [], browserVisible: true, pollIntervalMs: 20 }));

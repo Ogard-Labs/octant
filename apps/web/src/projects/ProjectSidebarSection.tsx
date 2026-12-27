@@ -1264,14 +1264,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
       {/* The archived list says so in its heading, not only in the filter's
           dot, and the way back is one click beside it. */}
       <span className="oct-nav-group sidebar-section">
-        {viewingArchivedProjects
-          ? "Archived Projects"
-          : // The view's name in Show threads as; "List" over a list said nothing.
-            {
-              status: "Threads",
-              projects: "Project tree",
-              folders: "Folders",
-            }[arrangement]}
+        {viewingArchivedProjects ? "Archived Projects" : ARRANGEMENT_HEADINGS[arrangement]}
       </span>
       <div className="project-section__header-actions">
         {viewingArchivedProjects && currentFilters !== undefined ? (
@@ -1293,16 +1286,23 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
       </div>
     </div>
   ) : showListSwitch && !projectViewsAvailable ? (
-    <div className="project-nav__toolbar">
-      {foldAll}
-      <ThreadListViewMenu
-        coordinatorFilter={props.coordinatorFilter}
-        arrangement={arrangement}
-        onChange={showArrangement}
-        {...(canCustomizeRows
-          ? { onCustomizeRows: () => setRowCustomizerView(rowPropertyView) }
-          : {})}
-      />
+    // The same head without the filters. The tree still names itself here, on
+    // the row that adds and sorts its Projects.
+    <div className="project-nav__toolbar project-nav__quiet-head">
+      {arrangement === "projects" ? null : (
+        <span className="oct-nav-group sidebar-section">{ARRANGEMENT_HEADINGS[arrangement]}</span>
+      )}
+      <div className="project-section__header-actions">
+        {foldAll}
+        <ThreadListViewMenu
+          coordinatorFilter={props.coordinatorFilter}
+          arrangement={arrangement}
+          onChange={showArrangement}
+          {...(canCustomizeRows
+            ? { onCustomizeRows: () => setRowCustomizerView(rowPropertyView) }
+            : {})}
+        />
+      </div>
     </div>
   ) : null;
   return (
@@ -2141,6 +2141,13 @@ function threadArrangementOptions(threadFoldersEnabled: boolean) {
     ? ([...THREAD_ARRANGEMENT_OPTIONS, THREAD_FOLDERS_ARRANGEMENT_OPTION] as const)
     : THREAD_ARRANGEMENT_OPTIONS;
 }
+
+/** The arrangement's name over the list; "List" over a list said nothing. */
+const ARRANGEMENT_HEADINGS = {
+  status: "Threads",
+  projects: "Project tree",
+  folders: "Folders",
+} as const satisfies Record<SidebarThreadArrangement, string>;
 
 /**
  * The list's arrangements as the first group of the filter menu. Choosing one

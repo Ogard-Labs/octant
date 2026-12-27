@@ -34,6 +34,7 @@ import {
   boundedChildFinalSummary,
   reportedChildUsage,
 } from "@octant/provider-sdk/child-observations";
+import { claudeToolFailure, TOOL_FAILED } from "./failedToolReason";
 import { outsideContentTarget } from "./outsideContentRead";
 import { proposedPlanText } from "./proposedPlan";
 import {
@@ -344,6 +345,15 @@ function event(
  * name the command in a prompt, and both mark a command that reaches a server.
  */
 const CLAUDE_COMMAND_TOOLS: ReadonlySet<string> = new Set(["Bash", "Monitor"]);
+
+/** The runtime's own file tools: what one answers when it fails is the runtime's sentence. */
+const CLAUDE_FILE_TOOLS: ReadonlySet<string> = new Set([
+  "Read",
+  "Edit",
+  "Write",
+  "NotebookEdit",
+  "Glob",
+]);
 
 /** Octant's own tools reach Claude under this prefix; the host records those itself. */
 const OCTANT_TOOL_PREFIX = "mcp__octant__";
@@ -1224,7 +1234,14 @@ function mapToolResults(
         event(context, {
           kind: "tool-failure",
           toolCallId: state.toolCallId,
-          message: "Tool failed.",
+          message:
+            state.disabled === true
+              ? TOOL_FAILED
+              : claudeToolFailure({
+                  toolName: state.toolName,
+                  text: pair.result.text,
+                  fileTool: CLAUDE_FILE_TOOLS.has(state.toolName),
+                }),
         }),
       );
       continue;

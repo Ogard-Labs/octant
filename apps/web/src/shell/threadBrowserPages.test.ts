@@ -30,7 +30,7 @@ describe("threadBrowserPagesOf", () => {
   it("lists a thread's Browser pages in the order of its page row, each with its context", () => {
     expect(threadBrowserPagesOf(statesOf([first, threePages])).get(first)).toEqual([
       { tabId: "browser" },
-      { tabId: "page-2", contextId: "context-2" },
+      { tabId: "page-2", contextId: "context-2", viewed: true },
       { tabId: "page-3" },
     ]);
   });
@@ -99,7 +99,7 @@ describe("threadBrowserPagesOf", () => {
     );
     expect(after.get(first)).toEqual([
       { tabId: "browser" },
-      { tabId: "page-3", contextId: "context-3" },
+      { tabId: "page-3", contextId: "context-3", viewed: true },
     ]);
   });
 });

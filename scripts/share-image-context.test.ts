@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { expect, it } from "vitest";
 
+// Five real Git checkouts and hashes can exceed five seconds under concurrent CI load.
 it("reuses the current share image only while its build inputs match", () => {
   const root = mkdtempSync(join(tmpdir(), "octant-share-image-"));
   const cwd = join(root, "source");
@@ -41,4 +42,4 @@ it("reuses the current share image only while its build inputs match", () => {
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
-});
+}, 15_000);

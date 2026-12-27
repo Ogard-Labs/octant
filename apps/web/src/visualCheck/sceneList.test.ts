@@ -70,7 +70,9 @@ it("draws with motion only the scenes that ask for it", () => {
 });
 
 it("measures every Settings page wide and narrow without asking for a picture of it", () => {
-  const measured = visualShots().filter((shot) => !shot.picture);
+  const measured = visualShots().filter(
+    (shot) => !shot.picture && shot.scene.startsWith("settings-page-"),
+  );
   expect(SETTINGS_PAGES).toContain("permissions");
   expect(measured.map((shot) => shot.name)).toEqual(
     SETTINGS_PAGES.map((page) => `settings-page-${page}-dark-1280`),
@@ -78,6 +80,18 @@ it("measures every Settings page wide and narrow without asking for a picture of
   for (const shot of measured) expect(shot.measureAt).toEqual([NARROW]);
   // A scene that was pictured before keeps its picture.
   expect(SCENE_LIST.every((scene) => !scene.id.startsWith("settings-page-"))).toBe(true);
+});
+
+it("measures a thread of a few words under Environment's card, and Usage without prices", () => {
+  const measured = visualShots().filter(
+    (shot) => !shot.picture && !shot.scene.startsWith("settings-page-"),
+  );
+  expect(measured.map((shot) => [shot.scene, shot.measureAt])).toEqual([
+    ["shell-environment-browser-brief", [FULL]],
+    ["shell-environment-margin", [FULL]],
+    ["settings-usage-unpriced", [NARROW]],
+    ["connector-library", [NARROW]],
+  ]);
 });
 
 it("measures the card above a long transcript at the sizes it was squeezed at, once", () => {

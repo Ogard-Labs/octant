@@ -279,8 +279,9 @@
   justify-self: start;
 }
 
+/* The page's own tabs stand where the shell's parts stand on every other page. */
 .settings-view__page-head:has(+ * .settings-section-stack > .settings-view__parts) {
-  margin-bottom: var(--oct-space-3);
+  margin-bottom: 0;
 }
 
 .settings-section-stack[hidden] {
@@ -4880,7 +4881,7 @@ html[data-octant-increased-contrast="true"]
 /* Give a non-empty status line clean breathing room above Overview so it never
    touches the section heading while keeping the compact 24px rhythm at rest. */
 .settings-view .provider-history__content:has(> .provider-history__status:not(:empty)) {
-  padding-top: calc(var(--oct-space-6) + var(--oct-space-3));
+  padding-top: calc(var(--oct-space-6) + var(--oct-space-5));
 }
 
 .settings-view .provider-history__status {
@@ -5889,6 +5890,13 @@ html[data-octant-increased-contrast="true"]
   background-repeat: no-repeat;
   background-position: var(--oct-settings-row-start) 0;
   background-size: calc(100% - var(--oct-settings-row-start) - var(--oct-settings-row-inset)) 1px;
+}
+
+/* A notice between a fold's rows starts and ends where the rows do. */
+.setfold__body:has(> :is(.setrow, .setgroup)) > .callout--row {
+  align-items: center;
+  padding: var(--oct-space-3) var(--oct-settings-row-inset) var(--oct-space-3)
+    var(--oct-settings-row-start);
 }
 
 /* Two lists in one fold each keep their name, which stands on the rows' own

@@ -140,7 +140,7 @@ describe("CodeFileExplorerPanel", () => {
       />,
     );
 
-    expect(await screen.findByText("This checkout has no files to list.")).toBeVisible();
+    expect(await screen.findByText("No files in this folder yet.")).toBeVisible();
     expect(screen.queryByText(/No files match/)).not.toBeInTheDocument();
   });
 

@@ -5368,13 +5368,17 @@ its tool result and uses the [connector rules](connectors.md). It has no
 implicit authority to call tools or save files. A document, design or other
 deliverable the person will revise belongs in a versioned Artifact.
 
-An assessment, audit or review of many items is one self-contained page: the
-totals, a bar per area against its target, the telling screenshots, the plan,
-then every item with its score, what holds it back and what to do. A compact
-list gives each item one line instead, its score now and after the plan drawn
-as a dot and a ring. Scores and verdicts wear the kit's
-[filled labels](canvas-visuals.md#design-frame-kit). The tool's `help` carries this order. The reply then gives the conclusion,
-how sure the agent is and any decision, without repeating the page.
+An assessment, audit or review is an `octant_html` scorecard, not a Canvas or a
+Markdown table, and the person does not have to ask for it. The tool's guide
+line says so, and so does the rule that sends findings with numbers to a
+Canvas, since an agent given only that rule made an assessment a Canvas.
+The scorecard is one self-contained page: the totals, a bar per area against
+its target, the telling screenshots, the plan, then every item with its score,
+what holds it back and what to do. A compact list gives each item one line
+instead, its score now and after the plan drawn as a dot and a ring. Scores and
+verdicts wear the kit's [filled labels](canvas-visuals.md#design-frame-kit).
+The tool's `help` carries this order. The reply then gives the conclusion, how
+sure the agent is and any decision, without repeating the page.
 
 ### Preview and publication
 

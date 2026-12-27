@@ -1,5 +1,6 @@
+import { NavigatorAvatar } from "../bots/BotAvatar";
 import type { IconComponent } from "../ui/icons";
-import { BotSparkle, ChevronDown, ChevronUp, Image, MessagesSquare, Plus } from "../ui/icons";
+import { ChevronDown, ChevronUp, Image, MessagesSquare, Plus } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 
@@ -60,7 +61,7 @@ export function ZenBar(props: ZenBarProps) {
       />
       <BarControl
         deferrable
-        icon={BotSparkle}
+        icon={NavigatorAvatar}
         label="Navigator"
         onClick={props.onOpenNavigator}
         open={props.open === "navigator"}
