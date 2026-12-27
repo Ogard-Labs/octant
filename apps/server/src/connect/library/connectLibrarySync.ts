@@ -532,7 +532,7 @@ export class LibrarySync {
         if (isOwn) return this.#lose();
         continue;
       }
-      const reply = await this.#client.send(file);
+      const reply = await this.#client.send(file, () => true);
       if (reply.status === "refused") {
         // It may have no right to that one.
         return reply.kind === "not-allowed" && !isOwn ? undefined : reply.kind;
@@ -625,13 +625,15 @@ export class LibrarySync {
     for (let began = 0; ;) {
       const [place] = computer.waiting();
       if (place === undefined) return undefined;
-      // It may have been turned off since the one before went out.
-      if (this.#isChange(place) && !this.#options.isOn()) return "waits";
+      // It may be turned off at any time: since the one before went out, or while this one waits.
+      const goesOn = () => !this.#isChange(place) || this.#options.isOn();
+      if (!goesOn()) return "waits";
       const file = computer.outgoing(place);
       if (file === undefined) return this.#lose();
       // Known before it goes out, so a copy from before that is never taken for what is there.
       await this.#vault.reach(place);
-      const reply = await this.#client.send(file);
+      if (!goesOn()) return "waits";
+      const reply = await this.#client.send(file, goesOn);
       if (reply.status === "refused") return reply.kind;
       switch (reply.value) {
         case "done":

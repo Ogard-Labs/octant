@@ -116,9 +116,8 @@ export async function runConnectLibraryCliCommand(
       return await change({ kind: "turn-off" });
     case "go-on": {
       if (ask === undefined) return fail("Going on needs a terminal, to ask first.");
-      if ((await standing(session)).status.standing !== "needs-list") {
-        return fail("No change to your list of computers is missing here.");
-      }
+      const { status } = await standing(session);
+      if (status.standing !== "needs-list") return fail(whyNotGoOn(status));
       say(
         "Another of your computers saw a change to your list of computers that this one was not shown. It usually arrives by itself.",
       );
@@ -136,46 +135,83 @@ export async function runConnectLibraryCliCommand(
   }
 }
 
+/** What stands in the way of turning it on, before the person is asked or types anything. */
+function whyNotOn({ refused, status }: Stands): string | undefined {
+  if (status.address === undefined) return connectLibraryRefusalWords("no-sign-in");
+  if (refused !== undefined) return refused;
+  if (status.otherStore === "joined") return connectLibraryRefusalWords("other-store");
+  return status.offered === false ? connectLibraryRefusalWords("not-offered") : undefined;
+}
+
+/** Where something else stands in the way first, it is not known whether a change is missing. */
+function whyNotGoOn(status: ConnectLibraryHostStatus): string {
+  switch (status.standing) {
+    case "off":
+      return connectLibraryRefusalWords("library-off");
+    case "in-step":
+    case "sending":
+    case "missing":
+      return "No change to your list of computers is missing here.";
+    default:
+      return onOneLine(standingSaid(status).detail);
+  }
+}
+
+const standingSaid = (status: ConnectLibraryHostStatus) => {
+  const waitsFor = connectLibraryWaitsFor(status);
+  return connectLibraryStandingWords(status, waitsFor === undefined ? undefined : nameOf(waitsFor));
+};
+
 async function turnOn(
   { ask, commandName, session }: RunConnectCliCommandInput,
   given: SendKind | undefined,
   say: Say,
   fail: Fail,
 ): Promise<number> {
+  if (given === undefined && ask === undefined) {
+    return fail("Say what to send, with --send new or --send everything.");
+  }
+  const stands = await standing(session);
+  const stopped = whyNotOn(stands);
+  if (stopped !== undefined) return fail(stopped);
+  const { otherStore, space } = stands.status;
   let chosen = given;
-  if (chosen === undefined) {
-    if (ask === undefined) {
-      return fail("Say what to send, with --send new or --send everything.");
+  let bytes = 0;
+  if (chosen !== "new") {
+    const counted = await run(session, { kind: "count" });
+    if ("refused" in counted) return fail(counted.refused);
+    bytes = counted.count?.bytes ?? 0;
+    if (chosen === undefined) {
+      const versions = countWords(counted.count?.versions ?? 0, "version");
+      say(
+        "Artifacts, their versions and comments, and your answers to decision forms are locked on this computer before they are sent. Only your own computers can open them. Whoever runs Octant Connect cannot.",
+      );
+      say(
+        "Comments and answers from before now stay here. If you lose every computer and have no recovery code, nobody can open what you sent.",
+      );
+      say(`Already here: ${versions}, ${sizeWords(bytes)}.`);
     }
-    const { refused, status } = await standing(session);
-    if (refused !== undefined) return fail(refused);
-    const done = await run(session, { kind: "count" });
-    if ("refused" in done) return fail(done.refused);
-    const { bytes = 0, versions = 0 } = done.count ?? {};
-    say(
-      "Artifacts, their versions and comments, and your answers to decision forms are locked on this computer before they are sent. Only your own computers can open them. Whoever runs Octant Connect cannot.",
-    );
-    say(
-      "Comments and answers from before now stay here. If you lose every computer and have no recovery code, nobody can open what you sent.",
-    );
-    if (status.otherStoreIsOn === true) say(OTHER_STORE_STOPS);
-    say(`Already here: ${countWords(versions, "version")}, ${sizeWords(bytes)}.`);
-    const answer = (await ask('Send "new" versions only, or "everything" here too? ')) ?? "";
+  }
+  // Said to a script as well, which chose beforehand.
+  if (otherStore === "in-use") say(OTHER_STORE_STOPS);
+  if (chosen === undefined) {
+    const answer = (await ask?.('Send "new" versions only, or "everything" here too? ')) ?? "";
     const typed = answer.trim().toLowerCase();
     if (typed !== "new" && typed !== "everything") return fail("Nothing changed.");
-    const { space } = status;
-    const left = space === undefined ? undefined : Math.max(0, space.mostBytes - space.bytes);
-    if (typed === "everything" && left !== undefined && bytes > left) {
-      say(`There is room for ${sizeWords(left)}. What does not fit waits on this computer.`);
-      if (!saysYes(await ask("Turn it on? (yes/no) "))) return fail("Nothing changed.");
-    }
     chosen = typed;
+  }
+  const left = space === undefined ? undefined : Math.max(0, space.mostBytes - space.bytes);
+  if (chosen === "everything" && left !== undefined && bytes > left) {
+    say(`There is room for ${sizeWords(left)}. What does not fit waits on this computer.`);
+    if (given === undefined && !saysYes(await ask?.("Turn it on? (yes/no) "))) {
+      return fail("Nothing changed.");
+    }
   }
   const done = await run(session, { kind: "turn-on", send: chosen });
   if ("refused" in done) return fail(done.refused);
-  const { library } = done;
-  say(statusText(library, commandName));
-  if (library.code.kind === "none" && library.space?.bytes === 0) {
+  say(statusText(done.library, commandName));
+  // Nothing was there, so no other computer has made one.
+  if (space?.bytes === 0) {
     say(`\nMake a recovery code with \`${commandName} connect library code\`.`);
   }
   return 0;
@@ -194,8 +230,15 @@ async function makeCode(
   if (ask === undefined || stdout.isTTY !== true) {
     return fail("A recovery code needs a terminal, to be shown on.");
   }
-  if ((await standing(session)).status.code.kind === "stands") {
-    say("The code you have now stops working for everything sent from then on.");
+  const { status } = await standing(session);
+  if (status.standing === "off") return fail(connectLibraryRefusalWords("library-off"));
+  if (status.standing === "signed-out") return fail(standingSaid(status).detail);
+  if (status.code.kind !== "none") {
+    say(
+      status.code.kind === "unread"
+        ? "This computer has not read yet whether you have a code. If you do, it stops working for everything sent from then on."
+        : "The code you have now stops working for everything sent from then on.",
+    );
     if (!saysYes(await ask("Make a new one? (yes/no) "))) return fail("Nothing changed.");
   }
   const made = await run(session, { kind: "make-code" });
@@ -229,8 +272,11 @@ async function openWithCode(
   if (ask === undefined || stdout.isTTY !== true) {
     return fail("Using a recovery code needs a terminal, to type it on.");
   }
+  const stands = await standing(session);
+  const stopped = whyNotOn(stands);
+  if (stopped !== undefined) return fail(stopped);
   say("It opens your artifacts on this computer and turns sync on here. The code works once.");
-  if ((await standing(session)).status.otherStoreIsOn === true) say(OTHER_STORE_STOPS);
+  if (stands.status.otherStore === "in-use") say(OTHER_STORE_STOPS);
   const code = (await ask("Recovery code: "))?.trim() ?? "";
   if (code === "") return fail("Nothing changed.");
   let done = await run(session, { kind: "use-code", code });
@@ -265,9 +311,12 @@ async function deleteAll(
 ): Promise<number> {
   if (ask === undefined) return fail("Deleting needs a terminal, to ask first.");
   const { refused, status } = await standing(session);
+  if (status.address === undefined) return fail(connectLibraryRefusalWords("no-sign-in"));
   if (refused !== undefined) return fail(refused);
+  // It is on, and the service has not said yet what is there.
+  if (status.space === undefined) return fail(onOneLine(standingSaid(status).detail));
   const hasPart = hasPartIn(status);
-  if (status.earlier === 0 && (!hasPart || (status.space?.bytes ?? 0) === 0)) {
+  if (status.earlier === 0 && (!hasPart || status.space.bytes === 0)) {
     return fail("There is nothing on Octant Connect that this computer may delete.");
   }
   say(
@@ -318,11 +367,7 @@ function statusText(
   if (!isOn && status.address === undefined) {
     return `Not signed in to Octant Connect. Sign in with \`${commandName} connect sign-in <address>\`.`;
   }
-  const waitsFor = connectLibraryWaitsFor(status);
-  const said = connectLibraryStandingWords(
-    status,
-    waitsFor === undefined ? undefined : nameOf(waitsFor),
-  );
+  const said = standingSaid(status);
   const lines = [
     `Artifact sync     ${said.state.toLowerCase()}`,
     `                  ${said.detail}`,
@@ -334,8 +379,7 @@ function statusText(
     const isAlone = computers.every((each) => each.own === true || each.standing === "none");
     if (code.kind !== "unread") {
       const codeSaid = connectLibraryCodeWords(code, { alone: isAlone, day: dayText });
-      const state = code.kind === "none" ? "none" : codeSaid.ok ? "yes" : "out of date";
-      lines.push(`Recovery code     ${state}. ${codeSaid.detail}`);
+      lines.push(`Recovery code     ${codeSaid.state.toLowerCase()}. ${codeSaid.detail}`);
     }
     if (space !== undefined) {
       lines.push(`Space used        ${sizeWords(space.bytes)} of ${sizeWords(space.mostBytes)}`);

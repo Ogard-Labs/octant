@@ -60,6 +60,21 @@ it("says how much waits while nothing new is let in", () => {
   expect(detail("paused", 3)).toMatch(/right now\. 3 changes wait on this computer\.$/);
 });
 
+it("says how much waits for whatever else stands in the way", () => {
+  const standings = [
+    "signed-out",
+    "trouble",
+    "needs-digits",
+    "needs-keys",
+    "needs-list",
+    "missing",
+  ] as const;
+  for (const standing of standings) {
+    const detail = (waiting: number) => connectLibraryStandingWords({ standing, waiting }).detail;
+    expect(detail(3)).toBe(`${detail(0)} 3 changes wait on this computer.`);
+  }
+});
+
 describe("a recovery code", () => {
   const day = () => "22 December";
   it("is well while it would bring back what is here", () => {
@@ -71,6 +86,7 @@ describe("a recovery code", () => {
       }),
     ).toEqual({
       ok: true,
+      state: "In use",
       detail: "Made on Studio, 22 December.",
     });
     expect(
@@ -78,7 +94,18 @@ describe("a recovery code", () => {
         alone: false,
         day,
       }),
-    ).toMatchObject({ ok: false, detail: expect.stringContaining("Make a new one.") });
+    ).toMatchObject({
+      ok: false,
+      state: "Out of date",
+      detail: expect.stringContaining("Make a new one."),
+    });
+  });
+
+  it("is not called one that is in use before the service has it", () => {
+    expect(connectLibraryCodeWords({ kind: "waits" }, { alone: true, day })).toMatchObject({
+      ok: false,
+      state: "Not in use yet",
+    });
   });
 
   it("says that this computer is the only way in while there is none", () => {

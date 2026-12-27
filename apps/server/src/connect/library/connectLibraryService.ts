@@ -935,8 +935,9 @@ export class ConnectLibraryService {
       if (!stands()) computer.writeKeyFile({ newCode });
     });
     this.#heard(opened, engine, why, had);
-    // Nobody may rely on one that is only here, on the computer that it is there to replace.
-    if (!stands() || computer.waiting().length > 0) {
+    // Nobody may rely on one that is only here, on the computer that it is there to replace, or on
+    // one that went with the library while it was being said.
+    if (!stands() || computer.waiting().length > 0 || sync.deleted !== undefined) {
       return why === undefined ? "library-waits" : refusalOf(why);
     }
     this.#made = undefined;
@@ -1012,7 +1013,9 @@ export class ConnectLibraryService {
       const had = engine.computer.row;
       const begins = opened.on !== undefined;
       const looked = this.#heard(opened, engine, await engine.sync.look({ begins }), had);
-      if (isNotRead(looked)) return TAKES_NOBODY_OFF.has(looked) ? undefined : unsure;
+      if (isNotRead(looked)) {
+        return (await this.#takesNobodyOff(looked, engine.client)) ? undefined : unsure;
+      }
       const ended = await engine.sync.end(members, { anyway });
       if (ended === undefined) return undefined;
       return ended === "short" && !anyway ? "library-short-end" : unsure;
@@ -1020,16 +1023,27 @@ export class ConnectLibraryService {
     return why === "unavailable" ? unsure : why;
   }
 
+  /**
+   * Whether Connect would refuse to take anybody off as well, and says so
+   * itself. One that did not answer in time about the library may still do it.
+   */
+  async #takesNobodyOff(why: LibraryStop, client: LibraryClient): Promise<boolean> {
+    if (why !== "unreachable") return TAKES_NOBODY_OFF.has(why);
+    const circle = await client.circle();
+    return circle.status === "refused" && TAKES_NOBODY_OFF.has(circle.kind);
+  }
+
   /** For a computer that never had the library: what is lost with one that goes and does. */
   async #leftWithout(members: ReadonlyArray<string>): Promise<Unsure | undefined> {
     const host = this.#host;
     const circle = await host?.circle();
     if (host === undefined || circle === undefined) return undefined;
-    const state = await this.#client(host.ask).state();
+    const client = this.#client(host.ask);
+    const state = await client.state();
     if (state.status === "refused") {
       // Older than libraries, it keeps none.
       if (state.kind === "not-found" || state.kind === "service-older") return undefined;
-      return TAKES_NOBODY_OFF.has(state.kind) ? undefined : "library-no-end";
+      return (await this.#takesNobodyOff(state.kind, client)) ? undefined : "library-no-end";
     }
     const { rows } = state.value;
     const having = [...libraryListOf(circle, publicKeyFingerprint).computers.values()].filter(
@@ -1078,7 +1092,11 @@ export class ConnectLibraryService {
     const engine = opened?.engine;
     const path = account === undefined ? undefined : this.#pathOf(account);
     return libraryHostStatus({
-      otherStoreIsOn: this.#options.otherStore.isOn(),
+      otherStore: this.#options.otherStore.isMember()
+        ? "joined"
+        : this.#options.otherStore.isOn()
+          ? "in-use"
+          : undefined,
       address: account?.address,
       isSignedIn: account?.ended === false,
       isOn: opened?.on !== undefined,

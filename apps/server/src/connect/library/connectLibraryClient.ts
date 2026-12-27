@@ -4,6 +4,7 @@
 
 import {
   CONNECT_LIBRARY_MAX_SENT_BYTES,
+  CONNECT_LIBRARY_MOST_PLACES,
   CONNECT_LIBRARY_ROUTES,
   decodeConnectLibraryAnswer,
   decodeConnectLibraryListCopy,
@@ -54,6 +55,9 @@ const longEnoughFor = (bytes: number): number => LEAST_MS + Math.ceil(bytes / BY
 const WAITS = 6;
 const LONGEST_WAIT_MS = 15_000;
 
+/** What a restore of the service left empty comes on top of what it counts. */
+const MOST_NEWEST = 2 * CONNECT_LIBRARY_MOST_PLACES;
+
 const refused = (kind: ConnectHostRefusalKind) => ({ status: "refused", kind }) as const;
 const bytesOf = (value: unknown): Uint8Array<ArrayBuffer> =>
   new Uint8Array(Buffer.from(JSON.stringify(value), "utf8"));
@@ -72,7 +76,15 @@ export class ConnectLibraryClient {
 
   async state(): Promise<LibraryReply<ConnectLibraryState>> {
     const path = CONNECT_LIBRARY_ROUTES.library;
-    return await this.#json({ method: "GET", path }, decodeConnectLibraryState, MOST_STATE_BYTES);
+    const reply = await this.#json(
+      { method: "GET", path },
+      decodeConnectLibraryState,
+      MOST_STATE_BYTES,
+    );
+    if (reply.status === "refused") return reply;
+    // Every place is asked for, so one that names more of them than there can be is not gone by.
+    const places = reply.value.rows.reduce((sum, { newest }) => sum + newest, 0);
+    return places > MOST_NEWEST ? refused("not-connect") : reply;
   }
 
   /** The signed list as the service has it now, which may be ahead of what this computer read. */
@@ -108,14 +120,21 @@ export class ConnectLibraryClient {
     }
   }
 
-  async send(file: LibraryOutgoing): Promise<LibraryReply<ConnectLibraryNotTakenWhy | "done">> {
+  /** Told to wait, it asks `goesOn` before it sends the file once more. */
+  async send(
+    file: LibraryOutgoing,
+    goesOn: () => boolean,
+  ): Promise<LibraryReply<ConnectLibraryNotTakenWhy | "done">> {
     const { bytes, kind, number, row } = file;
     const query = `row=${row}&number=${String(number)}&kind=${kind}`;
-    return await this.#say({
-      method: "PUT",
-      path: `${CONNECT_LIBRARY_ROUTES.files}?${query}`,
-      body: new Uint8Array(bytes),
-    });
+    return await this.#say(
+      {
+        method: "PUT",
+        path: `${CONNECT_LIBRARY_ROUTES.files}?${query}`,
+        body: new Uint8Array(bytes),
+      },
+      goesOn,
+    );
   }
 
   async over(said: ConnectLibraryOver): Promise<LibraryReply<ConnectLibraryNotTakenWhy | "done">> {
@@ -134,12 +153,15 @@ export class ConnectLibraryClient {
     );
   }
 
-  async #say(request: {
-    readonly method: "POST" | "PUT" | "DELETE";
-    readonly path: string;
-    readonly body?: Uint8Array<ArrayBuffer>;
-  }): Promise<LibraryReply<ConnectLibraryNotTakenWhy | "done">> {
-    const reply = await this.#json(request, decodeConnectLibraryAnswer);
+  async #say(
+    request: {
+      readonly method: "POST" | "PUT" | "DELETE";
+      readonly path: string;
+      readonly body?: Uint8Array<ArrayBuffer>;
+    },
+    goesOn?: () => boolean,
+  ): Promise<LibraryReply<ConnectLibraryNotTakenWhy | "done">> {
+    const reply = await this.#json(request, decodeConnectLibraryAnswer, MOST_LIST_BYTES, goesOn);
     if (reply.status === "refused") return reply;
     const { value } = reply;
     if (value.status === "refused") return refused(value.kind);
@@ -154,10 +176,11 @@ export class ConnectLibraryClient {
     },
     decode: (value: unknown) => A,
     mostBytes = MOST_LIST_BYTES,
+    goesOn?: () => boolean,
   ): Promise<LibraryReply<A>> {
     const sent = request.body?.byteLength ?? 0;
     const timeoutMs = longEnoughFor(sent);
-    const answer = await this.#exchange({ ...request, mostBytes, timeoutMs });
+    const answer = await this.#exchange({ ...request, mostBytes, timeoutMs }, goesOn);
     if (typeof answer === "string") return refused(answer);
     try {
       return { status: "ok", value: decode(JSON.parse(answer.bytes.toString("utf8"))) };
@@ -169,6 +192,7 @@ export class ConnectLibraryClient {
   /** What came back when it was no refusal. One that says to wait is asked once more. */
   async #exchange(
     request: Parameters<LibraryAsk>[0],
+    goesOn: () => boolean = () => true,
   ): Promise<ConnectBytes | ConnectHostRefusalKind> {
     for (let waits = 0; ; waits += 1) {
       const answer = await this.#ask(request);
@@ -185,6 +209,7 @@ export class ConnectLibraryClient {
       const mayWait = refusal.kind === "too-many" && waits < WAITS && waitMs <= LONGEST_WAIT_MS;
       if (!mayWait) return refusal.kind;
       await this.#wait(waitMs);
+      if (!goesOn()) return refusal.kind;
     }
   }
 }

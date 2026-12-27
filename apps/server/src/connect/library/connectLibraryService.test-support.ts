@@ -52,6 +52,8 @@ export class TestHost {
   readonly #folder = mkdtempSync(join(tmpdir(), "octant-library-host-"));
   readonly #connection: SqliteConnection;
   readonly credentials = new Map<string, string>();
+  /** The next time that its credential store is written to. */
+  onNextSecret: (() => void) | undefined;
   readonly canvases = new Map<string, CanvasVersion[]>();
   email = "me@example.com";
   isSignedIn = true;
@@ -192,7 +194,11 @@ export class TestHost {
     return {
       resolve: async (ref) => this.credentials.get(ref) ?? Promise.reject(new Error("Not there.")),
       has: async (ref) => this.credentials.has(ref),
-      set: async (ref, secret) => void this.credentials.set(ref, secret),
+      set: async (ref, secret) => {
+        this.credentials.set(ref, secret);
+        this.onNextSecret?.();
+        this.onNextSecret = undefined;
+      },
       delete: async (ref) => void this.credentials.delete(ref),
     } as ProviderCredentialStore;
   }

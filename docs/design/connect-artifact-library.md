@@ -642,9 +642,11 @@ code gives a right there.
 - **1 GB for each account and 10 GB for all of them together** to begin with, which the
   operator can change. 1 GB is about 25,000 versions of a 40 KB page. An account has at
   most 200,000 files at once, a million places that ever had one, and 20,000 rows. A
-  computer begins at most 50 rows for each time that it was let in. Rows that are over
-  leave their names. Of rows that the service does not have, an account may say 1 MB and
-  10,000 names, so that a restore is told of them and nobody fills the service with them.
+  service that names more than twice as many places is not read from, since a computer
+  asks for each of them. A computer begins at most 50 rows for each time that it was let
+  in. Rows that are over leave their names. Of rows that the service does not have, an
+  account may say 1 MB and 10,000 names, so that a restore is told of them and nobody
+  fills the service with them.
 - **When it is full**, new versions wait on the computer, and Settings says so. Nothing
   old is dropped to make room. Key files and notes still fit, up to 8 MB that each
   computer sent, in whichever row, and 256 MB for the account. What a computer has not
@@ -786,8 +788,9 @@ device, and two more cost a second.
 - **Turning it off** takes hold at once and deletes nothing. No version, comment or answer
   goes out any more, one that waits for its turn or that did not get through included. One
   that was on its way is asked about, since the service may have it without having said
-  so, and is taken back if it does not. What was not sent stays on the computer. The page
-  goes on showing Octant Connect until the person leaves it.
+  so, and is taken back if it does not. One that the service told to wait is not tried
+  again. What was not sent stays on the computer. The page goes on showing Octant Connect
+  until the person leaves it.
 - **Coming from a folder or a bucket**, a computer that is in a replica there leaves that
   first. One that only chose the place stops using it. With **Everything already here
   too** it sends every version it holds that the library lacks, those another computer
@@ -801,9 +804,10 @@ device, and two more cost a second.
   it…** stands beside a list that is waited for.
 - **The recovery code** says whether there is one, where and when it was made, whether it
   would bring back what this computer has, and what became of the last one. It says
-  nothing before the computer has read that. A new one is made there, and is ready only
-  when the service has it. **Use a code…** takes its place where this computer cannot
-  open what is there.
+  nothing before the service has answered, since what is kept here does not tell that. A
+  new one is made there, and is ready only when the service has it. Until then it says
+  that the code is not in use yet, and sends it by itself. **Use a code…** takes its place
+  where this computer cannot open what is there.
 - **Your computers** lists each that is in, and whether it is in step, off, waits, or
   sent something that is missing. It names one whose key seems to be copied.
 - **Older artifacts** shows when rows from an earlier list take up room and this computer
@@ -815,11 +819,12 @@ device, and two more cost a second.
   once. Afterwards every other computer says which one did it, and that its own artifacts
   are still there.
 - All of it is done in a window on that computer, or with `octant connect library`
-  there, which says the same and asks the same. A recovery code is typed at its question
-  and never given as an argument, where a shell would keep it, and it is shown on a
-  terminal only, never written to a file or another command. A paired browser sees how
-  it goes and how much waits, and none of the rest. It changes nothing. A phone shows
-  none of it.
+  there, which says the same and asks the same. A script that chose what to send with
+  `--send` is asked nothing, and is told what stops and what does not fit. A recovery code
+  is typed at its question and never given as an argument, where a shell would keep it,
+  and it is shown on a terminal only, never written to a file or another command. A paired
+  browser sees how it goes, with how much waits whatever the reason, and none of the rest.
+  It changes nothing. A phone shows none of it.
 - An app that does not know this store leaves it alone, and one that meets a newer
   format says to update and settles nothing.
 

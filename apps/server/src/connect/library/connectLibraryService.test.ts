@@ -80,9 +80,12 @@ describe("turning the library on", () => {
     studio.otherStoreIsOn = true;
     expect(await studio.refusal(EVERYTHING)).toBe("other-store");
     expect(studio.otherStoreIsOn).toBe(true);
+    expect(studio.library.status().otherStore).toBe("joined");
     studio.isMemberElsewhere = false;
-    await studio.does(EVERYTHING);
+    expect(studio.library.status().otherStore).toBe("in-use");
+    const { library } = await studio.does(EVERYTHING);
     expect(studio.otherStoreIsOn).toBe(false);
+    expect(library.otherStore).toBeUndefined();
   });
 
   it("is refused where the service keeps none, and when it cannot be asked", async () => {
@@ -324,6 +327,28 @@ describe("turning the library off", () => {
     expect(laptop.synced()).toEqual(["From the laptop"]);
   });
 
+  it("sends no change that is on its way out at that moment", async () => {
+    const { hosts, service } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    const turnOff = () => void studio.ask({ kind: "turn-off" });
+    // Told to wait by the service, and while its place is written down first.
+    for (const wait of ["service", "credentials"] as const) {
+      if (wait === "service") service.whileItWaits = turnOff;
+      else studio.onNextSecret = turnOff;
+      await studio.write(`Not sent, ${wait}`);
+      await studio.library.idle();
+      expect(studio.library.isOn).toBe(false);
+      await settleHosts(studio, laptop);
+      expect(laptop.synced()).toEqual([]);
+      await studio.does({ kind: "turn-on", send: "new" });
+      await settleHosts(studio, laptop);
+    }
+    // Its row goes on, and what was held back stays where it is.
+    await studio.write("Sent");
+    await settleHosts(studio, laptop);
+    expect(laptop.synced()).toEqual(["Sent"]);
+  });
+
   it("sends nothing that waited for its turn to another account", async () => {
     const { hosts, service } = await on("Studio", "Laptop");
     const [studio, laptop] = hosts as [Host, Host];
@@ -423,7 +448,7 @@ describe("a recovery code", () => {
     const keep = { kind: "keep-code", typed: code.slice(-9) } as const;
     service.sendsLeft = 0;
     expect(await studio.refusal(keep)).toBe("unreachable");
-    expect(studio.library.status().code).not.toMatchObject({ reaches: true });
+    expect(studio.library.status().code).toEqual({ kind: "waits" });
     service.down = undefined;
     expect((await studio.does(keep)).library.code).toMatchObject({ kind: "stands", reaches: true });
 
@@ -432,6 +457,31 @@ describe("a recovery code", () => {
     await bought.does({ kind: "use-code", code });
     await settleHosts(bought);
     expect(bought.synced()).toEqual(["Plan"]);
+  });
+
+  it("is not called ready when the library was deleted as it was said", async () => {
+    const { hosts, service } = await on("Studio");
+    const [studio] = hosts as [Host];
+    const { code = "" } = await studio.does({ kind: "make-code" });
+    service.endsWithKeys = true;
+    expect(await studio.refusal({ kind: "keep-code", typed: code.slice(-9) })).toBe("library-off");
+    expect(studio.library.isOn).toBe(false);
+  });
+
+  it("says nothing of a code after a restart before the service has answered", async () => {
+    const { hosts, service } = await on("Studio");
+    const [studio] = hosts as [Host];
+    await kept(studio);
+    service.down = "unreachable";
+    studio.restart();
+    await studio.look();
+    expect(studio.library.status()).toMatchObject({
+      standing: "trouble",
+      code: { kind: "unread" },
+    });
+    service.down = undefined;
+    await studio.look();
+    expect(studio.library.status().code).toMatchObject({ kind: "stands", reaches: true });
   });
 
   it("asks about a computer that somebody took off, before it reads what that one wrote", async () => {
@@ -537,6 +587,11 @@ describe("taking a computer off", () => {
     // Connect itself would take nobody off now, and says so better.
     service.down = "unreachable";
     expect(await studio.library.takingOff(members, { anyway: false })).toBeUndefined();
+    // It took too long about the library alone, and would still take somebody off.
+    service.down = undefined;
+    service.stateDown = "unreachable";
+    expect(await studio.library.takingOff(members, { anyway: false })).toBe("library-no-end");
+    expect(await mini.library.takingOff(members, { anyway: false })).toBe("library-no-end");
   });
 
   it("says how far its own part goes when it signs itself out, and turns the library off", async () => {

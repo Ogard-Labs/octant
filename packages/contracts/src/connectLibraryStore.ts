@@ -44,6 +44,9 @@ export const isConnectLibraryRowId = Schema.is(ReplicaInstanceId);
 /** A key file's text stands inside JSON, where each quote and line break takes one letter more. */
 export const CONNECT_LIBRARY_MAX_SENT_BYTES = 8 * 1024 * 1024;
 
+/** Files that were dropped keep their places, so an account has a most of these too. */
+export const CONNECT_LIBRARY_MOST_PLACES = 1_000_000;
+
 export const ConnectLibraryRowHead = Schema.Struct({
   row: ReplicaInstanceId,
   /** The signed list it was begun on, the entry that let its computer in, and its statement's number. */

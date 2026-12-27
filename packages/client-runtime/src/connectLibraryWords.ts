@@ -3,6 +3,7 @@
 // connect library` say it in the same words.
 // Rules: docs/design/connect-artifact-library.md, "Where it appears".
 
+import type { ConnectLibraryCodeGone } from "@octant/contracts/connect-library";
 import type {
   ConnectLibraryHostCode,
   ConnectLibraryHostComputer,
@@ -68,7 +69,7 @@ export function connectLibraryStandingWords(
       return {
         tone: "held",
         state: "Signed out",
-        detail: "Sign in to Octant Connect, and accept this computer if it asks, to go on.",
+        detail: `Sign in to Octant Connect, and accept this computer if it asks, to go on.${andWait(status.waiting)}`,
       };
     case "reading": {
       const { reading } = status;
@@ -100,28 +101,25 @@ export function connectLibraryStandingWords(
       return {
         tone: "held",
         state: "Not syncing",
-        detail: `${connectLibraryRefusalWords(status.problem ?? "unavailable")}${
-          status.waiting === 0 ? "" : ` ${waitHere(status.waiting)}.`
-        }`,
+        detail: `${connectLibraryRefusalWords(status.problem ?? "unavailable")}${andWait(status.waiting)}`,
       };
     case "needs-digits":
       return {
         tone: "held",
         state: "Needs you",
-        detail: `This computer and ${other} never matched eight digits, so they do not open what the other sends. Sign one of them out of Octant Connect, and accept it again on the other.`,
+        detail: `This computer and ${other} never matched eight digits, so they do not open what the other sends. Sign one of them out of Octant Connect, and accept it again on the other.${andWait(status.waiting)}`,
       };
     case "needs-keys":
       return {
         tone: "going",
         state: "Waiting",
-        detail: `Waiting for ${other} to let this computer read what is there. Open Octant on it.`,
+        detail: `Waiting for ${other} to let this computer read what is there. Open Octant on it.${andWait(status.waiting)}`,
       };
     case "needs-list":
       return {
         tone: "held",
         state: "Waiting",
-        detail:
-          "Another of your computers has seen a change to your list of computers that Octant Connect has not shown this one.",
+        detail: `Another of your computers has seen a change to your list of computers that Octant Connect has not shown this one.${andWait(status.waiting)}`,
       };
     case "full":
       return {
@@ -139,8 +137,7 @@ export function connectLibraryStandingWords(
       return {
         tone: "held",
         state: "Something is missing",
-        detail:
-          "Something one of your computers sent is not on Octant Connect. If that computer still has it, it sends it again.",
+        detail: `Something one of your computers sent is not on Octant Connect. If that computer still has it, it sends it again.${andWait(status.waiting)}`,
       };
   }
 }
@@ -149,6 +146,8 @@ const changes = (count: number): string =>
   count === 1 ? "1 change" : `${count.toLocaleString("en-US")} changes`;
 const waitHere = (count: number): string =>
   `${count === 0 ? "New changes" : changes(count)} ${count === 1 ? "waits" : "wait"} on this computer`;
+/** After what stands in the way, where something waits for that. */
+const andWait = (count: number): string => (count === 0 ? "" : ` ${waitHere(count)}.`);
 
 /**
  * Whether a recovery code would help, and what became of the last one. There
@@ -157,7 +156,15 @@ const waitHere = (count: number): string =>
 export function connectLibraryCodeWords(
   code: Exclude<ConnectLibraryHostCode, { readonly kind: "unread" }>,
   { alone, day }: { readonly alone: boolean; readonly day: (at: string) => string },
-): { readonly ok: boolean; readonly detail: string } {
+): { readonly ok: boolean; readonly state: string; readonly detail: string } {
+  if (code.kind === "waits") {
+    return {
+      ok: false,
+      state: "Not in use yet",
+      detail:
+        "The code you made here has not reached Octant Connect. It is sent by itself, and an earlier one stops then.",
+    };
+  }
   if (code.kind === "stands") {
     const made =
       code.here === true
@@ -166,26 +173,26 @@ export function connectLibraryCodeWords(
           ? "Made on another of your computers"
           : `Made on ${code.on}`;
     return code.reaches
-      ? { ok: true, detail: `${made}${code.at === undefined ? "" : `, ${day(code.at)}`}.` }
+      ? {
+          ok: true,
+          state: "In use",
+          detail: `${made}${code.at === undefined ? "" : `, ${day(code.at)}`}.`,
+        }
       : {
           ok: false,
+          state: "Out of date",
           detail: `${made}, but it would not bring back what this computer has. Make a new one.`,
         };
   }
   const without = alone
     ? "This computer is the only way in. If you lose it, nobody can open your artifacts there."
     : "If you lose all your computers, nobody can open your artifacts there.";
-  switch (code.gone) {
-    case undefined:
-      return { ok: false, detail: without };
-    case "replaced":
-      return { ok: false, detail: `The last code was replaced. ${without}` };
-    case "used":
-      return { ok: false, detail: `The last code was used, so it is spent. ${without}` };
-    case "taken-off":
-      return {
-        ok: false,
-        detail: `The last code went with a computer that you took off. ${without}`,
-      };
-  }
+  const went = code.gone === undefined ? "" : `${GONE[code.gone]} `;
+  return { ok: false, state: "None", detail: `${went}${without}` };
 }
+
+const GONE: Readonly<Record<ConnectLibraryCodeGone, string>> = {
+  replaced: "The last code was replaced.",
+  used: "The last code was used, so it is spent.",
+  "taken-off": "The last code went with a computer that you took off.",
+};

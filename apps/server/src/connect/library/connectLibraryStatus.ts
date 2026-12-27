@@ -27,8 +27,8 @@ export interface LibraryStatusGiven {
   /** This computer is signed in, as far as it knows. */
   readonly isSignedIn: boolean;
   readonly isOn: boolean;
-  /** Sync through a folder or a bucket is on instead. */
-  readonly otherStoreIsOn: boolean;
+  /** Sync goes through a folder or a bucket instead, and whether it is in a replica there. */
+  readonly otherStore: ConnectLibraryHostStatus["otherStore"];
   /** Something that was here before it was turned on has not been sent yet. */
   readonly hasMoreToSend: boolean;
   /** How many changes made here wait to be sent. */
@@ -93,7 +93,7 @@ export function libraryHostStatus(given: LibraryStatusGiven): ConnectLibraryHost
       ? {}
       : { deleted: deletedBy(deleted, names, open?.computer.own?.member) }),
     ...(state?.goesAt === undefined ? {} : { goesAt: state.goesAt }),
-    ...(given.otherStoreIsOn && !isOn ? { otherStoreIsOn: true as const } : {}),
+    ...(given.otherStore === undefined || isOn ? {} : { otherStore: given.otherStore }),
   };
 }
 
@@ -180,8 +180,14 @@ function codeOf(
   { codesSeen, computer, store, sync }: Open,
   names: ReadonlyMap<string, string>,
 ): ConnectLibraryHostCode {
-  if (computer.list === undefined) return { kind: "unread" };
+  // From what is kept here alone it cannot be told what the code would bring back today.
+  if (computer.list === undefined || sync.state === undefined) return { kind: "unread" };
   const standing = computer.stand();
+  const waiting = computer.waiting();
+  const isWaiting = standing.codes.some(({ made }) =>
+    waiting.some(({ number, row }) => row === made.row && number === made.number),
+  );
+  if (isWaiting) return { kind: "waits" };
   const code = standing.codes.at(-1);
   if (code === undefined) {
     const gone = [...standing.codesGone.values()].at(-1);

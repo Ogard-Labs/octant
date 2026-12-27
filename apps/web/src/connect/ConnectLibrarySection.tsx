@@ -78,6 +78,7 @@ export function ConnectLibrarySection(props: ConnectLibrarySectionProps) {
   const { busy, run, status } = library;
   const now = props.now?.() ?? Date.now();
   const opener = useRef<HTMLElement | null>(null);
+  const controls = useRef<HTMLDivElement>(null);
   const [opened, setOpened] = useState<Opened>();
   const [problem, setProblem] = useState<string>();
   const [notAsked, setNotAsked] = useState<string>();
@@ -92,10 +93,17 @@ export function ConnectLibrarySection(props: ConnectLibrarySectionProps) {
   useEffect(() => {
     if (address !== undefined) void look();
   }, [address]);
+  // Turned off before the service answered, it is not known either, and is asked for at once.
+  const isOn = status !== undefined && status.standing !== "off";
+  const isUnasked = address !== undefined && status?.offered === undefined;
+  const wasOn = useRef(false);
+  useEffect(() => {
+    if (wasOn.current && !isOn && isUnasked) void look();
+    wasOn.current = isOn;
+  }, [isOn, isUnasked]);
 
   if (status === undefined) return null;
   const { code, computers, earlier, goesAt, offered, space, standing } = status;
-  const isOn = standing !== "off";
   if (!isOn && address === undefined) {
     return (
       <SettingsSection description={ABOUT} title={TITLE}>
@@ -219,7 +227,7 @@ export function ConnectLibrarySection(props: ConnectLibrarySectionProps) {
             scope="host"
             settingId="sync-connect"
           >
-            <div className="host-settings__controls">
+            <div className="host-settings__controls" ref={controls}>
               {isOn ? (
                 <SettingsStateWord tone={TONES[said.tone]}>{said.state}</SettingsStateWord>
               ) : null}
@@ -282,9 +290,7 @@ export function ConnectLibrarySection(props: ConnectLibrarySectionProps) {
           >
             <div className="host-settings__controls">
               {codeSaid.ok ? null : (
-                <SettingsStateWord tone="attention">
-                  {code.kind === "stands" ? "Out of date" : "None"}
-                </SettingsStateWord>
+                <SettingsStateWord tone="attention">{codeSaid.state}</SettingsStateWord>
               )}
               <OctantButton
                 aria-haspopup="dialog"
@@ -294,7 +300,7 @@ export function ConnectLibrarySection(props: ConnectLibrarySectionProps) {
                 type="button"
                 variant="secondary"
               >
-                {code.kind === "stands" ? "Make a new one…" : "Make one…"}
+                {code.kind === "none" ? "Make one…" : "Make a new one…"}
               </OctantButton>
             </div>
           </SettingRow>
@@ -384,7 +390,7 @@ export function ConnectLibrarySection(props: ConnectLibrarySectionProps) {
           <ConnectLibraryCodeDialog
             library={library}
             onClose={close}
-            replaces={code.kind === "stands"}
+            replaces={code.kind === "stands" || code.kind === "waits"}
             restoreFocus={opener}
           />
         ) : opened === "use-code" ? (
@@ -393,7 +399,12 @@ export function ConnectLibrarySection(props: ConnectLibrarySectionProps) {
             library={library}
             now={now}
             onClose={close}
-            onDone={() => setOpened("code")}
+            onDone={() => {
+              // What was pressed is gone once the code has opened what is there.
+              opener.current =
+                controls.current?.querySelector<HTMLElement>("[role=switch]") ?? null;
+              setOpened("code");
+            }}
             restoreFocus={opener}
           />
         ) : opened === undefined ? null : (

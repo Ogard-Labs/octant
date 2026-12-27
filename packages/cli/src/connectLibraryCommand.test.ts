@@ -19,6 +19,7 @@ const off = {
   offered: true,
   address: "https://octant.example.com",
   waiting: 0,
+  space: { bytes: 0, mostBytes: 1024 * MIB },
   computers: [],
   code: { kind: "none" },
   earlier: 0,
@@ -113,7 +114,9 @@ describe("octant connect library", () => {
     expect(shown.code).toBe(0);
     expect(shown.sent).toEqual(["status"]);
     expect(shown.stdout).toContain("Artifact sync     up to date");
-    expect(shown.stdout).toContain("Recovery code     yes. Made on this computer, on 22 December");
+    expect(shown.stdout).toContain(
+      "Recovery code     in use. Made on this computer, on 22 December",
+    );
     expect(shown.stdout).toContain("Space used        3.0 MB of 1.0 GB");
     expect(shown.stdout).toContain("Computer          Studio: in step");
     const json = await run({ do: "status", json: true }, [on]);
@@ -177,7 +180,8 @@ describe("octant connect library", () => {
   });
 
   it("tells what is here and asks what to send before anything goes", async () => {
-    const empty = { ...on, code: { kind: "none" }, space: { bytes: 0, mostBytes: 1024 * MIB } };
+    // It has not read anything a moment after it was turned on.
+    const empty = { ...on, standing: "reading", code: { kind: "unread" } };
     const count = ok(off, { count: { versions: 1204, bytes: 3 * MIB } });
     const all = await run(
       { do: "on" },
@@ -199,17 +203,44 @@ describe("octant connect library", () => {
 
     const script = await run({ do: "on" }, [], "no-terminal");
     expect(script).toMatchObject({ code: 1, sent: [] });
-    const chosen = await run({ do: "on", send: "new" }, [ok(on)], "no-terminal");
-    expect(chosen).toMatchObject({ code: 0, sent: [{ kind: "turn-on", send: "new" }] });
-    const other = await run({ do: "on", send: "new" }, [refused("other-store", off)]);
-    expect(other.code).toBe(1);
-    expect(other.stderr).toContain("syncs through a folder or a bucket");
+    const chosen = await run({ do: "on", send: "new" }, [off, ok(on)], "no-terminal");
+    expect(chosen).toMatchObject({ code: 0, sent: ["status", { kind: "turn-on", send: "new" }] });
+  });
+
+  it("asks and takes nothing for what could not be done anyway", async () => {
+    const { address: _, ...signedOut } = off;
+    const joined = { ...off, otherStore: "joined" };
+    const cases = [
+      [signedOut, "Sign in to Octant Connect first."],
+      [joined, "Leave that first."],
+      [{ ...off, offered: false }, "This Octant Connect does not keep artifacts."],
+    ] as const;
+    for (const command of [
+      { do: "on" },
+      { do: "on", send: "everything" },
+      { do: "use-code" },
+    ] as const) {
+      for (const [status, says] of cases) {
+        const stopped = await run(command, [status], ["everything", "yes"]);
+        expect(stopped).toMatchObject({ asked: [], code: 1, sent: ["status"], stdout: "" });
+        expect(stopped.stderr).toContain(says);
+      }
+    }
+    const codes = [
+      [off, "is off on this computer."],
+      [{ ...on, standing: "signed-out" }, "Sign in to Octant Connect, and accept"],
+    ] as const;
+    for (const [status, says] of codes) {
+      const stopped = await run({ do: "code" }, [status], ["yes"]);
+      expect(stopped).toMatchObject({ asked: [], code: 1, sent: ["status"], stdout: "" });
+      expect(stopped.stderr).toContain(says);
+    }
   });
 
   it("says what stops, and what does not fit, before it is turned on", async () => {
     const small = {
       ...off,
-      otherStoreIsOn: true,
+      otherStore: "in-use",
       space: { bytes: 9 * MIB, mostBytes: 10 * MIB },
     } as ConnectLibraryHostStatus;
     const count = ok(small, { count: { versions: 2, bytes: 3 * MIB } });
@@ -222,6 +253,20 @@ describe("octant connect library", () => {
     // What comes from now on is not what does not fit.
     const isNew = await run({ do: "on" }, [small, count, ok(on)], ["new"]);
     expect(isNew.sent.at(-1)).toEqual({ kind: "turn-on", send: "new" });
+    expect(isNew.stdout).not.toContain("There is room");
+    // A script chose beforehand, and what it stops is in its log.
+    const script = await run(
+      { do: "on", send: "everything" },
+      [small, count, ok(on)],
+      "no-terminal",
+    );
+    expect(script.sent).toEqual([
+      "status",
+      { kind: "count" },
+      { kind: "turn-on", send: "everything" },
+    ]);
+    expect(script.stdout).toContain("syncs through a folder or a bucket now. That stops");
+    expect(script.stdout).toContain("There is room for 1.0 MB.");
   });
 
   it("shows a new code once, and uses it only when its end is typed back", async () => {
@@ -256,6 +301,13 @@ describe("octant connect library", () => {
     const stays = await run({ do: "code" }, [on], ["no"]);
     expect(stays).toMatchObject({ code: 1, sent: ["status"] });
     expect(stays.stdout).toContain("The code you have now stops working");
+    // Whether there is one is not known until the service has answered.
+    const unread = { ...on, code: { kind: "unread" } } as ConnectLibraryHostStatus;
+    const unsure = await run({ do: "code" }, [unread], ["no"]);
+    expect(unsure).toMatchObject({ code: 1, sent: ["status"] });
+    expect(unsure.stdout).toContain(
+      "has not read yet whether you have a code. If you do, it stops",
+    );
     const made = ok(on, { code: "AAAA-BBBB-CCCC-DDDD" });
     const kept = await run({ do: "code" }, [on, made, ok(on)], ["yes", "CCCC DDDD"]);
     expect(kept).toMatchObject({ code: 0 });
@@ -269,7 +321,7 @@ describe("octant connect library", () => {
         { member: OTHER, name: "Old Mac" },
       ],
     });
-    const other = { ...off, otherStoreIsOn: true } as ConnectLibraryHostStatus;
+    const other = { ...off, otherStore: "in-use" } as ConnectLibraryHostStatus;
     const opened = await run({ do: "use-code" }, [other, asks, ok(on)], ["AAAA BBBB", "yes", "no"]);
     expect(opened.stdout).toContain("syncs through a folder or a bucket now. That stops");
     expect(opened.code).toBe(0);
@@ -311,6 +363,12 @@ describe("octant connect library", () => {
     const nothing = await run({ do: "delete" }, [off], ["yes"]);
     expect(nothing).toMatchObject({ asked: [], code: 1, sent: ["status"] });
     expect(await run({ do: "delete" }, [on], "no-terminal")).toMatchObject({ code: 1, sent: [] });
+    // What is there is not known, so it does not say that there is nothing.
+    const { space: _, ...unread } = { ...on, standing: "trouble", problem: "unreachable" };
+    const unsure = await run({ do: "delete" }, [unread], ["yes"]);
+    expect(unsure).toMatchObject({ asked: [], code: 1, sent: ["status"] });
+    expect(unsure.stderr).toContain("Octant Connect did not answer.");
+    expect(unsure.stderr).not.toContain("nothing");
   });
 
   it("goes on without a missing change only after a yes, and stops a deletion at once", async () => {
@@ -326,6 +384,17 @@ describe("octant connect library", () => {
     // Going on would set aside a change that nothing here waits for.
     const nothing = await run({ do: "go-on" }, [on], ["y"]);
     expect(nothing).toMatchObject({ asked: [], code: 1, sent: ["status"] });
+    expect(nothing.stderr).toContain("No change to your list of computers is missing here.");
+    // There may be one, behind what stands in the way first.
+    const first = {
+      ...on,
+      standing: "needs-digits",
+      computers: [{ member: OTHER, name: "Studio", standing: "needs-digits" }],
+    } as unknown as ConnectLibraryHostStatus;
+    const behind = await run({ do: "go-on" }, [first], ["y"]);
+    expect(behind).toMatchObject({ asked: [], code: 1, sent: ["status"] });
+    expect(behind.stderr).toContain("This computer and Studio never matched eight digits");
+    expect(behind.stderr).not.toContain("is missing");
     expect((await run({ do: "stop-deletion" }, [ok(on)])).sent).toEqual([
       { kind: "stop-deletion" },
     ]);

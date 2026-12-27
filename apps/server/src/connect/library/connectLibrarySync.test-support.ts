@@ -73,6 +73,12 @@ export class TestService {
   losesAnswer = false;
   /** How many more files arrive before the connection is gone. */
   sendsLeft: number | undefined;
+  /** The next change is told to wait, and this happens before it is sent again. */
+  whileItWaits: (() => void) | undefined;
+  /** What the state, and nothing else, is answered with. */
+  stateDown: ConnectHostRefusalKind | undefined;
+  /** A key file is answered as if somebody had the row deleted a moment ago. */
+  endsWithKeys = false;
   asked = 0;
   /** Somebody had all of it go after seven days. */
   goesAt: UtcTimestamp | undefined;
@@ -124,7 +130,8 @@ export class TestService {
     };
     return {
       circle: () => asking(() => ok(this.entries)),
-      state: () => asking(() => ok(this.#state())),
+      state: () =>
+        asking(() => (this.stateDown === undefined ? ok(this.#state()) : refused(this.stateDown))),
       list: (id) =>
         asking(async () => {
           for (const entries of this.lists) {
@@ -134,7 +141,14 @@ export class TestService {
           return refused("not-found");
         }),
       files: (row, after) => asking(() => this.#files(row, after)),
-      send: (file) => {
+      send: (file, goesOn) => {
+        const { whileItWaits } = this;
+        if (whileItWaits !== undefined && file.kind === "change") {
+          this.whileItWaits = undefined;
+          whileItWaits();
+          if (!goesOn()) return Promise.resolve(refused("too-many"));
+        }
+        if (this.endsWithKeys && file.kind === "keys") this.forget(file.row);
         if (this.sendsLeft === 0) this.down = "unreachable";
         this.sendsLeft = this.sendsLeft ? this.sendsLeft - 1 : undefined;
         return asking((own) => this.#add(file, own));

@@ -85,6 +85,42 @@ describe("Sync through Octant Connect", () => {
     expect(await screen.findByRole("switch")).not.toBeChecked();
   });
 
+  it("asks again once it is turned off before anything was read", async () => {
+    const {
+      offered: _offered,
+      space: _space,
+      ...unread
+    } = libraryStatus({
+      standing: "trouble",
+      problem: "unreachable",
+      code: { kind: "unread" },
+    });
+    let isBack = false;
+    const { libraryCommands } = show({
+      library: unread,
+      libraryAnswer: (command, library) => {
+        if (command.kind === "turn-off") return { library: { ...library, standing: "off" } };
+        if (library.standing !== "off") return undefined;
+        return isBack ? { library: libraryStatus() } : { status: "refused", kind: "unreachable" };
+      },
+    });
+    await userEvent.click(await screen.findByRole("switch"));
+    const again = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.getByText(/did not answer/)).toBeVisible();
+    expect(libraryCommands.map(({ kind }) => kind)).toEqual(["look", "turn-off", "look"]);
+    isBack = true;
+    await userEvent.click(again);
+    expect(await screen.findByRole("switch")).not.toBeChecked();
+  });
+
+  it("says that a code which has not got there is not in use", async () => {
+    show({ library: libraryStatus({ standing: "trouble", code: { kind: "waits" } }) });
+    const code = await row("Recovery code");
+    expect(within(code).getByText("Not in use yet")).toBeVisible();
+    await press(code, "Make a new one…");
+    expect(await screen.findByRole("dialog", { name: "Make a new recovery code" })).toBeVisible();
+  });
+
   it("does not say that there is no recovery code before that was read", async () => {
     const { changeLibrary } = show({
       library: libraryStatus({
@@ -268,11 +304,14 @@ describe("Sync through Octant Connect", () => {
     await userEvent.click(within(which).getByLabelText(studio));
     expect(within(which).getByLabelText("A computer with no name")).not.toBeChecked();
     await press(which, "Open");
-    expect(await screen.findByRole("dialog", { name: "Make a recovery code" })).toBeVisible();
+    const offers = await screen.findByRole("dialog", { name: "Make a recovery code" });
     expect(libraryCommands.slice(1)).toEqual([
       { kind: "use-code", code: CODE },
       { kind: "use-code", code: CODE, had: [STUDIO] },
     ]);
+    // What was pressed went with what could not be opened.
+    await press(offers, "Not now");
+    await waitFor(() => expect(screen.getByRole("switch")).toHaveFocus());
   });
 
   it("deletes everything at once from a computer that takes part, after one question", async () => {

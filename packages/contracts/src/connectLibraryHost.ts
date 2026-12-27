@@ -32,13 +32,15 @@ export const ConnectLibraryHostComputer = Schema.Struct({
 export type ConnectLibraryHostComputer = typeof ConnectLibraryHostComputer.Type;
 
 export const ConnectLibraryHostCode = Schema.Union([
-  /** Nothing was read yet since Octant started, so whether there is one is not known. */
+  /** The service has not answered since Octant started, so whether there is one is not known. */
   Schema.Struct({ kind: Schema.Literal("unread") }),
   Schema.Struct({
     kind: Schema.Literal("none"),
     /** There was one, and why it no longer stands. */
     gone: Schema.optional(ConnectLibraryCodeGone),
   }),
+  /** Made here, and the service does not have the file that it is in. That is sent by itself. */
+  Schema.Struct({ kind: Schema.Literal("waits") }),
   Schema.Struct({
     kind: Schema.Literal("stands"),
     /** The computer it was made on, and when this one first saw it. */
@@ -81,8 +83,11 @@ export const ConnectLibraryHostStatus = Schema.Struct({
   ),
   /** All of it goes at this time, unless somebody stops it. */
   goesAt: Schema.optional(UtcTimestamp),
-  /** Sync through a folder or a bucket is on here, and stops when this is turned on. */
-  otherStoreIsOn: Schema.optional(Schema.Literal(true)),
+  /**
+   * This computer syncs through a folder or a bucket. One that is only in use
+   * stops when this is turned on, and one it has joined has to be left first.
+   */
+  otherStore: Schema.optional(Schema.Literals(["in-use", "joined"])),
 });
 export type ConnectLibraryHostStatus = typeof ConnectLibraryHostStatus.Type;
 export const decodeConnectLibraryHostStatus = Schema.decodeUnknownSync(
