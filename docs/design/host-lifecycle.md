@@ -965,6 +965,12 @@ source. A skipped checkout or a cancelled job gets no retry. These limits
 cover the whole checkout because a slow fetch can keep making progress
 without reaching Git's low-speed threshold. They leave test budgets alone.
 
+The Ubuntu sandbox and desktop jobs [install their packages](../../scripts/ci-install-ubuntu-packages.sh)
+using the runner image's APT indexes first. This avoids downloading fresh
+indexes on every run and can select an older package version. If installation
+fails, the job refreshes the indexes without translations and retries the same
+packages once. A failed refresh or retry fails the job.
+
 The long suites are split into shares across machines so that no job takes
 much longer than the others, since the slowest one decides how long a merge
 takes. The web, server unit and serial server process jobs assign the slowest
