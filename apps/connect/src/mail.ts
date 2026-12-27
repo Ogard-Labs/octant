@@ -296,6 +296,25 @@ export function waysInMail(input: {
   };
 }
 
+/** That somebody without a computer that may do it at once ordered the whole artifact library to go. */
+export function libraryGoesMail(input: {
+  readonly to: string;
+  readonly address: string;
+  readonly at: number;
+  readonly goesAt: number;
+}): Mail {
+  return {
+    to: input.to,
+    subject: "Your artifacts on Octant Connect will be deleted",
+    text: [
+      `At ${time(input.at)}, somebody signed in to your Octant Connect at ${new URL(input.address).host} and asked for every artifact it keeps for you to be deleted. It happens at ${time(input.goesAt)}. What is on your computers stays there.`,
+      "",
+      "If it was not you, open Octant on one of your computers, go to Settings › Computers & devices › Sync, and stop it. Then remove the passkeys you do not know.",
+      "",
+    ].join("\r\n"),
+  };
+}
+
 /** The code that opens the panel, for the one address it is sent to. */
 export function panelCodeMail(input: Parameters<typeof codeMail>[0]): Mail {
   const { host } = new URL(input.address);

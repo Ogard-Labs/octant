@@ -2,9 +2,9 @@
 // hub. Where the hub grant ticks Push, each checked push message (with the
 // phone's platform and token) goes to the hub over the signed member link so
 // the hub sends it directly to Apple (APNs) or Google (FCM) with the hub's own
-// credentials. If the hub is unreachable or refuses, the host sends directly
-// itself when its own push sender is enabled and holds credentials; otherwise
-// the delivery is reported as not sent.
+// credentials. If the hub is unreachable or refuses, the host sends itself
+// when its own push sender is on and has a way to; otherwise the delivery is
+// reported as not sent.
 
 import { genericPushAlert } from "@octant/domain/push-notification-policy";
 import { permitsPush, type PushAudience } from "../push/pushAudience";
@@ -49,7 +49,7 @@ export function createHubPushHandoffSlot(): HubPushHandoffSlot {
 export interface HubPushDeliveryTransportOptions {
   readonly audience: PushAudience;
   readonly showLabels?: (deviceId: string, hostId: string) => boolean;
-  /** This host's direct APNs/FCM transport is the only path in pilot mode. */
+  /** This host's own way, with its keys or through a notification service, is the only path in pilot mode. */
   readonly direct: PushDeliveryTransport;
   readonly handoff: () => HubPushHandoffPort | undefined;
 }
@@ -82,6 +82,7 @@ export function createHubPushDeliveryTransport(
       : {
           available: () => open() && directChannels.available(),
           stopped: () => !open() || directChannels.stopped(),
+          follows: directChannels.follows,
           create: async () => (open() ? directChannels.create() : closed),
           remove: directChannels.remove,
           end: directChannels.end,
@@ -98,6 +99,7 @@ export function createHubPushDeliveryTransport(
         };
   return {
     ...(liveActivityChannels === undefined ? {} : { liveActivityChannels }),
+    liveStatusPassesService: () => options.direct.liveStatusPassesService?.() === true,
     providerDelivery: () => {
       if (audience.mode === "off" || audience.mode === "invalid") return "unavailable";
       return audience.mode === "on" && options.handoff()?.granted() === true
@@ -118,6 +120,8 @@ export function createHubPushDeliveryTransport(
       const port = pilot ? undefined : options.handoff();
       if (input.current?.() === false) return withdrawn;
       if (port === undefined || !port.granted()) return options.direct.send(input);
+      const passesService = () => options.direct.liveStatusPassesService?.() === true;
+      const builtForService = passesService();
       const handed = await port.hand(
         {
           version: 2,
@@ -135,6 +139,11 @@ export function createHubPushDeliveryTransport(
       // A late answer stops fallback. It cannot prove a missing hub reply was a cancellation.
       if (input.current?.() === false) {
         return handed.status === "unreachable" ? unconfirmed : withdrawn;
+      }
+      // A live status names this computer only where no service reads it. One
+      // built before the person chose a service is not sent there: the next is.
+      if (message.type === "live-status" && passesService() !== builtForService) {
+        return { kind: "failed", retryable: true, category: "provider-unavailable" };
       }
       if (options.direct.providerDelivery() === "available") {
         return options.direct.send(input);

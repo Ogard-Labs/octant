@@ -6,6 +6,7 @@ import {
 } from "@octant/client-runtime/connect-words";
 import { isConnectHostCommand, type ConnectHostSignIn } from "@octant/contracts/octant-connect";
 import { connectAddressFromTyped } from "@octant/domain";
+import { PUBLIC_OCTANT_CONNECT } from "@octant/domain/public-octant-connect";
 import { useId, useState, type ReactNode } from "react";
 import { useSettingsDisplay } from "../privacy/displayMask";
 import { SettingRow, SettingsAddField, SettingsState } from "../settings/primitives";
@@ -16,10 +17,15 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { useBrowserAnswer } from "./useBrowserAnswer";
 import type { ConnectHost, ConnectLook } from "./useConnectHost";
 
+const TURNS_ON =
+  "Signing in also turns on remote access on this computer, for the devices you accept.";
+
 /**
  * Signing this computer in to an Octant Connect: the address, then a way to
  * sign in, then the code or the browser. Rows for a Settings group and for
- * first run's Optional setup alike. Nothing is contacted before Continue.
+ * first run's Optional setup alike. The address is asked for only where Octant
+ * comes with none, or the person wants a server of their own. Nothing is
+ * contacted before the person presses a button.
  */
 export function ConnectSignIn(props: {
   readonly connect: ConnectHost;
@@ -30,8 +36,12 @@ export function ConnectSignIn(props: {
 }) {
   const { connect } = props;
   const display = useSettingsDisplay();
+  const [ownServer, setOwnServer] = useState(
+    PUBLIC_OCTANT_CONNECT === undefined ||
+      (props.startAddress !== undefined && props.startAddress !== PUBLIC_OCTANT_CONNECT),
+  );
   const [address, setAddress] = useState(
-    props.startAddress === undefined ? "" : connectAddressName(props.startAddress),
+    props.startAddress === undefined || !ownServer ? "" : connectAddressName(props.startAddress),
   );
   const [found, setFound] = useState<ConnectLook>();
   const [email, setEmail] = useState("");
@@ -49,6 +59,13 @@ export function ConnectSignIn(props: {
   const told = anothers ? connectRefusalWords("another-account") : browserProblem;
   const browserError =
     told === undefined ? null : <SettingsState kind="error">{told}</SettingsState>;
+
+  const goTo = (own: boolean) => {
+    setOwnServer(own || PUBLIC_OCTANT_CONNECT === undefined);
+    setFound(undefined);
+    setProblem(undefined);
+    setBrowserProblem(undefined);
+  };
 
   if (waiting?.returns === true) {
     return (
@@ -74,7 +91,15 @@ export function ConnectSignIn(props: {
     );
   }
 
-  if (found === undefined) {
+  // The service Octant comes with mails a code and takes a passkey, and is
+  // asked nothing just to say so.
+  const service =
+    found === undefined
+      ? ownServer || PUBLIC_OCTANT_CONNECT === undefined
+        ? undefined
+        : { address: PUBLIC_OCTANT_CONNECT, email: true, passkeys: true, provider: undefined }
+      : { ...found.about, passkeys: found.passkeys };
+  if (service === undefined) {
     const next = async () => {
       const origin = connectAddressFromTyped(address);
       if (origin === undefined) {
@@ -92,13 +117,30 @@ export function ConnectSignIn(props: {
         <ConnectFieldRow
           autoComplete="off"
           busy={connect.busy}
-          description="Your own Octant Connect, or that of someone you trust."
+          description={
+            PUBLIC_OCTANT_CONNECT === undefined
+              ? "Your own Octant Connect, or that of someone you trust."
+              : `Your own Octant Connect, or that of someone you trust. Phone notifications still go through ${connectAddressName(PUBLIC_OCTANT_CONNECT)}, since only it can send to the Octant app.`
+          }
           focused={props.focused === true}
           label="Address"
-          more="Nothing is contacted until you press Continue. Signing in also turns on remote access on this computer, for the devices you accept. Ogard Labs runs no Octant Connect."
+          more={`Nothing is contacted until you press Continue. ${TURNS_ON}`}
           onSubmit={next}
           placeholder="octant.example.com"
           problem={problem}
+          secondary={
+            PUBLIC_OCTANT_CONNECT === undefined ? null : (
+              <OctantButton
+                disabled={connect.busy}
+                onClick={() => goTo(false)}
+                size="sm"
+                type="button"
+                variant="ghost"
+              >
+                Use {connectAddressName(PUBLIC_OCTANT_CONNECT)}
+              </OctantButton>
+            )
+          }
           settingId="connect-address"
           setValue={(value) => {
             setAddress(value);
@@ -111,12 +153,11 @@ export function ConnectSignIn(props: {
       </>
     );
   }
-  const { about } = found;
 
   const askForCode = async () => {
     const command = {
       kind: "ask-email-code",
-      address: about.address,
+      address: service.address,
       email: email.trim(),
     } as const;
     setBrowserProblem(undefined);
@@ -124,42 +165,48 @@ export function ConnectSignIn(props: {
     else setProblem((await connect.run(command)).refused);
   };
   const askBrowser = async (kind: "ask-passkey" | "ask-provider") => {
-    const { refused, status } = await connect.run({ kind, address: about.address });
+    const { refused, status } = await connect.run({ kind, address: service.address });
     setProblem(undefined);
     setBrowserProblem(refused);
     if (refused === undefined) openSignInPage(props.externalUrlHost, status?.signIn);
   };
+  const name = connectAddressName(service.address);
+  const addressRow = (
+    <SettingRow
+      description={display.text(name, "host")}
+      label="Address"
+      scope="host"
+      settingId="connect-address"
+    >
+      <OctantButton
+        disabled={connect.busy}
+        onClick={() => goTo(true)}
+        size="sm"
+        type="button"
+        variant={ownServer ? "secondary" : "ghost"}
+      >
+        {ownServer ? "Change" : "Use another server"}
+      </OctantButton>
+    </SettingRow>
+  );
   return (
     <>
-      <SettingRow
-        description={display.text(connectAddressName(about.address), "host")}
-        label="Address"
-        scope="host"
-        settingId="connect-address"
-      >
-        <OctantButton
-          disabled={connect.busy}
-          onClick={() => {
-            setFound(undefined);
-            setProblem(undefined);
-            setBrowserProblem(undefined);
-          }}
-          size="sm"
-          type="button"
-          variant="secondary"
-        >
-          Change
-        </OctantButton>
-      </SettingRow>
+      {ownServer ? addressRow : null}
       <ConnectFieldRow
         autoComplete="email"
         busy={connect.busy}
         description={
-          about.email
-            ? "An eight-digit code is mailed to you."
-            : "It sends no mail. Print a code where it runs, and type it here."
+          !ownServer
+            ? `${name} mails you an eight-digit code.`
+            : service.email
+              ? "An eight-digit code is mailed to you."
+              : "It sends no mail. Print a code where it runs, and type it here."
         }
+        focused={!ownServer && props.focused === true}
         label="Email address"
+        {...(ownServer
+          ? {}
+          : { more: `Nothing is contacted until you press a button here. ${TURNS_ON}` })}
         onSubmit={askForCode}
         placeholder="you@example.com"
         problem={problem}
@@ -168,11 +215,11 @@ export function ConnectSignIn(props: {
           setProblem(undefined);
         }}
         settingId="connect-email"
-        submitLabel={about.email ? "Send code" : "Continue"}
+        submitLabel={service.email ? "Send code" : "Continue"}
         type="email"
         value={email}
       />
-      {found.passkeys !== true ? null : (
+      {service.passkeys !== true ? null : (
         <SettingRow
           description="Your fingerprint, face or screen lock, if you added a passkey before."
           label="Passkey"
@@ -190,10 +237,10 @@ export function ConnectSignIn(props: {
           </OctantButton>
         </SettingRow>
       )}
-      {about.provider === undefined ? null : (
+      {service.provider === undefined ? null : (
         <SettingRow
           description="Opens in your browser."
-          label={about.provider.name}
+          label={service.provider.name}
           scope="host"
           settingId="connect-provider"
         >
@@ -204,10 +251,11 @@ export function ConnectSignIn(props: {
             type="button"
             variant="secondary"
           >
-            Sign in with {about.provider.name}
+            Sign in with {service.provider.name}
           </OctantButton>
         </SettingRow>
       )}
+      {ownServer ? null : addressRow}
       {browserError}
     </>
   );

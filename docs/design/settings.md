@@ -445,9 +445,21 @@ Sound, Banner and sound, or Off for every banner; Banner by default in the
 desktop app and Off in a browser; kept on this device only) and its **Show
 notices in the app** switch, off by default, a row of its own
 ([Workspace: Desktop notifications](workspace.md#desktop-notifications)), then
-what Octant sends while a person is away: **Phone notifications**, whose
-Apple push key and Google service account are rows in the same group as its
-switches, each saying whether it is stored, with **Add key…** or **Add
+what Octant sends while a person is away: **Phone notifications**, whose second
+row, **Send through**, chooses between a [phone notification
+service](octant-connect.md#phone-notifications) and **Your own keys** and says
+under the choice who can read what. It offers **Octant's service** once there is
+one, and **Octant Connect server…**, which opens the address in a Settings
+form dialog, filled in with the Connect this computer is signed in to. The
+address is kept only when a service answers there. With **Your own keys** the
+Apple push key and Google service account are rows in the same group, with
+**Development build**, and they are hidden while a service sends, since nothing
+uses them then. Where [Octant comes with a
+service](octant-connect.md#the-address-octant-comes-with), the switch says that
+notifications go through it and that it cannot read their text, and **Send
+through** and its rows are in a closed **Advanced** fold, since another server or
+your own keys reach only an app the person built and signed themselves. The fold
+names the way in use when it is another one. Each key row says whether it is stored, with **Add key…** or **Add
 account…** opening the fields in a Settings form dialog (a key is set once,
 so its four fields no longer fill the page every visit). The group's last row,
 in the shared notice as Automation notifications ends its group (a grey box
@@ -1205,7 +1217,10 @@ shows one line saying so.
 
 - **Signed out,** the section is one group: **Address** with **Continue**, then the
   ways that service offers: **Email address** with its send button, **Passkey**
-  when one can work there, and the provider's button. After a mail, a row asks
+  when one can work there, and the provider's button. Where [Octant comes with an
+  address](octant-connect.md#the-address-octant-comes-with), the group starts with
+  **Email address** and **Passkey** for it, and **Address** is the last row, with
+  **Use another server**. After a mail, a row asks
   for its eight-digit code. After a passkey or a provider it says **Finish in your browser**,
   with **Open it again** and **Cancel**, and goes on by itself. A refusal is
   said in red under its field. **Set up your own Octant Connect** is a fold with

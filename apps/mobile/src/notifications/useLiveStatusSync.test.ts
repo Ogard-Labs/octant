@@ -13,6 +13,7 @@ import {
   type MobileNotificationPermissionPort,
   type NotificationPermissionStatus,
 } from "./notificationPermissionPort";
+import { createPushRegistrationBook, type PushRegistrationBook } from "./pushRegistrationBook";
 import { useLiveStatusSync } from "./useLiveStatusSync";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -121,6 +122,7 @@ function phone(
     /** The push token of a card the phone still shows from earlier. */
     readonly ownCard?: string;
     readonly hostsWritten?: () => boolean;
+    readonly namesWritten?: () => boolean;
     /** Whether the system shows a card for the state it is given; it does unless told otherwise. */
     readonly draws?: (counts: { readonly working: number; readonly needsYou: number }) => boolean;
   } = {},
@@ -133,6 +135,9 @@ function phone(
   const writeWidgetSnapshot = vi.fn(async (_snapshot: string) => true);
   const setLiveStatusHosts = vi.fn(
     async (_hostIds: ReadonlyArray<string>) => options.hostsWritten?.() ?? true,
+  );
+  const setComputerNames = vi.fn(
+    async (_names: Readonly<Record<string, string>>) => options.namesWritten?.() ?? true,
   );
   const events: {
     activityToken: ((event: LiveStatusPushTokenEvent) => void) | undefined;
@@ -150,6 +155,7 @@ function phone(
     removeWidgetHost,
     writeWidgetSnapshot,
     setLiveStatusHosts,
+    setComputerNames,
     subscribeLiveStatusPushToken(listener) {
       events.activityToken = listener;
       return () => {
@@ -178,6 +184,7 @@ function phone(
     updateLiveStatus,
     endLiveStatus,
     setLiveStatusHosts,
+    setComputerNames,
     writeWidgetSnapshot,
     events,
   };
@@ -220,6 +227,7 @@ async function open(
   permission: MobileNotificationPermissionPort,
   first: Shown,
   preferences = createLiveStatusPreferencesStore(memoryStorage()),
+  registrations?: PushRegistrationBook,
 ) {
   function Harness(props: Shown) {
     useLiveStatusSync({
@@ -244,6 +252,7 @@ async function open(
       transportForHost: (id) => (id === hostId ? props.transport : undefined),
       permission,
       preferences,
+      registrations,
     });
     return null;
   }
@@ -489,6 +498,39 @@ describe("an iPhone a computer can start the Live Activity on", () => {
     expect(computer.statusReads()).toBe(1);
   });
 
+  it("keeps its token from a computer that sends through a service until notifications are on", async () => {
+    const service = "https://connect.example.com";
+    const computer = {
+      push: { ...CAN_SEND, service, liveStatus: false } as unknown,
+      delivery: "starts" as const,
+    };
+    const reached = connection(computer);
+    const iphone = phone("ios", { startToken: "start-token-1" });
+    const book = createPushRegistrationBook(memoryStorage());
+    const record = { hostId, deviceId: "device-1", tokenDigest: "digest" };
+
+    await open(iphone.permission, reached, undefined, book);
+    // The phone draws its own card meanwhile, which nobody else hears of.
+    expect(iphone.updateLiveStatus).toHaveBeenCalledWith(hostId, expect.any(String));
+    expect(reached.registrations).toEqual([]);
+
+    // The person taps Turn on: the computer now follows, and is asked at once.
+    computer.push = { ...CAN_SEND, service };
+    await act(async () => book.record(record));
+    await settle();
+    expect(reached.registrations).toEqual([
+      { version: 1, platform: "ios", pushToStartToken: "start-token-1", threadTitles: false },
+    ]);
+    expect(liveStatusStarts.get(hostId)).toBe("starts");
+
+    // A rotated token is no new yes, so nothing is asked again for it.
+    const reads = reached.statusReads();
+    await act(async () => book.record({ ...record, tokenDigest: "digest-2" }));
+    await settle();
+    expect(reached.statusReads()).toBe(reads);
+    expect(reached.registrations).toHaveLength(1);
+  });
+
   it("reports the card it still shows from earlier, so the computer goes on updating that one", async () => {
     const computer = connection({ push: CAN_SEND, delivery: "updates" });
     const iphone = phone("ios", { startToken: "start-token-1", ownCard: "activity-token-0" });
@@ -562,6 +604,38 @@ describe("an iPhone a computer can start the Live Activity on", () => {
     await show(computer);
     expect(iphone.setLiveStatusHosts.mock.calls.length).toBe(failed + 1);
     expect(iphone.setLiveStatusHosts).toHaveBeenLastCalledWith([hostId]);
+  });
+
+  it("keeps the names computers are known by for the system side, and drops one that went", async () => {
+    const laptop = "22222222-2222-4222-8222-222222222222";
+    const computer = connection({ push: CAN_SEND, delivery: "starts" });
+    let written = false;
+    const iphone = phone("ios", { startToken: "start-token-1", namesWritten: () => written });
+    const both = [
+      { hostId, label: "Studio\u202E Mac" },
+      { hostId: laptop, label: "Laptop" },
+    ];
+
+    const { show } = await open(iphone.permission, { ...computer, hosts: both });
+    // A name goes on the card as a card shows it, without what could reorder it.
+    expect(iphone.setComputerNames).toHaveBeenLastCalledWith({
+      [hostId]: "Studio Mac",
+      [laptop]: "Laptop",
+    });
+
+    // Written again after a write that failed, and then only when it changes.
+    written = true;
+    await show({ ...computer, hosts: both });
+    const writes = iphone.setComputerNames.mock.calls.length;
+    await show({ ...computer, hosts: both });
+    expect(iphone.setComputerNames).toHaveBeenCalledTimes(writes);
+
+    await show({ ...computer, hosts: [{ hostId, label: "Desk" }] });
+    expect(iphone.setComputerNames).toHaveBeenCalledTimes(writes + 1);
+    expect(iphone.setComputerNames).toHaveBeenLastCalledWith({ [hostId]: "Desk" });
+
+    await show({ ...computer, health: "unauthorized" });
+    expect(iphone.setComputerNames).toHaveBeenLastCalledWith({});
   });
 
   it("takes a computer that signed this phone out off the followed list and forgets its choices", async () => {

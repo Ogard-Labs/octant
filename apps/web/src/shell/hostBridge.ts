@@ -414,6 +414,7 @@ export type HubAdministrationOperation =
   | "relay"
   | "relay-device"
   | "push-sender-status"
+  | "push-sender-route"
   | "push-sender-deliveries"
   | "push-sender-device-stop"
   | "push-sender-test"

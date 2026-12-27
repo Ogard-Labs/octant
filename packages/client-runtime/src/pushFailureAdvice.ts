@@ -1,9 +1,9 @@
 import type { RemotePushTestResultV1 } from "@octant/contracts";
 
 /**
- * One plain sentence per closed failure reason: what Apple or Google said, and
- * the one thing the person does about it. Shared by the phone and the desktop
- * so both name the same fix.
+ * One plain sentence per closed failure reason: what Apple, Google or the
+ * notification service said, and the one thing the person does about it.
+ * Shared by the phone and the desktop so both name the same fix.
  */
 export function pushFailureAdvice(category: string | undefined): string {
   switch (category) {
@@ -25,6 +25,16 @@ export function pushFailureAdvice(category: string | undefined): string {
       return "Apple or Google is limiting messages for now. Try again in a minute.";
     case "platform-unreachable":
       return "The computer could not reach Apple or Google.";
+    case "service-unreachable":
+      return "The computer could not reach its notification service. Check its internet connection, or try again later.";
+    case "service-busy":
+      return "The notification service is limiting messages for now. Try again in a minute.";
+    case "service-wrong-app":
+      return "The notification service cannot send to this app. An app you built yourself needs your own keys on the computer.";
+    case "service-not-offered":
+      return "The notification service cannot send to this kind of phone.";
+    case "service-failed":
+      return "The notification service could not deliver the notification. Try again later.";
     case "provider-unavailable":
       return "Notifications are off on the computer, or it holds no Apple or Google key.";
     default:

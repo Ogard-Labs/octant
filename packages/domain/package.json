@@ -244,9 +244,13 @@
     "./repository-bootstrap-policy": "./src/repositoryBootstrapPolicy.ts",
     "./fleet-update-policy": "./src/fleetUpdatePolicy.ts",
     "./octant-connect-policy": "./src/octantConnectPolicy.ts",
+    "./public-octant-connect": "./src/publicOctantConnect.ts",
+    "./phone-notification-service-policy": "./src/phoneNotificationServicePolicy.ts",
     "./octant-connect-circle": "./src/octantConnectCircle.ts",
     "./connect-library-forms": "./src/connectLibraryForms.ts",
+    "./connect-library-key-file": "./src/connectLibraryKeyFile.ts",
     "./connect-library-recovery": "./src/connectLibraryRecovery.ts",
+    "./connect-library-rights": "./src/connectLibraryRights.ts",
     "./connect-library-rows": "./src/connectLibraryRows.ts",
     "./connect-library-standing": "./src/connectLibraryStanding.ts",
     "./connect-library-writing": "./src/connectLibraryWriting.ts"

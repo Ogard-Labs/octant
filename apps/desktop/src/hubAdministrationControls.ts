@@ -29,6 +29,7 @@ import {
   decodeHubDirectPushEnvironmentRequest,
   decodeHostPushDeviceRequestV1,
   decodeHubDirectPushSwitchRequest,
+  decodePushSenderRouteRequest,
   decodeHubLeaveRequest,
   decodeHubOfferRequest,
   decodeHubOfferWithdrawRequest,
@@ -320,8 +321,14 @@ export const HUB_ADMINISTRATION_OPERATIONS = {
     path: "/api/desktop/hub/relay/devices",
     decodeBody: decodeHubRelayDeviceRequest,
   },
-  // This host's own direct push sender: available on any host, not only a hub.
+  // How this host sends to its phones: available on any host, not only a hub.
   "push-sender-status": { method: "GET", path: "/api/desktop/push-sender" },
+  // Through a notification service, or with this computer's own keys.
+  "push-sender-route": {
+    method: "POST",
+    path: "/api/desktop/push-sender/route",
+    decodeBody: decodePushSenderRouteRequest,
+  },
   // The phones that receive this computer's notifications, how the last one ended, and a test.
   "push-sender-deliveries": { method: "GET", path: "/api/desktop/push-sender/deliveries" },
   "push-sender-device-stop": {

@@ -1,6 +1,7 @@
 import { addressKey, readAddress } from "./address.ts";
 import { mintServerCode } from "./keys.ts";
 import { SIGN_UP_MODES, SIGN_UP_NUMBERS, type SignUpMode } from "./admissions.ts";
+import { GB } from "./libraryRecords.ts";
 import { ConnectStore } from "./store.ts";
 
 const USAGE = `Octant Connect, on the server that runs it:
@@ -11,7 +12,7 @@ const USAGE = `Octant Connect, on the server that runs it:
   octant-connect code <email>              print a one-use code for an address, without mail
   octant-connect sign-out <email>          sign out every app and computer of one address
   octant-connect sign-out-everyone         sign out every app and computer
-  octant-connect delete-account <email>    delete an address's account, list, links, profile and thread settings
+  octant-connect delete-account <email>    delete an address's account and all that is kept for it
   octant-connect block <email>             remove an address and keep it from signing up
   octant-connect unblock <email>           let it ask again; it is not added
 
@@ -20,6 +21,11 @@ const USAGE = `Octant Connect, on the server that runs it:
   octant-connect sign-up-per-day <n>       how many may sign up in 24 hours
   octant-connect most-people <n>           how many addresses there may be before sign-up stops
   octant-connect waiting                   who waits to be let in; add lets one in, and mails it
+
+  octant-connect library                   whether artifact libraries are kept, and how much there is
+  octant-connect library <on|off>          take new versions, or not; what is there stays
+  octant-connect library-each <GB>         how much each account may keep
+  octant-connect library-all <GB>          how much all of them may keep together
 
   octant-connect panel-reset               take the passkeys and the authenticator app off the panel
 
@@ -31,6 +37,19 @@ A change applies at once. The service keeps running.`;
 export interface AdminAnswer {
   readonly code: number;
   readonly message: string;
+}
+
+/** After a restore: says which files of the artifact libraries nobody brought, and forgets those. */
+export async function missingFiles({ library }: ConnectStore): Promise<string> {
+  let lost = 0;
+  try {
+    for (const { accountId } of library.accounts()) lost += await library.forgetLost(accountId);
+  } catch {
+    return "\nThe folder with the artifact libraries could not be read. The service looks at it again within a day.";
+  }
+  return lost === 0
+    ? ""
+    : `\n${count(lost, "file")} of the artifact libraries ${lost === 1 ? "is" : "are"} not here. The computers that have them send them again.`;
 }
 
 const done = (message: string): AdminAnswer => ({ code: 0, message });
@@ -49,6 +68,21 @@ function signUpNow({ admissions }: ConnectStore): string {
   return [
     SIGN_UP[mode],
     `At most ${count(perDay, "person", "people")} a day, and ${String(mostPeople)} addresses in all. ${count(admissions.today(), "person", "people")} signed up in the last 24 hours, and ${count(admissions.waiting().length, "address waits", "addresses wait")}.`,
+  ].join("\n");
+}
+
+const size = (bytes: number): string =>
+  bytes >= GB ? `${(bytes / GB).toFixed(1)} GB` : `${String(Math.ceil(bytes / 1_000_000))} MB`;
+
+function libraryNow({ library }: ConnectStore): string {
+  const { allBytes, eachBytes, takes } = library.rules();
+  const { bytes, files } = library.spaceOfAll();
+  return [
+    takes
+      ? "Artifact libraries are on: computers may keep new versions here."
+      : "Artifact libraries are off: nothing new is taken, and what is there can be read and deleted.",
+    `Each account may keep ${size(eachBytes)}, and all of them ${size(allBytes)}. ${count(library.accounts().length, "account")} ${library.accounts().length === 1 ? "keeps" : "keep"} ${size(bytes)} in ${count(files, "file")}.`,
+    "You cannot read any of it.",
   ].join("\n");
 }
 
@@ -87,7 +121,19 @@ export function runAdmin(args: ReadonlyArray<string>, store: ConnectStore): Admi
     store.admissions.setRules({ mode });
     return done(signUpNow(store));
   }
+  if (command === "library") {
+    if (argument === undefined) return done(libraryNow(store));
+    if (argument !== "on" && argument !== "off") return failed("It is on or off.", 2);
+    store.library.setRules({ takes: argument === "on" });
+    return done(libraryNow(store));
+  }
   if (argument === undefined) return failed(USAGE, 2);
+  if (command === "library-each" || command === "library-all") {
+    const most = /^\d{1,5}(\.\d)?$/.test(argument) ? Number(argument) * GB : 0;
+    if (most <= 0) return failed("That is a number of gigabytes, such as 1 or 0.5.", 2);
+    store.library.setRules(command === "library-all" ? { allBytes: most } : { eachBytes: most });
+    return done(libraryNow(store));
+  }
   if (command === "sign-up-per-day" || command === "most-people") {
     const number = /^\d{1,6}$/.test(argument) ? Number(argument) : 0;
     const { least, most } = SIGN_UP_NUMBERS;
@@ -106,7 +152,7 @@ export function runAdmin(args: ReadonlyArray<string>, store: ConnectStore): Admi
       return failed("The backup could not be written. The file must not exist yet.");
     }
     return done(
-      `Wrote ${argument}. It holds email addresses, computer names, profiles and thread settings.`,
+      `Wrote ${argument}. It holds email addresses, computer names, profiles and thread settings, and not the files of artifact libraries, which are in the library folder beside the service's data.`,
     );
   }
   if (command === "restore") {
@@ -152,7 +198,7 @@ export function runAdmin(args: ReadonlyArray<string>, store: ConnectStore): Admi
     case "delete-account":
       return store.deleteAccount(email)
         ? done(
-            `Deleted the account of ${email}: its list, passkeys, provider links, profile and thread settings. Pairings on each computer are untouched. Published links stay until they expire or their computer revokes them.`,
+            `Deleted the account of ${email}: its list, passkeys, provider links, profile, thread settings and artifact library. Pairings on each computer are untouched. Published links stay until they expire or their computer revokes them.`,
           )
         : failed(`${email} has no account.`);
     default:
@@ -167,8 +213,11 @@ if (import.meta.main) {
     process.exit(2);
   }
   const store = new ConnectStore(dataDir);
-  const result = runAdmin(process.argv.slice(2), store);
+  const args = process.argv.slice(2);
+  const result = runAdmin(args, store);
+  const isRestored = args[0] === "restore" && result.code === 0;
+  const more = isRestored ? await missingFiles(store) : "";
   store.close();
-  (result.code === 0 ? console.log : console.error)(result.message);
+  (result.code === 0 ? console.log : console.error)(`${result.message}${more}`);
   process.exit(result.code);
 }

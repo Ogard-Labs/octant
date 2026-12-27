@@ -47,6 +47,40 @@ compose exec -T connect bun -e '
 ' "$inside"
 compose exec -T connect cat "$inside" >"$work/connect.sqlite"
 
+# The files of the artifact libraries, which are locked. One never changes, so
+# what the last backup has is linked from there and takes no room twice. One
+# that is dropped while they are read makes it look at what there is again.
+last=$(find "$BACKUP_DIR" -mindepth 1 -maxdepth 1 -type d -name '20??????T??????Z' | sort | tail -n 1)
+library_files() {
+  rm -rf "$work/library"
+  mkdir "$work/library"
+  # The last line says that the list came whole.
+  compose exec -T connect sh -c \
+    'mkdir -p /data/library && cd /data/library && find . -type f ! -name "*.part" && echo whole' \
+    >"$work/.list"
+  [ "$(tail -n 1 "$work/.list")" = whole ] || return 1
+  sed '$d' "$work/.list" | LC_ALL=C sort >"$work/.there"
+  if [ -n "$last" ] && [ -d "$last/library" ]; then
+    rmdir "$work/library"
+    cp -al "$last/library" "$work/library"
+  fi
+  (cd "$work/library" && find . -type f) | LC_ALL=C sort >"$work/.here"
+  LC_ALL=C comm -23 "$work/.here" "$work/.there" | (cd "$work/library" && xargs -r rm -f --)
+  LC_ALL=C comm -13 "$work/.here" "$work/.there" >"$work/.new"
+  [ ! -s "$work/.new" ] ||
+    docker compose -f "$COMPOSE_FILE" exec -T connect tar -C /data/library -cf - -T - \
+      <"$work/.new" | tar -C "$work/library" -xf -
+  (cd "$work/library" && find . -type f) | LC_ALL=C sort | cmp -s - "$work/.there"
+}
+attempt=1
+until library_files; do
+  [ "$attempt" -lt 3 ] || { echo "The artifact libraries could not be read." >&2; exit 1; }
+  attempt=$((attempt + 1))
+  sleep 2
+done
+find "$work/library" -mindepth 1 -type d -empty -delete
+rm -f "$work/.list" "$work/.there" "$work/.here" "$work/.new"
+
 # A published page is put in place whole, so only the list of them can move
 # while it is read. Then it is read again.
 attempt=1

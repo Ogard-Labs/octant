@@ -57,8 +57,11 @@ export interface ConnectPanelProps {
   readonly onPairInstead?: (() => void) | undefined;
   /** Leaves for the threads once this phone is in; without it the computers are shown at once. */
   readonly onDone?: (() => void) | undefined;
-  /** The offer to turn notifications on, shown where the steps end. */
-  readonly notifications?: ReactNode;
+  /**
+   * The question about notifications the way in ends on, which leads to the
+   * threads itself. Absent where this phone can have none.
+   */
+  readonly notificationStep?: ((onDone: () => void) => ReactNode) | undefined;
 }
 
 /**
@@ -71,6 +74,7 @@ export function ConnectPanel(props: ConnectPanelProps) {
   const status = useConnectStatus(connect);
   // Shown once, to the person who just came through the steps.
   const [arriving, setArriving] = useState(false);
+  const [asking, setAsking] = useState(false);
   const { problem, signIn, signedIn } = status ?? {};
   const inNow = signIn === undefined && signedIn?.ended === false ? signedIn : undefined;
   const isIn = inNow?.standing.kind === "in";
@@ -104,17 +108,19 @@ export function ConnectPanel(props: ConnectPanelProps) {
     return <ConnectAcceptance connect={connect} signedIn={inNow} />;
   }
   if (arriving && props.onDone !== undefined) {
-    const { onDone } = props;
+    const { notificationStep, onDone } = props;
+    const leave = () => {
+      setArriving(false);
+      onDone();
+    };
+    if (asking && notificationStep !== undefined) return notificationStep(leave);
     return (
       <ConnectArrival
+        asksMore={notificationStep !== undefined}
         computers={props.computers}
         connect={connect}
         hosts={props.hosts}
-        notifications={props.notifications}
-        onDone={() => {
-          setArriving(false);
-          onDone();
-        }}
+        onDone={notificationStep === undefined ? leave : () => setAsking(true)}
         signedIn={inNow}
       />
     );

@@ -35,6 +35,9 @@ export const libraryPlaceText = (
 /** The text a row's writing key signs for a file of either kind, by its digest. */
 export const libraryFileText = (digest: string): string => `octant/library-file/v1|${digest}`;
 
+/** The text a host identity key signs to say that rows are over, by the digest of which they are. */
+export const libraryOverText = (digest: string): string => `octant/library-over/v1|${digest}`;
+
 /** The text a recovery code signs beside it, where it was at hand. */
 export const libraryCodeHereText = (digest: string): string =>
   `octant/library-code-here/v1|${digest}`;

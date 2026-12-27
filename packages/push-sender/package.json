@@ -1,0 +1,22 @@
+{
+  "name": "@octant/push-sender",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/directPushSenders.ts"
+  },
+  "scripts": {
+    "fmt": "oxfmt",
+    "fmt:check": "oxfmt --check",
+    "test": "bun ../../scripts/run-verification.ts run vitest run",
+    "typecheck": "bun ../../scripts/run-verification.ts run tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@octant/contracts": "workspace:*",
+    "@octant/domain": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

@@ -15,7 +15,7 @@ import {
   buildPushAlert,
   genericPushAlert,
 } from "@octant/domain/push-notification-policy";
-import { liveActivityApsOf } from "./directPushSenders";
+import { liveActivityApsOf } from "@octant/push-sender";
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..");
 const pushModuleRoot = join(repoRoot, "apps", "mobile", "modules", "octant-push");
