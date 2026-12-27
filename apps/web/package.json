@@ -15,8 +15,8 @@
   },
   "dependencies": {
     "@base-ui/react": "1.10.0",
-    "@fontsource-variable/fraunces": "6.0.0",
-    "@fontsource-variable/geist": "6.0.0",
+    "@fontsource-variable/fraunces": "5.3.1",
+    "@fontsource-variable/geist": "5.3.1",
     "@fontsource-variable/geist-mono": "6.0.0",
     "@fontsource-variable/plus-jakarta-sans": "6.0.0",
     "@octant/client-runtime": "workspace:*",
