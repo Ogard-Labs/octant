@@ -8,7 +8,7 @@ import {
   AUTOMATION_UI_TEST_NOW,
   automationDefinitionFixture,
   automationSummaryFixture,
-} from "../automation/automationTestFixtures";
+} from "@octant/domain/automation-fixtures";
 import { useState, type ComponentProps } from "react";
 import { EnvironmentAddMenu } from "./EnvironmentAddMenu";
 import { EnvironmentRoutines } from "./EnvironmentRoutines";

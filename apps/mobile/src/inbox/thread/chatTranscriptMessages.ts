@@ -2,6 +2,7 @@ import { mobileChatMessages, type MobileChatMessage } from "@octant/client-runti
 import type { ChatAttempt, ChatContentId, ChatThreadView } from "@octant/contracts";
 import { withoutFollowUpBlocks } from "@octant/domain/chat-message-parts";
 import { isLiveChatAttempt } from "./turnActivity";
+import { t } from "../../language/translate";
 
 interface TranscriptMessage extends MobileChatMessage {
   readonly reply?: {
@@ -29,7 +30,7 @@ export function chatTranscriptMessages(view: ChatThreadView): ReadonlyArray<Tran
       );
       const raw = complete
         ? fragments.map((item) => item?.content.body).join("")
-        : "Reply unavailable.";
+        : t("Reply unavailable.");
       const body = withoutFollowUpBlocks(raw, { streaming: isLiveChatAttempt(attempt) });
       // The host derives parts per fragment. They describe the displayed text
       // only when a single body arrived intact, with no hidden follow-up block.

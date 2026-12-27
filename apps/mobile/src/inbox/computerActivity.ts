@@ -3,16 +3,17 @@ import type { MobileInboxRow } from "@octant/client-runtime";
 import { mobileThreadShelf } from "./threadArrangement";
 import { threadRowState } from "./threadRowState";
 import type { RecapItem } from "./useAwayRecap";
+import { t } from "../language/translate";
 
 export const activityStates = ["asking", "failed", "working", "finished"] as const;
 export type ActivityState = (typeof activityStates)[number];
 
 export const activityLabels = {
-  asking: "Needs you",
-  failed: "Failed",
-  working: "Working",
-  finished: "Finished",
-  recent: "Other threads",
+  asking: t("Needs you"),
+  failed: t("Failed"),
+  working: t("Working"),
+  finished: t("Finished"),
+  recent: t("Other threads"),
 } as const;
 
 const emptyCounts = () => ({ asking: 0, failed: 0, working: 0, finished: 0 });
@@ -173,7 +174,7 @@ export function reviewStep(
     row.status !== "archived" &&
     mobileThreadShelf(row, now) === "active" &&
     activityState(row, now) === "asking";
-  const state = !active ? "Unavailable" : waiting(active) ? "Waiting" : "Resolved";
+  const state = !active ? t("Unavailable") : waiting(active) ? t("Waiting") : t("Resolved");
   for (let position = queue.position + 1; position < queue.items.length; position++) {
     const candidate = queue.items[position];
     if (!candidate || !current.has(candidate.hostId)) continue;

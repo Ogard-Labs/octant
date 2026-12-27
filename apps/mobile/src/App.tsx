@@ -39,6 +39,7 @@ import type { MobilePairingRefusals } from "./session/MobileHostSessionHub";
 import { reclaimFilePreviewCache } from "./surfaces/filePreviewCache";
 import { reclaimReadAloudCache } from "./voice/expoReadAloudPlayer";
 import { useDistilledFonts } from "./theme/useDistilledFonts";
+import { t } from "./language/translate";
 
 function AppShell(props: React.ComponentProps<typeof ThemedShell>) {
   return (
@@ -115,8 +116,8 @@ function ThemedShell(props: {
           >
             <Text maxFontSizeMultiplier={1.3} style={styles.mockBannerText}>
               {props.onLeaveDemo === undefined
-                ? `Mock data · ${props.mockScenario.label}`
-                : "Offline demo · sample data"}
+                ? t`Mock data · ${props.mockScenario.label}`
+                : t("Offline demo · sample data")}
             </Text>
             {props.onLeaveDemo === undefined ? null : (
               <Pressable
@@ -126,7 +127,7 @@ function ThemedShell(props: {
                 testID="mobile-demo-leave"
               >
                 <Text maxFontSizeMultiplier={1.3} style={[styles.mockBannerText, styles.demoExit]}>
-                  Leave demo
+                  {t("Leave demo")}
                 </Text>
               </Pressable>
             )}

@@ -79,6 +79,7 @@ import type { ThreadChangeNotice } from "./threadChanges";
 import { reuseRows, visibleThreadRows } from "./threadRowReuse";
 import { createReadingPositions, type ReadingPositions } from "./thread/readingPositions";
 import { useAwayRecap, type RecapItem, type VisitBriefing } from "./useAwayRecap";
+import { t } from "../language/translate";
 
 export interface MobileProjectRecord {
   readonly hostId: string;
@@ -102,6 +103,8 @@ export interface MobileThreads extends MobileThreadActions {
   readonly rows: ReadonlyArray<MobileInboxRow>;
   /** Last successful read time on each current pairing with a complete list. */
   readonly currentLists: ReadonlyMap<MobileRemoteTransport, number>;
+  /** False while the list kept from the last run is still being read. */
+  readonly keptListRead: boolean;
   readonly recap: ReadonlyArray<RecapItem>;
   readonly briefing: VisitBriefing;
   readonly dismissRecap: () => void;
@@ -905,7 +908,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
         setError(
           cause instanceof MobileInboxFailure
             ? cause.message
-            : "Could not load threads from your computers.",
+            : t("Could not load threads from your computers."),
         );
       } finally {
         if (requestGuard.isCurrent(request)) setLoading(false);
@@ -1622,6 +1625,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       ...actions,
       rows,
       currentLists,
+      keptListRead: restored || !keeps,
       recap,
       briefing,
       dismissRecap,
@@ -1661,6 +1665,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       pickerProjects,
       reading,
       recap,
+      restored,
       rows,
       threadNotice,
     ],

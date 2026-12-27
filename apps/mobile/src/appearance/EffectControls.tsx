@@ -11,6 +11,7 @@ import {
   type GroundEffect,
 } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
+import { withinSentence } from "../language/translate";
 import { Text } from "../ui/Text";
 import { EFFECT_OPTIONS, effectOfKind } from "./lookOptions";
 
@@ -151,7 +152,7 @@ function Dial(props: {
     const disabled = less ? props.value <= props.min : props.value >= EFFECT_MAX;
     return (
       <Pressable
-        accessibilityLabel={`${less ? MOBILE_COPY.backgroundDialLess : MOBILE_COPY.backgroundDialMore} ${props.label.toLowerCase()}`}
+        accessibilityLabel={`${less ? MOBILE_COPY.backgroundDialLess : MOBILE_COPY.backgroundDialMore} ${withinSentence(props.label)}`}
         accessibilityRole="button"
         accessibilityState={{ disabled }}
         disabled={disabled}

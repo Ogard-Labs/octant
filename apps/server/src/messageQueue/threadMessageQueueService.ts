@@ -521,7 +521,8 @@ export class ThreadMessageQueueService {
         // of it, and it goes ahead of every message that can still move. One
         // offered to the turn can sit behind a message waiting for the next
         // turn; that one moves back behind the message sent now, so the next
-        // turn still starts with it (a paired phone's Send now never steers).
+        // turn still starts with it when it cannot steer (a message from a
+        // device paired below Full, or by someone else, never does).
         const onTheirWay = (value: (typeof others)[number]) =>
           value.status !== "queued" || this.#steering.has(value.messageId);
         // A restricted device may move only its own message: everyone else's

@@ -12,6 +12,7 @@ import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { BottomSheet } from "../ui/BottomSheet";
 import { Icon } from "../ui/Icon";
 import { Text } from "../ui/Text";
+import { spokenLocale, t, tShared } from "../language/translate";
 
 export interface OutsideContentReviewSheetProps {
   readonly visible: boolean;
@@ -28,12 +29,13 @@ export interface OutsideContentReviewSheetProps {
 const CLEAR_REFUSAL_MESSAGE: Readonly<
   Record<Extract<ThreadExternalContentClearOutcome, { readonly kind: "refused" }>["reason"], string>
 > = {
-  unauthorized: "Only the computer's own person can clear the outside-content mark.",
-  "thread-unavailable": "The thread could not be reached on this computer.",
-  "turn-active": "Wait for the running turn to finish before clearing.",
-  "turn-unconfirmed": "The computer is still checking whether a turn is running. Try again.",
-  stale:
+  unauthorized: t("Only the computer's own person can clear the outside-content mark."),
+  "thread-unavailable": t("The thread could not be reached on this computer."),
+  "turn-active": t("Wait for the running turn to finish before clearing."),
+  "turn-unconfirmed": t("The computer is still checking whether a turn is running. Try again."),
+  stale: t(
     "New outside content was read since you opened this list. Review the updated sources first.",
+  ),
 };
 
 /**
@@ -156,22 +158,26 @@ export function OutsideContentReviewSheet(props: OutsideContentReviewSheetProps)
   const confirmClear = () => {
     if (!canClear || busy) return;
     Alert.alert(
-      "Clear outside-content mark?",
-      "Only clear this if you have reviewed the thread and trust what it read. Tools and network requests will return to normal rules for this thread.",
+      t("Clear outside-content mark?"),
+      t(
+        "Only clear this if you have reviewed the thread and trust what it read. Tools and network requests will return to normal rules for this thread.",
+      ),
       [
-        { text: "Cancel", style: "cancel" },
-        { text: "Clear mark", style: "destructive", onPress: () => void performClear() },
+        { text: t("Cancel"), style: "cancel" },
+        { text: t("Clear mark"), style: "destructive", onPress: () => void performClear() },
       ],
     );
   };
 
   return (
-    <BottomSheet onClose={props.onClose} title="Outside content" visible={props.visible}>
+    <BottomSheet onClose={props.onClose} title={t("Outside content")} visible={props.visible}>
       <View style={styles.body} testID="mobile-outside-content-sheet">
         <Text style={styles.lead}>
           {state?.externalContentIngested === true
-            ? "This thread read content from outside Octant. Sensitive actions and network tools stay on tighter approval rules while this mark is active."
-            : "This thread has no active outside-content mark."}
+            ? t(
+                "This thread read content from outside Octant. Sensitive actions and network tools stay on tighter approval rules while this mark is active.",
+              )
+            : t("This thread has no active outside-content mark.")}
         </Text>
         {state !== undefined && state.sources.length > 0 ? (
           <View style={styles.list}>
@@ -185,11 +191,11 @@ export function OutsideContentReviewSheet(props: OutsideContentReviewSheetProps)
                   <Text style={styles.sourceLabel}>{source.sourceLabel}</Text>
                   <Text style={styles.sourceMeta}>
                     {source.ingestionCount === 1
-                      ? "Read once"
-                      : `Read ${String(source.ingestionCount)} times`}
+                      ? t("Read once")
+                      : t`Read ${String(source.ingestionCount)} times`}
                     {source.lastIngestedAt === undefined
                       ? ""
-                      : ` · ${new Date(source.lastIngestedAt).toLocaleString()}`}
+                      : ` · ${new Date(source.lastIngestedAt).toLocaleString(spokenLocale())}`}
                   </Text>
                 </View>
               </View>
@@ -197,7 +203,7 @@ export function OutsideContentReviewSheet(props: OutsideContentReviewSheetProps)
           </View>
         ) : state?.externalContentIngested === true ? (
           <Text style={styles.note}>
-            No named source was recorded; the computer keeps the mark active until cleared.
+            {t("No named source was recorded; the computer keeps the mark active until cleared.")}
           </Text>
         ) : null}
         {canClear ? (
@@ -209,11 +215,13 @@ export function OutsideContentReviewSheet(props: OutsideContentReviewSheetProps)
             testID="mobile-outside-content-clear"
           >
             <Text style={styles.clearLabel}>
-              {busy ? "Clearing…" : "Clear outside-content mark"}
+              {busy ? t("Clearing…") : t("Clear outside-content mark")}
             </Text>
           </Pressable>
         ) : state?.externalContentIngested === true ? (
-          <Text style={styles.note}>Only the computer&apos;s own person can clear this mark.</Text>
+          <Text style={styles.note}>
+            {t("Only the computer's own person can clear this mark.")}
+          </Text>
         ) : null}
         {note === undefined ? null : (
           <Text
@@ -221,7 +229,7 @@ export function OutsideContentReviewSheet(props: OutsideContentReviewSheetProps)
             style={styles.note}
             testID="mobile-outside-content-note"
           >
-            {note}
+            {tShared(note)}
           </Text>
         )}
       </View>

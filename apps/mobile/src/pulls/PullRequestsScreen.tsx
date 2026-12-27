@@ -1,5 +1,5 @@
 import type { ForgeAccount } from "@octant/contracts";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Pressable, RefreshControl, StyleSheet, View } from "react-native";
 import { Text, TextInput } from "../ui/Text";
 import { useFocusEffect } from "@react-navigation/native";
@@ -24,6 +24,7 @@ import { EmptyPlace } from "../ui/EmptyPlace";
 import { Icon } from "../ui/Icon";
 import { LiquidGlassSurface } from "../ui/LiquidGlassSurface";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
+import { PILL_CHEVRON, PILL_HEIGHT, PILL_TEXT } from "../ui/pillText";
 import { PullRequestGroup } from "./PullRequestGroup";
 import {
   filterAndSortMobilePullRequests,
@@ -55,6 +56,7 @@ import { PageScroll } from "../navigation/pageScroll";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { SIDEBAR_ROW } from "../ui/sidebarRow";
 import { SkeletonRows } from "../ui/SkeletonRows";
+import { t } from "../language/translate";
 
 const GROUP_OPTIONS: ReadonlyArray<{ readonly id: PullRequestGroupBy; readonly label: string }> = [
   { id: "status", label: MOBILE_COPY.pullRequestsGroupStatus },
@@ -96,6 +98,8 @@ export function PullRequestsScreen(props: {
   /** Search query owned by the workbench sidebar inline field. */
   readonly externalQuery?: string | undefined;
   readonly onExternalQueryChange?: ((query: string) => void) | undefined;
+  /** Drawn above the filters, where this place also lists issues. */
+  readonly switcher?: ReactNode;
 }) {
   const embedded = props.embeddedInSidebar === true;
   const { colors } = useTheme();
@@ -462,7 +466,7 @@ export function PullRequestsScreen(props: {
           lineHeight: 20,
         },
         pillButton: {
-          height: 34,
+          height: PILL_HEIGHT,
           flexDirection: "row",
           alignItems: "center",
           gap: 5,
@@ -472,7 +476,7 @@ export function PullRequestsScreen(props: {
         pillLabel: {
           maxWidth: 160,
           color: colors.textSecondary,
-          fontSize: typography.body.fontSize,
+          ...PILL_TEXT,
         },
         pillLabelActive: { color: colors.textPrimary },
         sheetContent: { paddingBottom: space.lg, gap: space.sm },
@@ -538,6 +542,7 @@ export function PullRequestsScreen(props: {
           />
         }
       >
+        {props.switcher}
         <ChipStrip contentContainerStyle={styles.pills} style={styles.pillRow}>
           <Pressable
             accessibilityLabel={`${MOBILE_COPY.pullRequestsViews}, ${viewsButtonLabel}`}
@@ -562,7 +567,7 @@ export function PullRequestsScreen(props: {
               >
                 {viewsButtonLabel}
               </Text>
-              <Icon color={colors.textTertiary} name="chevron-down" size={14} />
+              <Icon color={colors.textSecondary} name="chevron-down" size={PILL_CHEVRON} />
             </LiquidGlassSurface>
           </Pressable>
           <ChoicePill
@@ -638,7 +643,7 @@ export function PullRequestsScreen(props: {
           {/* The sidebar's own search field already shows its words. */}
           {!embedded && filter.query.trim().length > 0 ? (
             <Pressable
-              accessibilityLabel={`Clear search ${filter.query.trim()}`}
+              accessibilityLabel={t`Clear search ${filter.query.trim()}`}
               accessibilityRole="button"
               onPress={() => updateFilter({ query: "" })}
               testID="mobile-prs-active-query"

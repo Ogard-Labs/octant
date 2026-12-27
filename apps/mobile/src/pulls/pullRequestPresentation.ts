@@ -33,6 +33,7 @@ import type {
   PullRequestSort,
   PullRequestViewFilter,
 } from "./savedPullRequestViews";
+import { spokenLocale, t, tShared } from "../language/translate";
 
 /** One pull request as the phone lists it: the row a computer sent, and which computer. */
 export interface MobilePullRequest {
@@ -107,7 +108,10 @@ function formatRetryAfter(retryAfter: string | undefined): string | undefined {
   const parsed = Date.parse(retryAfter);
   if (!Number.isFinite(parsed)) return undefined;
   try {
-    return new Date(parsed).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+    return new Date(parsed).toLocaleTimeString(spokenLocale(), {
+      hour: "numeric",
+      minute: "2-digit",
+    });
   } catch {
     return retryAfter;
   }
@@ -190,8 +194,8 @@ export function reconcileHostPullRequestLists(input: {
       if (rateLimited && includesGitlab) {
         notice =
           retryTime === undefined
-            ? "Rate limit reached. Showing the last results."
-            : `Rate limit reached. Try again after ${retryTime}.`;
+            ? t("Rate limit reached. Showing the last results.")
+            : t`Rate limit reached. Try again after ${retryTime}.`;
       } else if (rateLimited) {
         notice =
           retryTime === undefined
@@ -201,7 +205,7 @@ export function reconcileHostPullRequestLists(input: {
         notice = MOBILE_COPY.pullRequestsHostStale;
       } else if (stale) {
         notice = includesGitlab
-          ? "Some requests could not be refreshed. Pull down to try again."
+          ? t("Some requests could not be refreshed. Pull down to try again.")
           : MOBILE_COPY.pullRequestsStale;
       }
       const state: MobilePullRequestHostState = rateLimited
@@ -773,23 +777,23 @@ export function pullRequestBadges(row: CodeProjectPullRequestRow): ReadonlyArray
 }
 
 const BABYSIT_STATUS: Readonly<Record<PullRequestBabysitStatus, string>> = {
-  checking: "Checking",
-  connection: "Waiting for GitHub",
-  draft: "Waiting while it is a draft",
-  approval: "Waiting for approval",
-  label: "Waiting for its label",
-  checks: "Waiting for checks",
-  "repair-check": "Fixing a failing check",
-  "repair-review": "Answering review comments",
-  "outside-review": "Waiting on an outside review",
-  "repair-branch": "Updating the branch",
-  repository: "Waiting on repository rules",
-  ready: "Ready to merge",
-  "attempt-limit": "Stopped: too many fix attempts",
-  "feedback-limit": "Stopped: too many review rounds",
-  "needs-help": "Stopped: needs your help",
-  "thread-unavailable": "Stopped: its thread is unavailable",
-  "authority-lost": "Stopped: it lost access",
+  checking: t("Checking"),
+  connection: t("Waiting for GitHub"),
+  draft: t("Waiting while it is a draft"),
+  approval: t("Waiting for approval"),
+  label: t("Waiting for its label"),
+  checks: t("Waiting for checks"),
+  "repair-check": t("Fixing a failing check"),
+  "repair-review": t("Answering review comments"),
+  "outside-review": t("Waiting on an outside review"),
+  "repair-branch": t("Updating the branch"),
+  repository: t("Waiting on repository rules"),
+  ready: t("Ready to merge"),
+  "attempt-limit": t("Stopped: too many fix attempts"),
+  "feedback-limit": t("Stopped: too many review rounds"),
+  "needs-help": t("Stopped: needs your help"),
+  "thread-unavailable": t("Stopped: its thread is unavailable"),
+  "authority-lost": t("Stopped: it lost access"),
 };
 
 /** What the babysit says now, or Off when nothing watches the pull request. */
@@ -798,7 +802,7 @@ export function babysitStatusLabel(row: CodeProjectPullRequestRow): string {
   return (
     row.babysit.blockerDetail ??
     (row.forge === "gitlab" && row.babysit.status === "connection"
-      ? "Waiting for GitLab"
+      ? t("Waiting for GitLab")
       : BABYSIT_STATUS[row.babysit.status])
   );
 }
@@ -825,16 +829,16 @@ export function pullRequestActionContextCopy(
   if ("hostMessage" in context && context.hostMessage !== undefined) return context.hostMessage;
   if (forge)
     return context.status === "refused"
-      ? "This computer does not allow merge request actions from this phone."
-      : "Could not read GitLab discussions.";
+      ? t("This computer does not allow merge request actions from this phone.")
+      : t("Could not read GitLab discussions.");
   if (context.status === "refused") {
-    return "This computer does not allow pull-request actions from this phone.";
+    return t("This computer does not allow pull-request actions from this phone.");
   }
   return context.reason === "unauthenticated"
-    ? "GitHub authentication is unavailable, so labels and review threads could not be read."
+    ? t("GitHub authentication is unavailable, so labels and review threads could not be read.")
     : context.reason === "disconnected"
-      ? "GitHub could not be reached, so labels and review threads could not be read."
-      : "Labels and review threads could not be read.";
+      ? t("GitHub could not be reached, so labels and review threads could not be read.")
+      : t("Labels and review threads could not be read.");
 }
 
 /** Action refusal or unavailability wording, preserving the host's own words. */
@@ -846,55 +850,59 @@ export function pullRequestActionRefusalCopy(
   if (forge) {
     if (outcome.status === "unavailable")
       return outcome.reason === "unauthenticated"
-        ? "GitLab sign-in is unavailable."
-        : "GitLab could not be reached. Refresh to check what was posted.";
+        ? t("GitLab sign-in is unavailable.")
+        : t("GitLab could not be reached. Refresh to check what was posted.");
     switch (outcome.reason) {
       case "not-authorized":
-        return "This computer does not allow this action from this phone.";
+        return t("This computer does not allow this action from this phone.");
       case "not-open":
-        return "The merge request is no longer open.";
+        return t("The merge request is no longer open.");
       case "not-closed":
-        return "The merge request is no longer closed.";
+        return t("The merge request is no longer closed.");
       case "merged":
-        return "The merge request has already merged.";
+        return t("The merge request has already merged.");
       case "stale":
-        return "The merge request changed. Refresh and review the new head.";
+        return t("The merge request changed. Refresh and review the new head.");
       case "own-pull-request":
-        return "GitLab does not allow this review on your own merge request.";
+        return t("GitLab does not allow this review on your own merge request.");
       case "invalid":
-        return "GitLab did not accept the text, line or discussion. Submit or discard any pending GitLab comments first.";
+        return t(
+          "GitLab did not accept the text, line or discussion. Submit or discard any pending GitLab comments first.",
+        );
       default:
-        return "GitLab refused the action or recorded only part of it. Refresh to see what was posted.";
+        return t(
+          "GitLab refused the action or recorded only part of it. Refresh to see what was posted.",
+        );
     }
   }
   if (outcome.status === "unavailable") {
     return outcome.reason === "unauthenticated"
-      ? "That did not go through: GitHub authentication is unavailable."
+      ? t("That did not go through: GitHub authentication is unavailable.")
       : outcome.reason === "disconnected"
-        ? "That did not go through: GitHub could not be reached."
-        : "That did not go through: the GitHub command is unavailable.";
+        ? t("That did not go through: GitHub could not be reached.")
+        : t("That did not go through: the GitHub command is unavailable.");
   }
   const reason =
     outcome.reason === "not-authorized"
-      ? "this computer does not allow this action from this phone"
+      ? t("this computer does not allow this action from this phone")
       : outcome.reason === "not-open"
-        ? "the pull request is not open"
+        ? t("the pull request is not open")
         : outcome.reason === "not-closed"
-          ? "the pull request is not closed"
+          ? t("the pull request is not closed")
           : outcome.reason === "merged"
-            ? "the pull request is already merged"
+            ? t("the pull request is already merged")
             : outcome.reason === "stale"
-              ? "the pull request changed on GitHub since you loaded it; refresh and try again"
+              ? t("the pull request changed on GitHub since you loaded it; refresh and try again")
               : outcome.reason === "own-pull-request"
-                ? "GitHub does not let you review or request yourself on your own pull request"
+                ? t("GitHub does not let you review or request yourself on your own pull request")
                 : outcome.reason === "label-not-found"
-                  ? "the repository does not have that label"
+                  ? t("the repository does not have that label")
                   : outcome.reason === "reviewer-not-found"
-                    ? "GitHub could not find that reviewer for this repository"
+                    ? t("GitHub could not find that reviewer for this repository")
                     : outcome.reason === "invalid"
-                      ? "GitHub did not accept that input or target"
-                      : "GitHub rejected it";
-  return `That did not go through: ${reason}.`;
+                      ? t("GitHub did not accept that input or target")
+                      : t("GitHub rejected it");
+  return t`That did not go through: ${tShared(reason)}.`;
 }
 
 /** Work-on-PR thread creation refusal or unavailability wording, preserving host words. */
@@ -905,24 +913,24 @@ export function pullRequestWorkThreadRefusalCopy(
   if ("message" in outcome && outcome.message !== undefined) return outcome.message;
   if (outcome.status === "unavailable") {
     return outcome.reason === "unauthenticated"
-      ? "Could not start a thread: GitHub authentication is unavailable."
+      ? t("Could not start a thread: GitHub authentication is unavailable.")
       : outcome.reason === "disconnected"
-        ? "Could not start a thread: this computer could not be reached."
-        : "Could not start a thread right now.";
+        ? t("Could not start a thread: this computer could not be reached.")
+        : t("Could not start a thread right now.");
   }
   const reason =
     outcome.reason === "not-authorized"
-      ? "this computer does not allow starting a PR worktree thread from this phone"
+      ? t("this computer does not allow starting a PR worktree thread from this phone")
       : outcome.reason === "merged"
-        ? "this pull request is already merged"
+        ? t("this pull request is already merged")
         : outcome.reason === "not-open"
-          ? "this pull request is closed"
+          ? t("this pull request is closed")
           : outcome.reason === "no-remote"
-            ? "this Project has no Git remote pointing to that GitHub repository"
+            ? t("this Project has no Git remote pointing to that GitHub repository")
             : outcome.reason === "no-model"
-              ? "connect a model on this computer first"
+              ? t("connect a model on this computer first")
               : outcome.reason === "branch-collision"
-                ? "that branch name is already in use on this computer"
-                : "the worktree could not be prepared on this computer";
-  return `Could not start a thread: ${reason}.`;
+                ? t("that branch name is already in use on this computer")
+                : t("the worktree could not be prepared on this computer");
+  return t`Could not start a thread: ${tShared(reason)}.`;
 }

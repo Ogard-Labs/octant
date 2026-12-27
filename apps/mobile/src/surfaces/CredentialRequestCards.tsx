@@ -29,25 +29,30 @@ import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthe
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { AskCard, AskCardHead, AskWell } from "./AskCard";
 import { AskSlot } from "./AskSlot";
+import { t, tShared } from "../language/translate";
 
 const STATUS_TEXT: Readonly<Record<Exclude<CredentialRequestCard["state"], "pending">, string>> = {
-  using: "Sending request…",
-  used: "Request completed · Token not saved",
-  declined: "Declined",
-  cancelled: "Request cancelled",
-  expired: "Request expired",
-  failed: "Request could not be completed",
+  using: t("Sending request…"),
+  used: t("Request completed · Token not saved"),
+  declined: t("Declined"),
+  cancelled: t("Request cancelled"),
+  expired: t("Request expired"),
+  failed: t("Request could not be completed"),
 };
 
 const FAILURE_TEXT: Readonly<Record<CredentialRequestFailure, string>> = {
-  locked: "Unlock 1Password on the computer, then request a new card.",
-  missing: "The selected field was not found. Check its reference, then request a new card.",
-  "not-linked":
+  locked: t("Unlock 1Password on the computer, then request a new card."),
+  missing: t("The selected field was not found. Check its reference, then request a new card."),
+  "not-linked": t(
     "Link 1Password in Settings › Secret stores on the computer, then request a new card.",
-  changed: "The linked store changed during lookup. Review it, then request a new card.",
-  unavailable: "1Password could not be reached on the computer. Request a new card to try again.",
-  "invalid-reference":
+  ),
+  changed: t("The linked store changed during lookup. Review it, then request a new card."),
+  unavailable: t(
+    "1Password could not be reached on the computer. Request a new card to try again.",
+  ),
+  "invalid-reference": t(
     "Use a valid 1Password field reference containing a token, then request a new card.",
+  ),
 };
 
 export interface CredentialRequestCardsProps {
@@ -146,11 +151,13 @@ function PendingOneUseCredentialCard(
       if (outcome.status === "blocked") {
         setNote(outcome.message);
       } else if (!outcome.value) {
-        setNote("This request is no longer available. Wait for its status to update.");
+        setNote(t("This request is no longer available. Wait for its status to update."));
       }
     } catch {
       setNote(
-        "The result could not be confirmed. The token was cleared and will not be sent again automatically.",
+        t(
+          "The result could not be confirmed. The token was cleared and will not be sent again automatically.",
+        ),
       );
     } finally {
       inFlight.current = false;
@@ -164,7 +171,7 @@ function PendingOneUseCredentialCard(
     <AskCard testID="mobile-credential-request-card">
       <AskCardHead kind="sign-in" label={card.label} />
       <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>{card.reason}</Text>
-      <Text style={caption}>{`${card.destination} · One use`}</Text>
+      <Text style={caption}>{t`${card.destination} · One use`}</Text>
       <Pressable
         accessibilityRole="button"
         disabled={busy}
@@ -180,12 +187,12 @@ function PendingOneUseCredentialCard(
         testID="mobile-credential-request-toggle-linked"
       >
         <Text style={[mobileTypography.caption, { color: colors.accent }]}>
-          {linked ? "Enter token manually" : "Use 1Password reference"}
+          {linked ? t("Enter token manually") : t("Use 1Password reference")}
         </Text>
       </Pressable>
       <View style={[styles.inputRow, { borderColor: colors.border }]}>
         <TextInput
-          accessibilityLabel={linked ? "1Password field reference" : card.label}
+          accessibilityLabel={linked ? t("1Password field reference") : card.label}
           autoCapitalize="none"
           autoComplete="off"
           autoCorrect={false}
@@ -196,7 +203,7 @@ function PendingOneUseCredentialCard(
             if (linked) setReference(value);
             else setSecret(value);
           }}
-          placeholder={linked ? "op://vault/item/field" : "Paste token"}
+          placeholder={linked ? "op://vault/item/field" : t("Paste token")}
           placeholderTextColor={colors.textSecondary}
           secureTextEntry={!linked && !revealed}
           style={[mobileTypography.body, styles.input, { color: colors.textPrimary }]}
@@ -211,25 +218,25 @@ function PendingOneUseCredentialCard(
             style={styles.reveal}
           >
             <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
-              {revealed ? "Hide" : "Show"}
+              {revealed ? t("Hide") : t("Show")}
             </Text>
           </Pressable>
         )}
       </View>
       <Text style={caption}>
-        {`Sent only to ${card.consumer} for this request, then discarded. Not saved or added to chat.`}
+        {t`Sent only to ${card.consumer} for this request, then discarded. Not saved or added to chat.`}
       </Text>
       <ApprovalDecisionButtons
         allowDisabled={!hasValue}
         allowLabel={card.actionLabel}
         busy={busy || props.stale}
-        denyLabel="Decline"
+        denyLabel={t("Decline")}
         onAllow={() => void send("allow")}
         onDeny={() => void send("decline")}
       />
       {props.stale || note !== undefined ? (
         <Text accessibilityLiveRegion="polite" style={caption}>
-          {props.stale ? MOBILE_COPY.approvalReconnecting : note}
+          {props.stale ? MOBILE_COPY.approvalReconnecting : tShared(note)}
         </Text>
       ) : null}
     </AskCard>
@@ -368,7 +375,9 @@ export function CommandCredentialCards(props: CommandCredentialCardsProps) {
       if (scopeRef.current !== capturedScope) return;
       setCachedReceipt(undefined);
       setNote(
-        "The result could not be confirmed. Wait for status to refresh before requesting another run.",
+        t(
+          "The result could not be confirmed. Wait for status to refresh before requesting another run.",
+        ),
       );
     } finally {
       if (scopeRef.current === capturedScope) {
@@ -393,7 +402,7 @@ export function CommandCredentialCards(props: CommandCredentialCardsProps) {
           <PendingCommandCredentialCard
             busy={busyId === request.requestId}
             cancelling={cancellingId === request.requestId}
-            note={note}
+            note={tShared(note)}
             onAct={(kind) => void act(request.requestId, kind)}
             request={request}
             reviewed={props.reviewed === true}
@@ -406,7 +415,9 @@ export function CommandCredentialCards(props: CommandCredentialCardsProps) {
           style={[mobileTypography.caption, styles.settled, { color: colors.textSecondary }]}
           testID="mobile-command-credential-receipt"
         >
-          {`${latestReceipt.status}${latestReceipt.exitCode === undefined ? "" : ` · Exit ${latestReceipt.exitCode}`} · Effect: ${latestReceipt.effect}`}
+          {latestReceipt.exitCode === undefined
+            ? t`${latestReceipt.status} · Effect: ${latestReceipt.effect}`
+            : t`${latestReceipt.status} · Exit ${latestReceipt.exitCode} · Effect: ${latestReceipt.effect}`}
         </Text>
       )}
     </>
@@ -431,39 +442,45 @@ function PendingCommandCredentialCard(props: {
   ].join(" ");
   const postureNote =
     request.legacySandbox === true
-      ? "Legacy sandbox: the credential tool authenticates on the host; this executable keeps the thread's file and network boundary."
+      ? t(
+          "Legacy sandbox: the credential tool authenticates on the host; this executable keeps the thread's file and network boundary.",
+        )
       : request.strict === true
-        ? "Strict: this executable stays confined under the thread's file and network rules, including at Full access."
+        ? t(
+            "Strict: this executable stays confined under the thread's file and network rules, including at Full access.",
+          )
         : request.executionPolicy === "full-access"
-          ? "Full access: this executable receives the credentials on the host with ordinary Full access."
-          : `${accessLevelName(request.executionPolicy, props.reviewed)}: this executable stays OS-confined under the thread's file and network rules.`;
+          ? t(
+              "Full access: this executable receives the credentials on the host with ordinary Full access.",
+            )
+          : t`${tShared(accessLevelName(request.executionPolicy, props.reviewed))}: this executable stays OS-confined under the thread's file and network rules.`;
 
   return (
     <AskCard testID="mobile-command-credential-card">
       <AskCardHead kind="permission" label={request.binding.definition.label} />
       <AskWell copyable value={commandLine} />
       <Text style={caption}>
-        {`Directory: ${request.binding.definition.directory || "Project root"} · Limit ${request.binding.definition.timeoutMs / 1000}s`}
+        {t`Directory: ${request.binding.definition.directory || t("Project root")} · Limit ${request.binding.definition.timeoutMs / 1000}s`}
       </Text>
       <Text style={caption}>
-        {`Account ${request.binding.definition.accountId} · ${request.binding.credentialExecutable} (${request.binding.credentialVersion})`}
+        {t`Account ${request.binding.definition.accountId} · ${request.binding.credentialExecutable} (${request.binding.credentialVersion})`}
       </Text>
       {request.binding.definition.environment.map((field) => (
         <Text key={field.name} style={caption}>
           {`${field.name}=op://${field.vaultId}/${field.itemId}/${field.sectionId === undefined ? "" : `${field.sectionId}/`}${field.fieldId}`}
         </Text>
       ))}
-      <Text style={caption}>{postureNote}</Text>
+      <Text style={caption}>{tShared(postureNote)}</Text>
       {request.state === "pending" ? (
         <ApprovalDecisionButtons
-          allowLabel="Approve one run"
+          allowLabel={t("Approve one run")}
           busy={props.busy || props.stale}
-          denyLabel="Deny"
+          denyLabel={t("Deny")}
           onAllow={() => props.onAct("approve")}
           onDeny={() => props.onAct("deny")}
         />
       ) : (
-        <Text style={caption}>Running on host…</Text>
+        <Text style={caption}>{t("Running on host…")}</Text>
       )}
       <Pressable
         accessibilityRole="button"
@@ -474,12 +491,12 @@ function PendingCommandCredentialCard(props: {
         testID="mobile-command-credential-cancel"
       >
         <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
-          Cancel command
+          {t("Cancel command")}
         </Text>
       </Pressable>
       {props.stale || props.note !== undefined ? (
         <Text accessibilityLiveRegion="polite" style={caption}>
-          {props.stale ? MOBILE_COPY.approvalReconnecting : props.note}
+          {props.stale ? MOBILE_COPY.approvalReconnecting : tShared(props.note)}
         </Text>
       ) : null}
     </AskCard>

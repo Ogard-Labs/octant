@@ -27,6 +27,7 @@ import {
   describeScreenshotProtection,
   type MobileScreenshotPrivacyPort,
 } from "./screenshotPrivacyPort";
+import { t, tShared } from "../language/translate";
 
 export interface PrivacySecurityPanelProps {
   readonly hostHealth: HostSessionHealthKind;
@@ -83,10 +84,12 @@ export function PrivacySecurityPanel(props: PrivacySecurityPanelProps) {
       setMessage(
         applied === "applied"
           ? decision.summary
-          : `${decision.summary} Native capture blocking is not available on this build.`,
+          : t`${tShared(decision.summary)} Native capture blocking is not available on this build.`,
       );
     } catch (cause) {
-      setMessage(cause instanceof Error ? cause.message : "Could not update screenshot privacy.");
+      setMessage(
+        cause instanceof Error ? cause.message : t("Could not update screenshot privacy."),
+      );
     } finally {
       setBusy(false);
     }
@@ -120,7 +123,7 @@ export function PrivacySecurityPanel(props: PrivacySecurityPanelProps) {
               ? { icon: "warning-outline" as const }
               : {})}
             testID="mobile-integrity-status"
-            text={integrityView.message}
+            text={tShared(integrityView.message)}
           />
         ) : null}
         {keyStorage !== undefined ? (
@@ -129,20 +132,22 @@ export function PrivacySecurityPanel(props: PrivacySecurityPanelProps) {
             text={describeKeyStorageProtection(keyStorage, props.keyStorage.vault)}
           />
         ) : null}
-        <ListNote last testID="mobile-stale-security-status" text={staleView.message} />
+        <ListNote last testID="mobile-stale-security-status" text={tShared(staleView.message)} />
       </ListSection>
 
       {lockDelay ? (
         <ListSection
-          title="App lock"
+          title={t("App lock")}
           footer={
             lockDelay.message ??
-            "Choose how soon Octant locks when you switch apps. The same delay can apply when you lock your phone."
+            t(
+              "Choose how soon Octant locks when you switch apps. The same delay can apply when you lock your phone.",
+            )
           }
         >
           <ChoicePill
             look="setting"
-            title="Lock after"
+            title={t("Lock after")}
             options={APP_LOCK_DELAYS}
             selected={lockDelay.selected}
             onSelect={lockDelay.choose}
@@ -157,7 +162,7 @@ export function PrivacySecurityPanel(props: PrivacySecurityPanelProps) {
             ? (privacyDecision?.summary ?? MOBILE_COPY.screenshotPrivacyHint)
             : undefined
         }
-        title="Screenshot privacy"
+        title={t("Screenshot privacy")}
       >
         {props.screenshotPrivacy.available ? (
           <>
@@ -169,20 +174,20 @@ export function PrivacySecurityPanel(props: PrivacySecurityPanelProps) {
             ) : null}
             <ListRow
               accessory={mode === "hide-in-recents" ? "check" : "none"}
-              label="Hide in recents"
+              label={t("Hide in recents")}
               onPress={busy ? undefined : () => void setMode("hide-in-recents")}
               testID="mobile-screenshot-hide-recents"
             />
             <ListRow
               accessory={mode === "standard" ? "check" : "none"}
-              label="Use standard capture"
+              label={t("Use standard capture")}
               last={nativeApply === undefined}
               onPress={busy ? undefined : () => void setMode("standard")}
               testID="mobile-screenshot-standard"
             />
             {nativeApply !== undefined ? (
               <ListRow
-                label="Native apply"
+                label={t("Native apply")}
                 last
                 testID="mobile-screenshot-native-apply"
                 value={nativeApply}
@@ -193,12 +198,14 @@ export function PrivacySecurityPanel(props: PrivacySecurityPanelProps) {
           <ListNote
             last
             testID="mobile-screenshot-unavailable"
-            text="Screenshot and app-switcher protection is unavailable in this build. Avoid capturing sensitive thread content."
+            text={t(
+              "Screenshot and app-switcher protection is unavailable in this build. Avoid capturing sensitive thread content.",
+            )}
             tone={colors.textSecondary}
           />
         )}
       </ListSection>
-      {message !== undefined ? <Text style={styles.message}>{message}</Text> : null}
+      {message !== undefined ? <Text style={styles.message}>{tShared(message)}</Text> : null}
     </View>
   );
 }

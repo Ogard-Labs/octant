@@ -94,6 +94,8 @@ interface LiveTurn {
   connection?: LiveTurnConnection;
   /** Whether the runtime has the turn's prompt: it was sent, or it answered. */
   answering?: true;
+  /** Messages from a paired device this turn took, or is being asked to take. */
+  deviceMessages: number;
 }
 
 function progress(turn: LiveTurn): ThreadTurnProgress | undefined {
@@ -245,6 +247,7 @@ export class LiveTurnRegistry {
             startedAt: decoded,
             state: startLiveTurn(decoded),
             completedSteps: 0,
+            deviceMessages: 0,
           });
         } catch {
           this.#turns.delete(threadId);
@@ -315,6 +318,29 @@ export class LiveTurnRegistry {
   answeringConnection(threadId: string): LiveTurnConnection | undefined {
     const turn = this.#turns.get(threadId);
     return turn?.answering === true ? turn.connection : undefined;
+  }
+
+  /**
+   * Holds the thread's running turn to what a paired device's own turn may do,
+   * for the rest of that turn. It is set before the runtime is asked to take
+   * the device's message, so no tool only a window's turn has can act on it;
+   * the answer lifts the hold again when the runtime did not take it. Undefined
+   * with no turn running. Like the turn, it lives in memory alone.
+   */
+  holdToDevice(threadId: string): (() => void) | undefined {
+    const turn = this.#turns.get(threadId);
+    if (turn === undefined) return undefined;
+    turn.deviceMessages++;
+    let held = true;
+    return () => {
+      if (held) turn.deviceMessages--;
+      held = false;
+    };
+  }
+
+  /** Whether the running turn carries a paired device's message sent into it. */
+  heldToDevice(threadId: string): boolean {
+    return (this.#turns.get(threadId)?.deviceMessages ?? 0) > 0;
   }
 
   /** The thread's live-turn facts, or nothing when no turn is running. */

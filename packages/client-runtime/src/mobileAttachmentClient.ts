@@ -73,6 +73,18 @@ export function mobileAttachmentOffer(
   };
 }
 
+/**
+ * What a mode takes from any model, for a computer whose models have not been
+ * read: a file that waits is checked by the computer when it goes up.
+ */
+export function mobileModeAttachmentOffer(mode: MobileAttachmentMode): MobileAttachmentOffer {
+  const images = MODE_MEDIA_TYPES[mode].some((mediaType) => mediaType.startsWith("image/"));
+  return {
+    sources: [...(images ? (["camera", "library"] as const) : []), "file"],
+    mediaTypes: ["*/*"],
+  };
+}
+
 export interface MobileAttachmentUpload {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
@@ -179,4 +191,40 @@ export function uploadMobileCodeAttachment(
   upload: MobileAttachmentUpload,
 ): Promise<CodeAttachmentReference> {
   return putThreadAttachment("code", upload, decodeHostAnswer(CodeAttachmentReference));
+}
+
+export type MobileAttachmentHold =
+  | { readonly status: "held" }
+  | { readonly status: "refused"; readonly message: string }
+  /** It answered without saying that it holds the file, as an older one does a repeat. */
+  | { readonly status: "unclear" }
+  | { readonly status: "unreachable" };
+
+/**
+ * Puts a file on the computer under an id chosen before the first attempt, so
+ * it may be asked again after a lost answer. Whether an unclear answer matters
+ * is for the message that names the file to find out.
+ */
+export async function holdMobileThreadAttachment(
+  mode: MobileAttachmentMode,
+  upload: MobileAttachmentUpload,
+): Promise<MobileAttachmentHold> {
+  let answered = false;
+  const transport: MobileRemoteTransport = {
+    hostId: upload.transport.hostId,
+    authenticatedFetch: async (request) => {
+      const response = await upload.transport.authenticatedFetch(request);
+      answered = true;
+      return response;
+    },
+  };
+  try {
+    if (mode === "chat") await uploadMobileChatAttachment({ ...upload, transport });
+    else await putThreadAttachment(mode, { ...upload, transport }, () => undefined);
+    return { status: "held" };
+  } catch (cause) {
+    if (cause instanceof MobileInboxFailure && cause.category === "rejected")
+      return { status: "refused", message: cause.message };
+    return { status: answered ? "unclear" : "unreachable" };
+  }
 }

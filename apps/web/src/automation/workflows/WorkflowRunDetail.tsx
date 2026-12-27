@@ -19,7 +19,7 @@ import { OctantCollapsible } from "../../ui/base/OctantCollapsible";
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
 import { Age, StateCell } from "../../surface/SurfaceTableCells";
 import { ChevronRight, Shield } from "../../ui/icons";
-import { formatAutomationInstant } from "../automationCenterModel";
+import { formatAutomationInstant } from "@octant/domain/automation-center-model";
 import type { WorkflowCommandOutcome, WorkflowFoundRun, WorkflowStepLoad } from "./workflowLoads";
 import {
   WORKFLOW_BUTTON_WORDS,

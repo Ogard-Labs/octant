@@ -15,6 +15,8 @@ export interface AttachSourceSheetProps {
   readonly sources: ReadonlyArray<MobileAttachmentSource>;
   readonly onClose: () => void;
   readonly onSelect: (source: MobileAttachmentSource) => void;
+  /** Where the file goes, when that is not straight to the computer. */
+  readonly help?: string | undefined;
   /** Optional explicit clipboard image paste, offered only when images are accepted. */
   readonly onPasteImage?: (() => void) | undefined;
   /** Copies the message as a link that opens it as a draft; off while there is no message. */
@@ -89,7 +91,9 @@ export function AttachSourceSheet(props: AttachSourceSheetProps) {
       title={takesFiles ? MOBILE_COPY.attachSheetTitle : MOBILE_COPY.screenMoreActions}
       visible={props.visible}
     >
-      {takesFiles ? <Text style={styles.help}>{MOBILE_COPY.attachSheetHelp}</Text> : null}
+      {takesFiles ? (
+        <Text style={styles.help}>{props.help ?? MOBILE_COPY.attachSheetHelp}</Text>
+      ) : null}
       {props.sources.map((source) => {
         const presentation = SOURCE_PRESENTATION[source];
         return (

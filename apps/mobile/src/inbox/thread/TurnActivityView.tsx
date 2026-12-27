@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useMemo, useRef, useState } from "react";
-import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import {
   loadMobileThreadToolCallRecords,
   type MobileRemoteTransport,
@@ -27,6 +27,8 @@ import type {
   TurnConnectorApp,
   TurnReview,
 } from "./turnActivity";
+import { useTextScale } from "../../ui/textSizes";
+import { tNumber, tShared } from "../../language/translate";
 
 const TASK_ICON: Readonly<Record<PlanTask["state"], MobileIconName>> = {
   pending: "ellipse-outline",
@@ -232,7 +234,7 @@ export function TurnActivityView(props: {
   const nothingYet = activity.calls.length === 0 && activity.reviews.length === 0;
   const thinking =
     activity.reasoningMs !== undefined
-      ? thinkingDurationLabel(activity.reasoningMs)
+      ? tShared(thinkingDurationLabel(activity.reasoningMs))
       : props.live && props.waiting !== true && nothingYet
         ? MOBILE_COPY.thinking
         : undefined;
@@ -389,7 +391,7 @@ function ReviewLine(props: { readonly review: TurnReview; readonly testID: strin
       }),
     [colors],
   );
-  const verdict = reviewVerdictWords(decision);
+  const verdict = tShared(reviewVerdictWords(decision));
   const call = shortenHomeFolder(props.review.summary);
   const reason = decision.reason === undefined ? undefined : shortenHomeFolder(decision.reason);
   return (
@@ -412,7 +414,7 @@ function ReviewLine(props: { readonly review: TurnReview; readonly testID: strin
         <Text numberOfLines={3} style={styles.verdict}>
           {verdict} <Text style={styles.call}>{call}</Text>
         </Text>
-        {reason === undefined ? null : <Text style={styles.reason}>{reason}</Text>}
+        {reason === undefined ? null : <Text style={styles.reason}>{tShared(reason)}</Text>}
       </View>
     </View>
   );
@@ -555,8 +557,8 @@ export function TurnPlanView(props: {
 /** The lines a file gained and lost. A side with none is left out: "−0" is nothing to read. */
 function lineCounts(insertions: number, deletions: number) {
   return {
-    added: insertions === 0 ? undefined : insertions.toLocaleString("en"),
-    removed: deletions === 0 ? undefined : deletions.toLocaleString("en"),
+    added: insertions === 0 ? undefined : tNumber(insertions),
+    removed: deletions === 0 ? undefined : tNumber(deletions),
   };
 }
 
@@ -584,7 +586,7 @@ export function TurnFilesView(props: {
 }) {
   const { files, total, truncated } = props.files;
   const { colors } = useTheme();
-  const large = useWindowDimensions().fontScale >= LARGE_TEXT;
+  const large = useTextScale() >= LARGE_TEXT;
   const [all, setAll] = useState(false);
   const styles = useMemo(
     () =>

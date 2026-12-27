@@ -33,6 +33,7 @@ import {
   type HostUpdateRequestStore,
 } from "./hostUpdateRequestStore";
 import { inProgress, observeRequest, updateBlock, updateSummary } from "./mobileHostUpdate";
+import { t } from "../language/translate";
 
 export interface HostUpdateConnection {
   readonly hostId: string;
@@ -60,7 +61,7 @@ export interface UpdateView {
   readonly prepared?: AggregateId | undefined;
 }
 
-const accessDenied = "Full access on this computer is required to manage updates.";
+const accessDenied = t("Full access on this computer is required to manage updates.");
 const pollingMs = 3000;
 const retryMs = 5000;
 const decodeDevice = decodeHostAnswer(RemoteOwnDeviceMetadataV1);
@@ -77,7 +78,7 @@ async function checkAccess(transport: MobileRemoteTransport) {
     method: "GET",
     path: "/api/remote/auth/device",
   });
-  if (!response.ok) throw new HostUpdateClientError("Cannot confirm access.", response.status);
+  if (!response.ok) throw new HostUpdateClientError(t("Cannot confirm access."), response.status);
   const device = decodeDevice(await response.json());
   return (
     device.state === "active" &&
@@ -104,11 +105,11 @@ function offlineMessage(
   { connectionState: state, incompatibleMessage }: HostUpdateConnection,
   saved: ActiveHostUpdateRecord | undefined,
 ) {
-  if (state === "unauthorized") return accessDenied + " Pair again to restore access.";
+  if (state === "unauthorized") return accessDenied + t(" Pair again to restore access.");
   if (state === "incompatible") return incompatibleMessage || UNKNOWN_HOST_PROTOCOL_MESSAGE;
   return saved
-    ? `Reconnect to check the update to ${saved.targetVersion}. No new update will start.`
-    : "Connect to this computer to check or manage updates.";
+    ? t`Reconnect to check the update to ${saved.targetVersion}. No new update will start.`
+    : t("Connect to this computer to check or manage updates.");
 }
 
 type Action =
@@ -200,7 +201,7 @@ function observe(connection: HostUpdateConnection, render: (view: UpdateView) =>
     const summary =
       (refused ? undefined : waiting?.message) ??
       (recovery && (result.state === "updated" || result.state === "up-to-date")
-        ? "This computer is still incompatible. Check both versions and reconnect."
+        ? t("This computer is still incompatible. Check both versions and reconnect.")
         : updateSummary(result, snapshot.runningVersion));
     const prepared =
       !busy &&
@@ -222,7 +223,7 @@ function observe(connection: HostUpdateConnection, render: (view: UpdateView) =>
       if (!live || revision !== current) return;
       revision++;
       clearTimeout(timer);
-      render({ snapshot, target, message: "Confirming access…" });
+      render({ snapshot, target, message: t("Confirming access…") });
       void refresh({ action, snapshot });
     };
     render({
@@ -234,7 +235,7 @@ function observe(connection: HostUpdateConnection, render: (view: UpdateView) =>
         [
           summary ?? (block ? undefined : recovery),
           block,
-          needsCheck ? "Check for updates to verify this release." : undefined,
+          needsCheck ? t("Check for updates to verify this release.") : undefined,
         ]
           .filter(Boolean)
           .join(" ") || undefined,
@@ -273,7 +274,7 @@ function observe(connection: HostUpdateConnection, render: (view: UpdateView) =>
       (saved && saved.requestId !== requestId)
     ) {
       render({
-        error: "The offer changed. Check this computer again before updating.",
+        error: t("The offer changed. Check this computer again before updating."),
         retry: retryStatus(),
       });
       return;
@@ -296,7 +297,7 @@ function observe(connection: HostUpdateConnection, render: (view: UpdateView) =>
       } catch {
         if (live)
           render({
-            error: "The phone could not save this request. The update did not start.",
+            error: t("The phone could not save this request. The update did not start."),
             retry: retryStatus(),
           });
         return;
@@ -369,7 +370,9 @@ function observe(connection: HostUpdateConnection, render: (view: UpdateView) =>
         (saved?.hostKeyFingerprint !== undefined && saved.hostKeyFingerprint !== hostKeyFingerprint)
       ) {
         render({
-          error: "The computer’s identity changed. Verify the pairing before checking this update.",
+          error: t(
+            "The computer’s identity changed. Verify the pairing before checking this update.",
+          ),
         });
         return;
       }
@@ -498,7 +501,7 @@ function observe(connection: HostUpdateConnection, render: (view: UpdateView) =>
         if (!live) return;
         if (!rejected(next) && next.requestId !== checking) {
           checking = undefined;
-          render({ error: "The computer returned a different check. Refresh before updating." });
+          render({ error: t("The computer returned a different check. Refresh before updating.") });
           return;
         }
         const checked = checking;
@@ -522,7 +525,7 @@ function observe(connection: HostUpdateConnection, render: (view: UpdateView) =>
       if (code === 401) {
         checking = undefined;
         render({
-          error: "The paired session changed. Check update status again.",
+          error: t("The paired session changed. Check update status again."),
           retry: retryStatus(),
         });
       } else if (code === 403) {
@@ -534,15 +537,15 @@ function observe(connection: HostUpdateConnection, render: (view: UpdateView) =>
       } else {
         render({
           error: pending
-            ? "Waiting for the computer to confirm this update. Checking again automatically."
-            : "Could not confirm update status. Check your connection and try again.",
+            ? t("Waiting for the computer to confirm this update. Checking again automatically.")
+            : t("Could not confirm update status. Check your connection and try again."),
           retry: retryStatus(),
         });
         if (pending || checking) schedule(retryMs);
       }
     }
   }
-  render({ message: "Checking update status…" });
+  render({ message: t("Checking update status…") });
   void refresh();
   return () => {
     live = false;
@@ -614,9 +617,9 @@ export function useUpdateAnnouncement(hostLabel: string, message: string | undef
     if (
       Platform.OS === "ios" &&
       message &&
-      message !== "Checking access…" &&
-      message !== "Checking update status…" &&
-      message !== "Confirming access…"
+      message !== t("Checking access…") &&
+      message !== t("Checking update status…") &&
+      message !== t("Confirming access…")
     ) {
       AccessibilityInfo.announceForAccessibilityWithOptions(`${hostLabel}. ${message}`, {
         queue: true,

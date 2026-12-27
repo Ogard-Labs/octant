@@ -2704,7 +2704,9 @@ Before accepting the content it checks that the approval is still current.
 A denial, change of permission, device revocation or restart before durable
 preparation requires a fresh review. Prepared moves recover under the normal
 one-writer protocol. The owner still confirms the move and any next message
-on the source. The phone cannot start a turn.
+on the source, at its window or from a
+[phone that acts there as its person](#moving-from-a-phone).
+The receiving computer's approval alone starts no move and no turn.
 
 A readiness check includes the combined conversation and file byte count. Every mode checks
 available space for durable journal writes on both computers, including
@@ -2712,8 +2714,8 @@ staged text on the receiver. Failure to verify that space stops the move
 before release to protect recovery, even with Strict off. An estimate
 reserves no space and never replaces a durable receipt. Only fixed refusal
 reasons travel back to the sending host.
-The local command at `POST /api/thread-move-requests/transfer` checks the
-original window's authority again across network waits.
+The command at `POST /api/thread-move-requests/transfer` checks the authority
+of the window or device that sent it again across network waits.
 
 Before confirming a single move or preparing to shut down, show how many
 enabled or paused routines and scheduled follow-ups stay on the source.
@@ -2839,7 +2841,8 @@ and omit unsafe text. Drop trailing sections to fit 32 KiB of UTF-8.
 
 **Ask the agent to summarize** starts unchecked on an eligible single
 move. Name the source provider, model and possible charge before the
-person chooses it. Only the confirming local window can ask for this
+person chooses it. Only the confirming local window, or the phone that
+confirms the move as the source's person, can ask for this
 one extra turn, after any phone approval. Use the thread's available
 provider and model in a fresh, tool-free Plan session with an empty
 working folder. Include turns from previous computers in chronological
@@ -2860,6 +2863,41 @@ SHA-256 digest, size and portability separately from the conversation
 digest and phone review. Discard an invalid note and keep the move.
 Show the note under **Earlier conversation on another computer** and
 include it once in the first turn's outside-content frame.
+
+<a id="moving-from-a-phone"></a>
+
+**Moving from a phone (maintainer request, 2026-12-26).** A device the source's
+own person paired directly at Full runs the same move on the source that its
+window runs. The host admits it as itself: the journal names the device, never
+a window, and the check that it is still that person's active, unpaused Full
+device runs again after every wait, so a revoke or a lower level stops a move
+the device started before release. A device may inspect, review, confirm, retry
+and cancel one thread's move, and nothing else on that route: checkpoints, Git
+handovers, received-move lists and the files of an earlier conversation stay
+with a window. A device paired at a lower level or by someone else, one known
+only through a hub's roster, an owner device included, and an agent session
+are refused as before.
+
+The thread's menu on the phone offers **Move to another computer…**. The sheet
+lists the computers, then shows what the source said moves and what it said
+stays, new files the person may add, and a refusal in the source's own words.
+**Move and pause** confirms. **Move and continue** also sends one message, which
+goes from the phone straight to the destination, so it needs the phone's own
+Full pairing there made by that computer's person; otherwise the sheet says so.
+A destination that requires phone confirmation still gets it: the sheet says
+who must answer, and shows the request itself where this phone is the chosen
+one. The phone keeps no part of the move. It asks the source where the move
+stands when the thread opens, when the app returns, and every ten seconds while
+one is unsettled, so closing the app loses nothing. A reply that never came
+holds the thread and offers **Check move**; the phone never repeats a
+confirmation or a message on its own. While a move is pending, unconfirmed or
+complete the phone's composer takes no message and a notice above it leads to
+the move. After it, **Open there** opens the thread on its new computer while
+the phone is connected to that one. A thread that arrived offers **Earlier
+conversation on another computer** in its menu, with the note for the agent
+and file names only. A missing Code Project is added at the destination, not
+from the phone. A source that does not know the command keeps
+[Request a move…](remote-client-authority.md#requesting-a-move-from-mobile).
 
 **Checkpoints.** To continue after an unplanned sleep, enable both grants on
 the two linked computers. The source checks an eligible Work or Code thread
@@ -4319,6 +4357,19 @@ reads when the window is shown; reads never overlap, and a failed one keeps the
 last good view, with Stop sharing held back until a read succeeds. A new link
 is shown once: until the person presses its Done, the window offers no Make
 link that would put another in its place. Stopping the shown link clears it.
+The person reaches the same links for one thread from a phone
+(maintainer request, 2026-12-26): **Share with visitor…** in the thread's menu,
+for a device the host's own person paired directly at Full. It asks
+`GET /api/thread-visitor-links` and `POST` to its `/share` and `/stop`, which run
+the same service, so a visitor sees nothing more than before. These routes
+carry one named thread's links and never the host's list, another thread's
+link, the hub's switch or the entrance's settings, and the journal names the
+device that shared or stopped a link. Every other device and an agent session
+are refused. The read also says why a link would not work: no public entrance,
+visitor links not allowed in it, or a public address not known yet, and the
+phone says which, and offers no Make link for the first two. The phone shows a
+new link once, with Copy link and the system's share sheet, keeps none of it,
+and forgets it when the sheet closes.
 Settings › Experimental › Visitor links lists every link and holds the
 hub's switch. The thread list's menu has no Share item: the main chunk has
 no room for one (`scripts/initial-renderer-budget.json`).

@@ -16,7 +16,6 @@ import {
   messageSenderThreadId,
   messageSenderTitle,
   sameMessageSender,
-  SENDER_THREAD_UNLISTED,
   sentMessageState,
   sentMessageTitle,
   steeredMessageSender,
@@ -59,7 +58,7 @@ describe("who a message is from, in words", () => {
       messageSenderTitle(sender, { ...here, thread: { title: "Budget 2027", projectId: "web" } }),
     ).toBe("Budget 2027");
     expect(messageSenderTitle(sender, elsewhere)).toBe("Budget numbers · Website");
-    expect(messageSenderTitle(sender, {})).toBe(SENDER_THREAD_UNLISTED);
+    expect(messageSenderTitle(sender, {})).toBe("Another thread");
     expect(messageSenderTitle({ kind: "coordinator", threadId }, {})).toBe("Coordinator");
     expect(messageSenderTitle({ kind: "computer", threadId, computer: "MacBook" }, {})).toBe(
       "A thread on MacBook",

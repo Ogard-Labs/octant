@@ -22,20 +22,21 @@ import {
   type GuestSpokeRefusal,
 } from "./hubGuestFlow";
 import type { PhoneUnlockKey, UnlockKeyIdentity } from "./ownerUnlockKey";
+import { t, tShared } from "../language/translate";
 
 const POLL_MS = 3_000;
 
 // Defined here because the shared copy file is owned elsewhere in this change.
 const GUEST_JOIN_REFUSAL: Readonly<Record<GuestJoinRefusal, string>> = {
-  "refused-code": "That code was refused.",
-  "hub-declined": "The hub declined this phone.",
-  "hub-refused-join": "The hub refused this phone.",
-  "hub-answer-invalid": "The hub's answer did not check out, so nothing was saved.",
-  "device-key-lost": "This phone lost the key it paired with. Try again.",
-  "hub-unreachable": "Couldn't reach the hub. Check that you are on the same private network.",
+  "refused-code": t("That code was refused."),
+  "hub-declined": t("The hub declined this phone."),
+  "hub-refused-join": t("The hub refused this phone."),
+  "hub-answer-invalid": t("The hub's answer did not check out, so nothing was saved."),
+  "device-key-lost": t("This phone lost the key it paired with. Try again."),
+  "hub-unreachable": t("Couldn't reach the hub. Check that you are on the same private network."),
 };
 
-export const NOT_ACCEPTED_COPY = "Not accepted on that computer";
+export const NOT_ACCEPTED_COPY = t("Not accepted on that computer");
 
 type GuestPhase =
   | { readonly kind: "idle" }
@@ -77,7 +78,7 @@ export function GuestHubPanel(props: GuestHubPanelProps) {
   const [asOwner, setAsOwner] = useState(false);
   const [appActive, setAppActive] = useState(AppState.currentState === "active");
   const [phase, setPhase] = useState<GuestPhase>({ kind: "idle" });
-  const deviceLabel = props.deviceLabel ?? `${MOBILE_PRODUCT_NAME} Mobile`;
+  const deviceLabel = props.deviceLabel ?? t`${MOBILE_PRODUCT_NAME} Mobile`;
   const onJoinedRef = useRef(onJoined);
   onJoinedRef.current = onJoined;
   const activeCheck = useRef<AbortController | undefined>(undefined);
@@ -175,8 +176,9 @@ export function GuestHubPanel(props: GuestHubPanelProps) {
         if (!signal.aborted) {
           setPhase({
             kind: "failed",
-            message:
+            message: t(
               "Couldn't create the owner unlock key in this phone's secure storage. Check that Face ID, a fingerprint, or a device passcode is enabled and try again.",
+            ),
           });
         }
         return;
@@ -206,7 +208,7 @@ export function GuestHubPanel(props: GuestHubPanelProps) {
         ...(unlock === undefined ? {} : { unlock }),
       });
     } catch {
-      if (!signal.aborted) setPhase({ kind: "failed", message: "Couldn't reach the hub." });
+      if (!signal.aborted) setPhase({ kind: "failed", message: t("Couldn't reach the hub.") });
     }
   };
 
@@ -248,7 +250,7 @@ export function GuestHubPanel(props: GuestHubPanelProps) {
         if (!signal.aborted) {
           setPhase({
             ...current,
-            notice: "Couldn't reach the hub yet. Still waiting for approval.",
+            notice: t("Couldn't reach the hub yet. Still waiting for approval."),
           });
         }
       } finally {
@@ -268,18 +270,19 @@ export function GuestHubPanel(props: GuestHubPanelProps) {
 
   return (
     <View style={styles.panel} testID="mobile-guest-hub-panel">
-      <Text style={styles.title}>Join a hub as a guest</Text>
+      <Text style={styles.title}>{t("Join a hub as a guest")}</Text>
       {phase.kind === "idle" ? (
         <>
           <Text style={styles.help}>
-            A guest runs no agents. Each computer on the hub decides whether to let this phone in.
-            Paste or scan the hub's join code.
+            {t(
+              "A guest runs no agents. Each computer on the hub decides whether to let this phone in. Paste or scan the hub's join code.",
+            )}
           </Text>
           <TextInput
             autoCapitalize="none"
             autoCorrect={false}
             onChangeText={setCode}
-            placeholder="Hub join code"
+            placeholder={t("Hub join code")}
             placeholderTextColor={colors.textTertiary}
             style={styles.input}
             testID="mobile-guest-hub-code"
@@ -287,9 +290,9 @@ export function GuestHubPanel(props: GuestHubPanelProps) {
           />
           {props.unlockKey === undefined ? null : (
             <View style={styles.switchRow}>
-              <Text style={styles.body}>This is an owner code</Text>
+              <Text style={styles.body}>{t("This is an owner code")}</Text>
               <ThemeSwitch
-                accessibilityLabel="This is an owner code"
+                accessibilityLabel={t("This is an owner code")}
                 onValueChange={setAsOwner}
                 testID="mobile-guest-hub-owner"
                 value={asOwner}
@@ -298,8 +301,9 @@ export function GuestHubPanel(props: GuestHubPanelProps) {
           )}
           {props.unlockKey !== undefined && asOwner ? (
             <Text style={styles.help}>
-              The phone makes an unlock key. Its private half stays in this phone's secure storage
-              and opens only after Face ID, a fingerprint, or your passcode.
+              {t(
+                "The phone makes an unlock key. Its private half stays in this phone's secure storage and opens only after Face ID, a fingerprint, or your passcode.",
+              )}
             </Text>
           ) : null}
           <Pressable
@@ -308,7 +312,7 @@ export function GuestHubPanel(props: GuestHubPanelProps) {
             style={styles.button}
             testID="mobile-guest-hub-scan"
           >
-            <Text style={styles.buttonLabel}>Scan the hub's QR code</Text>
+            <Text style={styles.buttonLabel}>{t("Scan the hub's QR code")}</Text>
           </Pressable>
           <Pressable
             accessibilityRole="button"
@@ -317,26 +321,25 @@ export function GuestHubPanel(props: GuestHubPanelProps) {
             style={styles.button}
             testID="mobile-guest-hub-start"
           >
-            <Text style={styles.buttonLabel}>Join the hub</Text>
+            <Text style={styles.buttonLabel}>{t("Join the hub")}</Text>
           </Pressable>
         </>
       ) : null}
       {phase.kind === "working" ? (
         <View style={styles.box}>
           <ActivityIndicator color={colors.accent} />
-          <Text style={styles.body}>Contacting the hub…</Text>
+          <Text style={styles.body}>{t("Contacting the hub…")}</Text>
         </View>
       ) : null}
       {phase.kind === "comparing" ? (
         <View style={styles.box} testID="mobile-guest-hub-comparing">
-          <Text style={styles.boxTitle}>Approve on the hub</Text>
-          <Text style={styles.body}>
-            Comparison code {phase.comparisonCode} · {phase.hubName}. Approve only if the hub shows
-            the same code.
-          </Text>
+          <Text style={styles.boxTitle}>{t("Approve on the hub")}</Text>
+          <Text
+            style={styles.body}
+          >{t`Comparison code ${phase.comparisonCode} · ${phase.hubName}. Approve only if the hub shows the same code.`}</Text>
           {phase.notice === undefined ? null : (
             <Text style={styles.error} testID="mobile-guest-hub-notice">
-              {phase.notice}
+              {tShared(phase.notice)}
             </Text>
           )}
           <Pressable
@@ -348,24 +351,25 @@ export function GuestHubPanel(props: GuestHubPanelProps) {
             style={styles.link}
             testID="mobile-guest-hub-cancel"
           >
-            <Text style={styles.linkLabel}>Cancel and start over</Text>
+            <Text style={styles.linkLabel}>{t("Cancel and start over")}</Text>
           </Pressable>
         </View>
       ) : null}
       {phase.kind === "joined" ? (
         <View style={styles.box} testID="mobile-guest-hub-joined">
-          <Text style={styles.boxTitle}>Joined the hub</Text>
+          <Text style={styles.boxTitle}>{t("Joined the hub")}</Text>
           <Text style={styles.body}>
             {phase.state.spokes.length === 1
-              ? "1 computer let this phone in."
-              : `${phase.state.spokes.length} computers let this phone in.`}
+              ? t("1 computer let this phone in.")
+              : t`${phase.state.spokes.length} computers let this phone in.`}
           </Text>
           <GuestHubRefusals refused={phase.state.notAccepted} />
           {phase.unlock === undefined ? null : (
             <View testID="mobile-guest-hub-unlock-key">
               <Text style={styles.help}>
-                The hub passes this phone's unlock key to each computer. Its person confirms the
-                phone there by name and fingerprint, so there is nothing to copy.
+                {t(
+                  "The hub passes this phone's unlock key to each computer. Its person confirms the phone there by name and fingerprint, so there is nothing to copy.",
+                )}
               </Text>
               <Text selectable style={styles.mono}>
                 {phase.unlock.fingerprint}
@@ -377,7 +381,7 @@ export function GuestHubPanel(props: GuestHubPanelProps) {
       {phase.kind === "failed" ? (
         <View style={styles.box}>
           <Text style={styles.error} testID="mobile-guest-hub-failed">
-            {phase.message}
+            {tShared(phase.message)}
           </Text>
           <Pressable
             accessibilityRole="button"
@@ -385,7 +389,7 @@ export function GuestHubPanel(props: GuestHubPanelProps) {
             style={styles.button}
             testID="mobile-guest-hub-retry"
           >
-            <Text style={styles.buttonLabel}>Try again</Text>
+            <Text style={styles.buttonLabel}>{t("Try again")}</Text>
           </Pressable>
         </View>
       ) : null}
@@ -419,7 +423,7 @@ export function GuestHubRefusals(props: { readonly refused: ReadonlyArray<GuestS
             paddingVertical: mobileSpacing.xs,
           }}
         >
-          {spoke.name} · {NOT_ACCEPTED_COPY}
+          {spoke.name} · {tShared(NOT_ACCEPTED_COPY)}
         </Text>
       ))}
     </View>

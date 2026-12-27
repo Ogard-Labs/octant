@@ -20,6 +20,7 @@ describe("the phone's places", () => {
       "settings",
       "activity",
       "todos",
+      "automations",
     ]);
   });
 
@@ -34,7 +35,16 @@ describe("the phone's places", () => {
   it("puts New away over a thread's composer and on the New thread page, and keeps it on a place and its lists", () => {
     expect(screenHidesNew("thread")).toBe(true);
     expect(screenHidesNew("newThread")).toBe(true);
-    for (const screen of ["home", "threads", "prs", "inbox", "counted", "settings", "todos"])
+    for (const screen of [
+      "home",
+      "threads",
+      "prs",
+      "inbox",
+      "counted",
+      "settings",
+      "todos",
+      "automations",
+    ])
       expect(screenHidesNew(screen)).toBe(false);
   });
 

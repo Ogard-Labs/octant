@@ -57,6 +57,7 @@ export type RoutesDependencies = {
   Pick<
     IntegrationsWiring,
     | "githubRoutes"
+    | "issueActionRoutes"
     | "gitlabRoutes"
     | "integrationRoutes"
     | "safeNetworkRoutes"
@@ -261,6 +262,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     followUpSuggestionRoutes,
     githubCloneRoutes,
     githubRoutes,
+    issueActionRoutes,
     gitlabRoutes,
     goalLoopRoutes,
     goalRoutes,
@@ -379,6 +381,7 @@ export function wireRoutes(deps: RoutesDependencies) {
         "access-activity",
         "change-notices",
         "thread-move-requests",
+        "thread-visitor-links",
         "usage",
       ],
       handle: pairedDeviceRoutes,
@@ -418,6 +421,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     { segments: ["side-tasks"], handle: sideTaskRoutes },
     { segments: ["finished-receipts"], handle: finishedReceiptRoutes },
     { segments: ["github"], handle: githubRoutes },
+    { segments: ["issues"], handle: issueActionRoutes },
     { segments: ["gitlab"], handle: gitlabRoutes },
     { segments: ["integrations"], handle: integrationRoutes },
     { segments: ["credential-requests"], handle: credentialRequestRoutes },
@@ -494,6 +498,7 @@ export function wireRoutes(deps: RoutesDependencies) {
     { segments: ["code"], handle: desktopPaneRoutes },
     { segments: ["server-proxy"], handle: remoteServerGrantLocalRoutes },
     { segments: ["thread-mentions"], handle: threadMentionRoutes },
+    { segments: ["side-chats"], handle: threadMentionRoutes },
     { segments: ["thread-notes"], handle: threadNotesRoutes },
     { segments: ["file-mentions"], handle: fileMentionRoutes },
     { segments: ["spend-ceilings"], handle: spendCeilingRoutes },

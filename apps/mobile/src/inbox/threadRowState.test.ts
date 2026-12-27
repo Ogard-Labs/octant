@@ -428,5 +428,6 @@ describe("a thread's pull request on its bar", () => {
     ).toBe("#812 ready to merge +2");
     expect(threadPullRequestStatus({ ...open, state: "merged" })).toBe("#812 merged");
     expect(threadPullRequestStatus(open)).toBe("#812 open");
+    expect(threadPullRequestStatus({ ...open, state: "draft" })).toBe("#812 draft");
   });
 });

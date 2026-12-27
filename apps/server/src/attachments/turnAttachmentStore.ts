@@ -76,6 +76,11 @@ export class TurnAttachmentStore<
   readonly #queued = new Map<string, ReadonlyArray<Reference>>();
   readonly #prepared = new Set<string>();
   readonly #discarding = new Set<string>();
+  /**
+   * Repeats of an upload no draft holds any more, from before a restart or from
+   * a turn. A turn may own those bytes, so a discard leaves the file in place.
+   */
+  readonly #adopted = new Set<string>();
   readonly #queueOperations = new Set<string>();
   readonly #maxPendingPerThread: number;
   readonly #decodeAttachmentId: TurnAttachmentStoreDescriptor<
@@ -122,6 +127,10 @@ export class TurnAttachmentStore<
    * Staging and finalization happen together: an attachment is complete the
    * moment the upload request that carried it returns, so there is no half-file
    * for a later turn to send.
+   *
+   * The same bytes again under the same id answer the same reference: a phone
+   * whose answer was lost, or whose computer restarted before the message
+   * went, sends the file again without knowing whether it arrived.
    */
   async stage(input: {
     readonly threadId: ThreadId;
@@ -146,17 +155,31 @@ export class TurnAttachmentStore<
     }
     if (inFlight.has(attachmentKey))
       throw this.#invalid("Attachment upload is already in progress.");
+    if (this.#discarding.has(`${threadKey}/${attachmentKey}`))
+      throw this.#invalid("Attachment removal is already in progress.");
     inFlight.add(attachmentKey);
     this.#inFlight.set(threadKey, inFlight);
     try {
-      const staged = await this.#store.stage({
+      const upload = {
         scopeId: threadKey,
         attachmentId: attachmentKey,
         displayName: input.displayName,
         bytes: input.bytes,
-        ...(input.signal === undefined ? {} : { signal: input.signal }),
-      });
-      const finalized = await this.#store.finalize(staged);
+      };
+      const repeat = await this.#store.finalizedRepeat(upload);
+      if (repeat !== undefined) {
+        const held = this.#pending.get(threadKey)?.get(attachmentKey);
+        if (held !== undefined) return held;
+        this.#adopted.add(`${threadKey}/${attachmentKey}`);
+      }
+      const finalized =
+        repeat ??
+        (await this.#store.finalize(
+          await this.#store.stage({
+            ...upload,
+            ...(input.signal === undefined ? {} : { signal: input.signal }),
+          }),
+        ));
       const reference = this.#buildReference({
         attachmentId: input.attachmentId,
         displayName: finalized.displayName,
@@ -213,6 +236,7 @@ export class TurnAttachmentStore<
     for (const attachmentId of attachmentIds) {
       scope.delete(String(attachmentId));
       this.#prepared.delete(`${threadKey}/${attachmentId}`);
+      this.#adopted.delete(`${threadKey}/${attachmentId}`);
     }
     if (scope.size === 0) this.#pending.delete(threadKey);
   }
@@ -272,7 +296,7 @@ export class TurnAttachmentStore<
       throw this.#invalid("Attachment removal is already in progress.");
     this.#discarding.add(key);
     try {
-      await this.#store.remove(String(threadId), String(attachmentId));
+      if (!this.#adopted.has(key)) await this.#store.remove(String(threadId), String(attachmentId));
       this.release(threadId, [attachmentId]);
     } finally {
       this.#discarding.delete(key);
@@ -441,6 +465,7 @@ export class TurnAttachmentStore<
     const threadKey = String(threadId);
     this.#pending.delete(threadKey);
     this.#inFlight.delete(threadKey);
+    for (const key of this.#adopted) if (key.startsWith(`${threadKey}/`)) this.#adopted.delete(key);
     return this.#store.purgeScope(threadKey);
   }
 }

@@ -20,6 +20,7 @@ import { Text } from "../ui/Text";
 import { transcriptTarget } from "../ui/transcriptLayout";
 import { AskCard, AskCardHead } from "./AskCard";
 import { AskSlot } from "./AskSlot";
+import { t, tShared } from "../language/translate";
 
 const STEP_ICON: Readonly<Record<ThreadPlanStepStatus, MobileIconName>> = {
   pending: "ellipse-outline",
@@ -183,7 +184,7 @@ export function InlineThreadPlan(props: InlineThreadPlanProps) {
         setNotice(outcome.value.message);
       }
     } catch {
-      setNotice("Could not approve the plan.");
+      setNotice(t("Could not approve the plan."));
     } finally {
       setBusy(false);
     }
@@ -207,7 +208,7 @@ export function InlineThreadPlan(props: InlineThreadPlanProps) {
         setNotice(result.message);
       }
     } catch {
-      setNotice("Could not withdraw the plan.");
+      setNotice(t("Could not withdraw the plan."));
     } finally {
       setBusy(false);
     }
@@ -233,7 +234,7 @@ export function InlineThreadPlan(props: InlineThreadPlanProps) {
         setNotice(result.message);
       }
     } catch {
-      setNotice("Could not update that step.");
+      setNotice(t("Could not update that step."));
     } finally {
       setBusy(false);
     }
@@ -274,10 +275,10 @@ export function InlineThreadPlan(props: InlineThreadPlanProps) {
     return (
       <AskSlot>
         <AskCard
-          accessibilityLabel={`Proposed plan: ${formatScreenshotSafeLabel(plan.title)}`}
+          accessibilityLabel={t`Proposed plan: ${formatScreenshotSafeLabel(plan.title)}`}
           testID="mobile-thread-plan-proposed"
         >
-          <AskCardHead kind="question" label="Proposed plan" />
+          <AskCardHead kind="question" label={t("Proposed plan")} />
           <Text style={[styles.planTitle, { color: colors.textStrong }]}>
             {formatScreenshotSafeLabel(plan.title)}
           </Text>
@@ -295,13 +296,13 @@ export function InlineThreadPlan(props: InlineThreadPlanProps) {
           {props.canMutate ? (
             <View style={styles.actions}>
               <ToolButton
-                label="Withdraw"
+                label={t("Withdraw")}
                 disabled={busy}
                 onPress={() => void withdraw()}
                 testID="mobile-thread-plan-withdraw"
               />
               <ToolButton
-                label="Approve plan"
+                label={t("Approve plan")}
                 disabled={busy}
                 onPress={() => void approve()}
                 primary
@@ -310,7 +311,7 @@ export function InlineThreadPlan(props: InlineThreadPlanProps) {
             </View>
           ) : null}
           {notice === undefined ? null : (
-            <Text style={[styles.notice, { color: colors.textSecondary }]}>{notice}</Text>
+            <Text style={[styles.notice, { color: colors.textSecondary }]}>{tShared(notice)}</Text>
           )}
         </AskCard>
       </AskSlot>
@@ -406,7 +407,7 @@ export function InlineThreadPlan(props: InlineThreadPlanProps) {
               accessibilityLiveRegion="polite"
               style={[styles.notice, { color: colors.textSecondary }]}
             >
-              {notice}
+              {tShared(notice)}
             </Text>
           )}
         </ScrollView>

@@ -15,6 +15,7 @@ import {
   readInlineCanvasHeightMessage,
   type InlineCanvasPageProps,
 } from "./inlineCanvasPageUrl";
+import { t } from "../language/translate";
 
 export { resolveInlineCanvasPageUrl, type InlineCanvasPageProps } from "./inlineCanvasPageUrl";
 
@@ -79,22 +80,22 @@ export function InlineCanvasPage(props: InlineCanvasPageProps) {
       mediaPlaybackRequiresUserAction
       nestedScrollEnabled
       onContentProcessDidTerminate={() =>
-        props.onStop?.("The visual stopped responding and was closed.")
+        props.onStop?.(t("The visual stopped responding and was closed."))
       }
-      onError={() => props.onStop?.("Could not load this visual from the computer.")}
-      onHttpError={() => props.onStop?.("The computer refused this visual preview.")}
+      onError={() => props.onStop?.(t("Could not load this visual from the computer."))}
+      onHttpError={() => props.onStop?.(t("The computer refused this visual preview."))}
       onLoad={shareTheme}
       onMessage={(event) => {
         const next = readInlineCanvasHeightMessage(event.nativeEvent.data);
         if (next !== undefined) setHeight(next);
       }}
-      onRenderProcessGone={() => props.onStop?.("The visual stopped responding and was closed.")}
+      onRenderProcessGone={() => props.onStop?.(t("The visual stopped responding and was closed."))}
       onShouldStartLoadWithRequest={(request) => {
         const allowed = usesPinnedHtml
           ? inlineCanvasAllowsSrcdocLoad(request)
           : inlineCanvasAllowsLoad(props.src, request);
         if (!allowed && request.isTopFrame !== false) {
-          props.onStop?.("This visual tried to navigate away and was stopped.");
+          props.onStop?.(t("This visual tried to navigate away and was stopped."));
         }
         return allowed;
       }}

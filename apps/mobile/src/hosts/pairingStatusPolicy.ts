@@ -1,9 +1,11 @@
 import { isRemotePairingFailure, type RemotePairingStatus } from "@octant/client-runtime";
+import { t } from "../language/translate";
 
 // A fresh install's first pairing is held while the phone shows its Local
 // Network prompt; one that ran out while the person read it ends here.
-export const PAIRING_UNREACHABLE_MESSAGE =
-  "Couldn't reach the computer. If the phone asked for local network access, allow it, then try again. Otherwise make sure the phone and the computer are on the same network or Tailscale.";
+export const PAIRING_UNREACHABLE_MESSAGE = t(
+  "Couldn't reach the computer. If the phone asked for local network access, allow it, then try again. Otherwise make sure the phone and the computer are on the same network or Tailscale.",
+);
 
 /** Fast enough to feel instant after approval, slow enough for the host's status rate limit. */
 export const PAIRING_POLL_INTERVAL_MS = 2_000;

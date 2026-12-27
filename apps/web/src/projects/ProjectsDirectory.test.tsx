@@ -100,6 +100,71 @@ describe("ProjectsDirectory", () => {
   });
 });
 
+describe("ProjectsDirectory rail pins", () => {
+  const project = (id: string, name: string, lifecycle = "active") =>
+    ({
+      id,
+      name,
+      lifecycle,
+      pinned: false,
+      rank: "0/1",
+      version: 1,
+      createdAt: "2026-07-21T12:00:00.000Z",
+      updatedAt: "2026-07-21T12:00:00.000Z",
+      type: "code",
+      binding: { canonicalRoot: `/opaque/${name}` },
+      codeAccessPersistence: "current-session",
+    }) as unknown as ProjectSummary;
+  const harbor = project("20000000-0000-4000-8000-000000000005", "Harbor");
+  const closed = project("20000000-0000-4000-8000-000000000006", "Closed", "archived");
+  const pinnableIds = new Set([String(harbor.id)]);
+
+  it("pins and unpins a Project from its card without opening it", async () => {
+    const user = userEvent.setup();
+    const onOpenProject = vi.fn();
+    const onChange = vi.fn();
+    const page = (pinnedIds: ReadonlySet<string>) => (
+      <ProjectsDirectory
+        onOpenProject={onOpenProject}
+        projects={[harbor, closed]}
+        railPins={{ pinnedIds, pinnableIds, onChange }}
+      />
+    );
+    const { rerender } = render(page(new Set()));
+    // The rail draws no archived Project, so its card offers no pin.
+    expect(screen.queryByRole("button", { name: "Pin Closed to rail" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Pin Harbor to rail" }));
+    expect(onChange).toHaveBeenLastCalledWith(harbor.id, true);
+
+    rerender(page(pinnableIds));
+    await user.click(screen.getByRole("button", { name: "Unpin Harbor from rail" }));
+    expect(onChange).toHaveBeenLastCalledWith(harbor.id, false);
+    expect(onOpenProject).not.toHaveBeenCalled();
+  });
+
+  it("holds the pin back with its reason when the rail is full", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <ProjectsDirectory
+        onOpenProject={vi.fn()}
+        projects={[harbor]}
+        railPins={{ pinnedIds: new Set(["1", "2", "3", "4", "5", "6"]), pinnableIds, onChange }}
+      />,
+    );
+    const pin = screen.getByRole("button", { name: "Pin Harbor to rail" });
+    expect(pin).toHaveAttribute("aria-disabled", "true");
+    expect(pin).toHaveAccessibleDescription("The rail holds 6 Projects");
+    await user.click(pin);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("offers no pin in a window that draws no rail", () => {
+    render(<ProjectsDirectory onOpenProject={vi.fn()} projects={[harbor]} />);
+    expect(screen.queryByRole("button", { name: "Pin Harbor to rail" })).toBeNull();
+  });
+});
+
 describe("ProjectsDirectory icons", () => {
   const withIcon = {
     id: "20000000-0000-4000-8000-000000000002",

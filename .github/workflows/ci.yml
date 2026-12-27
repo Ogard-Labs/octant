@@ -35,9 +35,18 @@ jobs:
     steps:
       # The script imports nothing, so the one file is all the job needs.
       - uses: actions/checkout@v4
-        with:
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+        with: &identity-options
           sparse-checkout: scripts/check-commit-identities.ts
           sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Retry checkout
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@v4
+        timeout-minutes: 2
+        with: *identity-options
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
@@ -81,7 +90,22 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      # A slow fetch can keep transferring enough data to evade Git's
+      # low-speed limit. Bound the whole step. A timeout records a failed
+      # outcome even with continue-on-error. Only the first attempt may fail.
+      - &checkout
+        id: checkout
+        uses: actions/checkout@v4
+        timeout-minutes: 1
+        continue-on-error: true
+        with: &checkout-options
+          persist-credentials: false
+      - &retry-checkout
+        name: Retry checkout
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@v4
+        timeout-minutes: 2
+        with: *checkout-options
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
@@ -180,12 +204,20 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-        with:
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+        with: &history-options
           # `decisions:check` reads commit history; a blobless clone keeps full
           # commit/tree ancestry while cutting checkout from ~47s to ~7s.
           fetch-depth: 0
           filter: blob:none
           persist-credentials: false
+      - name: Retry checkout
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@v4
+        timeout-minutes: 2
+        with: *history-options
       - name: Keep guide source in octant-site
         run: |
           if git ls-files --error-unmatch -- apps/docs/ >/dev/null 2>&1; then
@@ -252,9 +284,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
+      - *checkout
+      - *retry-checkout
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
@@ -269,9 +300,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
+      - *checkout
+      - *retry-checkout
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
@@ -307,7 +337,8 @@ jobs:
     runs-on: windows-2025
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - *checkout
+      - *retry-checkout
       - uses: actions/setup-node@v4
         with:
           node-version: 26
@@ -432,14 +463,12 @@ jobs:
             fi
           fi
       - if: steps.preflight.outputs.active == 'true'
+        id: checkout
         uses: actions/checkout@v4
-        # Let checkout retry a stalled HTTP fetch before it holds the whole
-        # queue for five minutes. Never pass these limits to Git in the tests.
-        env: &checkout-limits
-          GIT_HTTP_LOW_SPEED_LIMIT: "1024"
-          GIT_HTTP_LOW_SPEED_TIME: "30"
-        with:
-          persist-credentials: false
+        timeout-minutes: 1
+        continue-on-error: true
+        with: *checkout-options
+      - *retry-checkout
       - if: steps.preflight.outputs.active == 'true'
         uses: actions/setup-node@v4
         with:
@@ -576,7 +605,8 @@ jobs:
     steps:
       # Keep fixtures byte-identical to the Linux checkout.
       - run: git config --global core.autocrlf false
-      - uses: actions/checkout@v4
+      - *checkout
+      - *retry-checkout
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
@@ -602,7 +632,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - run: git config --global core.autocrlf false
-      - uses: actions/checkout@v4
+      - *checkout
+      - *retry-checkout
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
@@ -651,9 +682,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
+      - *checkout
+      - *retry-checkout
       - run: bash scripts/share-image-context.sh "$RUNNER_TEMP/share-context"
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
@@ -672,9 +702,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
+      - *checkout
+      - *retry-checkout
       # Caddy signs its own certificates for names under localhost. It is reached
       # on a port Docker picks, since a hosted runner may have its own use of 443.
       - name: Start Connect, the share service and the proxy
@@ -729,10 +758,8 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
-      - uses: actions/checkout@v4
-        env: *checkout-limits
-        with:
-          persist-credentials: false
+      - *checkout
+      - *retry-checkout
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
@@ -758,10 +785,8 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
-      - uses: actions/checkout@v4
-        env: *checkout-limits
-        with:
-          persist-credentials: false
+      - *checkout
+      - *retry-checkout
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
@@ -793,10 +818,8 @@ jobs:
         suite: [web, server]
         shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
-      - uses: actions/checkout@v4
-        env: *checkout-limits
-        with:
-          persist-credentials: false
+      - *checkout
+      - *retry-checkout
       - uses: actions/setup-node@v4
         with:
           node-version: 26.14.0
@@ -835,10 +858,8 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7]
     steps:
-      - uses: actions/checkout@v4
-        env: *checkout-limits
-        with:
-          persist-credentials: false
+      - *checkout
+      - *retry-checkout
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
@@ -897,7 +918,8 @@ jobs:
     # A cold runner may need several minutes to download Chromium's system dependencies.
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - *checkout
+      - *retry-checkout
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.4
@@ -935,9 +957,8 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
+      - *checkout
+      - *retry-checkout
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
@@ -977,9 +998,8 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
+      - *checkout
+      - *retry-checkout
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
@@ -1017,9 +1037,8 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
+      - *checkout
+      - *retry-checkout
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version
@@ -1114,7 +1133,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - *checkout
+      - *retry-checkout
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version

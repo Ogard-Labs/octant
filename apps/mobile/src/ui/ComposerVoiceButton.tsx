@@ -4,6 +4,7 @@ import { Text } from "./Text";
 import { typography, useTheme } from "../../design-system";
 import type { ComposerVoice } from "../voice/useVoiceDictation";
 import { IconButton } from "./IconButton";
+import { t } from "../language/translate";
 
 /**
  * The composer's microphone. It is drawn only while the host can transcribe;
@@ -36,16 +37,16 @@ export function ComposerVoiceButton(props: {
           style={[styles.state, { color: state === "recording" ? colors.danger : colors.accent }]}
           testID="mobile-composer-voice-state"
         >
-          {state === "recording" ? "Recording" : "Transcribing"}
+          {state === "recording" ? t("Recording") : t("Transcribing")}
         </Text>
       )}
       <IconButton
         accessibilityLabel={
           state === "recording"
-            ? "Stop recording and transcribe"
+            ? t("Stop recording and transcribe")
             : state === "transcribing"
-              ? "Transcribing"
-              : "Dictate"
+              ? t("Transcribing")
+              : t("Dictate")
         }
         {...(state === "recording" ? { color: colors.danger } : {})}
         disabled={state === "transcribing"}

@@ -10,6 +10,7 @@ import {
 } from "@octant/client-runtime";
 import { useTheme } from "../../design-system/theme";
 import { radii, space } from "../../design-system/tokens";
+import { t, tShared } from "../language/translate";
 
 export function OwnerApprovalPanel({ spokes }: { readonly spokes: ReadonlyArray<OwnerSpoke> }) {
   const { colors } = useTheme();
@@ -45,10 +46,10 @@ export function OwnerApprovalPanel({ spokes }: { readonly spokes: ReadonlyArray<
       setTargets(result.reading.targets);
       setMessage(
         result.reading.unavailable > 0
-          ? `${result.reading.unavailable} waiting request(s) unavailable: complete supported file or sandboxed shell action details are required. Credentials, Browser, publishing and Git administration stay excluded. Answer those prompts in their thread on the host.`
+          ? t`${result.reading.unavailable} waiting request(s) unavailable: complete supported file or sandboxed shell action details are required. Credentials, Browser, publishing and Git administration stay excluded. Answer those prompts in their thread on the host.`
           : result.reading.targets.length === 0
-            ? "No recoverable approvals are waiting on this host."
-            : "Read the entire action before answering.",
+            ? t("No recoverable approvals are waiting on this host.")
+            : t("Read the entire action before answering."),
       );
     } else setMessage(result.message);
     setBusy(false);
@@ -69,10 +70,12 @@ export function OwnerApprovalPanel({ spokes }: { readonly spokes: ReadonlyArray<
         : undefined;
     setMessage(
       status === "uncertain"
-        ? "The answer may have reached the runtime. It will not be retried. Check the thread on its host."
+        ? t(
+            "The answer may have reached the runtime. It will not be retried. Check the thread on its host.",
+          )
         : ownerActionNotice(
             result,
-            "Answer delivered once. Refresh to read any remaining approvals.",
+            t("Answer delivered once. Refresh to read any remaining approvals."),
           ).message,
     );
     setBusy(false);
@@ -98,53 +101,53 @@ export function OwnerApprovalPanel({ spokes }: { readonly spokes: ReadonlyArray<
   if (host === undefined) return null;
   return (
     <View style={{ gap: space.sm }} testID="mobile-owner-approval-recovery">
-      <Text style={{ color: colors.textPrimary, fontWeight: "600" }}>Owner approval recovery</Text>
-      <Text style={{ color: colors.textSecondary }}>
-        One Code or Work file or sandboxed shell action at a time. Credentials, Browser, publishing
-        and Git administration stay excluded. Reading private details needs an unlock, which then
-        covers Allow once and Deny for five minutes unless that computer asks for an unlock per
-        answer. Nothing is remembered.
+      <Text style={{ color: colors.textPrimary, fontWeight: "600" }}>
+        {t("Owner approval recovery")}
       </Text>
-      <Text style={{ color: colors.textPrimary }}>Computer: {host.name}</Text>
+      <Text style={{ color: colors.textSecondary }}>
+        {t(
+          "One Code or Work file or sandboxed shell action at a time. Credentials, Browser, publishing and Git administration stay excluded. Reading private details needs an unlock, which then covers Allow once and Deny for five minutes unless that computer asks for an unlock per answer. Nothing is remembered.",
+        )}
+      </Text>
+      <Text style={{ color: colors.textPrimary }}>{t`Computer: ${host.name}`}</Text>
       {spokes.map((entry) =>
         button(`host:${entry.memberId}`, entry.name, () => setHostId(entry.memberId)),
       )}
       {host.openAt === undefined ? (
         <>
-          {button("read", "Unlock and read approvals", () => void load())}
+          {button("read", t("Unlock and read approvals"), () => void load())}
           {targets.map((entry) =>
             button(
               String(entry.requestId),
-              `${entry.mode === "code" ? "Code" : "Work"}: ${entry.title} — ${entry.action.tool}`,
+              `${entry.mode === "code" ? t("Code") : t("Work")}: ${entry.title} — ${entry.action.tool}`,
               () => setSelected(entry),
             ),
           )}
           {selected === undefined ? null : (
             <>
               <Text selectable style={{ color: colors.textPrimary }}>
-                Runs on {host.name} · {selected.mode} · {selected.projectName} · {selected.title}
+                {t`Runs on ${host.name} · ${selected.mode} · ${selected.projectName} · ${selected.title}`}
               </Text>
               <Text selectable style={{ color: colors.textPrimary }}>
-                Action: {selected.action.tool}
                 {selected.action.workingDirectory === undefined
-                  ? ""
-                  : ` · Working folder: ${selected.action.workingDirectory}`}
+                  ? t`Action: ${selected.action.tool}`
+                  : t`Action: ${selected.action.tool} · Working folder: ${selected.action.workingDirectory}`}
               </Text>
               <Text selectable style={{ color: colors.textPrimary }}>
                 {JSON.stringify(JSON.parse(selected.action.input), null, 2)}
               </Text>
-              {button("allow", "Allow once", () => void answer(true))}
-              {button("deny", "Deny", () => void answer(false))}
+              {button("allow", t("Allow once"), () => void answer(true))}
+              {button("deny", t("Deny"), () => void answer(false))}
             </>
           )}
         </>
       ) : (
-        <Text style={{ color: colors.textSecondary }}>
-          Open {host.name} on this device to recover approvals.
-        </Text>
+        <Text
+          style={{ color: colors.textSecondary }}
+        >{t`Open ${host.name} on this device to recover approvals.`}</Text>
       )}
       <Text accessibilityLiveRegion="polite" style={{ color: colors.textSecondary }}>
-        {busy ? "Waiting for this host and your unlock…" : message}
+        {busy ? t("Waiting for this host and your unlock…") : tShared(message)}
       </Text>
     </View>
   );

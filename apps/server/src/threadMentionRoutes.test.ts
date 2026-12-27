@@ -413,3 +413,73 @@ describe("agent mentions", () => {
     expect(await unavailable?.text()).not.toContain("private host detail");
   });
 });
+
+describe("Side Chat from a paired device", () => {
+  const path = "http://127.0.0.1/api/side-chats/commands";
+  const threadId = "00000000-0000-4000-8000-000000000903";
+  const open = { kind: "open-side-chat", requestId, sourceThreadId: threadId };
+  const prepare = {
+    kind: "prepare-side-chat-return",
+    requestId,
+    sidecarThreadId: threadId,
+    expectedSourceThreadId: threadId,
+    turnId: requestId,
+    attemptId: requestId,
+  };
+  const failed = { kind: "failed", requestId, reason: "unavailable" };
+  const device = (body: unknown, extra: Record<string, string> = {}, url = path) => {
+    const paired = new Request(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    bindPrincipalRouteContext(paired, {
+      principal: {
+        kind: "remote-device",
+        admittedBy: "host-person",
+        deviceId: windowId,
+        ...extra,
+      } as never,
+      scopeId: windowId,
+    });
+    return paired;
+  };
+
+  it("lets the person's own Full device open one and prepare a reply for the source draft", async () => {
+    const { execute, handler } = createRoute(vi.fn().mockResolvedValue(failed));
+    for (const command of [open, prepare]) {
+      const response = await handler(device(command));
+      expect(response?.status).toBe(200);
+      expect(execute).toHaveBeenLastCalledWith(command, { windowId });
+    }
+  });
+
+  it("refuses restricted, hub-introduced and agent callers before the service is asked", async () => {
+    const { execute, handler } = createRoute();
+    for (const extra of [
+      { accessLevel: "read-only" },
+      { accessLevel: "approve-and-steer" },
+      { admittedBy: "hub-roster" },
+      { origin: "octant-agent-access" },
+    ]) {
+      expect((await handler(device(open, extra)))?.status).toBe(403);
+      expect((await handler(device(prepare, extra)))?.status).toBe(403);
+    }
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("serves no other mention command here, and leaves the window's own route local", async () => {
+    const { execute, handler } = createRoute();
+    for (const command of [
+      { kind: "search-mentions", requestId, query: "rel" },
+      { kind: "resolve-mentions", requestId, threadIds: [threadId] },
+      { ...open, extra: true },
+      {},
+    ]) {
+      expect((await handler(device(command)))?.status).toBe(400);
+    }
+    expect((await handler(device({ ...open, pad: "a".repeat(4_096) })))?.status).toBe(413);
+    expect((await handler(device(open, {}, commandsUrl)))?.status).toBe(403);
+    expect(execute).not.toHaveBeenCalled();
+  });
+});

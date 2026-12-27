@@ -191,6 +191,7 @@ import { personalMoveTransport } from "../hub/personalMoveTransport";
 import { PersonalThreadMoves, type PersonalMoveActivity } from "../environment/personalThreadMoves";
 import { receivedMoves } from "../environment/receivedMoves";
 import { createThreadMoveRequestRouteHandler } from "../hub/threadMoveRequestRoutes";
+import { createThreadVisitorLinkRouteHandler } from "../hub/threadVisitorLinkRoutes";
 import {
   ACTING_FOR_ANOTHER_COMPUTER,
   actsForAnotherComputer as actsForAnotherComputerHere,
@@ -2127,6 +2128,9 @@ export function wireRemote(deps: RemoteDependencies) {
     now: Date.now,
   });
   const movePhones = () => readFullDirectDevices(persistence.connection);
+  /** A device this host's own person paired directly, still at Full and not paused. */
+  const isPersonDevice = (deviceId: string) =>
+    movePhones().some((device) => device.device_id === deviceId);
   const directLinks = createDirectComputerLinks({
     movePhones: () =>
       movePhones().map((device) => ({ id: device.device_id, name: device.device_label })),
@@ -2356,6 +2360,7 @@ export function wireRemote(deps: RemoteDependencies) {
     canvases: deps.canvasService,
     sourceName: directLinks.moveSourceName,
     phones: moveApprovals,
+    personDevice: isPersonDevice,
     ...movesTransport,
     admitsCheckpoint: (windowId, move) => {
       if (move.code)
@@ -2671,7 +2676,7 @@ export function wireRemote(deps: RemoteDependencies) {
     transfer: personalMoves,
     proposals: personalMoves,
     requestMove: (thread, id) =>
-      movePhones().some((row) => row.device_id === id) &&
+      isPersonDevice(id) &&
       devicePartOfAgentRunParent({
         persistence,
         workThreadProjection,
@@ -2705,6 +2710,11 @@ export function wireRemote(deps: RemoteDependencies) {
         parentThreadId: decodeAgentRunParentThreadId(thread.threadId),
         windowId,
       }),
+  });
+  const threadVisitorLinkRoutes = createThreadVisitorLinkRouteHandler({
+    visitors: spokeVisitors,
+    personDevice: isPersonDevice,
+    windowAuthorityStore,
   });
   const ownerApprovals = createOwnerApprovalHost({
     hostMemberId: String(hubService.hubMemberId()),
@@ -3797,11 +3807,13 @@ export function wireRemote(deps: RemoteDependencies) {
     hubUsageRoutes,
     accessActivityRoutes,
     threadMoveRequestRoutes,
+    threadVisitorLinkRoutes,
   ]);
   return {
     childWorkGoing,
     composeHostDiagnostics,
     threadMoveRequestRoutes,
+    threadVisitorLinkRoutes,
     externalContentRoutes,
     hostControlRoutes,
     hostUpdateService,

@@ -14,7 +14,8 @@ export type PushBranchDecision =
 
 /**
  * A push names one remote branch. A thread pushes its own delivery branch,
- * and only a `create` from a named head pushes another (`verifiedNamedHead`).
+ * and only a `create` from a named head, or the person's own push of the branch
+ * their checkout stands on, pushes another (`verifiedNamedHead`).
  * Any other branch is refused: the host has no rule that tells another
  * thread's branch, or a shared one, from a branch the agent may update. A
  * plain force-push is the person's call, made for this one act: a
@@ -37,7 +38,9 @@ export function decidePushBranch(input: {
   /**
    * A local branch the host verified for a `create` from a named head: it
    * exists, is checked out in a worktree of the same repository, and is not
-   * the base. It is pushed as the thread's own branch is, and never forced;
+   * the base. Or the branch the person pushes from this checkout, which Git
+   * then refuses unless the checkout is on it. Either is pushed as the
+   * thread's own branch is, and never forced;
    * when it is the repository's default branch (`isDefaultBranch`, true too
    * when the host could not tell), its push follows the default-branch rule.
    */

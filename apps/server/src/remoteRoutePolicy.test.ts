@@ -74,6 +74,35 @@ describe("remote route policy", () => {
       expect(remote.inspect(denied).kind).toBe("reject");
   });
 
+  it("forwards goals, loops and Side Chat by exact path, outside the restricted catalogue", () => {
+    const remote = createRemoteRoutePolicy({ origin });
+    const write = { method: "POST", headers: { "content-type": "application/json" } };
+    for (const [path, init, maxBodyBytes] of [
+      ["/api/goals?threadId=1", {}, undefined],
+      ["/api/goal-loops?threadId=1", {}, undefined],
+      ["/api/goals/commands", write, 64 * 1_024],
+      ["/api/goal-loops/commands", write, 16 * 1_024],
+      ["/api/side-chats/commands", write, 4 * 1_024],
+    ] as const) {
+      expect(remote.inspect(request(path, init))).toMatchObject({
+        kind: "allow",
+        surface: "authenticated-product",
+        ...(maxBodyBytes === undefined ? {} : { maxBodyBytes }),
+      });
+      expect(classifyProductAction(request(path, init))).toBeUndefined();
+    }
+    for (const denied of [
+      request("/api/goals", write),
+      request("/api/goals/commands"),
+      request("/api/goals/other"),
+      request("/api/goal-loops", write),
+      request("/api/side-chats", write),
+      request("/api/side-chats/commands"),
+      request("/api/side-chats/commands?threadId=1", write),
+    ])
+      expect(remote.inspect(denied).kind).toBe("reject");
+  });
+
   it("forwards only the signed forge account read outside the restricted action catalogue", () => {
     const path = "/api/code/forge-accounts";
     const remote = createRemoteRoutePolicy({ origin });
@@ -90,6 +119,35 @@ describe("remote route policy", () => {
       request(path, { headers: { origin: "https://elsewhere.example" } }),
     ])
       expect(remote.inspect(denied).kind).toBe("reject");
+  });
+
+  it("forwards the person's issue answers outside the restricted action catalogue", () => {
+    const remote = createRemoteRoutePolicy({ origin });
+    const post = { method: "POST", headers: { "content-type": "application/json" } };
+    for (const [path, maxBodyBytes, maxResponseBytes] of [
+      ["/api/issues/action-context", 4_096, 256 * 1_024],
+      ["/api/issues/actions", 40 * 1_024, 4_096],
+    ] as const) {
+      expect(remote.inspect(request(path, post))).toMatchObject({
+        kind: "allow",
+        surface: "authenticated-product",
+        maxBodyBytes,
+        maxResponseBytes,
+      });
+      expect(classifyProductAction(request(path, post))).toBeUndefined();
+      for (const denied of [
+        request(path),
+        request(path + "?owner=acme", post),
+        request(path + "/1", post),
+        request(path, { method: "POST", headers: { "content-type": "text/plain" }, body: "x" }),
+        request(path, {
+          ...post,
+          headers: { ...post.headers, origin: "https://elsewhere.example" },
+        }),
+      ])
+        expect(remote.inspect(denied).kind).toBe("reject");
+    }
+    expect(remote.inspect(request("/api/issues", post)).kind).toBe("reject");
   });
 
   it("forwards only the next-message read and keeps follow-up cards and lineage local", () => {

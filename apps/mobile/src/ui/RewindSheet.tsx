@@ -11,6 +11,7 @@ import { MOBILE_COPY } from "../copy";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { radii, useTheme } from "../../design-system";
 import { BottomSheet } from "./BottomSheet";
+import { t, tShared } from "../language/translate";
 
 export type RewindSheetFiles = MobileRewindFiles | { readonly kind: "loading" };
 
@@ -145,8 +146,12 @@ export function RewindSheet(props: RewindSheetProps) {
           {removed === undefined
             ? MOBILE_COPY.rewindReading
             : !takesConversation
-              ? "Your conversation stays as it is. Selected files go back to how they were before this message."
-              : `This removes ${removed === 1 ? "this message and its reply" : `this message and the ${removed - 1} after it`} from the conversation. ${props.returnsMessage ? MOBILE_COPY.rewindComposerNote : MOBILE_COPY.rewindModelNote}`}
+              ? t(
+                  "Your conversation stays as it is. Selected files go back to how they were before this message.",
+                )
+              : removed === 1
+                ? t`This removes this message and its reply from the conversation. ${props.returnsMessage ? MOBILE_COPY.rewindComposerNote : MOBILE_COPY.rewindModelNote}`
+                : t`This removes this message and the ${removed - 1} after it from the conversation. ${props.returnsMessage ? MOBILE_COPY.rewindComposerNote : MOBILE_COPY.rewindModelNote}`}
         </Text>
         {scopes.length > 1 ? (
           <View accessibilityRole="radiogroup" style={styles.scopes}>
@@ -178,14 +183,14 @@ export function RewindSheet(props: RewindSheetProps) {
           <Text style={styles.text}>{MOBILE_COPY.rewindFilesUnchanged}</Text>
         ) : files.kind === "unavailable" ? (
           <Text style={styles.text} testID="mobile-rewind-files-reason">
-            {files.reason}
+            {tShared(files.reason)}
           </Text>
         ) : takesFiles ? (
           <>
             <Text style={styles.text}>
               {files.threadPaths.length > 0
-                ? "Changed during this thread’s turns · Restore"
-                : "No files can be matched to this thread’s turns."}
+                ? t("Changed during this thread’s turns · Restore")
+                : t("No files can be matched to this thread’s turns.")}
             </Text>
             {files.threadPaths.map((path) => (
               <Text key={path} style={styles.path}>
@@ -195,7 +200,7 @@ export function RewindSheet(props: RewindSheetProps) {
             {files.total > files.threadPaths.length ? (
               <>
                 <Text style={styles.text}>
-                  {wholeFolder ? "Other edits · Restore" : "Other edits · Keep"}
+                  {wholeFolder ? t("Other edits · Restore") : t("Other edits · Keep")}
                 </Text>
                 {files.otherPaths.map((path) => (
                   <Text key={path} style={styles.path}>
@@ -203,9 +208,9 @@ export function RewindSheet(props: RewindSheetProps) {
                   </Text>
                 ))}
                 {files.total > files.threadPaths.length + files.otherPaths.length ? (
-                  <Text style={styles.meta}>
-                    and {files.total - files.threadPaths.length - files.otherPaths.length} more
-                  </Text>
+                  <Text
+                    style={styles.meta}
+                  >{t`and ${files.total - files.threadPaths.length - files.otherPaths.length} more`}</Text>
                 ) : null}
               </>
             ) : null}
@@ -218,13 +223,15 @@ export function RewindSheet(props: RewindSheetProps) {
               testID="mobile-rewind-folder"
             >
               <Text style={[styles.scopeLabel, wholeFolder ? styles.scopeLabelOn : null]}>
-                Restore the whole folder
+                {t("Restore the whole folder")}
               </Text>
             </Pressable>
             <Text style={styles.meta}>
               {wholeFolder
-                ? "This also overwrites your edits and work from other threads."
-                : "Your later edits, other threads’ work and files Octant can’t verify stay as they are."}
+                ? t("This also overwrites your edits and work from other threads.")
+                : t(
+                    "Your later edits, other threads’ work and files Octant can’t verify stay as they are.",
+                  )}
             </Text>
             <Text style={styles.meta}>{MOBILE_COPY.rewindUndoNote}</Text>
           </>
@@ -240,7 +247,7 @@ export function RewindSheet(props: RewindSheetProps) {
         ) : null}
         {props.message === undefined ? null : (
           <Text accessibilityRole="alert" style={styles.error} testID="mobile-rewind-message">
-            {props.message}
+            {tShared(props.message)}
           </Text>
         )}
         <View style={styles.actions}>
@@ -264,7 +271,7 @@ export function RewindSheet(props: RewindSheetProps) {
               {props.busy
                 ? MOBILE_COPY.rewindBusy
                 : !takesConversation
-                  ? "Restore files"
+                  ? t("Restore files")
                   : takesFiles
                     ? MOBILE_COPY.rewindConfirmFiles
                     : MOBILE_COPY.rewindConfirm}

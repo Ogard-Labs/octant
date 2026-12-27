@@ -5,6 +5,7 @@ import { typography, useTheme } from "../../design-system";
 import { NEW_BUTTON_CLEARANCE } from "../navigation/places";
 import { ComposerSurface } from "../ui/ComposerSurface";
 import type { ThreadChangeNotice } from "./threadChanges";
+import { t } from "../language/translate";
 
 const SHOWN_MS = 5_000;
 
@@ -65,12 +66,12 @@ export function UndoNotice(props: {
               style={styles.button}
               testID="mobile-thread-undo"
             >
-              <Text style={styles.undo}>Undo</Text>
+              <Text style={styles.undo}>{t("Undo")}</Text>
             </Pressable>
           )}
           {reasons === undefined ? null : (
             <Pressable accessibilityRole="button" onPress={onGone} style={styles.button}>
-              <Text style={styles.undo}>Close</Text>
+              <Text style={styles.undo}>{t("Close")}</Text>
             </Pressable>
           )}
         </View>

@@ -49,6 +49,7 @@ import {
   type SimulatorThreadScope,
   type TouchSample,
 } from "./simulatorSurfacePresentation";
+import { t, tShared } from "../language/translate";
 
 export interface SimulatorSurfacePanelProps {
   readonly transport: MobileRemoteTransport;
@@ -185,7 +186,7 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
       if (projectPath === undefined) {
         setSetup({
           status: "failed",
-          message: "This thread's checkout has no Xcode project at its root.",
+          message: t("This thread's checkout has no Xcode project at its root."),
         });
         return;
       }
@@ -285,9 +286,9 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
       }
       const started = watch.orientation === undefined ? {} : { orientation: watch.orientation };
       setLive({ status: "live", screen: watch.screen, ...started });
-      let ending = "The live view stopped.";
+      let ending = t("The live view stopped.");
       const noPicture = setTimeout(() => {
-        ending = "The live view showed no picture.";
+        ending = t("The live view showed no picture.");
         abort.abort();
       }, FIRST_PICTURE_MS);
       // Skip identical consecutive JPEG frames and coalesce bursts faster than
@@ -383,7 +384,7 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
       try {
         const evidence = await client.execute(request);
         if (evidence.outcome !== "succeeded") {
-          setMessage("The Mac could not do that on the Simulator.");
+          setMessage(t("The Mac could not do that on the Simulator."));
           return false;
         }
         return true;
@@ -433,7 +434,7 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
       approvalId = undefined;
     }
     if (approvalId === undefined) {
-      setMessage("Nothing ran, because it wasn't approved.");
+      setMessage(t("Nothing ran, because it wasn't approved."));
       return;
     }
     // The approval is bound to the request's ids as well as its action, so
@@ -511,20 +512,20 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
     return (
       <View style={styles.panel} testID="mobile-simulator-surface">
         <ActivityIndicator color={colors.accent} />
-        <Text style={styles.status}>Finding this thread's Simulators…</Text>
+        <Text style={styles.status}>{t("Finding this thread's Simulators…")}</Text>
       </View>
     );
   }
   if (setup.status === "failed") {
     return (
       <View style={styles.panel} testID="mobile-simulator-surface">
-        <Text style={styles.status}>{setup.message}</Text>
+        <Text style={styles.status}>{tShared(setup.message)}</Text>
         <Pressable
           accessibilityRole="button"
           onPress={() => setSetupAttempt((value) => value + 1)}
           testID="mobile-simulator-surface-retry"
         >
-          <Text style={styles.actionButton}>Try again</Text>
+          <Text style={styles.actionButton}>{t("Try again")}</Text>
         </Pressable>
       </View>
     );
@@ -544,7 +545,7 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
   return (
     <View style={styles.panel} testID="mobile-simulator-surface">
       <Text style={styles.note} testID="mobile-simulator-surface-note">
-        {access.kind === "open" ? SIMULATOR_INPUT_NOTE : access.reason}
+        {access.kind === "open" ? SIMULATOR_INPUT_NOTE : tShared(access.reason)}
       </Text>
       {access.kind === "ask" && shownId !== undefined ? (
         <Pressable
@@ -553,11 +554,11 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
           onPress={() => void allowInput()}
           testID="mobile-simulator-surface-allow-input"
         >
-          <Text style={styles.actionButton}>Allow input</Text>
+          <Text style={styles.actionButton}>{t("Allow input")}</Text>
         </Pressable>
       ) : null}
       {booted.length === 0 ? (
-        <Text style={styles.status}>No Simulator is running for this thread.</Text>
+        <Text style={styles.status}>{t("No Simulator is running for this thread.")}</Text>
       ) : (
         <View testID="mobile-simulator-surface-list">
           {booted.map((simulator) => {
@@ -575,14 +576,14 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
                 <Text style={styles.simulatorName}>
                   {simulator.name} · {simulator.runtimeVersion}
                 </Text>
-                {selected ? <Text style={styles.simulatorChosen}>Showing</Text> : null}
+                {selected ? <Text style={styles.simulatorChosen}>{t("Showing")}</Text> : null}
               </Pressable>
             );
           })}
         </View>
       )}
       {booted.length > 1 && shownId === undefined ? (
-        <Text style={styles.status}>Choose a Simulator to watch.</Text>
+        <Text style={styles.status}>{t("Choose a Simulator to watch.")}</Text>
       ) : null}
       {shown === undefined ? null : (
         <View
@@ -627,7 +628,7 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
         >
           {!appActive ? (
             <Text style={styles.empty}>
-              The live view pauses while Octant is in the background.
+              {t("The live view pauses while Octant is in the background.")}
             </Text>
           ) : live.status === "live" && live.frame !== undefined ? (
             // The picture takes no touches itself, so every touch is measured
@@ -635,7 +636,7 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
             <View pointerEvents="none" style={styles.picture}>
               <Image
                 accessibilityIgnoresInvertColors
-                accessibilityLabel={`The screen of ${shown.name}`}
+                accessibilityLabel={t`The screen of ${shown.name}`}
                 resizeMode={turnedPicture === undefined ? "contain" : "stretch"}
                 source={{ uri: live.frame.src }}
                 style={
@@ -659,17 +660,17 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
             </View>
           ) : live.status === "ended" ? (
             <View>
-              <Text style={styles.empty}>{live.message}</Text>
+              <Text style={styles.empty}>{tShared(live.message)}</Text>
               <Pressable
                 accessibilityRole="button"
                 onPress={() => setViewAttempt((value) => value + 1)}
                 testID="mobile-simulator-surface-reconnect"
               >
-                <Text style={[styles.actionButton, { textAlign: "center" }]}>Reconnect</Text>
+                <Text style={[styles.actionButton, { textAlign: "center" }]}>{t("Reconnect")}</Text>
               </Pressable>
             </View>
           ) : (
-            <Text style={styles.empty}>Connecting to the Simulator…</Text>
+            <Text style={styles.empty}>{t("Connecting to the Simulator…")}</Text>
           )}
         </View>
       )}
@@ -677,19 +678,19 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
         <>
           <View style={styles.actionsRow}>
             <Pressable
-              accessibilityLabel={`Press Home on ${shown.name}`}
+              accessibilityLabel={t`Press Home on ${shown.name}`}
               accessibilityRole="button"
               onPress={() => sendInput({ kind: "key-press", key: "home" })}
               testID="mobile-simulator-surface-home"
             >
-              <Text style={styles.actionButton}>Home</Text>
+              <Text style={styles.actionButton}>{t("Home")}</Text>
             </Pressable>
           </View>
           <View style={styles.textRow}>
             <TextInput
-              accessibilityLabel={`Type into ${shown.name}`}
+              accessibilityLabel={t`Type into ${shown.name}`}
               onChangeText={setTypedText}
-              placeholder="Type into the Simulator"
+              placeholder={t("Type into the Simulator")}
               style={styles.textInput}
               testID="mobile-simulator-surface-text-input"
               value={typedText}
@@ -704,7 +705,7 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
               }}
               testID="mobile-simulator-surface-text-send"
             >
-              <Text style={styles.actionButton}>Type</Text>
+              <Text style={styles.actionButton}>{t("Type")}</Text>
             </Pressable>
           </View>
         </>
@@ -712,7 +713,7 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
       {busy ? <ActivityIndicator color={colors.accent} /> : null}
       {message === undefined ? null : (
         <Text style={styles.message} testID="mobile-simulator-surface-message">
-          {message}
+          {tShared(message)}
         </Text>
       )}
     </View>
@@ -733,5 +734,5 @@ function snapshotRequest(scope: SimulatorThreadScope) {
 
 function failureMessage(cause: unknown): string {
   if (cause instanceof AppleToolchainClientFailure) return cause.message;
-  return "The Mac did not answer.";
+  return t("The Mac did not answer.");
 }

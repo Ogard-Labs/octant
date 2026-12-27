@@ -158,7 +158,11 @@ describe("queued turn admission", () => {
         ...deps,
         persistence: { ...persistence, readChatThreadView, readProviderInstance },
         attachments: { ...deps.attachments, prepare, retain },
-        steering: { liveTurn, isPersonWindow: () => true, recordSteered: vi.fn() },
+        steering: {
+          liveTurn,
+          admit: () => ({ declined: () => undefined }),
+          recordSteered: vi.fn(),
+        },
       });
       const scope = { mode: "chat", threadId } as const;
       const message = {
@@ -1662,6 +1666,7 @@ describe("a message sent while the thread's turn runs", () => {
   const sessionId = decodeProviderSessionId("92000000-0000-4000-8000-000000000020");
   function steering(steer: ProviderConnection["steer"]) {
     const { deps } = setup();
+    const declined = vi.fn();
     const record =
       vi.fn<NonNullable<ThreadMessageQueuePortDependencies["steering"]>["recordSteered"]>();
     const connection = (steer === undefined ? {} : { steer }) as unknown as ProviderConnection;
@@ -1678,7 +1683,7 @@ describe("a message sent while the thread's turn runs", () => {
                 takesSteeredResults: true,
               }
             : undefined,
-        isPersonWindow: (id) => String(id) === String(windowId),
+        admit: (_scope, id) => (String(id) === String(windowId) ? { declined } : undefined),
         recordSteered: record,
       },
     });
@@ -1705,12 +1710,12 @@ describe("a message sent while the thread's turn runs", () => {
         asking,
       });
     };
-    return { send, record, asking };
+    return { send, record, asking, declined };
   }
 
   it("goes into the running turn as the person's note and is recorded on that turn", async () => {
     const steer = vi.fn<NonNullable<ProviderConnection["steer"]>>(() => Effect.succeed("steered"));
-    const { send, record, asking } = steering(steer);
+    const { send, record, asking, declined } = steering(steer);
     expect(await send("Use the staging database instead.")).toBe("steered");
     // The queue shows the message as being sent once the runtime is asked.
     expect(asking).toHaveBeenCalledOnce();
@@ -1722,9 +1727,11 @@ describe("a message sent while the thread's turn runs", () => {
     expect(record).toHaveBeenCalledWith({
       scope,
       messageId,
+      windowId,
       body: "Use the staging database instead.",
       typedByPerson: false,
     });
+    expect(declined).not.toHaveBeenCalled();
   });
 
   it("passes on that the person typed a steered message only when its queue entry says so", async () => {
@@ -1740,6 +1747,8 @@ describe("a message sent while the thread's turn runs", () => {
     expect(await steering(undefined).send("Wait for me.")).toBe("unavailable");
     const refused = steering(() => Effect.succeed("unsupported"));
     expect(await refused.send("Wait for me.")).toBe("refused");
+    // What the running turn was held to for this message is lifted again.
+    expect(refused.declined).toHaveBeenCalledOnce();
     const failed = steering(() =>
       Effect.fail({ category: "protocol", message: "The runtime went away." }),
     );
@@ -1783,7 +1792,7 @@ describe("a Chat message sent while the thread's turn runs", () => {
     steer: ProviderConnection["steer"],
     options: {
       readonly liveProvider?: typeof thread.providerInstanceId;
-      readonly personWindow?: boolean;
+      readonly admitted?: boolean;
       readonly compacting?: () => boolean;
     } = {},
   ) {
@@ -1804,7 +1813,7 @@ describe("a Chat message sent while the thread's turn runs", () => {
                 takesSteeredResults: true,
               }
             : undefined,
-        isPersonWindow: (id) => options.personWindow !== false && String(id) === String(windowId),
+        admit: () => (options.admitted === false ? undefined : { declined: () => undefined }),
         recordSteered: record,
       },
     });
@@ -1863,6 +1872,7 @@ describe("a Chat message sent while the thread's turn runs", () => {
     expect(record).toHaveBeenCalledWith({
       scope,
       messageId,
+      windowId,
       body: "Use the staging database instead.",
       typedByPerson: false,
     });
@@ -1883,9 +1893,9 @@ describe("a Chat message sent while the thread's turn runs", () => {
     expect(asking).not.toHaveBeenCalled();
   });
 
-  it("never steers a Chat message a paired phone queued; it waits for the next turn", async () => {
+  it("never offers a Chat message whose sender may not steer; it waits for the next turn", async () => {
     const steer = vi.fn<NonNullable<ProviderConnection["steer"]>>(() => Effect.succeed("steered"));
-    const { send, record } = steering(steer, { personWindow: false });
+    const { send, record } = steering(steer, { admitted: false });
     expect(await send("Use staging.")).toBe("unavailable");
     expect(steer).not.toHaveBeenCalled();
     expect(record).not.toHaveBeenCalled();

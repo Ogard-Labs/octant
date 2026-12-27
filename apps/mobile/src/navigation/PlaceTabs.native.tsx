@@ -20,6 +20,7 @@ import {
   shippedMobilePlaces,
   type MobilePlaceId,
 } from "./places";
+import { t } from "../language/translate";
 
 const NEW_KEY = "new";
 // iOS 26.1 sets a search tab apart at the bar's trailing end, and iOS 27 any one
@@ -237,7 +238,7 @@ export function PlaceTabs(props: PlaceTabsProps) {
             key={NEW_KEY}
             preventNativeSelection
             screenKey={NEW_KEY}
-            tabBarItemAccessibilityLabel="New thread"
+            tabBarItemAccessibilityLabel={t("New thread")}
             tabBarItemTestID="mobile-new-thread"
             title={MOBILE_COPY.newTab}
           />

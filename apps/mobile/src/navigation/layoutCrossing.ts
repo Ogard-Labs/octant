@@ -1,4 +1,5 @@
 import type { NavigationState, PartialState } from "@react-navigation/native";
+import type { MobileIssueRouteParams } from "../issues/issuePresentation";
 import { DEFAULT_DESTINATIONS, hasMoreTab, type Destination, type MobilePlaceId } from "./places";
 import type { MobilePullRequestRouteParams, MobileStackParams } from "./routes";
 
@@ -31,6 +32,8 @@ export interface PadLayout {
       >
     | undefined;
   readonly pullRequest?: MobilePullRequestRouteParams | undefined;
+  /** Open in the Pull requests place instead of a pull request; never both. */
+  readonly issue?: MobileIssueRouteParams | undefined;
   readonly pages: ReadonlyArray<CarriedPage>;
 }
 
@@ -62,13 +65,18 @@ function padPlaceFor(place: string): PadLayout["place"] {
 
 /**
  * The workbench that shows what the phone had open: its newest thread moves to
- * the stage with the pages opened from it still above, and a pull request
- * opened from the Pull requests list takes the stage the same way.
+ * the stage with the pages opened from it still above, and a pull request or an
+ * issue opened from the Pull requests place takes the stage the same way.
  */
 export function padFromPhone(stack: PhoneStack): PadLayout {
-  // These three places are pages on the workbench. Keep their entire path,
+  // These places are pages on the workbench. Keep their entire path,
   // including the selected Activity view and the decision queue above it.
-  if (stack.place === "activity" || stack.place === "todos" || stack.place === "settings") {
+  if (
+    stack.place === "activity" ||
+    stack.place === "todos" ||
+    stack.place === "automations" ||
+    stack.place === "settings"
+  ) {
     const params = stack.rootParams ?? (stack.place === "settings" ? {} : undefined);
     const root = params === undefined ? { name: stack.place } : { name: stack.place, params };
     return { place: "threads", pages: [root, ...stack.pages] };
@@ -100,6 +108,9 @@ export function padFromPhone(stack: PhoneStack): PadLayout {
       pages: rest,
     };
   }
+  if (stack.place === "prs" && first?.name === "issue" && first.params !== undefined) {
+    return { place: "prs", issue: first.params as MobileIssueRouteParams, pages: rest };
+  }
   return { place: padPlaceFor(stack.place), pages: stack.pages };
 }
 
@@ -117,7 +128,9 @@ export function phoneFromPad(
     layout.place === "prs"
       ? layout.pullRequest !== undefined
         ? [{ name: "pullRequest", params: layout.pullRequest }]
-        : []
+        : layout.issue !== undefined
+          ? [{ name: "issue", params: layout.issue }]
+          : []
       : layout.thread !== undefined
         ? [
             {
@@ -142,7 +155,10 @@ export function phoneFromPad(
   if (
     layout.place === "threads" &&
     stage.length === 0 &&
-    (place === "activity" || place === "todos" || place === "settings") &&
+    (place === "activity" ||
+      place === "todos" ||
+      place === "automations" ||
+      place === "settings") &&
     (tabs.includes(place) || hasMoreTab(tabs))
   ) {
     return { place, routes: [{ name: `${place}Root`, params: first?.params }, ...above] };

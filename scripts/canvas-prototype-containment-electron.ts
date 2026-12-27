@@ -45,6 +45,7 @@ import {
   pinConnectorAppHosts,
   type CanvasPrototypeRoute,
 } from "../apps/desktop/src/canvasPrototypeProtocol";
+import { observeCanvasPage, sleep, waitForPageStart } from "./canvas-prototype-observation";
 
 const mode = process.env.OCTANT_PROBE_MODE ?? "";
 const appBlock =
@@ -65,8 +66,6 @@ const hostEntry = process.env.OCTANT_PROBE_HOST ?? "";
 const packagedApp = process.env.OCTANT_PROBE_PACKAGED_APP ?? "";
 const bridgeSecret = process.env.OCTANT_PROBE_BRIDGE_SECRET ?? "";
 const watchMs = Number(process.env.OCTANT_PROBE_WATCH_MS ?? "9000");
-/** How long a page may take to start. Beside other work a CI Mac took over nine seconds (2026-12-26). */
-const START_MS = 30_000;
 
 app.setPath("userData", mkdtempSync(join(tmpdir(), "octant-prototype-probe-")));
 const hostLogPath = join(app.getPath("userData"), "host-net.json");
@@ -85,23 +84,6 @@ function finish(result: Record<string, unknown>): never {
   console.log(`OCTANT_PROBE_RESULT ${JSON.stringify(result)}`);
   app.exit(0);
   throw new Error("unreachable");
-}
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-/**
- * Waits for a page's first heartbeat, so that what it is watched for counts
- * from when it runs. One that never starts is watched all the same, and then
- * fails for having sent nothing.
- */
-async function pageStarted(
-  bridge: () => ReadonlyArray<BridgeRecord> | Promise<ReadonlyArray<BridgeRecord>>,
-): Promise<void> {
-  const deadline = Date.now() + START_MS;
-  while (Date.now() < deadline) {
-    if ((await bridge()).some((message) => message.type === "heartbeat")) return;
-    await sleep(50);
-  }
 }
 
 interface LogReading {
@@ -178,12 +160,14 @@ function resolvedCanaries(logPath: string, address: string, pinned?: string): Lo
 function recordingOwner(surface: CanvasPrototypeSurface) {
   const bridge: Array<BridgeRecord> = [];
   const frames = { count: 0, width: 0, height: 0, pixels: new Uint8Array() };
-  const gone: Array<string> = [];
+  const surfaceId = randomUUID();
+  let closed = false;
   const owner: CanvasPrototypeOwner = {
     id: 1,
     send: (event: CanvasPrototypeSurfaceEvent) => {
+      if (event.surfaceId !== surfaceId) return;
       if (event.kind === "bridge") bridge.push(event.payload as BridgeRecord);
-      else if (event.kind === "gone") gone.push(event.surfaceId);
+      else if (event.kind === "gone") closed = true;
       else if (event.kind === "frame") {
         frames.count += 1;
         if (frames.width !== event.frameWidth || frames.height !== event.frameHeight) {
@@ -198,7 +182,6 @@ function recordingOwner(surface: CanvasPrototypeSurface) {
             ((event.y + row) * frames.width + event.x) * 4,
           );
         }
-        const { surfaceId } = event;
         setImmediate(() => surface.drawn(owner, surfaceId));
       }
     },
@@ -208,7 +191,16 @@ function recordingOwner(surface: CanvasPrototypeSurface) {
     const index = (Math.round(y * scale) * frames.width + Math.round(x * scale)) * 4;
     return [...frames.pixels.subarray(index, index + 3)];
   };
-  return { owner, bridge, frames, gone, colourAt };
+  return {
+    owner,
+    surfaceId,
+    bridge,
+    frames,
+    get closed() {
+      return closed;
+    },
+    colourAt,
+  };
 }
 
 function surfaceFor() {
@@ -251,7 +243,7 @@ async function pointerRun(): Promise<never> {
   const recorded = recordingOwner(surface);
   const prepared = await surface.prepare(recorded.owner);
   if (prepared.status !== "ready") finish({ mode, prepared });
-  const surfaceId = randomUUID();
+  const { surfaceId } = recorded;
   const viewport = CANVAS_DESIGN_VIEWPORT.phone;
   const opened = await surface.open(recorded.owner, {
     surfaceId,
@@ -261,7 +253,7 @@ async function pointerRun(): Promise<never> {
     scaleFactor: 2,
   });
   if (opened.status !== "open") finish({ mode, prepared, opened });
-  await pageStarted(() => recorded.bridge);
+  await waitForPageStart(() => recorded.bridge);
   await sleep(4000);
   const taken = () =>
     recorded.bridge
@@ -354,7 +346,7 @@ async function containedRun(): Promise<never> {
     });
     if (result.status === "refused") refused.push(src);
   }
-  const surfaceId = randomUUID();
+  const { surfaceId } = recorded;
   const opened = await surface.open(recorded.owner, {
     surfaceId,
     src: await ticketUrl(appBlock === undefined ? "" : `?block=${appBlock}`),
@@ -364,25 +356,27 @@ async function containedRun(): Promise<never> {
     ...declared,
   });
   if (opened.status !== "open") finish({ mode, prepared, opened });
-  await pageStarted(() => recorded.bridge);
-  await sleep(watchMs);
-  // The reserved shortcut and a plain Escape, sent as a person's keys would
-  // be. The page listens for both and reports what it saw.
-  const reserved = process.platform === "darwin" ? "meta" : "control";
-  surface.input(recorded.owner, surfaceId, { type: "focus" });
-  surface.input(recorded.owner, surfaceId, {
-    type: "keyDown",
-    keyCode: "Escape",
-    modifiers: [reserved],
-  });
-  surface.input(recorded.owner, surfaceId, { type: "keyDown", keyCode: "Escape", modifiers: [] });
-  // A navigating app loses the surface before the smoke stops the host.
-  // Shutdown itself also sends gone, so read the outcome before calling stop.
-  if (appBlock !== undefined) {
-    const deadline = Date.now() + 3000;
-    while (!recorded.gone.includes(surfaceId) && Date.now() < deadline) await sleep(50);
-  } else await sleep(500);
-  const closedOnNavigation = appBlock === undefined ? undefined : recorded.gone.includes(surfaceId);
+  const observation = await observeCanvasPage(recorded, watchMs);
+  let closedOnNavigation: boolean | undefined;
+  if (observation === "observed") {
+    // The reserved shortcut and a plain Escape, sent as a person's keys would
+    // be. The page listens for both and reports what it saw.
+    const reserved = process.platform === "darwin" ? "meta" : "control";
+    surface.input(recorded.owner, surfaceId, { type: "focus" });
+    surface.input(recorded.owner, surfaceId, {
+      type: "keyDown",
+      keyCode: "Escape",
+      modifiers: [reserved],
+    });
+    surface.input(recorded.owner, surfaceId, { type: "keyDown", keyCode: "Escape", modifiers: [] });
+    // A navigating app loses the surface before the smoke stops the host.
+    // Shutdown itself also sends gone, so read the outcome before calling stop.
+    if (appBlock !== undefined) {
+      const deadline = Date.now() + 3000;
+      while (!recorded.closed && Date.now() < deadline) await sleep(50);
+      closedOnNavigation = recorded.closed;
+    } else await sleep(500);
+  }
   // The host leaves when its channel closes, and writes out its network log.
   surface.stop();
   await sleep(2000);
@@ -391,6 +385,7 @@ async function containedRun(): Promise<never> {
     prepared,
     ...(judged === undefined ? {} : { judged }),
     refusals: { refusedAddresses: refused.length, opened: opened.status },
+    observation,
     painted: recorded.frames.count,
     closedOnNavigation,
     bridge: {
@@ -436,7 +431,7 @@ async function uncontainedRun(): Promise<ReadonlyArray<BridgeRecord>> {
     0`);
   const heard = async () =>
     (await window.webContents.executeJavaScript("window.__bridge")) as ReadonlyArray<BridgeRecord>;
-  await pageStarted(heard);
+  await waitForPageStart(heard);
   await sleep(watchMs);
   return await heard();
 }

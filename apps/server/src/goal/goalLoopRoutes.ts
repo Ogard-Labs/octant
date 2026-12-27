@@ -1,5 +1,11 @@
 import type { WindowId } from "@octant/contracts";
-import { authenticateRouteWindowId } from "../principalRouteContext";
+import {
+  isAgentGrantSession,
+  principalActsAsHostPerson,
+  type ClientPrincipal,
+} from "../clientPrincipal";
+import { eventActorForPrincipal } from "../principalEventActor";
+import { authenticateRoutePrincipal } from "../principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
 import type { GoalLoopService } from "./goalLoopService";
@@ -37,7 +43,7 @@ export interface GoalLoopRouteDependencies {
   readonly service: GoalLoopService;
   readonly windowAuthorityStore: WindowAuthorityStore;
   /**
-   * Resolve and authorize the target thread for the authenticated window.
+   * Resolve and authorize the target thread for the authenticated principal.
    *
    * Same shape and same reason as the Goal routes: a window capability proves
    * the caller is a live renderer of this host and says nothing about which
@@ -47,6 +53,7 @@ export interface GoalLoopRouteDependencies {
   readonly authorizeThread: (input: {
     readonly threadId: string;
     readonly windowId: WindowId;
+    readonly principal: ClientPrincipal;
   }) => boolean | Promise<boolean>;
   readonly now?: () => number;
 }
@@ -68,17 +75,25 @@ export function createGoalLoopRouteHandler(dependencies: GoalLoopRouteDependenci
     }
 
     let windowId: WindowId;
+    let principal: ClientPrincipal;
     try {
-      windowId = authenticateRouteWindowId({
+      const routeContext = authenticateRoutePrincipal({
         request,
         store: dependencies.windowAuthorityStore,
         now: now(),
       });
+      windowId = routeContext.scopeId;
+      principal = routeContext.principal;
     } catch (error) {
       if (error instanceof WindowAuthorityError) {
         return json({ error: "Goal loop request is unauthorized." }, 401, origin);
       }
       return json({ error: "Goal loop request is invalid." }, 400, origin);
+    }
+    // A loop starts turns with nobody watching, so it answers to the host's own
+    // person alone: at a window, or on a device they paired at Full.
+    if (isAgentGrantSession(principal) || !principalActsAsHostPerson(principal)) {
+      return json({ error: "Goal loops require the host's person on a Full device." }, 403, origin);
     }
 
     if (request.method === "GET" && url.pathname === "/api/goal-loops") {
@@ -86,7 +101,7 @@ export function createGoalLoopRouteHandler(dependencies: GoalLoopRouteDependenci
       if (threadId === null || threadId.length === 0) {
         return json({ error: "threadId is required." }, 400, origin);
       }
-      if (!(await dependencies.authorizeThread({ threadId, windowId }))) {
+      if (!(await dependencies.authorizeThread({ threadId, windowId, principal }))) {
         return json({ error: "Goal loop request is not authorized for this thread." }, 403, origin);
       }
       return json(dependencies.service.read(threadId), 200, origin);
@@ -104,10 +119,14 @@ export function createGoalLoopRouteHandler(dependencies: GoalLoopRouteDependenci
       if (target === undefined) {
         return json({ error: "threadId is required." }, 400, origin);
       }
-      if (!(await dependencies.authorizeThread({ threadId: target, windowId }))) {
+      if (!(await dependencies.authorizeThread({ threadId: target, windowId, principal }))) {
         return json({ error: "Goal loop request is not authorized for this thread." }, 403, origin);
       }
-      return json(await dependencies.service.execute(body.value), 200, origin);
+      return json(
+        await dependencies.service.execute(body.value, eventActorForPrincipal(principal)),
+        200,
+        origin,
+      );
     }
 
     return json({ error: "Not found." }, 404, origin);

@@ -29,6 +29,7 @@ import { runLoad, runMutation, sendThenReload } from "./runMutation";
 import type { LiveRefreshOutcome, RefreshOptions, ThreadHookInput } from "./threadTypes";
 import { useRecentThread } from "./useRecentThread";
 import { useThreadAttachments } from "./useThreadAttachments";
+import { t } from "../../language/translate";
 
 /** Longest the thread's own record goes unread while a turn is live. */
 export const CODE_RECORD_REFRESH_INTERVAL_MS = 6_000;
@@ -228,7 +229,7 @@ export function useCodeThread(
         identity,
         quiet: options?.quiet === true,
         ui,
-        failure: "Could not load the thread.",
+        failure: t("Could not load the thread."),
         load: async () => {
           if (!recordDue) {
             const page = await readPage();
@@ -331,7 +332,7 @@ export function useCodeThread(
       identity,
       gate,
       ui,
-      failure: "Follow-up failed.",
+      failure: t("Follow-up failed."),
       run: async () => {
         try {
           return await sendThenReload({
@@ -345,6 +346,9 @@ export function useCodeThread(
                 ...(input.fileMentionPaths === undefined || input.fileMentionPaths.length === 0
                   ? {}
                   : { fileMentionPaths: input.fileMentionPaths }),
+                ...(input.sideChatReturns === undefined
+                  ? {}
+                  : { sideChatReturns: input.sideChatReturns }),
                 ...(options?.toolCatalogHandoff === true ? { toolCatalogHandoff: true } : {}),
                 ...(options?.computerUseDestination === undefined
                   ? {}
@@ -559,5 +563,6 @@ export function useCodeThread(
     receiveStagedAttachments: attachments.receiveStaged,
     removeAttachment: attachments.remove,
     attachmentsSent: attachments.sent,
+    whileFilesKept: attachments.whileKept,
   };
 }

@@ -18,6 +18,8 @@ export interface OctantPinnedTlsNativeModule {
     requestBase64: string,
   ) => Promise<unknown>;
   readonly read: (id: string) => Promise<unknown>;
+  /** More bytes on an open exchange, as a page's WebSocket needs; absent in an older build. */
+  readonly write?: (id: string, chunkBase64: string) => Promise<unknown>;
   readonly cancel: (id: string) => void;
   /**
    * The same pinned TLS over bytes the app carries through the hub's relay.
@@ -35,6 +37,23 @@ export interface OctantPinnedTlsNativeModule {
   readonly streamPushEnd?: (id: string) => void;
   readonly streamPull?: (id: string) => Promise<unknown>;
   readonly streamCancel?: (id: string) => void;
+  /**
+   * A port on the phone's own 127.0.0.1, for the app's web view. Absent in a
+   * build made before the module had it, which then opens no site.
+   */
+  readonly loopbackOpen?: (id: string) => Promise<unknown>;
+  readonly loopbackAccept?: (id: string) => Promise<unknown>;
+  readonly loopbackRead?: (id: string, connection: number) => Promise<unknown>;
+  readonly loopbackWrite?: (
+    id: string,
+    connection: number,
+    chunkBase64: string,
+  ) => Promise<unknown>;
+  readonly loopbackEnd?: (id: string, connection: number) => void;
+  readonly loopbackClose?: (id: string, connection: number) => void;
+  readonly loopbackStop?: (id: string) => void;
+  /** Android's web views share one store in the app, so a closed page's is emptied. Absent on iOS. */
+  readonly forgetWebPages?: () => void;
 }
 
 /**
@@ -129,6 +148,12 @@ export function nativePinnedTlsExchangePort(
         status: "opened",
         servedPin: opening.servedPin,
         read: async () => readNext(await native.read(id)),
+        ...(native.write === undefined
+          ? {}
+          : {
+              send: async (bytes: Uint8Array) =>
+                (await native.write?.(id, toBase64(bytes))) === true,
+            }),
         close: () => native.cancel(id),
       };
     },
@@ -166,7 +191,8 @@ function readNext(answer: unknown): PinnedListenerExchangeRead {
   if (record.status === "end") return { status: "end" };
   return { status: "failed" };
 }
-function toBase64(bytes: Uint8Array): string {
+
+export function toBase64(bytes: Uint8Array): string {
   let binary = "";
   for (let start = 0; start < bytes.byteLength; start += 0x8000) {
     binary += String.fromCharCode(...bytes.subarray(start, start + 0x8000));
@@ -174,7 +200,7 @@ function toBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
-function fromBase64(text: string): Uint8Array<ArrayBuffer> {
+export function fromBase64(text: string): Uint8Array<ArrayBuffer> {
   const binary = atob(text);
   const bytes = new Uint8Array(binary.length);
   for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);

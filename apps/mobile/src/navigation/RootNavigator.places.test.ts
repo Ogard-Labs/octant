@@ -599,6 +599,26 @@ describe("the phone's navigation", () => {
   });
 
   it.each([390, 1024])(
+    "opens the thread list and the notification choices from the activity widget at %i points",
+    async (width) => {
+      const previous = document.documentElement.clientWidth;
+      context.rows = [row("resting")];
+      try {
+        await resize(width);
+        await render({ pendingQuickAction: "inbox" });
+        await render({ pendingQuickAction: "threads" });
+        expect(seen("mobile-home-thread-row-code-resting")).toBeDefined();
+        await render({ pendingQuickAction: "notifications" });
+        // The page stands over the Settings list on a phone, alone in the pane beside it.
+        const pages = [...container.querySelectorAll('[data-testid="settings"]')];
+        expect(pages.at(-1)?.getAttribute("data-page")).toBe("notifications");
+      } finally {
+        await resize(previous);
+      }
+    },
+  );
+
+  it.each([390, 1024])(
     "offers only Projects from the Project shortcut at %i points",
     async (width) => {
       const previous = document.documentElement.clientWidth;
@@ -2085,5 +2105,17 @@ describe("the phone's navigation", () => {
     expect(seen("settings")).toBeDefined();
     await back();
     expect(seen("mobile-threads")).toBeDefined();
+  });
+
+  it("says on the phone's Settings page that the linked computer is not paired", async () => {
+    await render({ pendingComputersLink: { hostId: "gone" } as never });
+    expect(seen("settings")?.textContent).toContain(DEEP_LINK_HOST_NOT_PAIRED);
+  });
+
+  it("opens Usage from the usage widget, over the Settings list", async () => {
+    await render({ pendingQuickAction: "usage" });
+    expect(seen("mobile-usage")).toBeDefined();
+    await back();
+    expect(seen("settings")).toBeDefined();
   });
 });

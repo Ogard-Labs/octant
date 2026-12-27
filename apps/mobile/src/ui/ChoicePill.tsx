@@ -2,9 +2,16 @@ import { useMemo, useState } from "react";
 import { Platform, Pressable, StyleSheet } from "react-native";
 import { Text } from "./Text";
 import { Icon } from "./Icon";
+import type { MobileIconName } from "./symbols";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { BottomSheet } from "./BottomSheet";
 import { ListRow, ListSection } from "./NativeChrome";
+
+export interface ChoicePillAction {
+  readonly label: string;
+  readonly icon: MobileIconName;
+  readonly onPress: () => void;
+}
 
 export interface ChoicePillProps<Id extends string> {
   readonly title: string;
@@ -13,6 +20,8 @@ export interface ChoicePillProps<Id extends string> {
   /** The choice that narrows nothing; any other marks the pill as on. */
   readonly neutral?: Id | undefined;
   readonly onSelect: (id: Id) => void;
+  /** Something else to do from the same menu, after the choices. */
+  readonly action?: ChoicePillAction | undefined;
   /** A filter's pill; or a choice inside a sentence, or under one. */
   readonly look?: "pill" | "title" | "quiet" | "setting";
   readonly testID: string;
@@ -73,6 +82,7 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
     [colors],
   );
   const chosen = props.options.find((option) => option.id === props.selected);
+  const { action } = props;
   const on = props.neutral !== undefined && props.selected !== props.neutral;
   return (
     <>
@@ -121,7 +131,7 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
               accessory={option.id === props.selected ? "check" : "none"}
               key={option.id}
               label={option.label}
-              last={index === props.options.length - 1}
+              last={action === undefined && index === props.options.length - 1}
               onPress={() => {
                 setOpen(false);
                 props.onSelect(option.id);
@@ -129,6 +139,19 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
               testID={`${props.testID}-${option.id}`}
             />
           ))}
+          {action === undefined ? null : (
+            <ListRow
+              icon={action.icon}
+              label={action.label}
+              labelTone={colors.accent}
+              last
+              onPress={() => {
+                setOpen(false);
+                action.onPress();
+              }}
+              testID={`${props.testID}-action`}
+            />
+          )}
         </ListSection>
       </BottomSheet>
     </>

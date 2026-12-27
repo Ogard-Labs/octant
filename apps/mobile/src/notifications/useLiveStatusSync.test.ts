@@ -130,6 +130,7 @@ function phone(
   );
   const endLiveStatus = vi.fn(async (_hostId: string) => {});
   const removeWidgetHost = vi.fn(async (_hostId: string) => {});
+  const writeWidgetSnapshot = vi.fn(async (_snapshot: string) => true);
   const setLiveStatusHosts = vi.fn(
     async (_hostIds: ReadonlyArray<string>) => options.hostsWritten?.() ?? true,
   );
@@ -147,7 +148,7 @@ function phone(
     updateLiveStatus,
     endLiveStatus,
     removeWidgetHost,
-    writeWidgetSnapshot: async () => true,
+    writeWidgetSnapshot,
     setLiveStatusHosts,
     subscribeLiveStatusPushToken(listener) {
       events.activityToken = listener;
@@ -172,7 +173,14 @@ function phone(
           },
         }),
   };
-  return { permission, updateLiveStatus, endLiveStatus, setLiveStatusHosts, events };
+  return {
+    permission,
+    updateLiveStatus,
+    endLiveStatus,
+    setLiveStatusHosts,
+    writeWidgetSnapshot,
+    events,
+  };
 }
 
 const working: ReadonlyArray<MobileInboxRow> = [
@@ -201,6 +209,10 @@ interface Shown {
   readonly rows?: ReadonlyArray<MobileInboxRow>;
   /** The paired computers; the one computer unless given. */
   readonly hosts?: ReadonlyArray<{ readonly hostId: string; readonly label: string }>;
+  /** Whether the list kept from the last run has been read; it has unless given. */
+  readonly keptListRead?: boolean;
+  /** Whether the computer has given its list over this connection; it has unless given. */
+  readonly listed?: boolean;
 }
 
 /** Runs the hook for one paired computer with one thread at work. */
@@ -215,7 +227,10 @@ async function open(
       hosts: props.hosts ?? [{ hostId, label: "Studio Mac" }],
       hostsLoaded: true,
       widgetFocus: undefined,
-      currentLists: new Map([[props.transport, Date.parse(occurredAt)]]),
+      currentLists: new Map(
+        props.listed === false ? [] : [[props.transport, Date.parse(occurredAt)]],
+      ),
+      keptListRead: props.keptListRead ?? true,
       health: [
         {
           hostId,
@@ -279,6 +294,50 @@ describe("live status with no choice made", () => {
     await show(reconnected);
     expect(reconnected.clears()).toBe(1);
     expect(computer.clears()).toBe(1);
+  });
+
+  it("is drawn by the iPhone itself where the computer cannot send, and nothing is registered", async () => {
+    const computer = connection({ push: CANNOT_SEND });
+    const iphone = phone("ios", { startToken: "start-token-1" });
+
+    const { show, preferences } = await open(iphone.permission, computer);
+
+    expect(iphone.updateLiveStatus).toHaveBeenCalledWith(hostId, expect.any(String));
+    act(() => iphone.events.activityToken?.({ hostId, token: "card-token-1" }));
+    await show(computer);
+    expect(computer.registrations).toEqual([]);
+    // One it kept from when it could send would start a second card.
+    expect(computer.clears()).toBe(1);
+
+    await act(async () => {
+      await preferences.set(hostId, { liveStatus: false });
+    });
+    await settle();
+    expect(iphone.endLiveStatus).toHaveBeenCalledWith(hostId);
+  });
+
+  it("is handed to the computer once it can send", async () => {
+    const iphone = phone("ios", { startToken: "start-token-1" });
+    const { show } = await open(iphone.permission, connection({ push: CANNOT_SEND }));
+    expect(iphone.updateLiveStatus).toHaveBeenCalled();
+
+    const sends = connection({ push: CAN_SEND, delivery: "starts" });
+    await show(sends);
+
+    expect(sends.registrations).toHaveLength(1);
+    const drawn = iphone.updateLiveStatus.mock.calls.length;
+    await show({ ...sends, rows: waiting });
+    expect(iphone.updateLiveStatus).toHaveBeenCalledTimes(drawn);
+  });
+
+  it("is not followed on an iPhone that shows no Live Activity and hears nothing from the computer", async () => {
+    const computer = connection({ push: CANNOT_SEND });
+    const iphone = phone("ios");
+
+    await open({ ...iphone.permission, liveStatusSupported: false }, computer);
+
+    expect(iphone.updateLiveStatus).not.toHaveBeenCalled();
+    expect(computer.registrations).toEqual([]);
   });
 
   it("is not followed on an Android phone that does not allow Octant's notifications, until the person turns it on", async () => {
@@ -650,6 +709,9 @@ describe("a card the phone draws itself", () => {
     const android = phone("android");
 
     const { show } = await open(android.permission, { ...computer, rows: failedRun });
+    // The work rested long ago, so a card left from before the app closed goes.
+    expect(android.endLiveStatus).toHaveBeenCalledExactlyOnceWith(hostId);
+    android.endLiveStatus.mockClear();
     await show({ ...computer, rows: finished });
     await show({ ...computer, rows: [] });
     // It is followed and registered; there is only nothing to watch yet.
@@ -705,6 +767,31 @@ describe("a card the phone draws itself", () => {
     expect(iphone.updateLiveStatus.mock.calls.length).toBeGreaterThan(drawn);
     await show({ ...computer, rows: finished });
     expect(iphone.endLiveStatus).toHaveBeenCalledOnce();
+  });
+
+  it("brings a card left from before the app closed up to date once, and ends it when its quiet time is up", async () => {
+    const clock = vi.spyOn(Date, "now");
+    const rested = Date.parse(occurredAt);
+    clock.mockReturnValue(rested + 60_000);
+    const computer = connection({ push: CANNOT_SEND });
+    const iphone = phone("ios");
+
+    const { show } = await open(iphone.permission, { ...computer, rows: finished });
+    expect(countsOf(iphone.updateLiveStatus.mock.calls.at(-1))).toMatchObject({
+      working: 0,
+      done: 1,
+    });
+    clock.mockReturnValue(rested + LIVE_STATUS_LIMITS.idleEndAfterMs);
+    await show({ ...computer, rows: finished });
+    expect(iphone.endLiveStatus).toHaveBeenCalledExactlyOnceWith(hostId);
+
+    // With no card left, the phone looks for one once.
+    const none = phone("ios", { draws: ({ working: run, needsYou }) => run + needsYou > 0 });
+    clock.mockReturnValue(rested + 60_000);
+    const later = await open(none.permission, { ...computer, rows: finished });
+    await later.show({ ...computer, rows: failedRun });
+    await later.show({ ...computer, rows: finished });
+    expect(none.updateLiveStatus).toHaveBeenCalledOnce();
   });
 
   it("keeps the card while work returns inside its quiet time", async () => {
@@ -775,6 +862,38 @@ describe("a card the phone draws itself", () => {
 
     await show(computer);
     expect(android.updateLiveStatus.mock.calls.length).toBeGreaterThan(whileWorking + 1);
+  });
+});
+
+describe("the widget's rows", () => {
+  const hostsOf = (call: readonly [string] | undefined) =>
+    call === undefined ? undefined : JSON.parse(call[0]).hosts;
+
+  it("stay when Octant opens before a computer answers, and wait for the kept list", async () => {
+    const computer = connection({ push: CANNOT_SEND });
+    const iphone = phone("ios");
+    const opening = { ...computer, health: "connecting" as const, listed: false };
+
+    const { show } = await open(iphone.permission, { ...opening, rows: [], keptListRead: false });
+    expect(iphone.writeWidgetSnapshot).not.toHaveBeenCalled();
+
+    await show(opening);
+    expect(hostsOf(iphone.writeWidgetSnapshot.mock.calls.at(-1))).toMatchObject([
+      { hostId, rows: [{ threadId: "one" }], staleAt: "2026-11-28T12:10:00.000Z" },
+    ]);
+    await show(computer);
+    await show({ ...computer, health: "stale" });
+    expect(hostsOf(iphone.writeWidgetSnapshot.mock.calls.at(-1))).toMatchObject([
+      { hostId, rows: [{ threadId: "one" }] },
+    ]);
+  });
+
+  it("go with a computer that signed this phone out", async () => {
+    const computer = connection({ push: CANNOT_SEND });
+    const iphone = phone("ios");
+    const { show } = await open(iphone.permission, computer);
+    await show({ ...computer, health: "unauthorized" });
+    expect(hostsOf(iphone.writeWidgetSnapshot.mock.calls.at(-1))).toEqual([]);
   });
 });
 

@@ -1,6 +1,7 @@
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { threadRowState } from "./threadRowState";
 import { mobileThreadShelf } from "./threadShelf";
+import { t } from "../language/translate";
 export { mobileThreadShelf, mobileThreadWoke } from "./threadShelf";
 
 /**
@@ -16,8 +17,8 @@ export const MOBILE_THREAD_ARRANGEMENTS: ReadonlyArray<{
   readonly label: string;
 }> = [
   // The id stays: devices have stored it.
-  { id: "status", label: "List" },
-  { id: "projects", label: "Projects" },
+  { id: "status", label: t("List") },
+  { id: "projects", label: t("Projects") },
 ];
 
 export interface MobileThreadGroup {
@@ -26,7 +27,7 @@ export interface MobileThreadGroup {
   readonly rows: ReadonlyArray<MobileInboxRow>;
 }
 
-const NO_PROJECT = "No Project";
+const NO_PROJECT = t("No Project");
 
 /** Newest first, ties by id, as the host lists them. */
 function newestFirst(rows: ReadonlyArray<MobileInboxRow>): ReadonlyArray<MobileInboxRow> {
@@ -79,13 +80,13 @@ function byStatus(
     }
   }
   return [
-    { id: "pinned", label: "Pinned", rows: pinned },
-    { id: "needs-input", label: "Needs you", rows: needsInput },
+    { id: "pinned", label: t("Pinned"), rows: pinned },
+    { id: "needs-input", label: t("Needs you"), rows: needsInput },
     // A folded heading is remembered under this id.
-    { id: "ready-for-review", label: "Finished", rows: finished },
-    { id: "waiting", label: "Waiting", rows: waiting },
-    { id: "idle", label: "Idle", rows: idle },
-    { id: "working", label: "Working", rows: working },
+    { id: "ready-for-review", label: t("Finished"), rows: finished },
+    { id: "waiting", label: t("Waiting"), rows: waiting },
+    { id: "idle", label: t("Idle"), rows: idle },
+    { id: "working", label: t("Working"), rows: working },
   ].filter((group) => group.rows.length > 0);
 }
 
@@ -104,7 +105,7 @@ function byProject(
   for (const row of rows) {
     const noProject = row.projectId === undefined || isScratchProject?.(row) === true;
     const key = noProject ? "" : `${row.hostId}:${row.projectId}`;
-    const label = noProject ? NO_PROJECT : (projectName(row) ?? "Project");
+    const label = noProject ? NO_PROJECT : (projectName(row) ?? t("Project"));
     const group = groups.get(key);
     if (group === undefined) groups.set(key, { label, rows: [row] });
     else group.rows.push(row);
@@ -140,8 +141,8 @@ export function arrangeMobileThreads(input: {
       : byStatus(active, now);
   return [
     ...arranged,
-    ...(snoozed.length > 0 ? [{ id: "snoozed", label: "Snoozed", rows: snoozed }] : []),
-    ...(putAway.length > 0 ? [{ id: "settled", label: "Settled", rows: putAway }] : []),
+    ...(snoozed.length > 0 ? [{ id: "snoozed", label: t("Snoozed"), rows: snoozed }] : []),
+    ...(putAway.length > 0 ? [{ id: "settled", label: t("Settled"), rows: putAway }] : []),
   ];
 }
 

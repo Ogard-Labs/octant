@@ -14,6 +14,7 @@ import { messageTime } from "../ui/turnTime";
 import { CONNECT_STEPS, ConnectStep, StepButton, StepLinks } from "./ConnectStep";
 import { askSignOutHere, signOutHere } from "./signOutHere";
 import { refusalWords, useStep } from "./useStep";
+import { t, tShared } from "../language/translate";
 
 type SignedIn = NonNullable<ConnectDeviceStatus["signedIn"]>;
 
@@ -26,7 +27,7 @@ export function ConnectAcceptance(props: {
   const { standing } = signedIn;
   const { busy, problem, run } = useStep();
   const signOut = {
-    label: "Sign out",
+    label: t("Sign out"),
     onPress: () => askSignOutHere(connect, signedIn),
     testID: "mobile-connect-sign-out",
   };
@@ -35,15 +36,15 @@ export function ConnectAcceptance(props: {
       const { code } = standing;
       return (
         <ConnectStep
-          body={`Your list of computers is another one now. Say yes only if you typed ${code} on one of your computers.`}
+          body={t`Your list of computers is another one now. Say yes only if you typed ${code} on one of your computers.`}
           step={CONNECT_STEPS}
           testID="mobile-connect-confirm"
-          title="Did you just accept this phone again?"
+          title={t("Did you just accept this phone again?")}
         >
           <Problem words={problem} />
           <StepButton
             busy={busy}
-            label="Yes"
+            label={t("Yes")}
             onPress={() => void run(async () => refusalWords(await connect.confirm(code)))}
             testID="mobile-connect-accepted-it"
           />
@@ -52,7 +53,7 @@ export function ConnectAcceptance(props: {
             links={[
               {
                 danger: true,
-                label: "No, sign out",
+                label: t("No, sign out"),
                 onPress: () =>
                   void run(async () => {
                     await signOutHere(connect, signedIn);
@@ -68,15 +69,17 @@ export function ConnectAcceptance(props: {
     case "stopped":
       return (
         <ConnectStep
-          body="Octant stopped showing new ones. Try again when you are at your computer. If it happens again, ask whoever runs your Octant Connect to look at that server."
+          body={t(
+            "Octant stopped showing new ones. Try again when you are at your computer. If it happens again, ask whoever runs your Octant Connect to look at that server.",
+          )}
           step={CONNECT_STEPS}
           testID="mobile-connect-stopped"
-          title="The code kept changing"
+          title={t("The code kept changing")}
         >
           <Problem words={problem} />
           <StepButton
             busy={busy}
-            label="Try again"
+            label={t("Try again")}
             onPress={() => void run(async () => refusalWords(await connect.tryAgain()))}
             testID="mobile-connect-try-again"
           />
@@ -95,10 +98,10 @@ export function ConnectAcceptance(props: {
     case "service-older":
       return (
         <ConnectStep
-          body={`${connectAddressName(signedIn.address)} is older than this app, so it cannot bring your computers here. Update it where it runs.`}
+          body={t`${connectAddressName(signedIn.address)} is older than this app, so it cannot bring your computers here. Update it where it runs.`}
           step={CONNECT_STEPS}
           testID="mobile-connect-older"
-          title="Update Octant Connect"
+          title={t("Update Octant Connect")}
         >
           <StepLinks links={[signOut]} />
         </ConnectStep>
@@ -109,14 +112,23 @@ export function ConnectAcceptance(props: {
         <NoAnswerYet asked={standing.kind === "waiting"} signOut={signOut} />
       ) : (
         <ConnectStep
-          body="Octant on a computer you already use asks for this code. Type it there. You do this once."
+          body={t(
+            "Octant on a computer you already use asks for this code. Type it there. You do this once.",
+          )}
           step={CONNECT_STEPS}
           testID="mobile-connect-waiting"
-          title="Accept this phone"
+          title={t("Accept this phone")}
         >
           <AcceptCode code={code} />
-          <Waiting words="Waiting for you to type it…" />
-          <Quiet words="Give this code to nobody. Nothing asks? Open Settings › Computers & devices on that computer. If it asks for six digits, update Octant there first." />
+          <Waiting words={t("Waiting for you to type it…")} />
+          <Quiet
+            words={[
+              t(
+                "Give this code to nobody. Nothing asks? Open Settings › Computers & devices on that computer.",
+              ),
+              t("If it asks for six digits, update Octant there first."),
+            ].join(" ")}
+          />
           <StepLinks links={[signOut]} />
         </ConnectStep>
       );
@@ -149,14 +161,18 @@ function NoAnswerYet(props: {
     <ConnectStep
       body={
         late
-          ? "No computer has answered yet. Open Octant on one you already use. After several tries, a new code can take ten minutes."
-          : "Octant on a computer you already use asks for this phone's code. Type it there. You do this once."
+          ? t(
+              "No computer has answered yet. Open Octant on one you already use. After several tries, a new code can take ten minutes.",
+            )
+          : t(
+              "Octant on a computer you already use asks for this phone's code. Type it there. You do this once.",
+            )
       }
       step={CONNECT_STEPS}
       testID="mobile-connect-waiting"
-      title={late ? "Turn on one of your computers" : "Accept this phone"}
+      title={late ? t("Turn on one of your computers") : t("Accept this phone")}
     >
-      {late ? null : <Waiting words="Asking your computers…" />}
+      {late ? null : <Waiting words={t("Asking your computers…")} />}
       <StepLinks links={[props.signOut]} />
     </ConnectStep>
   );
@@ -197,20 +213,22 @@ function NoComputer(props: {
   const { body, title, waiting } =
     signedIn === undefined
       ? {
-          title: "Sign in on a computer",
-          body: `None of your computers is signed in yet. On one, open Octant › Settings › Computers & devices and sign in as ${props.email}. Then type this phone's code there.`,
-          waiting: "Waiting for your first computer…",
+          title: t("Sign in on a computer"),
+          body: t`None of your computers is signed in yet. On one, open Octant › Settings › Computers & devices and sign in as ${props.email}. Then type this phone's code there.`,
+          waiting: t("Waiting for your first computer…"),
         }
       : left
         ? {
-            title: "No computer is on your list",
-            body: "Open Octant on one of your computers. Settings › Computers & devices says there how to go on.",
-            waiting: "Waiting for your computer…",
+            title: t("No computer is on your list"),
+            body: t(
+              "Open Octant on one of your computers. Settings › Computers & devices says there how to go on.",
+            ),
+            waiting: t("Waiting for your computer…"),
           }
         : {
-            title: "Update Octant on your computer",
-            body: `${signedIn} is signed in, but its Octant is older than this app. Update it, and it asks for this phone's code.`,
-            waiting: "Waiting for the new version…",
+            title: t("Update Octant on your computer"),
+            body: t`${signedIn} is signed in, but its Octant is older than this app. Update it, and it asks for this phone's code.`,
+            waiting: t("Waiting for the new version…"),
           };
   return (
     <ConnectStep body={body} step={CONNECT_STEPS} testID="mobile-connect-no-computer" title={title}>
@@ -247,7 +265,7 @@ function AcceptCode(props: { readonly code: string }) {
   return (
     <View style={styles.well}>
       <Text
-        accessibilityLabel={`Code ${props.code}`}
+        accessibilityLabel={t`Code ${props.code}`}
         accessibilityLiveRegion="polite"
         style={styles.code}
         testID="mobile-connect-join-code"
@@ -264,7 +282,7 @@ function Waiting(props: { readonly words: string }) {
     <View style={{ alignItems: "center", flexDirection: "row", gap: space.sm }}>
       <ActivityIndicator color={colors.textSecondary} size="small" />
       <Text style={{ color: colors.textSecondary, fontSize: typography.detail.fontSize }}>
-        {props.words}
+        {tShared(props.words)}
       </Text>
     </View>
   );
@@ -277,7 +295,7 @@ function Quiet(props: { readonly words: string }) {
     <Text
       style={{ color: colors.textTertiary, fontSize: typography.detail.fontSize, lineHeight: 19 }}
     >
-      {props.words}
+      {tShared(props.words)}
     </Text>
   );
 }
@@ -287,17 +305,17 @@ function Problem(props: { readonly words: string | undefined }) {
   if (props.words === undefined) return null;
   return (
     <Text style={{ color: colors.danger, fontSize: typography.detail.fontSize }}>
-      {props.words}
+      {tShared(props.words)}
     </Text>
   );
 }
 
 const ARRIVING: Readonly<Record<ConnectComputerHere["here"], string>> = {
-  on: "Ready",
-  adding: "Being added…",
-  off: "Not on this phone",
-  waiting: "Comes here when it can be reached",
-  changed: "Not the computer you paired with",
+  on: t("Ready"),
+  adding: t("Being added…"),
+  off: t("Not on this phone"),
+  waiting: t("Comes here when it can be reached"),
+  changed: t("Not the computer you paired with"),
 };
 
 /**
@@ -326,24 +344,24 @@ export function ConnectArrival(props: {
   const accepted =
     accepter === undefined || at === undefined
       ? ""
-      : `Accepted on ${nameOf(accepter)}, ${messageTime(at, new Date())}.\n`;
+      : t`Accepted on ${nameOf(accepter)}, ${messageTime(at, new Date())}.\n`;
   return (
     <View testID="mobile-connect-arrival">
       <ConnectStep
-        body={`${accepted}Your computers connect by themselves. A computer you sign in later comes here too.`}
+        body={t`${accepted}Your computers connect by themselves. A computer you sign in later comes here too.`}
         step={CONNECT_STEPS}
-        title={arrived ? "Your computers are here" : "This phone is accepted"}
+        title={arrived ? t("Your computers are here") : t("This phone is accepted")}
       />
       <ListSection>
         {here === undefined || here.length === 0 ? (
-          <ListNote last text="Looking for your computers…" tone={colors.textSecondary} />
+          <ListNote last text={t("Looking for your computers…")} tone={colors.textSecondary} />
         ) : (
           here.map((computer, index) => (
             <ListRow
               detail={
                 computer.refusal === undefined || computer.refusal === "offline"
                   ? ARRIVING[computer.here]
-                  : connectAddRefusalWords(computer.refusal)
+                  : tShared(connectAddRefusalWords(computer.refusal))
               }
               icon="desktop-outline"
               iconTone={computer.here === "on" ? colors.paletteBlue : colors.textTertiary}
@@ -366,7 +384,7 @@ export function ConnectArrival(props: {
         }}
       >
         <StepButton
-          label="Start using Octant"
+          label={t("Start using Octant")}
           onPress={props.onDone}
           testID="mobile-connect-done"
         />
@@ -374,7 +392,7 @@ export function ConnectArrival(props: {
           links={[
             {
               danger: true,
-              label: "That was not you? Sign out",
+              label: t("That was not you? Sign out"),
               onPress: () => askSignOutHere(connect, signedIn),
               testID: "mobile-connect-not-you",
             },

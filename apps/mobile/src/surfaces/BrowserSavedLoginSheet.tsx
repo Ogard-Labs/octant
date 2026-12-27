@@ -17,6 +17,7 @@ import { useTheme } from "../../design-system/theme";
 import { BottomSheet } from "../ui/BottomSheet";
 import { Text } from "../ui/Text";
 import { radii, space, typography } from "../../design-system/tokens";
+import { t, tShared } from "../language/translate";
 
 type Review = Extract<BrowserCredentialResult, { readonly kind: "browser-credential-review" }>;
 type FillReview = Extract<
@@ -40,10 +41,14 @@ export interface BrowserSavedLoginSheetProps {
   };
 }
 
-const PROFILE_WORDS = { private: "Private", project: "Project", personal: "Personal" } as const;
+const PROFILE_WORDS = {
+  private: t("Private"),
+  project: t("Project"),
+  personal: t("Personal"),
+} as const;
 
 function profileWords(profile: BrowserCredentialTarget["profile"]): string {
-  return profile.kind === "account" ? "Account" : PROFILE_WORDS[profile.kind];
+  return profile.kind === "account" ? t("Account") : PROFILE_WORDS[profile.kind];
 }
 
 const sameItem = (left: BrowserCredentialItem, right: BrowserCredentialItem) =>
@@ -86,7 +91,7 @@ export function BrowserSavedLoginSheet(props: BrowserSavedLoginSheetProps) {
         return result;
       } catch (cause) {
         setMessage(
-          cause instanceof MobileInboxFailure ? cause.message : "The request could not finish.",
+          cause instanceof MobileInboxFailure ? cause.message : t("The request could not finish."),
         );
         return undefined;
       } finally {
@@ -141,13 +146,13 @@ export function BrowserSavedLoginSheet(props: BrowserSavedLoginSheetProps) {
     if (result?.kind !== "browser-credential-grants") return;
     setGrants(result.grants);
     setReview(undefined);
-    setMessage("Login permission recorded. Review the login form to fill it.");
+    setMessage(t("Login permission recorded. Review the login form to fill it."));
   };
   const revoke = async (grantId: string) => {
     const result = await send({ kind: "revoke-browser-credential", grantId });
     if (result?.kind !== "browser-credential-grants") return;
     setGrants(result.grants);
-    setMessage("Login permission revoked.");
+    setMessage(t("Login permission revoked."));
   };
   const prepare = async (grantId: string) => {
     const result = await send({ kind: "prepare-browser-credential-fill", grantId });
@@ -215,11 +220,11 @@ export function BrowserSavedLoginSheet(props: BrowserSavedLoginSheetProps) {
     const names = namesOf(metadata.item);
     return (
       <>
-        <Text style={styles.line}>Item: {metadata.title}</Text>
+        <Text style={styles.line}>{t`Item: ${metadata.title}`}</Text>
         {names === undefined ? null : (
           <>
-            <Text style={styles.line}>Vault: {names.vaultName}</Text>
-            <Text style={styles.line}>Account: {names.accountName}</Text>
+            <Text style={styles.line}>{t`Vault: ${names.vaultName}`}</Text>
+            <Text style={styles.line}>{t`Account: ${names.accountName}`}</Text>
           </>
         )}
       </>
@@ -231,22 +236,22 @@ export function BrowserSavedLoginSheet(props: BrowserSavedLoginSheetProps) {
     content = (
       <>
         {itemLines(plan.metadata)}
-        <Text style={styles.line}>Exact site: {plan.target.topOrigin}</Text>
+        <Text style={styles.line}>{t`Exact site: ${plan.target.topOrigin}`}</Text>
         <Text style={styles.line}>
-          Fields: {plan.usernameLabel} and {plan.passwordLabel}
+          {t`Fields: ${plan.usernameLabel} and ${plan.passwordLabel}`}
         </Text>
-        <Text style={styles.line}>Submit to: {plan.submissionOrigin}</Text>
+        <Text style={styles.line}>{t`Submit to: ${plan.submissionOrigin}`}</Text>
         <Text style={styles.note}>
-          The computer types the login into the page; it never comes to this phone, and the live
-          picture pauses while it does. The website receives the login and can keep or show it.
-          Filling does not confirm sign-in: finish MFA or CAPTCHA yourself.
+          {t(
+            "The computer types the login into the page; it never comes to this phone, and the live picture pauses while it does. The website receives the login and can keep or show it. Filling does not confirm sign-in: finish MFA or CAPTCHA yourself.",
+          )}
         </Text>
         <View style={styles.actions}>
           {planState === "review"
-            ? action("Fill selected fields", "mobile-saved-login-fill", () => void runFill())
+            ? action(t("Fill selected fields"), "mobile-saved-login-fill", () => void runFill())
             : planState === "filled"
-              ? action("Submit sign-in form", "mobile-saved-login-submit", () => void runFill())
-              : action("Done", "mobile-saved-login-done", close, false)}
+              ? action(t("Submit sign-in form"), "mobile-saved-login-submit", () => void runFill())
+              : action(t("Done"), "mobile-saved-login-done", close, false)}
         </View>
       </>
     );
@@ -254,44 +259,50 @@ export function BrowserSavedLoginSheet(props: BrowserSavedLoginSheetProps) {
     content = (
       <>
         {itemLines(review.metadata)}
-        <Text style={styles.line}>Exact site: {review.target.topOrigin}</Text>
-        <Text style={styles.line}>Profile: {profileWords(review.target.profile)}</Text>
-        <Text style={styles.note}>Top frame only. Iframes are not included.</Text>
+        <Text style={styles.line}>{t`Exact site: ${review.target.topOrigin}`}</Text>
+        <Text style={styles.line}>{t`Profile: ${profileWords(review.target.profile)}`}</Text>
+        <Text style={styles.note}>{t("Top frame only. Iframes are not included.")}</Text>
         <Text style={styles.note}>
-          Ends eight hours after you allow it, or when Octant restarts.
+          {t("Ends eight hours after you allow it, or when Octant restarts.")}
         </Text>
         <View style={styles.actions}>
-          {action("Allow for this task", "mobile-saved-login-allow-task", () => void allow("task"))}
+          {action(
+            t("Allow for this task"),
+            "mobile-saved-login-allow-task",
+            () => void allow("task"),
+          )}
           {review.target.profile.kind === "private"
             ? null
             : action(
-                "Allow for this Project",
+                t("Allow for this Project"),
                 "mobile-saved-login-allow-project",
                 () => void allow("project"),
               )}
-          {action("Choose another", "mobile-saved-login-back", () => setReview(undefined))}
+          {action(t("Choose another"), "mobile-saved-login-back", () => setReview(undefined))}
         </View>
       </>
     );
   } else {
     content = (
       <>
-        {grants.length === 0 ? null : <Text style={styles.heading}>Allowed on this page</Text>}
+        {grants.length === 0 ? null : (
+          <Text style={styles.heading}>{t("Allowed on this page")}</Text>
+        )}
         {grants.map((grant, index) => (
           <View key={grant.grantId} style={styles.row}>
             <Text style={styles.line}>{grant.metadata.title}</Text>
             <Text style={styles.note}>
               {grant.target.topOrigin} ·{" "}
-              {grant.scope.kind === "project" ? "This Project" : "This task"}
+              {grant.scope.kind === "project" ? t("This Project") : t("This task")}
             </Text>
             <View style={styles.actions}>
               {action(
-                "Review login form",
+                t("Review login form"),
                 `mobile-saved-login-fill-review-${index}`,
                 () => void prepare(grant.grantId),
               )}
               {action(
-                "Revoke",
+                t("Revoke"),
                 `mobile-saved-login-revoke-${index}`,
                 () => void revoke(grant.grantId),
               )}
@@ -299,13 +310,12 @@ export function BrowserSavedLoginSheet(props: BrowserSavedLoginSheetProps) {
           </View>
         ))}
         {candidates === undefined ? null : candidates.candidates.length === 0 ? (
-          <Text style={styles.note}>
-            No saved login in 1Password lists {candidates.topOrigin}. Add this exact site to an
-            item's saved websites on the computer, then look again.
-          </Text>
+          <Text
+            style={styles.note}
+          >{t`No saved login in 1Password lists ${candidates.topOrigin}. Add this exact site to an item's saved websites on the computer, then look again.`}</Text>
         ) : (
           <>
-            <Text style={styles.heading}>Saved logins for {candidates.topOrigin}</Text>
+            <Text style={styles.heading}>{t`Saved logins for ${candidates.topOrigin}`}</Text>
             {candidates.candidates.map((candidate, index) => (
               <Pressable
                 accessibilityRole="button"
@@ -323,7 +333,7 @@ export function BrowserSavedLoginSheet(props: BrowserSavedLoginSheetProps) {
             ))}
             {candidates.truncated ? (
               <Text style={styles.note}>
-                More saved logins exist for this site than are listed.
+                {t("More saved logins exist for this site than are listed.")}
               </Text>
             ) : null}
           </>
@@ -337,13 +347,13 @@ export function BrowserSavedLoginSheet(props: BrowserSavedLoginSheetProps) {
       onClose={close}
       size="full"
       testID="mobile-saved-login"
-      title="Sign in with a saved login"
+      title={t("Sign in with a saved login")}
       visible={props.visible}
     >
       {/* Twenty logins and their permissions outgrow a phone, more so at large text. */}
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         {busy ? <ActivityIndicator color={colors.accent} /> : null}
-        {message === undefined ? null : <Text style={styles.message}>{message}</Text>}
+        {message === undefined ? null : <Text style={styles.message}>{tShared(message)}</Text>}
         {content}
       </ScrollView>
     </BottomSheet>

@@ -5,6 +5,7 @@ import { useAppearance } from "../appearance/AppearanceContext";
 import { READING_SPEEDS } from "../appearance/AppearanceStore";
 import { ChoiceRow } from "../ui/ChoiceRow";
 import { ListRow, ListSection } from "../ui/NativeChrome";
+import { t, tShared } from "../language/translate";
 
 interface VoiceComputer {
   readonly hostId: string;
@@ -14,7 +15,7 @@ interface VoiceComputer {
 
 const SPEEDS = READING_SPEEDS.map((speed) => ({
   id: String(speed),
-  label: speed === 1 ? "Normal" : `${speed}×`,
+  label: speed === 1 ? t("Normal") : `${speed}×`,
 }));
 
 /** What one computer can do, in the row's own few words. */
@@ -22,10 +23,10 @@ export function voiceStateWords(status: SpeechCapabilityStatus | undefined): {
   readonly value: string;
   readonly detail?: string;
 } {
-  if (status === undefined) return { value: "Not connected" };
-  if (status.status === "ready") return { value: "Ready" };
-  if (status.status === "unconfigured") return { value: "Not set up" };
-  return { value: "Not available", detail: status.reason };
+  if (status === undefined) return { value: t("Not connected") };
+  if (status.status === "ready") return { value: t("Ready") };
+  if (status.status === "unconfigured") return { value: t("Not set up") };
+  return { value: t("Not available"), detail: status.reason };
 }
 
 /** Which computers turn speech into text or read a reply aloud for this phone. */
@@ -40,10 +41,10 @@ export function VoiceSettings(props: {
       const answered = statuses.has(hostId);
       const { detail, value } = answered
         ? voiceStateWords(statuses.get(hostId)?.[kind])
-        : { detail: undefined, value: "Checking…" };
+        : { detail: undefined, value: t("Checking…") };
       return (
         <ListRow
-          detail={detail}
+          detail={tShared(detail)}
           key={hostId}
           label={label}
           last={index === props.computers.length - 1}
@@ -55,20 +56,22 @@ export function VoiceSettings(props: {
   return (
     <>
       <ListSection
-        title="Dictation"
-        footer="Speak a message with the microphone beside the message box. Set it up on the computer, in Settings › Voice, images & video."
+        title={t("Dictation")}
+        footer={t(
+          "Speak a message with the microphone beside the message box. Set it up on the computer, in Settings › Voice, images & video.",
+        )}
       >
         {rows("transcription")}
       </ListSection>
       <ListSection
-        title="Read aloud"
-        footer="Listen to a reply with Read aloud under it. The computer’s own voice speaks."
+        title={t("Read aloud")}
+        footer={t("Listen to a reply with Read aloud under it. The computer’s own voice speaks.")}
       >
         {rows("synthesis")}
       </ListSection>
       <ListSection>
         <ChoiceRow
-          label="Reading speed"
+          label={t("Reading speed")}
           onSelect={(id) => {
             const readingSpeed = READING_SPEEDS.find((speed) => String(speed) === id);
             if (readingSpeed !== undefined) setGeneral({ readingSpeed });
@@ -76,7 +79,7 @@ export function VoiceSettings(props: {
           options={SPEEDS}
           selected={String(preferences.readingSpeed ?? 1)}
           testID="mobile-voice-speed"
-          title="Reading speed on this device"
+          title={t("Reading speed on this device")}
         />
       </ListSection>
     </>

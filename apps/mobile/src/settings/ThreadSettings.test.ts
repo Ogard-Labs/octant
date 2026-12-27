@@ -12,7 +12,12 @@ type FetchInput = Parameters<MobileRemoteTransport["authenticatedFetch"]>[0];
 
 const state = vi.hoisted(() => {
   Object.assign(globalThis, { __DEV__: true, IS_REACT_ACT_ENVIRONMENT: true });
-  return { arrangement: "status", alerts: [] as string[], sources: [] as unknown[] };
+  return {
+    arrangement: "status",
+    whileTurnRuns: undefined as string | undefined,
+    alerts: [] as string[],
+    sources: [] as unknown[],
+  };
 });
 const save = vi.hoisted(() => vi.fn(async (..._saved: ReadonlyArray<unknown>) => undefined));
 vi.mock("react-native", async () => ({
@@ -26,7 +31,14 @@ vi.mock("../../design-system", async () => ({
 }));
 vi.mock("../appearance/AppearanceContext", () => ({
   useAppearance: () => ({
-    preferences: { threadArrangement: state.arrangement, threadDensity: "comfortable" },
+    preferences: {
+      threadArrangement: state.arrangement,
+      threadDensity: "comfortable",
+      whileTurnRuns: state.whileTurnRuns,
+    },
+    setGeneral: (choice: { readonly whileTurnRuns?: string }) => {
+      state.whileTurnRuns = choice.whileTurnRuns;
+    },
     setThreadArrangement: () => undefined,
     setThreadDensity: () => undefined,
     setHiddenActivity: () => undefined,
@@ -149,4 +161,13 @@ it("changes what a row shows for the arrangement in use, on the computer chosen"
     ...views,
     hidden: { activity: ["branch"], projects: ["age"] },
   });
+});
+
+it("steers while a turn runs until the person chooses to queue, whatever computers are paired", async () => {
+  state.sources = [];
+  await open();
+  expect(seen("mobile-settings-while-turn-runs").dataset.selected).toBe("steer");
+  await press("mobile-settings-while-turn-runs-queue");
+  await open();
+  expect(seen("mobile-settings-while-turn-runs").dataset.selected).toBe("queue");
 });

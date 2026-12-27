@@ -1,4 +1,5 @@
 import {
+  decodeThreadMentionCommand,
   decodeThreadMentionCommandResult,
   type ThreadMentionCommandResult,
   type WindowId,
@@ -23,9 +24,12 @@ import type { TrackerMentionSearch } from "./trackerMentions/trackerMentionSearc
 import { WindowAuthorityError, type WindowAuthorityStore } from "./windowAuthorityStore";
 
 const JSON_BODY_LIMIT = 262_144;
+/** A Side Chat command is a handful of ids. */
+const SIDE_CHAT_BODY_LIMIT = 4 * 1_024;
 const METHODS = "POST, OPTIONS";
 const HEADERS = "content-type, x-octant-window-capability";
 const COMMANDS_PATH = "/api/thread-mentions/commands";
+const SIDE_CHAT_PATH = "/api/side-chats/commands";
 const TRACKERS_PATH = "/api/thread-mentions/trackers";
 const AGENTS_PATH = "/api/thread-mentions/agents";
 
@@ -52,6 +56,10 @@ export interface ThreadMentionRouteDependencies {
  * holding a valid window capability, then hands the decoded body to the
  * service under that authenticated principal. The renderer never supplies its
  * own identity, so it cannot widen the set of threads a mention resolves.
+ *
+ * `/api/side-chats/commands` is the part a paired device may use: opening a
+ * thread's Side Chat and preparing one of its replies for the source draft,
+ * for the host's own person only. Every other command stays with a window.
  */
 export function createThreadMentionRouteHandler(dependencies: ThreadMentionRouteDependencies) {
   const now = dependencies.now ?? Date.now;
@@ -59,9 +67,15 @@ export function createThreadMentionRouteHandler(dependencies: ThreadMentionRoute
 
   return async (request: Request): Promise<Response | undefined> => {
     const url = new URL(request.url);
+    const sideChat = url.pathname === SIDE_CHAT_PATH;
     const trackers = url.pathname === TRACKERS_PATH ? dependencies.trackers : undefined;
     const agents = url.pathname === AGENTS_PATH ? dependencies.agents : undefined;
-    if (url.pathname !== COMMANDS_PATH && trackers === undefined && agents === undefined)
+    if (
+      url.pathname !== COMMANDS_PATH &&
+      !sideChat &&
+      trackers === undefined &&
+      agents === undefined
+    )
       return undefined;
     const origin = request.headers.get("origin");
     if (!isLoopbackHostname(url.hostname)) {
@@ -81,7 +95,14 @@ export function createThreadMentionRouteHandler(dependencies: ThreadMentionRoute
     try {
       requireJsonContentType(request);
       body = parseJson(
-        await readBoundedBytes(request, agents ? Math.min(jsonLimit, 16 * 1_024) : jsonLimit),
+        await readBoundedBytes(
+          request,
+          sideChat
+            ? Math.min(jsonLimit, SIDE_CHAT_BODY_LIMIT)
+            : agents
+              ? Math.min(jsonLimit, 16 * 1_024)
+              : jsonLimit,
+        ),
       );
     } catch (error) {
       if (error instanceof ThreadMentionRouteRejected) {
@@ -163,7 +184,21 @@ export function createThreadMentionRouteHandler(dependencies: ThreadMentionRoute
       }
     }
 
-    if (principal.kind !== "local-window") {
+    if (sideChat) {
+      if (!principalActsAsHostPerson(principal) || isAgentGrantSession(principal)) {
+        return failure("Side Chat requires the host's person on a Full device.", 403, origin);
+      }
+      let kind: string;
+      try {
+        kind = decodeThreadMentionCommand(body).kind;
+      } catch {
+        return failure("Side Chat command is invalid.", 400, origin);
+      }
+      // Searching and resolving mentions stay with a window's own route.
+      if (kind !== "open-side-chat" && kind !== "prepare-side-chat-return") {
+        return failure("Side Chat command is invalid.", 400, origin);
+      }
+    } else if (principal.kind !== "local-window") {
       return failure("Thread mention commands are local to this computer.", 403, origin);
     }
 

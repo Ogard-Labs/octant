@@ -193,7 +193,7 @@ export async function createMobileCodeProject(
 ): Promise<MobileCreateCodeProjectResult> {
   let payload: unknown;
   try {
-    const projectId = decodeProjectId(input.projectId ?? generateUuidV4());
+    const projectId = decodeProjectId(input.projectId ?? newMobileProjectId());
     const receiptId = decodeBindingReceiptId(input.receiptId);
     const name = input.name.trim();
     if (name === "") {
@@ -239,7 +239,8 @@ export async function createMobileCodeProject(
   };
 }
 
-async function requestDecoded<T>(
+/** One request to a paired computer, its answer read or its refusal worded. */
+export async function requestDecoded<T>(
   transport: MobileRemoteTransport,
   init: Parameters<MobileRemoteTransport["authenticatedFetch"]>[0],
   decode: (value: unknown) => T,
@@ -276,7 +277,8 @@ async function requestDecoded<T>(
   }
 }
 
-function generateUuidV4(): string {
+/** A fresh id for a Project this phone asks a computer to make. */
+export function newMobileProjectId(): string {
   if (typeof globalThis.crypto?.randomUUID === "function") {
     return globalThis.crypto.randomUUID();
   }

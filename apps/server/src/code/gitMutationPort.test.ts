@@ -109,6 +109,20 @@ describe("GitMutationPort", () => {
       oid: expect.stringMatching(/^[a-f0-9]{40}$/),
     });
     expect(gitOutput(repository, "log", "-1", "--pretty=%B").trimEnd()).toBe("Exact message");
+    // Asked last: whoever wanted this push may no longer have it made.
+    await expect(
+      port.push({
+        checkoutRoot: repository,
+        remote: "origin",
+        localRef: "refs/heads/main",
+        remoteRef: "refs/heads/main",
+        confirmation: { remote: "origin", refspec: "refs/heads/main:refs/heads/main" },
+        beforeWrite: () => false,
+      }),
+    ).resolves.toEqual({ status: "rejected", reason: "stale-state" });
+    expect(execFileSync("git", ["--git-dir", remote, "for-each-ref"], { encoding: "utf8" })).toBe(
+      "",
+    );
     await expect(
       port.push({
         checkoutRoot: repository,
@@ -2063,6 +2077,67 @@ describe("GitMutationPort", () => {
     ).resolves.toMatchObject({ status: "applied", branch: "main" });
     // Idempotent: no stash was made and the work is exactly where it was.
     expect(gitOutput(repository, "stash", "list").trim()).toBe("");
+    expect(readFileSync(join(repository, "README.md"), "utf8")).toBe("edited\n");
+  });
+
+  it("makes a branch at the current commit and carries staged, unstaged and new files onto it", async () => {
+    const repository = createRepository(temporaryDirectory());
+    writeFileSync(join(repository, "staged.txt"), "staged\n");
+    git(repository, "add", "--", "staged.txt");
+    writeFileSync(join(repository, "README.md"), "edited\n");
+    writeFileSync(join(repository, "new.txt"), "untracked\n");
+    const before = gitOutput(repository, "status", "--porcelain");
+    const head = gitOutput(repository, "rev-parse", "HEAD").trim();
+    // A tracking rule of the person's must not point the branch at another's remote.
+    git(repository, "config", "branch.autoSetupMerge", "always");
+    const port = new GitMutationPort(undefined, confinedOptions());
+
+    await expect(
+      port.createBranch({ checkoutRoot: repository, branch: "feature/from-phone" }),
+    ).resolves.toEqual({ status: "applied", oid: head, branch: "feature/from-phone" });
+    expect(gitOutput(repository, "status", "--porcelain")).toBe(before);
+    expect(gitOutput(repository, "rev-parse", "main").trim()).toBe(head);
+    expect(gitOutput(repository, "stash", "list").trim()).toBe("");
+    expect(gitOutput(repository, "for-each-ref", "--format=%(upstream)", "refs/heads").trim()).toBe(
+      "",
+    );
+  });
+
+  it("makes a branch in a linked worktree without moving the main checkout", async () => {
+    const repository = createRepository(temporaryDirectory());
+    const linked = join(temporaryDirectory(), "linked");
+    git(repository, "worktree", "add", "-b", "held", linked);
+    writeFileSync(join(linked, "README.md"), "edited\n");
+    const port = new GitMutationPort(undefined, confinedOptions());
+
+    await expect(
+      port.createBranch({ checkoutRoot: linked, branch: "team/nested/name" }),
+    ).resolves.toMatchObject({ status: "applied", branch: "team/nested/name" });
+    expect(gitOutput(repository, "branch", "--show-current").trim()).toBe("main");
+    expect(readFileSync(join(linked, "README.md"), "utf8")).toBe("edited\n");
+  });
+
+  it("refuses a branch name that is taken or that Git does not accept, moving nothing", async () => {
+    const repository = createRepository(temporaryDirectory());
+    git(repository, "branch", "taken");
+    writeFileSync(join(repository, "README.md"), "edited\n");
+    const port = new GitMutationPort(undefined, confinedOptions());
+
+    for (const branch of ["taken", "main"])
+      await expect(port.createBranch({ checkoutRoot: repository, branch })).resolves.toEqual({
+        status: "rejected",
+        reason: "branch-exists",
+      });
+    for (const branch of ["-bad", "a..b", "name.lock", "a/.hidden", "trailing.", "HEAD", "@{-1}"])
+      await expect(port.createBranch({ checkoutRoot: repository, branch })).resolves.toEqual({
+        status: "rejected",
+        reason: "invalid-branch",
+      });
+    await expect(
+      port.createBranch({ checkoutRoot: repository, branch: "fresh", current: () => false }),
+    ).resolves.toEqual({ status: "rejected", reason: "stale-state" });
+    expect(gitOutput(repository, "branch", "--show-current").trim()).toBe("main");
+    expect(gitOutput(repository, "branch", "--list", "fresh").trim()).toBe("");
     expect(readFileSync(join(repository, "README.md"), "utf8")).toBe("edited\n");
   });
 

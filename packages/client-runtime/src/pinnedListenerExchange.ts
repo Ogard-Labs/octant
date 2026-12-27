@@ -22,6 +22,7 @@ import {
 import { RELAYED_PACKING_HEADER, RELAYED_PACKING_MAX_BYTES } from "@octant/contracts";
 import { LISTENER_KEY_TRANSITION_HEADER } from "@octant/domain";
 import { gunzip } from "./gunzip";
+import { latin1Bytes, latin1Text } from "./latin1";
 import type { KeepableConnection, KeptListenerConnections } from "./keptListenerConnections";
 import { listenerTrustAfterResponse } from "./listenerKeyTransition";
 
@@ -58,6 +59,13 @@ export type PinnedListenerExchangeOpening =
       readonly read: () => Promise<PinnedListenerExchangeRead>;
       /** Writes the next request, after the last one's answer was read whole; absent where a connection takes one. */
       readonly write?: (request: Uint8Array) => void;
+      /**
+       * Writes bytes on a connection that switched protocols, answering once the
+       * connection took them and false when it is gone. Absent where a build's
+       * module cannot, which then opens no WebSocket. It is apart from `write`,
+       * whose presence says the connection may carry another request.
+       */
+      readonly send?: (bytes: Uint8Array) => Promise<boolean>;
       /** Closes the connection; a pending read then ends or fails. */
       readonly close: () => void;
     }
@@ -154,14 +162,7 @@ export function createExchangeListenerFetch(options: {
    */
   readonly kept?: KeptListenerConnections<ListenerConnection>;
 }): ListenerFetch {
-  const match = HTTPS_ORIGIN.exec(options.origin);
-  const host = match?.[1];
-  if (match === null || host === undefined) {
-    throw new Error("A listener origin must be exactly an HTTPS origin.");
-  }
-  const hostname = host.replace(/^\[(.*)\]$/, "$1");
-  const port = match[2] === undefined ? 443 : Number(match[2]);
-  const isAddress = IPV4_LITERAL.test(hostname) || hostname.includes(":");
+  const { hostname, port, hostHeader } = readListenerOrigin(options.origin);
   const now = options.now ?? Date.now;
   const encoder = new TextEncoder();
   let trust = options.trust;
@@ -186,7 +187,6 @@ export function createExchangeListenerFetch(options: {
         ? "relay"
         : "reach";
 
-  const hostHeader = `Host: ${host}${match[2] === undefined ? "" : `:${match[2]}`}`;
   /** A waiting connection that still reaches the computer; undefined when a new one is needed. */
   const takeKept = async (
     kept: KeptListenerConnections<ListenerConnection>,
@@ -230,7 +230,11 @@ export function createExchangeListenerFetch(options: {
     if (url !== options.origin && !url.startsWith(`${options.origin}/`)) {
       throw new TypeError("A listener fetch reaches only the origin it was made for.");
     }
-    const target = url.slice(options.origin.length).replace(/#.*$/, "");
+    const target = url
+      .slice(options.origin.length)
+      .replace(/#.*$/, "")
+      // As the platform's own fetch writes an address it was given as text.
+      .replace(/[^\u0000-\u007f]+/g, encodeURIComponent);
     const path = target === "" ? "/" : target;
     const fromRequest = typeof input === "object" && !(input instanceof URL) ? input : undefined;
     const signal = init?.signal ?? fromRequest?.signal ?? undefined;
@@ -249,24 +253,10 @@ export function createExchangeListenerFetch(options: {
       // naming a hash this client does not know.
       throw new ListenerTrustRefused(refusalFor(options.trust, undefined, now()));
     }
-    let judged: { readonly address: string };
-    if (options.throughRelay === true) {
-      judged = { address: hostname };
-    } else {
-      let addresses: ReadonlyArray<string>;
-      try {
-        addresses = isAddress ? [hostname] : await options.port.resolve(hostname);
-      } catch {
-        throw new ListenerUnreachable("address");
-      }
-      // The phone's modules answer a name that no longer resolves, as a
-      // private DNS name does away from home, with no addresses rather than a
-      // failure. There is no address to refuse and nothing was sent.
-      if (addresses.length === 0) throw new ListenerUnreachable("address");
-      const judgement = judgeListenerAddresses(addresses);
-      if (judgement.status === "refused") throw new ListenerTrustRefused(judgement.reason);
-      judged = judgement;
-    }
+    const judged =
+      options.throughRelay === true
+        ? { address: hostname }
+        : await privateAddressOf(options.port, hostname);
 
     const lines = [`${method} ${path} HTTP/1.1`, hostHeader];
     headers.forEach((value, name) => {
@@ -278,7 +268,7 @@ export function createExchangeListenerFetch(options: {
     if (body !== undefined || method === "POST" || method === "PUT" || method === "PATCH") {
       lines.push(`Content-Length: ${body?.byteLength ?? 0}`);
     }
-    const head = encoder.encode(`${lines.join("\r\n")}\r\n\r\n`);
+    const head = headBytes(lines);
     const request = new Uint8Array(head.byteLength + (body?.byteLength ?? 0));
     request.set(head, 0);
     if (body !== undefined) request.set(body, head.byteLength);
@@ -403,6 +393,169 @@ export function createExchangeListenerFetch(options: {
   };
 }
 
+/** A pinned listener's origin, taken apart for dialling it and naming it. */
+function readListenerOrigin(origin: string): {
+  readonly hostname: string;
+  readonly port: number;
+  readonly hostHeader: string;
+} {
+  const match = HTTPS_ORIGIN.exec(origin);
+  const host = match?.[1];
+  if (match === null || host === undefined) {
+    throw new Error("A listener origin must be exactly an HTTPS origin.");
+  }
+  return {
+    hostname: host.replace(/^\[(.*)\]$/, "$1"),
+    port: match[2] === undefined ? 443 : Number(match[2]),
+    hostHeader: `Host: ${host}${match[2] === undefined ? "" : `:${match[2]}`}`,
+  };
+}
+
+/** The address a listener's name is dialled at, once every address it has is judged private. */
+async function privateAddressOf(
+  port: PinnedListenerExchangePort,
+  hostname: string,
+): Promise<{ readonly address: string }> {
+  let addresses: ReadonlyArray<string>;
+  try {
+    const isAddress = IPV4_LITERAL.test(hostname) || hostname.includes(":");
+    addresses = isAddress ? [hostname] : await port.resolve(hostname);
+  } catch {
+    throw new ListenerUnreachable("address");
+  }
+  // The phone's modules answer a name that no longer resolves, as a
+  // private DNS name does away from home, with no addresses rather than a
+  // failure. There is no address to refuse and nothing was sent.
+  if (addresses.length === 0) throw new ListenerUnreachable("address");
+  const judgement = judgeListenerAddresses(addresses);
+  if (judgement.status === "refused") throw new ListenerTrustRefused(judgement.reason);
+  return judgement;
+}
+
+/** A listener connection that switched protocols: bytes both ways until either end closes. */
+export interface ListenerSocket {
+  /** The next bytes the listener sent; undefined once the connection ended or failed. */
+  readonly read: () => Promise<Uint8Array | undefined>;
+  /** Answers once the connection took the bytes, and false when it is gone. */
+  readonly write: (bytes: Uint8Array) => Promise<boolean>;
+  readonly close: () => void;
+}
+
+export type ListenerUpgradeAnswer =
+  | {
+      readonly status: "switched";
+      readonly headers: ReadonlyArray<ListenerHeader>;
+      readonly socket: ListenerSocket;
+    }
+  /** The listener answered without switching, as it does to refuse. */
+  | { readonly status: "answered"; readonly response: Response };
+
+export type ListenerUpgrade = (
+  /** The path and query, sent as they are. */
+  pathQuery: string,
+  headers: ReadonlyArray<ListenerHeader>,
+  signal?: AbortSignal,
+) => Promise<ListenerUpgradeAnswer>;
+
+/**
+ * A WebSocket upgrade to one pinned listener, under the trust rule and
+ * judgement of {@link createExchangeListenerFetch}. The caller names every
+ * header but `Host`, the connection's own included. It accepts the current pin
+ * alone: a key on its way in is taken up by an ordinary request, which stores
+ * it before anything is sent, and the page asks for its socket again.
+ */
+export function createExchangeListenerUpgrade(options: {
+  readonly origin: string;
+  readonly trust: () => ListenerOriginTrust;
+  readonly port: PinnedListenerExchangePort;
+  readonly now?: () => number;
+}): ListenerUpgrade {
+  const { hostname, port, hostHeader } = readListenerOrigin(options.origin);
+  const now = options.now ?? Date.now;
+  return async (pathQuery, headers, signal) => {
+    if (!pathQuery.startsWith("/") || /\s/.test(pathQuery)) {
+      throw new TypeError("An upgrade names a path on the listener.");
+    }
+    const trust: ListenerOriginTrust = { current: options.trust().current };
+    const pins = acceptedPins(trust, now());
+    if (pins.length === 0) throw new ListenerTrustRefused(refusalFor(trust, undefined, now()));
+    const { address } = await privateAddressOf(options.port, hostname);
+    signal?.throwIfAborted();
+    const lines = [`GET ${pathQuery} HTTP/1.1`, hostHeader];
+    for (const [name, value] of headers) {
+      if (name.toLowerCase() !== "host") lines.push(`${name}: ${value}`);
+    }
+    const opening = await options.port.open({
+      address,
+      port,
+      serverName: undefined,
+      pins,
+      request: headBytes(lines),
+      signal,
+    });
+    if (opening.status === "failed") {
+      throw opening.reason === "connection-failed"
+        ? new TypeError("The listener could not be reached.")
+        : new ListenerUnreachable(opening.reason === "handshake-failed" ? "certificate" : "reach");
+    }
+    if (opening.status === "refused") {
+      throw new ListenerTrustRefused(refusalFor(trust, opening.servedPin, now()));
+    }
+    const connection = new ListenerConnection(opening);
+    const abort = (): void => connection.close();
+    signal?.addEventListener("abort", abort, { once: true });
+    const { send } = opening;
+    try {
+      if (!pins.includes(opening.servedPin)) {
+        throw new ListenerTrustRefused(refusalFor(trust, opening.servedPin, now()));
+      }
+      if (givenUp(signal)) throw signal?.reason;
+      const head = await readHttpHead(connection);
+      if (head.code !== 101) {
+        const response = answeredResponse(connection, head, "GET", () => {
+          signal?.removeEventListener("abort", abort);
+          connection.close();
+        });
+        return { status: "answered", response };
+      }
+      if (send === undefined) throw new TypeError("This connection cannot carry a WebSocket.");
+      let closed = false;
+      const close = (): void => {
+        closed = true;
+        signal?.removeEventListener("abort", abort);
+        connection.close();
+      };
+      return {
+        status: "switched",
+        headers: head.pairs,
+        socket: {
+          read: async () => {
+            try {
+              return await connection.some(READ_AHEAD_BYTES);
+            } catch {
+              return undefined;
+            }
+          },
+          write: async (bytes) => {
+            if (closed) return false;
+            try {
+              return await send(bytes);
+            } catch {
+              return false;
+            }
+          },
+          close,
+        },
+      };
+    } catch (error) {
+      signal?.removeEventListener("abort", abort);
+      connection.close();
+      if (givenUp(signal)) throw signal?.reason;
+      throw error;
+    }
+  };
+}
+
 /** Whether the caller gave up, read afresh: it may at any wait. */
 function givenUp(signal: AbortSignal | undefined): boolean {
   return signal?.aborted === true;
@@ -451,8 +604,19 @@ async function requestBody(
   throw new TypeError("A listener fetch sends only a text or byte body.");
 }
 
+/**
+ * A request's head as it goes out. A value is one byte a character, so what a
+ * page sent passes on unchanged. One holding a wider character, such as a file
+ * name, goes as UTF-8, where no byte can end its line.
+ */
+function headBytes(lines: ReadonlyArray<string>): Uint8Array<ArrayBuffer> {
+  const sent = lines.map((line) =>
+    /[^\u0000-\u00ff]/.test(line) ? latin1Text(new TextEncoder().encode(line)) : line,
+  );
+  return latin1Bytes(`${sent.join("\r\n")}\r\n\r\n`);
+}
+
 const UTF8_DECODER = new TextDecoder();
-const LATIN1_DECODER = new TextDecoder("latin1");
 
 /** An opened exchange: its bytes, buffered only as far as framing needs, and what it may carry next. */
 export class ListenerConnection implements KeepableConnection {
@@ -686,6 +850,39 @@ async function readHttpResponse(
   method: string,
   end: (keepMs: number | undefined) => void,
 ): Promise<Response> {
+  const head = await readHttpHead(reply);
+  if (head.code < 200) throw unreadable();
+  return answeredResponse(reply, head, method, end);
+}
+
+/** One header line as the listener wrote it, its name in the listener's own case. */
+export type ListenerHeader = readonly [name: string, value: string];
+
+interface HttpHead {
+  readonly code: number;
+  readonly statusLine: string;
+  readonly pairs: ReadonlyArray<ListenerHeader>;
+}
+
+async function readHttpHead(reply: ListenerConnection): Promise<HttpHead> {
+  const head = latin1Text(await reply.until([13, 10, 13, 10], MAX_HEAD_BYTES));
+  const [statusLine = "", ...headerLines] = head.split("\r\n");
+  const status = /^HTTP\/1\.[01] ([1-5][0-9]{2})(?: .*)?$/.exec(statusLine);
+  if (status === null) throw unreadable();
+  const pairs = headerLines.map((line): ListenerHeader => {
+    const colon = line.indexOf(":");
+    if (colon <= 0) throw unreadable();
+    return [line.slice(0, colon).trim(), line.slice(colon + 1).trim()];
+  });
+  return { code: Number(status[1]), statusLine, pairs };
+}
+
+function answeredResponse(
+  reply: ListenerConnection,
+  { code, statusLine, pairs }: HttpHead,
+  method: string,
+  end: (keepMs: number | undefined) => void,
+): Response {
   let ended = false;
   // A reader may still cancel a body that arrived whole, when the connection
   // already carries someone else's request.
@@ -694,24 +891,15 @@ async function readHttpResponse(
     ended = true;
     end(keepMs);
   };
-  const head = latin1(await reply.until([13, 10, 13, 10], MAX_HEAD_BYTES));
-  const [statusLine, ...headerLines] = head.split("\r\n");
-  const status = /^HTTP\/1\.[01] ([1-5][0-9]{2})(?: .*)?$/.exec(statusLine ?? "");
-  const code = Number(status?.[1]);
-  if (status === null || code < 200) throw unreadable();
   const headers = new Headers();
-  for (const line of headerLines) {
-    const colon = line.indexOf(":");
-    if (colon <= 0) throw unreadable();
-    headers.append(line.slice(0, colon).trim(), line.slice(colon + 1).trim());
-  }
-  const keepMs = keptFor(statusLine ?? "", headers);
+  for (const [name, value] of pairs) headers.append(name, value);
+  const keepMs = keptFor(statusLine, headers);
   const chunked = /(?:^|,)\s*chunked\s*$/i.test(headers.get("transfer-encoding") ?? "");
   const lengthText = headers.get("content-length");
   if (!chunked && lengthText !== null && !/^[0-9]+$/.test(lengthText)) throw unreadable();
   if (method === "HEAD" || code === 204 || code === 205 || code === 304) {
     settled(keepMs);
-    return new PinnedListenerResponse(code, headers, null);
+    return new PinnedListenerResponse(code, headers, null, pairs);
   }
   headers.delete("transfer-encoding");
   const packed = headers.get(RELAYED_PACKING_HEADER);
@@ -731,7 +919,7 @@ async function readHttpResponse(
           if (chunked) {
             if (chunksDone) return finish(controller);
             if (remaining === 0) {
-              const sizeLine = latin1(await reply.until([13, 10], 1024));
+              const sizeLine = latin1Text(await reply.until([13, 10], 1024));
               const size = /^([0-9A-Fa-f]{1,8})(?:;.*)?$/.exec(sizeLine)?.[1];
               if (size === undefined) throw unreadable();
               remaining = Number.parseInt(size, 16);
@@ -766,9 +954,9 @@ async function readHttpResponse(
     },
     { highWaterMark: READ_AHEAD_BYTES, size: (chunk) => chunk?.byteLength ?? 0 },
   );
-  if (packed === null) return new PinnedListenerResponse(code, headers, body);
+  if (packed === null) return new PinnedListenerResponse(code, headers, body, pairs);
   headers.delete("content-length");
-  return new PinnedListenerResponse(code, headers, unpacked(body));
+  return new PinnedListenerResponse(code, headers, unpacked(body), pairs);
 }
 
 /** The answer a computer packed, whole: it packs only what it has whole itself. */
@@ -873,14 +1061,21 @@ function requireCrlf(bytes: Uint8Array): void {
  */
 class PinnedListenerResponse extends Response {
   #stream: ReadableStream<Uint8Array<ArrayBuffer>> | null;
+  readonly #headerLines: ReadonlyArray<ListenerHeader>;
 
   constructor(
     status: number,
     headers: Headers,
     stream: ReadableStream<Uint8Array<ArrayBuffer>> | null,
+    headerLines: ReadonlyArray<ListenerHeader>,
   ) {
     super(null, { status, headers });
     this.#stream = stream;
+    this.#headerLines = headerLines;
+  }
+
+  get headerLines(): ReadonlyArray<ListenerHeader> {
+    return this.#headerLines;
   }
 
   override get body(): ReadableStream<Uint8Array<ArrayBuffer>> | null {
@@ -912,17 +1107,38 @@ class PinnedListenerResponse extends Response {
 
   override clone(): Response {
     if (this.#stream === null) {
-      return new PinnedListenerResponse(this.status, new Headers(this.headers), null);
+      return new PinnedListenerResponse(
+        this.status,
+        new Headers(this.headers),
+        null,
+        this.#headerLines,
+      );
     }
     const [left, right] = this.#stream.tee();
     this.#stream = left;
-    return new PinnedListenerResponse(this.status, new Headers(this.headers), right);
+    return new PinnedListenerResponse(
+      this.status,
+      new Headers(this.headers),
+      right,
+      this.#headerLines,
+    );
   }
 }
 
-/** Header and chunk-size text, one byte per character. */
-function latin1(bytes: Uint8Array): string {
-  return LATIN1_DECODER.decode(bytes);
+/**
+ * A listener's answer header by header, each `Set-Cookie` its own line. The
+ * phone's `Headers` joins repeated names into one value and offers no way to
+ * take cookies apart again. A response from any other `fetch` gives what its
+ * `Headers` holds.
+ */
+export function listenerHeaderLines(response: Response): ReadonlyArray<ListenerHeader> {
+  if (response instanceof PinnedListenerResponse) return response.headerLines;
+  const lines: ListenerHeader[] = [];
+  response.headers.forEach((value, name) => {
+    if (name !== "set-cookie") lines.push([name, value]);
+  });
+  for (const cookie of response.headers.getSetCookie?.() ?? []) lines.push(["set-cookie", cookie]);
+  return lines;
 }
 
 function unreadable(): TypeError {

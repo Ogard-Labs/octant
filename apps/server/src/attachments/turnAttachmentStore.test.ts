@@ -180,6 +180,47 @@ function turnAttachmentSuite<
       await expect(store.read(thread, reference)).rejects.toThrow();
     });
 
+    it("answers the same upload sent again, also after a restart, and refuses other bytes under its id", async () => {
+      const thread = mode.threadId(6);
+      const id = mode.attachmentId(6);
+      const upload = (bytes: ReadonlyArray<number>) =>
+        store.stage({
+          threadId: thread,
+          attachmentId: id,
+          displayName: "plan.png",
+          mediaType: "image/png" as MediaType,
+          bytes: new Uint8Array(bytes),
+        });
+      const first = await upload([1, 2, 3]);
+      await expect(upload([1, 2, 3])).resolves.toEqual(first);
+      await expect(upload([3, 2, 1])).rejects.toThrow("already finalized");
+
+      store = mode.makeStore(root);
+      await store.recover();
+      expect(store.peek(thread, [id])).toMatchObject({ status: "unknown" });
+      await expect(upload([1, 2, 3])).resolves.toEqual(first);
+      expect(store.peek(thread, [id])).toEqual({ status: "ok", attachments: [first] });
+    });
+
+    it("keeps a sent turn's file when its upload is repeated and then taken off the draft", async () => {
+      const thread = mode.threadId(7);
+      const id = mode.attachmentId(7);
+      const upload = () =>
+        store.stage({
+          threadId: thread,
+          attachmentId: id,
+          displayName: "sent.png",
+          mediaType: "image/png" as MediaType,
+          bytes: new Uint8Array([7, 7]),
+        });
+      const sent = await upload();
+      store.release(thread, [id]);
+      await upload();
+      await store.discard(thread, id);
+      expect(store.peek(thread, [id])).toMatchObject({ status: "unknown" });
+      await expect(store.read(thread, sent)).resolves.toEqual(new Uint8Array([7, 7]));
+    });
+
     it("holds the per-thread staging bound against concurrent uploads", async () => {
       const thread = mode.threadId(5);
       const limit = mode.maxTurnAttachments * 2;

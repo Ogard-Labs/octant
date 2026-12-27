@@ -8,6 +8,7 @@ import {
 } from "@octant/client-runtime";
 import { useWhileHere } from "../ui/useWhileHere";
 import { handleFilePreviewRead, type ImagePreviewModalState } from "./presentFilePreview";
+import { tShared } from "../language/translate";
 
 /**
  * Opening the files a Chat, Work, or Code thread's replies cite. The host
@@ -54,7 +55,7 @@ export function useCitedFiles(input: {
             .at(-1) ?? path;
         await handleFilePreviewRead(read, {
           onImage: (shown) => whileHere(() => setImage(shown))(),
-          onError: (message) => whileHere(() => Alert.alert(name, message))(),
+          onError: (message) => whileHere(() => Alert.alert(name, tShared(message)))(),
         });
       } finally {
         opening.current = false;

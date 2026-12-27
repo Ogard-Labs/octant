@@ -834,8 +834,6 @@ export interface WorkspaceViewProps {
     projectId: ProjectSummary["id"],
     options?: { readonly startFrom?: boolean | undefined },
   ) => void;
-  /** Starts a focused named coordinator draft in a Project. */
-  readonly onNewCoordinatorInProject?: (projectId: ProjectSummary["id"]) => void;
   /**
    * Opens the shared Move to Project request for a thread — the same dialog
    * sidebar rows open, never a second move surface.
@@ -2300,9 +2298,6 @@ function renderCodeTab(
         {...(props.onSelectPullRequest === undefined
           ? {}
           : { onSelectPullRequest: props.onSelectPullRequest })}
-        {...(props.onNewCoordinatorInProject === undefined
-          ? {}
-          : { onNewCoordinator: () => props.onNewCoordinatorInProject?.(project.id) })}
         {...(codeController.bootstrap?.threads === undefined
           ? {}
           : { codeThreads: codeController.bootstrap.threads })}

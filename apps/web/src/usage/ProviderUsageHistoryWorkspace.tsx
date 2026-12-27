@@ -1,12 +1,22 @@
 import { OctantEmpty } from "../ui/base/OctantEmpty";
-import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowLeft, RefreshCw } from "../ui/icons";
-import {
-  decodeLocalUsageHistoryRequest,
-  type LocalUsageHistoryResponse,
-  type LocalUsageHistoryGroup,
-} from "@octant/contracts";
+import type { LocalUsageHistoryResponse, LocalUsageHistoryGroup } from "@octant/contracts";
 import type { LocalUsageHistoryClient } from "@octant/client-runtime/provider-usage-history-client";
+import { readUsageHistoryToEnd } from "@octant/client-runtime/provider-usage-history-reading";
+import {
+  availableCostBasis,
+  hasUsageHistorySource,
+  inputCacheHitRate as measuredCacheHitRate,
+  rankedUsageModels,
+  USAGE_HISTORY_RANGES,
+  usageHistoryReadState,
+  usageMetricValue,
+  usageShareOf,
+  type UsageHistoryRange,
+  type UsageHistoryReading,
+  type UsageHistoryReadState,
+} from "@octant/domain/usage-history-presentation";
 import { useSettingsDisplay } from "../privacy/displayMask";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -21,7 +31,6 @@ import { SettingsEmptyRow, SettingsSection } from "../settings/primitives";
 import "./providerUsageHistory.css";
 import "./usageWorkspace.css";
 
-type Range = "24h" | "7d" | "30d" | "90d";
 import {
   compactTokens,
   historyProviderColor,
@@ -36,12 +45,18 @@ import {
 type HistoryView = HistoryMetric | "limits";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import { absoluteTimeFormatter } from "../lib/relativeTime";
-const ranges: ReadonlyArray<{ readonly value: Range; readonly label: string }> = [
-  { value: "24h", label: "Last 24 hours" },
-  { value: "7d", label: "Last 7 days" },
-  { value: "30d", label: "Last 30 days" },
-  { value: "90d", label: "Last 90 days" },
-];
+
+/** The line over the figures for each state of the read; a finished one says nothing. */
+const READ_STATE_WORDS: Readonly<Record<UsageHistoryReadState, string>> = {
+  "import-failed": "Import failed. Partial readings are shown; see source coverage.",
+  "refresh-failed": "Refresh failed. Last successful readings are shown.",
+  unreadable: "",
+  paused: "Import paused. Refresh to continue reading history.",
+  "reading-over-last": "Reading local provider history… The last reading is shown.",
+  reading: "Reading local provider history…",
+  incomplete: "Some sources are incomplete or unavailable. See source coverage.",
+  complete: "",
+};
 const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
 export function ProviderUsageHistoryWorkspace(props: {
@@ -58,7 +73,7 @@ export function ProviderUsageHistoryWorkspace(props: {
   readonly onOpenProviders?: () => void;
 }) {
   const display = useSettingsDisplay();
-  const [range, setRange] = useState<Range>("30d");
+  const [range, setRange] = useState<UsageHistoryRange>("30d");
   // Cost first: it is the question a person opens this page with, and it is
   // the one the Octant ledger structurally cannot answer, which is why that
   // view led for so long. Tokens and Limits stay one control away.
@@ -69,111 +84,39 @@ export function ProviderUsageHistoryWorkspace(props: {
   const [basis, setBasis] = useState<HistoryCostBasis>("apiEstimateUsd");
   const [breakdown, setBreakdown] = useState<"model" | "day">("model");
   const [revision, setRevision] = useState(0);
-  const [result, setResult] = useState<{
-    readonly client: LocalUsageHistoryClient;
-    readonly range: Range;
-    readonly data?: LocalUsageHistoryResponse;
-    readonly busy: boolean;
-    readonly failed: boolean;
-    readonly paused?: boolean;
-  }>();
+  const [result, setResult] = useState<
+    UsageHistoryReading & {
+      readonly client: LocalUsageHistoryClient;
+      readonly range: UsageHistoryRange;
+    }
+  >();
+  const shown = useRef(result);
+  shown.current = result;
   useEffect(() => {
     const abort = new AbortController();
-    const to = Date.now();
-    const duration = range === "24h" ? 1 : range === "7d" ? 7 : range === "30d" ? 30 : 90;
-    const request = decodeLocalUsageHistoryRequest({
-      from: new Date(to - duration * 86400000).toISOString(),
-      to: new Date(to).toISOString(),
-      timeZone,
-    });
-    setResult((previous) => ({
-      client: props.client,
+    const { client } = props;
+    const previous =
+      shown.current?.client === client && shown.current.range === range
+        ? shown.current.data
+        : undefined;
+    void readUsageHistoryToEnd({
+      client,
       range,
-      busy: true,
-      failed: false,
-      ...(previous?.client === props.client &&
-      previous.range === range &&
-      previous.data !== undefined
-        ? { data: previous.data }
-        : {}),
-    }));
-    const read = async () => {
-      try {
-        for (let batch = 0; batch < 512 && !abort.signal.aborted; batch += 1) {
-          // The first read of an opening asks for the host's last completed
-          // reading of this view, so an unchanged provider history paints at
-          // once instead of climbing through a fresh import's subtotals.
-          const data = await props.client.load(
-            batch === 0 ? { ...request, preferLastRead: true } : request,
-            abort.signal,
-          );
-          if (abort.signal.aborted) return;
-          const scanning = data.coverage.some((source) => source.hasMore === true);
-          const more = scanning || data.fromLastRead === true;
-          const paused = scanning && batch === 511;
-          setResult((previous) => ({
-            client: props.client,
-            range,
-            // A last reading is a total from an earlier opening; an unfinished
-            // scan of this one is not, so the earlier total stays on screen
-            // until this read completes instead of being replaced by a subtotal.
-            data:
-              previous?.client === props.client &&
-              previous.range === range &&
-              previous.data?.fromLastRead === true &&
-              data.fromLastRead !== true &&
-              scanning
-                ? previous.data
-                : data,
-            busy: more && !paused,
-            failed: false,
-            paused,
-          }));
-          if (!more || paused) return;
-          await pauseImport(abort.signal);
-        }
-      } catch {
-        if (!abort.signal.aborted)
-          setResult((previous) => ({
-            ...previous,
-            client: props.client,
-            range,
-            busy: false,
-            failed: true,
-          }));
-      }
-    };
-    void read();
+      timeZone,
+      signal: abort.signal,
+      ...(previous === undefined ? {} : { previous }),
+      onReading: (reading) => setResult({ ...reading, client, range }),
+    });
     return () => abort.abort();
   }, [props.client, range, revision]);
   const current = result?.client === props.client && result.range === range ? result : undefined;
   const data = current?.data;
   const busy = current === undefined || current.busy;
   const cost = display.enabled ? undefined : data?.cost;
-  const costBasis =
-    cost?.[basis] === undefined &&
-    cost?.[basis === "apiEstimateUsd" ? "providerRecordedUsd" : "apiEstimateUsd"] !== undefined
-      ? basis === "apiEstimateUsd"
-        ? "providerRecordedUsd"
-        : "apiEstimateUsd"
-      : basis;
+  const costBasis = availableCostBasis(cost, basis);
   const visibleBasis = display.enabled ? undefined : costBasis;
-  const hasHistorySource =
-    data !== undefined &&
-    (data.totals.requestCount > 0 ||
-      data.coverage.some((source) => source.status === "ready" || source.status === "partial"));
-  const tokenTotals = data?.totals;
-  const cacheReadCoverage = tokenTotals?.componentCoverage.cacheRead;
-  const inputCacheHitRate =
-    tokenTotals !== undefined &&
-    tokenTotals.requestCount > 0 &&
-    tokenTotals.inputTokens > 0 &&
-    tokenTotals.cacheReadInputTokens !== undefined &&
-    tokenTotals.cacheReadInputTokens <= tokenTotals.inputTokens &&
-    cacheReadCoverage?.measured === tokenTotals.requestCount &&
-    cacheReadCoverage.total === tokenTotals.requestCount
-      ? tokenTotals.cacheReadInputTokens / tokenTotals.inputTokens
-      : undefined;
+  const hasHistorySource = data !== undefined && hasUsageHistorySource(data);
+  const inputCacheHitRate = data === undefined ? undefined : measuredCacheHitRate(data.totals);
   // A period with nothing in it says so once. It led with a 36px
   // "Unavailable", a row of zero totals and an empty table under it.
   const nothingRecorded = data !== undefined && !busy && data.totals.requestCount === 0;
@@ -198,14 +141,7 @@ export function ProviderUsageHistoryWorkspace(props: {
   // A ranking by hidden spend would still disclose which models cost the most.
   const sortMetric = display.enabled ? "tokens" : metric;
   const modelRows = useMemo(
-    () =>
-      data === undefined
-        ? []
-        : [...data.models].sort(
-            (a, b) =>
-              (metricValue(b, sortMetric, costBasis) ?? -1) -
-                (metricValue(a, sortMetric, costBasis) ?? -1) || a.key.localeCompare(b.key),
-          ),
+    () => (data === undefined ? [] : rankedUsageModels(data.models, sortMetric, costBasis)),
     [data, sortMetric, costBasis],
   );
   const breakdownToggle = (
@@ -249,10 +185,13 @@ export function ProviderUsageHistoryWorkspace(props: {
                 aria-label="Usage period"
                 className="provider-history__select"
                 onValueChange={(value) => {
-                  const next = ranges.find((item) => item.value === value);
+                  const next = USAGE_HISTORY_RANGES.find((item) => item.value === value);
                   if (next !== undefined) setRange(next.value);
                 }}
-                options={ranges.map((item) => ({ id: item.value, label: item.label }))}
+                options={USAGE_HISTORY_RANGES.map((item) => ({
+                  id: item.value,
+                  label: item.label,
+                }))}
                 value={range}
               />
             )}
@@ -295,23 +234,7 @@ export function ProviderUsageHistoryWorkspace(props: {
       ) : (
         <div className="provider-history__content">
           <p className="provider-history__status" role="status">
-            {current?.failed
-              ? data === undefined
-                ? ""
-                : data.coverage.some(
-                      (source) => source.status !== "ready" || source.hasMore === true,
-                    )
-                  ? "Import failed. Partial readings are shown; see source coverage."
-                  : "Refresh failed. Last successful readings are shown."
-              : current?.paused
-                ? "Import paused. Refresh to continue reading history."
-                : busy
-                  ? data?.fromLastRead === true
-                    ? "Reading local provider history… The last reading is shown."
-                    : "Reading local provider history…"
-                  : data?.coverage.some((source) => source.status !== "ready")
-                    ? "Some sources are incomplete or unavailable. See source coverage."
-                    : ""}
+            {READ_STATE_WORDS[usageHistoryReadState(current)]}
           </p>
           {failedEmpty ? (
             // The notice carries its own way back, so nobody has to find the
@@ -433,7 +356,7 @@ export function ProviderUsageHistoryWorkspace(props: {
                           <span className="provider-history__provider-value">
                             {hideCostMeasure
                               ? `${compactTokens(provider.totals.totalTokens)} tokens`
-                              : displayValue(metricValue(provider, metric, costBasis), metric)}
+                              : displayValue(usageMetricValue(provider, metric, costBasis), metric)}
                           </span>
                           <small>
                             {provider.totals.sessionCount.toLocaleString("en")}{" "}
@@ -675,10 +598,10 @@ function HistoryRow(props: {
 }) {
   const share =
     props.metric === "tokens"
-      ? shareOf(props.tokens, props.total)
+      ? usageShareOf(props.tokens, props.total)
       : props.cost === "hidden"
         ? "hidden"
-        : shareOf(props.cost, props.total);
+        : usageShareOf(props.cost, props.total);
   // A model's share is its Share figure alone: a rank before the name and a
   // bar under it said the same thing twice, and a provider's colour can be too
   // dark to see on the dark ground.
@@ -720,9 +643,6 @@ function HistoryRow(props: {
     </tr>
   );
 }
-function shareOf(value: number | undefined, total: number | undefined): number | undefined {
-  return value === undefined || total === undefined || total === 0 ? undefined : value / total;
-}
 /** "63% of cost · 5.17B tokens": the row's share, then the measure it does not lead with. */
 function providerShare(
   row: LocalUsageHistoryGroup,
@@ -730,7 +650,7 @@ function providerShare(
   basis: HistoryCostBasis | undefined,
   total: number | undefined,
 ): string {
-  const share = shareOf(metricValue(row, metric, basis), total);
+  const share = usageShareOf(usageMetricValue(row, metric, basis), total);
   const lead =
     share === undefined
       ? "Share unavailable"
@@ -749,32 +669,8 @@ function swatchStyle(providerKey: string): CSSProperties | undefined {
   const color = historyProviderColor(providerKey);
   return color === undefined ? undefined : ({ "--usage-provider-color": color } as CSSProperties);
 }
-function metricValue(
-  row: LocalUsageHistoryGroup,
-  metric: HistoryMetric,
-  basis: HistoryCostBasis | undefined,
-): number | undefined {
-  return metric === "tokens"
-    ? row.totals.totalTokens
-    : basis === undefined
-      ? undefined
-      : row.cost[basis];
-}
 function displayValue(value: number | undefined, metric: HistoryMetric): string {
   return value === undefined ? "—" : metric === "tokens" ? compactTokens(value) : dollars(value);
-}
-
-function pauseImport(signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    const finish = () => {
-      clearTimeout(timer);
-      signal.removeEventListener("abort", finish);
-      resolve();
-    };
-    const timer = setTimeout(finish, 250);
-    signal.addEventListener("abort", finish, { once: true });
-    if (signal.aborted) finish();
-  });
 }
 
 /** Where the period's numbers come from, and the rates behind its estimates. */

@@ -3,6 +3,7 @@ import type {
   NotificationPermissionStatus,
   PushUnavailableReason,
 } from "./notificationPermissionPort";
+import { t } from "../language/translate";
 
 /**
  * The in-tree module (`modules/octant-push`), with an Android and an iOS side.
@@ -165,7 +166,7 @@ export function createNativeNotificationPermissionPort(
     async forgetHost(hostId) {
       if (native === null) return;
       if ((await native.forgetHost(hostId)) !== true) {
-        throw new Error("The phone could not clear notifications for this computer.");
+        throw new Error(t("The phone could not clear notifications for this computer."));
       }
     },
     async setForegroundThread(hostId, threadId) {

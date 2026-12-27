@@ -1,6 +1,7 @@
 import { requireOptionalNativeModule } from "expo";
 import { Directory, type File } from "expo-file-system";
 import { Platform } from "react-native";
+import { t } from "../language/translate";
 
 interface OctantVideoSave {
   pick(): Promise<string | null>;
@@ -12,7 +13,7 @@ export async function saveVideoClip(file: File, signal: AbortSignal): Promise<bo
   if (signal.aborted) return false;
   if (Platform.OS === "ios") {
     const native = requireOptionalNativeModule<OctantVideoSave>("OctantVideoSave");
-    if (!native) throw new Error("Video saving requires the native Octant app.");
+    if (!native) throw new Error(t("Video saving requires the native Octant app."));
     const selection = await native.pick();
     if (selection === null) return false;
     try {

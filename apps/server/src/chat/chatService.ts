@@ -2680,13 +2680,33 @@ export class ChatService {
       });
     }
     const existing = this.#persistence.connection
-      .prepare("SELECT thread_id FROM chat_attachment_projection WHERE attachment_id = ?")
-      .get(String(input.attachmentId)) as { readonly thread_id: string } | undefined;
+      .prepare(
+        "SELECT thread_id, attachment_json FROM chat_attachment_projection WHERE attachment_id = ?",
+      )
+      .get(String(input.attachmentId)) as
+      | { readonly thread_id: string; readonly attachment_json: string }
+      | undefined;
     if (existing !== undefined && String(existing.thread_id) !== String(threadId)) {
       throw new ChatServiceError({
         category: "invalid",
         message: "Chat attachment ID is already owned by another thread.",
       });
+    }
+    // The same file again under the same id is one upload whose answer was
+    // lost, so it is answered as before and journalled no second time.
+    if (existing !== undefined) {
+      const held = decodeChatAttachment(JSON.parse(existing.attachment_json));
+      if (
+        held.status === "finalized" &&
+        held.mediaType === input.mediaType &&
+        (await this.#attachmentStore.holdsSame({
+          chatThreadId: threadId,
+          chatAttachmentId: input.attachmentId,
+          displayName: input.displayName,
+          bytes: input.bytes,
+        }))
+      )
+        return held;
     }
     const staged = await this.#attachmentStore.stage({
       chatThreadId: threadId,

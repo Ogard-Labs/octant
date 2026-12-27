@@ -30,6 +30,7 @@ import type { RewindSheetProps } from "../../ui/RewindSheet";
 import { failureMessage, runMutation } from "./runMutation";
 import type { SelectedThreadGuard } from "./selectedThreadGuard";
 import type { MutationGate, ThreadTarget, ThreadUi } from "./threadTypes";
+import { t } from "../../language/translate";
 
 interface OpenRewind {
   readonly fromId: string;
@@ -107,7 +108,7 @@ export function useThreadTurnActions(input: ThreadTurnActionsInput) {
       identity,
       gate,
       ui,
-      failure: "The thread could not be forked. This thread is unchanged.",
+      failure: t("The thread could not be forked. This thread is unchanged."),
       run: async () => {
         if (mode === "chat" && input.chatThread !== undefined) {
           return forkMobileChatThread({
@@ -188,8 +189,8 @@ export function useThreadTurnActions(input: ThreadTurnActionsInput) {
       if (result.status === "failed") {
         return {
           ...current,
-          files: { kind: "unavailable", reason: "The files could not be compared." },
-          message: failureMessage(result.cause, "The rewind could not be previewed. Try again."),
+          files: { kind: "unavailable", reason: t("The files could not be compared.") },
+          message: failureMessage(result.cause, t("The rewind could not be previewed. Try again.")),
         };
       }
       return {
@@ -217,7 +218,7 @@ export function useThreadTurnActions(input: ThreadTurnActionsInput) {
     ) {
       setOpen({
         ...current,
-        message: "The conversation changed while this was open. Close it and try again.",
+        message: t("The conversation changed while this was open. Close it and try again."),
       });
       return;
     }
@@ -256,7 +257,9 @@ export function useThreadTurnActions(input: ThreadTurnActionsInput) {
           decidesCodeEffectsByApproval(input.codeThread.executionPolicy)
         ) {
           if (input.confirmCodeOperation === undefined) {
-            throw new Error("Putting files back needs confirmation on a directly paired device.");
+            throw new Error(
+              t("Putting files back needs confirmation on a directly paired device."),
+            );
           }
           const approved = await input.confirmCodeOperation(command);
           if (approved === undefined) {
@@ -282,7 +285,7 @@ export function useThreadTurnActions(input: ThreadTurnActionsInput) {
         busy: false,
         message: failureMessage(
           result.cause,
-          "The rewind did not report back. Refresh before assuming it did nothing.",
+          t("The rewind did not report back. Refresh before assuming it did nothing."),
         ),
       });
       // The host may have moved on; read it again so the next try names real turns.
@@ -290,7 +293,7 @@ export function useThreadTurnActions(input: ThreadTurnActionsInput) {
       return;
     }
     if ("cancelled" in result.value) {
-      setOpen({ ...current, busy: false, message: "Nothing was rewound." });
+      setOpen({ ...current, busy: false, message: t("Nothing was rewound.") });
       return;
     }
     setOpen(undefined);

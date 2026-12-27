@@ -6,6 +6,7 @@ import { Text, TextInput } from "../ui/Text";
 import { radii, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
+import { t, tShared } from "../language/translate";
 
 export interface ApprovalDecisionButtonsProps {
   readonly busy: boolean;
@@ -43,7 +44,7 @@ export function ApprovalDecisionButtons(props: ApprovalDecisionButtonsProps) {
   const [reason, setReason] = useState("");
   const allowDisabled = props.busy || props.allowDisabled === true;
   const trimmedReason = reason.trim();
-  const reasonLabel = props.denyReasonLabel ?? "Decline with a reason";
+  const reasonLabel = props.denyReasonLabel ?? t("Decline with a reason");
   return (
     <>
       <View
@@ -97,7 +98,7 @@ export function ApprovalDecisionButtons(props: ApprovalDecisionButtonsProps) {
                 maxLength={500}
                 multiline
                 onChangeText={setReason}
-                placeholder="Tell the agent what to do instead…"
+                placeholder={t("Tell the agent what to do instead…")}
                 placeholderTextColor={colors.textTertiary}
                 style={[
                   styles.reasonInput,
@@ -109,12 +110,12 @@ export function ApprovalDecisionButtons(props: ApprovalDecisionButtonsProps) {
                   },
                 ]}
                 testID="mobile-approval-deny-reason-input"
-                value={reason}
+                value={tShared(reason)}
               />
               <View style={styles.reasonActions}>
                 <ToolButton
-                  accessibilityLabel="Cancel reason"
-                  label="Cancel"
+                  accessibilityLabel={t("Cancel reason")}
+                  label={t("Cancel")}
                   disabled={props.busy}
                   tonal
                   onPress={() => {
@@ -125,7 +126,7 @@ export function ApprovalDecisionButtons(props: ApprovalDecisionButtonsProps) {
                 />
                 <ToolButton
                   accessibilityLabel={reasonLabel}
-                  label={props.denyReasonLabel ?? "Send & decline"}
+                  label={props.denyReasonLabel ?? t("Send & decline")}
                   disabled={props.busy || trimmedReason.length === 0}
                   onPress={() => {
                     if (trimmedReason.length === 0) return;

@@ -70,6 +70,7 @@ import { mobileNotificationPort } from "../notifications/mobileNotificationPort"
 import { mobilePushRegistrationBook } from "../notifications/mobilePushRegistrationBook";
 import { mobileShareStagingFs } from "../share/mobileShareStaging";
 import { clearAllStagedShares } from "../share/shareStagingStore";
+import { t } from "../language/translate";
 
 export type MobileInboxHostFilter = "all" | string;
 
@@ -119,7 +120,7 @@ export interface MobileSessionContextValue {
 }
 
 // Defined here because the shared copy file is owned elsewhere in this change.
-const HOSTS_UNREADABLE = "Couldn't read your paired computers. Pair again to continue.";
+const HOSTS_UNREADABLE = t("Couldn't read your paired computers. Pair again to continue.");
 
 const MobileSessionContext = createContext<MobileSessionContextValue | undefined>(undefined);
 
@@ -493,7 +494,7 @@ function MockMobileSessionProvider(props: {
   const bridge = useMemo(
     () =>
       createRemoteSessionBridge({
-        fetch: async () => new Response("Mock mode does not connect to hosts.", { status: 503 }),
+        fetch: async () => new Response(t("Mock mode does not connect to hosts."), { status: 503 }),
         webBuildVersion: `${MOBILE_PRODUCT_NAME}-mobile/mock`,
         deviceKeyStore,
       }),
@@ -502,7 +503,7 @@ function MockMobileSessionProvider(props: {
   const hub = useMemo(
     () =>
       createMobileHostSessionHub({
-        fetch: async () => new Response("Mock mode does not connect to hosts.", { status: 503 }),
+        fetch: async () => new Response(t("Mock mode does not connect to hosts."), { status: 503 }),
         webBuildVersion: `${MOBILE_PRODUCT_NAME}-mobile/mock`,
         deviceKeyStore,
       }),

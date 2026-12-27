@@ -34,6 +34,7 @@ import { fonts } from "../../design-system/tokens";
 import { ASK_PRESENTATION } from "@octant/theme/status-presentation";
 import { Icon } from "../ui/Icon";
 import { STATUS_GLYPH_ICONS, statusInk } from "../ui/statusPresentation";
+import { t, tShared } from "../language/translate";
 
 const RUNNING_GUIDE_REFRESH_MS = 3_000;
 
@@ -69,8 +70,8 @@ function anchorLabel(anchor: PullRequestGuideAnchor): string {
 
 function anchorRangeLabel(anchor: PullRequestGuideAnchor): string {
   return anchor.startLine === anchor.endLine
-    ? `Line ${anchor.startLine}`
-    : `Lines ${anchor.startLine}–${anchor.endLine}`;
+    ? t`Line ${anchor.startLine}`
+    : t`Lines ${anchor.startLine}–${anchor.endLine}`;
 }
 
 export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
@@ -128,7 +129,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
         } catch (caught) {
           if (refreshRunRef.current !== run) return;
           setGuideError(
-            caught instanceof Error ? caught.message : "The review guide is unavailable.",
+            caught instanceof Error ? caught.message : t("The review guide is unavailable."),
           );
         } finally {
           if (refreshRunRef.current === run) setGuideBusy(false);
@@ -139,7 +140,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
       setError(
         cause instanceof MobileInboxFailure
           ? cause.message
-          : "Could not observe the linked pull request.",
+          : t("Could not observe the linked pull request."),
       );
     } finally {
       if (refreshRunRef.current === run) setBusy(false);
@@ -381,9 +382,9 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
   if (error !== undefined && review === undefined) {
     return (
       <View style={styles.block}>
-        <Text style={styles.error}>{error}</Text>
+        <Text style={styles.error}>{tShared(error)}</Text>
         <Pressable onPress={() => void refresh()} testID="mobile-pr-retry">
-          <Text style={styles.link}>Retry</Text>
+          <Text style={styles.link}>{t("Retry")}</Text>
         </Pressable>
       </View>
     );
@@ -395,7 +396,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
     if (review.state === "none") {
       return (
         <View style={styles.block} testID="mobile-pr-none">
-          <Text style={styles.help}>No linked pull request for this branch.</Text>
+          <Text style={styles.help}>{t("No linked pull request for this branch.")}</Text>
           {props.watchingOnly !== true &&
           loadedThread !== undefined &&
           loadedThread.executionPolicy !== "plan" ? (
@@ -405,7 +406,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
                 onPress={() => setCreatePrOpen(true)}
                 testID="mobile-pr-create-open"
               >
-                <Text style={styles.link}>Create pull request…</Text>
+                <Text style={styles.link}>{t("Create pull request…")}</Text>
               </Pressable>
               <CreatePullRequestSheet
                 confirmOperation={props.confirmOperation}
@@ -422,7 +423,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
     }
     return (
       <Text style={styles.error} testID="mobile-pr-unavailable">
-        Pull request observation is unavailable on this host.
+        {t("Pull request observation is unavailable on this host.")}
       </Text>
     );
   }
@@ -449,7 +450,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
     <View style={styles.caution}>
       {cautionMark}
       <Text style={styles.cautionText} testID="mobile-pr-test-skips">
-        {skipNotice}
+        {tShared(skipNotice)}
       </Text>
     </View>
   ) : null;
@@ -466,7 +467,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
       anchor !== undefined && guideView?.stale === false && review.headSha !== undefined;
     return (
       <ChangedFilePager
-        backLabel="Back to pull request"
+        backLabel={t("Back to pull request")}
         backTestID="mobile-pr-file-back"
         files={review.files}
         onBack={() => setOpenedFile(undefined)}
@@ -480,7 +481,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
         </Text>
         <Text style={styles.meta}>
           {summaryFile === undefined
-            ? "Changed file"
+            ? t("Changed file")
             : `+${summaryFile.additions}/−${summaryFile.deletions}`}
           {anchor === undefined ? "" : ` · ${anchorRangeLabel(anchor)}`}
         </Text>
@@ -490,8 +491,8 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
             {cautionMark}
             <Text style={styles.cautionText} testID="mobile-pr-file-anchor-stale">
               {guideView?.stale === true
-                ? `Written for an older push (${anchorRangeLabel(anchor)} may have moved), so no lines are highlighted here.`
-                : `Guide freshness is unknown (${anchorRangeLabel(anchor)} may have moved), so no lines are highlighted here.`}
+                ? t`Written for an older push (${anchorRangeLabel(anchor)} may have moved), so no lines are highlighted here.`
+                : t`Guide freshness is unknown (${anchorRangeLabel(anchor)} may have moved), so no lines are highlighted here.`}
             </Text>
           </View>
         ) : null}
@@ -499,23 +500,26 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
           <View style={styles.caution}>
             {cautionMark}
             <Text style={styles.cautionText} testID="mobile-pr-file-truncated">
-              The pull request diff hit the phone&apos;s diff limit; later changes or anchor lines
-              may be missing. Open the desktop host for the full patch.
+              {t(
+                "The pull request diff hit the phone's diff limit; later changes or anchor lines may be missing. Open the desktop host for the full patch.",
+              )}
             </Text>
           </View>
         ) : null}
         {diffState.status === "loading" ? (
           <ActivityIndicator color={colors.accent} />
         ) : diffState.status === "error" ? (
-          <Text style={styles.error}>{diffState.message}</Text>
+          <Text style={styles.error}>{tShared(diffState.message)}</Text>
         ) : parsedFile === undefined ? (
           <Text style={styles.help} testID="mobile-pr-file-no-diff">
             {diffState.status === "ready" && diffState.truncated
-              ? "This file's patch was cut off at the phone's diff limit. Open the desktop host to read it."
-              : "No diff lines are available for this file on the phone."}
+              ? t(
+                  "This file's patch was cut off at the phone's diff limit. Open the desktop host to read it.",
+                )
+              : t("No diff lines are available for this file on the phone.")}
           </Text>
         ) : parsedFile.binary ? (
-          <Text style={styles.help}>Binary file.</Text>
+          <Text style={styles.help}>{t("Binary file.")}</Text>
         ) : (
           <ScrollView key={openedFile.path} nestedScrollEnabled style={styles.diffScroll}>
             {numbered.map((line, index) => {
@@ -570,43 +574,45 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
         {review.baseBranch}
       </Text>
       <Text style={styles.meta}>
-        freshness {review.freshness}
-        {review.ambiguous ? " · waiting on stale sections" : ""}
+        {review.ambiguous
+          ? t`freshness ${review.freshness} · waiting on stale sections`
+          : t`freshness ${review.freshness}`}
       </Text>
       <FailedChecksButton checks={review.checks} />
       {mergeStep?.kind !== "confirm" ? skipCaution : null}
       <View style={styles.guideStops} testID="mobile-pr-guide">
-        <Text style={styles.section}>Review guide</Text>
+        <Text style={styles.section}>{t("Review guide")}</Text>
         {guideBusy && guideView === undefined ? (
-          <Text style={styles.help}>Reading the guide…</Text>
+          <Text style={styles.help}>{t("Reading the guide…")}</Text>
         ) : guideError !== undefined && guideView === undefined ? (
-          <Text style={styles.help}>{guideError}</Text>
+          <Text style={styles.help}>{tShared(guideError)}</Text>
         ) : guideView === undefined ? null : (
           <>
             {guideView.stale ? (
               <View style={styles.caution}>
                 {cautionMark}
                 <Text style={styles.cautionText} testID="mobile-pr-guide-stale">
-                  Written for an older push.
+                  {t("Written for an older push.")}
                 </Text>
               </View>
             ) : guide !== undefined && review.headSha === undefined ? (
               <Text style={styles.help} testID="mobile-pr-guide-freshness-unknown">
-                Guide freshness could not be checked against the latest push.
+                {t("Guide freshness could not be checked against the latest push.")}
               </Text>
             ) : null}
             {guideView.running ? (
-              <Text style={styles.help}>Writing a guide for this push…</Text>
+              <Text style={styles.help}>{t("Writing a guide for this push…")}</Text>
             ) : null}
             {guide === undefined ? (
               <Text style={styles.help} testID="mobile-pr-guide-empty">
-                No guide for this push yet.
+                {t("No guide for this push yet.")}
               </Text>
             ) : (
               <>
                 <Text style={styles.meta}>
-                  {stops.length} {stops.length === 1 ? "stop" : "stops"} · {String(guide.modelId)}{" "}
-                  on {guide.headSha.slice(0, 7)}
+                  {stops.length === 1
+                    ? t`${stops.length} stop · ${String(guide.modelId)} on ${guide.headSha.slice(0, 7)}`
+                    : t`${stops.length} stops · ${String(guide.modelId)} on ${guide.headSha.slice(0, 7)}`}
                 </Text>
                 {stops.map((stop, stopIndex) => (
                   <View
@@ -629,14 +635,14 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
                             style={styles.decisionBadge}
                             testID={`mobile-pr-guide-decision-${stop.id}`}
                           >
-                            Needs your decision
+                            {t("Needs your decision")}
                           </Text>
                         </View>
                       ) : null}
                     </View>
                     {stop.why.length === 0 ? null : <Text style={styles.help}>{stop.why}</Text>}
                     {stop.anchors.length === 0 ? (
-                      <Text style={styles.help}>Not anchored to the diff.</Text>
+                      <Text style={styles.help}>{t("Not anchored to the diff.")}</Text>
                     ) : (
                       <View style={styles.anchors}>
                         {stop.anchors.map((anchor, anchorIndex) => (
@@ -660,7 +666,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
           </>
         )}
       </View>
-      <Text style={styles.section}>Changed files</Text>
+      <Text style={styles.section}>{t("Changed files")}</Text>
       <ScrollView nestedScrollEnabled style={styles.fileList}>
         {review.files.map((file) => (
           <Pressable
@@ -676,9 +682,9 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
           </Pressable>
         ))}
       </ScrollView>
-      <Text style={styles.section}>Checks</Text>
+      <Text style={styles.section}>{t("Checks")}</Text>
       {review.checks.length === 0 ? (
-        <Text style={styles.help}>No checks reported.</Text>
+        <Text style={styles.help}>{t("No checks reported.")}</Text>
       ) : (
         review.checks.slice(0, 8).map((check) =>
           check.detailsUrl === undefined ? (
@@ -700,8 +706,9 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
         )
       )}
       <Text style={styles.help}>
-        Focused review on the phone. Merging asks you first. Conflict resolution stays on the
-        desktop host.
+        {t(
+          "Focused review on the phone. Merging asks you first. Conflict resolution stays on the desktop host.",
+        )}
       </Text>
       {mergeTarget !== undefined && review.pullRequestState === "open" ? (
         <View style={styles.block} testID="mobile-pr-merge">
@@ -714,7 +721,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
                 <View style={styles.caution}>
                   {cautionMark}
                   <Text style={styles.cautionText} testID="mobile-pr-merge-skips">
-                    {mergeStep.skipNotice}
+                    {tShared(mergeStep.skipNotice)}
                   </Text>
                 </View>
               ) : null}
@@ -724,7 +731,7 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
                   onPress={merge.cancel}
                   testID="mobile-pr-merge-cancel"
                 >
-                  <Text style={styles.link}>Cancel</Text>
+                  <Text style={styles.link}>{t("Cancel")}</Text>
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
@@ -732,7 +739,9 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
                   testID="mobile-pr-merge-confirm"
                 >
                   <Text style={styles.link}>
-                    {mergeStep.mode === "merge" ? `Merge #${review.number}` : "Merge when ready"}
+                    {mergeStep.mode === "merge"
+                      ? t`Merge #${review.number}`
+                      : t("Merge when ready")}
                   </Text>
                 </Pressable>
               </View>
@@ -744,21 +753,21 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
                 onPress={() => void merge.begin("merge")}
                 testID="mobile-pr-merge-open"
               >
-                <Text style={styles.link}>Merge…</Text>
+                <Text style={styles.link}>{t("Merge…")}</Text>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
                 onPress={() => void merge.begin("when-ready")}
                 testID="mobile-pr-merge-when-ready-open"
               >
-                <Text style={styles.link}>Merge when ready…</Text>
+                <Text style={styles.link}>{t("Merge when ready…")}</Text>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
                 onPress={() => void merge.turnOffMergeWhenReady()}
                 testID="mobile-pr-merge-when-ready-off"
               >
-                <Text style={styles.link}>Turn off Merge when ready</Text>
+                <Text style={styles.link}>{t("Turn off Merge when ready")}</Text>
               </Pressable>
             </View>
           ) : (
@@ -766,12 +775,12 @@ export function PullRequestReviewPanel(props: PullRequestReviewPanelProps) {
           )}
           {mergeNotice === undefined ? null : (
             <Text accessibilityRole="alert" style={styles.help} testID="mobile-pr-merge-notice">
-              {mergeNotice}
+              {tShared(mergeNotice)}
             </Text>
           )}
         </View>
       ) : null}
-      {error !== undefined ? <Text style={styles.error}>{error}</Text> : null}
+      {error !== undefined ? <Text style={styles.error}>{tShared(error)}</Text> : null}
     </View>
   );
 }

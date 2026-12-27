@@ -136,7 +136,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.project-work__intro,
 .project-work__report-head {
   display: flex;
   align-items: center;

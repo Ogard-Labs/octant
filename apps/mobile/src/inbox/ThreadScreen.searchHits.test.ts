@@ -66,9 +66,10 @@ const harness = vi.hoisted(() => {
     scrollToIndexCalls: [] as Array<number>,
     scrollAnimated: undefined as boolean | undefined,
     onToggleInspector: undefined as undefined | (() => void),
-    requestMove: undefined as undefined | (() => void),
     onOpenBrowserView: undefined as undefined | (() => void),
     latestComposerValue: "",
+    composerOpen: undefined as boolean | undefined,
+    composerHint: undefined as string | undefined,
     onComposerKeyboard: undefined as undefined | ((open: boolean) => void),
     latestComposerOnChange: undefined as undefined | ((value: string) => void),
     latestComposerOnChooseFileMention: undefined as undefined | ((path: string) => void),
@@ -163,9 +164,6 @@ vi.mock("../navigation/ScreenHeader", () => ({
   }) => {
     harness.headerSubtitle = props.subtitle;
     harness.headerActions = props.actions?.map((action) => action.testID) ?? [];
-    harness.requestMove = props.actions?.find(
-      (action) => action.testID === "mobile-request-move",
-    )?.onPress;
     harness.onToggleInspector = props.actions?.find(
       (action) => action.testID === "mobile-thread-inspector-toggle",
     )?.onPress;
@@ -495,7 +493,11 @@ vi.mock("../ui/FloatingComposer", () => ({
     readonly onChangeText?: (value: string) => void;
     readonly onChooseFileMention?: (path: string) => void;
     readonly onSubmit?: () => void;
+    readonly editable?: boolean;
+    readonly footerHint?: string;
   }) => {
+    harness.composerOpen = props.editable;
+    harness.composerHint = props.footerHint;
     harness.onComposerKeyboard = props.onKeyboardChange;
     harness.openModel = props.onPressModel;
     harness.unavailable = props.modelUnavailable;
@@ -832,29 +834,57 @@ it.each(["plain-folder", "remote-root", "existing-worktree", "managed-worktree"]
 );
 
 it.each(["chat", "work", "code"] as const)(
-  "requests a review of the selected %s thread without authorizing a move",
+  "offers moving and sharing the selected %s thread, and only reads one that moved",
   async (mode) => {
     const send = stableFixtures.transport.authenticatedFetch;
-    send.mockImplementation(async () => Response.json({ status: "answered" }));
+    let result: object = { status: "available", computers: [] };
+    send.mockImplementation(async (request: { readonly path: string }) =>
+      request.path === "/api/thread-move-requests/transfer"
+        ? Response.json(result)
+        : new Response("", { status: 404 }),
+    );
     try {
       await renderThread({ mode });
-      expect(harness.requestMove).toBeTypeOf("function");
-      await act(async () => harness.requestMove?.());
+      expect(harness.headerActions).toEqual(
+        expect.arrayContaining([
+          "mobile-move-open",
+          "mobile-share-as-link-open",
+          "mobile-share-visitor-open",
+        ]),
+      );
       expect(send).toHaveBeenCalledWith(
         expect.objectContaining({
-          method: "POST",
-          path: "/api/thread-move-requests/commands",
-          body: JSON.stringify({
-            kind: "request-move",
-            thread: { mode, threadId: ROWS[mode].threadId },
-          }),
+          body: JSON.stringify({ kind: "inspect", threadId: ROWS[mode].threadId }),
         }),
       );
+      expect(control("mobile-thread-move")).toBeNull();
+      await act(async () => root.render(null));
+      result = {
+        status: "complete",
+        name: "Devbox",
+        destination: "88888888-8888-4888-8888-888888888888",
+        destinationThreadId: "99999999-9999-4999-8999-999999999999",
+      };
+      await renderThread({ mode });
+      expect(control("mobile-thread-move")?.textContent).toContain("Moved to Devbox");
+      expect(control("mobile-thread-move")?.textContent).toContain("This copy is read-only.");
+      // Held by the move, not by a computer that has yet to answer.
+      expect(harness.composerOpen).toBe(false);
+      expect(harness.composerHint).toBe("Continue this thread on Devbox.");
+      expect(container.textContent).not.toContain("Reconnecting");
     } finally {
       send.mockReset();
     }
   },
 );
+
+it("offers neither moving nor sharing to a phone the computer's person did not pair", async () => {
+  harness.restricted = true;
+  await renderThread({ mode: "code" });
+  expect(harness.headerActions).toContain("mobile-thread-details-open");
+  expect(harness.headerActions).not.toContain("mobile-move-open");
+  expect(harness.headerActions).not.toContain("mobile-share-visitor-open");
+});
 
 const control = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 

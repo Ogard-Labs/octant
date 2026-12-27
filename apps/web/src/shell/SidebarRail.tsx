@@ -117,6 +117,9 @@ export interface SidebarRailProps {
  */
 export const RAIL_PROJECT_LIMIT = 6;
 
+/** Why Pin to rail is held back once the rail holds as many Projects as it draws. */
+export const RAIL_FULL_REASON = `The rail holds ${RAIL_PROJECT_LIMIT} Projects`;
+
 /**
  * The pinned Projects that still exist, in pin order. A pin for a Project that
  * is gone draws nothing.

@@ -1,5 +1,11 @@
 import { isAllowedRendererOrigin, isLoopbackHostname, loopbackCorsHeaders } from "../shellRoutes";
-import { authenticateRouteWindowId } from "../principalRouteContext";
+import {
+  isAgentGrantSession,
+  principalActsAsHostPerson,
+  type ClientPrincipal,
+} from "../clientPrincipal";
+import { eventActorForPrincipal } from "../principalEventActor";
+import { authenticateRoutePrincipal } from "../principalRouteContext";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
 import type { WindowId } from "@octant/contracts";
 import { GoalService, GoalServiceError } from "./goalService";
@@ -23,7 +29,7 @@ export interface GoalRouteDependencies {
   readonly service: GoalService;
   readonly windowAuthorityStore: WindowAuthorityStore;
   /**
-   * Resolve and authorize the target thread for the authenticated window.
+   * Resolve and authorize the target thread for the authenticated principal.
    *
    * A window capability proves the caller is a live renderer of this host; it
    * says nothing about which thread that renderer may act on. Without this the
@@ -35,6 +41,7 @@ export interface GoalRouteDependencies {
   readonly authorizeThread: (input: {
     readonly threadId: string;
     readonly windowId: WindowId;
+    readonly principal: ClientPrincipal;
   }) => boolean | Promise<boolean>;
   readonly now?: () => number;
 }
@@ -55,17 +62,25 @@ export function createGoalRouteHandler(dependencies: GoalRouteDependencies) {
       return new Response(null, { status: 204, headers: corsHeaders(origin) });
     }
     let windowId: WindowId;
+    let principal: ClientPrincipal;
     try {
-      windowId = authenticateRouteWindowId({
+      const routeContext = authenticateRoutePrincipal({
         request,
         store: dependencies.windowAuthorityStore,
         now: now(),
       });
+      windowId = routeContext.scopeId;
+      principal = routeContext.principal;
     } catch (error) {
       if (error instanceof WindowAuthorityError) {
         return json({ error: "Goal request is unauthorized." }, 401, origin);
       }
       return json({ error: "Goal request is invalid." }, 400, origin);
+    }
+    // A Goal steers a thread's work, so only the host's own person sets or
+    // reads one here: at a window, or on a device they paired at Full.
+    if (isAgentGrantSession(principal) || !principalActsAsHostPerson(principal)) {
+      return json({ error: "Goals require the host's person on a Full device." }, 403, origin);
     }
 
     if (request.method === "GET" && url.pathname === "/api/goals") {
@@ -73,7 +88,7 @@ export function createGoalRouteHandler(dependencies: GoalRouteDependencies) {
       if (threadId === null || threadId.length === 0) {
         return json({ error: "threadId is required." }, 400, origin);
       }
-      if (!(await dependencies.authorizeThread({ threadId, windowId }))) {
+      if (!(await dependencies.authorizeThread({ threadId, windowId, principal }))) {
         return json({ error: "Goal request is not authorized for this thread." }, 403, origin);
       }
       return json(dependencies.service.read(threadId), 200, origin);
@@ -92,11 +107,15 @@ export function createGoalRouteHandler(dependencies: GoalRouteDependencies) {
       if (target === undefined) {
         return json({ error: "threadId is required." }, 400, origin);
       }
-      if (!(await dependencies.authorizeThread({ threadId: target, windowId }))) {
+      if (!(await dependencies.authorizeThread({ threadId: target, windowId, principal }))) {
         return json({ error: "Goal request is not authorized for this thread." }, 403, origin);
       }
       try {
-        const result = await dependencies.service.execute(body.value, "window");
+        const result = await dependencies.service.execute(
+          body.value,
+          "window",
+          eventActorForPrincipal(principal),
+        );
         return json(result, 200, origin);
       } catch (error) {
         if (error instanceof GoalServiceError) {

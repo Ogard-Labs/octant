@@ -53,6 +53,7 @@ describe("recentNotifications", () => {
           hostId: hostB,
           hostLabel: "Build Mini",
           state: "push-unavailable",
+          blocked: "host-no-credentials",
           deliveries: [
             {
               threadId: "thread-b1",
@@ -89,7 +90,8 @@ describe("recentNotifications", () => {
         hostId: hostB,
         hostLabel: "Build Mini",
         kind: "push-unavailable",
-        message: "Build Mini cannot send phone notifications right now.",
+        message:
+          "Add an Apple push key or Google service account in Settings › Notifications on Build Mini.",
       },
     ]);
   });
@@ -100,6 +102,7 @@ describe("recentNotifications", () => {
         { hostId: hostA, label: "Studio Mac" },
         { hostId: hostB, label: "Offline Mini" },
       ],
+      platform: "ios",
       transports: [
         {
           hostId: hostA,
@@ -114,7 +117,13 @@ describe("recentNotifications", () => {
     });
 
     expect(results).toEqual([
-      { hostId: hostA, hostLabel: "Studio Mac", deliveries: [], state: "push-unavailable" },
+      {
+        hostId: hostA,
+        hostLabel: "Studio Mac",
+        deliveries: [],
+        state: "push-unavailable",
+        blocked: "host-push-off",
+      },
       { hostId: hostB, hostLabel: "Offline Mini", deliveries: [], state: "stale-or-unreachable" },
     ]);
   });

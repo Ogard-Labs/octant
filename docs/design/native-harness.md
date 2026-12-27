@@ -625,8 +625,11 @@ the model at another size.
   reads the same goal from the journal-backed goal routes and lists each
   criterion with its check, its latest evidence, and its state: the Work
   Goal panel, a read-only Goal row in a Code thread's Environment that appears
-  once a goal exists, and `/goal` in the terminal. The ledger is a view; it
-  adds no write path and no authority.
+  once a goal exists, the phone's Goal sheet, which follows the same split
+  ([Mobile maturity](mobile-maturity.md#goals-and-side-chat)), and `/goal` in
+  the terminal. The ledger is a view; it adds no write path and no authority.
+  The goal and loop routes serve only the host's own person, at a window or on
+  a device they paired at Full (maintainer request, 2026-12-26).
 - **Diagnostics.** `diagnostics` (Code only; not offered in Plan) runs the
   checkout's typecheck, lint, or both (`which`, both when omitted) and returns
   the problems as `file`, `line`, `column`, `severity`, `message`, and an

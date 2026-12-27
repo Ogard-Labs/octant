@@ -7,20 +7,21 @@ import type {
 } from "@octant/contracts";
 import { radii, space, typography, useTheme, withAlpha } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
+import { t } from "../language/translate";
 
 export const PULL_REQUEST_REACTIONS: ReadonlyArray<{
   readonly content: CodePullRequestReactionContent;
   readonly emoji: string;
   readonly label: string;
 }> = [
-  { content: "THUMBS_UP", emoji: "👍", label: "Thumbs up" },
-  { content: "THUMBS_DOWN", emoji: "👎", label: "Thumbs down" },
-  { content: "LAUGH", emoji: "😄", label: "Laugh" },
-  { content: "HOORAY", emoji: "🎉", label: "Hooray" },
-  { content: "CONFUSED", emoji: "😕", label: "Confused" },
-  { content: "HEART", emoji: "❤️", label: "Heart" },
-  { content: "ROCKET", emoji: "🚀", label: "Rocket" },
-  { content: "EYES", emoji: "👀", label: "Eyes" },
+  { content: "THUMBS_UP", emoji: "👍", label: t("Thumbs up") },
+  { content: "THUMBS_DOWN", emoji: "👎", label: t("Thumbs down") },
+  { content: "LAUGH", emoji: "😄", label: t("Laugh") },
+  { content: "HOORAY", emoji: "🎉", label: t("Hooray") },
+  { content: "CONFUSED", emoji: "😕", label: t("Confused") },
+  { content: "HEART", emoji: "❤️", label: t("Heart") },
+  { content: "ROCKET", emoji: "🚀", label: t("Rocket") },
+  { content: "EYES", emoji: "👀", label: t("Eyes") },
 ];
 
 const REACTION_BY_CONTENT = new Map(

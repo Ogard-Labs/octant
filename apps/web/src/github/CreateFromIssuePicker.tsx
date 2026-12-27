@@ -7,7 +7,7 @@ import type {
   GithubIssueRow,
   GithubRepositoryRow,
 } from "@octant/contracts";
-import { describeGithubRemediation } from "./githubRemediation";
+import { describeGithubRemediation } from "@octant/client-runtime/github-remediation";
 import { GitHubRepositoryPicker } from "../code/GitHubRepositoryPicker";
 import { peekList } from "../composer/createFromCache";
 import {

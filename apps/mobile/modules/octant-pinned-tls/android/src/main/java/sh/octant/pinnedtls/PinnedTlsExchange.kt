@@ -155,6 +155,22 @@ class PinnedTlsExchange(
     }
   }
 
+  /**
+   * Writes more on the open connection, whose served key already passed, on a
+   * thread that may block. Answers once the system took the bytes, and false
+   * when the connection is gone.
+   */
+  fun write(bytes: ByteArray): Boolean {
+    val tls = open ?: return false
+    return try {
+      tls.outputStream.write(bytes)
+      tls.outputStream.flush()
+      true
+    } catch (error: Exception) {
+      false
+    }
+  }
+
   fun cancel() {
     cancelled = true
     try {

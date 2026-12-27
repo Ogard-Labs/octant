@@ -2,6 +2,7 @@ import type { MobileInboxRow } from "@octant/client-runtime";
 import { collectionRows, memberView, type ThreadCollection } from "../inbox/threadCollections";
 import { matchesSavedThread } from "../inbox/threadFilters";
 import { activeThreadState } from "../inbox/threadRowState";
+import { mobileThreadShelf } from "../inbox/threadShelf";
 import type {
   MobileThreadViews,
   LiveStatusCountsV1,
@@ -15,11 +16,14 @@ import {
   liveStatusProgress,
 } from "@octant/domain/push-notification-policy";
 import type { MobileThreadArrangement } from "../inbox/threadArrangement";
+import { t } from "../language/translate";
 
 const MAX_ROWS = 5;
+/** What the largest widget has room for. Live status keeps to its own five. */
+const MAX_WIDGET_ROWS = 6;
 const MAX_TITLE_BYTES = 80;
 const MAX_PROJECT_BYTES = 60;
-const FALLBACK_COMPUTER_NAME = "Your computer";
+const FALLBACK_COMPUTER_NAME = t("Your computer");
 const encoder = new TextEncoder();
 
 const ROW_PRIORITY: Readonly<Record<LiveStatusRowState, number>> = {
@@ -105,7 +109,8 @@ export interface MobileWidgetRowPayload {
   readonly hostId: string;
   readonly threadId: string;
   readonly mode: "chat" | "work" | "code";
-  readonly status: LiveStatusRowState;
+  /** `recent` is an open thread at rest: only a widget lists one. */
+  readonly status: LiveStatusRowState | "recent";
   readonly title?: string;
   readonly projectName?: string;
   readonly computerName: string;
@@ -117,6 +122,8 @@ export interface MobileWidgetHostSnapshotPayload {
   readonly computerName: string;
   readonly counts: LiveStatusCountsV1;
   readonly rows: ReadonlyArray<MobileWidgetRowPayload>;
+  /** Open threads were left out because their names stay on the phone. */
+  readonly namesHidden?: true;
   readonly updatedAt: string;
   readonly staleAt: string;
 }
@@ -252,6 +259,25 @@ export function buildMobileLiveStatusPayload(input: {
   };
 }
 
+/** A computer's open threads with nothing to report, the last moved first. */
+function restingRows(
+  hostId: string,
+  rows: ReadonlyArray<MobileInboxRow>,
+  nowMs: number,
+): ReadonlyArray<MobileInboxRow> {
+  const now = new Date(nowMs);
+  return rows
+    .filter(
+      (row) =>
+        row.hostId === hostId &&
+        row.status !== "archived" &&
+        mobileThreadShelf(row, now) === "active" &&
+        liveStatusStateForInboxRow(row, now) === undefined,
+    )
+    .sort((left, right) => right.freshness.localeCompare(left.freshness))
+    .slice(0, MAX_WIDGET_ROWS);
+}
+
 /**
  * Builds the `WidgetSnapshotV1` JSON payload for phone widgets across all paired computers, honoring each computer's own
  * `"Show thread names"` setting (off by default).
@@ -287,20 +313,44 @@ export function buildMobileWidgetSnapshot(input: {
       sequence: 1,
       nowMs: host.readAt ?? input.nowMs,
     });
+    const computer = { hostId: host.hostId, computerName: payload.computerName };
+    const active = payload.rows.map((row) => ({
+      ...computer,
+      threadId: row.threadId,
+      mode: row.mode,
+      status: row.status,
+      ...(row.title === undefined ? {} : { title: row.title }),
+      ...(row.projectName === undefined ? {} : { projectName: row.projectName }),
+      updatedAt: row.updatedAt,
+    }));
+    // The rows left over list the open threads that moved last. Without its
+    // name such a row says nothing, so those are only counted as left out.
+    const atRest = restingRows(host.hostId, rows, host.readAt ?? input.nowMs);
+    const recent = input.threadTitlesForHost(host.hostId)
+      ? atRest.flatMap((row) => {
+          const title = checkedShortLabel(row.title, MAX_TITLE_BYTES);
+          if (title === undefined) return [];
+          const project = checkedShortLabel(input.projectName(row), MAX_PROJECT_BYTES);
+          return [
+            {
+              ...computer,
+              threadId: row.threadId,
+              mode: row.mode,
+              status: "recent" as const,
+              title,
+              ...(project === undefined ? {} : { projectName: project }),
+              updatedAt: row.freshness,
+            },
+          ];
+        })
+      : [];
     return {
-      hostId: host.hostId,
-      computerName: payload.computerName,
+      ...computer,
       counts: payload.counts,
-      rows: payload.rows.map((row) => ({
-        hostId: host.hostId,
-        threadId: row.threadId,
-        mode: row.mode,
-        status: row.status,
-        ...(row.title === undefined ? {} : { title: row.title }),
-        ...(row.projectName === undefined ? {} : { projectName: row.projectName }),
-        computerName: payload.computerName,
-        updatedAt: row.updatedAt,
-      })),
+      rows: [...active, ...recent].slice(0, MAX_WIDGET_ROWS),
+      ...(atRest.length > 0 && !input.threadTitlesForHost(host.hostId)
+        ? { namesHidden: true as const }
+        : {}),
       updatedAt: payload.occurredAt,
       staleAt: payload.staleAt,
     };

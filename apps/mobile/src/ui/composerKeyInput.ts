@@ -9,7 +9,8 @@ export interface ComposerKeyPressInput {
   readonly hardwareKeyboard: boolean;
 }
 
-export type ComposerKeyAction = "send" | "newline" | "ignore";
+/** `send-other`: the send that goes the other way while a turn runs, and is Send otherwise. */
+export type ComposerKeyAction = "send" | "send-other" | "newline" | "ignore";
 
 /**
  * Decides whether a key press in a composer should send the message, insert a
@@ -17,7 +18,7 @@ export type ComposerKeyAction = "send" | "newline" | "ignore";
  *
  * - Plain Return/Enter on a hardware keyboard sends when the draft can send.
  * - Shift+Return always inserts a newline without sending.
- * - Command/Ctrl+Return sends when the draft can send.
+ * - Command/Ctrl+Return is the other send when the draft can send.
  * - Touch software keyboards keep Return as a newline so multiline drafts work
  *   comfortably on a phone.
  */
@@ -27,7 +28,7 @@ export function classifyComposerKeyPress(input: ComposerKeyPressInput): Composer
   if (input.shiftKey === true) return "newline";
   if (input.altKey === true) return "ignore";
   if (input.metaKey === true || input.ctrlKey === true) {
-    return input.canSend ? "send" : "ignore";
+    return input.canSend ? "send-other" : "ignore";
   }
   if (!input.hardwareKeyboard) return "newline";
   return input.canSend ? "send" : "ignore";

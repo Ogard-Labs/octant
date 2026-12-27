@@ -528,7 +528,8 @@ describe("a real host through Octant Connect", () => {
         return device.sign(payload);
       },
     };
-    const error: unknown = await connectFetch({ kept, key })(hello(host.origin), {
+    // Not a hello: that opens two more beside it, which wait on when it is given up on.
+    const error: unknown = await connectFetch({ kept, key })(new URL("/health", host.origin), {
       signal: giveUp.signal,
     }).catch((cause: unknown) => cause);
     expect(error).toBeInstanceOf(TypeError);

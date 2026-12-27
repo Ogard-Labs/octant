@@ -13,6 +13,7 @@ import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { Text, TextInput } from "../ui/Text";
 import { ToolButton } from "../ui/ToolButton";
 import type { useThreadViews } from "./useThreadViews";
+import { t, withinSentence } from "../language/translate";
 
 type SharedViews = Pick<ReturnType<typeof useThreadViews>, "sources" | "demo">;
 interface Member {
@@ -32,9 +33,9 @@ interface Registration extends Target {
 const demoProfiles = new WeakMap<MobileRemoteTransport, RemotePushViewProfiles>();
 const validate = Schema.is(RemotePushViewProfile);
 const completions = [
-  ["immediate", "Individual"],
-  ["grouped", "Grouped"],
-  ["off", "Off"],
+  ["immediate", t("Individual")],
+  ["grouped", t("Grouped")],
+  ["off", t("Off")],
 ] as const;
 
 async function readRegistration(target: Target, demo: boolean): Promise<Registration | string> {
@@ -46,11 +47,11 @@ async function readRegistration(target: Target, demo: boolean): Promise<Registra
       status.push.status === "available" &&
       status.push.viewProfiles === undefined)
   ) {
-    return `Update Octant on ${target.label} to edit notification profiles.`;
+    return t`Update Octant on ${target.label} to edit notification profiles.`;
   }
-  if (status.status !== "ready") return `Check your connection and access to ${target.label}.`;
+  if (status.status !== "ready") return t`Check your connection and access to ${target.label}.`;
   if (status.push.status !== "available" || !status.push.viewProfiles) {
-    return `Turn on phone notifications for ${target.label} in Settings first.`;
+    return t`Turn on phone notifications for ${target.label} in Settings first.`;
   }
   return { ...target, ...status.push.viewProfiles };
 }
@@ -137,14 +138,16 @@ export function NotificationProfileEditor(props: {
     if (!labels.length) props.onClose();
     else
       setError(
-        `${labels.length < registrations.length ? "Some changes were saved. " : ""}Couldn’t confirm changes for ${labels.join(", ")}. Reopen the profile to review the latest settings.`,
+        labels.length < registrations.length
+          ? t`Some changes were saved. Couldn’t confirm changes for ${labels.join(", ")}. Reopen the profile to review the latest settings.`
+          : t`Couldn’t confirm changes for ${labels.join(", ")}. Reopen the profile to review the latest settings.`,
       );
   }
 
   const hours = draft?.quietHours;
   const invalidTime = draft !== undefined && !validate(draft);
   const unavailable = !valid
-    ? "Reconnect all computers and check that each saved view still exists."
+    ? t("Reconnect all computers and check that each saved view still exists.")
     : error;
   const disabled = pending || !!unavailable || !registrations;
   const update = (profile: RemotePushViewProfile | undefined) => {
@@ -169,13 +172,13 @@ export function NotificationProfileEditor(props: {
         }}
       >
         <ToolButton
-          label={unavailable ? "Back" : "Cancel"}
+          label={unavailable ? t("Back") : t("Cancel")}
           testID="mobile-profile-cancel"
           disabled={pending}
           onPress={props.onClose}
         />
         <ToolButton
-          label={pending ? "Saving…" : "Save profile"}
+          label={pending ? t("Saving…") : t("Save profile")}
           primary
           testID="mobile-profile-save"
           disabled={disabled || mixed || invalidTime}
@@ -183,22 +186,28 @@ export function NotificationProfileEditor(props: {
         />
       </View>
       {unavailable || !registrations ? (
-        <ListNote text={unavailable ?? "Loading notifications…"} last />
+        <ListNote text={unavailable ?? t("Loading notifications…")} last />
       ) : (
         <>
           <ListNote
             last
             text={
               mixed
-                ? "These views have different profiles. Choose one to replace them all on this device."
+                ? t(
+                    "These views have different profiles. Choose one to replace them all on this device.",
+                  )
                 : props.members.length > 1
-                  ? `Applies to all ${props.members.length} saved views in this collection on this device.`
-                  : "Applies to this view on this device. Alerts turned off in Settings stay off."
+                  ? t`Applies to all ${props.members.length} saved views in this collection on this device.`
+                  : t(
+                      "Applies to this view on this device. Alerts turned off in Settings stay off.",
+                    )
             }
           />
           <ListSection
-            title="Completions"
-            footer="Grouped alerts combine completions for one minute on each computer. If profiles overlap, the earliest alert wins."
+            title={t("Completions")}
+            footer={t(
+              "Grouped alerts combine completions for one minute on each computer. If profiles overlap, the earliest alert wins.",
+            )}
           >
             {completions.map(([id, label]) => (
               <ListRow
@@ -213,17 +222,19 @@ export function NotificationProfileEditor(props: {
             ))}
           </ListSection>
           <ListSection
-            title="Quiet hours"
+            title={t("Quiet hours")}
             footer={
               invalidTime
-                ? "Enter two different times in 24-hour format."
-                : "Uses each computer’s local time. Quiet hours silence matching thread alerts until the end time."
+                ? t("Enter two different times in 24-hour format.")
+                : t(
+                    "Uses each computer’s local time. Quiet hours silence matching thread alerts until the end time.",
+                  )
             }
           >
             <ListRow
-              label="Quiet hours"
+              label={t("Quiet hours")}
               testID="mobile-profile-quiet"
-              value={hours ? "On" : "Off"}
+              value={hours ? t("On") : t("Off")}
               disabled={pending}
               last={!hours}
               accessory="none"
@@ -250,7 +261,7 @@ export function NotificationProfileEditor(props: {
                   }}
                 >
                   {(["start", "end"] as const).map((field) => {
-                    const label = field === "start" ? "From" : "Until";
+                    const label = field === "start" ? t("From") : t("Until");
                     return (
                       <View key={field} style={{ flexGrow: 1, gap: space.xs }}>
                         <Text
@@ -262,7 +273,7 @@ export function NotificationProfileEditor(props: {
                           {label}
                         </Text>
                         <TextInput
-                          accessibilityLabel={`Quiet hours ${label.toLowerCase()}, 24-hour time`}
+                          accessibilityLabel={t`Quiet hours ${withinSentence(label)}, 24-hour time`}
                           testID={`mobile-profile-${field}`}
                           value={hours[field]}
                           editable={!pending}
@@ -296,9 +307,9 @@ export function NotificationProfileEditor(props: {
                   })}
                 </View>
                 <ListRow
-                  label="Immediate decisions"
-                  detail="Allow approvals and questions"
-                  value={hours.immediateDecisions ? "On" : "Off"}
+                  label={t("Immediate decisions")}
+                  detail={t("Allow approvals and questions")}
+                  value={hours.immediateDecisions ? t("On") : t("Off")}
                   testID="mobile-profile-decisions"
                   disabled={pending}
                   accessory="none"
@@ -316,12 +327,12 @@ export function NotificationProfileEditor(props: {
           <ListSection
             footer={
               demo
-                ? "Changes stay in this demo."
-                : "Your computer’s notification settings still apply."
+                ? t("Changes stay in this demo.")
+                : t("Your computer’s notification settings still apply.")
             }
           >
             <ListRow
-              label="Use default settings"
+              label={t("Use default settings")}
               testID="mobile-profile-default"
               disabled={pending}
               accessory={!mixed && !draft ? "check" : "none"}

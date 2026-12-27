@@ -7,17 +7,18 @@ import { AskWell } from "../../surfaces/AskCard";
 import { Icon } from "../../ui/Icon";
 import { Text } from "../../ui/Text";
 import { transcriptTarget } from "../../ui/transcriptLayout";
+import { t } from "../../language/translate";
 
 /** How a run ended, as its row says it: "failed (exit 2) · Follow-up started". */
 function outcome(run: ProjectHookRun): string {
-  const exit = run.exitCode === undefined || run.exitCode === 0 ? "" : ` (exit ${run.exitCode})`;
+  const exit = run.exitCode === undefined || run.exitCode === 0 ? "" : t` (exit ${run.exitCode})`;
   const followUp =
     run.followUp === "limit-reached"
-      ? " · Follow-up limit reached"
+      ? t(" · Follow-up limit reached")
       : run.followUp === "refused"
-        ? " · Follow-up could not start"
+        ? t(" · Follow-up could not start")
         : run.followUp === "started"
-          ? " · Follow-up started"
+          ? t(" · Follow-up started")
           : "";
   return `${run.status.replace("-", " ")}${exit}${followUp}`;
 }
@@ -64,7 +65,7 @@ export function MobileProjectHookResults(
   if (results.length === 0) return null;
   const newestFirst = [...results].reverse();
   return (
-    <View accessibilityLabel="Project hook results" style={styles.list}>
+    <View accessibilityLabel={t("Project hook results")} style={styles.list}>
       {newestFirst.map((run) => {
         const key = `${run.operationId}:${run.hookId}`;
         const failed = run.status === "failed" || run.status === "timed-out";
@@ -76,7 +77,7 @@ export function MobileProjectHookResults(
               { color: failed ? colors.danger : colors.textSecondary },
             ]}
           >
-            {`Hook ${run.name}: ${outcome(run)}`}
+            {t`Hook ${run.name}: ${outcome(run)}`}
           </Text>
         );
         if (run.output === "") return <View key={key}>{title}</View>;

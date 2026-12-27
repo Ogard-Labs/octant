@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "NSFaceIDUsageDescription": "O Octant usa o Face ID ou o código do aparelho para desbloquear o app e confirmar ações de alto risco.",
+    "NSLocalNetworkUsageDescription": "O Octant se conecta aos computadores que você emparelhou na sua rede local.",
+    "NSCameraUsageDescription": "O Octant usa a câmera para ler o código QR de emparelhamento mostrado por outro computador e para tirar uma foto que você anexa a uma conversa.",
+    "NSPhotoLibraryUsageDescription": "O Octant usa sua fototeca para anexar a uma conversa uma foto que você escolher e para definir um fundo local no app.",
+    "NSMicrophoneUsageDescription": "O Octant usa o microfone apenas enquanto você grava uma mensagem para ditar. O computador emparelhado a transforma em texto, e a gravação não é guardada.",
+    "New thread": "Nova conversa",
+    "Inbox": "Caixa de entrada"
+  }
+}

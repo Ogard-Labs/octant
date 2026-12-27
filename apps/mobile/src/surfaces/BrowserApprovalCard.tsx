@@ -24,6 +24,7 @@ import {
 } from "./browserApprovalPresentation";
 import { AskCard, AskCardHead, AskWell } from "./AskCard";
 import { AskSlot } from "./AskSlot";
+import { t, tShared } from "../language/translate";
 
 export interface BrowserApprovalCardProps {
   readonly transport: MobileRemoteTransport;
@@ -80,7 +81,7 @@ export function BrowserApprovalCard(props: BrowserApprovalCardProps) {
         style={[mobileTypography.caption, { color: colors.textSecondary }]}
         testID="mobile-browser-approval-note"
       >
-        {note}
+        {tShared(note)}
       </Text>
     );
   }
@@ -176,15 +177,18 @@ function BrowserApprovalItem(props: {
           kind={view.kind === "sign-in" || view.kind === "secret" ? "sign-in" : "permission"}
           label={view.label}
         />
-        <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>{view.summary}</Text>
+        <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>
+          {tShared(view.summary)}
+        </Text>
         <Text
           style={[mobileTypography.caption, { color: colors.textSecondary }]}
           testID="mobile-browser-approval-facts"
         >
-          Site: {view.site}. Profile: {view.profile}.
           {view.direction === undefined
-            ? ""
-            : ` ${view.direction === "upload" ? "Upload" : "Download"}.`}
+            ? t`Site: ${view.site}. Profile: ${view.profile}.`
+            : view.direction === "upload"
+              ? t`Site: ${view.site}. Profile: ${view.profile}. Upload.`
+              : t`Site: ${view.site}. Profile: ${view.profile}. Download.`}
         </Text>
         {view.files.map((file) => (
           <Text
@@ -197,14 +201,14 @@ function BrowserApprovalItem(props: {
         ))}
         {view.reason === undefined ? null : (
           <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
-            Reason: {view.reason}
+            {t`Reason: ${tShared(view.reason)}`}
           </Text>
         )}
         {view.context === undefined ? null : (
           // A script or a page tool's arguments is approved only as seen, so it is
           // shown whole: scrolled when long, never cut off.
           <AskWell
-            accessibilityLabel="Full text of what would run"
+            accessibilityLabel={t("Full text of what would run")}
             copyable
             maxHeight={240}
             scrollable
@@ -214,7 +218,7 @@ function BrowserApprovalItem(props: {
           />
         )}
         <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
-          {view.detail}
+          {tShared(view.detail)}
         </Text>
         {props.watchingOnly === true ? null : (
           <View
@@ -273,7 +277,7 @@ function BrowserApprovalItem(props: {
             style={[mobileTypography.caption, { color: colors.textSecondary }]}
             testID="mobile-browser-approval-note"
           >
-            {note}
+            {tShared(note)}
           </Text>
         )}
       </AskCard>

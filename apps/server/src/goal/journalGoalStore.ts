@@ -4,6 +4,7 @@ import {
   decodeThreadGoalUpdated,
   THREAD_GOAL_EVENT_NAMES,
   TOOL_EFFECT_AGGREGATE_TYPE,
+  type EventActor,
   type EventEnvelope,
   type ThreadGoal,
   type ThreadGoalUpdated,
@@ -21,9 +22,8 @@ import { GoalStoreError, type GoalStore } from "./goalService";
 export const THREAD_GOAL_AGGREGATE_TYPE = "thread-goal";
 
 /**
- * Goals are commanded through the loopback Goal API, which authenticates the
- * window rather than a journal principal, so the durable write is attributed to
- * the Octant Goal service itself.
+ * Fallback actor for the host's own writes, such as a loop charging a round.
+ * A change a person asked for names that person, or the device they used.
  */
 const GOAL_SERVICE_ACTOR = {
   kind: "system",
@@ -124,7 +124,7 @@ export class JournalGoalStore implements GoalStore {
     for (const event of events) this.#observeFileChange(event);
   }
 
-  write(threadId: string, aggregate: GoalAggregate): void {
+  write(threadId: string, aggregate: GoalAggregate, actor?: EventActor): void {
     const goal = aggregate.goal;
     if (goal === null || goal.threadId !== threadId) {
       throw new GoalStoreError("failed", "Goal aggregate does not match its thread.");
@@ -153,7 +153,7 @@ export class JournalGoalStore implements GoalStore {
             eventName: THREAD_GOAL_EVENT_NAMES.updated,
             eventVersion: 1,
             correlationId: this.#uuid(),
-            actor: GOAL_SERVICE_ACTOR,
+            actor: actor ?? GOAL_SERVICE_ACTOR,
             occurredAt: goal.updatedAt,
             payload,
           },

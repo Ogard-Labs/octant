@@ -1,3 +1,4 @@
+import { decodeSideChatDraftReturnReference } from "@octant/contracts";
 import { describe, expect, it } from "vitest";
 import {
   addWaiting,
@@ -100,10 +101,44 @@ describe("messages waiting for a computer", () => {
     expect(addWaiting(EMPTY_OUTBOX, message("blank", { text: "  " })).status).toBe("empty");
   });
 
+  it("keeps where a Side Chat reply came from, and reads no message with a broken reference", () => {
+    const id = (last: number) => `00000000-0000-4000-8000-00000000000${last}`;
+    const reference = decodeSideChatDraftReturnReference({
+      sidecarThreadId: id(1),
+      sourceThreadId: id(2),
+      sourceMode: "code",
+      turnId: id(3),
+      attemptId: id(4),
+      answerDigest: "a".repeat(64),
+    });
+    const kept = JSON.stringify(added(message("1", { sideChatReturns: [reference] })));
+    expect(parseOutbox(kept).messages[0]?.sideChatReturns).toEqual([reference]);
+    expect(parseOutbox(kept.replace("a".repeat(64), "no digest"))).toEqual(EMPTY_OUTBOX);
+  });
+
   it("survives a restart, and starts over from what it cannot read", () => {
     const outbox = markRefused(added(message("1"), message("2")), "1", "No.");
     expect(parseOutbox(JSON.stringify(outbox))).toEqual(outbox);
     for (const kept of [null, "no", "{}", '{"messages":[{"id":1}]}'])
       expect(parseOutbox(kept)).toEqual(EMPTY_OUTBOX);
+  });
+
+  it("loses one entry it cannot read and none of the others", () => {
+    const good = added(message("1"), message("2"));
+    const kept = JSON.stringify({ messages: [good.messages[0], { id: 1 }, good.messages[1]] });
+    expect(parseOutbox(kept)).toEqual(good);
+  });
+
+  it("keeps the words of a message whose files or start cannot be read, for the person", () => {
+    const kept = (fields: object) =>
+      parseOutbox(JSON.stringify({ messages: [{ ...message("1"), ...fields }, message("2")] }))
+        .messages;
+    const files = kept({ files: [{ id: 4 }] });
+    expect(files[0]).toMatchObject({ text: message("1").text, refused: expect.any(String) });
+    expect(files[0]?.files).toBeUndefined();
+    const start = kept({ start: { projectId: 4 } });
+    expect(start[0]).toMatchObject({ start: {}, refused: expect.any(String) });
+    expect(ids(files)).toEqual(["1", "2"]);
+    expect(ids(start)).toEqual(["1", "2"]);
   });
 });

@@ -16,6 +16,7 @@ import { Text } from "../ui/Text";
 import { ToolButton } from "../ui/ToolButton";
 import { AskCard, AskCardHead } from "./AskCard";
 import { AskSlot } from "./AskSlot";
+import { spokenLocale, t, tShared } from "../language/translate";
 
 /**
  * A Work or Code thread's computer-link card, as the desktop draws it above its
@@ -53,7 +54,7 @@ export function ThreadMoveRequestCards(props: {
     setNote(undefined);
     try {
       const value = await client.answer(command);
-      if (value === "unavailable") setNote("Couldn't reach that computer. Try again.");
+      if (value === "unavailable") setNote(t("Couldn't reach that computer. Try again."));
       else if (value.status === "refused") setNote(refusalNote(value.reason));
     } finally {
       setBusy(false);
@@ -68,24 +69,28 @@ export function ThreadMoveRequestCards(props: {
   return (
     <AskSlot>
       <AskCard testID="mobile-computer-link-request">
-        <AskCardHead kind="proposal" label="Computer link" />
-        <Text style={title}>{`The agent asks you to link ${link.memberName ?? link.name}.`}</Text>
+        <AskCardHead kind="proposal" label={t("Computer link")} />
+        <Text style={title}>{t`The agent asks you to link ${link.memberName ?? link.name}.`}</Text>
         <Text style={text}>{link.reason}</Text>
         <Text style={text}>
           {link.joined.length === 0
             ? link.memberName
-              ? "Review and save this computer’s link in Settings › Computers & devices on the requesting computer."
-              : "On the requesting computer, pair the computer and review its link in Settings › Computers & devices. Then confirm it here."
-            : "Say which computer you linked."}
+              ? t(
+                  "Review and save this computer’s link in Settings › Computers & devices on the requesting computer.",
+                )
+              : t(
+                  "On the requesting computer, pair the computer and review its link in Settings › Computers & devices. Then confirm it here.",
+                )
+            : t("Say which computer you linked.")}
         </Text>
-        {note === undefined ? null : <Text style={text}>{note}</Text>}
+        {note === undefined ? null : <Text style={text}>{tShared(note)}</Text>}
         {props.watchingOnly === true ? null : (
           <View style={[styles.answers, link.joined.length === 0 ? styles.pair : null]}>
             {(["declined", "failed"] as const).map((answerKind) => (
               <ToolButton
                 busy={busy}
                 key={answerKind}
-                label={answerKind === "declined" ? "Decline" : "It did not link"}
+                label={answerKind === "declined" ? t("Decline") : t("It did not link")}
                 onPress={() =>
                   void answer({
                     kind: "link-answer",
@@ -100,7 +105,7 @@ export function ThreadMoveRequestCards(props: {
               <ToolButton
                 busy={busy}
                 key={computer.memberId}
-                label={`Linked ${computer.name}`}
+                label={t`Linked ${computer.name}`}
                 onPress={() =>
                   void answer({
                     kind: "link-answer",
@@ -168,10 +173,10 @@ export function IncomingMoveCards({
         setNotice(result.message);
         return;
       }
-      if (!result.value.ok) setNotice("This request changed. Check the source computer.");
+      if (!result.value.ok) setNotice(t("This request changed. Check the source computer."));
       void cards.reload();
     } catch {
-      setNotice("Couldn’t confirm the answer. Check the move on the source computer.");
+      setNotice(t("Couldn’t confirm the answer. Check the move on the source computer."));
     } finally {
       setBusy(false);
     }
@@ -181,21 +186,19 @@ export function IncomingMoveCards({
     <View style={styles.place}>
       {cards.value.map((card) => (
         <AskCard key={card.requestId}>
-          <AskCardHead kind="permission" label="Incoming thread" />
+          <AskCardHead kind="permission" label={t("Incoming thread")} />
           <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>
             {card.source} → {card.destination}
           </Text>
           <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>{card.title}</Text>
           <Text style={[mobileTypography.body, { color: colors.textSecondary }]}>
-            {card.mode} · {card.threadId.slice(0, 8)} · Expires{" "}
-            {new Date(card.expiresAt).toLocaleTimeString()}. Approval allows this transfer only.
-            Confirm the move on {card.source}.
+            {t`${card.mode} · ${card.threadId.slice(0, 8)} · Expires ${new Date(card.expiresAt).toLocaleTimeString(spokenLocale())}. Approval allows this transfer only. Confirm the move on ${card.source}.`}
           </Text>
-          {notice && <Text style={{ color: colors.textSecondary }}>{notice}</Text>}
+          {notice && <Text style={{ color: colors.textSecondary }}>{tShared(notice)}</Text>}
           <ApprovalDecisionButtons
-            allowLabel="Approve move"
+            allowLabel={t("Approve move")}
             busy={busy}
-            denyLabel="Decline move"
+            denyLabel={t("Decline move")}
             onAllow={() => void decide(card.requestId, true)}
             onDeny={() => void decide(card.requestId, false)}
           />
@@ -208,11 +211,11 @@ export function IncomingMoveCards({
 function refusalNote(reason: string): string {
   switch (reason) {
     case "no-such-request":
-      return "That request is no longer waiting.";
+      return t("That request is no longer waiting.");
     case "not-joined":
-      return "Check that the link is active and was approved after the request.";
+      return t("Check that the link is active and was approved after the request.");
     default:
-      return "That computer refused the answer.";
+      return t("That computer refused the answer.");
   }
 }
 

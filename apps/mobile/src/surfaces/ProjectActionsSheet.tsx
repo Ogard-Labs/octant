@@ -23,6 +23,7 @@ import { BottomSheet } from "../ui/BottomSheet";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { Text } from "../ui/Text";
 import { ToolButton } from "../ui/ToolButton";
+import { t, tShared } from "../language/translate";
 
 type PreviewResult = Extract<ProjectTerminalResult, { readonly kind: "project-action-preview" }>;
 type RunResult = Extract<ProjectTerminalResult, { readonly kind: "project-terminal" }>;
@@ -106,7 +107,7 @@ export function ProjectActionsSheet(props: ProjectActionsSheetProps) {
       })
       .catch(() => {
         if (active && props.initialActions === undefined) {
-          setError("Could not load saved actions for this Project.");
+          setError(t("Could not load saved actions for this Project."));
         }
       })
       .finally(() => {
@@ -152,11 +153,11 @@ export function ProjectActionsSheet(props: ProjectActionsSheetProps) {
         setError(
           result.kind === "project-terminal-refused"
             ? result.message
-            : "This action is unavailable on this computer.",
+            : t("This action is unavailable on this computer."),
         );
       }
     } catch {
-      setError("Could not check this action on the host.");
+      setError(t("Could not check this action on the host."));
     } finally {
       setBusy(false);
     }
@@ -189,11 +190,11 @@ export function ProjectActionsSheet(props: ProjectActionsSheetProps) {
         setError(
           result.kind === "project-terminal-refused"
             ? result.message
-            : "The action could not be started.",
+            : t("The action could not be started."),
         );
       }
     } catch {
-      setError("Could not start the action on this computer.");
+      setError(t("Could not start the action on this computer."));
     } finally {
       setBusy(false);
     }
@@ -220,7 +221,7 @@ export function ProjectActionsSheet(props: ProjectActionsSheetProps) {
           setError(
             result.kind === "project-terminal-refused"
               ? result.message
-              : "Run output is unavailable.",
+              : t("Run output is unavailable."),
           );
           return;
         }
@@ -235,7 +236,7 @@ export function ProjectActionsSheet(props: ProjectActionsSheetProps) {
         }
       } catch {
         if (!controller.signal.aborted) {
-          setError("Could not read action output from the host.");
+          setError(t("Could not read action output from the host."));
         }
       }
     };
@@ -261,11 +262,11 @@ export function ProjectActionsSheet(props: ProjectActionsSheetProps) {
         setError(
           result.kind === "project-terminal-refused"
             ? result.message
-            : "Stopping the action was not confirmed.",
+            : t("Stopping the action was not confirmed."),
         );
       }
     } catch {
-      setError("Stopping the action was not confirmed.");
+      setError(t("Stopping the action was not confirmed."));
     } finally {
       setBusy(false);
     }
@@ -290,7 +291,7 @@ export function ProjectActionsSheet(props: ProjectActionsSheetProps) {
           <ListSection>
             <ListNote
               last
-              text="Only a device you paired with full access can run saved Project actions."
+              text={t("Only a device you paired with full access can run saved Project actions.")}
               tone={colors.textSecondary}
             />
           </ListSection>
@@ -301,7 +302,7 @@ export function ProjectActionsSheet(props: ProjectActionsSheetProps) {
             {actions.length === 0 ? (
               <ListNote
                 last
-                text={error ?? MOBILE_COPY.projectActionsEmpty}
+                text={tShared(error) ?? MOBILE_COPY.projectActionsEmpty}
                 tone={error === undefined ? colors.textSecondary : colors.danger}
               />
             ) : (
@@ -338,7 +339,7 @@ export function ProjectActionsSheet(props: ProjectActionsSheetProps) {
               <Text style={[styles.meta, { color: colors.textSecondary }]}>
                 {[
                   folderName(preview.action.folder),
-                  preview.action.branch ?? "Project folder",
+                  preview.action.branch ?? t("Project folder"),
                 ].join(" · ")}
               </Text>
             )}
@@ -352,7 +353,7 @@ export function ProjectActionsSheet(props: ProjectActionsSheetProps) {
                 style={[styles.meta, { color: colors.danger }]}
                 testID="mobile-project-action-error"
               >
-                {error}
+                {tShared(error)}
               </Text>
             )}
             <View style={styles.buttonRow}>
@@ -367,7 +368,7 @@ export function ProjectActionsSheet(props: ProjectActionsSheetProps) {
                   />
                   <ToolButton
                     disabled={busy}
-                    label="Back"
+                    label={t("Back")}
                     onPress={resetRun}
                     testID="mobile-project-action-back"
                   />
@@ -385,7 +386,7 @@ export function ProjectActionsSheet(props: ProjectActionsSheetProps) {
                   ) : (
                     <ToolButton
                       disabled={busy}
-                      label="Done"
+                      label={t("Done")}
                       onPress={resetRun}
                       testID="mobile-project-action-done"
                     />
@@ -401,7 +402,7 @@ export function ProjectActionsSheet(props: ProjectActionsSheetProps) {
                 >
                   {isRunning
                     ? MOBILE_COPY.projectActionsRunning
-                    : `${MOBILE_COPY.projectActionsFinished}${run.terminal.exitCode === undefined ? "" : ` (exit ${run.terminal.exitCode})`}`}
+                    : `${MOBILE_COPY.projectActionsFinished}${run.terminal.exitCode === undefined ? "" : t` (exit ${run.terminal.exitCode})`}`}
                 </Text>
                 <View
                   style={[
@@ -414,7 +415,7 @@ export function ProjectActionsSheet(props: ProjectActionsSheetProps) {
                     style={[styles.mono, { color: colors.textPrimary }]}
                     testID="mobile-project-action-output"
                   >
-                    {output.length === 0 ? "Waiting for output…" : output}
+                    {output.length === 0 ? t("Waiting for output…") : output}
                   </Text>
                 </View>
               </View>

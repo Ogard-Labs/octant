@@ -1209,6 +1209,11 @@ describe("automation projection occurrence ledger", () => {
     expect(projected?.lifecycle).toBe("paused");
     expect(projected?.blockedReason).toBe("missed-run-cap-exceeded");
     expect(projected?.blockedRunId).toBe(pausingRunId);
+    expect(
+      harness.projection
+        .listSummaries({ hostId: definition.hostId, mode: "all", limit: 10 })
+        .items.find((item) => item.id === definition.id),
+    ).toMatchObject({ lifecycle: "paused", blockedReason: "missed-run-cap-exceeded" });
     expect(projected?.nextDueAt).toBeNull();
     expect(projected?.version).toBe(2);
   });

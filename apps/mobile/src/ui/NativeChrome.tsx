@@ -1,10 +1,12 @@
 import { useMemo, type ReactNode } from "react";
-import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./Text";
 import { Icon } from "./Icon";
 import { radii, space, typography, useTheme } from "../../design-system";
 import type { MobileIconName } from "./IconButton";
 import { SIDEBAR_ROW } from "./sidebarRow";
+import { useTextScale } from "./textSizes";
+import { t, tShared } from "../language/translate";
 
 /*
  * The phone's native chrome: the bars, titles, and grouped lists a person
@@ -138,6 +140,8 @@ export interface ListRowProps {
   readonly label: string;
   readonly detail?: string | undefined;
   readonly detailTone?: string | undefined;
+  /** How far the detail may wrap at ordinary text sizes; one line unless told. */
+  readonly detailLines?: number | undefined;
   readonly icon?: MobileIconName;
   /** The icon's badge hue; without one the glyph sits bare in the secondary ink. */
   readonly iconTone?: string | undefined;
@@ -168,7 +172,7 @@ const LIST_ROW_WRAPS = 1.35;
 /** One row of a grouped list; its separator starts where its text does. */
 export function ListRow(props: ListRowProps) {
   const { colors } = useTheme();
-  const lines = useWindowDimensions().fontScale >= LIST_ROW_WRAPS ? 3 : 1;
+  const lines = useTextScale() >= LIST_ROW_WRAPS ? 3 : 1;
   const hasBadge = props.icon !== undefined && props.iconTone !== undefined;
   const inset = props.inset === true;
   const android = Platform.OS === "android";
@@ -255,13 +259,13 @@ export function ListRow(props: ListRowProps) {
           </Text>
           {props.detail === undefined ? null : (
             <Text
-              numberOfLines={lines}
+              numberOfLines={Math.max(lines, props.detailLines ?? 1)}
               style={[
                 styles.detail,
                 props.detailTone === undefined ? null : { color: props.detailTone },
               ]}
             >
-              {props.detail}
+              {tShared(props.detail)}
             </Text>
           )}
         </View>
@@ -312,7 +316,7 @@ export function ListRow(props: ListRowProps) {
         : {
             onLongPress: props.onLongPress,
             accessibilityActions: [
-              { name: "longpress", label: props.longPressLabel ?? "Thread actions" },
+              { name: "longpress", label: props.longPressLabel ?? t("Thread actions") },
             ],
             onAccessibilityAction: (event: { nativeEvent: { actionName: string } }) => {
               if (event.nativeEvent.actionName === "longpress") props.onLongPress?.();
@@ -361,7 +365,7 @@ export function ListNote(props: {
           { color: props.tone ?? colors.textPrimary },
         ]}
       >
-        {props.text}
+        {tShared(props.text)}
       </Text>
     </View>
   );

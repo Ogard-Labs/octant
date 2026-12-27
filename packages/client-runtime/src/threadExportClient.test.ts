@@ -1,6 +1,10 @@
 import { THREAD_EXPORT_FORMAT } from "@octant/contracts/thread-export";
 import { describe, expect, it, vi } from "vitest";
-import { createThreadExportClient, ThreadExportClientError } from "./threadExportClient";
+import {
+  createThreadExportClient,
+  shareMobileThreadSnapshot,
+  ThreadExportClientError,
+} from "./threadExportClient";
 
 const threadId = "00000000-0000-4000-8000-000000000901";
 const exportedBody = {
@@ -40,6 +44,44 @@ function fetchReturning(status: number, body: unknown) {
       }),
   );
 }
+
+describe("a private copy asked for by a phone", () => {
+  const request = { mode: "chat" as const, threadId };
+  const share = (response: Response) => {
+    const authenticatedFetch = vi.fn(async (_request: { readonly path: string }) => response);
+    return {
+      authenticatedFetch,
+      answer: shareMobileThreadSnapshot(
+        { hostId: "local", authenticatedFetch } as never,
+        request as never,
+      ),
+    };
+  };
+
+  it("sends only the mode and thread and passes the computer's refusal on", async () => {
+    const refusal = {
+      kind: "denied",
+      denialCode: "unavailable",
+      message: "This thread has no messages to share.",
+    };
+    const { answer, authenticatedFetch } = share(Response.json(refusal));
+    expect(await answer).toEqual(refusal);
+    expect(authenticatedFetch).toHaveBeenCalledWith({
+      method: "POST",
+      path: "/api/threads/share-snapshot",
+      body: JSON.stringify(request),
+      contentType: "application/json",
+    });
+  });
+
+  it("tells an older computer, a refused phone and a lost reply apart", async () => {
+    expect(await share(new Response("", { status: 404 })).answer).toBe("update-host");
+    expect(await share(new Response("", { status: 403 })).answer).toBe("not-allowed");
+    await expect(share(new Response("", { status: 500 })).answer).rejects.toBeInstanceOf(
+      ThreadExportClientError,
+    );
+  });
+});
 
 describe("a turn's tool-call records", () => {
   const request = {

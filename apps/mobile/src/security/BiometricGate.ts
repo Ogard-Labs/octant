@@ -1,6 +1,7 @@
 import type { DeviceAuthenticator } from "./AppVault";
 import { MOBILE_COPY } from "../copy";
 import { beginMobileHighRiskPrompt } from "./mobileAuthPromptState";
+import { t, tShared } from "../language/translate";
 
 /**
  * Granting authority (approve) and revoking this device require a biometric
@@ -19,8 +20,8 @@ export type BiometricGateResult =
 export type BiometricAuthenticator = DeviceAuthenticator;
 
 const PROMPTS: Record<BiometricPromptReason, string> = {
-  approve: "Confirm approval with biometrics",
-  revoke: "Confirm device revocation with biometrics",
+  approve: t("Confirm approval with biometrics"),
+  revoke: t("Confirm device revocation with biometrics"),
 };
 
 export async function requireBiometricConfirmation(input: {
@@ -37,13 +38,13 @@ export async function requireBiometricConfirmation(input: {
     if (hasDeviceCredential === undefined) {
       return {
         status: "unavailable",
-        reason: "Biometric confirmation is unavailable right now.",
+        reason: t("Biometric confirmation is unavailable right now."),
       };
     }
     if (!hasDeviceCredential) {
       return {
         status: "unavailable",
-        reason: "No biometric or device credential is enrolled on this phone.",
+        reason: t("No biometric or device credential is enrolled on this phone."),
       };
     }
     const outcome = await input.authenticator.authenticate({
@@ -54,7 +55,7 @@ export async function requireBiometricConfirmation(input: {
     if (outcome === "denied") return { status: "denied" };
     return {
       status: "unavailable",
-      reason: "Biometric confirmation is unavailable right now.",
+      reason: t("Biometric confirmation is unavailable right now."),
     };
   } finally {
     releasePrompt();
@@ -64,9 +65,9 @@ export async function requireBiometricConfirmation(input: {
 export function assertBiometricConfirmed(result: BiometricGateResult, actionLabel: string): void {
   if (result.status === "confirmed") return;
   if (result.status === "denied") {
-    throw new Error(`${actionLabel} cancelled — biometric confirmation required.`);
+    throw new Error(t`${actionLabel} cancelled — biometric confirmation required.`);
   }
-  throw new Error(`${actionLabel} blocked — ${result.reason}`);
+  throw new Error(t`${actionLabel} blocked — ${tShared(result.reason)}`);
 }
 
 export type ConfirmedSendResult<T> =
