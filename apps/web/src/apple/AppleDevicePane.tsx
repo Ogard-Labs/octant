@@ -61,6 +61,11 @@ export function AppleDevicePane(props: AppleWorkbenchPaneProps) {
                 });
               }
               return;
+            case "fold":
+              if (live !== undefined) {
+                onRun({ kind: "fold", simulatorId: live.simulatorId, degrees: action.degrees });
+              }
+              return;
             case "boot":
             case "select": {
               const simulator = simulatorFor(action.deviceId);
@@ -133,6 +138,12 @@ export function AppleDevicePane(props: AppleWorkbenchPaneProps) {
       canRotate={props.runtime?.capabilities?.rotate === true}
       hostTurnsRotation
       canVolume={props.runtime?.capabilities?.volume === true}
+      canHold={props.runtime?.capabilities?.longPress === true}
+      canPinch={props.runtime?.capabilities?.pinch === true}
+      canFold={
+        live !== undefined &&
+        (props.runtime?.capabilities?.foldable ?? []).includes(String(live.simulatorId))
+      }
       canRecordScreen={props.runtime?.capabilities?.recordScreen === true}
       recording={
         live !== undefined &&
@@ -431,7 +442,8 @@ export function appleDiagnostics(props: AppleWorkbenchPaneProps): DeviceDiagnost
   return { facts, running, recent };
 }
 
-function appleInputIntent(
+/** What a person did to the screen, as the workbench request that repeats it on the Simulator. */
+export function appleInputIntent(
   simulatorId: Extract<AppleWorkbenchIntent, { kind: "tap" }>["simulatorId"],
   intent: DeviceInputIntent,
 ): AppleWorkbenchIntent {
@@ -444,6 +456,21 @@ function appleInputIntent(
         simulatorId,
         point: intent.from,
         toPoint: intent.to,
+        durationMs: intent.durationMs,
+      };
+    case "long-press":
+      return {
+        kind: "long-press",
+        simulatorId,
+        point: intent.point,
+        durationMs: intent.durationMs,
+      };
+    case "pinch":
+      return {
+        kind: "pinch",
+        simulatorId,
+        point: intent.center,
+        scale: intent.scale,
         durationMs: intent.durationMs,
       };
     case "type-text":

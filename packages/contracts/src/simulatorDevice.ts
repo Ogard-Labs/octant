@@ -1,6 +1,12 @@
 import { Schema } from "effect";
 import { STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
-import { DeviceOrientation } from "./deviceHost";
+import {
+  DEVICE_HOLD_MAX_MS,
+  DEVICE_HOLD_MIN_MS,
+  DeviceFoldDegrees,
+  DeviceOrientation,
+  DeviceZoomScale,
+} from "./deviceHost";
 
 /**
  * Apple workbench input handed from the server to the desktop, which delivers
@@ -69,6 +75,22 @@ export const SimulatorDeviceInput = Schema.Union([
     durationMs: Schema.Int.check(Schema.isBetween({ minimum: 50, maximum: 5_000 })),
   }),
   Schema.Struct({
+    kind: Schema.Literal("long-press"),
+    ...destination,
+    point: screenPoint,
+    holdMs: Schema.Int.check(
+      Schema.isBetween({ minimum: DEVICE_HOLD_MIN_MS, maximum: DEVICE_HOLD_MAX_MS }),
+    ),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("pinch"),
+    ...destination,
+    /** The point the two fingers stay on either side of. */
+    center: screenPoint,
+    scale: DeviceZoomScale,
+    durationMs: Schema.Int.check(Schema.isBetween({ minimum: 50, maximum: 5_000 })),
+  }),
+  Schema.Struct({
     kind: Schema.Literal("type-text"),
     ...destination,
     text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(4_096)),
@@ -93,6 +115,15 @@ export const SimulatorDeviceInput = Schema.Union([
     ...destination,
   }),
   Schema.Struct({
+    kind: Schema.Literal("fold"),
+    ...destination,
+    degrees: DeviceFoldDegrees,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("read-fold"),
+    ...destination,
+  }),
+  Schema.Struct({
     kind: Schema.Literal("describe-ui"),
     ...destination,
     /** An optional observation may expire without stopping a shared input helper. */
@@ -106,6 +137,13 @@ export const SimulatorDeviceInputResult = Schema.Union([
     kind: Schema.Literal("delivered"),
     /** After a rotate or an orientation read: which way the Simulator now sits, as the helper read it. */
     orientation: Schema.optional(DeviceOrientation),
+    /** After a fold or a fold read: the hinge angle, on a Simulator that has a hinge. */
+    foldDegrees: Schema.optional(DeviceFoldDegrees),
+    /**
+     * After a `type-text` the keyboard could not type: the text went in through
+     * the Simulator's own pasteboard, where it stays until something replaces it.
+     */
+    pasted: Schema.optional(Schema.Literal(true)),
     /** After a `describe-ui` read: the Simulator's on-screen accessibility elements in tap pixels. */
     ui: Schema.optional(SimulatorUiDescription),
   }),

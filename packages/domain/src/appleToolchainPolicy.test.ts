@@ -421,6 +421,58 @@ describe("Simulator frame input", () => {
     ).toMatchObject({ reason: "read-only-policy" });
   });
 
+  it("asks for nothing the host has settled, and settles nothing in Plan or over a denial", () => {
+    const settled = { ...scope, settled: true };
+    const unasked = { ...tap, approval: { kind: "not-required" as const } };
+    const decide = (request: unknown, scoped: unknown) =>
+      ApplePolicy.evaluateAppleSimulatorRequest(request as never, scoped as never, [booted]);
+    const uninstall = {
+      ...unasked,
+      kind: "uninstall",
+      point: undefined,
+      bundleIdentifier: "app.octant.fixture",
+    };
+
+    expect(decide(unasked, settled)).toEqual({ kind: "allowed" });
+    expect(decide(uninstall, settled)).toEqual({ kind: "allowed" });
+    expect(decide(uninstall, scope)).toMatchObject({ reason: "approval-required" });
+    expect(decide(unasked, { ...settled, executionPolicy: "plan" })).toMatchObject({
+      reason: "read-only-policy",
+    });
+    expect(decide({ ...unasked, approval: { kind: "denied" } }, settled)).toMatchObject({
+      reason: "approval-denied",
+    });
+    // The host itself asked for this one; no answer in the thread covers that.
+    expect(
+      decide({ ...uninstall, requestedBy: { kind: "system", actorId: actor.actorId } }, settled),
+    ).toMatchObject({ reason: "person-or-agent-required" });
+
+    const build = makeRequest({ approval: { kind: "not-required" } });
+    const gated = executionScope({ executionPolicy: "approval-gated" });
+    expect(evaluateAppleBuildRequest(build, availableToolchain, gated)).toMatchObject({
+      reason: "approval-required",
+    });
+    expect(
+      evaluateAppleBuildRequest(build, availableToolchain, { ...gated, settled: true }),
+    ).toEqual({ kind: "allowed" });
+  });
+
+  it("lists the apps in Plan, and folds or restyles with no card outside Strict", () => {
+    const unasked = { ...tap, point: undefined, approval: { kind: "not-required" as const } };
+    const decide = (request: unknown, scoped: unknown) =>
+      ApplePolicy.evaluateAppleSimulatorRequest(request as never, scoped as never, [booted]);
+    expect(
+      decide({ ...unasked, kind: "list-apps" }, { ...scope, executionPolicy: "plan" }),
+    ).toEqual({ kind: "allowed" });
+    for (const request of [
+      { ...unasked, kind: "fold", degrees: 180 },
+      { ...unasked, kind: "set-appearance", appearance: "dark" },
+    ]) {
+      expect(decide(request, { ...scope, outsideStrict: true })).toEqual({ kind: "allowed" });
+      expect(decide(request, scope)).toMatchObject({ reason: "approval-required" });
+    }
+  });
+
   it("lets an agent repair input on a Simulator the host holds open, and refuses it without the grant", () => {
     const agent = {
       kind: "agent" as const,
@@ -600,6 +652,75 @@ describe("Simulator frame input", () => {
         text: "super-secret-password",
       }).message,
     ).not.toContain("super-secret");
+  });
+});
+
+describe("deviceEffectIsSettled", () => {
+  const settled = (overrides: Partial<Parameters<typeof ApplePolicy.deviceEffectIsSettled>[0]>) =>
+    ApplePolicy.deviceEffectIsSettled({
+      kind: "tap",
+      strict: false,
+      origin: "agent",
+      autoApprove: false,
+      allowedForSession: false,
+      ...overrides,
+    });
+
+  it("asks for an agent's effect unless the thread is on Auto or a person allowed the session", () => {
+    expect(settled({})).toBe(false);
+    expect(settled({ autoApprove: true })).toBe(true);
+    expect(settled({ allowedForSession: true })).toBe(true);
+  });
+
+  it("takes a person's own click as the decision, whatever it does", () => {
+    expect(settled({ origin: "person" })).toBe(true);
+    expect(settled({ origin: "person", kind: "uninstall" })).toBe(true);
+  });
+
+  it("stops Auto at what destroys an app's data, and lets a session answer cover it", () => {
+    expect(settled({ kind: "uninstall", autoApprove: true })).toBe(false);
+    expect(settled({ kind: "uninstall", allowedForSession: true })).toBe(true);
+  });
+
+  it("settles nothing under Strict", () => {
+    expect(settled({ strict: true, origin: "person" })).toBe(false);
+    expect(settled({ strict: true, autoApprove: true, allowedForSession: true })).toBe(false);
+  });
+});
+
+describe("evidence of the newer Simulator actions", () => {
+  it("names what a hold and a pinch touched", () => {
+    expect(
+      redactedAppleInputDiagnostic({ kind: "long-press", target: "Photo", point: { x: 1, y: 2 } })
+        .message,
+    ).toBe("long-press completed (target=Photo, x=1, y=2, held=800 ms)");
+    expect(
+      redactedAppleInputDiagnostic({ kind: "pinch", point: { x: 1, y: 2 }, scale: 0.5 }).message,
+    ).toBe("pinch completed (x=1, y=2, scale=0.5)");
+  });
+
+  it("records what was changed, but neither a notification's text nor a place", () => {
+    const message = (request: Record<string, unknown>) =>
+      ApplePolicy.redactedAppleManagementDiagnostic({
+        bundleIdentifier: "app.octant.fixture",
+        ...request,
+      } as never).message;
+    expect(message({ kind: "install", appPath: "build/App.app" })).toBe(
+      "install completed (build/App.app)",
+    );
+    expect(message({ kind: "launch" })).toBe("launch completed (app.octant.fixture)");
+    expect(
+      message({ kind: "set-permission", permission: "photos", permissionChange: "revoke" }),
+    ).toBe("set-permission completed (revoke photos for app.octant.fixture)");
+    expect(message({ kind: "set-appearance", appearance: "dark", textSize: "large" })).toBe(
+      "set-appearance completed (appearance=dark, text size=large)",
+    );
+    expect(message({ kind: "push", payload: '{"aps":{"alert":"482913"}}' })).not.toContain(
+      "482913",
+    );
+    expect(
+      message({ kind: "set-location", location: { latitude: 59.91, longitude: 10.75 } }),
+    ).not.toMatch(/59|10\.75/);
   });
 });
 

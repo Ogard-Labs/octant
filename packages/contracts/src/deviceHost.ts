@@ -49,6 +49,24 @@ export const decodeDeviceOpenUrl = Schema.decodeUnknownSync(DeviceOpenUrl);
 export const DeviceOrientation = Schema.Literals(["portrait", "landscape"]);
 export type DeviceOrientation = typeof DeviceOrientation.Type;
 
+/** The hinge angle a fold sets: 0 is closed, 180 is flat. */
+export const DeviceFoldDegrees = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 180 }));
+export type DeviceFoldDegrees = typeof DeviceFoldDegrees.Type;
+
+/** Below this angle a foldable shows its outer screen; from it, the inner one. */
+export const DEVICE_FOLD_INNER_SCREEN_DEGREES = 90;
+
+/** How long a finger is held down: long enough to be a hold, short enough to end. */
+export const DEVICE_HOLD_MIN_MS = 300;
+export const DEVICE_HOLD_MAX_MS = 10_000;
+
+/** How far one pinch zooms: below 1 the fingers come together, above 1 they spread. */
+export const DeviceZoomScale = Schema.Number.check(
+  Schema.isFinite(),
+  Schema.isBetween({ minimum: 0.1, maximum: 10 }),
+);
+export type DeviceZoomScale = typeof DeviceZoomScale.Type;
+
 /**
  * Device actions this host performs beyond the original set, so a pane offers
  * one only once its host says so and never shows it disabled. A host that
@@ -62,6 +80,18 @@ const DeviceHostCapabilitiesStruct = Schema.Struct({
   /** Volume up and down, sent as the `volume-up` and `volume-down` hardware keys. */
   volume: Schema.optional(Schema.Boolean),
   rotate: Schema.optional(Schema.Boolean),
+  /** A held press, sent as `long-press` with how long the finger stays down. */
+  longPress: Schema.optional(Schema.Boolean),
+  /** Two fingers coming together or apart, sent as `pinch`. */
+  pinch: Schema.optional(Schema.Boolean),
+  /** The devices with a hinge, by their identifier; only these take `fold`. */
+  foldable: Schema.optional(Schema.Array(Schema.String).check(Schema.isMaxLength(256))),
+  /**
+   * What the reader does in its own pane on this thread runs with no Allow
+   * input and no confirmation. The host decides it for who is asking, and
+   * decides every request again; a pane that reads it only stops asking.
+   */
+  actsWithoutAsking: Schema.optional(Schema.Boolean),
 });
 
 const parseDeviceHostCapabilities = Schema.decodeUnknownEffect(DeviceHostCapabilitiesStruct);

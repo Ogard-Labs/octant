@@ -12,6 +12,8 @@ import Foundation
 private let protocolVersion = 1
 private let maximumFrameBytes = 262_144
 private let tapHold: TimeInterval = 0.06
+/// The longest a long press may hold the helper, which answers nothing meanwhile.
+private let longestHoldMs: Double = 10_000
 private let swipeStep: TimeInterval = 0.016
 private let frameDescriptor: Int32 = 3
 
@@ -112,6 +114,28 @@ private func whole(_ value: Any?, in range: ClosedRange<Double>) -> UInt64? {
     return UInt64(raw)
 }
 
+/// One finger's straight path, as fractions of the screen.
+private struct FingerPath {
+    let from: DigitizerPoint
+    let to: DigitizerPoint
+
+    func at(_ progress: Double) -> DigitizerPoint {
+        DigitizerPoint(
+            x: from.x + (to.x - from.x) * progress,
+            y: from.y + (to.y - from.y) * progress)
+    }
+}
+
+private func fingerPath(_ request: [String: Any], _ key: String) throws -> FingerPath {
+    guard let path = request[key] as? [String: Any],
+        let from = path["from"] as? [String: Any],
+        let to = path["to"] as? [String: Any]
+    else { throw Refusal(code: "malformed", message: "\(key) must name where a finger goes from and to") }
+    return FingerPath(
+        from: DigitizerPoint(x: try unit(from, "x"), y: try unit(from, "y")),
+        to: DigitizerPoint(x: try unit(to, "x"), y: try unit(to, "y")))
+}
+
 private func unit(_ request: [String: Any], _ key: String) throws -> Double {
     guard let value = number(request[key])?.doubleValue, value.isFinite, (0...1).contains(value)
     else { throw Refusal(code: "malformed", message: "\(key) must be a number from 0 to 1") }
@@ -195,10 +219,32 @@ private final class Session {
         case "tap":
             let x = try unit(request, "x")
             let y = try unit(request, "y")
+            var hold = tapHold
+            if let given = request["holdMs"] {
+                guard let ms = whole(given, in: 1...longestHoldMs) else {
+                    throw Refusal(code: "malformed", message: "holdMs must be a whole number from 1 to 10000")
+                }
+                hold = Double(ms) / 1_000
+            }
             let input = try connection()
             try input.touch(phase: .start, x: x, y: y)
-            Thread.sleep(forTimeInterval: tapHold)
+            Thread.sleep(forTimeInterval: hold)
             try input.touch(phase: .end, x: x, y: y)
+            input.settle()
+            return [:]
+        case "pinch":
+            let first = try fingerPath(request, "first")
+            let second = try fingerPath(request, "second")
+            let duration = min(max(number(request["durationMs"])?.doubleValue ?? 400, 50), 5_000)
+            let steps = max(Int((duration / 1_000) / swipeStep), 2)
+            let input = try connection()
+            try input.touch(phase: .start, first: first.from, second: second.from)
+            for step in 1...steps {
+                Thread.sleep(forTimeInterval: swipeStep)
+                let progress = Double(step) / Double(steps)
+                try input.touch(phase: .position, first: first.at(progress), second: second.at(progress))
+            }
+            try input.touch(phase: .end, first: first.to, second: second.to)
             input.settle()
             return [:]
         case "swipe":
@@ -325,10 +371,19 @@ private final class Session {
                 timeoutMs = 8_000
             }
             let simulator = try bridge()
+            var litScreen: CGSize?
+            if let given = request["screen"] {
+                guard let size = given as? [String: Any],
+                    let width = whole(size["width"], in: 1...20_000),
+                    let height = whole(size["height"], in: 1...20_000)
+                else { throw Refusal(code: "malformed", message: "screen must name a width and a height in pixels") }
+                litScreen = CGSize(width: Double(width), height: Double(height))
+            }
             let inspector = try accessibility ?? AccessibilityTreeInspector(simulator: simulator)
             accessibility = inspector
             return try inspector.describe(
                 simulator: simulator,
+                litScreen: litScreen,
                 maxElements: maxElements,
                 timeoutSeconds: Double(timeoutMs) / 1_000.0
             )

@@ -4152,6 +4152,243 @@ describe("CodeOperationRuntime", () => {
     },
   );
 
+  describe("device actions the thread has settled", () => {
+    async function deviceTurn(
+      options: {
+        readonly autoApprove?: boolean;
+        readonly strict?: boolean;
+        readonly actsAsPerson?: (windowId: WindowId) => boolean;
+      } = {},
+    ) {
+      let strict = options.strict === true;
+      const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
+      const provider = providerConnection(queue);
+      const sent: string[] = [];
+      const fixture = runtimeFixture({
+        provider: providerDriver(provider),
+        approvalValidator: false,
+        supportsAppManagedTools: true,
+        resolveStrict: () => strict,
+        actsAsPerson: options.actsAsPerson ?? (() => true),
+        appleToolchain: {
+          resolveAuthority: () =>
+            decodeToolActionAuthority({
+              hostId: "90000000-0000-4000-8000-000000000001",
+              mode: "code",
+              projectId: thread().projectId,
+              providerInstanceId: thread().providerInstanceId,
+              extension: { kind: "core" },
+            }),
+          discover: vi.fn(),
+          execute: vi.fn(async (_windowId: WindowId, request: { readonly kind: string }) => {
+            sent.push(request.kind);
+            return undefined;
+          }),
+          snapshot: vi.fn(),
+          requestPaneOpen: vi.fn(async () => undefined),
+          readScreenshot: vi.fn(),
+          ownership: new DeviceOwnership(),
+          inputGrantIsOpen: () => false,
+        } as never,
+      });
+      const level = (overrides: Partial<ReturnType<typeof thread>>) =>
+        fixture.setThread(
+          decodeCodeThread({
+            ...thread(),
+            executionPolicy: "approval-gated",
+            ...(options.autoApprove === undefined ? {} : { autoApprove: options.autoApprove }),
+            ...overrides,
+          }),
+        );
+      level({});
+      const operation = operationId(90);
+      await fixture.runtime.execute(windowId, {
+        kind: "start-provider-turn",
+        operationId: operation,
+        threadId,
+        checkoutId,
+        sessionId,
+        prompt: fixture.prompt,
+      });
+      await vi.waitFor(() => expect(provider.send).toHaveBeenCalledOnce());
+      let calls = 0;
+      const asks = async () =>
+        (await fixture.runtime.subscribe(windowId, threadId, operation, 0, 60))
+          .map((frame) => frame.event)
+          .filter((event) => event.kind === "approval-requested");
+      const call = async (operationName: string, fields: Record<string, unknown> = {}) => {
+        calls += 1;
+        await Effect.runPromise(
+          Queue.offer(
+            queue,
+            providerEvent({
+              kind: "tool-request",
+              requestId: `apple-${calls}`,
+              toolName: "octant_apple",
+              inputJson: JSON.stringify({
+                operation: operationName,
+                simulatorId: "90000000-0000-4000-8000-000000000011",
+                ...fields,
+              }),
+            }),
+          ),
+        );
+      };
+      const asked = async (count: number) => {
+        await vi.waitFor(async () => expect(await asks()).toHaveLength(count));
+        const ask = (await asks())[count - 1];
+        if (ask === undefined) throw new Error("Expected a device approval");
+        return ask;
+      };
+      let answers = 0;
+      const allow = async (approvalId: string, keepForSession?: true) => {
+        answers += 1;
+        await fixture.runtime.execute(windowId, {
+          kind: "answer-provider-approval",
+          operationId: operationId(90 + answers),
+          threadId,
+          checkoutId,
+          approvalId: approvalId as never,
+          decision: "approved",
+          ...(keepForSession === undefined ? {} : { keepForSession }),
+        });
+      };
+      return {
+        fixture,
+        sent,
+        call,
+        asks,
+        asked,
+        allow,
+        level,
+        operation,
+        setStrict: (next: boolean) => (strict = next),
+        settled: (kind = "tap", asker: WindowId = windowId) =>
+          fixture.runtime.deviceEffectSettled?.(asker, threadId, kind),
+        close: async () => {
+          await fixture.runtime.close();
+          fixture.close();
+        },
+      };
+    }
+
+    it("runs taps, app runs and addresses after one Allow for this session", async () => {
+      const turn = await deviceTurn();
+      try {
+        await turn.call("tap", { x: 5, y: 5 });
+        const ask = await turn.asked(1);
+        // The card says what the wider answer covers before it is given.
+        expect(ask).toMatchObject({ answers: { session: "offered" } });
+        expect(ask.summary).toContain(
+          "Allow for this session covers every Simulator and emulator action on this thread",
+        );
+        expect(turn.sent).toEqual([]);
+
+        await turn.allow(String(ask.approvalId), true);
+        await vi.waitFor(() => expect(turn.sent).toEqual(["tap"]));
+        const answered = (
+          await turn.fixture.runtime.subscribe(windowId, threadId, turn.operation, 0, 60)
+        ).find((frame) => frame.event.kind === "approval-answered");
+        expect(answered?.event).toMatchObject({ decision: "approved", kept: "session" });
+
+        await turn.call("open-url", { url: "https://example.com" });
+        await turn.call("launch", { bundleIdentifier: "com.example" });
+        await vi.waitFor(() => expect(turn.sent).toEqual(["tap", "open-url", "launch"]));
+        await expect(turn.asks()).resolves.toHaveLength(1);
+      } finally {
+        await turn.close();
+      }
+    });
+
+    it("asks again after an answer for one action only", async () => {
+      const turn = await deviceTurn();
+      try {
+        await turn.call("tap", { x: 5, y: 5 });
+        await turn.allow(String((await turn.asked(1)).approvalId));
+        await vi.waitFor(() => expect(turn.sent).toEqual(["tap"]));
+        expect(turn.settled()).toBe(false);
+        await turn.call("tap", { x: 6, y: 6 });
+        await turn.asked(2);
+        expect(turn.sent).toEqual(["tap"]);
+      } finally {
+        await turn.close();
+      }
+    });
+
+    it("counts a session answer at its own level only, never under Strict, and drops it with the thread's asks", async () => {
+      const turn = await deviceTurn();
+      try {
+        await turn.call("tap", { x: 5, y: 5 });
+        await turn.allow(String((await turn.asked(1)).approvalId), true);
+        await vi.waitFor(() => expect(turn.sent).toEqual(["tap"]));
+        expect(turn.settled()).toBe(true);
+
+        turn.setStrict(true);
+        expect(turn.settled()).toBe(false);
+        turn.setStrict(false);
+
+        turn.level({ executionPolicy: "plan" });
+        expect(turn.settled()).toBe(false);
+        turn.level({});
+        expect(turn.settled()).toBe(true);
+
+        turn.fixture.runtime.withdrawThreadAsks?.(String(threadId));
+        expect(turn.settled()).toBe(false);
+      } finally {
+        await turn.close();
+      }
+    });
+
+    it("keeps a restricted device's session answer to that device's own turns", async () => {
+      const turn = await deviceTurn({ actsAsPerson: () => false });
+      const otherWindow = "90000000-0000-4000-8000-0000000000aa" as WindowId;
+      try {
+        await turn.call("tap", { x: 5, y: 5 });
+        await turn.allow(String((await turn.asked(1)).approvalId), true);
+        await vi.waitFor(() => expect(turn.sent).toEqual(["tap"]));
+        expect(turn.settled("tap")).toBe(true);
+        expect(turn.settled("tap", otherWindow)).toBe(false);
+      } finally {
+        await turn.close();
+      }
+    });
+
+    it("runs device actions on Auto with no card, and still asks before an app and its data are removed", async () => {
+      const turn = await deviceTurn({ autoApprove: true });
+      try {
+        await turn.call("tap", { x: 5, y: 5 });
+        await turn.call("open-url", { url: "https://example.com" });
+        await turn.call("launch", { bundleIdentifier: "com.example" });
+        await vi.waitFor(() => expect(turn.sent).toEqual(["tap", "open-url", "launch"]));
+        await expect(turn.asks()).resolves.toHaveLength(0);
+
+        await turn.call("uninstall", { bundleIdentifier: "com.example" });
+        expect((await turn.asked(1)).summary).toContain("com.example");
+        expect(turn.sent).toHaveLength(3);
+      } finally {
+        await turn.close();
+      }
+    });
+
+    it("asks for each device action under Strict, on Auto too, and offers no wider answer", async () => {
+      const turn = await deviceTurn({ autoApprove: true, strict: true });
+      try {
+        await turn.call("tap", { x: 5, y: 5 });
+        const ask = await turn.asked(1);
+        expect(ask).not.toHaveProperty("answers.session");
+        expect(ask.summary).not.toContain("Allow for this session");
+        // A client that claims the wider answer anyway gets the one it was offered.
+        await turn.allow(String(ask.approvalId), true);
+        await vi.waitFor(() => expect(turn.sent).toEqual(["tap"]));
+        turn.setStrict(false);
+        turn.level({ autoApprove: false });
+        expect(turn.settled()).toBe(false);
+      } finally {
+        await turn.close();
+      }
+    });
+  });
+
   it.each([
     ["a short body", "Verified on the branch.", true],
     ["a body too long to show whole", "Long notes. ".repeat(400), false],

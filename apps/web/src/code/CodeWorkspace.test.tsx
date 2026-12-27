@@ -1062,6 +1062,91 @@ describe("CodeWorkspace", () => {
       expect.objectContaining({ kind: "key-press", key: "home" }),
     );
   });
+  it("asks nothing on Ask first once the host says this person acts without asking", async () => {
+    const simulatorId = "90000000-0000-4000-8000-000000000006";
+    const simulators = [
+      {
+        simulatorId,
+        name: "iPhone Duo",
+        platform: "ios",
+        runtimeVersion: "27.1",
+        state: "booted",
+        udid: simulatorId,
+      },
+    ];
+    const requestApproval = vi.fn();
+    const execute = vi.fn(async () => ({ outcome: "succeeded" }));
+    const appleToolchainClient = {
+      discover: vi.fn(async () => ({
+        workspace: {
+          projectPath: "Fixture.xcodeproj",
+          projectKind: "xcode-project",
+          schemes: ["Fixture"],
+          configurations: ["Debug"],
+          targets: ["Fixture"],
+          sourceRevision: "a".repeat(40),
+        },
+        toolchain: { available: true, xcodeVersion: "27.1", sdks: [] },
+        simulators,
+      })),
+      snapshot: vi.fn(async () => ({
+        sequence: 1,
+        active: [],
+        recentEvidence: [],
+        simulators,
+        capabilities: { actsWithoutAsking: true, foldable: [simulatorId] },
+      })),
+      execute,
+      cancel: vi.fn(),
+      watchScreen: vi.fn(() => new Promise<never>(() => undefined)),
+    };
+    render(
+      <CodeWorkspace
+        appleToolchainClient={appleToolchainClient as never}
+        approvals={{ apple: requestApproval }}
+        client={codeClient()}
+        controller={controller("approval-gated")}
+        createUuid={uuidFactory()}
+        hostBridge={
+          {
+            getHostCapabilities: () => ({
+              sidebarVibrancySupported: false,
+              liveSimulatorFrameSupported: true,
+            }),
+          } as never
+        }
+        tab={
+          {
+            id: TAB_ID,
+            kind: "apple-workbench",
+            mode: "code",
+            threadId: ids.thread,
+            title: "iOS Simulator",
+            pane: "device",
+            projectPath: "Fixture.xcodeproj",
+          } as never
+        }
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Home" })).toBeEnabled());
+    expect(screen.queryByText(/Allow input on/)).not.toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "More" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Open flat" }));
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: "fold",
+          degrees: 180,
+          simulatorId,
+          requestedBy: expect.objectContaining({ kind: "local-user" }),
+          approval: { kind: "not-required" },
+        }),
+      ),
+    );
+    expect(requestApproval).not.toHaveBeenCalled();
+  });
   it("keeps reading the host's snapshot while a Simulator view opened directly is up", async () => {
     const simulatorId = "90000000-0000-4000-8000-000000000006";
     const simulators = [

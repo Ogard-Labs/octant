@@ -672,16 +672,21 @@ mechanisms are:
     `type-secret` asks; Computer's first action in each app, `type-secret`, and
     a transfer to a desktop on this computer or an extension of one; images, clips, narration and
     transcripts (a request with reference images keeps its card at every
-    level); and booting, shutting down, recording or rotating a Simulator
-    or emulator, and the media tools' create-only saves (maintainer decision, 2026-12-07);
+    level); and booting, shutting down, recording, rotating, folding or
+    restyling a Simulator or emulator, and the media tools' create-only saves (maintainer decision, 2026-12-07);
     and an agent's move of its Code thread into a worktree of its own
     (maintainer decision, 2026-12-07, applied to this tool on 2026-12-09; before, it asked at every level by a decision of 2026-11-26; [Code checkouts and worktrees](code-worktrees.md)). Plan
     refuses writes, Strict asks as before, a call whose Strict cannot be read
     asks as under Strict, and the Full access rule's closed list asks at every
-    level. Commands, builds and device input (`octant_terminal`,
-    `octant_debug`, `octant_report_finished` checks, `octant_credential` runs,
-    and the other `octant_apple` and `octant_android` effects) follow the
-    thread's level, as a provider's own shell does. A helper run and an
+    level. Commands (`octant_terminal`, `octant_debug`,
+    `octant_report_finished` checks and `octant_credential` runs) follow the
+    thread's level, as a provider's own shell does. The other `octant_apple`
+    and `octant_android` effects ask at Ask first and Accept edits, where one
+    answer may cover the thread for the session, and run on Auto with no card
+    and no reviewer, except that Auto asks before an app and its data are
+    removed. A person's own click in a device pane asks nothing
+    (maintainer request, 2026-12-27;
+    [When a device action asks](device-workbench.md#when-a-device-action-asks)). A helper run and an
     automation run read the Strict of the thread they work for, and so does
     a terminal's Browser grant on a signed-in page lent to it: a helper's
     Browser, pictures and Simulator or emulator lifecycle, and an
@@ -1947,7 +1952,10 @@ is granted in place of what was taken away.
   is ever the default. The host marks an ask its runtime can keep
   (`answers.session`, `offered` or `only`) only where answers are kept for the
   session where the ask stands: a Code thread set to Current session only, or
-  Work under that host default. A row that
+  Work under that host default. A Simulator or emulator action outside Strict
+  is the exception: Octant keeps that answer itself, whatever the thread's
+  provider keeps, and the card says what it covers
+  ([When a device action asks](device-workbench.md#when-a-device-action-asks)). A row that
   answers in place (Needs you, the Inbox, a board card, the sidebar's hover
   card) offers Deny and Approve for one call only. The same keyboard rule
   applies to these rows and to Approve one run for a command.

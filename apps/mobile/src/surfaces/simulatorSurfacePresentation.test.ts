@@ -4,6 +4,7 @@ import {
   drawnScreenIn,
   jpegSize,
   shownSimulatorId,
+  hasMoved,
   simulatorActionRequest,
   simulatorGestureFrom,
   pictureIsTurned,
@@ -131,6 +132,14 @@ describe("whether this phone may send input to the Simulator", () => {
     ).toBe("ask");
   });
 
+  it("stops asking when the host says this session acts without it, and still only watches in Plan", () => {
+    const settled = { ...person, grantLive: false, canAskApproval: true, actsWithoutAsking: true };
+    expect(simulatorInputAccess({ ...settled, executionPolicy: "approval-gated" })).toEqual({
+      kind: "open",
+    });
+    expect(simulatorInputAccess({ ...settled, executionPolicy: "plan" }).kind).toBe("closed");
+  });
+
   it("lets a device its person paired at Approve and steer drive it and ask, and keeps Read only watching", () => {
     expect(
       simulatorInputAccess({
@@ -242,6 +251,17 @@ describe("what the phone asks of the Simulator", () => {
       actionId: "b1000000-0000-4000-8000-000000000006",
       correlationId: "b1000000-0000-4000-8000-000000000007",
     });
+
+  it("holds a finger down long enough for the device to read it as a hold", () => {
+    expect(request({ kind: "long-press", point: { x: 590, y: 1278 } })).toMatchObject({
+      kind: "long-press",
+      point: { x: 590, y: 1278 },
+      durationMs: 800,
+      requestedBy: { kind: "local-user" },
+    });
+    expect(hasMoved({ x: 0, y: 0, atMs: 0 }, { x: 4, y: 4, atMs: 600 })).toBe(false);
+    expect(hasMoved({ x: 0, y: 0, atMs: 0 }, { x: 0, y: 12, atMs: 100 })).toBe(true);
+  });
 
   it("names the device's own pixels for a tap and both ends of a swipe, as the contract takes them", () => {
     expect(request({ kind: "tap", point: { x: 590, y: 1278 } })).toMatchObject({

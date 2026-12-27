@@ -68,7 +68,16 @@ export interface DevicePaneProps {
    * More has no Volume up or down at all; they are never shown disabled.
    */
   readonly canVolume?: boolean;
+  /** The host reported that this device has a hinge; absent, More has no fold items. */
+  readonly canFold?: boolean;
+  /** The host holds a finger down on this device. */
+  readonly canHold?: boolean;
+  /** The host pinches on this device. */
+  readonly canPinch?: boolean;
 }
+
+/** The three ways a folding device is held, as the hinge angle each one sets. */
+const FOLD_DEGREES = { "fold-shut": 0, "fold-half": 130, "fold-flat": 180 } as const;
 
 /**
  * The device-first pane for the iOS Simulator and the Android emulator: one
@@ -120,6 +129,7 @@ export function DevicePane(props: DevicePaneProps) {
   const canOpenUrl = live !== undefined && canAct && props.canOpenUrl === true;
   const canRecordScreen = live !== undefined && canAct && props.canRecordScreen === true;
   const canRotate = live !== undefined && canAct && props.canRotate === true;
+  const canFold = live !== undefined && canAct && props.canFold === true;
   const approvalWanted = props.needsApproval && live !== undefined && canAct;
   const line = lineFor({
     view,
@@ -189,6 +199,8 @@ export function DevicePane(props: DevicePaneProps) {
         view.screen.kind === "stream" &&
         view.screen.size.width > view.screen.size.height;
       act({ kind: "rotate", orientation: sitsWide ? "portrait" : "landscape" });
+    } else if (item === "fold-shut" || item === "fold-half" || item === "fold-flat") {
+      act({ kind: "fold", degrees: FOLD_DEGREES[item] });
     } else if (item === "record-screen") {
       act({ kind: props.recording === true ? "stop-recording" : "start-recording" });
     } else if (item === "lock") enqueue({ kind: "key-press", key: "lock" }, false);
@@ -218,6 +230,7 @@ export function DevicePane(props: DevicePaneProps) {
           typeText: hardware,
           openUrl: canOpenUrl,
           rotate: canRotate,
+          fold: canFold,
           volume: hardware && props.canVolume === true,
           recordScreen: canRecordScreen,
           recording: props.recording === true,
@@ -278,6 +291,8 @@ export function DevicePane(props: DevicePaneProps) {
         ) : (
           <StageFor
             canAct={canAct}
+            canHold={props.canHold === true}
+            canPinch={props.canPinch === true}
             enqueue={enqueue}
             hardware={hardware}
             platform={props.platform}
@@ -301,6 +316,8 @@ function StageFor(props: {
   readonly platform: DevicePlatform;
   readonly hardware: boolean;
   readonly canAct: boolean;
+  readonly canHold: boolean;
+  readonly canPinch: boolean;
   readonly enqueue: ReturnType<typeof useOrderedDeviceInput>;
   readonly act: (action: DeviceAction) => void;
 }) {
@@ -374,6 +391,8 @@ function StageFor(props: {
             : view.screen.kind === "none"
               ? { caption: "Take a screenshot to see the screen." }
               : {})}
+          canHold={props.canHold}
+          canPinch={props.canPinch}
           dimmed={lost}
           enqueue={props.enqueue}
           name={view.device.name}

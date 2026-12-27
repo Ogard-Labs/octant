@@ -6,7 +6,10 @@ import type {
 } from "@octant/contracts/simulator-device";
 import type { AppleExecutionContext } from "./appleToolchainService";
 import { createDesktopSimulatorDevicePort } from "./desktopSimulatorDevicePort";
-import { simulatorInputThroughDesktop } from "./simulatorInputThroughDesktop";
+import {
+  simulatorFoldThroughDesktop,
+  simulatorInputThroughDesktop,
+} from "./simulatorInputThroughDesktop";
 
 const udid = "7E29846E-F920-438E-8AB2-930C1A0F7FB7";
 const context = {} as AppleExecutionContext;
@@ -55,6 +58,69 @@ describe("Simulator input through the desktop's device helper", () => {
       to: { x: 600, y: 800 },
       durationMs: 250,
     });
+  });
+
+  it("sends a hold, a pinch and a fold, each with a pace when none was asked for", async () => {
+    const { deliver, inject } = desktop({ kind: "delivered" });
+    const point = { x: 600, y: 900 };
+
+    await inject(request({ kind: "long-press", point }), context, 30_000);
+    await inject(request({ kind: "long-press", point, durationMs: 2_000 }), context, 30_000);
+    await inject(request({ kind: "pinch", point, scale: 2 }), context, 30_000);
+    await inject(request({ kind: "fold", degrees: 130 }), context, 30_000);
+
+    const bound = { udid, budgetMs: 30_000 };
+    expect(deliver.mock.calls.map(([input]) => input)).toEqual([
+      { kind: "long-press", ...bound, point, holdMs: 800 },
+      { kind: "long-press", ...bound, point, holdMs: 2_000 },
+      { kind: "pinch", ...bound, center: point, scale: 2, durationMs: 400 },
+      { kind: "fold", ...bound, degrees: 130 },
+    ]);
+  });
+
+  it("never sends a hold shorter than a hold, which the app would read as a tap", async () => {
+    const { deliver, inject } = desktop({ kind: "delivered" });
+    await inject(
+      request({ kind: "long-press", point: { x: 1, y: 1 }, durationMs: 50 }),
+      context,
+      30_000,
+    );
+    expect(deliver.mock.calls[0]?.[0]).toMatchObject({ holdMs: 300 });
+  });
+
+  it("refuses a hold or a pinch off the captured screen without calling the helper", async () => {
+    const { deliver, inject } = desktop({ kind: "delivered" });
+    for (const kind of ["long-press", "pinch"] as const) {
+      expect(
+        await inject(request({ kind, point: { x: -1, y: 5 }, scale: 2 }), context, 30_000),
+      ).toMatchObject({ termination: "unavailable" });
+    }
+    expect(deliver).not.toHaveBeenCalled();
+  });
+
+  it("says when the text went in through the pasteboard, without the text", async () => {
+    const { inject } = desktop({ kind: "delivered", pasted: true });
+    const result = await inject(request({ kind: "type-text", text: "Ærlig!" }), context, 30_000);
+    expect(text(result.stdout)).toBe("pasted");
+  });
+
+  it("reads the hinge, and says nothing when the desktop cannot", async () => {
+    const signal = new AbortController().signal;
+    const { deliver } = desktop({ kind: "delivered", foldDegrees: 180 });
+    const read = simulatorFoldThroughDesktop({ deliver });
+    await expect(read(udid as never, 3_000, signal)).resolves.toBe(180);
+    expect(deliver).toHaveBeenCalledWith({ kind: "read-fold", udid, budgetMs: 3_000 }, signal);
+
+    const refused = desktop({ kind: "refused", reason: "not-booted", message: "off" });
+    await expect(
+      simulatorFoldThroughDesktop(refused)(udid as never, 3_000),
+    ).resolves.toBeUndefined();
+    const gone = simulatorFoldThroughDesktop({
+      deliver: async () => {
+        throw new Error("no desktop");
+      },
+    });
+    await expect(gone(udid as never, 3_000)).resolves.toBeUndefined();
   });
 
   it("sends typed text and keys, and never echoes the text back", async () => {

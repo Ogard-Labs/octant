@@ -1,5 +1,6 @@
 import {
   Activity,
+  BookOpen,
   Camera,
   ChevronDown,
   ChevronLeft,
@@ -14,6 +15,7 @@ import {
   RotateCw,
   Smartphone,
   Stop,
+  Tablet,
   Volume1,
   Volume2,
 } from "../ui/icons";
@@ -50,6 +52,8 @@ export interface DeviceToolbarControls {
   readonly recording: boolean;
   /** Only once the host reports that it can rotate this device. */
   readonly rotate: boolean;
+  /** Only once the host reports that this device has a hinge. */
+  readonly fold: boolean;
   /** Only once the host reports that it can press the volume keys. */
   readonly volume: boolean;
   readonly switchDevice: boolean;
@@ -284,6 +288,9 @@ export type DeviceMenuItem =
   | "open-url"
   | "record-screen"
   | "rotate"
+  | "fold-shut"
+  | "fold-half"
+  | "fold-flat"
   | "lock"
   | "volume-up"
   | "volume-down"
@@ -309,6 +316,13 @@ function deviceMenuItems(props: {
   }
   if (controls.rotate) {
     items.push({ value: "rotate", label: "Rotate", icon: <RotateCw size={16} /> });
+  }
+  if (controls.fold) {
+    items.push(
+      { value: "fold-shut", label: "Fold shut", icon: <Smartphone size={16} /> },
+      { value: "fold-half", label: "Fold half open", icon: <BookOpen size={16} /> },
+      { value: "fold-flat", label: "Open flat", icon: <Tablet size={16} /> },
+    );
   }
   if (controls.recordScreen) {
     items.push({

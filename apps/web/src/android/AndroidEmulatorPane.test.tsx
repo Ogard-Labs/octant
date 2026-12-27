@@ -123,6 +123,47 @@ describe("AndroidEmulatorPane", () => {
     );
   });
 
+  it("asks nothing once the host says this person acts without asking", async () => {
+    const requestApproval = vi.fn();
+    const execute = vi.fn(async () => ({ outcome: "succeeded" }));
+    const snapshot = vi.fn(async () => ({
+      sequence: 1,
+      snapshotAt: "2026-09-20T20:00:03.000Z",
+      sdk: discovery.sdk,
+      emulators: discovery.emulators,
+      active: [],
+      recentEvidence: [],
+      capabilities: { actsWithoutAsking: true },
+    }));
+    render(
+      <AndroidEmulatorPane
+        checkoutId={ids.checkout as never}
+        client={client({ execute, snapshot }) as never}
+        createUuid={uuidFactory()}
+        hostBridge={
+          {
+            getHostCapabilities: () => ({
+              sidebarVibrancySupported: false,
+              liveAndroidFrameSupported: true,
+            }),
+          } as never
+        }
+        requestApproval={requestApproval}
+        thread={thread as never}
+      />,
+    );
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Home" })).toBeEnabled());
+    expect(screen.queryByText(/Allow input on/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Home" }));
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "key-press", approval: { kind: "not-required" } }),
+      ),
+    );
+    expect(requestApproval).not.toHaveBeenCalled();
+  });
+
   it("offers Record screen only once the host reports it, and confirms starting but not stopping", async () => {
     const userEvent = (await import("@testing-library/user-event")).default;
     const user = userEvent.setup();

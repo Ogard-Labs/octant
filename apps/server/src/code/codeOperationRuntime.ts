@@ -110,6 +110,7 @@ import {
   type CodeCheckoutId,
   type CodeCheckoutIdentity,
   type AppleActionRequest,
+  type AppleSimulatorRequest,
   type AndroidEmulatorRequest,
   type CodeOperationCommand,
   type CodeOperationFailure,
@@ -232,6 +233,7 @@ import {
   approvalPostureOf,
   clampTurnAccessPosture,
   decidesCodeEffectsByApproval,
+  deviceEffectIsSettled,
   isAppleSimulatorInputKind,
   isAppleSimulatorOpenInputKind,
   isAndroidEmulatorInputKind,
@@ -586,7 +588,7 @@ export interface CodeOperationRuntimeOptions {
       summary: string,
       signal?: AbortSignal,
       offer?: { readonly canRememberForProject: true },
-    ) => Promise<CodeToolAskAnswer>;
+    ) => Promise<Exclude<CodeToolAskAnswer, { readonly kind: "kept-for-session" }>>;
   }) => AppManagedToolSet | undefined;
   readonly persistence: RuntimePersistence;
   /**
@@ -1768,6 +1770,12 @@ export interface CodeOperationRuntime {
   threadWithActiveTurnPosture?(
     thread: import("@octant/contracts").CodeThread,
   ): import("@octant/contracts").CodeThread;
+  /**
+   * Whether the thread's agent, or a helper acting for it, may run a device
+   * effect of this kind now with no card: the thread is on Auto, or a person
+   * allowed its device actions for the session. Never under Strict.
+   */
+  deviceEffectSettled?(windowId: WindowId, threadId: CodeThreadId, kind: string): boolean;
   /**
    * Whether a turn on the thread is being prepared, runs, or waits on the
    * person. A compaction is refused meanwhile.
@@ -3460,6 +3468,8 @@ export function createCodeOperationRuntime(
       );
     },
     threadWithActiveTurnPosture: (thread) => turns.threadWithActiveTurnPosture(thread),
+    deviceEffectSettled: (windowId, threadId, kind) =>
+      turns.deviceEffectSettled(windowId, threadId, kind),
     turnInProgress: (threadId) =>
       ownership.turnUnderWay(threadId) || fileReviewLeases.has(threadId),
     hasUnattendedHostTurn: (threadId) => turns.hasUnattendedHostTurn(threadId),
@@ -4191,6 +4201,9 @@ function approvalWording(
       ...("scheme" in effect.request && effect.request.scheme !== undefined
         ? [`Scheme: ${effect.request.scheme}`]
         : []),
+      ...("simulatorId" in effect.request && !("projectPath" in effect.request)
+        ? appManagementDetail(effect.request)
+        : []),
     ].join("\n");
   } else if (effect.kind === "android-action") {
     const input =
@@ -4411,6 +4424,26 @@ const NO_OPERATION = decodeCodeOperationId("00000000-0000-4000-8000-000000000000
 
 const APPROVAL_DETAIL_SUFFIX =
   "\n[Additional approval detail omitted; the exact effect remains digest-bound.]";
+
+/** What an app or settings action does to which app, as far as the card has room for it. */
+function appManagementDetail(request: AppleSimulatorRequest): ReadonlyArray<string> {
+  const { location } = request;
+  return [
+    ...(request.appPath === undefined ? [] : [`App: ${request.appPath}`]),
+    ...(request.bundleIdentifier === undefined ? [] : [`App: ${request.bundleIdentifier}`]),
+    ...(request.permission === undefined
+      ? []
+      : [`Permission: ${request.permissionChange ?? "grant"} ${request.permission}`]),
+    ...(location === undefined
+      ? []
+      : [
+          location === "none"
+            ? "Location: no override"
+            : `Location: ${location.latitude}, ${location.longitude}`,
+        ]),
+    ...(request.payload === undefined ? [] : [`Notification: ${request.payload}`]),
+  ];
+}
 
 function boundApprovalDetail(detail: string): string {
   const maximumBytes = MAX_CODE_OPERATION_TEXT_BYTES + 4_096;
@@ -4664,6 +4697,8 @@ interface ActiveTurn {
       readonly origin?: string;
       /** The ask offered "Remember for this Project". */
       readonly canRememberForProject?: true;
+      /** The ask offered Allow for this session. */
+      readonly canKeepForSession?: true;
       /**
        * Only a local window or a device the host's own person paired may
        * allow this ask; anyone else's allow is refused. A denial stands.
@@ -4919,6 +4954,12 @@ class RuntimeTurnController implements CodeOperationTurnPort {
   // Full access may open without approval, but recovery still needs the
   // original controller identity. Keeping this separate never manufactures a grant.
   readonly #boundBrowserContexts = new Set<string>();
+  /**
+   * The device actions a person allowed for the session: who and which thread,
+   * and the level it was answered at. In memory only, so a restarted host asks
+   * again.
+   */
+  readonly #deviceSessionAnswers = new Map<string, string>();
 
   readonly #spendReservations: Map<string, ReturnType<typeof decodeSpendCeilingReservationId>>;
   /** Mints the one-use approval a device effect the person allowed in the thread carries. */
@@ -7200,10 +7241,34 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const asked = await this.#deviceApprovalPrompt(active, effect);
     if (asked === undefined) return { status: "unavailable" };
     const { context, prompt } = asked;
-    const summary = boundProviderSummary(`${prompt.message}\n${prompt.detail}`);
+    // Outside Strict one answer may cover the thread: an agent testing an app
+    // builds, opens and taps dozens of times, and each is the same decision.
+    // What that answer covers is written on the card, so it is offered only
+    // where the card shows it whole.
+    const whole = `${prompt.message}\n${prompt.detail}`;
+    const withOffer = `${whole}\n${DEVICE_SESSION_OFFER}`;
+    const offersSession =
+      !this.#strict(active.thread.id) && boundProviderSummary(withOffer) === withOffer.trim();
+    const summary = boundProviderSummary(offersSession ? withOffer : whole);
     if (summary === undefined) return { status: "unavailable" };
-    const outcome = await this.#askToolApproval(active, summary, undefined, signal);
-    if (outcome !== "approved") return { status: outcome };
+    const outcome = await this.#askInThread(
+      active,
+      summary,
+      undefined,
+      signal,
+      offersSession ? { session: true } : undefined,
+    );
+    if (typeof outcome === "object" && outcome.kind === "kept-for-session") {
+      const level = this.#deviceSessionLevel(active.thread.id);
+      if (level !== undefined) {
+        this.#deviceSessionAnswers.set(
+          this.#deviceSessionKey(outcome.windowId ?? active.windowId, active.thread.id),
+          level,
+        );
+      }
+    } else if (outcome !== "approved") {
+      return { status: typeof outcome === "object" ? "unavailable" : outcome };
+    }
     try {
       const receipt = store.issue({
         windowId: active.windowId,
@@ -7217,6 +7282,46 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       // Host time recovery refuses to mint approvals; the effect stays refused.
       return { status: "unavailable" };
     }
+  }
+
+  /**
+   * Whose device answer covers a turn. The person's windows, the devices they
+   * paired at Full and the turns the host starts for them share one; a device
+   * held to less keeps its own, as it does for Allow input, so what it allows
+   * never reaches further than its own turns.
+   */
+  #deviceSessionKey(windowId: WindowId, threadId: CodeThreadId): string {
+    const holder =
+      isRoutineHostScope(windowId) || this.#options.actsAsPerson?.(windowId) === true
+        ? "person"
+        : String(windowId);
+    return `${holder}:${String(threadId)}`;
+  }
+
+  /** The level a session answer is given at, as the running turn holds it. */
+  #deviceSessionLevel(threadId: CodeThreadId): string | undefined {
+    const stored = this.#options.persistence.readCodeThread(threadId);
+    if (stored === undefined) return undefined;
+    const thread = this.threadWithActiveTurnPosture(stored);
+    return `${thread.executionPolicy}:${thread.autoApprove === true}`;
+  }
+
+  /** See {@link CodeOperationRuntime.deviceEffectSettled}. */
+  deviceEffectSettled(windowId: WindowId, threadId: CodeThreadId, kind: string): boolean {
+    const stored = this.#options.persistence.readCodeThread(threadId);
+    if (stored === undefined || stored.lifecycle !== "active") return false;
+    const thread = this.threadWithActiveTurnPosture(stored);
+    if (!decidesCodeEffectsByApproval(thread.executionPolicy)) return false;
+    const answeredAt = this.#deviceSessionAnswers.get(this.#deviceSessionKey(windowId, threadId));
+    return deviceEffectIsSettled({
+      kind,
+      strict: this.#strict(threadId),
+      origin: "agent",
+      autoApprove: thread.executionPolicy === "approval-gated" && thread.autoApprove === true,
+      // The answer counts at the level it was given at and at no other.
+      allowedForSession:
+        answeredAt !== undefined && answeredAt === this.#deviceSessionLevel(threadId),
+    });
   }
 
   /**
@@ -7690,7 +7795,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     summary: string,
     origin: string | undefined,
     signal?: AbortSignal,
-    offer?: { readonly canRememberForProject: true },
+    offer?: { readonly canRememberForProject: true } | { readonly session: true },
     personOnly?: true,
   ): Promise<CodeToolAskAnswer> {
     if (signal?.aborted || active.abort.signal.aborted || active.toolApprovals.size >= 4)
@@ -7728,7 +7833,11 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           const abort = () => finish("cancelled");
           active.toolApprovals.set(String(approvalId), {
             ...(origin === undefined ? {} : { origin }),
-            ...(offer === undefined ? {} : { canRememberForProject: true }),
+            ...(offer === undefined
+              ? {}
+              : "session" in offer
+                ? { canKeepForSession: true }
+                : { canRememberForProject: true }),
             ...(personOnly === undefined ? {} : { personOnly }),
             finish,
           });
@@ -7746,7 +7855,11 @@ class RuntimeTurnController implements CodeOperationTurnPort {
                 action: "provider-tool",
                 summary,
                 ...(callingTool === undefined ? {} : { toolCallId: callingTool }),
-                ...(offer === undefined ? {} : { canRememberForProject: true }),
+                ...(offer === undefined
+                  ? {}
+                  : "session" in offer
+                    ? { answers: { session: "offered" as const } }
+                    : { canRememberForProject: true }),
               },
             });
             active.cursor = frame.cursor;
@@ -7832,6 +7945,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
   }
 
   withdrawThreadAsks(threadId: string): void {
+    for (const key of this.#deviceSessionAnswers.keys())
+      if (key.endsWith(`:${threadId}`)) this.#deviceSessionAnswers.delete(key);
     for (const active of this.#ownership.active.values()) {
       if (String(active.thread.id) !== threadId) continue;
       for (const ask of active.toolApprovals.values()) ask.finish("cancelled");
@@ -7999,14 +8114,23 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       // "Remember for this Project" stands only on an ask that offered it.
       const rememberedBy =
         toolApproval.canRememberForProject === true ? input.rememberedForProjectBy : undefined;
+      // So does Allow for this session. This ask is Octant's own, not the
+      // provider's, so whether the provider keeps answers does not decide it.
+      const kept =
+        input.decision === "approved" &&
+        input.keepForSession === true &&
+        toolApproval.canKeepForSession === true;
       toolApproval.finish(
         input.decision !== "approved"
           ? "denied"
-          : rememberedBy === undefined
-            ? "approved"
-            : { kind: "remembered-for-project", approver: rememberedBy },
+          : kept
+            ? { kind: "kept-for-session", windowId: input.windowId }
+            : rememberedBy === undefined
+              ? "approved"
+              : { kind: "remembered-for-project", approver: rememberedBy },
       );
-      if (ownerCurrent === undefined) this.#recordApprovalAnswered(active, input, input.decision);
+      if (ownerCurrent === undefined)
+        this.#recordApprovalAnswered(active, input, input.decision, undefined, kept);
       return answeredTurnState(active.state);
     }
     if (active === undefined || providerRequestId === undefined)
@@ -9049,7 +9173,12 @@ class RuntimeTurnController implements CodeOperationTurnPort {
             const bounded = boundProviderSummary(summary);
             return bounded === undefined
               ? Promise.resolve("cancelled")
-              : this.#askInThread(active, bounded, undefined, signal, offer);
+              : this.#askInThread(active, bounded, undefined, signal, offer).then((answer) =>
+                  // Only an ask that offers a session answer can get one.
+                  typeof answer === "object" && answer.kind === "kept-for-session"
+                    ? "approved"
+                    : answer,
+                );
           },
         }),
         createCodeAppManagedTools({
@@ -9065,6 +9194,8 @@ class RuntimeTurnController implements CodeOperationTurnPort {
           deviceApproval: {
             request: (effect, signal) => this.#askDeviceApproval(active, effect, signal),
           },
+          deviceEffectSettled: (kind) =>
+            this.deviceEffectSettled(active.windowId, active.thread.id, kind),
           pullRequestApproval: {
             request: (command, signal) => this.#askPullRequestApproval(active, command, signal),
             requestCreate: (commands, signal) =>
@@ -12023,6 +12154,10 @@ const boundProviderFailureMessage = (text: string): string | undefined =>
 // Tool inputs, approval descriptions, and task text are provider-sized (an
 // ACP terminal command can carry a whole heredoc); the journal only keeps the
 // head of one that will not fit, never the turn's failure.
+/** What Allow for this session covers on a device card, said on the card itself. */
+const DEVICE_SESSION_OFFER =
+  "Allow for this session covers every Simulator and emulator action on this thread while it stays at this access level.";
+
 function boundProviderSummary(text: string): string | undefined {
   return boundProviderText(text, MAX_CODE_OPERATION_SUMMARY_BYTES, SUMMARY_SUFFIX);
 }

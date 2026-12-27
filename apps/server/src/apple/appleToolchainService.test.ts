@@ -102,6 +102,7 @@ interface ExecutionContext {
   readonly executionPolicy: "plan" | "approval-gated" | "full-access";
   readonly approvalValid: boolean;
   readonly inputGranted?: boolean;
+  readonly settled?: boolean;
 }
 
 const context: ExecutionContext = {
@@ -3095,7 +3096,290 @@ describe("AppleToolchainService Rotate", () => {
       recordScreen: true,
       volume: true,
       rotate: true,
+      longPress: true,
+      pinch: true,
     });
+  });
+});
+
+describe("AppleToolchainService app management", () => {
+  const actor = {
+    kind: "local-user" as const,
+    actorId: "30000000-0000-4000-8000-000000000099" as never,
+  };
+  const app = "app.octant.fixture";
+
+  function managementService(
+    options: {
+      readonly reply?: Parameters<typeof processResult>;
+      readonly realpath?: (path: string) => Promise<string>;
+      readonly onRun?: (argv: ReadonlyArray<string>) => void;
+    } = {},
+  ) {
+    const discovery = discoveryExecutor();
+    const managed = new Set(["install", "uninstall", "launch", "push", "privacy", "ui"]);
+    const execute = vi.fn(async (input: Parameters<typeof discovery>[0]) => {
+      const command = input.argv[2] ?? "";
+      if (!managed.has(command) && command !== "location" && command !== "listapps")
+        return await discovery(input);
+      options.onRun?.(input.argv);
+      return processResult(...(options.reply ?? []));
+    });
+    const artifacts: string[] = [];
+    const captureDirectory = mkdtempSync(join(artifactFixture, "captures-"));
+    const service = new AppleToolchainService({
+      execute,
+      captureDirectory,
+      writeArtifact: async (_reference: string, bytes: Uint8Array) => {
+        artifacts.push(new TextDecoder().decode(bytes));
+      },
+      realpath: options.realpath ?? (async (path: string) => path),
+      now: () => "2026-10-14T20:00:00.000Z",
+      newId: () => "30000000-0000-4000-8000-000000000012",
+    });
+    const ran = () =>
+      execute.mock.calls
+        .map(([input]) => input)
+        .filter((input) => managed.has(input.argv[2] ?? "") || input.argv[2] === "location");
+    return { service, ran, artifacts, captureDirectory };
+  }
+
+  const managed = (overrides: Partial<AppleSimulatorRequest>) =>
+    simulatorRequest({
+      bundleIdentifier: undefined,
+      requestedBy: actor,
+      approval: { kind: "approved", approvalId: ids.approval as never },
+      ...overrides,
+    });
+
+  it("installs an app from inside the checkout and may read nothing else for it", async () => {
+    const { service, ran } = managementService();
+    await service.discover(discoveryRequest, context);
+
+    const evidence = await service.execute(
+      managed({ kind: "install", appPath: "build/Fixture.app" as never }),
+      context,
+    );
+
+    expect(evidence).toMatchObject({ outcome: "succeeded", requestedBy: actor });
+    expect(evidence.diagnostics[0]?.message).toBe("install completed (build/Fixture.app)");
+    const appPath = join(context.checkoutRoot, "build/Fixture.app");
+    expect(ran()).toEqual([
+      expect.objectContaining({
+        argv: ["xcrun", "simctl", "install", ids.simulator, appPath],
+        additionalReadRoots: [appPath],
+      }),
+    ]);
+  });
+
+  it.each([
+    ["a link leads out of the checkout", "build/Fixture.app"],
+    ["is named by its place outside the checkout", "/Applications/Other.app"],
+  ])("installs nothing that %s", async (_name, appPath) => {
+    const { service, ran } = managementService({
+      realpath: async (path) => (path.endsWith("Fixture.app") ? "/Applications/Other.app" : path),
+    });
+    await service.discover(discoveryRequest, context);
+
+    const evidence = await service.execute(
+      managed({ kind: "install", appPath: appPath as never }),
+      context,
+    );
+
+    expect(evidence.outcome).toBe("failed");
+    expect(evidence.diagnostics[0]?.message).toContain("app-not-found");
+    expect(JSON.stringify(evidence)).not.toContain("/Applications/Other.app");
+    expect(ran()).toEqual([]);
+  });
+
+  it("hands a push payload over in a private file, removes it, and records none of it", async () => {
+    const payload = '{"aps":{"alert":"Your code is 482913"}}';
+    let handed: { readonly path: string; readonly text: string } | undefined;
+    const { service, artifacts } = managementService({
+      onRun: (argv) => {
+        const path = String(argv[5]);
+        handed = { path, text: readFileSync(path, "utf8") };
+      },
+    });
+    await service.discover(discoveryRequest, context);
+
+    const evidence = await service.execute(
+      managed({ kind: "push", bundleIdentifier: app as never, payload }),
+      context,
+    );
+
+    expect(evidence.outcome).toBe("succeeded");
+    expect(handed?.text).toBe(payload);
+    expect(existsSync(handed?.path ?? "")).toBe(false);
+    expect(JSON.stringify([evidence, artifacts])).not.toContain("482913");
+  });
+
+  it.each([
+    ["push", { bundleIdentifier: app as never, payload: '{"aps":{"alert":"482913"}}' }],
+    ["set-location", { location: { latitude: 48.2913, longitude: 10 } }],
+  ] as const)("keeps what a failed %s quotes back out of the evidence", async (kind, fields) => {
+    const { service, artifacts } = managementService({
+      reply: ["", { exitCode: 1, stderr: "refused 482913 and 48.2913" }],
+    });
+    await service.discover(discoveryRequest, context);
+
+    const evidence = await service.execute(managed({ kind, ...fields }), context);
+
+    expect(evidence.outcome).toBe("failed");
+    expect(JSON.stringify([evidence, artifacts])).not.toMatch(/482913|48\.2913/);
+  });
+
+  it("stops at the first setting the Simulator refuses", async () => {
+    const { service, ran } = managementService({ reply: ["", { exitCode: 1, stderr: "no" }] });
+    await service.discover(discoveryRequest, context);
+    const evidence = await service.execute(
+      managed({ kind: "set-appearance", appearance: "dark", textSize: "large" }),
+      context,
+    );
+    expect(evidence.outcome).toBe("failed");
+    expect(ran()).toHaveLength(1);
+  });
+
+  it("returns the installed apps as a log the caller can read", async () => {
+    const { service } = managementService({
+      reply: [
+        `{\n    "${app}" =     {\n        ApplicationType = User;\n        CFBundleName = Fixture;\n    };\n}\n`,
+      ],
+    });
+    await service.discover(discoveryRequest, context);
+    const evidence = await service.execute(
+      managed({ kind: "list-apps", approval: { kind: "not-required" } }),
+      { ...context, executionPolicy: "plan" },
+    );
+    expect(evidence.outcome).toBe("succeeded");
+    expect(evidence.artifacts[0]?.kind).toBe("log");
+  });
+
+  it("asks before it changes an app, unless the host already settled it, and never in Plan", async () => {
+    const { service, ran } = managementService();
+    const gated = { ...context, executionPolicy: "approval-gated" as const, approvalValid: false };
+    await service.discover(discoveryRequest, gated);
+    const launch = managed({
+      kind: "launch",
+      bundleIdentifier: app as never,
+      approval: { kind: "not-required" },
+    });
+
+    expect((await service.execute(launch, gated)).outcome).toBe("unauthorized");
+    expect(
+      (
+        await service.execute(
+          { ...launch, actionId: "30000000-0000-4000-8000-000000000013" as never },
+          { ...context, executionPolicy: "plan", settled: true },
+        )
+      ).outcome,
+    ).toBe("unauthorized");
+    expect(ran()).toEqual([]);
+
+    expect(
+      (
+        await service.execute(
+          { ...launch, actionId: "30000000-0000-4000-8000-000000000014" as never },
+          { ...gated, approvalValid: true, settled: true },
+        )
+      ).outcome,
+    ).toBe("succeeded");
+    expect(ran()).toHaveLength(1);
+  });
+});
+
+describe("AppleToolchainService Fold", () => {
+  const actor = {
+    kind: "local-user" as const,
+    actorId: "30000000-0000-4000-8000-000000000099" as never,
+  };
+
+  function foldService(options: { readonly folds: boolean; readonly hinge?: number }) {
+    const deliver = vi.fn(async (_input: SimulatorDeviceInput) => ({ kind: "delivered" as const }));
+    const readSimulatorFold = vi.fn(async () => options.hinge);
+    const discovery = discoveryExecutor();
+    const execute = vi.fn(async (input: Parameters<typeof discovery>[0]) => {
+      const command = input.argv.join(" ");
+      if (command === "xcrun simctl list devices available --json") {
+        const type = options.folds ? "iPhone-Duo" : "iPhone-17";
+        return processResult(
+          JSON.stringify({
+            devices: {
+              "com.apple.CoreSimulator.SimRuntime.iOS-27-1": [
+                {
+                  name: "Phone",
+                  udid: ids.simulator,
+                  state: "Booted",
+                  isAvailable: true,
+                  deviceTypeIdentifier: `com.apple.CoreSimulator.SimDeviceType.${type}`,
+                },
+              ],
+            },
+          }),
+        );
+      }
+      if (input.argv[4] === "screenshot") {
+        writeFileSync(String(input.argv.at(-1)), new Uint8Array([137, 80, 78, 71]));
+        return processResult("");
+      }
+      return await discovery(input);
+    });
+    const service = new AppleToolchainService({
+      execute,
+      injectSimulatorInput: simulatorInputThroughDesktop({ deliver }),
+      readSimulatorFold,
+      captureDirectory: mkdtempSync(join(artifactFixture, "fold-")),
+      writeArtifact: async () => undefined,
+      realpath: async (path: string) => path,
+      now: () => "2026-10-14T20:00:00.000Z",
+      newId: () => "30000000-0000-4000-8000-000000000012",
+    });
+    const captured = () =>
+      execute.mock.calls.map(([input]) => input.argv).find((argv) => argv[4] === "screenshot");
+    return { service, deliver, readSimulatorFold, captured };
+  }
+
+  const foldRequest = simulatorRequest({
+    kind: "fold",
+    bundleIdentifier: undefined,
+    requestedBy: actor,
+    degrees: 130,
+    approval: { kind: "approved", approvalId: ids.approval as never },
+  });
+
+  it("offers and sends a fold only for a Simulator with a hinge", async () => {
+    const duo = foldService({ folds: true });
+    await duo.service.discover(discoveryRequest, context);
+    expect(duo.service.snapshot(context).capabilities.foldable).toEqual([ids.simulator]);
+    const folded = await duo.service.execute(foldRequest, context);
+    expect(folded.outcome).toBe("succeeded");
+    expect(folded.diagnostics[0]?.message).toBe("fold completed (130 degrees)");
+    expect(duo.deliver.mock.calls[0]?.[0]).toMatchObject({ kind: "fold", degrees: 130 });
+
+    const flat = foldService({ folds: false });
+    await flat.service.discover(discoveryRequest, context);
+    expect(flat.service.snapshot(context).capabilities.foldable).toBeUndefined();
+    const refused = await flat.service.execute(foldRequest, context);
+    expect(refused.outcome).toBe("failed");
+    expect(refused.diagnostics[0]?.message).toContain("no-hinge");
+    expect(flat.deliver).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["the inner screen of an open one", { folds: true, hinge: 130 }, true],
+    ["the outer screen of a closed one", { folds: true, hinge: 0 }, false],
+    ["the only screen when the hinge cannot be read", { folds: true }, false],
+    ["the only screen of one with no hinge", { folds: false, hinge: 180 }, false],
+  ] as const)("captures %s", async (_name, options, inner) => {
+    const { service, captured, readSimulatorFold } = foldService(options);
+    await service.discover(discoveryRequest, context);
+    await service.execute(
+      simulatorRequest({ kind: "screenshot", bundleIdentifier: undefined }),
+      context,
+    );
+    expect(captured()).toBeDefined();
+    expect(captured()?.includes("--display=primary-1")).toBe(inner);
+    expect(readSimulatorFold).toHaveBeenCalledTimes(options.folds ? 1 : 0);
   });
 });
 
@@ -3122,7 +3406,35 @@ describe("AppleToolchainService Simulator input", () => {
       recordScreen: true,
       volume: true,
       rotate: true,
+      longPress: true,
+      pinch: true,
     });
+  });
+
+  it("says that pasted text is on the Simulator's pasteboard, and still never records it", async () => {
+    const service = new AppleToolchainService({
+      execute: discoveryExecutor(),
+      injectSimulatorInput: simulatorInputThroughDesktop({
+        deliver: async () => ({ kind: "delivered", pasted: true }),
+      }),
+      writeArtifact: async () => undefined,
+      realpath: async (path: string) => path,
+      now: () => "2026-10-14T20:00:00.000Z",
+      newId: () => "30000000-0000-4000-8000-000000000012",
+    });
+    await service.discover(discoveryRequest, context);
+    const evidence = await service.execute(
+      simulatorRequest({
+        kind: "type-text",
+        bundleIdentifier: undefined,
+        requestedBy: actor,
+        text: "Ærlig talt!",
+      }),
+      context,
+    );
+    expect(evidence.outcome).toBe("succeeded");
+    expect(evidence.diagnostics[0]?.message).toContain("pasted from the Simulator's pasteboard");
+    expect(JSON.stringify(evidence)).not.toContain("Ærlig");
   });
 
   it("hands a volume key to the device helper as the key the person pressed", async () => {

@@ -32,12 +32,14 @@ import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { radii, useTheme } from "../../design-system";
 import { samePolledValue } from "../runtime/usePolledResource";
 import {
+  HOLD_AFTER_MS,
   MAX_SIMULATOR_TEXT_LENGTH,
   SIMULATOR_INPUT_NOTE,
   appleProjectAtRoot,
   jpegDataUrl,
   jpegSize,
   drawnScreenIn,
+  hasMoved,
   pictureIsTurned,
   screenFacing,
   shownSimulatorId,
@@ -102,6 +104,8 @@ const SNAPSHOT_POLL_MS = 5_000;
  * none by now will not, since a still screen sends nothing more.
  */
 const FIRST_PICTURE_MS = 5_000;
+/** How long the host gets to read the screen a fold lit before the view is asked for again. */
+const NEW_SCREEN_MS = 300;
 
 /**
  * A Code thread's Simulator on the phone: the booted Simulators to choose
@@ -150,6 +154,7 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
   const [, setGrantEpoch] = useState(0);
   const inputFlight = useRef(Promise.resolve());
   const touchDown = useRef<TouchSample | undefined>(undefined);
+  const holding = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   // A live frame leaves the screen as soon as the app does, so the app
   // switcher never keeps a picture of the device, and the stream stops with it.
@@ -162,6 +167,13 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
 
   // A view closed while a finger was down must not leave the list around it frozen.
   useEffect(() => () => onTouchingScreen?.(false), [onTouchingScreen]);
+  // Nor may a finger resting then become a hold on a Simulator no longer shown.
+  useEffect(
+    () => () => {
+      if (holding.current !== undefined) clearTimeout(holding.current);
+    },
+    [],
+  );
 
   useEffect(() => {
     const abort = new AbortController();
@@ -297,10 +309,25 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
       let pendingBytes: Uint8Array | undefined;
       let frameRaf: number | undefined;
       let lastCommittedAt = 0;
+      let firstSize: Size | undefined;
+      let otherScreen = false;
       const commitFrame = (jpeg: Uint8Array) => {
         lastBytes = jpeg;
         lastCommittedAt = Date.now();
         const size = jpegSize(jpeg);
+        // The size the view opened with is the size a touch is measured by. A
+        // Simulator that folds lights another screen, so its view is asked for
+        // again once the host has had time to read the new one.
+        if (otherScreen) return;
+        if (firstSize !== undefined && size !== undefined && !sameScreen(firstSize, size)) {
+          otherScreen = true;
+          setLive({ status: "connecting" });
+          setTimeout(() => {
+            if (!left) setViewAttempt((value) => value + 1);
+          }, NEW_SCREEN_MS);
+          return;
+        }
+        firstSize ??= size;
         setLive({
           status: "live",
           screen: watch.screen,
@@ -350,7 +377,7 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
       clearTimeout(noPicture);
       // The host or the connection stopped the frames. The view does not
       // reconnect on its own: the person decides, with Reconnect.
-      if (!left) setLive({ status: "ended", message: ending });
+      if (!left && !otherScreen) setLive({ status: "ended", message: ending });
     })();
     return () => {
       left = true;
@@ -368,6 +395,7 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
     executionPolicy: thread.executionPolicy,
     grantLive,
     canAskApproval: requestApproval !== undefined,
+    actsWithoutAsking: runtime?.capabilities?.actsWithoutAsking === true,
   });
 
   const send = useCallback(
@@ -454,6 +482,10 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
     atMs: Date.now(),
   });
   const touching = (value: boolean) => onTouchingScreen?.(value);
+  const stopHolding = () => {
+    if (holding.current !== undefined) clearTimeout(holding.current);
+    holding.current = undefined;
+  };
 
   const styles = useMemo(
     () =>
@@ -590,11 +622,28 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
           onLayout={(event) => setStage(event.nativeEvent.layout)}
           onMoveShouldSetResponder={() => live.status === "live"}
           onResponderGrant={(event) => {
-            touchDown.current = touchAt(event);
+            const down = touchAt(event);
+            touchDown.current = down;
             touching(true);
+            stopHolding();
+            if (runtime?.capabilities?.longPress !== true || access.kind !== "open") return;
+            // Sent while the finger still rests, so the device answers a hold
+            // when a person expects it to rather than after they let go.
+            holding.current = setTimeout(() => {
+              holding.current = undefined;
+              touchDown.current = undefined;
+              if (screen === undefined) return;
+              const held = simulatorGestureFrom(down, down, stage, screen, turned);
+              if (held?.kind === "tap") sendInput({ kind: "long-press", point: held.point });
+            }, HOLD_AFTER_MS);
+          }}
+          onResponderMove={(event) => {
+            const down = touchDown.current;
+            if (down !== undefined && hasMoved(down, touchAt(event))) stopHolding();
           }}
           onResponderRelease={(event) => {
             touching(false);
+            stopHolding();
             const down = touchDown.current;
             touchDown.current = undefined;
             if (access.kind !== "open") {
@@ -617,6 +666,7 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
           }}
           onResponderTerminate={() => {
             // Something else took the finger; half a gesture is not sent.
+            stopHolding();
             touchDown.current = undefined;
             touching(false);
           }}
@@ -717,6 +767,14 @@ export function SimulatorSurfacePanel(props: SimulatorSurfacePanelProps) {
         </Text>
       )}
     </View>
+  );
+}
+
+/** Whether two pictures are of one screen, which may have turned between them. */
+function sameScreen(first: Size, next: Size): boolean {
+  return (
+    (first.width === next.width && first.height === next.height) ||
+    (first.width === next.height && first.height === next.width)
   );
 }
 

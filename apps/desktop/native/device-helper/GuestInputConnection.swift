@@ -98,6 +98,13 @@ final class GuestInputConnection {
             IndigoDigitizerEvent(pointOne: DigitizerPoint(x: x, y: y), eventType: phase))
     }
 
+    /// Two fingers in one event, so the guest never sees one of them alone.
+    func touch(phase: DigitizerEventType, first: DigitizerPoint, second: DigitizerPoint) throws {
+        try send(
+            "IndigoDigitizerEvent",
+            IndigoDigitizerEvent(pointOne: first, pointTwo: second, eventType: phase))
+    }
+
     func key(usage: UInt64, state: HIDButtonState) throws {
         try send("IndigoKeyboardButtonEvent", IndigoKeyboardButtonEvent(usageCode: usage, state: state))
     }

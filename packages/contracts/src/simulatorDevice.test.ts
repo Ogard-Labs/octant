@@ -51,6 +51,30 @@ describe("Simulator device input", () => {
     ).toThrow();
   });
 
+  it("accepts a hold, a pinch and a fold within their limits, and nothing past them", () => {
+    const base = { udid, budgetMs: 30_000 };
+    const at = { x: 600, y: 900 };
+    const hold = { ...base, kind: "long-press", point: at, holdMs: 800 };
+    const pinch = { ...base, kind: "pinch", center: at, scale: 2, durationMs: 400 };
+    const fold = { ...base, kind: "fold", degrees: 130 };
+    for (const input of [hold, pinch, fold, { ...base, kind: "read-fold" }]) {
+      expect(decodeSimulatorDeviceInput(input)).toEqual(input);
+    }
+    for (const input of [
+      { ...hold, holdMs: 100 },
+      { ...hold, holdMs: 60_000 },
+      { ...pinch, scale: 0 },
+      { ...pinch, scale: 11 },
+      { ...fold, degrees: 181 },
+      { ...fold, degrees: -1 },
+    ]) {
+      expect(() => decodeSimulatorDeviceInput(input)).toThrow();
+    }
+    expect(
+      decodeSimulatorDeviceInputResult({ kind: "delivered", foldDegrees: 180, pasted: true }),
+    ).toEqual({ kind: "delivered", foldDegrees: 180, pasted: true });
+  });
+
   it("refuses a destination that is not a Simulator identifier", () => {
     expect(() =>
       decodeSimulatorDeviceInput({

@@ -459,6 +459,18 @@ describe("Android toolchain routes", () => {
     inputGrants.mockReturnValue([]);
     const ungranted = await (await handler(request(body)))?.json();
     expect(ungranted.snapshot.inputGrants).toBeUndefined();
+    expect(ungranted.snapshot.capabilities?.actsWithoutAsking).toBeUndefined();
+
+    // The host settles what this reader does, so the pane stops asking.
+    const settled = createAndroidToolchainRouteHandler({
+      windowAuthorityStore: authorityStore(),
+      resolveContext: async () => ({ ...context, settled: true }),
+      service,
+      inputGrants,
+      now: () => 2,
+    });
+    const free = await (await settled(request(body)))?.json();
+    expect(free.snapshot.capabilities).toEqual({ actsWithoutAsking: true });
   });
 
   it("names how the emulator screen reaches the pane", async () => {

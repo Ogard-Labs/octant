@@ -3,6 +3,7 @@ import {
   decodeSimulatorUiDescription,
   type SimulatorUiDescription,
 } from "@octant/contracts/simulator-device";
+import type { FingerPath } from "./pinchPath";
 import {
   createNativeHelperShutdown,
   type NativeHelperChild,
@@ -17,7 +18,15 @@ import {
 export type DeviceHelperRequest =
   /** Asks the helper what it is attached to; delivers nothing. */
   | { readonly op: "hello" }
-  | { readonly op: "tap"; readonly x: number; readonly y: number }
+  /** With `holdMs` the finger stays down that long, which the device reads as a long press. */
+  | { readonly op: "tap"; readonly x: number; readonly y: number; readonly holdMs?: number }
+  /** Two fingers that go down, move and lift together. */
+  | {
+      readonly op: "pinch";
+      readonly first: FingerPath;
+      readonly second: FingerPath;
+      readonly durationMs: number;
+    }
   | {
       readonly op: "swipe";
       readonly fromX: number;
@@ -58,9 +67,18 @@ export type DeviceHelperRequest =
   | { readonly op: "rotate"; readonly orientation?: "portrait" | "landscape" }
   /** Reads which way the Simulator shows its screen now, from a screenshot's size; changes nothing. */
   | { readonly op: "orientation" }
+  /** Sets the hinge of a Simulator that folds: 0 is shut and 180 is flat. */
+  | { readonly op: "fold"; readonly degrees: number }
+  /** Reads the hinge angle of a Simulator that folds; changes nothing. */
+  | { readonly op: "read-fold" }
   /** Reads the booted Simulator's live accessibility hierarchy in tap pixels; changes nothing. */
   | {
       readonly op: "describe-ui";
+      /**
+       * The screen that is lit, on a Simulator that folds. The helper itself
+       * knows only the size of the one a device type calls its main screen.
+       */
+      readonly screen?: { readonly width: number; readonly height: number };
       readonly feedback?: true;
       readonly maxElements?: number;
       readonly timeoutMs?: number;
@@ -71,8 +89,14 @@ export type DeviceHelperReply =
       readonly status: "delivered";
       /** The device's screen in pixels, when the helper reported one. */
       readonly screen?: { readonly width: number; readonly height: number };
+      /** The screen's size can change without this helper being asked to change it. */
+      readonly screenMayChange?: true;
       /** After a rotate: which way the Simulator sits now. */
       readonly orientation?: "portrait" | "landscape";
+      /** After a fold or a fold read: the hinge angle. */
+      readonly foldDegrees?: number;
+      /** After typed text: it went in through the Simulator's pasteboard, not as keys. */
+      readonly pasted?: true;
       /** After a `describe-ui`: the Simulator's on-screen accessibility elements in tap pixels. */
       readonly ui?: SimulatorUiDescription;
     }

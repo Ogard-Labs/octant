@@ -295,7 +295,7 @@ import {
 } from "./providers";
 import type { ServerStart } from "./serverShape";
 import type { HarnessWiring } from "./harness";
-import type { AuthorityWiring } from "./authority";
+import { scopeActsAsPerson, type AuthorityWiring } from "./authority";
 import type { FoundationsWiring } from "./foundations";
 import type { AgentRunsWiring } from "./agentRuns";
 import type { IntegrationsWiring } from "./integrations";
@@ -1562,6 +1562,8 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         codeOperationRuntime?.validateAppleApproval(windowId, request),
       validateAndroidApproval: (windowId, request) =>
         codeOperationRuntime?.validateAndroidApproval(windowId, request),
+      settledForAgent: (windowId, threadId, kind) =>
+        codeOperationRuntime?.deviceEffectSettled?.(windowId, threadId, kind) === true,
     });
     let terminalProcessPort: TerminalProcessPort | undefined;
     let repositoryTestProcessPort: RepositoryTestProcessPort | undefined;
@@ -2786,11 +2788,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                 : { status: "refused", reason: "the host did not start the turn." };
             },
           }),
-        actsAsPerson: (windowId) =>
-          !isRoutineHostScope(windowId) &&
-          !deps.isRestrictedDeviceScope(windowId) &&
-          (deps.isPairedDeviceScope(windowId) ||
-            deps.windowAuthorityStore.listWindowIds().includes(windowId)),
+        actsAsPerson: (windowId) => scopeActsAsPerson(deps, windowId),
         changeThreadLevel: async ({ windowId, threadId, executionPolicy, planReturnPolicy }) => {
           const thread = persistence.readCodeThread(threadId);
           if (thread === undefined) return false;

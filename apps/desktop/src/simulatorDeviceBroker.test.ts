@@ -152,6 +152,140 @@ describe("Simulator input delivery", () => {
     ]);
   });
 
+  it("holds a long press for its whole time and pinches around the point it is given", async () => {
+    const { fake, send } = helpers((sent) =>
+      sent.op === "hello"
+        ? { status: "delivered", screen: { width: 1200, height: 2600 } }
+        : { status: "delivered" },
+    );
+    const deliver = createSimulatorInputDelivery(fake);
+
+    await expect(
+      deliver({
+        kind: "long-press",
+        udid,
+        budgetMs: 30_000,
+        point: { x: 600, y: 650 },
+        holdMs: 800,
+      }),
+    ).resolves.toEqual({ kind: "delivered" });
+    await expect(
+      deliver({
+        kind: "pinch",
+        udid,
+        budgetMs: 30_000,
+        center: { x: 600, y: 1300 },
+        scale: 2,
+        durationMs: 400,
+      }),
+    ).resolves.toEqual({ kind: "delivered" });
+
+    const [, hold, pinch] = send.mock.calls.map(([, sent]) => sent);
+    expect(hold).toEqual({ op: "tap", x: 0.5, y: 0.25, holdMs: 800 });
+    expect(pinch).toMatchObject({ op: "pinch", durationMs: 400 });
+    if (pinch?.op !== "pinch") throw new Error("The second input is the pinch.");
+    expect((pinch.first.to.y + pinch.second.to.y) / 2).toBeCloseTo(0.5);
+    expect(pinch.first.to.x).toBeCloseTo(0.5);
+  });
+
+  it("refuses a pinch with no room for two fingers instead of zooming by some other amount", async () => {
+    const { fake, send } = helpers(() => ({
+      status: "delivered",
+      screen: { width: 1200, height: 2600 },
+    }));
+    const deliver = createSimulatorInputDelivery(fake);
+    const pinch = { kind: "pinch", udid, budgetMs: 30_000, scale: 2, durationMs: 400 } as const;
+
+    await expect(deliver({ ...pinch, center: { x: 5, y: 5 } })).resolves.toMatchObject({
+      kind: "refused",
+      reason: "no-room-to-pinch",
+    });
+    await expect(deliver({ ...pinch, center: { x: 1300, y: 5 } })).resolves.toMatchObject({
+      kind: "refused",
+      reason: "point-off-screen",
+    });
+    expect(send.mock.calls.map(([, sent]) => sent.op)).toEqual(["hello"]);
+  });
+
+  it("does not start a long press or a pinch that the deadline would cut off part-way", async () => {
+    let clock = 0;
+    const { fake, send } = helpers((sent) => {
+      if (sent.op === "hello") clock += 25_000;
+      return { status: "delivered", screen: { width: 1200, height: 2600 } };
+    });
+    const deliver = createSimulatorInputDelivery(fake, { now: () => clock });
+
+    await expect(
+      deliver({
+        kind: "long-press",
+        udid,
+        budgetMs: 30_000,
+        point: { x: 600, y: 650 },
+        holdMs: 3_000,
+      }),
+    ).resolves.toMatchObject({ kind: "unavailable", reason: "deadline-passed" });
+    expect(send.mock.calls.map(([, sent]) => sent.op)).toEqual(["hello"]);
+  });
+
+  it("measures a tap by the screen that is lit after a fold", async () => {
+    let screen = { width: 1000, height: 2000 };
+    const { fake, send } = helpers((sent) => {
+      if (sent.op !== "fold") return { status: "delivered", screen };
+      screen = { width: 2000, height: 4000 };
+      return { status: "delivered", foldDegrees: 180 };
+    });
+    const deliver = createSimulatorInputDelivery(fake);
+    const tap = { kind: "tap", udid, budgetMs: 30_000, point: { x: 500, y: 1000 } } as const;
+
+    await deliver(tap);
+    await expect(deliver({ kind: "fold", udid, budgetMs: 30_000, degrees: 180 })).resolves.toEqual({
+      kind: "delivered",
+      foldDegrees: 180,
+    });
+    await deliver(tap);
+
+    expect(send.mock.calls.map(([, sent]) => sent)).toEqual([
+      { op: "hello" },
+      { op: "tap", x: 0.5, y: 0.5 },
+      { op: "fold", degrees: 180 },
+      { op: "hello" },
+      { op: "tap", x: 0.25, y: 0.25 },
+    ]);
+  });
+
+  it("asks for the screen each time while a device may light another one on its own", async () => {
+    const { fake, send } = helpers((sent) =>
+      sent.op === "hello"
+        ? { status: "delivered", screen: { width: 1000, height: 2000 }, screenMayChange: true }
+        : { status: "delivered" },
+    );
+    const deliver = createSimulatorInputDelivery(fake);
+    const tap = { kind: "tap", udid, budgetMs: 30_000, point: { x: 500, y: 1000 } } as const;
+
+    await deliver(tap);
+    await deliver(tap);
+
+    expect(send.mock.calls.map(([, sent]) => sent.op)).toEqual(["hello", "tap", "hello", "tap"]);
+  });
+
+  it("reads the hinge without the screen, and says when text went in as a paste", async () => {
+    const { fake, send } = helpers((sent) =>
+      sent.op === "read-fold"
+        ? { status: "delivered", foldDegrees: 130 }
+        : { status: "delivered", pasted: true },
+    );
+    const deliver = createSimulatorInputDelivery(fake);
+
+    await expect(deliver({ kind: "read-fold", udid, budgetMs: 30_000 })).resolves.toEqual({
+      kind: "delivered",
+      foldDegrees: 130,
+    });
+    await expect(
+      deliver({ kind: "type-text", udid, budgetMs: 30_000, text: "a.b" }),
+    ).resolves.toEqual({ kind: "delivered", pasted: true });
+    expect(send.mock.calls.map(([, sent]) => sent.op)).toEqual(["read-fold", "text"]);
+  });
+
   it("does not start a swipe that the deadline would cut off part-way", async () => {
     let clock = 0;
     const { fake, send } = helpers((sent) => {

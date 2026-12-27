@@ -97,6 +97,7 @@ final class AccessibilityTreeInspector {
 
     func describe(
         simulator: SimulatorBridge,
+        litScreen: CGSize? = nil,
         maxElements: Int,
         timeoutSeconds: TimeInterval
     ) throws -> [String: Any] {
@@ -107,7 +108,9 @@ final class AccessibilityTreeInspector {
             throw AccessibilityRefusal.unavailable(
                 "CoreSimulator did not provide an accessibility translation token")
         }
-        guard let pixelSize = simulator.screenPixelSize else {
+        // A Simulator that folds lights a screen its device type does not call
+        // the main one, so the caller names it.
+        guard let pixelSize = litScreen ?? simulator.screenPixelSize else {
             throw AccessibilityRefusal.unavailable("the Simulator did not report a screen size")
         }
 
@@ -157,7 +160,7 @@ final class AccessibilityTreeInspector {
         let rootFrame = (getAttribute(rootElement, attrSelector, "AXFrame" as NSString) as? NSValue)?.rectValue
         try delegate.throwIfAborted()
         let scale: Double
-        if let reportedScale = simulator.screenScale {
+        if litScreen == nil, let reportedScale = simulator.screenScale {
             scale = reportedScale
         } else if let rootFrame, rootFrame.width.isFinite, rootFrame.width > 0 {
             scale = Double(pixelSize.width / rootFrame.width)

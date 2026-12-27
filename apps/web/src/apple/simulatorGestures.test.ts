@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gestureFrom, keyIntentFor } from "./simulatorGestures";
+import { devicePointAt, gestureFrom, keyIntentFor, pinchScaleFrom } from "./simulatorGestures";
 
 // A 1206×2622 screen drawn at a third of its size, 300 px in from the left.
 const box = { left: 300, top: 20, width: 402, height: 874 };
@@ -35,6 +35,21 @@ describe("reading a pointer gesture on the Simulator screen", () => {
         true,
       ),
     ).toEqual({ kind: "tap", point: { x: 603, y: 2098 } });
+  });
+
+  it("names the device's own pixel for a point on the screen, and nothing beside it", () => {
+    expect(devicePointAt({ x: 501, y: 457 }, box, screen)).toEqual({ x: 603, y: 1311 });
+    expect(devicePointAt({ x: 100, y: 457 }, box, screen)).toBeUndefined();
+  });
+
+  it("reads a trackpad pinch as a zoom in or out, within what one pinch does, and a wobble as none", () => {
+    // Browsers report spreading fingers as wheel movement up the page.
+    expect(pinchScaleFrom(-100)).toBeCloseTo(2.72, 2);
+    expect(pinchScaleFrom(100)).toBeCloseTo(0.37, 2);
+    expect(pinchScaleFrom(-10_000)).toBe(10);
+    expect(pinchScaleFrom(10_000)).toBe(0.1);
+    expect(pinchScaleFrom(2)).toBeUndefined();
+    expect(pinchScaleFrom(0)).toBeUndefined();
   });
 
   it("reads a drag as a swipe that takes as long as the drag did", () => {

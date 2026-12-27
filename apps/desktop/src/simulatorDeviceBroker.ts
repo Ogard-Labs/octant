@@ -9,6 +9,7 @@ import {
   type SimulatorDeviceInput,
   type SimulatorDeviceInputResult,
 } from "@octant/contracts/simulator-device";
+import { pinchFingers } from "./pinchPath";
 import type { DeviceHelperReply, SimulatorDeviceHelpers } from "./simulatorDeviceHelper";
 
 const HEADER = "x-octant-simulator-device-token";
@@ -27,6 +28,8 @@ function result(reply: DeviceHelperReply): SimulatorDeviceInputResult {
     return {
       kind: "delivered",
       ...(reply.orientation === undefined ? {} : { orientation: reply.orientation }),
+      ...(reply.foldDegrees === undefined ? {} : { foldDegrees: reply.foldDegrees }),
+      ...(reply.pasted === undefined ? {} : { pasted: reply.pasted }),
       ...(reply.ui === undefined ? {} : { ui: reply.ui }),
     };
   }
@@ -44,7 +47,11 @@ function result(reply: DeviceHelperReply): SimulatorDeviceInputResult {
  */
 type Screen = { readonly width: number; readonly height: number };
 
-/** A Simulator's screen size, asked of its helper once; a device never changes it. */
+/**
+ * A Simulator's screen size, asked of its helper once. A Simulator that folds
+ * lights another screen when it does, and anyone can fold it, so its size is
+ * asked for each time.
+ */
 function createScreenLookup(helpers: SimulatorDeviceHelpers) {
   const screens = new Map<string, Screen>();
   const lookup = async (
@@ -71,7 +78,7 @@ function createScreenLookup(helpers: SimulatorDeviceHelpers) {
         message: "The Simulator did not report a screen size.",
       };
     }
-    screens.set(udid, described.screen);
+    if (described.screenMayChange !== true) screens.set(udid, described.screen);
     return { kind: "screen", screen: described.screen };
   };
   // A rotation turns the screen, so the size asked of the helper once is stale.
@@ -146,6 +153,22 @@ export function createSimulatorInputDelivery(
       if (rotated.kind === "delivered") screenOf.forget(command.udid);
       return rotated;
     }
+    if (command.kind === "fold") {
+      const folded = result(
+        await helpers.send(
+          command.udid,
+          { op: "fold", degrees: command.degrees },
+          budgetMs,
+          cancelled,
+        ),
+      );
+      // Another screen may be lit now, and one that folded part-way counts too.
+      screenOf.forget(command.udid);
+      return folded;
+    }
+    if (command.kind === "read-fold") {
+      return result(await helpers.send(command.udid, { op: "read-fold" }, budgetMs, cancelled));
+    }
     if (command.kind === "key-press") {
       const key = command.key.toLowerCase();
       return result(
@@ -163,10 +186,16 @@ export function createSimulatorInputDelivery(
     if (looked.kind !== "screen") return looked;
     const screen = looked.screen;
     const remainingMs = deadline - now();
-    // A swipe holds the helper for its whole pace. Started with less time than
-    // that, it was stopped part-way with a finger already down on the screen.
-    const neededMs =
-      SHORTEST_USEFUL_BUDGET_MS + (command.kind === "swipe" ? command.durationMs : 0);
+    // A swipe, a pinch and a long press hold the helper for their whole pace.
+    // Started with less time than that, a swipe was stopped part-way with a
+    // finger already down on the screen.
+    const paceMs =
+      command.kind === "tap"
+        ? 0
+        : command.kind === "long-press"
+          ? command.holdMs
+          : command.durationMs;
+    const neededMs = SHORTEST_USEFUL_BUDGET_MS + paceMs;
     if (remainingMs < neededMs) {
       return {
         kind: "unavailable",
@@ -203,9 +232,37 @@ export function createSimulatorInputDelivery(
         ),
       );
     }
+    if (command.kind === "pinch") {
+      const center = fraction(command.center);
+      if (center.x > 1 || center.y > 1) return offScreen;
+      const fingers = pinchFingers(command.center, command.scale, screen);
+      if (fingers === undefined) {
+        return {
+          kind: "refused",
+          reason: "no-room-to-pinch",
+          message:
+            "Two fingers do not fit around that point for this much zoom. Pinch nearer the middle of the screen, or by less.",
+        };
+      }
+      return result(
+        await helpers.send(
+          command.udid,
+          { op: "pinch", ...fingers, durationMs: command.durationMs },
+          remainingMs,
+          cancelled,
+        ),
+      );
+    }
     const { x, y } = fraction(command.point);
     if (x > 1 || y > 1) return offScreen;
-    return result(await helpers.send(command.udid, { op: "tap", x, y }, remainingMs, cancelled));
+    return result(
+      await helpers.send(
+        command.udid,
+        { op: "tap", x, y, ...(command.kind === "long-press" ? { holdMs: command.holdMs } : {}) },
+        remainingMs,
+        cancelled,
+      ),
+    );
   };
 }
 

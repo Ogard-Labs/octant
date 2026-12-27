@@ -40,6 +40,23 @@ const context: AppleExecutionContext = {
   approvalValid: true,
 };
 
+function runtimeSnapshot(overrides: Record<string, unknown> = {}) {
+  return {
+    sequence: 4,
+    snapshotAt: "2026-09-19T20:00:03.000Z",
+    toolchain: {
+      toolchainId: "60000000-0000-4000-8000-000000000007",
+      available: true,
+      sdks: [],
+      discoveredAt: "2026-09-19T20:00:00.000Z",
+    },
+    simulators: [],
+    active: [],
+    recentEvidence: [],
+    ...overrides,
+  };
+}
+
 function authorityStore() {
   const store = new WindowAuthorityStore();
   store.register({ windowId, capability, now: 1 });
@@ -169,6 +186,94 @@ describe("Apple toolchain routes", () => {
     inputGrants.mockReturnValue([]);
     const ungranted = await (await handler(request(body)))?.json();
     expect(ungranted.snapshot.inputGrants).toBeUndefined();
+  });
+
+  it("tells the pane to stop asking only when the host settles what its reader does", async () => {
+    const service = {
+      discover: vi.fn(),
+      execute: vi.fn(),
+      cancel: vi.fn(),
+      refreshedSnapshot: vi.fn(async () => runtimeSnapshot({ capabilities: { rotate: true } })),
+      readScreenshotArtifact: vi.fn(),
+    };
+    let settled: boolean | undefined = true;
+    const handler = createAppleToolchainRouteHandler({
+      windowAuthorityStore: authorityStore(),
+      resolveContext: async () => ({ ...context, ...(settled === undefined ? {} : { settled }) }),
+      service,
+      now: () => 2,
+    });
+    const read = async () =>
+      (
+        await (
+          await handler(request({ kind: "apple-snapshot-request", authority, ...scope }))
+        )?.json()
+      ).snapshot.capabilities;
+
+    await expect(read()).resolves.toEqual({ rotate: true, actsWithoutAsking: true });
+    settled = undefined;
+    await expect(read()).resolves.toEqual({ rotate: true });
+  });
+
+  it("leaves the action kinds an older phone cannot read out of a paired device's snapshot, and keeps them for a window", async () => {
+    const evidence = (kind: string, actionId: string) => ({
+      actionId,
+      correlationId: "60000000-0000-4000-8000-000000000009",
+      authority,
+      kind,
+      outcome: "succeeded",
+      simulatorId: "60000000-0000-4000-8000-00000000000a",
+      requestedBy: { kind: "local-user", actorId: "60000000-0000-4000-8000-000000000099" },
+      diagnostics: [],
+      artifacts: [],
+      cleanup: "complete",
+      durationMs: 5,
+      completedAt: "2026-09-19T20:00:01.000Z",
+    });
+    const service = {
+      discover: vi.fn(),
+      execute: vi.fn(),
+      cancel: vi.fn(),
+      refreshedSnapshot: vi.fn(async () =>
+        runtimeSnapshot({
+          recentEvidence: [
+            evidence("tap", "60000000-0000-4000-8000-000000000011"),
+            evidence("pinch", "60000000-0000-4000-8000-000000000012"),
+            evidence("install", "60000000-0000-4000-8000-000000000013"),
+          ],
+        }),
+      ),
+      readScreenshotArtifact: vi.fn(),
+    };
+    const handler = createAppleToolchainRouteHandler({
+      windowAuthorityStore: authorityStore(),
+      resolveContext: async () => context,
+      service,
+      now: () => 2,
+    });
+    const body = { kind: "apple-snapshot-request", authority, ...scope };
+    const kinds = async (asked: Request) =>
+      (await (await handler(asked))?.json()).snapshot.recentEvidence.map(
+        (entry: { kind: string }) => entry.kind,
+      );
+
+    await expect(kinds(request(body))).resolves.toEqual(["tap", "pinch", "install"]);
+    const remote = request(body);
+    const deviceId = "60000000-0000-4000-8000-0000000000d3";
+    bindPrincipalRouteContext(remote, {
+      principal: createRemoteDevicePrincipal({
+        hostId: "local" as never,
+        deviceId: deviceId as never,
+        credentialGeneration: 1,
+        origin: "https://octant.invalid",
+        admittedBy: "host-person",
+        protocolVersion: 1,
+        capabilityDigest: "b".repeat(64),
+        sessionId: "60000000-0000-4000-8000-0000000000d4" as never,
+      }),
+      scopeId: deviceId as never,
+    });
+    await expect(kinds(remote)).resolves.toEqual(["tap"]);
   });
 
   it("tells the host what an action came to, so a grant follows what was delivered rather than what was asked", async () => {

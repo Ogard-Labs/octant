@@ -2,7 +2,7 @@
 
 This topic specification owns the iOS Simulator and Android emulator device
 panes: pane states, discovery, screen capture, input delivery, keyboard layouts,
-the agent's screen and log inspection, and the managed streaming tools. Architecture owns the device authority rules,
+when a device action asks, the agent's screen and log inspection, and the managed streaming tools. Architecture owns the device authority rules,
 including how `octant_apple` and `octant_android` follow the thread's turn
 posture and what **Allow input** grants
 ([Architecture: device transport and evidence](#device-transport-and-evidence)).
@@ -67,7 +67,10 @@ A paired browser opens the same pane beside a Code thread, and the phone
 opens it as a thread surface, for a device the host's person paired at Full
 or at Approve and steer (maintainer request, 2026-11-30). It opens the live
 view over its session without a desktop's vouching; the host answers with
-frames, or says the Mac needs the Octant desktop app. Input just runs in a
+frames, or says the Mac needs the Octant desktop app. For a device paired at
+Full, what the person does in the pane just runs, as it does in a window
+([When a device action asks](#when-a-device-action-asks)). For one at Approve
+and steer, and for both under Strict, input just runs in a
 Full-access thread or on a live input grant; an action the desktop would
 confirm natively, such as Allow input, the device confirms on its own
 screen (the page's dialog, the phone's system alert), and the host mints a
@@ -116,6 +119,54 @@ so a retry cannot type the same text twice. With no `ANDROID_HOME` or
 `ANDROID_SDK_ROOT`, SDK discovery tries the Android Studio home location and
 then the Homebrew `android-commandlinetools` prefixes, taking the first that
 has both `adb` and `emulator`.
+
+## When a device action asks
+
+Outside Strict these rules decide whether a tap, a build, an app run, an
+address or any other device effect waits for an answer (maintainer request,
+2026-12-27). Plan refuses every effect before they are read, and a turn at Full
+access runs them all.
+
+- **A person's own click is the decision.** What the person does in a device
+  pane, in one of their windows or on a device they paired at Full, runs with
+  no Allow input, no confirmation and no card. The host knows a pane's request
+  by the route it came in on, never by the `requestedBy` in its body. A device
+  held to less (Approve and steer, or one only the hub introduced) keeps
+  asking as under Strict, because what it does is not the person's own act.
+- **Auto runs the agent's device actions with no card,** builds, installs, app
+  runs, addresses and input included. No reviewer reads them: Octant's own
+  device tool is not a provider call, so it never reaches the reviewer Auto
+  uses. The one
+  action Auto still asks for is `uninstall`. It protects a hard line: the
+  app's data goes with the app and nothing brings it back.
+- **Ask first and Accept edits ask, and one answer can cover the thread.** The
+  card carries **Allow for this session** beside the one-call answer, and says
+  on the card what it covers: every Simulator and emulator action on this
+  thread while it stays at this access level, `uninstall` included. It is
+  offered only when the card has room to say so whole.
+- **What such an answer is worth.** It is kept in host memory, for one thread
+  and at the level it was given at. At another level, in Plan or under Strict
+  it counts for nothing, and archiving the thread or restarting the host ends
+  it. Given by the person, it covers every turn they or the host start on the
+  thread; given by a device held to less, it covers that device's own turns
+  alone.
+- **A helper follows its parent thread.** It is asked no more than the
+  thread's own agent would be, and a person's session answer there covers it.
+- **The pane learns it from the host.** The runtime snapshot carries
+  `capabilities.actsWithoutAsking` for a reader whose own actions run without
+  asking, and only then does the pane drop its Allow input line. The host
+  decides every request again, so a pane that is wrong is refused.
+
+Booting, shutting down, recording, turning, folding and restyling a device ask
+at no level but Plan's refusal, as before. **Under Strict nothing above
+applies:** every action asks as the sections below describe, Auto included,
+and no card offers a wider answer. Rationale: an agent testing an app builds,
+opens and taps dozens of times, and each is the same decision; a question
+before a person's own click asked them to confirm what they had just done.
+
+Where a section below says that an action raises its own confirmation, or that
+Allow input covers it or never does, it describes the threads and clients that
+still ask.
 
 ## Input channel
 
@@ -189,11 +240,41 @@ connection to the stream's input socket, because that tool's command line
 starts too slowly to send a path one touch at a time. A swipe that starts
 within 2% of a screen edge is flagged as an edge touch on that stream, which
 is what lets a drag from the bottom go Home or unlock. Only straight
-single-finger swipes exist: a press held in place is a tap, and there is no
-long press or pinch. A swipe lasts 50 to 5,000 ms and carries the same
+swipes exist. A swipe lasts 50 to 5,000 ms and carries the same
 authority, approval, attribution, booted-destination rule and Plan refusal as a
 tap. A sent swipe records both ends whether delivered or not; one that never
 ran records why.
+
+## Holds and pinches
+
+A **hold** (`long-press`) puts one finger down at a point, keeps it there and
+lifts it: 800 ms when nobody says how long, 300 ms to 10 s when they do. The
+agent names a point, or a `target` matched as a named tap's is. A **pinch**
+puts two fingers down on either side of a point and moves them apart (`scale`
+above 1) or together (below 1), from 0.1 to 10, over 400 ms by default. The
+fingers lie along the direction with more room around the point and stay on
+the screen; a point too near a corner for that change is refused
+(`no-room-to-pinch`) rather than pinched elsewhere or by less. Both are input in every respect: they
+follow the tap's authority, attribution, booted-destination rule, Plan refusal
+and screen feedback, and evidence names the point, the target, how long it was
+held and the scale.
+
+Both ride the paths a swipe does. On the managed `serve-sim` stream each touch
+goes at its own time through the one held connection, two fingers as its
+paired-touch message. Without the stream, or once Device Hub has taken input,
+the native helper sends them. A gesture that is cancelled or fails part-way
+lifts its fingers where they are, so the device is never left with one down.
+
+In the pane, a press that rests for 500 ms within 10 px is a hold, sent while
+the finger is still down so the device answers when a person expects it to; the
+release that follows sends nothing. A trackpad pinch over the screen is one
+pinch on the device, sent once the fingers have rested for 160 ms, and never
+zooms Octant's own page. On the phone a resting finger is a hold in the same
+way. The host says it takes them in `capabilities.longPress` and
+`capabilities.pinch`; without the flag a long press is a tap and a trackpad
+pinch scrolls. The Android pane sends a hold as a swipe that goes nowhere for
+800 ms, which is how Android's own input command holds a finger, and sends no
+pinch.
 
 ## Device Hub input and Repair input
 
@@ -222,8 +303,9 @@ automatically. `octant_apple` offers it as its `repair-input` operation, which
 takes the Simulator's id and goes through the same authority check as the
 pane's (maintainer decision, 2026-11-13): Plan refuses it, a turn running at
 Full access sends it unasked, and below Full access a live grant covers it
-and a thread without one asks the person first, refusing it when nobody can
-answer. Its usage, behind the tool's `help`, tells the agent to send it only
+and a thread without one follows
+[When a device action asks](#when-a-device-action-asks), refusing it when
+nobody can answer. Its usage, behind the tool's `help`, tells the agent to send it only
 after an input was refused as `input-disconnected`.
 
 ## Open URL
@@ -254,7 +336,8 @@ so such a line makes the action `failed`.
 Open URL is an effect, not input. A person (`local-user` or
 `remote-device` in `requestedBy`) or an agent may ask for it; the host is
 refused (maintainer request, 2026-11-12).
-Plan refuses it; Full access sends it unasked; on an approval-gated thread
+Plan refuses it; Full access sends it unasked. Where it asks
+([When a device action asks](#when-a-device-action-asks)),
 every address raises its own confirmation, which names the whole address and
 is bound to it, and Allow input never covers it. Evidence and its log keep only
 `open-url completed (<origin>; path and query not recorded)`: the tool's own
@@ -344,11 +427,73 @@ snapshot. The Android emulator streams rotated frames and needs none of this.
 
 Rotate is an effect, not input. A person (`local-user` or
 `remote-device` in `requestedBy`) or an agent may ask for it; the host is
-refused (maintainer request, 2026-11-12). Plan refuses it; Full access sends it unasked; on an approval-gated
-thread each Rotate raises its own confirmation, and Allow input never covers
+refused (maintainer request, 2026-11-12). Plan refuses it; Full access sends it unasked; where it asks,
+each Rotate raises its own confirmation, and Allow input never covers
 it. Evidence and its log record `rotate to <orientation> completed` (`rotate completed` when the host chose) and
 nothing from the device. Both agent tools offer it as `rotate`; the emulator
 needs an `orientation`, and a Simulator without one turns the other way.
+
+## Fold
+
+A Simulator with a hinge has two screens: below 90 degrees its outer screen is
+lit, and from 90 to 180 its inner one. The host tells one by its device type
+(`com.apple.CoreSimulator.SimDeviceType.iPhone-Duo` and its variants) in the
+device list, never by its name, which anyone may change, and lists its
+identifier in `capabilities.foldable`. Only then does the pane's More menu
+offer **Fold shut** (0 degrees), **Fold half open** (130) and **Open flat**
+(180), and `octant_apple` takes `fold` with `degrees` from 0 to 180. A fold
+asked of any other Simulator is refused `no-hinge` before the desktop is
+reached.
+
+The desktop runs `serve-sim fold` against the managed stream, starting it when
+needed, then reads the stream's own report of the hinge until it says the angle
+asked for or 2.5 s have passed, and answers with the angle it read. Without the
+managed tool it is refused `fold-unavailable`. Fold is an effect like Rotate:
+it names who asked, Plan refuses it, the host never starts one on its own, and
+outside Strict it asks at no level.
+
+**Every screen size is read again after a fold.** A tap is measured by the
+size of the lit screen, and the two differ in size and proportion. The desktop
+forgets the size it knew when a fold is sent, and never keeps the size of a
+Simulator that may fold, since a person can fold it from Simulator.app too.
+The pane, a paired browser's page and the phone compare each frame with the
+first one of the view: a frame of another screen's proportions ends the view,
+and it is asked for again 300 ms later with the new size. The same screen
+turned is not another screen. A screenshot reads the hinge first and names the
+inner display to `simctl` when that one is lit, because a capture that names
+none is of the dark outer screen; `describe-ui` measures its elements against
+the lit one. A hinge that cannot be read within 3 s leaves a screenshot at the
+outer screen.
+
+## Apps and settings
+
+`octant_apple` manages an app on a booted Simulator, and the Simulator's own
+settings, through `xcrun simctl`, with every value as one argv entry:
+
+- `install` takes `appPath`, a built `.app` inside the checkout. A path or a
+  link that leads outside it is refused `app-not-found`. `launch`, `terminate` and
+  `uninstall` take a `bundleIdentifier`; `launch` also shows the pane.
+- `list-apps` is a read at every level. It returns up to 300 bundle identifiers
+  and names, the installed apps before those that are part of iOS, and says
+  when it cut the list.
+- `push` delivers a notification from a JSON `payload` of at most 4,096 bytes
+  with an `aps` dictionary. The payload is written to the private capture
+  directory for that one launch and removed afterwards.
+- `set-permission` grants, revokes or resets one of the permissions
+  `simctl privacy` knows. `set-appearance` sets light or dark, the text size,
+  or both. `set-location` sets a place, or clears the override when it names
+  none.
+
+They are effects a person or an agent may ask for and the host never starts on
+its own; Plan refuses them. `set-appearance` counts with Rotate and Fold, and
+the rest follow [When a device action asks](#when-a-device-action-asks). A card
+names the app, the permission, the place or the notification's text. Evidence
+names the app and what changed, but never a payload or a place, and a failed
+`push` or `set-location` keeps none of the tool's own words, which can quote
+them. A paired device is not sent the newer action kinds in the snapshot's
+lists, because an app released before them refuses a snapshot that names one.
+The pane has no controls for these actions, and `octant_android` keeps to its
+own `install` and `launch`.
 
 ## Record screen
 
@@ -383,7 +528,7 @@ Authority follows Open URL: a person (`local-user` or `remote-device`) or an
 agent may ask for either action, the host is refused, and the contract
 requires `requestedBy` (maintainer request, 2026-11-12). Both agent tools
 offer them as `start-recording` and `stop-recording`. Starting is an
-effect: Plan refuses it, Full access starts it unasked, and an approval-gated
+effect: Plan refuses it, Full access starts it unasked, and where it asks the
 thread confirms it ("Record this Simulator's screen?"); Allow input never
 covers it. Stopping ends what was already approved or started unasked, so it
 never asks again. Serving a saved recording back to the pane is not specified yet; the
@@ -455,7 +600,7 @@ building. A live check ends input grants for Simulators it finds outside the
 booted state. An inferred run skips all boot commands. A change never
 redirects the approved request.
 
-For an agent's tap, swipe, typed text, hardware key or Repair input, the host
+For an agent's tap, hold, swipe, pinch, typed text, hardware key or Repair input, the host
 reads the screen before delivery, reusing the fresh lookup for a named tap.
 After successful delivery it waits 300 ms for the screen to settle and reads
 it once more. The two optional reads have a four-second budget each. They use
@@ -743,7 +888,7 @@ count); if the group will not stop, or cannot be proven gone, the outcome is
 
 ### Shut down from the Android pane
 
-Shut down is an approval-gated action like Boot: the pane raises the in-app
+Shut down asks like Boot, where it asks: the pane raises the in-app
 approval card for the whole request and, until the person answers, says on one
 line that it is waiting for that approval, so a pane that is only waiting never
 looks stuck. A declined or lapsed card runs nothing and says so; an approved one
@@ -788,7 +933,8 @@ statement below is what the code shows today.
 Anything the code does not settle is marked not verified.
 
 **What works on the iOS Simulator's live screen.** A press and release less
-than 10 px apart is a tap at the point where the press began. A longer drag is
+than 10 px apart is a tap at the point where the press began, and one that rests for
+500 ms is a hold ([Holds and pinches](#holds-and-pinches)). A longer drag is
 one straight swipe, sent when the finger lifts, replayed over the drag's
 duration and clamped to 80 ms through 2 s. Keys typed while the screen has
 focus are sent as one text after a 350 ms pause. Return, Delete, Escape, and
@@ -796,53 +942,50 @@ the arrow keys are hardware keys, and Space types a space. Command and Control
 shortcuts, and Tab, stay with the app. Home, Lock, and (where the host reports
 them) Volume up and down are buttons.
 
-**Typed text has one route on the Simulator.** Text made only of ASCII letters A
+**Typed text has two routes on the Simulator.** Text made only of ASCII letters A
 to Z, digits 0 to 9, spaces, and new lines is typed as key positions by the
 native helper. That route needs a QWERTY software keyboard with an Automatic
 hardware layout in the languages listed under
 [Native device helper and typed text](#native-device-helper-and-typed-text), and
-a keyboard it cannot read or does not accept is refused
-(`keyboard-layout-unknown`, `keyboard-layout-unsupported`) rather than typed
-wrong. Any other text, including punctuation, letters such as æ, ø, å, or é, and
-other scripts, is refused whole (`unsupported-character`) and nothing is typed;
-the evidence note says so, and the agent may type the text some other way
-(for example by opening a URL or a deep link). Refusing punctuation is a known
-gap to fix, by a route that can prove what it typed; the rule that nothing is
-ever typed wrong stays. A paste through
-`xcrun simctl pbcopy` and Command-V was tried and removed: on Xcode 27 the copy
-exits 0 and sets nothing, and neither the copy nor the keystroke can tell whether
-the field took the text, so it reported success for text that never arrived
-(observed: `a, b! æøå 日本` returned success and the field stayed empty). An action
-reports success only for text the helper keyed. Characters typed on the focused
+a keyboard it cannot read or does not accept takes the second route rather than
+being typed wrong.
+
+Any other text, including punctuation, letters such as æ, ø, å, or é, and other
+scripts, is pasted whole. The desktop puts it on that Simulator's own
+pasteboard with `xcrun devicectl device pasteboard copy`, the text on the
+command's input and never in its arguments, reads the pasteboard back, and
+sends Command-V only when it holds exactly that text (one trailing new line
+aside). Anything else is refused `paste-failed` and nothing is typed. An
+earlier paste through `xcrun simctl pbcopy` was removed because on Xcode 27
+that copy exits 0 and sets nothing; reading the pasteboard back is what tells
+the two apart. No host can see whether a field took the paste, so the action
+says that it pasted, that the text is still on the Simulator's pasteboard, and
+to check the screen, and the agent's screen feedback shows what changed. The
+text is in neither the evidence nor a log. Characters typed on the focused
 screen go to the device as typed text, so an Option-modified key arrives as the
-character it produces; only Command and Control shortcuts are kept by the app,
-and a key outside the typable set is refused with the same reason.
+character it produces; only Command and Control shortcuts are kept by the app.
 
-**Pinch and multi-touch are non-goals.** The helper's touch operation takes one
-point per call, and there is no second-finger operation, so the channel cannot
-carry two fingers. The pane acts only on the primary pointer: a second finger
-neither starts nor ends a gesture, and a secondary button does nothing on the
-screen. Neither pinch nor a second finger reaches the device;
-pinch and other multi-touch are non-goals.
+**A pinch is the only two-finger gesture.** It is sent as one, with its centre and
+scale; rotating with two fingers, two-finger drags and three fingers are
+non-goals. The pane acts only on the primary pointer: a second finger on a
+touch screen neither starts nor ends a gesture, and a secondary button does
+nothing on the screen. A pinch on the phone's own screen is therefore not
+sent.
 
-**Long press is not sent.** A press that stays within 10 px is a tap on release,
-however long it was held: the duration is not part of a tap. On the managed
-stream the tap is `serve-sim`'s `tap` command, and how long that holds is not
-verified. When input goes to the native helper instead (no stream, or after
-Device Hub took input), the helper holds the tap for 60 ms. The Android path
-sends `input tap` with no hold, and how long `serve-avd` holds its tap is not
-verified. A long press therefore reaches the device as a tap, not as a hold.
+**A hold does not turn into a drag.** The finger lifts where it went down, so
+lifting an icon and moving it takes a slow swipe instead.
 
 **Follow-the-finger drag is not sent.** Nothing reaches the device while the
 finger moves. When it lifts, the whole drag is one swipe from where the press
 began to where it ended, or to the screen edge where it left the screen, drawn
 as a straight line. Its steps are about 16 ms apart over the drag's duration,
 so a drag longer than 2 s is replayed in 2 s, and a curved path arrives as a
-straight one. A slow drag that holds still before it moves is the same swipe.
+straight one. A slow drag that holds still for less than 500 ms before it moves
+is the same swipe.
 The Android pane sends the same straight swipe with `input swipe` (or
-`serve-avd`'s swipe). The reason is the same as for multi-touch: a stream of
+`serve-avd`'s swipe). The reason: a stream of
 move events would be dozens of journaled actions per drag, or an unjournaled
-side path, which the input channel rejects, and gestures that depend on the path or on holding still need touch
+side path, which the input channel rejects, and gestures that depend on the path need touch
 phases on the channel, which is a separate decision about what an input session
 records.
 
@@ -861,7 +1004,8 @@ character rule does not apply. What the emulator types for punctuation,
 non-Latin letters, or a new line is not verified.
 
 **Not yet verified on a device.** The packaged run on Xcode 27 that exercises
-these limits end to end, and any Android emulator run, are manual device checks
+these limits end to end, a fold, a hold, a pinch and a paste on a running
+Simulator, and any Android emulator run, are manual device checks
 still open (see Verification). The same holds for screen and log inspection:
 `uiautomator dump` and `logcat` on a running emulator, and `simctl appinfo`,
 `log show`, and the crash-report read on a Mac.
@@ -886,6 +1030,17 @@ still open (see Verification). The same holds for screen and log inspection:
   `apps/server/src/agentRun/agentRunChildDevices.test.ts`. On a live device,
   check refusal from a second thread, pane input from a person, a fresh read
   before typing and reuse following shutdown.
+- When a device action asks is decided in
+  `packages/domain/src/appleToolchainPolicy.test.ts` and driven through a turn
+  in `apps/server/src/code/codeOperationRuntime.test.ts`; who counts as the
+  person is in `apps/server/src/wiring/authority.test.ts`.
+- Holds, pinches, folds and pasted text are covered by
+  `apps/desktop/src/managedSimulatorHelpers.test.ts`,
+  `apps/desktop/src/pinchPath.test.ts` and
+  `apps/web/src/device/DevicePane.test.tsx`, and the app and settings actions by
+  `apps/server/src/apple/simulatorAppManagement.test.ts` and the Apple service
+  suite. On a real folding Simulator, check a tap at the edges of both screens,
+  a screenshot of each and a fold made from Simulator.app.
 - Input feedback and screen bounds have fixtures in
   `apps/server/src/deviceScreen.test.ts` and both server service suites.
   Check a small change, a screen transition, a secure field and an unavailable
@@ -900,31 +1055,32 @@ closing a tab does not shut the destination down. An agent's request to raise
 the pane lives only in server memory for the same thread and checkout. A raw
 screen capture lands in a host-private directory only its own capture launch
 may read or write. `octant_android` installs only a checkout-relative APK.
-Input (tap, swipe, typed text, and hardware keys) rides the workbench control
+Input (tap, hold, swipe, pinch, typed text, and hardware keys) rides the workbench control
 channel with actor attribution and the remote/headless fail-closed attach gate;
-an input whose delivery is unknown is reported `interrupted`, not `failed`, and an off-screen point or unsupported keyboard layout is refused,
+an input whose delivery is unknown is reported `interrupted`, not `failed`, and an off-screen point is refused,
 never clamped or guessed. Octant does not script Simulator.app, and an agent
 must not launch Simulator.app, `serve-sim`, or `serve-avd`. **Repair input**
 is input like a tap: a live Allow input grant or a one-shot approval covers
 it, whoever asks, and the agent's `octant_apple` tool offers it as
 `repair-input` (maintainer decision, 2026-11-13). **Record screen** starts and stops a time-limited recording a person asked for;
-the video is stored as evidence under the screenshot rules and starting is an
-effect confirmed per recording. **Open URL** opens a credential-free
-`http`/`https` address a person asked for; it is an effect confirmed per
-address (Allow input never covers it), and evidence keeps only the origin. **Rotate** turns the device between portrait
-and landscape for a person who asked; it is an effect confirmed on its own
-(Allow input never covers it). An agent may request these device effects too
-(a recording, a URL, a rotation, and the rest): unasked at Full access and
-approval-gated below it, through `octant_apple` and `octant_android`, except
-that outside Strict booting, shutting down, recording and rotating a device
+the video is stored as evidence under the screenshot rules. **Open URL** opens a credential-free
+`http`/`https` address a person asked for, and evidence keeps only the origin.
+**Rotate** turns the device between portrait and landscape, and **Fold** sets
+the hinge of one that has it. All three are effects; where one asks, it raises
+its own confirmation and Allow input never covers it. An agent may request
+these device effects too, and manage the apps on a Simulator, through
+`octant_apple` and `octant_android`. Outside Strict booting, shutting down,
+recording, turning, folding and restyling a device
 show no card at any level but Plan, as a provider's own device tool boots one
-with no card, while building, installing, running and input follow the level
-as a provider's shell does (Octant's own tools show no card outside Strict;
-maintainer decisions, 2026-12-07 and 2026-12-08); the
+with no card (maintainer decisions, 2026-12-07 and 2026-12-08), and building,
+installing, running and input ask only at Ask first and Accept edits, where one
+answer may cover the thread
+([When a device action asks](#when-a-device-action-asks); maintainer request,
+2026-12-27); the
 host asking on its own is refused (maintainer request, 2026-11-12). An agent can also read a device without a
 picture: `octant_apple` and `octant_android` `describe-ui` list the labelled
 elements on screen with centres in tap pixels (bounded to 300 elements or
-32 KiB, with `truncated` when cut), and `tap` takes either a point or an
+32 KiB, with `truncated` when cut), and `tap` and `long-press` take either a point or an
 element `target` matched exactly in deterministic priority order (`identifier`,
 then `label`, then `title`, then `value` on iOS Simulator; `resource-id`, then
 `content-desc`, then `text` on Android), refusing none (`target-not-found`) or
@@ -941,7 +1097,7 @@ keyboard layouts, inspection, and the managed streaming tools are specified in
 [Device workbench](#device-workbench). Octant drives the iOS
 Simulator only. Physical iPhones and iPads, and App Store Connect upload,
 submission, and release, are out of scope (maintainer decision, 2026-10-29):
-the host runs no `devicectl`, signs nothing for a device, and serves no
+the host runs `devicectl` only for a Simulator's pasteboard, signs nothing for a device, and serves no
 `/api/apple/devices`, `/api/apple/device-*`, or `/api/apple/distribution*`
 route, and `octant_apple` offers no device or distribution operation. An agent
 that needs a device or the store uses its own provider tools under the thread's
@@ -981,7 +1137,8 @@ checkout ownership on disk. An explicit screenshot may deliver one PNG through
 the provider image channel under thread and checkout authority; anything else
 is refused, never resized, and no other operation sends screen images.
 
-On an approval-gated thread, **Allow input** is the confirmation that opens
+Where a person's own clicks still ask, under Strict and on a device held to
+less than the person, **Allow input** is the confirmation that opens
 that destination; clicks, typing, Home, and Lock never raise it. It opens the
 destination for fifteen minutes for that thread and destination, and
 only a delivered input renews it. The grant is the person's: allowed from one
@@ -990,17 +1147,17 @@ of their windows or devices, it holds on the others (maintainer decision,
 only the hub introduced) holds a grant of its own, which no other client rides
 and which ends with that device's authority. The grant lives in host memory,
 ends with a shutdown or the destination no longer booted, and never
-covers boot, shutdown, Open URL, or Rotate.
+covers boot, shutdown, Open URL, Rotate, Fold, or managing an app.
 The agent's `octant_apple` and `octant_android` tools follow the thread's
 turn posture per operation, not a Full-access gate on the whole tool:
-`discover`, `status`, `screenshot`, `describe-ui`, and `logs` are
+`discover`, `status`, `screenshot`, `describe-ui`, `logs`, and `list-apps` are
 reads and run under every posture, Plan included, as is `open` of a destination
 already booted or booting: it only
 shows the pane, changes nothing on the device, and has no host action an
 approval could bind to. Every other operation is an effect, including `open` of
 a shut-down destination, which boots it. Plan refuses it; Full access
-sends it with no approval; under approval-gated and auto-accept-edits the
-server asks in the thread (an `approval-requested` turn event, answered like a
+sends it with no approval; under approval-gated and auto-accept-edits an effect
+that [asks](#when-a-device-action-asks) is asked by the server in the thread (an `approval-requested` turn event, answered like a
 Browser session ask) before the pane opens or the host is called, and an
 approval mints the host's one-use, five-minute approval bound to exactly that
 request and its checkout context — the same receipt a workbench confirmation

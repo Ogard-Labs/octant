@@ -192,16 +192,19 @@ export function createAndroidToolchainRouteHandler(
           );
         case "android-snapshot-request": {
           const inputGrants = dependencies.inputGrants?.(windowId, context.threadId) ?? [];
+          const held = dependencies.service.snapshot(context);
+          // The reader's pane stops asking when the host already lets them act.
+          const snapshot =
+            context.settled === true
+              ? { ...held, capabilities: { ...held.capabilities, actsWithoutAsking: true } }
+              : held;
           return encoded(
             {
               kind: "android-runtime-snapshot",
               snapshot:
                 inputGrants.length === 0
-                  ? dependencies.service.snapshot(context)
-                  : decodeAndroidRuntimeSnapshot({
-                      ...dependencies.service.snapshot(context),
-                      inputGrants,
-                    }),
+                  ? snapshot
+                  : decodeAndroidRuntimeSnapshot({ ...snapshot, inputGrants }),
             },
             200,
             origin,

@@ -79,6 +79,7 @@ function createHost(options?: {
     readonly simulatorId: string;
     readonly expiresAt: string;
   }>;
+  readonly capabilities?: Readonly<Record<string, unknown>>;
 }) {
   const actions: SentAction[] = [];
   const streams: Array<ReadableStreamDefaultController<Uint8Array>> = [];
@@ -157,6 +158,7 @@ function createHost(options?: {
             active: [],
             recentEvidence: [],
             ...(options?.inputGrants === undefined ? {} : { inputGrants: options.inputGrants }),
+            ...(options?.capabilities === undefined ? {} : { capabilities: options.capabilities }),
           },
         });
       }
@@ -181,8 +183,24 @@ function createHost(options?: {
       });
     },
   };
-  const sendFrame = () => {
-    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
+  const sendFrame = (size?: { readonly width: number; readonly height: number }) => {
+    // A start-of-frame segment is where a JPEG says how large its picture is.
+    const header =
+      size === undefined
+        ? []
+        : [
+            0xff,
+            0xc0,
+            0,
+            8,
+            8,
+            size.height >> 8,
+            size.height & 0xff,
+            size.width >> 8,
+            size.width & 0xff,
+            0,
+          ];
+    const jpeg = new Uint8Array([0xff, 0xd8, ...header, 0xff, 0xd9]);
     const framed = new Uint8Array(4 + jpeg.length);
     new DataView(framed.buffer).setUint32(0, jpeg.length);
     framed.set(jpeg, 4);
@@ -284,6 +302,40 @@ describe("a Code thread's Simulator on the phone", () => {
     await act(async () => turned.sendFrame());
     await settle();
     expect(byTestId(turnedView, "mobile-simulator-surface-turned")).not.toBeNull();
+  });
+
+  it("asks for the view again when a fold lights another screen, but not when the same one turns", async () => {
+    const host = createHost();
+    const container = await mount(host.transport, "full-access");
+    await act(async () => host.sendFrame({ width: 394, height: 854 }));
+    await act(async () => host.sendFrame({ width: 854, height: 394 }));
+    await settle();
+    expect(host.streams).toHaveLength(1);
+    expect(container.querySelector("img")).not.toBeNull();
+
+    // The inner screen has other proportions, so touches need its own size.
+    await act(async () => host.sendFrame({ width: 758, height: 1_070 }));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 350));
+    });
+    await settle();
+    expect(host.streams).toHaveLength(2);
+    await act(async () => host.sendFrame({ width: 758, height: 1_070 }));
+    await settle();
+    expect(container.querySelector("img")).not.toBeNull();
+    expect(host.streams).toHaveLength(2);
+  });
+
+  it("sends Home on Ask first with no approval once the host says this phone acts without asking", async () => {
+    const host = createHost({ capabilities: { actsWithoutAsking: true } });
+    const requestApproval = vi.fn(async () => undefined);
+    const container = await mount(host.transport, "approval-gated", requestApproval);
+
+    await click(byTestId(container, "mobile-simulator-surface-home"));
+    expect(host.actions).toMatchObject([
+      { kind: "key-press", key: "home", approval: { kind: "not-required" } },
+    ]);
+    expect(requestApproval).not.toHaveBeenCalled();
   });
 
   it("shows the host's own words when the Mac cannot give a live view", async () => {

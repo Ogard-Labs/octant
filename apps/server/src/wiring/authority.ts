@@ -179,6 +179,26 @@ export function waitingAsksForTurns(codeActiveTurns: CodeActiveTurns) {
   return { onWaitingAsk, waitingAskAnnouncement };
 }
 
+/**
+ * Whether a scope is the host's own person: one of their windows, or a device
+ * they paired at Full. A routine is the host acting for them, and a device the
+ * hub introduced or one paired below Full acts as less.
+ */
+export function scopeActsAsPerson(
+  authority: Pick<
+    AuthorityWiring,
+    "isPairedDeviceScope" | "isRestrictedDeviceScope" | "windowAuthorityStore"
+  >,
+  scopeId: WindowId,
+): boolean {
+  return (
+    !isRoutineHostScope(scopeId) &&
+    !authority.isRestrictedDeviceScope(scopeId) &&
+    (authority.isPairedDeviceScope(scopeId) ||
+      authority.windowAuthorityStore.listWindowIds().includes(scopeId))
+  );
+}
+
 export function wireAuthority(deps: AuthorityDependencies) {
   const { browserAuthority, options, persistence, personDevices, workThreadProjection } = deps;
 

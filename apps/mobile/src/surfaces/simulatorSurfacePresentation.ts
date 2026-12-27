@@ -41,6 +41,15 @@ export type SimulatorGesture =
 const TAP_SLOP_POINTS = 10;
 const SHORTEST_SWIPE_MS = 80;
 const LONGEST_SWIPE_MS = 2_000;
+/** A finger that rests this long is a hold, on the device as on the phone. */
+export const HOLD_AFTER_MS = 500;
+/** How long the device's finger stays down for a hold: past iOS's own threshold with room to spare. */
+const HOLD_MS = 800;
+
+/** Whether a finger has moved far enough from where it went down to be a drag. */
+export function hasMoved(from: TouchSample, to: TouchSample): boolean {
+  return Math.hypot(to.x - from.x, to.y - from.y) >= TAP_SLOP_POINTS;
+}
 
 /**
  * Where a screen of this size sits when it is fitted whole into the stage: the
@@ -105,7 +114,7 @@ export function simulatorGestureFrom(
     const [x, y] = turned ? [down, 1 - across] : [across, down];
     return { x: Math.round(x * screen.width), y: Math.round(y * screen.height) };
   };
-  if (Math.hypot(up.x - down.x, up.y - down.y) < TAP_SLOP_POINTS) {
+  if (!hasMoved(down, up)) {
     return { kind: "tap", point: onDevice(down) };
   }
   return {
@@ -125,10 +134,11 @@ export type SimulatorInputAccess =
 
 /**
  * Whether a tap, a swipe, typing, or Home may be sent from this phone, as the
- * host would decide it. Input rides Full access or a live grant on the
- * Simulator; without either it needs an approval, and a phone that cannot ask
- * for one sends nothing. The host decides every request again; this only
- * keeps the phone from sending what the host would refuse.
+ * host would decide it. Input rides Full access, a live grant on the
+ * Simulator, or the host's word that this session acts without asking; without
+ * any of them it needs an approval, and a phone that cannot ask for one sends
+ * nothing. The host decides every request again; this only keeps the phone
+ * from sending what the host would refuse.
  */
 export function simulatorInputAccess(input: {
   readonly actsAsHostPerson: boolean;
@@ -136,6 +146,8 @@ export function simulatorInputAccess(input: {
   readonly executionPolicy: ProviderExecutionPolicy;
   readonly grantLive: boolean;
   readonly canAskApproval: boolean;
+  /** The host said that what this session does itself runs with no approval. */
+  readonly actsWithoutAsking?: boolean;
 }): SimulatorInputAccess {
   // A device its person paired at Full or at Approve and steer drives the
   // Simulator; Read only and a device only the hub introduced watch.
@@ -148,7 +160,11 @@ export function simulatorInputAccess(input: {
       reason: t("This thread has Plan access, so it cannot use the Simulator."),
     };
   }
-  if (!decidesCodeEffectsByApproval(input.executionPolicy) || input.grantLive) {
+  if (
+    !decidesCodeEffectsByApproval(input.executionPolicy) ||
+    input.grantLive ||
+    input.actsWithoutAsking === true
+  ) {
     return { kind: "open" };
   }
   if (input.canAskApproval) {
@@ -259,6 +275,7 @@ export type SimulatorInputIntent =
       readonly to: DevicePoint;
       readonly durationMs: number;
     }
+  | { readonly kind: "long-press"; readonly point: DevicePoint }
   | { readonly kind: "type-text"; readonly text: string }
   | { readonly kind: "key-press"; readonly key: string };
 
@@ -299,6 +316,9 @@ export function simulatorActionRequest(input: {
         : { kind: "approved", approvalId: input.approvalId },
     ...(intent.kind === "open-input" ? { kind: "open-input" } : {}),
     ...(intent.kind === "tap" ? { kind: "tap", point: intent.point } : {}),
+    ...(intent.kind === "long-press"
+      ? { kind: "long-press", point: intent.point, durationMs: HOLD_MS }
+      : {}),
     ...(intent.kind === "swipe"
       ? {
           kind: "swipe",

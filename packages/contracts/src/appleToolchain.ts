@@ -7,7 +7,14 @@ import {
   STRICT_DECODE_OPTIONS,
 } from "./schemaPrimitives";
 import { CodeCheckoutId, CodeThreadId } from "./code";
-import { DeviceHostCapabilities, DeviceOpenUrl, DeviceOrientation } from "./deviceHost";
+import {
+  DEVICE_HOLD_MAX_MS,
+  DeviceFoldDegrees,
+  DeviceHostCapabilities,
+  DeviceOpenUrl,
+  DeviceOrientation,
+  DeviceZoomScale,
+} from "./deviceHost";
 import { CorrelationId, EventActor, UtcTimestamp } from "./events";
 import { ToolActionApproval, ToolActionAuthority, ToolActionId } from "./toolActions";
 
@@ -141,6 +148,17 @@ export const AppleSimulatorActionKind = Schema.Literals([
   "start-recording",
   "stop-recording",
   "rotate",
+  "fold",
+  "long-press",
+  "pinch",
+  "install",
+  "uninstall",
+  "launch",
+  "list-apps",
+  "push",
+  "set-permission",
+  "set-appearance",
+  "set-location",
 ]);
 export type AppleSimulatorActionKind = typeof AppleSimulatorActionKind.Type;
 
@@ -166,8 +184,135 @@ export const AppleActionKind = Schema.Literals([
   "start-recording",
   "stop-recording",
   "rotate",
+  "fold",
+  "long-press",
+  "pinch",
+  "install",
+  "uninstall",
+  "launch",
+  "list-apps",
+  "push",
+  "set-permission",
+  "set-appearance",
+  "set-location",
 ]);
 export type AppleActionKind = typeof AppleActionKind.Type;
+
+/**
+ * The action kinds a client built before the later ones knows. Its decoder
+ * refuses a whole snapshot that names any other, so the host leaves the later
+ * kinds out of what it lists for a paired device.
+ */
+export const APPLE_ORIGINAL_ACTION_KINDS: ReadonlySet<AppleActionKind> = new Set([
+  "build",
+  "test",
+  "run",
+  "clean",
+  "archive",
+  "boot",
+  "shutdown",
+  "terminate",
+  "describe-ui",
+  "logs",
+  "screenshot",
+  "open-input",
+  "tap",
+  "swipe",
+  "type-text",
+  "key-press",
+  "repair-input",
+  "open-url",
+  "start-recording",
+  "stop-recording",
+  "rotate",
+]);
+
+/** An app bundle a Simulator can install, named like a project: inside the checkout. */
+export const AppleApplicationPathInput = AppleProjectPathInput.check(
+  Schema.makeFilter((value) => value.endsWith(".app"), {
+    message: "install takes a built .app bundle.",
+  }),
+);
+
+/** The permissions `simctl privacy` can answer for an app. */
+export const AppleSimulatorPermission = Schema.Literals([
+  "all",
+  "calendar",
+  "contacts",
+  "contacts-limited",
+  "location",
+  "location-always",
+  "media-library",
+  "microphone",
+  "motion",
+  "photos",
+  "photos-add",
+  "reminders",
+  "siri",
+]);
+export type AppleSimulatorPermission = typeof AppleSimulatorPermission.Type;
+
+export const AppleSimulatorPermissionChange = Schema.Literals(["grant", "revoke", "reset"]);
+export type AppleSimulatorPermissionChange = typeof AppleSimulatorPermissionChange.Type;
+
+/** Dynamic Type sizes, in the order iOS steps through them. */
+export const AppleSimulatorTextSize = Schema.Literals([
+  "extra-small",
+  "small",
+  "medium",
+  "large",
+  "extra-large",
+  "extra-extra-large",
+  "extra-extra-extra-large",
+  "accessibility-medium",
+  "accessibility-large",
+  "accessibility-extra-large",
+  "accessibility-extra-extra-large",
+  "accessibility-extra-extra-extra-large",
+]);
+export type AppleSimulatorTextSize = typeof AppleSimulatorTextSize.Type;
+
+export const AppleSimulatorAppearance = Schema.Literals(["light", "dark"]);
+export type AppleSimulatorAppearance = typeof AppleSimulatorAppearance.Type;
+
+/** A place on the map, or `none` to stop overriding the Simulator's location. */
+export const AppleSimulatorLocation = Schema.Union([
+  Schema.Literal("none"),
+  Schema.Struct({
+    latitude: Schema.Number.check(
+      Schema.isFinite(),
+      Schema.isBetween({ minimum: -90, maximum: 90 }),
+    ),
+    longitude: Schema.Number.check(
+      Schema.isFinite(),
+      Schema.isBetween({ minimum: -180, maximum: 180 }),
+    ),
+  }),
+]);
+export type AppleSimulatorLocation = typeof AppleSimulatorLocation.Type;
+
+/** The largest notification Apple delivers. */
+export const APPLE_PUSH_PAYLOAD_MAX_BYTES = 4_096;
+
+/** A push payload: a JSON object with an `aps` dictionary, as APNs takes it. */
+export const AppleSimulatorPushPayload = Schema.String.check(
+  Schema.isMinLength(2),
+  Schema.isMaxLength(APPLE_PUSH_PAYLOAD_MAX_BYTES),
+  Schema.makeFilter(
+    (value) => {
+      if (new TextEncoder().encode(value).byteLength > APPLE_PUSH_PAYLOAD_MAX_BYTES) return false;
+      try {
+        const parsed: unknown = JSON.parse(value);
+        if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return false;
+        const aps: unknown = Reflect.get(parsed, "aps");
+        return typeof aps === "object" && aps !== null && !Array.isArray(aps);
+      } catch {
+        return false;
+      }
+    },
+    { message: "push takes a JSON object with an aps dictionary." },
+  ),
+);
 
 export const AppleBundleIdentifier = Schema.Trimmed.check(
   Schema.isNonEmpty(),
@@ -205,6 +350,34 @@ export const AppleBuildRequest = Schema.Struct({
 });
 export type AppleBuildRequest = typeof AppleBuildRequest.Type;
 
+/**
+ * Kinds whose request and evidence must name who asked, so a click in the pane
+ * is never confused with an agent's call. `terminate` predates the rule and
+ * reads without one.
+ */
+const APPLE_ACTOR_KINDS: ReadonlySet<string> = new Set([
+  "open-input",
+  "tap",
+  "swipe",
+  "type-text",
+  "key-press",
+  "repair-input",
+  "open-url",
+  "rotate",
+  "start-recording",
+  "stop-recording",
+  "fold",
+  "long-press",
+  "pinch",
+  "install",
+  "uninstall",
+  "launch",
+  "push",
+  "set-permission",
+  "set-appearance",
+  "set-location",
+]);
+
 export const AppleSimulatorRequest = Schema.Struct({
   actionId: ToolActionId,
   correlationId: CorrelationId,
@@ -229,8 +402,26 @@ export const AppleSimulatorRequest = Schema.Struct({
   point: Schema.optional(AppleSimulatorPoint),
   /** Where a swipe's finger comes up, in the same pixel space as `point`. */
   toPoint: Schema.optional(AppleSimulatorPoint),
-  /** How long a swipe takes. A quick one flings; a slow one drags. */
-  durationMs: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 50, maximum: 5_000 }))),
+  /**
+   * How long a swipe or a pinch takes, or a long press is held. A quick swipe
+   * flings; a slow one drags. Only a hold may last longer than five seconds.
+   */
+  durationMs: Schema.optional(
+    Schema.Int.check(Schema.isBetween({ minimum: 50, maximum: DEVICE_HOLD_MAX_MS })),
+  ),
+  /** How far a `pinch` zooms around `point`. */
+  scale: Schema.optional(DeviceZoomScale),
+  /** The hinge angle `fold` sets, on a Simulator that folds. */
+  degrees: Schema.optional(DeviceFoldDegrees),
+  /** The built app `install` puts on the Simulator. */
+  appPath: Schema.optional(AppleApplicationPathInput),
+  /** What `push` delivers. Never copied into evidence: it can hold personal data. */
+  payload: Schema.optional(AppleSimulatorPushPayload),
+  permission: Schema.optional(AppleSimulatorPermission),
+  permissionChange: Schema.optional(AppleSimulatorPermissionChange),
+  appearance: Schema.optional(AppleSimulatorAppearance),
+  textSize: Schema.optional(AppleSimulatorTextSize),
+  location: Schema.optional(AppleSimulatorLocation),
   /** Typed text for `type-text`. Never copied into durable evidence verbatim.
    *  Leading/trailing whitespace is preserved (passwords and spaced values). */
   text: Schema.optional(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(4_096))),
@@ -253,6 +444,39 @@ export const AppleSimulatorRequest = Schema.Struct({
       request.bundleIdentifier === undefined
     ) {
       return false;
+    }
+    if (
+      request.durationMs !== undefined &&
+      request.durationMs > 5_000 &&
+      request.kind !== "long-press"
+    ) {
+      return false;
+    }
+    if (APPLE_ACTOR_KINDS.has(request.kind) && request.requestedBy === undefined) return false;
+    switch (request.kind) {
+      case "long-press":
+        return (request.point === undefined) !== (request.target === undefined);
+      case "pinch":
+        return request.point !== undefined && request.scale !== undefined;
+      case "fold":
+        return request.degrees !== undefined;
+      case "install":
+        return request.appPath !== undefined;
+      case "uninstall":
+      case "launch":
+        return request.bundleIdentifier !== undefined;
+      case "push":
+        return request.bundleIdentifier !== undefined && request.payload !== undefined;
+      case "set-permission":
+        return (
+          request.permission !== undefined &&
+          request.permissionChange !== undefined &&
+          request.bundleIdentifier !== undefined
+        );
+      case "set-appearance":
+        return request.appearance !== undefined || request.textSize !== undefined;
+      case "set-location":
+        return request.location !== undefined;
     }
     if (request.kind === "open-input") {
       return request.requestedBy !== undefined;
@@ -371,28 +595,14 @@ export const AppleBuildEvidence = Schema.Struct({
   diagnostics: Schema.Array(AppleDiagnostic).check(Schema.isMaxLength(64)),
   artifacts: Schema.Array(AppleEvidenceArtifact).check(Schema.isMaxLength(16)),
   cleanup: AppleCleanupState,
-  /** Set by `describe-ui` and `logs` when the host kept only part of what it read. */
+  /** Set by `describe-ui`, `logs` and `list-apps` when the host kept only part of what it read. */
   truncated: Schema.optional(Schema.Boolean),
   durationMs: NonNegativeInt,
   completedAt: UtcTimestamp,
 }).check(
-  Schema.makeFilter((evidence) => {
-    if (
-      evidence.kind === "open-input" ||
-      evidence.kind === "tap" ||
-      evidence.kind === "swipe" ||
-      evidence.kind === "type-text" ||
-      evidence.kind === "key-press" ||
-      evidence.kind === "repair-input" ||
-      evidence.kind === "open-url" ||
-      evidence.kind === "rotate" ||
-      evidence.kind === "start-recording" ||
-      evidence.kind === "stop-recording"
-    ) {
-      return evidence.requestedBy !== undefined;
-    }
-    return true;
-  }),
+  Schema.makeFilter(
+    (evidence) => !APPLE_ACTOR_KINDS.has(evidence.kind) || evidence.requestedBy !== undefined,
+  ),
 );
 export type AppleBuildEvidence = typeof AppleBuildEvidence.Type;
 

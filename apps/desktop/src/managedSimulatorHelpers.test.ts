@@ -4,6 +4,8 @@ import {
   createManagedSimulatorHelpers,
   readInputConnection,
   type ServeSimTouch,
+  type ServeSimTouchPair,
+  type SimulatorPasteboard,
 } from "./managedSimulatorHelpers";
 import type { DeviceHelperReply, SimulatorDeviceHelpers } from "./simulatorDeviceHelper";
 
@@ -76,10 +78,12 @@ const connected = async () => "connected" as const;
 /** A serve-sim input socket that records each touch and when it was sent. */
 function touchChannel(options: { readonly opens?: boolean } = {}) {
   const touches: Array<ServeSimTouch & { readonly sentAt: number }> = [];
+  const pairs: ServeSimTouchPair[] = [];
   const urls: string[] = [];
   let closed = 0;
   return {
     touches,
+    pairs,
     urls,
     closed: () => closed,
     open: async (url: string) => {
@@ -90,12 +94,48 @@ function touchChannel(options: { readonly opens?: boolean } = {}) {
           touches.push({ ...touch, sentAt: performance.now() });
           return true;
         },
+        sendPair: (pair: ServeSimTouchPair) => {
+          pairs.push(pair);
+          return true;
+        },
         close: () => {
           closed += 1;
         },
       };
     },
   };
+}
+
+/** A Simulator's pasteboard that keeps what it is given, unless told otherwise. */
+function pasteboard(options: { readonly keeps?: (text: string) => string | undefined } = {}) {
+  let held: string | undefined;
+  const copied: string[] = [];
+  const board: SimulatorPasteboard = {
+    copy: async (_udid, text) => {
+      copied.push(text);
+      held = options.keeps === undefined ? text : options.keeps(text);
+      return true;
+    },
+    read: async () => held,
+  };
+  return { board, copied };
+}
+
+/** serve-sim's `/config` for a Simulator that folds, which a test sets. */
+function foldable(hinge: number | undefined) {
+  const state = { hinge, asked: 0 };
+  const fetchFolding: typeof fetch = async (input) => {
+    if (!String(input).endsWith("/config")) return fetchStream(input);
+    state.asked += 1;
+    const opened = (state.hinge ?? 0) >= 90;
+    return new Response(
+      JSON.stringify({
+        ...(opened ? { width: 2007, height: 2853 } : { width: 1398, height: 2034 }),
+        ...(state.hinge === undefined ? {} : { hingeDegrees: state.hinge }),
+      }),
+    );
+  };
+  return { state, fetch: fetchFolding };
 }
 
 const fetchStream: typeof fetch = async (input) => {
@@ -134,7 +174,7 @@ describe("managed simulator streams", () => {
       sitsWide: async () => undefined,
     });
     try {
-      await expect(helpers.send(udid, { op: "hello" }, 2_000)).resolves.toEqual({
+      await expect(helpers.send(udid, { op: "hello" }, 2_000)).resolves.toMatchObject({
         status: "delivered",
         screen: { width: 1170, height: 2532 },
       });
@@ -716,7 +756,7 @@ describe("managed simulator streams", () => {
       inputConnection: connected,
     });
     try {
-      await expect(helpers.send(udid, { op: "hello" }, 4_000)).resolves.toEqual({
+      await expect(helpers.send(udid, { op: "hello" }, 4_000)).resolves.toMatchObject({
         status: "delivered",
         screen: { width: 1206, height: 2622 },
       });
@@ -749,20 +789,250 @@ describe("managed simulator streams", () => {
     }
   });
 
-  it("refuses punctuation and non-Latin text whole instead of reporting it typed", async () => {
+  it("pastes punctuation and non-Latin text, and says that it did", async () => {
     const native = nativeHelpers();
+    const { board, copied } = pasteboard();
     const helpers = createManagedSimulatorHelpers(native, tools(), {
       fetch: fetchStream,
       inputConnection: connected,
+      pasteboard: board,
     });
     try {
-      for (const text of ["a, b! æøå 日本", "a.b", "héllo"]) {
-        await expect(helpers.send(udid, { op: "text", text }, 2_000)).resolves.toMatchObject({
-          status: "refused",
-          code: "unsupported-character",
+      const texts = ["a, b! æøå 日本", "a.b", "héllo"];
+      for (const text of texts) {
+        await expect(helpers.send(udid, { op: "text", text }, 2_000)).resolves.toEqual({
+          status: "delivered",
+          pasted: true,
         });
       }
+      expect(copied).toEqual(texts);
+      // Command-V, once for each, and never the text itself as keys.
+      expect(native.send.mock.calls.map(([, sent]) => sent)).toEqual(
+        texts.map(() => ({ op: "key", usage: 25, modifiers: [227] })),
+      );
+    } finally {
+      helpers.dispose();
+    }
+  });
+
+  it("pastes plain text on a keyboard laid out some other way", async () => {
+    const native = nativeHelpers();
+    native.send.mockImplementation(async (_udid: string, request: { readonly op: string }) =>
+      request.op === "text"
+        ? { status: "refused", code: "keyboard-layout-unsupported", message: "not QWERTY" }
+        : { status: "delivered" },
+    );
+    const { board, copied } = pasteboard();
+    const helpers = createManagedSimulatorHelpers(native, tools(), {
+      fetch: fetchStream,
+      inputConnection: connected,
+      pasteboard: board,
+    });
+    try {
+      await expect(helpers.send(udid, { op: "text", text: "Hello" }, 2_000)).resolves.toEqual({
+        status: "delivered",
+        pasted: true,
+      });
+      expect(copied).toEqual(["Hello"]);
+    } finally {
+      helpers.dispose();
+    }
+  });
+
+  it("types nothing when the pasteboard does not hold exactly the text it was given", async () => {
+    // A copy that exits cleanly and sets nothing was seen on Xcode 27.
+    for (const keeps of [() => undefined, () => "something else", (text: string) => `${text} `]) {
+      const native = nativeHelpers();
+      const helpers = createManagedSimulatorHelpers(native, tools(), {
+        fetch: fetchStream,
+        inputConnection: connected,
+        pasteboard: pasteboard({ keeps }).board,
+      });
+      try {
+        await expect(helpers.send(udid, { op: "text", text: "a.b" }, 2_000)).resolves.toMatchObject(
+          { status: "refused", code: "paste-failed" },
+        );
+        expect(native.send).not.toHaveBeenCalled();
+      } finally {
+        helpers.dispose();
+      }
+    }
+  });
+
+  it("does not paste for an action that was cancelled while the text was copied", async () => {
+    const native = nativeHelpers();
+    const cancel = new AbortController();
+    const { board } = pasteboard();
+    const helpers = createManagedSimulatorHelpers(native, tools(), {
+      fetch: fetchStream,
+      inputConnection: connected,
+      pasteboard: {
+        copy: async (...args) => {
+          cancel.abort();
+          return board.copy(...args);
+        },
+        read: board.read,
+      },
+    });
+    try {
+      await expect(
+        helpers.send(udid, { op: "text", text: "a.b" }, 2_000, cancel.signal),
+      ).resolves.toEqual({ status: "unavailable", message: "The action was cancelled." });
       expect(native.send).not.toHaveBeenCalled();
+    } finally {
+      helpers.dispose();
+    }
+  });
+
+  it("keeps the finger down for a long press and lifts it where it went down", async () => {
+    const native = nativeHelpers();
+    const managed = tools();
+    const channel = touchChannel();
+    const helpers = createManagedSimulatorHelpers(native, managed, {
+      fetch: fetchStream,
+      inputConnection: connected,
+      openTouchChannel: channel.open,
+    });
+    try {
+      await expect(
+        helpers.send(udid, { op: "tap", x: 0.4, y: 0.6, holdMs: 300 }, 2_000),
+      ).resolves.toEqual({ status: "delivered" });
+      expect(channel.touches.map(({ type, x, y }) => ({ type, x, y }))).toEqual([
+        { type: "begin", x: 0.4, y: 0.6 },
+        { type: "end", x: 0.4, y: 0.6 },
+      ]);
+      const [down, up] = channel.touches;
+      expect((up?.sentAt ?? 0) - (down?.sentAt ?? 0)).toBeGreaterThanOrEqual(290);
+      expect(managed.commands.some((args) => args[0] === "tap")).toBe(false);
+    } finally {
+      helpers.dispose();
+    }
+  });
+
+  it("lifts the finger and reports the cancel when a long press is cancelled", async () => {
+    const channel = touchChannel();
+    const helpers = createManagedSimulatorHelpers(nativeHelpers(), tools(), {
+      fetch: fetchStream,
+      inputConnection: connected,
+      openTouchChannel: channel.open,
+    });
+    try {
+      await helpers.send(udid, { op: "hello" }, 2_000);
+      const cancel = new AbortController();
+      setTimeout(() => cancel.abort(), 100);
+      await expect(
+        helpers.send(udid, { op: "tap", x: 0.4, y: 0.6, holdMs: 2_000 }, 5_000, cancel.signal),
+      ).resolves.toEqual({ status: "unavailable", message: "The action was cancelled." });
+      expect(channel.touches.map((touch) => touch.type)).toEqual(["begin", "end"]);
+    } finally {
+      helpers.dispose();
+    }
+  });
+
+  it("moves both fingers of a pinch in the same message", async () => {
+    const channel = touchChannel();
+    const helpers = createManagedSimulatorHelpers(nativeHelpers(), tools(), {
+      fetch: fetchStream,
+      inputConnection: connected,
+      openTouchChannel: channel.open,
+    });
+    try {
+      await expect(
+        helpers.send(
+          udid,
+          {
+            op: "pinch",
+            first: { from: { x: 0.5, y: 0.45 }, to: { x: 0.5, y: 0.3 } },
+            second: { from: { x: 0.5, y: 0.55 }, to: { x: 0.5, y: 0.7 } },
+            durationMs: 80,
+          },
+          2_000,
+        ),
+      ).resolves.toEqual({ status: "delivered" });
+      expect(channel.touches).toEqual([]);
+      expect(channel.pairs[0]).toEqual({ type: "begin", x1: 0.5, y1: 0.45, x2: 0.5, y2: 0.55 });
+      expect(channel.pairs.at(-1)).toEqual({ type: "end", x1: 0.5, y1: 0.3, x2: 0.5, y2: 0.7 });
+      expect(channel.pairs.slice(1, -1).every((pair) => pair.type === "move")).toBe(true);
+    } finally {
+      helpers.dispose();
+    }
+  });
+
+  it("folds through serve-sim and answers with the screen that is lit afterwards", async () => {
+    const native = nativeHelpers();
+    const folding = foldable(180);
+    const managed = tools();
+    const launchSpec = managed.launchSpec;
+    managed.launchSpec = async (tool, args) => {
+      if (args[0] === "fold") folding.state.hinge = Number(args[1]);
+      return launchSpec(tool, args);
+    };
+    const helpers = createManagedSimulatorHelpers(native, managed, {
+      fetch: folding.fetch,
+      inputConnection: connected,
+    });
+    try {
+      await expect(helpers.send(udid, { op: "hello" }, 2_000)).resolves.toEqual({
+        status: "delivered",
+        screen: { width: 2007, height: 2853 },
+        screenMayChange: true,
+      });
+      await expect(helpers.send(udid, { op: "fold", degrees: 0 }, 4_000)).resolves.toEqual({
+        status: "delivered",
+        foldDegrees: 0,
+      });
+      expect(managed.commands).toContainEqual(["fold", "0", "-d", udid]);
+      await expect(helpers.send(udid, { op: "hello" }, 2_000)).resolves.toMatchObject({
+        screen: { width: 1398, height: 2034 },
+      });
+      // Folded by hand in another app: the next answer says so.
+      folding.state.hinge = 130;
+      await expect(helpers.send(udid, { op: "read-fold" }, 2_000)).resolves.toEqual({
+        status: "delivered",
+        foldDegrees: 130,
+      });
+      await helpers.send(udid, { op: "describe-ui" }, 2_000);
+      expect(native.send).toHaveBeenCalledExactlyOnceWith(
+        udid,
+        { op: "describe-ui", screen: { width: 2007, height: 2853 } },
+        expect.any(Number),
+        undefined,
+      );
+    } finally {
+      helpers.dispose();
+    }
+  });
+
+  it("refuses to fold a Simulator that reports no hinge", async () => {
+    const helpers = createManagedSimulatorHelpers(nativeHelpers(), tools(), {
+      fetch: fetchStream,
+      inputConnection: connected,
+      foldSettleMs: 50,
+    });
+    try {
+      await expect(helpers.send(udid, { op: "fold", degrees: 90 }, 2_000)).resolves.toMatchObject({
+        status: "refused",
+        code: "no-hinge",
+      });
+      await expect(helpers.send(udid, { op: "read-fold" }, 2_000)).resolves.toMatchObject({
+        status: "unavailable",
+      });
+    } finally {
+      helpers.dispose();
+    }
+  });
+
+  it("names the missing tool when a fold has no serve-sim to go through", async () => {
+    const helpers = createManagedSimulatorHelpers(
+      nativeHelpers(),
+      { launchSpec: async () => undefined, trackProcess: vi.fn() },
+      { inputConnection: connected },
+    );
+    try {
+      await expect(helpers.send(udid, { op: "fold", degrees: 0 }, 2_000)).resolves.toMatchObject({
+        status: "refused",
+        code: "fold-unavailable",
+      });
     } finally {
       helpers.dispose();
     }

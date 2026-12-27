@@ -15,6 +15,9 @@ export function DeviceStage(props: {
   readonly screen: DeviceScreenSource;
   readonly active: boolean;
   readonly enqueue: EnqueueDeviceInput;
+  /** Which gestures beyond a tap and a swipe the host sends to this device. */
+  readonly canHold?: boolean;
+  readonly canPinch?: boolean;
   readonly dimmed?: boolean;
   readonly ghost?: boolean;
   /** A short badge above the device, for a last frame. */
@@ -62,6 +65,8 @@ export function DeviceStage(props: {
           <StreamedScreen
             active={props.active}
             attach={screen.attach}
+            canHold={props.canHold === true}
+            canPinch={props.canPinch === true}
             describedBy={captionId}
             enqueue={props.enqueue}
             label={screenLabel}

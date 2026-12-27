@@ -1,6 +1,16 @@
 import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { lstat, mkdir, open, readdir, rename, rm, stat, type FileHandle } from "node:fs/promises";
+import {
+  lstat,
+  mkdir,
+  open,
+  readdir,
+  rename,
+  rm,
+  stat,
+  writeFile,
+  type FileHandle,
+} from "node:fs/promises";
 import { homedir } from "node:os";
 import { extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
@@ -10,6 +20,7 @@ import {
   decodeAppleToolchainDiscovery,
   decodeAppleWorkspaceDiscovery,
   decodeSimulatorUiDescription,
+  DEVICE_FOLD_INNER_SCREEN_DEGREES,
   DEVICE_RECORDING_LIMIT_SECONDS,
   sameToolActionAuthority,
   type AppleActionProgress,
@@ -36,9 +47,11 @@ import {
   deviceOpenUrlDiagnostic,
   evaluateAppleBuildRequest,
   evaluateAppleSimulatorRequest,
+  isAppleAppManagementKind,
   isAppleSimulatorInputKind,
   isAppleSimulatorOpenInputKind,
   redactedAppleInputDiagnostic,
+  redactedAppleManagementDiagnostic,
   redactedAppleOpenInputDiagnostic,
   type AppleExecutionScope,
 } from "@octant/domain";
@@ -52,6 +65,12 @@ import {
 } from "../deviceScreen";
 import { defaultTemporaryDirectory } from "../code/repositoryTestProcessPort";
 import { MAX_APPLE_ARTIFACT_BYTES } from "./appleRuntimeStore";
+import {
+  describedSimulatorApps,
+  foldableSimulators,
+  parseSimulatorApps,
+  simulatorManagementCommands,
+} from "./simulatorAppManagement";
 
 /**
  * Host link state `xcode-select` reads to answer where the developer directory
@@ -215,6 +234,16 @@ export interface AppleToolchainServiceOptions {
     timeoutMs: number,
     signal?: AbortSignal,
   ) => Promise<AppleProcessResult>;
+  /**
+   * The hinge angle of a Simulator that folds, as the desktop's helper reads
+   * it; nothing when it cannot be read. A screenshot needs it, because the
+   * inner and the outer screen are two displays.
+   */
+  readonly readSimulatorFold?: (
+    simulatorId: AppleSimulatorRecord["simulatorId"],
+    timeoutMs: number,
+    signal?: AbortSignal,
+  ) => Promise<number | undefined>;
   readonly realpath: (path: string) => Promise<string>;
   /**
    * Told which Simulators discovery or a live destination check found, and in what state.
@@ -284,6 +313,8 @@ interface RecentEvidenceEntry {
 }
 
 const DISCOVERY_TIMEOUT_MS = 30_000;
+/** Reading a foldable's hinge before a capture; past it the capture goes ahead without. */
+const FOLD_READ_MS = 3_000;
 /** How far back a `logs` read looks when the caller names no window. */
 const DEFAULT_LOG_WINDOW_SECONDS = 300;
 /** A log artifact read back for a tool result; describe-ui and logs write far less. */
@@ -330,6 +361,9 @@ export class AppleToolchainService {
   // or cleanup record. Tests can boot a Simulator without changing the cache.
   #simulatorRevision = 0;
   #simulatorListReadAt = 0;
+  // Every Simulator the device list has shown to fold. A device keeps its type
+  // for life, so nothing is ever taken out while it is still listed.
+  #foldable: ReadonlySet<string> = new Set();
   #simulatorListRefresh: Promise<void> | undefined;
   readonly #captureDirectory: string;
   readonly #capturePrefix: string;
@@ -515,6 +549,7 @@ export class AppleToolchainService {
       return unavailableFailure("Apple project discovery is incomplete on this host.", "xcode");
     }
     const inventory = parseSimulators(devices);
+    this.#noteFoldable(devices);
     if (inventory === undefined) {
       return unavailableFailure("Apple project discovery is incomplete on this host.", "runtime");
     }
@@ -632,7 +667,7 @@ export class AppleToolchainService {
       const input = request;
       return await feedback.observe(
         controller,
-        input.kind === "tap" && input.target !== undefined,
+        (input.kind === "tap" || input.kind === "long-press") && input.target !== undefined,
         async (signal) => {
           const screen = await this.#readScreen(
             {
@@ -790,7 +825,21 @@ export class AppleToolchainService {
       capabilities: {
         openUrl: true,
         recordScreen: true,
-        ...(this.#options.injectSimulatorInput === undefined ? {} : { volume: true, rotate: true }),
+        ...(this.#options.injectSimulatorInput === undefined
+          ? {}
+          : {
+              volume: true,
+              rotate: true,
+              longPress: true,
+              pinch: true,
+              ...(this.#foldable.size === 0
+                ? {}
+                : {
+                    foldable: this.#lastSimulators
+                      .map((simulator) => String(simulator.simulatorId))
+                      .filter((id) => this.#foldable.has(id)),
+                  }),
+            }),
       },
       // Only Simulators still discovered: a deleted one would otherwise stay
       // here for good and, past the contract's bound, fail every snapshot.
@@ -1029,7 +1078,13 @@ export class AppleToolchainService {
       DISCOVERY_TIMEOUT_MS,
       signal,
     );
+    this.#noteFoldable(listed);
     return parseSimulators(listed);
+  }
+
+  /** A list that could not be read says nothing about which Simulators fold. */
+  #noteFoldable(listed: AppleProcessResult): void {
+    if (succeeded(listed)) this.#foldable = new Set(foldableSimulators(text(listed.stdout)));
   }
 
   /** Adds Simulators the device list names that no cached list has; known ones keep their state. */
@@ -1190,6 +1245,15 @@ export class AppleToolchainService {
         }
         this.#capturesInProgress.add(capturePath);
         let exitedCleanly = false;
+        // An opened foldable shows its inner screen, which is a second display:
+        // without naming it the capture is of the dark outer one.
+        const fold = this.#foldable.has(String(request.simulatorId))
+          ? await this.#options.readSimulatorFold?.(request.simulatorId, FOLD_READ_MS, signal)
+          : undefined;
+        const display =
+          fold !== undefined && fold >= DEVICE_FOLD_INNER_SCREEN_DEGREES
+            ? ["--display=primary-1"]
+            : [];
         // Whatever happens to the command, the read or the artifact write, the
         // raw screen must not stay behind in the temporary directory.
         try {
@@ -1203,6 +1267,7 @@ export class AppleToolchainService {
                   "screenshot",
                   "--type",
                   "png",
+                  ...display,
                   capturePath,
                 ],
                 context,
@@ -1401,6 +1466,95 @@ export class AppleToolchainService {
           [{ kind: "log", reference: logReference }],
           cleanup,
         );
+      } else if (request.kind === "list-apps") {
+        this.#advance(active, "collecting-logs");
+        const listed = await this.#command(
+          ["xcrun", "simctl", "listapps", request.simulatorId],
+          context,
+          request.timeoutMs,
+          signal,
+        );
+        const outcome = outcomeFor(listed);
+        const apps = describedSimulatorApps(
+          outcome === "succeeded" ? parseSimulatorApps(text(listed.stdout)) : [],
+        );
+        const note = {
+          severity: "note" as const,
+          message:
+            outcome === "succeeded"
+              ? "list-apps completed"
+              : inputFailureNote(request, outcome, text(listed.stderr), context),
+        };
+        const logReference = `apple-log-${request.actionId}`;
+        await this.#writeArtifact(logReference, [
+          new TextEncoder().encode(`${outcome === "succeeded" ? apps.text : note.message}\n`),
+        ]);
+        this.#advance(active, "completed", "completed");
+        return evidence(
+          request,
+          outcome,
+          startedAt,
+          this.#options.now(),
+          [note],
+          [{ kind: "log", reference: logReference }],
+          listed.cleanupUncertain ? "uncertain" : "complete",
+          apps.truncated,
+        );
+      } else if (!isBuildRequest(request) && isAppleAppManagementKind(request.kind)) {
+        this.#advance(
+          active,
+          request.kind === "install"
+            ? "installing"
+            : request.kind === "launch"
+              ? "launching"
+              : "preparing-destination",
+        );
+        terminal = await this.#manageSimulator(request, context, signal);
+        const outcome = outcomeFor(terminal);
+        const note =
+          outcome === "succeeded"
+            ? redactedAppleManagementDiagnostic(request)
+            : {
+                severity: "note" as const,
+                message: managementFailureNote(request, outcome, text(terminal.stderr), context),
+              };
+        const logReference = `apple-log-${request.actionId}`;
+        await this.#writeArtifact(logReference, [new TextEncoder().encode(`${note.message}\n`)]);
+        this.#advance(active, "completed", "completed");
+        return evidence(
+          request,
+          outcome,
+          startedAt,
+          this.#options.now(),
+          [note],
+          [{ kind: "log", reference: logReference }],
+          terminal.cleanupUncertain ? "uncertain" : "complete",
+        );
+      } else if (request.kind === "fold") {
+        this.#advance(active, "injecting-input");
+        terminal = this.#foldable.has(String(request.simulatorId))
+          ? await this.#injectInput(request, context, signal)
+          : refusedResult("no-hinge: only a foldable Simulator, such as iPhone Duo, folds");
+        const outcome = outcomeFor(terminal);
+        const note =
+          outcome === "succeeded"
+            ? redactedAppleManagementDiagnostic(request)
+            : {
+                severity: "note" as const,
+                message: inputFailureNote(request, outcome, text(terminal.stderr), context),
+              };
+        const logReference = `apple-log-${request.actionId}`;
+        await this.#writeArtifact(logReference, [new TextEncoder().encode(`${note.message}\n`)]);
+        this.#advance(active, "completed", "completed");
+        return evidence(
+          request,
+          outcome,
+          startedAt,
+          this.#options.now(),
+          [note],
+          [{ kind: "log", reference: logReference }],
+          terminal.cleanupUncertain ? "uncertain" : "complete",
+        );
       } else if (request.kind === "rotate") {
         this.#advance(active, "injecting-input");
         // Rotating is the desktop helper's job, like input: simctl has no
@@ -1445,10 +1599,13 @@ export class AppleToolchainService {
         let deliveredRequest = request;
         let recordedRequest: Pick<
           AppleSimulatorRequest,
-          "kind" | "text" | "key" | "target" | "point" | "toPoint"
+          "kind" | "text" | "key" | "target" | "point" | "toPoint" | "scale" | "durationMs"
         > = request;
         let lookupCleanup: AppleBuildEvidence["cleanup"] = "complete";
-        if (request.kind === "tap" && request.target !== undefined) {
+        if (
+          (request.kind === "tap" || request.kind === "long-press") &&
+          request.target !== undefined
+        ) {
           const startedMs = Date.now();
           const { target, requestedBy: _requestedBy, ...describeBase } = request;
           const screen = await this.#readScreen(
@@ -1519,8 +1676,7 @@ export class AppleToolchainService {
           }
           const remainingMs = request.timeoutMs - (Date.now() - startedMs);
           if (remainingMs <= 0) {
-            const message =
-              "tap timed-out: reading the Simulator's screen used the action's time; nothing was tapped";
+            const message = `${request.kind} timed-out: reading the Simulator's screen used the action's time; nothing was pressed`;
             const logReference = `apple-log-${request.actionId}`;
             await this.#writeArtifact(logReference, [new TextEncoder().encode(`${message}\n`)]);
             this.#advance(active, "completed", "completed");
@@ -1560,7 +1716,9 @@ export class AppleToolchainService {
         // Typed text must never land in stdout/stderr artifacts or diagnostics.
         // Success is verified by a later screenshot, log, or assertion.
         const note = succeeded(terminal)
-          ? redactedAppleInputDiagnostic(recordedRequest)
+          ? request.kind === "type-text" && text(terminal.stdout).trim() === PASTED
+            ? pastedTextNote(request.text)
+            : redactedAppleInputDiagnostic(recordedRequest)
           : {
               severity: "note" as const,
               message:
@@ -2026,6 +2184,65 @@ export class AppleToolchainService {
     );
   }
 
+  /**
+   * Runs one app or settings action. Whatever `simctl` prints stays out of the
+   * evidence on success; a failure names its first lines, except where they can
+   * quote what the action must not record.
+   */
+  async #manageSimulator(
+    request: AppleSimulatorRequest,
+    context: AppleExecutionContext,
+    signal: AbortSignal,
+  ): Promise<AppleProcessResult> {
+    let appPath: string | undefined;
+    if (request.kind === "install" && request.appPath !== undefined) {
+      try {
+        appPath = await confinedProjectPath(
+          context.checkoutRoot,
+          await checkoutRelativeProjectPath(
+            context.checkoutRoot,
+            request.appPath,
+            this.#options.realpath,
+          ),
+          this.#options.realpath,
+        );
+      } catch {
+        return refusedResult(
+          "app-not-found: pass a built .app inside this thread's checkout; Octant installs nothing from elsewhere",
+        );
+      }
+    }
+    // The payload can hold personal data, so it is written where no other
+    // confined command reads, as a screen capture is, and removed afterwards.
+    let payloadPath: string | undefined;
+    try {
+      if (request.kind === "push" && request.payload !== undefined) {
+        await mkdir(this.#captureDirectory, { recursive: true, mode: 0o700 });
+        payloadPath = join(
+          this.#captureDirectory,
+          `${this.#capturePrefix}${request.actionId}-${randomUUID()}.apns`,
+        );
+        await writeFile(payloadPath, request.payload, { mode: 0o600, flag: "wx" });
+      }
+      const commands = simulatorManagementCommands(request, {
+        ...(appPath === undefined ? {} : { appPath }),
+        ...(payloadPath === undefined ? {} : { payloadPath }),
+      });
+      if (commands === undefined) return refusedResult(`${request.kind} is incomplete`);
+      let result = refusedResult(`${request.kind} did not run`);
+      for (const argv of commands) {
+        result = await this.#command(argv, context, request.timeoutMs, signal, {
+          ...(appPath === undefined ? {} : { additionalReadRoots: [appPath] }),
+          ...(payloadPath === undefined ? {} : { additionalWriteRoots: [this.#captureDirectory] }),
+        });
+        if (!succeeded(result)) return result;
+      }
+      return result;
+    } finally {
+      if (payloadPath !== undefined) await rm(payloadPath, { force: true }).catch(() => undefined);
+    }
+  }
+
   async #ensureSimulatorBooted(
     simulatorId: AppleSimulatorRecord["simulatorId"],
     context: AppleExecutionContext,
@@ -2106,6 +2323,11 @@ export class AppleToolchainService {
         readonly cleanup: AppleBuildEvidence["cleanup"];
       }
   > {
+    // Asking for the hinge brings the stream up, and only the stream knows which
+    // of a foldable's two screens the elements are to be measured against.
+    if (this.#foldable.has(String(request.simulatorId)) && request.simulatorId !== undefined) {
+      await this.#options.readSimulatorFold?.(request.simulatorId, FOLD_READ_MS, signal);
+    }
     const result = await this.#injectInput(request, context, signal);
     const cleanup: AppleBuildEvidence["cleanup"] = result.cleanupUncertain
       ? "uncertain"
@@ -2702,6 +2924,7 @@ const TYPED_TEXT_REFUSAL_CODES: ReadonlySet<string> = new Set([
   "helper-unavailable",
   "deadline-too-short",
   "deadline-passed",
+  "paste-failed",
 ]);
 
 /**
@@ -2716,7 +2939,39 @@ function typedTextFailureNote(outcome: AppleBuildEvidence["outcome"], stderr: st
   // The Simulator did not take the text; say what it can take.
   return code === "unsupported-character"
     ? `type-text ${outcome}: ${code}; nothing was typed, the Simulator types only letters A to Z, digits, spaces, and new lines (text redacted)`
-    : `type-text ${outcome}: ${code} (text redacted)`;
+    : code === "paste-failed"
+      ? `type-text ${outcome}: ${code}; nothing was typed, the Simulator's keyboard cannot type this text and its pasteboard did not take it (text redacted)`
+      : `type-text ${outcome}: ${code} (text redacted)`;
+}
+
+/** What `type-text` answers when the text went in through the Simulator's pasteboard. */
+export const PASTED = "pasted";
+
+/**
+ * A paste is a shortcut sent to whatever holds the focus. The host sees that the
+ * pasteboard took the text, never that a field did, so the note says so.
+ */
+function pastedTextNote(value: string | undefined): {
+  readonly severity: "note";
+  readonly message: string;
+} {
+  return {
+    severity: "note",
+    message: `type-text completed (length=${value?.length ?? 0}; redacted); pasted from the Simulator's pasteboard, which still holds the text, so check the screen for whether the field took it`,
+  };
+}
+
+/** A payload and a place can be quoted back by `simctl`, so their failures carry no detail. */
+function managementFailureNote(
+  request: AppleSimulatorRequest,
+  outcome: AppleBuildEvidence["outcome"],
+  stderr: string,
+  context: AppleExecutionContext,
+): string {
+  if (request.kind === "push")
+    return `push ${outcome} (detail not recorded); check with list-apps that the app is installed`;
+  if (request.kind === "set-location") return `set-location ${outcome} (detail not recorded)`;
+  return inputFailureNote(request, outcome, stderr, context);
 }
 
 function inputFailureNote(
@@ -2754,6 +3009,8 @@ function unrecordedActionNote(
   if (request.kind === "type-text") return "type-text did not record evidence (detail redacted)";
   // A launch error can quote its argv, and with it the whole address.
   if (request.kind === "open-url") return "open-url did not record evidence (detail redacted)";
+  if (request.kind === "push" || request.kind === "set-location")
+    return `${request.kind} did not record evidence (detail redacted)`;
   // A filesystem error names absolute host paths; they leave the host the same
   // way command output does, with the checkout and artifact roots replaced.
   const reason = (error instanceof Error ? error.message : String(error))
@@ -3135,7 +3392,7 @@ async function sweepStaleCaptures(
   }
   await Promise.all(
     names
-      .filter((name) => name.startsWith(prefix) && /\.(png|mov)$/.test(name))
+      .filter((name) => name.startsWith(prefix) && /\.(png|mov|apns)$/.test(name))
       .map(async (name) => {
         const path = join(directory, name);
         if (inProgress.has(path)) return;
@@ -3220,6 +3477,18 @@ function appendLine(existing: Uint8Array, line: string): Uint8Array {
   merged.set(existing);
   merged.set(suffix, existing.byteLength);
   return merged;
+}
+
+/** An action the host refused before running anything, with a reason that is safe to show. */
+function refusedResult(message: string): AppleProcessResult {
+  return {
+    termination: "exited",
+    exitCode: 1,
+    stdout: new Uint8Array(),
+    stderr: new TextEncoder().encode(message),
+    parserFailed: false,
+    cleanupUncertain: false,
+  };
 }
 
 function unavailableInputResult(message: string): AppleProcessResult {

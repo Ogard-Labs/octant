@@ -1329,14 +1329,17 @@ export type CodeProjectAnswerApprover =
 
 /**
  * A person's answer to an app-managed tool's ask in the thread.
- * `remembered-for-project` answers only an ask that offered it.
+ * `remembered-for-project` and `kept-for-session` answer only an ask that
+ * offered them.
  */
 export type CodeToolAskAnswer =
   | "approved"
   | "denied"
   | "cancelled"
   | "expired"
-  | { readonly kind: "remembered-for-project"; readonly approver: CodeProjectAnswerApprover };
+  | { readonly kind: "remembered-for-project"; readonly approver: CodeProjectAnswerApprover }
+  /** `windowId` is the window or device that answered; absent, the host cannot name one. */
+  | { readonly kind: "kept-for-session"; readonly windowId: WindowId | undefined };
 
 export interface CodeOperationTurnPort {
   readonly start: (input: {

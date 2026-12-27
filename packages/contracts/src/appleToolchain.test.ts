@@ -466,6 +466,75 @@ describe("Apple runtime contracts", () => {
     expect(() => decode({ ...rotate, orientation: "upside-down" })).toThrow();
   });
 
+  describe("actions on an app, on the Simulator's settings, and with two fingers", () => {
+    const decode = contracts.decodeAppleSimulatorRequest as (value: unknown) => any;
+    const base = {
+      actionId: "10000000-0000-4000-8000-000000000001",
+      correlationId: "10000000-0000-4000-8000-000000000002",
+      authority: {
+        hostId: "10000000-0000-4000-8000-000000000003",
+        mode: "code",
+        projectId: "10000000-0000-4000-8000-000000000004",
+        providerInstanceId: "10000000-0000-4000-8000-000000000007",
+        extension: { kind: "core" },
+      },
+      threadId: "10000000-0000-4000-8000-000000000008",
+      checkoutId: "10000000-0000-4000-8000-000000000009",
+      simulatorId: "10000000-0000-4000-8000-000000000010",
+      timeoutMs: 30000,
+      approval: { kind: "not-required" },
+      requestedBy: { kind: "local-user", actorId: "10000000-0000-4000-8000-000000000012" },
+    };
+    const app = { bundleIdentifier: "app.octant.fixture" };
+    const point = { x: 5, y: 5 };
+    const payload = '{"aps":{"alert":"Hi"}}';
+
+    it.each([
+      ["long-press", { point, durationMs: 10_000 }, "point"],
+      ["pinch", { point, scale: 2 }, "scale"],
+      ["fold", { degrees: 90 }, "degrees"],
+      ["install", { appPath: "build/App.app" }, "appPath"],
+      ["uninstall", app, "bundleIdentifier"],
+      ["launch", app, "bundleIdentifier"],
+      ["push", { ...app, payload }, "payload"],
+      ["set-permission", { ...app, permission: "photos", permissionChange: "grant" }, "permission"],
+      ["set-appearance", { appearance: "dark" }, "appearance"],
+      ["set-location", { location: { latitude: 59.9, longitude: 10.7 } }, "location"],
+    ])("decodes %s only with what it needs and the person who asked", (kind, fields, needed) => {
+      expect(decode({ ...base, kind, ...fields })).toMatchObject({ kind, ...fields });
+      expect(() => decode({ ...base, kind, ...fields, [needed]: undefined })).toThrow();
+      expect(() => decode({ ...base, kind, ...fields, requestedBy: undefined })).toThrow();
+    });
+
+    it("lists the apps for a reader who names nobody, as every read does", () => {
+      expect(decode({ ...base, kind: "list-apps", requestedBy: undefined }).kind).toBe("list-apps");
+    });
+
+    it("refuses an app above the checkout, a payload Apple would refuse, and a place off the map", () => {
+      const refused = [
+        { kind: "install", appPath: "../Other.app" },
+        { kind: "install", appPath: "build/App.ipa" },
+        { kind: "launch", bundleIdentifier: "--console" },
+        { kind: "push", ...app, payload: "not json" },
+        { kind: "push", ...app, payload: '{"alert":"Hi"}' },
+        { kind: "push", ...app, payload: `{"aps":{"alert":"${"å".repeat(2_100)}"}}` },
+        { kind: "set-location", location: { latitude: 91, longitude: 0 } },
+        { kind: "long-press", point, target: "Photo" },
+        { kind: "swipe", point, toPoint: point, durationMs: 6_000 },
+      ];
+      for (const request of refused) {
+        expect(() => decode({ ...base, ...request }), JSON.stringify(request)).toThrow();
+      }
+    });
+
+    it("counts none of them among the kinds an older client can read", () => {
+      for (const kind of ["fold", "long-press", "pinch", "install", "launch", "list-apps"])
+        expect(AppleContracts.APPLE_ORIGINAL_ACTION_KINDS.has(kind as never), kind).toBe(false);
+      for (const kind of ["tap", "build", "rotate", "describe-ui"])
+        expect(AppleContracts.APPLE_ORIGINAL_ACTION_KINDS.has(kind as never), kind).toBe(true);
+    });
+  });
+
   it("decodes screen recording only with the person who asked, and lists live recordings", () => {
     const decode = contracts.decodeAppleSimulatorRequest as (value: unknown) => any;
     const base = {

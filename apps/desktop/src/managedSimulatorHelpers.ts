@@ -13,6 +13,7 @@ import type {
   DeviceViewer,
   SimulatorDeviceHelpers,
 } from "./simulatorDeviceHelper";
+import { pinchPath, type PinchFingers } from "./pinchPath";
 import { swipeEdge, swipePath, type ScreenEdge, type ScreenFraction } from "./swipePath";
 
 const SIMULATOR_ID = /^[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$/;
@@ -22,6 +23,23 @@ const IDLE_MS = 45_000;
 const CONFIG_POLL_MS = 200;
 /** What the device helper types as key positions; it checks the guest layout first. */
 const KEY_TYPED_TEXT = /^[A-Za-z0-9 \n]+$/;
+/** The device helper's refusals that mean "not as keys on this Simulator", with nothing typed. */
+const NOT_AS_KEYS: ReadonlySet<string> = new Set([
+  "keyboard-layout-unknown",
+  "keyboard-layout-unsupported",
+]);
+/** Command-V as keyboard usages: V with the left Command key held. */
+const PASTE_KEY = { op: "key", usage: 25, modifiers: [227] } as const;
+/** How long putting text on the Simulator's pasteboard, or reading it back, may take. */
+const PASTEBOARD_MS = 10_000;
+/** How long a fold may take to show in the size the stream reports. */
+const FOLD_SETTLE_MS = 2_500;
+/**
+ * serve-sim names a hinge about a second after its stream starts, so a size
+ * read before this has passed may still turn out to belong to a device that
+ * folds.
+ */
+const HINGE_KNOWN_MS = 3_000;
 /**
  * How long asking the guest whether its input is connected may take. A busy
  * CoreSimulator was observed taking minutes to answer `simctl spawn`; input
@@ -43,6 +61,8 @@ const ORIENTATION_READ_MS = 2_000;
 
 /** serve-sim's tag for a single-finger touch on its input socket. */
 const TOUCH_MESSAGE = 3;
+/** serve-sim's tag for two fingers that move together. */
+const TWO_FINGER_MESSAGE = 5;
 /** The edge flags serve-sim passes to the Simulator's HID layer. */
 const SERVE_SIM_EDGE: Readonly<Record<ScreenEdge, number>> = {
   left: 1,
@@ -68,6 +88,15 @@ export interface ServeSimTouch {
   readonly edge?: number;
 }
 
+/** Two touches that go down, move and lift as one, in fractions of the screen. */
+export interface ServeSimTouchPair {
+  readonly type: "begin" | "move" | "end";
+  readonly x1: number;
+  readonly y1: number;
+  readonly x2: number;
+  readonly y2: number;
+}
+
 /**
  * An open connection to serve-sim's input socket. A swipe holds one from
  * finger-down to lift: its command line opens a socket per touch and takes
@@ -77,6 +106,8 @@ export interface ServeSimTouch {
 export interface ServeSimTouchChannel {
   /** Sends one touch; false when the socket is no longer open. */
   send(touch: ServeSimTouch): boolean;
+  /** Sends one position of two fingers; false when the socket is no longer open. */
+  sendPair(touches: ServeSimTouchPair): boolean;
   close(): void;
 }
 
@@ -106,6 +137,17 @@ export interface ManagedSimulatorTools {
   trackProcess(tool: string, child: ChildProcess): void;
 }
 
+/**
+ * The Simulator's own pasteboard. Text the keyboard cannot type goes in
+ * through it, and is read back before anything is pasted: a copy that reports
+ * success has been seen to set nothing.
+ */
+export interface SimulatorPasteboard {
+  /** Whether the copy finished; it does not say the text is there. */
+  copy(udid: string, text: string, signal: AbortSignal): Promise<boolean>;
+  read(udid: string, signal: AbortSignal): Promise<string | undefined>;
+}
+
 export interface ManagedSimulatorHelpersOptions {
   readonly spawn?: (
     command: string,
@@ -121,11 +163,14 @@ export interface ManagedSimulatorHelpersOptions {
   readonly firstFrameMs?: number;
   /** How long a stream with no viewer and no action in flight keeps its serve-sim process. */
   readonly idleMs?: number;
-  /** Asks the guest whether Device Hub has taken its touch and buttons. */
   /** The host-private directory a screen capture may land in; without it Rotate cannot read the orientation. */
   readonly captureDirectory?: string;
   /** Whether the Simulator shows wider than tall now; nothing when it cannot be read. */
   readonly sitsWide?: (udid: string, signal: AbortSignal) => Promise<boolean | undefined>;
+  readonly pasteboard?: SimulatorPasteboard;
+  /** How long a fold may take to show in the size the stream reports. */
+  readonly foldSettleMs?: number;
+  /** Asks the guest whether Device Hub has taken its touch and buttons. */
   readonly inputConnection?: (
     udid: string,
     signal: AbortSignal,
@@ -140,8 +185,11 @@ export interface ManagedSimulatorHelpersOptions {
 interface StreamSession {
   readonly udid: string;
   readonly endpoint: ManagedDeviceEndpoint;
-  /** Turned with the device: a rotation swaps its width and height. */
+  /** The lit screen. A Simulator that folds lights another one when it does. */
   screen: { readonly width: number; readonly height: number };
+  /** The hinge angle serve-sim last reported; nothing on a Simulator without a hinge. */
+  hingeDegrees: number | undefined;
+  readonly startedAt: number;
   readonly child: ChildProcess;
   readonly viewers: Set<DeviceViewer>;
   latest: Uint8Array | undefined;
@@ -190,6 +238,8 @@ export function createManagedSimulatorHelpers(
   const readyMs = options.readyMs ?? READY_MS;
   const firstFrameMs = options.firstFrameMs ?? FIRST_FRAME_MS;
   const idleMs = options.idleMs ?? IDLE_MS;
+  const foldSettleMs = options.foldSettleMs ?? FOLD_SETTLE_MS;
+  const pasteboard = options.pasteboard ?? devicectlPasteboard;
   const inputConnection = options.inputConnection ?? simctlInputConnection;
   const sitsWideOf = options.sitsWide ?? simctlSitsWideIn(options.captureDirectory);
   const openTouchChannel = options.openTouchChannel ?? openServeSimTouchChannel;
@@ -236,7 +286,9 @@ export function createManagedSimulatorHelpers(
     const session: StreamSession = {
       udid,
       endpoint,
-      screen,
+      screen: { width: screen.width, height: screen.height },
+      hingeDegrees: screen.hingeDegrees,
+      startedAt: Date.now(),
       child,
       viewers: new Set(),
       latest: undefined,
@@ -341,7 +393,14 @@ export function createManagedSimulatorHelpers(
     DeviceHelperReply | "native" | { readonly kind: "disconnected"; readonly remainingMs: number }
   > {
     if (request.op === "hello") {
-      return { status: "delivered", screen: session.screen };
+      await refreshScreen(session, AbortSignal.timeout(Math.min(READY_MS, budgetMs)));
+      const mayFold =
+        session.hingeDegrees !== undefined || Date.now() - session.startedAt < HINGE_KNOWN_MS;
+      return {
+        status: "delivered",
+        screen: session.screen,
+        ...(mayFold ? { screenMayChange: true } : {}),
+      };
     }
     if (request.op === "stream-start" || request.op === "stream-stop") {
       return { status: "delivered" };
@@ -380,8 +439,9 @@ export function createManagedSimulatorHelpers(
     }
     let sent = false;
     for (const command of commands) {
-      if (command.kind === "swipe")
-        return swipeThroughStream(session, command, timeoutMs, cancelled);
+      if (command.kind !== "args") {
+        return gestureThroughStream(session, command, timeoutMs, cancelled);
+      }
       const outcome = await runControl(command.args, timeoutMs, cancelled);
       // A command that already reached the stream must not be repeated on the
       // native helper. A missing tool before anything was sent still can.
@@ -396,13 +456,25 @@ export function createManagedSimulatorHelpers(
   }
 
   /**
-   * Moves one finger along the swipe's path through a single socket, each
-   * touch at its own time. A swipe stopped part-way lifts the finger where it
-   * is, so the guest is never left with a finger down.
+   * Reads the lit screen and the hinge again. The size is taken only from a
+   * Simulator that folds: on every other one it is the size the stream started
+   * with, whichever way the device sits.
    */
-  async function swipeThroughStream(
+  async function refreshScreen(session: StreamSession, signal: AbortSignal): Promise<void> {
+    const read = await readConfig(fetchImpl, configUrl(session.endpoint), signal);
+    if (read === "error" || read === "pending" || read.hingeDegrees === undefined) return;
+    session.screen = { width: read.width, height: read.height };
+    session.hingeDegrees = read.hingeDegrees;
+  }
+
+  /**
+   * Plays a gesture through a single socket, each touch at its own time. One
+   * stopped part-way lifts its fingers where they are, so the guest is never
+   * left with a finger down.
+   */
+  async function gestureThroughStream(
     session: StreamSession,
-    swipe: SwipeCommand,
+    gesture: GestureCommand,
     timeoutMs: number,
     cancelled: AbortSignal | undefined,
   ): Promise<DeviceHelperReply> {
@@ -420,23 +492,24 @@ export function createManagedSimulatorHelpers(
       inflight -= 1;
       return stopped();
     }
-    const edge = swipeEdge(swipe.from);
-    const flag = edge === undefined ? {} : { edge: SERVE_SIM_EDGE[edge] };
-    const path = swipePath(swipe.from, swipe.to, swipe.durationMs);
+    const steps = gestureSteps(gesture);
     const startedAt = performance.now();
-    let at: ScreenFraction | undefined;
+    let last: GestureStep | undefined;
     try {
-      for (const sample of path) {
-        await delay(startedAt + sample.atMs - performance.now(), signal);
+      for (const step of steps) {
+        await delay(startedAt + step.atMs - performance.now(), signal);
         if (signal.aborted) {
-          if (at !== undefined) channel.send({ type: "end", x: at.x, y: at.y, ...flag });
+          last?.send(channel, "end");
           return stopped();
         }
-        const type = at === undefined ? "begin" : "move";
-        if (!channel.send({ type, x: sample.x, y: sample.y, ...flag })) return stopped();
-        at = sample;
+        if (!step.send(channel, last === undefined ? "begin" : "move")) return stopped();
+        last = step;
       }
-      if (!channel.send({ type: "end", x: swipe.to.x, y: swipe.to.y, ...flag })) return stopped();
+      // A long press sends nothing while the finger rests, so its time is waited out here.
+      const restMs = startedAt + gesture.durationMs - performance.now();
+      await delay(restMs, signal);
+      const cutShort = restMs > 0 && signal.aborted;
+      if (last === undefined || !last.send(channel, "end") || cutShort) return stopped();
       return { status: "delivered" };
     } finally {
       channel.close();
@@ -446,10 +519,8 @@ export function createManagedSimulatorHelpers(
 
   /**
    * serve-sim types US key positions without reading the guest layout, so text
-   * never goes to it. Only text the device helper can key is sent; anything
-   * else is refused whole. A paste through `simctl pbcopy` was tried and
-   * dropped: on Xcode 27 the copy exits 0 and sets nothing, and nothing can
-   * tell whether the field took a paste, so it reported text it had not typed.
+   * never goes to it. Text the device helper can key is keyed. Everything else,
+   * and any text on a keyboard laid out some other way, is pasted.
    */
   async function typeText(
     udid: string,
@@ -457,15 +528,60 @@ export function createManagedSimulatorHelpers(
     timeoutMs: number,
     cancelled: AbortSignal | undefined,
   ): Promise<DeviceHelperReply> {
+    const startedAt = Date.now();
     if (KEY_TYPED_TEXT.test(text)) {
-      return native.send(udid, { op: "text", text }, timeoutMs, cancelled);
+      const typed = await native.send(udid, { op: "text", text }, timeoutMs, cancelled);
+      if (typed.status !== "refused" || !NOT_AS_KEYS.has(typed.code)) return typed;
     }
-    return {
-      status: "refused",
-      code: "unsupported-character",
-      message:
-        "The Simulator can type only letters A to Z, digits, spaces, and new lines. Nothing was typed.",
-    };
+    inflight += 1;
+    try {
+      return await pasteText(udid, text, startedAt + timeoutMs, cancelled);
+    } finally {
+      inflight -= 1;
+    }
+  }
+
+  /**
+   * Puts the text on the Simulator's pasteboard and presses Command-V. A copy
+   * through `simctl` exits 0 on Xcode 27 and sets nothing, which once reported
+   * text nobody had typed, so the pasteboard is read back first and nothing is
+   * pasted unless it holds exactly this text. Whether the field took it cannot
+   * be read, and the answer says it was a paste. The text stays on that
+   * pasteboard until something replaces it.
+   */
+  async function pasteText(
+    udid: string,
+    text: string,
+    deadline: number,
+    cancelled: AbortSignal | undefined,
+  ): Promise<DeviceHelperReply> {
+    const within = () =>
+      AbortSignal.any([
+        AbortSignal.timeout(Math.max(1, Math.min(PASTEBOARD_MS, deadline - Date.now()))),
+        ...(cancelled === undefined ? [] : [cancelled]),
+      ]);
+    const copied = await pasteboard.copy(udid, text, within());
+    const held = copied ? await pasteboard.read(udid, within()) : undefined;
+    if (actionWasCancelled(cancelled)) {
+      return { status: "unavailable", message: "The action was cancelled." };
+    }
+    // A reader may end its output with a line of its own; nothing else may differ.
+    if (held !== text && held !== `${text}\n`) {
+      return {
+        status: "refused",
+        code: "paste-failed",
+        message: "The text could not be put on the Simulator's pasteboard. Nothing was typed.",
+      };
+    }
+    const remainingMs = deadline - Date.now();
+    if (remainingMs <= 0) {
+      return {
+        status: "unavailable",
+        message: "Copying the text used the time; it was not typed.",
+      };
+    }
+    const pasted = await native.send(udid, PASTE_KEY, remainingMs, cancelled);
+    return pasted.status === "delivered" ? { status: "delivered", pasted: true } : pasted;
   }
 
   /**
@@ -592,6 +708,126 @@ export function createManagedSimulatorHelpers(
     return { status: "delivered", orientation: target };
   }
 
+  /**
+   * Sets the hinge through serve-sim, which needs its stream up, and waits for
+   * the screen it reports to follow. Another screen lights when the device
+   * opens or shuts, and a tap measured against the old one would land elsewhere.
+   */
+  async function fold(
+    udid: string,
+    degrees: number,
+    timeoutMs: number,
+    cancelled: AbortSignal | undefined,
+  ): Promise<DeviceHelperReply> {
+    const deadline = Date.now() + timeoutMs;
+    return withStream(udid, "fold", "Fold", async (session) => {
+      const outcome = await runControl(
+        ["fold", String(degrees), "-d", udid],
+        Math.max(1, deadline - Date.now()),
+        cancelled,
+      );
+      if (outcome === "missing") return toolMissing("fold", "Fold");
+      if (outcome !== "ok") {
+        return { status: "unavailable", message: "The Simulator did not fold." };
+      }
+      const settleBy = AbortSignal.any([
+        AbortSignal.timeout(Math.max(1, Math.min(foldSettleMs, deadline - Date.now()))),
+        ...(cancelled === undefined ? [] : [cancelled]),
+      ]);
+      while (!settleBy.aborted) {
+        await refreshScreen(session, settleBy);
+        if (session.hingeDegrees === degrees) break;
+        await delay(CONFIG_POLL_MS, settleBy);
+      }
+      if (session.hingeDegrees === undefined) {
+        return {
+          status: "refused",
+          code: "no-hinge",
+          message: "This Simulator does not fold. Boot one that does.",
+        };
+      }
+      return { status: "delivered", foldDegrees: Math.round(session.hingeDegrees) };
+    });
+  }
+
+  /** The hinge as it is now. serve-sim names it a moment after its stream starts. */
+  async function readFold(
+    udid: string,
+    timeoutMs: number,
+    cancelled: AbortSignal | undefined,
+  ): Promise<DeviceHelperReply> {
+    return withStream(udid, "fold", "Fold", async (session) => {
+      const signal = AbortSignal.any([
+        AbortSignal.timeout(Math.max(1, Math.min(foldSettleMs, timeoutMs))),
+        ...(cancelled === undefined ? [] : [cancelled]),
+      ]);
+      await refreshScreen(session, signal);
+      while (!signal.aborted && session.hingeDegrees === undefined) {
+        await delay(CONFIG_POLL_MS, signal);
+        await refreshScreen(session, signal);
+      }
+      return session.hingeDegrees === undefined
+        ? { status: "unavailable", message: "The Simulator's fold could not be read." }
+        : { status: "delivered", foldDegrees: Math.round(session.hingeDegrees) };
+    });
+  }
+
+  function toolMissing(code: string, name: string): DeviceHelperReply {
+    return {
+      status: "refused",
+      code: `${code}-unavailable`,
+      message: `${name} needs the managed serve-sim tool, and it is not installed.`,
+    };
+  }
+
+  /** Runs one action on the Simulator's stream, which stays up until it is done. */
+  async function withStream(
+    udid: string,
+    code: string,
+    name: string,
+    act: (session: StreamSession) => Promise<DeviceHelperReply>,
+  ): Promise<DeviceHelperReply> {
+    const session = await sessionFor(udid);
+    if (session === undefined || session.closed) {
+      return (await tools.launchSpec("serve-sim", ["--help"])) === undefined
+        ? toolMissing(code, name)
+        : { status: "unavailable", message: `${name} needs the managed serve-sim stream.` };
+    }
+    holdIdle(session);
+    session.actions += 1;
+    try {
+      return await act(session);
+    } finally {
+      session.actions -= 1;
+      armIdle(session);
+    }
+  }
+
+  /**
+   * The helper reads the hierarchy itself, but knows only the size of a device
+   * type's main screen. On a Simulator that folds, the lit one is named.
+   */
+  async function describeUi(
+    udid: string,
+    request: Extract<DeviceHelperRequest, { readonly op: "describe-ui" }>,
+    timeoutMs: number,
+    cancelled: AbortSignal | undefined,
+  ): Promise<DeviceHelperReply> {
+    // Only a stream already up is asked: a read should not start one.
+    const session = await sessions.get(udid);
+    if (session === undefined || session.closed || session.hingeDegrees === undefined) {
+      return native.send(udid, request, timeoutMs, cancelled);
+    }
+    const startedAt = Date.now();
+    await refreshScreen(session, AbortSignal.timeout(Math.min(INPUT_CONNECTION_MS, timeoutMs)));
+    return native.send(
+      udid,
+      { ...request, screen: session.screen },
+      Math.max(1, timeoutMs - (Date.now() - startedAt)),
+      cancelled,
+    );
+  }
+
   async function ensureFrames(session: StreamSession): Promise<void> {
     if (session.reading || session.closed) return;
     session.reading = true;
@@ -668,8 +904,12 @@ export function createManagedSimulatorHelpers(
       }
       if (request.op === "key") return native.send(simulatorId, request, timeoutMs, cancelled);
       if (request.op === "describe-ui") {
-        return native.send(simulatorId, request, timeoutMs, cancelled);
+        return describeUi(simulatorId, request, timeoutMs, cancelled);
       }
+      if (request.op === "fold") {
+        return fold(simulatorId, request.degrees, timeoutMs, cancelled);
+      }
+      if (request.op === "read-fold") return readFold(simulatorId, timeoutMs, cancelled);
       if (request.op === "text") return typeText(simulatorId, request.text, timeoutMs, cancelled);
       if (request.op === "repair-input") return repairInput(simulatorId, timeoutMs, cancelled);
       if (request.op === "orientation") return readOrientation(simulatorId, timeoutMs, cancelled);
@@ -764,13 +1004,49 @@ export function createManagedSimulatorHelpers(
 
 type ControlCommand =
   | { readonly kind: "args"; readonly args: ReadonlyArray<string> }
-  | SwipeCommand;
+  | GestureCommand;
 
-interface SwipeCommand {
-  readonly kind: "swipe";
-  readonly from: ScreenFraction;
-  readonly to: ScreenFraction;
-  readonly durationMs: number;
+/** Input whose timing matters, so it is played through one socket. */
+type GestureCommand =
+  | {
+      readonly kind: "swipe";
+      readonly from: ScreenFraction;
+      readonly to: ScreenFraction;
+      readonly durationMs: number;
+    }
+  | { readonly kind: "hold"; readonly at: ScreenFraction; readonly durationMs: number }
+  | { readonly kind: "pinch"; readonly fingers: PinchFingers; readonly durationMs: number };
+
+/** Where the fingers of a gesture are at one moment, and how to say so. */
+interface GestureStep {
+  readonly atMs: number;
+  send(channel: ServeSimTouchChannel, type: "begin" | "move" | "end"): boolean;
+}
+
+function gestureSteps(gesture: GestureCommand): ReadonlyArray<GestureStep> {
+  if (gesture.kind === "pinch") {
+    return pinchPath(gesture.fingers, gesture.durationMs).map((sample) => ({
+      atMs: sample.atMs,
+      send: (channel, type) =>
+        channel.sendPair({
+          type,
+          x1: sample.first.x,
+          y1: sample.first.y,
+          x2: sample.second.x,
+          y2: sample.second.y,
+        }),
+    }));
+  }
+  if (gesture.kind === "hold") {
+    const { x, y } = gesture.at;
+    return [{ atMs: 0, send: (channel, type) => channel.send({ type, x, y }) }];
+  }
+  const edge = swipeEdge(gesture.from);
+  const flag = edge === undefined ? {} : { edge: SERVE_SIM_EDGE[edge] };
+  return swipePath(gesture.from, gesture.to, gesture.durationMs).map((sample) => ({
+    atMs: sample.atMs,
+    send: (channel, type) => channel.send({ type, x: sample.x, y: sample.y, ...flag }),
+  }));
 }
 
 function controlCommands(
@@ -778,6 +1054,18 @@ function controlCommands(
   request: DeviceHelperRequest,
 ): readonly ControlCommand[] | undefined {
   const device = ["-d", udid] as const;
+  if (request.op === "tap" && request.holdMs !== undefined) {
+    return [{ kind: "hold", at: { x: request.x, y: request.y }, durationMs: request.holdMs }];
+  }
+  if (request.op === "pinch") {
+    return [
+      {
+        kind: "pinch",
+        fingers: { first: request.first, second: request.second },
+        durationMs: request.durationMs,
+      },
+    ];
+  }
   if (request.op === "tap") {
     return [{ kind: "args", args: ["tap", String(request.x), String(request.y), ...device] }];
   }
@@ -842,16 +1130,18 @@ function openServeSimTouchChannel(
       "open",
       () => {
         signal.removeEventListener("abort", onAbort);
+        const send = (tag: number, value: ServeSimTouch | ServeSimTouchPair): boolean => {
+          if (socket.readyState !== WebSocket.OPEN) return false;
+          const body = new TextEncoder().encode(JSON.stringify(value));
+          const message = new Uint8Array(body.length + 1);
+          message[0] = tag;
+          message.set(body, 1);
+          socket.send(message);
+          return true;
+        };
         resolve({
-          send(touch) {
-            if (socket.readyState !== WebSocket.OPEN) return false;
-            const body = new TextEncoder().encode(JSON.stringify(touch));
-            const message = new Uint8Array(body.length + 1);
-            message[0] = TOUCH_MESSAGE;
-            message.set(body, 1);
-            socket.send(message);
-            return true;
-          },
+          send: (touch) => send(TOUCH_MESSAGE, touch),
+          sendPair: (touches) => send(TWO_FINGER_MESSAGE, touches),
           // Messages already queued are sent before the closing handshake.
           close: () => socket.close(),
         });
@@ -889,15 +1179,26 @@ function waitForFrame(session: StreamSession, timeoutMs: number): Promise<Uint8A
   });
 }
 
+/** What serve-sim says about the screen it streams. */
+interface StreamConfig {
+  readonly width: number;
+  readonly height: number;
+  /** Only on a Simulator that folds, from about a second after the stream starts. */
+  readonly hingeDegrees?: number;
+}
+
+function configUrl(endpoint: ManagedDeviceEndpoint): string {
+  return endpoint.streamUrl.replace(/\/stream\.mjpeg$/, "/config");
+}
+
 async function readScreen(
   fetchImpl: typeof fetch,
   endpoint: ManagedDeviceEndpoint,
   signal: AbortSignal,
-): Promise<{ readonly width: number; readonly height: number } | undefined> {
-  const configUrl = endpoint.streamUrl.replace(/\/stream\.mjpeg$/, "/config");
+): Promise<StreamConfig | undefined> {
   // serve-sim answers 0×0 until its capture has seen the display.
   while (!signal.aborted) {
-    const screen = await readConfig(fetchImpl, configUrl, signal);
+    const screen = await readConfig(fetchImpl, configUrl(endpoint), signal);
     if (screen === "error") return undefined;
     if (screen !== "pending") return screen;
     await delay(CONFIG_POLL_MS, signal);
@@ -907,12 +1208,12 @@ async function readScreen(
 
 async function readConfig(
   fetchImpl: typeof fetch,
-  configUrl: string,
+  url: string,
   signal: AbortSignal,
-): Promise<{ readonly width: number; readonly height: number } | "pending" | "error"> {
+): Promise<StreamConfig | "pending" | "error"> {
   let response: Response;
   try {
-    response = await fetchImpl(configUrl, { redirect: "error", credentials: "omit", signal });
+    response = await fetchImpl(url, { redirect: "error", credentials: "omit", signal });
   } catch {
     return "error";
   }
@@ -930,7 +1231,60 @@ async function readConfig(
   if (!Number.isFinite(width) || !Number.isFinite(height)) return "error";
   if (width === 0 && height === 0) return "pending";
   if (width <= 0 || height <= 0 || width > 20_000 || height > 20_000) return "error";
-  return { width, height };
+  const hinge = body.hingeDegrees;
+  return typeof hinge === "number" && hinge >= 0 && hinge <= 180
+    ? { width, height, hingeDegrees: hinge }
+    : { width, height };
+}
+
+/**
+ * The Simulator's pasteboard through `devicectl`. The text goes over the
+ * process's input, never its arguments, where any other process on this Mac
+ * could read it.
+ */
+const devicectlPasteboard: SimulatorPasteboard = {
+  copy: async (udid, text, signal) =>
+    (await runDevicectl(["copy", "--device", udid], text, signal)) !== undefined,
+  read: (udid, signal) => runDevicectl(["paste", "--device", udid], undefined, signal),
+};
+
+/** The command's output, or nothing unless it exited 0. */
+function runDevicectl(
+  args: ReadonlyArray<string>,
+  input: string | undefined,
+  signal: AbortSignal,
+): Promise<string | undefined> {
+  return new Promise((resolve) => {
+    let child: ChildProcess;
+    try {
+      child = spawnProcess(
+        "xcrun",
+        [
+          "devicectl",
+          "device",
+          "pasteboard",
+          ...args,
+          "--quiet",
+          "--timeout",
+          String(PASTEBOARD_MS / 1_000),
+        ],
+        { stdio: [input === undefined ? "ignore" : "pipe", "pipe", "ignore"], signal },
+      );
+    } catch {
+      resolve(undefined);
+      return;
+    }
+    const output: Buffer[] = [];
+    child.stdout?.on("data", (chunk: Uint8Array) => output.push(Buffer.from(chunk)));
+    child.once("error", () => resolve(undefined));
+    child.once("close", (code) =>
+      resolve(code === 0 ? Buffer.concat(output).toString("utf8") : undefined),
+    );
+    // A command that ends before it has read everything reports it here, and
+    // an unhandled stream error would take Electron's main process down.
+    child.stdin?.on("error", () => undefined);
+    child.stdin?.end(input);
+  });
 }
 
 /**

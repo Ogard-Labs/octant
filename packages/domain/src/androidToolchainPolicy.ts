@@ -27,6 +27,8 @@ export interface AndroidExecutionScope {
   readonly inputGranted?: boolean;
   /** The thread runs outside Strict; see `isDeviceLifecycleKind`. */
   readonly outsideStrict?: boolean;
+  /** The host settled this effect without a card; see `deviceEffectIsSettled`. */
+  readonly settled?: boolean;
 }
 
 const INPUT_KINDS = new Set(["tap", "swipe", "type-text", "key-press"]);
@@ -76,7 +78,8 @@ export function evaluateAndroidEmulatorRequest(
   const sideEffect = !readOnly;
   const coveredByGrant =
     (isAndroidEmulatorInputKind(request.kind) && scope.inputGranted === true) ||
-    (isDeviceLifecycleKind(request.kind) && scope.outsideStrict === true);
+    (isDeviceLifecycleKind(request.kind) && scope.outsideStrict === true) ||
+    scope.settled === true;
   if (request.authority.extension.kind !== "core") {
     return { kind: "denied", reason: "core-capability-required" };
   }

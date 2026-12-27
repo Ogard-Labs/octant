@@ -34,6 +34,12 @@ const HEALTHY_VIEW_MS = 10_000;
  * never end and the pane would say "connecting" for good.
  */
 const FIRST_PICTURE_MS = 5_000;
+/**
+ * A Simulator that folds lights another screen, and its frames change size with
+ * it. The wait lets the host read the new screen before the view is asked for
+ * again.
+ */
+const NEW_SCREEN_MS = 300;
 
 /**
  * Watches a booted Simulator's screen for as long as the pane shows it. The
@@ -132,6 +138,8 @@ export function useAppleSimulatorLiveScreen(options: {
         if (signal.aborted) return;
         let painted = false;
         let shown: { readonly width: number; readonly height: number } | undefined;
+        let firstFrame: { readonly width: number; readonly height: number } | undefined;
+        let otherScreen = false;
         const startedAt = Date.now();
         if (watch.status === "failed") {
           // On the first request a refusal is the host's answer — no desktop
@@ -179,6 +187,15 @@ export function useAppleSimulatorLiveScreen(options: {
                 frame.close();
                 break;
               }
+              // The size a view opened with is the size its taps are measured
+              // by. A frame of another screen's size means that is over.
+              if (firstFrame !== undefined && !sameScreen(firstFrame, frame)) {
+                frame.close();
+                otherScreen = true;
+                endView();
+                break;
+              }
+              firstFrame ??= { width: frame.width, height: frame.height };
               latestRef.current?.frame.close();
               latestRef.current = { key, frame };
               if (canvasRef.current !== null) paint(canvasRef.current, frame, orientationNow());
@@ -199,6 +216,11 @@ export function useAppleSimulatorLiveScreen(options: {
         // Whatever ended the frames, this view's request is over at its source.
         endView();
         if (signal.aborted) return;
+        if (otherScreen) {
+          setState({ status: "connecting" });
+          await new Promise((resolve) => setTimeout(resolve, NEW_SCREEN_MS));
+          continue;
+        }
         // Every view sends a first frame, so a first frame proves nothing: a
         // helper that dies right after it would be asked for again forever.
         // Only a view that stayed up earns a fresh count.
@@ -234,6 +256,17 @@ export function useAppleSimulatorLiveScreen(options: {
         turned: pictureIsTurned(options.orientation ?? started, state.screen),
       }
     : state;
+}
+
+/** Whether two frames are of one screen, which may have turned between them. */
+function sameScreen(
+  first: { readonly width: number; readonly height: number },
+  next: { readonly width: number; readonly height: number },
+): boolean {
+  return (
+    (first.width === next.width && first.height === next.height) ||
+    (first.width === next.height && first.height === next.width)
+  );
 }
 
 async function decodeJpeg(jpeg: Uint8Array): Promise<DecodedFrame> {

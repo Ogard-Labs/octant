@@ -295,6 +295,35 @@ describe("a Code child's Simulators", () => {
     ).toBe(true);
   });
 
+  it("ask no more than the parent thread would, and still ask what the parent would be asked", async () => {
+    const service = appleService();
+    const ask = vi.fn(async (_input: { readonly summary: string }) => "denied" as const);
+    const settledForParent = vi.fn((_windowId: unknown, kind: string) => kind !== "uninstall");
+    let strict = false;
+    const tools = apple({ ...input({ ask }), strict: () => strict, settledForParent }, service);
+    const build = call("octant_apple", { operation: "build", projectPath: "App.xcodeproj" });
+    const remove = call("octant_apple", {
+      operation: "uninstall",
+      simulatorId: DEVICE,
+      bundleIdentifier: "com.example",
+    });
+
+    expect(await tools?.execute(build)).toMatchObject({ isError: false });
+    expect(ask).not.toHaveBeenCalled();
+    expect(service.executed).toMatchObject([
+      { kind: "build", context: { approvalValid: true, settled: true } },
+    ]);
+
+    await tools?.execute(remove);
+    expect(ask).toHaveBeenCalledTimes(1);
+
+    // Strict asks whatever was settled before.
+    strict = true;
+    await tools?.execute(build);
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(service.executed).toHaveLength(1);
+  });
+
   it("are shut down when the run ends, unless something else had already booted them", async () => {
     const service = appleService();
     const child = input();
