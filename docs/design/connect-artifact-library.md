@@ -13,9 +13,9 @@ once it is open, and sync through a folder or a bucket, which this changes nothi
 about.
 
 **Not offered yet.** Which files count, the locking and the recovery code are built, and
-nothing in Octant uses them. Octant offers no such choice, and a Connect service has no
-route for it. Until both do, this page says how it has to work and nothing about what a
-person can do today.
+so is what the service does, which its operator has to turn on. Nothing in Octant uses
+them, and Octant offers no such choice. Until it does, this page says how the computers'
+part has to work and nothing about what a person can do today.
 
 ## What it gives
 
