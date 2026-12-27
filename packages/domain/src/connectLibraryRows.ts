@@ -198,7 +198,10 @@ export interface LibraryRowStanding {
   readonly beforeDeleted: ReadonlySet<number>;
   /** Not there, and no note says that they were deleted. */
   readonly missing: ReadonlyArray<LibraryGap>;
-  /** Two files stand for one place, so its writing key was copied. Nothing more is taken from it. */
+  /**
+   * Two files stand for one place, so its writing key was copied. Nothing more is
+   * taken from it than this computer had come to.
+   */
   readonly copied: boolean;
   /** The most entries that it names of a list, when that is more than are held here. */
   readonly ahead: number;

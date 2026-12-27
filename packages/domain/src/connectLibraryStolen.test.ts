@@ -503,10 +503,9 @@ describe("a stolen computer that signs that another file came before its own", (
     expect(numbersOf(a, c.row)).toContain(number + 1);
     home.settle([a, b]);
     // Two that do not fit are what shows that somebody has a copy of its key.
-    for (const each of [a, b]) {
-      expect(countsOf(each, c.row)).toEqual(read);
-      expect(each.stand().rows.get(c.row ?? "")?.copied).toBe(true);
-    }
+    expect(numbersOf(a, c.row)).toEqual([...numbersOf(b, c.row), number, number + 1]);
+    expect(countsOf(b, c.row)).toEqual(read);
+    for (const each of [a, b]) expect(each.stand().rows.get(c.row ?? "")?.copied).toBe(true);
   });
 });
 
@@ -1085,10 +1084,14 @@ describe("how far back a row goes that has stopped", () => {
     ]);
     const before = libraryStanding(held);
     expect(counted(before.rows, "one")).toEqual([1, 2, 3, 5]);
-    // The row with the note is not there again.
-    const less = { ...held, rows: held.rows.filter(({ row }) => row !== "two") };
+    // The note is lost.
+    const rowOf = (row: LibraryRow) =>
+      row.row === "two" ? { ...row, files: new Map([...row.files].slice(0, 1)) } : row;
+    const less = { ...held, rows: held.rows.map(rowOf) };
     const read = libraryProgress(held.read, before);
-    expect(counted(libraryStanding({ ...less, read }).rows, "one")).toEqual([1, 2, 3, 5]);
+    const { rows } = libraryStanding({ ...less, read });
+    expect(rows.get("one")?.reach.kind).toBe("reading");
+    expect(counted(rows, "one")).toEqual([1, 2, 3, 5]);
   });
 
   it("is told by what comes to light last, also where something else was said first", () => {
