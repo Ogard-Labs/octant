@@ -2356,7 +2356,12 @@ request, 2026-11-29; they were Provider history, Octant records and
 Diagnostics): **Spending** is the providers' own history on this computer, with
 cost. **Requests** shows the requests and tokens Octant counted itself.
 **Turn health** shows how turns went. Spending and Requests stay separate.
-Their totals are never added. How exact the Requests totals are is one meta line in words ("13
+Their totals are never added. Spending opens on Tokens when no model used in the
+period has a price Octant knows, and says once that the cost is unknown: opened on
+Cost it was a page of "Unavailable" over figures it had. A measure the person
+picks stays. Overview then offers **See plan limits**, which such an account is
+billed by, and a figure no provider reported is a small "Not reported" and never a
+headline. How exact the Requests totals are is one meta line in words ("13
 exact · 1 estimated"), not chips reading "Exact: 13", under **Total requests**,
 the count it qualifies (on a line of its own it read as a stray note); when every
 request was exact it says **All measured exactly**, since "4 exact" alone left the

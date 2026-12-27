@@ -2715,13 +2715,14 @@ Issues, Linear and Pull requests say when the list last refreshed in the
 header before its Refresh ("Updated 6m ago", or "Last refresh
 failed"), never in the list. Refresh stays at every width; only a page too
 narrow for the words lets them step aside. Like Projects, To-dos and Board, these
-headers draw no rule under themselves. Beside its title Pull requests carries
-**Saved views** in words, the repository choice and one **…** menu holding the
-repositories' settings, and **Babysit pull requests** joins the header's actions.
+headers draw no rule under themselves. Pull requests has the repository choice
+under its title, where Issues and Linear have theirs, and **Saved views** in words,
+one **…** menu holding the repositories' settings and **Babysit pull requests** as
+the header's actions.
 What shapes the list stands on one toolbar row over it, the same on all three
 pages (maintainer decision, 2026-12-27): the search, then **Filter** and **Sort**
-as words, each where the page has it. The quick choices and the list's count
-share the line under that. Linear's team, state, assignee and Project are groups
+as words, each where the page has it. The quick choices stand on the line under
+that, with the list's count while it says more than they do. Linear's team, state, assignee and Project are groups
 of its one **Filter** menu; as four selects over the list they took two rows and
 said "All" four times. No bare icon stands beside the title or over the list, the
 side panel's list included: four icons there read as one unlabelled cluster, and

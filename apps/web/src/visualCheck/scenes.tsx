@@ -115,6 +115,7 @@ import {
   FIRST_RUN_SETUP,
   codeProjectClient,
   localUsageHistoryFixture,
+  unpricedUsageHistoryFixture,
   modelPickerCatalog,
   modelPickerGroups,
   NOTES,
@@ -1316,6 +1317,33 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
       <SettingsView
         initialDeepLink={{ section: "usage" }}
         localUsageHistoryClient={{ load: async () => localUsageHistoryFixture() }}
+        providerController={{ instances: USAGE_LIMIT_ACCOUNTS } as never}
+        providerUsageLimitsClient={usageLimitsClient()}
+        nativeBoundsAvailable
+        onResetLayout={noop}
+        onResetNativeBounds={noop}
+        onSearchChange={noop}
+        onSettingsChange={noop}
+        search=""
+        settings={defaultShellSettings()}
+        sidebarVibrancySupported
+        usageClient={
+          {
+            query: async () => USAGE_LEDGER,
+            export: noop,
+            reset: noop,
+            retain: noop,
+          } as never
+        }
+      />
+    ),
+  },
+  {
+    id: "settings-usage-unpriced",
+    render: () => (
+      <SettingsView
+        initialDeepLink={{ section: "usage" }}
+        localUsageHistoryClient={{ load: async () => unpricedUsageHistoryFixture() }}
         providerController={{ instances: USAGE_LIMIT_ACCOUNTS } as never}
         providerUsageLimitsClient={usageLimitsClient()}
         nativeBoundsAvailable

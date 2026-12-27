@@ -3709,7 +3709,9 @@ trigger this fetch. Otherwise, when the host included GitLab and
 some listed Projects already have a check, each unchecked connected GitLab
 Project is refreshed alone, one at a time; GitHub Projects with a cached check
 and GitLab Projects already checked (fresh, or stale such as refused) are left
-to Refresh, and GitLab has no background cadence. Where no listed Project has a
+to Refresh, and GitLab has no background cadence. The folder Octant makes for a
+thread started with no Project is not a Project the person chose, so without a
+remote it is left out of the page and of every count on it. Where no listed Project has a
 remote Octant can read, the page is one empty state that names them: "Storefront
 has no GitHub or GitLab remote", "Storefront and Atlas have no …", or "None of
 your 6 Projects has a …" over the first four names and "2 more". Its one button
@@ -3762,19 +3764,19 @@ request created** and **Open merge request !12**. User-facing copy says
 **The Pull requests and Issues lists.** The Pull requests destination is a
 list column and a reading pane, not a full-width list. One
 [page header](../../DESIGN.md#page-shell) stands over both, as on every
-destination: the title, **Saved views** in words and a **…** menu for Repository
-settings (only while the list is not grouped), then how old the list is with
-**Refresh pull requests**. Under 760px, where a chosen pull
+destination: the title with the **Repository** control under it, then how old the
+list is with **Refresh pull requests**, then **Saved views** in words, a **…** menu
+for Repository settings (only while the list is not grouped) and **Babysit pull
+requests**. Under 760px, where a chosen pull
 request takes the list's place, **Back to pull requests** leads the title. The
 list column is 384px with its own scroll (the same width whether or not a row is
-chosen, so choosing one moves nothing): the count with **Filter** and **Sort** as
-words at the end of its row, on a 16px inset line that the count, the search field
-and the chips share; a search field that also takes
-a pasted pull-request link and narrows the list to the one it names; quiet
+chosen, so choosing one moves nothing): a search field that also takes a pasted pull-request link and narrows the list to
+the one it names, with **Filter** and **Sort** as words at the end of its row, on a
+16px inset line that the field and the chips share; quiet
 status chips with counts (All, Open, Drafts, bound to the Filter menu's
 Status; each counts the rows the list would hold under every other choice, so a
-chip never promises rows the list lacks); a **Repository** control beside the
-count (below); then the rows and, once more than 50 are listed, a quiet **Show more**.
+chip never promises rows the list lacks), then the count, only while it says more
+than **All** does (a search's matches, or rows read before now); then the rows and, once more than 50 are listed, a quiet **Show more**.
 A soft one-line note at the foot says when some Project repositories could not
 be refreshed; it says nothing about cached rows, because the count already says
 how many are cached, and with none cached the list adds no empty line of its own.
@@ -4259,14 +4261,15 @@ the latest turns says those rows cover only the turns still listed. There is no 
 Project overviews retain loaded content during same-Project refreshes
 on the same client connection. Changing Project or client clears retained
 content; disconnect and authorization failures remain explicit unavailable
-states. Project memory lives on every mode's Project Overview. Navigator is one host-owned conversation. By default it opens as a primary thread in the main workspace stage at every window width, using the full centered reading column of a thread while leaving the sidebar and icon rail in place (maintainer decision, 2026-12-07). On the icon rail, Home leads the places at the top while Navigator (and future pinned bots) sit anchored in the lower rail directly above the usage rings and account control, separated by a hairline rule. Navigator opens from its lower-rail icon, the account menu, the command palette's Open Navigator, or its chord; the rail icon, the chord, or Close return to the active thread underneath without changing the active Project or thread. In addition, Navigator can be added as a tab inside any thread's side dock (directly from the [Add tool menu](workspace-presentation.md#side-panel-tabs)), automatically binding that thread as Navigator's context chip (`pageThread`) so Navigator receives the thread's context without leaving it. The account menu shows the Navigator row in every window that has a Navigator, before a model is chosen too: Navigator then says "Choose a model for Navigator" on one line with the model chooser at its end and saves the choice as its default model, and it never picks a model itself. The chooser there is an outline button, without the provider's 7px mark: the model's name already says whose it is. In the workspace that line is a card at the foot of the view, where the composer stands once there is a model. Every state stands in the one centred column the conversation has, at the Transcript width: what is waiting first, then a notice or the thread, and the setup card or the composer last. It
+states. Project memory lives on every mode's Project Overview. Navigator is one host-owned conversation. By default it opens as a primary thread in the main workspace stage at every window width, using the full centered reading column of a thread while leaving the sidebar and icon rail in place (maintainer decision, 2026-12-07). On the icon rail, Home leads the places at the top while Navigator (and future pinned bots) sit anchored in the lower rail directly above the usage rings and account control, separated by a hairline rule. Navigator opens from its lower-rail icon, the account menu, the command palette's Open Navigator, or its chord; the rail icon, the chord, or, with a conversation, Close return to the active thread underneath without changing the active Project or thread. While it or any other page covers the workspace, no thread's row in the sidebar is marked as the one on screen: the rail marks the page. In addition, Navigator can be added as a tab inside any thread's side dock (directly from the [Add tool menu](workspace-presentation.md#side-panel-tabs)), automatically binding that thread as Navigator's context chip (`pageThread`) so Navigator receives the thread's context without leaving it. The account menu shows the Navigator row in every window that has a Navigator, before a model is chosen too: Navigator then says "Choose a model for Navigator" on one line with the model chooser at its end and saves the choice as its default model, and it never picks a model itself. The chooser there is an outline button, without the provider's 7px mark: the model's name already says whose it is. In the workspace that line is a card right under what is waiting, where the composer stands once there is a model; both move to the foot of the view with the first message. Every state stands in the one centred column the conversation has, at the Transcript width: what is waiting first, then a notice or the thread, and the setup card or the composer last. It
 shows the conversation with the Chat thread workspace, so a reply
 streams, renders as markdown, shows its tool activity and can be stopped.
 Opening Navigator is what creates the conversation, if the host has none, and
 puts it on the configured model; the composer names that model and offers no
 other, and **Change model** opens the setting. Navigator is one surface: its
 head holds its face (its solid robot head on a round tile), its name and
-three icon controls (read replies aloud, Change model, Close), the thread runs
+three icon controls (read replies aloud, Change model and, with a conversation or in
+a panel, Close), the thread runs
 to its edges on the head's inset, and the caret starts in the composer. Closed, the main workspace surface only hides: its conversation keeps following a reply still on its
 way, and it opens again where it was, the draft in its composer included.
 The thread menu is not offered, because

@@ -368,7 +368,7 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
                 <Settings aria-hidden="true" size={16} />
               </OctantIconButton>
             ) : null}
-            {props.onClose === undefined ? null : (
+            {props.onClose === undefined || start ? null : (
               <OctantIconButton
                 className="window-no-drag"
                 label="Close"

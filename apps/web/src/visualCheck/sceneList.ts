@@ -677,6 +677,8 @@ export const MEASURED_SCENES: ReadonlyArray<SceneMeta> = [
   // the margin: the thread keeps its whole pane (2026-12-27).
   { id: "shell-environment-browser-brief", waitFor: ".rail-usage-ring", measureAt: [FULL] },
   { id: "shell-environment-margin", waitFor: ".rail-usage-ring", measureAt: [FULL] },
+  // Usage on a plan: requests were counted and none has a price.
+  { id: "settings-usage-unpriced", measureAt: [NARROW] },
 ];
 
 /** One drawing the check makes: a scene, in one theme, at one window size. */

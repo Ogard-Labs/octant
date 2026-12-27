@@ -1652,9 +1652,11 @@ in the accent's 16% wash holding Navigator's robot head in accent ink. Its words
 line: the name, then the model in the muted ink, which gives way first and is whole in
 its tooltip, then "Replying…", which is never cut. Zen's panel has a
 taller head with the model under the name. Before the first message the view is
-its start page: the places to act fill the column in the list pages' own parts,
-and the setup line, while no model is chosen, stands where the composer will.
-With a conversation what needs the person is one card over it. On the rail Navigator uses the rounded square of a tool.
+its start page, and opens as every page does: the face at 32px and the name in the
+page title's 28px, with no line under them and no Close, since the rail and any row
+leave it. The places to act follow in the list pages' own parts, and the setup line,
+or the composer once a model is chosen, stands right under them: at the window's
+foot it left half the page empty between the two. With a conversation what needs the person is one card over it. On the rail Navigator uses the rounded square of a tool.
 Its status dot sits in the upper trailing corner, clear of the account
 ring. Hover and focus identify the bot and state, with a count for waiting
 requests. The account stays circular. Its card names the account, remaining
@@ -3182,11 +3184,12 @@ Surface (measure 960px and centred, or wide)
   ends in an ellipsis. It is
   drawn by `SurfaceHeader` (Settings by its own header in the same role), and
   no page sets another size, weight or tracking on it, Home included (a
-  contract test holds this). A list page's title is 28px (`--oct-text-2xl`) and starts
+  contract test holds this). A page's title is 28px (`--oct-text-2xl`) and starts
   64px down the page (7% of a short window, never under the window row), with its
-  detail on a line of its own under it (maintainer decision, 2026-12-26). A wide page
-  is a workspace and keeps its 22px title in the window's row, with the
-  detail after it on the same baseline. The title stands on the content's left edge. The header's
+  detail, and a choice of what the page shows, on a line of its own under it. That
+  holds for a board and a page with a reader as for a list (maintainer decision,
+  2026-12-27): with a 22px title in the window's row, those changed the name's size
+  and place from one page to the next. The title stands on the content's left edge. The header's
   actions end on the content's right edge, on the title's row. Detail is a fact
   that changes (a count, a date), never a sentence about the page.
 - **One order.** Every header reads the title, its detail, what the page shows
@@ -3199,7 +3202,9 @@ Surface (measure 960px and centred, or wide)
   button (maintainer decision, 2026-12-27). All that narrows a list beyond its
   search is in the one **Filter** menu, which counts what is on; a page never
   sets out its filters as a row of selects. A page with a reader keeps the row
-  over its list, and a second line under it for quick choices and the count.
+  over its list, and a second line under it for quick choices. A count stands
+  there only while it says more than the choices do: a search's matches, or how
+  old an unread list is.
 - **Nothing says nothing.** A part with no rows is not drawn, and neither is a
   count of zero in a heading. When a page's first question has no rows, the
   header's detail answers it (Inbox: "Nothing needs you").

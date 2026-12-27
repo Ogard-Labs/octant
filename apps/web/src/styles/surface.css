@@ -230,43 +230,46 @@
   margin: 0 auto;
 }
 
-/* A list page opens on its name in the large type, with its line of state
-   under it, clear of the window's own row. A page that fills the pane keeps
-   the one toolbar row (below), since its room belongs to its columns. */
+/* Every page opens on its name in the large type, with its line of state under
+   it, clear of the window's own row: a list in its column, and a board or a
+   page with a reader across the pane. Those two kept a small title in the
+   window's row, so the name changed size and place from one page to the next. */
 @media (min-width: 681px) {
-  .surface:not(.surface--wide) {
+  .surface,
+  .pr-page {
     --oct-surface-head-pad: max(var(--oct-pane-header-h, 44px), min(7vh, 64px));
   }
 
-  .surface:not(.surface--wide) > :is(.surface__head, .surface__inner) .surface-header {
+  :is(.surface > :is(.surface__head, .surface__inner), .pr-page__frame > .surface__head)
+    .surface-header {
     align-items: flex-end;
     min-height: 0;
     padding-block: 0;
     padding-inline-start: var(--oct-surface-gutter);
   }
 
-  .surface:not(.surface--wide) .surface-header__copy {
+  :is(.surface, .pr-page) .surface-header__copy {
     flex-direction: column;
     flex-wrap: nowrap;
     align-items: flex-start;
     gap: var(--oct-space-1);
   }
 
-  .surface:not(.surface--wide) .surface-header .oct-page-title {
+  :is(.surface, .pr-page) .surface-header .oct-page-title {
     max-width: 100%;
     font-size: var(--oct-text-2xl);
     letter-spacing: var(--oct-tracking-tight);
     text-wrap: balance;
   }
 
-  .surface:not(.surface--wide) .surface-header__detail {
+  :is(.surface, .pr-page) .surface-header__detail {
     max-width: 100%;
     font-size: var(--oct-text-sm);
     text-wrap: pretty;
     white-space: normal;
   }
 
-  .surface:not(.surface--wide) .surface-header__scope {
+  :is(.surface, .pr-page) .surface-header__scope {
     align-self: flex-start;
   }
 
@@ -2050,8 +2053,9 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 }
 
 /* The work, and beside it the plan's limits and the week's numbers, which go
-   under the work where the page is narrow. The work alone takes the width; the
-   numbers alone keep to a column, so a meter ends near the name it is of. */
+   under the work where the page is narrow. Either of them alone takes the
+   page's width: the numbers then stand side by side, so a day with no work
+   waiting does not leave half the page empty. */
 .home-columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -2068,10 +2072,6 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 .home-columns__side {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
-}
-
-.home-columns[data-columns="side"] {
-  max-width: 400px;
 }
 
 @container home-page (width >= max(720px, 45rem)) {

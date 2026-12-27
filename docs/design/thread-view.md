@@ -2237,7 +2237,9 @@ and an `OctantSwitch`, its tooltip "Faster tokens when available"); any other
 set of tiers is a row and menu like the rest. In the composer the model's button
 says its name and the level has a button of its own after it, named "Reasoning:
 <level>", which opens this menu with the keyboard on the level and takes the
-keyboard back when it closes. A model with no
+keyboard back when it closes. A provider's default entry shows there as the
+model it resolves to, "Opus 5.5" for "Default (Opus 5.5)", so the pair does not
+say Default twice; the list keeps the entry's full name. A model with no
 reasoning levels has no such button (maintainer decision, 2026-12-23). A picker that cannot set options
 (Settings, a role's model) reads "Model · Level" on its one button, and names only a level someone chose. The Access menu and
 the other menus and popovers of the strip open 8px above the composer's top

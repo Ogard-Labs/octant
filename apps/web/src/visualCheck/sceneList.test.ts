@@ -82,13 +82,14 @@ it("measures every Settings page wide and narrow without asking for a picture of
   expect(SCENE_LIST.every((scene) => !scene.id.startsWith("settings-page-"))).toBe(true);
 });
 
-it("measures a thread of a few words under Environment's card, beside a tool and alone", () => {
+it("measures a thread of a few words under Environment's card, and Usage without prices", () => {
   const measured = visualShots().filter(
     (shot) => !shot.picture && !shot.scene.startsWith("settings-page-"),
   );
   expect(measured.map((shot) => [shot.scene, shot.measureAt])).toEqual([
     ["shell-environment-browser-brief", [FULL]],
     ["shell-environment-margin", [FULL]],
+    ["settings-usage-unpriced", [NARROW]],
   ]);
 });
 
