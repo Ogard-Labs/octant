@@ -233,6 +233,26 @@ describe("buildAutomationDraft", () => {
     });
   });
 
+  it("keeps an edited wait on another thread, which runs once in its own thread", () => {
+    const trigger: AutomationDraftFormInput["trigger"] = {
+      kind: "thread-finished",
+      targetThreadId: "aa000000-0000-4000-8000-0000000000d1",
+      targetMode: "work",
+      targetProjectId: "aa000000-0000-4000-8000-0000000000d2",
+      condition: "turn-finished",
+      armedAt: "2026-08-10T09:00:00.000Z",
+      expiresAt: "2026-08-17T09:00:00.000Z",
+      baselineTurnId: "turn-1",
+    } as never;
+    expect(
+      buildAutomationDraft({ ...validFormInput(), trigger, targetPolicy: "same-thread" }),
+    ).toMatchObject({ kind: "valid", draft: { trigger, missedRunPolicy: "run-once" } });
+    expect(buildAutomationDraft({ ...validFormInput(), trigger })).toMatchObject({
+      kind: "valid",
+      draft: { trigger, targetPolicy: "new-thread" },
+    });
+  });
+
   it("builds a Chat routine from Chat's authority and drops any level", () => {
     const chat = automationChatDraftFixture();
     const input: AutomationDraftFormInput = {

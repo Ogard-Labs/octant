@@ -28,7 +28,7 @@ import { localInputFromUtcInstant } from "@octant/domain/local-date-time";
 import type { RoutineRequestDraft } from "@octant/domain/routine-request-draft";
 import {
   initialRoutineScheduleState,
-  routineScheduleFormValue,
+  routineTriggerToSave,
   type RoutineScheduleFormState,
 } from "@octant/domain/routine-schedule-form";
 import { AUTOMATIONS_COPY } from "./automationsCopy";
@@ -321,7 +321,7 @@ export function automationEditorResult(
     project: offer.project,
     executionProfile: execution,
     authorityProfile: offer.authority?.receipt,
-    trigger: routineScheduleFormValue(state.trigger),
+    trigger: routineTriggerToSave(initial?.trigger, state.trigger),
     missedRunPolicy: state.missedRunPolicy,
     runConfirmed: state.runConfirmed,
     runLevel: offer.runLevels.shown,

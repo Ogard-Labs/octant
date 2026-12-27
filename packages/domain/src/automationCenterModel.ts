@@ -2,6 +2,7 @@ import {
   MAX_AUTOMATION_INTERVAL_MINUTES,
   MIN_AUTOMATION_INTERVAL_MINUTES,
   decodeAutomationThreadDefinitionDraft,
+  automationIsFollowUp,
   decodeAutomationTrigger,
   type AutomationFileArrivalTrigger,
   type AutomationEventSourceChoice,
@@ -20,6 +21,7 @@ import {
   type AutomationRunLevel,
   type AutomationRunLifecycle,
   type AutomationRunResultOutcome,
+  type AutomationThreadFinishedTrigger,
   type AutomationThreadTargetPolicy,
   type AutomationTrigger,
 } from "@octant/contracts";
@@ -397,7 +399,8 @@ export interface AutomationDraftFormInput {
   readonly project: AutomationProjectOption | undefined;
   readonly executionProfile: AutomationExecutionProfileReceipt | undefined;
   readonly authorityProfile: AutomationAuthorityProfileReceipt | undefined;
-  readonly trigger: AutomationTriggerFormValue;
+  /** As entered, or the wait on another thread that an edited automation already has. */
+  readonly trigger: AutomationTriggerFormValue | AutomationThreadFinishedTrigger;
   readonly missedRunPolicy: AutomationMissedRunPolicy;
   readonly runConfirmed: boolean;
   /**
@@ -503,7 +506,7 @@ export function automationTriggerIssues(trigger: AutomationTriggerFormValue): re
   }
 }
 
-function normalizedTrigger(trigger: AutomationTriggerFormValue): unknown {
+function normalizedTrigger(trigger: AutomationDraftFormInput["trigger"]): unknown {
   if (trigger.kind === "file-arrival")
     return {
       ...trigger,
@@ -536,7 +539,9 @@ export function buildAutomationDraft(input: AutomationDraftFormInput): Automatio
   if (input.executionProfile === undefined) issues.push("Choose an execution profile.");
   if (input.authorityProfile === undefined) issues.push("Choose an authority profile.");
   issues.push(...crossConsistencyIssues(input));
-  issues.push(...automationTriggerIssues(input.trigger));
+  if (input.trigger.kind !== "thread-finished") {
+    issues.push(...automationTriggerIssues(input.trigger));
+  }
   if (input.trigger.kind === "file-arrival" && input.mode === "chat")
     issues.push("File arrivals start Work or Code automations, not Chat automations.");
   if (!input.runConfirmed) issues.push("Confirm the run settings before saving.");
@@ -546,7 +551,7 @@ export function buildAutomationDraft(input: AutomationDraftFormInput): Automatio
   const targetPolicy = input.targetPolicy ?? "new-thread";
   // A one-time routine that runs in its thread is a follow-up, which runs once
   // however late it is; the host stores it so when it moves one in.
-  const followUp = targetPolicy === "same-thread" && input.trigger.kind === "once";
+  const followUp = automationIsFollowUp({ targetPolicy, trigger: input.trigger });
   const candidate = {
     displayName,
     taskPrompt,

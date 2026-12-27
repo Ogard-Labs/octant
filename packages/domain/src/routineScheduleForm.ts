@@ -4,6 +4,7 @@ import {
   DEFAULT_AUTOMATION_FILE_START_LIMIT,
   type AutomationEventSourceChoice,
   type AutomationMissedRunPolicy,
+  type AutomationThreadFinishedTrigger,
   type AutomationTrigger,
 } from "@octant/contracts";
 import type { AutomationTriggerFormValue } from "./automationCenterModel";
@@ -188,6 +189,17 @@ export function routineScheduleFormValue(
         timeZone: trigger.timeZone.trim(),
       };
   }
+}
+
+/**
+ * The trigger a saved form stands for. A wait on another thread is fixed when
+ * it is set up and no form offers it, so an edit hands back the one it had.
+ */
+export function routineTriggerToSave(
+  initial: AutomationTrigger | undefined,
+  form: RoutineScheduleFormState,
+): AutomationTriggerFormValue | AutomationThreadFinishedTrigger {
+  return initial?.kind === "thread-finished" ? initial : routineScheduleFormValue(form);
 }
 
 export interface RoutineScheduleKindOption {

@@ -299,6 +299,9 @@ export const AUTOMATIONS_COPY = {
   noTimeZones: t("No timezone matches."),
   phoneTimeZone: t("This phone's timezone"),
   phoneTimeNote: (zone: string) => t`Dates and times here are in ${zone}.`,
+  waitFixed: t(
+    "What this waits for can't be changed. To wait for something else, set up a new wait on the computer.",
+  ),
   serverFiles: t(
     "A file automation watches a folder on the computer, so a Project on a server offers no file trigger.",
   ),

@@ -28,10 +28,11 @@ import {
   automationRunLevelChoices,
   automationStoredRunLevel,
 } from "@octant/domain/automation-editor-form";
+import { threadWaitPhrase } from "@octant/domain/routine-presentation";
 import type { RoutineRequestDraft } from "@octant/domain/routine-request-draft";
 import {
   initialRoutineScheduleState,
-  routineScheduleFormValue,
+  routineTriggerToSave,
   type RoutineScheduleFormState,
 } from "@octant/domain/routine-schedule-form";
 import { RoutineScheduleFields } from "./RoutineScheduleFields";
@@ -218,7 +219,7 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
       project: selectedProject,
       executionProfile: selectedExecution?.receipt,
       authorityProfile: selectedAuthority?.receipt,
-      trigger: routineScheduleFormValue(trigger),
+      trigger: routineTriggerToSave(initial?.trigger, trigger),
       missedRunPolicy,
       runConfirmed,
       runLevel: runLevelShown,
@@ -436,16 +437,23 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
         ) : null}
       </div>
 
-      <RoutineScheduleFields
-        fileMode={mode === "code" ? "code" : "work"}
-        allowIntegrationEvents={mode === "work" || mode === "code"}
-        eventSources={catalog.eventSources ?? []}
-        allowFileArrivals={(mode === "work" || mode === "code") && !onServer}
-        missedRunPolicy={missedRunPolicy}
-        onMissedRunPolicyChange={setMissedRunPolicy}
-        onTriggerChange={setTrigger}
-        trigger={trigger}
-      />
+      {initial?.trigger.kind === "thread-finished" ? (
+        <p className="automation-editor__note">
+          Runs once when the watched thread {threadWaitPhrase(initial.trigger.condition)}. What it
+          waits for can&apos;t be changed. To wait for something else, set up a new wait.
+        </p>
+      ) : (
+        <RoutineScheduleFields
+          fileMode={mode === "code" ? "code" : "work"}
+          allowIntegrationEvents={mode === "work" || mode === "code"}
+          eventSources={catalog.eventSources ?? []}
+          allowFileArrivals={(mode === "work" || mode === "code") && !onServer}
+          missedRunPolicy={missedRunPolicy}
+          onMissedRunPolicyChange={setMissedRunPolicy}
+          onTriggerChange={setTrigger}
+          trigger={trigger}
+        />
+      )}
       {onServer ? <p className="automation-editor__note">{SERVER_FILE_TRIGGER_NOTE}</p> : null}
 
       <div className="automation-editor__field">

@@ -43,7 +43,7 @@ import { SwitchRow } from "../ui/SwitchRow";
 import { Text } from "../ui/Text";
 import { ToolButton } from "../ui/ToolButton";
 import { OutcomeNote, TextField } from "./AutomationFields";
-import { AutomationScheduleFields } from "./AutomationScheduleFields";
+import { AutomationScheduleFields, AutomationWaitField } from "./AutomationScheduleFields";
 import { AUTOMATIONS_COPY } from "./automationsCopy";
 import {
   automationEditorOffer,
@@ -435,19 +435,23 @@ function AutomationForm(props: {
         />
       </ListSection>
 
-      <AutomationScheduleFields
-        allowEvents={mode !== "chat"}
-        allowFiles={mode !== "chat" && !offer.onServer}
-        eventSources={catalog.editor.eventSources ?? []}
-        missedRunPolicy={state.missedRunPolicy}
-        onChange={(update) =>
-          edit((previous) => ({ ...previous, trigger: update(previous.trigger) }))
-        }
-        onMissedRunPolicyChange={(missedRunPolicy) => set({ missedRunPolicy })}
-        onServer={offer.onServer}
-        phoneTimeZone={zone}
-        trigger={trigger}
-      />
+      {initial?.trigger.kind === "thread-finished" ? (
+        <AutomationWaitField wait={initial.trigger} />
+      ) : (
+        <AutomationScheduleFields
+          allowEvents={mode !== "chat"}
+          allowFiles={mode !== "chat" && !offer.onServer}
+          eventSources={catalog.editor.eventSources ?? []}
+          missedRunPolicy={state.missedRunPolicy}
+          onChange={(update) =>
+            edit((previous) => ({ ...previous, trigger: update(previous.trigger) }))
+          }
+          onMissedRunPolicyChange={(missedRunPolicy) => set({ missedRunPolicy })}
+          onServer={offer.onServer}
+          phoneTimeZone={zone}
+          trigger={trigger}
+        />
+      )}
 
       {offer.project === undefined ? null : (
         <ListSection

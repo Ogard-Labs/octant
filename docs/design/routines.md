@@ -1200,10 +1200,13 @@ yet."`. Armed cross-host waits poll on a 30-second schedule backing off to 15
   and holds finishes noticed past the lateness limit
   (`followUpLatenessLimitHours`, 24 hours default) as `missed` for the person to
   choose **Run now** (`run-missed-finish-wait`) or **Cancel**
-  (`cancel-finish-wait`). Clients that understand `thread-finished` pass
-  `?reads=thread-finished` on automation list, detail, and proposal reads so
-  older clients never see unknown trigger or proposal shapes, and the journal
-  store version advances on migration so older builds refuse downgrade.
+  (`cancel-finish-wait`). What a `thread-finished` trigger waits for is fixed
+  when it is armed: the computer's and the phone's editors show it without
+  fields, and an edit to the rest of the routine sends it back unchanged.
+  Clients that understand `thread-finished` pass `?reads=thread-finished` on
+  automation list, detail, and proposal reads so older clients never see
+  unknown trigger or proposal shapes, and the journal store version advances on
+  migration so older builds refuse downgrade.
 - **Asleep or offline.** The scheduler is an in-process timer in the running
   host over journaled definitions. The person may nominate one directly
   linked computer for [reminders and optional Wake on LAN](hub-and-spokes.md#wake-service).

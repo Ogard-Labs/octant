@@ -1,5 +1,12 @@
-import type { AutomationEventSourceChoice, AutomationMissedRunPolicy } from "@octant/contracts";
-import { isValidAutomationTimeZone } from "@octant/domain/automation-center-model";
+import type {
+  AutomationEventSourceChoice,
+  AutomationMissedRunPolicy,
+  AutomationThreadFinishedTrigger,
+} from "@octant/contracts";
+import {
+  automationTriggerSummary,
+  isValidAutomationTimeZone,
+} from "@octant/domain/automation-center-model";
 import {
   ROUTINE_WEEKDAY_OPTIONS,
   routineEventFieldNote,
@@ -30,7 +37,7 @@ import {
   matchingTimeZones,
 } from "./automationEditorState";
 import { AUTOMATIONS_COPY } from "./automationsCopy";
-import { t, tShared } from "../language/translate";
+import { spokenLabels, t, tShared } from "../language/translate";
 
 type ChangeSchedule = (
   update: (previous: RoutineScheduleFormState) => RoutineScheduleFormState,
@@ -124,6 +131,24 @@ export function AutomationScheduleFields(props: {
         selected={props.missedRunPolicy}
         testID="mobile-automation-missed"
         title={AUTOMATIONS_COPY.missedRuns}
+      />
+    </ListSection>
+  );
+}
+
+/** What an automation that waits on another thread waits for; it is fixed when the wait is set up. */
+export function AutomationWaitField(props: { readonly wait: AutomationThreadFinishedTrigger }) {
+  return (
+    <ListSection
+      footer={AUTOMATIONS_COPY.waitFixed}
+      testID="mobile-automation-when"
+      title={AUTOMATIONS_COPY.when}
+    >
+      <ListRow
+        detail={automationTriggerSummary(props.wait, spokenLabels())}
+        detailLines={3}
+        label={AUTOMATIONS_COPY.schedule}
+        last
       />
     </ListSection>
   );

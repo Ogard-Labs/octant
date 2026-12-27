@@ -158,6 +158,40 @@ describe("the phone's automation form", () => {
     });
   });
 
+  it("keeps the wait an automation was set up with when its name is changed", () => {
+    const initial = automationDefinitionFixture({
+      trigger: {
+        kind: "thread-finished",
+        targetThreadId: "aa000000-0000-4000-8000-0000000000d1",
+        targetMode: "work",
+        targetProjectId: "aa000000-0000-4000-8000-0000000000d2",
+        condition: "turn-finished",
+        armedAt: "2026-08-10T09:00:00.000Z",
+        expiresAt: "2026-08-17T09:00:00.000Z",
+        baselineTurnId: "turn-1",
+      } as never,
+      nextDueAt: null,
+    });
+    const state = {
+      ...automationEditorStateOf(initial, CONTEXT),
+      displayName: "Renamed",
+      runConfirmed: true,
+    };
+    const from = catalog();
+    expect(
+      automationEditorResult(
+        state,
+        automationEditorOffer(state, from, [], initial),
+        from,
+        initial,
+        { now: NOW.toISOString(), generateId: () => NEW_ID },
+      ),
+    ).toMatchObject({
+      kind: "valid",
+      draft: { displayName: "Renamed", trigger: initial.trigger },
+    });
+  });
+
   it("drops the choices that belonged to another mode", () => {
     expect(withAutomationMode(filled(), "code", undefined)).toMatchObject({
       mode: "code",

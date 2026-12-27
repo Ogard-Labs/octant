@@ -824,6 +824,36 @@ describe("AutomationDefinitionEditor editing", () => {
     expect(draft.deliveryTarget.confirmedAt).toBe(AUTOMATION_UI_TEST_NOW);
   });
 
+  it("shows an armed wait on another thread without fields and saves it unchanged", async () => {
+    const definition = automationDefinitionFixture({
+      trigger: {
+        kind: "thread-finished",
+        targetThreadId: "aa000000-0000-4000-8000-0000000000d1",
+        targetMode: "work",
+        targetProjectId: "aa000000-0000-4000-8000-0000000000d2",
+        condition: "turn-finished",
+        armedAt: "2026-08-10T09:00:00.000Z",
+        expiresAt: "2026-08-17T09:00:00.000Z",
+        baselineTurnId: "turn-1",
+      } as never,
+      nextDueAt: null,
+    });
+    const props = editorProps({ initial: definition });
+    render(<AutomationDefinitionEditor {...props} />);
+    expect(screen.queryByLabelText("Schedule")).toBeNull();
+    expect(screen.getByText(/^Runs once when the watched thread /)).toBeTruthy();
+    const name = screen.getByLabelText("Name");
+    await userEvent.clear(name);
+    await userEvent.type(name, "Renamed");
+    await userEvent.click(screen.getByLabelText("I confirm these settings for every run"));
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(props.onSubmit).toHaveBeenCalledTimes(1));
+    expect(props.onSubmit.mock.calls[0]?.[0]).toMatchObject({
+      displayName: "Renamed",
+      trigger: definition.trigger,
+    });
+  });
+
   it("repairs a Work routine's missing shell and Git only when the person saves it", async () => {
     const authority = { ...workDraft.authorityProfile.effective, shell: false, git: false };
     const blocked = decodeAutomationThreadDefinition({
