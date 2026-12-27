@@ -18,8 +18,12 @@ export interface ConnectSignedRequest {
   readonly address: string;
   readonly method: string;
   readonly path: string;
-  readonly body: string;
+  /** What is sent, or the digest of it, base64url. */
+  readonly body: string | { readonly digest: string };
 }
+
+export const connectBodyDigest = (body: string | Uint8Array): string =>
+  createHash("sha256").update(body).digest("base64url");
 
 export class ConnectKey {
   readonly #privateKey: KeyObject;
@@ -58,12 +62,13 @@ export class ConnectKey {
   }
 
   proof(request: ConnectSignedRequest, at: number): string {
+    const { body } = request;
     const nonce = randomBytes(16).toString("base64url");
     const payload = connectProofPayload({
       address: request.address,
       method: request.method,
       path: request.path,
-      bodyDigest: createHash("sha256").update(request.body).digest("base64url"),
+      bodyDigest: typeof body === "string" ? connectBodyDigest(body) : body.digest,
       at,
       nonce,
     });

@@ -1,0 +1,336 @@
+// What this computer keeps of one account's artifact library: every file it
+// was handed and found genuine, those it wrote itself, the signed lists they
+// go by, and its keys, locked. Nothing here decides what counts.
+// docs/design/connect-artifact-library.md owns the rules.
+
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
+import { deflateRawSync, inflateRawSync } from "node:zlib";
+import {
+  CONNECT_LIBRARY_MAX_TEXT_BYTES,
+  decodeConnectLibraryKeyFile,
+  type ConnectLibraryStoredKeyFile,
+} from "@octant/contracts/connect-library";
+import type { ConnectCircleEntry } from "@octant/contracts/octant-connect-circle";
+import type { LibraryFile } from "@octant/domain/connect-library-rows";
+import { openSqlite, type SqliteConnection } from "../../persistence/sqlitePort";
+import type { LibraryVault } from "./connectLibraryVault";
+
+/** What an entry in a locked file is about, so that nobody has to open it again to know. */
+export interface LibraryAbout {
+  readonly kind: string;
+  readonly canvasId: string;
+  /** The version it holds, where it holds one. */
+  readonly versionId?: string;
+  /** What its writer had seen, by row and number. */
+  readonly after?: ReadonlyArray<{ readonly instanceId: string; readonly sequence: number }>;
+  /** What its computer called itself. */
+  readonly name: string;
+}
+
+interface Own {
+  /** Whether the service has it, as far as this computer was told. */
+  readonly sent: boolean;
+}
+
+export interface KeptKeyFile extends Own {
+  readonly kind: "keys";
+  readonly file: LibraryFile;
+  readonly stored: ConnectLibraryStoredKeyFile;
+  /** Which lock keys it hands on, where this computer wrote it. */
+  readonly ring?: ReadonlySet<string>;
+}
+export interface KeptLockedFile extends Own {
+  readonly kind: "locked";
+  readonly file: LibraryFile;
+  readonly lockKey: string;
+  /** Nothing for a note. */
+  readonly about?: LibraryAbout;
+  /** What asked for it to be written, where this computer wrote it. */
+  readonly queueId?: string;
+}
+/** It is there and does not open. Its bytes are asked for again when that may have changed. */
+export interface KeptShutFile {
+  readonly kind: "shut";
+  readonly why: "no-key" | "broken";
+  readonly lockKey?: string;
+}
+export type KeptLibraryFile = KeptKeyFile | KeptLockedFile | KeptShutFile;
+
+/** The text that was signed, and by which signature. */
+export interface SignedLibraryText {
+  readonly text: string;
+  readonly signature: string;
+}
+
+const SCHEMA = `
+  PRAGMA synchronous = FULL;
+  CREATE TABLE IF NOT EXISTS kept (name TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
+  CREATE TABLE IF NOT EXISTS secrets (name TEXT PRIMARY KEY, locked BLOB NOT NULL) STRICT;
+  CREATE TABLE IF NOT EXISTS lists (id TEXT PRIMARY KEY, entries TEXT NOT NULL) STRICT;
+  CREATE TABLE IF NOT EXISTS files (
+    row TEXT NOT NULL,
+    number INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    /* What counting takes, as JSON. */
+    facts TEXT NOT NULL,
+    /* What was signed, compressed. */
+    text BLOB,
+    signature TEXT,
+    sent INTEGER NOT NULL,
+    PRIMARY KEY (row, number)
+  ) STRICT;
+`;
+
+interface FileFacts {
+  readonly file?: Omit<LibraryFile, "holds"> & { readonly holds?: LibraryFile["holds"] };
+  readonly code?: ConnectLibraryStoredKeyFile["code"];
+  readonly ring?: ReadonlyArray<string>;
+  readonly lockKey?: string;
+  readonly about?: LibraryAbout;
+  readonly queueId?: string;
+  readonly why?: KeptShutFile["why"];
+}
+
+interface FileRow {
+  readonly row: string;
+  readonly number: number;
+  readonly kind: KeptLibraryFile["kind"];
+  readonly facts: string;
+  readonly text: Uint8Array | null;
+  readonly signature: string | null;
+  readonly sent: number;
+}
+
+const unpack = (bytes: Uint8Array | null): string =>
+  inflateRawSync(bytes ?? new Uint8Array(), {
+    maxOutputLength: CONNECT_LIBRARY_MAX_TEXT_BYTES,
+  }).toString("utf8");
+
+export class LibraryStore {
+  readonly #database: SqliteConnection;
+  readonly #files = new Map<string, Map<number, KeptLibraryFile>>();
+
+  constructor(path: string) {
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+    this.#database = openSqlite(path);
+    this.#database.exec(SCHEMA);
+    // Only a key file's own text says what counts by it. The others are read when asked for.
+    const rows = this.#database.prepare(`
+      SELECT row, number, kind, facts, sent, signature,
+        CASE kind WHEN 'keys' THEN text END AS text
+      FROM files ORDER BY row, number
+    `);
+    for (const row of rows.all() as ReadonlyArray<FileRow>) {
+      this.#rowOf(row.row).set(row.number, readFile(row));
+    }
+  }
+
+  close(): void {
+    this.#database.close();
+  }
+
+  /** All of it or none, also when this computer stops in between. */
+  together<A>(body: () => A): A {
+    return this.#database.transaction(body)();
+  }
+
+  // Small things that go on between runs, each by a name of its own.
+
+  read<A>(name: string): A | undefined {
+    const found = this.#database.prepare("SELECT value FROM kept WHERE name = ?").get(name) as
+      | { readonly value: string }
+      | undefined;
+    return found === undefined ? undefined : (JSON.parse(found.value) as A);
+  }
+
+  write(name: string, value: unknown): void {
+    if (value === undefined) {
+      this.#database.prepare("DELETE FROM kept WHERE name = ?").run(name);
+      return;
+    }
+    this.#database
+      .prepare("INSERT INTO kept VALUES (?, ?) ON CONFLICT DO UPDATE SET value = excluded.value")
+      .run(name, JSON.stringify(value));
+  }
+
+  // Keys. They are read only with the vault that locked them.
+
+  addSecret(vault: LibraryVault, name: string, secret: Uint8Array): void {
+    this.#database
+      .prepare("INSERT INTO secrets VALUES (?, ?) ON CONFLICT DO NOTHING")
+      .run(name, vault.lock(name, secret));
+  }
+
+  /** By name without `prefix`. One that does not open was locked by another vault, and is left out. */
+  secrets(vault: LibraryVault, prefix: string): ReadonlyMap<string, Buffer> {
+    const found = new Map<string, Buffer>();
+    const rows = this.#database
+      .prepare("SELECT name, locked FROM secrets WHERE substr(name, 1, ?) = ?")
+      .all(prefix.length, prefix) as ReadonlyArray<{
+      readonly name: string;
+      readonly locked: Uint8Array;
+    }>;
+    for (const { locked, name } of rows) {
+      try {
+        found.set(name.slice(prefix.length), vault.open(name, locked));
+      } catch {
+        continue;
+      }
+    }
+    return found;
+  }
+
+  forgetSecrets(): void {
+    this.#database.prepare("DELETE FROM secrets").run();
+  }
+
+  // Signed lists, each as far as this computer ever had it.
+
+  lists(): ReadonlyMap<string, ReadonlyArray<ConnectCircleEntry>> {
+    const rows = this.#database.prepare("SELECT id, entries FROM lists").all() as ReadonlyArray<{
+      readonly id: string;
+      readonly entries: string;
+    }>;
+    return new Map(rows.map(({ entries, id }) => [id, JSON.parse(entries)]));
+  }
+
+  putList(id: string, entries: ReadonlyArray<ConnectCircleEntry>): void {
+    this.#database
+      .prepare(
+        "INSERT INTO lists VALUES (?, ?) ON CONFLICT DO UPDATE SET entries = excluded.entries",
+      )
+      .run(id, JSON.stringify(entries));
+  }
+
+  // Files.
+
+  get rows(): ReadonlyMap<string, ReadonlyMap<number, KeptLibraryFile>> {
+    return this.#files;
+  }
+
+  file(row: string, number: number): KeptLibraryFile | undefined {
+    return this.#files.get(row)?.get(number);
+  }
+
+  /** The number of the last file that is held of a row, of any kind. */
+  last(row: string): number {
+    return Math.max(0, ...(this.#files.get(row)?.keys() ?? []));
+  }
+
+  #rowOf(row: string): Map<number, KeptLibraryFile> {
+    const files = this.#files.get(row) ?? new Map<number, KeptLibraryFile>();
+    this.#files.set(row, files);
+    return files;
+  }
+
+  /** In the place of whatever was there. A locked file comes with what was signed. */
+  put(row: string, number: number, kept: KeptLibraryFile, signed?: SignedLibraryText): void {
+    const { facts, text } = factsOf(kept, signed);
+    this.#database
+      .prepare(`
+        INSERT INTO files VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET
+          kind = excluded.kind, facts = excluded.facts, text = excluded.text,
+          signature = excluded.signature, sent = excluded.sent
+      `)
+      .run(
+        row,
+        number,
+        kept.kind,
+        JSON.stringify(facts),
+        text === undefined ? null : deflateRawSync(text.text),
+        text?.signature ?? null,
+        kept.kind === "shut" || kept.sent ? 1 : 0,
+      );
+    this.#rowOf(row).set(number, kept);
+  }
+
+  /** The service has it now, or does not after all. */
+  setSent(row: string, number: number, sent: boolean): void {
+    const kept = this.file(row, number);
+    if (kept === undefined || kept.kind === "shut" || kept.sent === sent) return;
+    this.#database
+      .prepare("UPDATE files SET sent = ? WHERE row = ? AND number = ?")
+      .run(sent ? 1 : 0, row, number);
+    this.#rowOf(row).set(number, { ...kept, sent });
+  }
+
+  forget(row: string, number: number): void {
+    this.#database.prepare("DELETE FROM files WHERE row = ? AND number = ?").run(row, number);
+    this.#files.get(row)?.delete(number);
+  }
+
+  signed(row: string, number: number): SignedLibraryText | undefined {
+    const found = this.#database
+      .prepare("SELECT text, signature FROM files WHERE row = ? AND number = ?")
+      .get(row, number) as Pick<FileRow, "signature" | "text"> | undefined;
+    if (found === undefined || found.text === null || found.signature === null) return undefined;
+    return { text: unpack(found.text), signature: found.signature };
+  }
+}
+
+function factsOf(
+  kept: KeptLibraryFile,
+  signed: SignedLibraryText | undefined,
+): { readonly facts: FileFacts; readonly text: SignedLibraryText | undefined } {
+  if (kept.kind === "shut") {
+    const { lockKey, why } = kept;
+    return { facts: lockKey === undefined ? { why } : { why, lockKey }, text: undefined };
+  }
+  if (kept.kind === "locked") {
+    const { about, file, lockKey, queueId } = kept;
+    if (signed === undefined) throw new Error("A locked library file is kept with its text.");
+    return {
+      facts: {
+        file,
+        lockKey,
+        ...(about === undefined ? {} : { about }),
+        ...(queueId === undefined ? {} : { queueId }),
+      },
+      text: signed,
+    };
+  }
+  const { file, ring, stored } = kept;
+  const { holds: _, ...placed } = file;
+  return {
+    facts: {
+      file: placed,
+      ...(stored.code === undefined ? {} : { code: stored.code }),
+      ...(ring === undefined ? {} : { ring: [...ring] }),
+    },
+    text: stored,
+  };
+}
+
+function readFile({ facts, kind, sent, signature, text }: FileRow): KeptLibraryFile {
+  const { about, code, file, lockKey, queueId, ring, why } = JSON.parse(facts) as FileFacts;
+  if (kind === "shut" || file === undefined) {
+    return { kind: "shut", why: why ?? "broken", ...(lockKey === undefined ? {} : { lockKey }) };
+  }
+  const isSent = sent === 1;
+  if (kind === "keys") {
+    const stored = {
+      text: unpack(text),
+      signature: signature ?? "",
+      ...(code === undefined ? {} : { code }),
+    };
+    const keys = decodeConnectLibraryKeyFile(stored.text);
+    return {
+      kind,
+      file: { ...file, holds: { kind: "keys", keys, code: code?.signs } },
+      stored,
+      sent: isSent,
+      ...(ring === undefined ? {} : { ring: new Set(ring) }),
+    };
+  }
+  const { holds } = file;
+  if (holds === undefined) return { kind: "shut", why: "broken" };
+  return {
+    kind,
+    file: { ...file, holds },
+    lockKey: lockKey ?? "",
+    sent: isSent,
+    ...(about === undefined ? {} : { about }),
+    ...(queueId === undefined ? {} : { queueId }),
+  };
+}

@@ -1,15 +1,16 @@
 // Requests from this computer to the Octant Connect service its person named.
 // Every answer is untrusted text until it reads as one of the shapes below.
 
+import { CONNECT_LIBRARY_BODY_HEADER } from "@octant/contracts/connect-library-store";
 import {
   CONNECT_PROOF_HEADER,
-  CONNECT_ROUTES,
-  decodeConnectAbout,
   type ConnectAbout,
   type ConnectHostRefusalKind,
+  CONNECT_ROUTES,
+  decodeConnectAbout,
 } from "@octant/contracts/octant-connect";
 import { CONNECT_MAX_ANSWER_BYTES, readConnectAnswer, type ConnectReply } from "@octant/domain";
-import type { ConnectKey } from "./connectKey";
+import { connectBodyDigest, type ConnectKey } from "./connectKey";
 
 const TIMEOUT_MS = 10_000;
 
@@ -49,34 +50,87 @@ export class ConnectClient {
   }): Promise<ConnectReply<A>> {
     const { address, method, path, key } = request;
     const body = request.body === undefined ? "" : JSON.stringify(request.body);
-    let status: number;
-    let text: string;
+    const answer = await this.#exchange(`${address}${path}`, {
+      method,
+      timeoutMs: request.timeoutMs ?? TIMEOUT_MS,
+      mostBytes: CONNECT_MAX_ANSWER_BYTES,
+      headers: {
+        accept: "application/json",
+        ...(body === "" ? {} : { "content-type": "application/json" }),
+        ...(key === undefined
+          ? {}
+          : { [CONNECT_PROOF_HEADER]: key.proof({ address, method, path, body }, this.#now()) }),
+      },
+      ...(body === "" ? {} : { body }),
+    });
+    if (answer === undefined) return refused("unreachable");
+    const { bytes, status } = answer;
+    return readConnectAnswer({ status, text: bytes.toString("utf8") }, request.decode);
+  }
+
+  /**
+   * One request about the artifact library, whose files are not JSON. What is
+   * sent is signed by its digest, which stands in a header of its own. Undefined
+   * when nothing whole came back.
+   */
+  async askLibrary(request: {
+    readonly address: string;
+    readonly method: "GET" | "POST" | "PUT" | "DELETE";
+    readonly path: string;
+    readonly key: ConnectKey;
+    readonly body?: Uint8Array<ArrayBuffer>;
+    readonly mostBytes: number;
+    readonly timeoutMs?: number;
+  }): Promise<ConnectBytes | undefined> {
+    const { address, body, key, method, mostBytes, path } = request;
+    const digest = body === undefined ? undefined : connectBodyDigest(body);
+    const signed = { address, method, path, body: digest === undefined ? "" : { digest } };
+    return await this.#exchange(`${address}${path}`, {
+      method,
+      timeoutMs: request.timeoutMs ?? TIMEOUT_MS,
+      mostBytes,
+      headers: {
+        [CONNECT_PROOF_HEADER]: key.proof(signed, this.#now()),
+        ...(digest === undefined ? {} : { [CONNECT_LIBRARY_BODY_HEADER]: digest }),
+      },
+      ...(body === undefined ? {} : { body }),
+    });
+  }
+
+  async #exchange(
+    url: string,
+    request: {
+      readonly method: string;
+      readonly headers: Readonly<Record<string, string>>;
+      readonly body?: string | Uint8Array<ArrayBuffer>;
+      readonly timeoutMs: number;
+      readonly mostBytes: number;
+    },
+  ): Promise<ConnectBytes | undefined> {
+    const { body, headers, method, mostBytes, timeoutMs } = request;
     try {
-      const response = await this.#fetch(`${address}${path}`, {
+      const response = await this.#fetch(url, {
         method,
         // A signature is for one address; following it elsewhere would only leak who asked.
         redirect: "error",
-        signal: AbortSignal.timeout(request.timeoutMs ?? TIMEOUT_MS),
-        headers: {
-          accept: "application/json",
-          ...(body === "" ? {} : { "content-type": "application/json" }),
-          ...(key === undefined
-            ? {}
-            : { [CONNECT_PROOF_HEADER]: key.proof({ address, method, path, body }, this.#now()) }),
-        },
-        ...(body === "" ? {} : { body }),
+        signal: AbortSignal.timeout(timeoutMs),
+        headers,
+        ...(body === undefined ? {} : { body }),
       });
-      status = response.status;
-      text = await boundedText(response);
+      return { status: response.status, bytes: await boundedBytes(response, mostBytes) };
     } catch {
-      return refused("unreachable");
+      return undefined;
     }
-    return readConnectAnswer({ status, text }, request.decode);
   }
 }
 
-async function boundedText(response: Response): Promise<string> {
-  if (response.body === null) return "";
+export interface ConnectBytes {
+  readonly status: number;
+  readonly bytes: Buffer;
+}
+
+async function boundedBytes(response: Response, most: number): Promise<Buffer> {
+  if (response.body === null) return Buffer.alloc(0);
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
@@ -85,11 +139,11 @@ async function boundedText(response: Response): Promise<string> {
     if (next.done) break;
     const chunk = next.value as Uint8Array;
     total += chunk.byteLength;
-    if (total > CONNECT_MAX_ANSWER_BYTES) {
+    if (total > most) {
       await reader.cancel().catch(() => undefined);
       throw new Error("The answer is larger than any this service gives.");
     }
     chunks.push(chunk);
   }
-  return Buffer.concat(chunks).toString("utf8");
+  return Buffer.concat(chunks);
 }
