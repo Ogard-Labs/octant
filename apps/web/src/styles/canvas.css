@@ -45,6 +45,53 @@
   margin-inline: auto;
 }
 
+/* A document that sets text among other things is the same centred column,
+   where it began at the pane's left edge with the rest of a wide window
+   empty beside it. What is read stands in the column; a sheet or a table is
+   at least as wide as the column and grows out from its middle to its own
+   width; a board, a deck or a design still takes the whole width. A Canvas
+   without text, a board under its title, starts where the board does. */
+.canvas-view:not(.canvas-view--thread, .canvas-view--studio):has(
+  > .canvas-view__body > .canvas-block[data-block-kind="rich-text"]
+) {
+  > :is(.canvas-view__header, .canvas-view__contents, .canvas-view__notes),
+  > .canvas-view__body
+    > .canvas-block:is(
+      [data-block-kind="heading"],
+      [data-block-kind="rich-text"],
+      [data-block-kind="callout"],
+      [data-block-kind="link"],
+      [data-block-kind="divider"],
+      [data-block-kind="citation"],
+      [data-block-kind="summary"],
+      [data-block-kind="key-value"],
+      [data-block-kind="metric"],
+      [data-block-kind="progress"],
+      [data-block-kind="list"],
+      [data-block-kind="bar-list"],
+      [data-block-kind="math"],
+      [data-block-kind="code-excerpt"],
+      [data-block-kind="pseudocode"],
+      [data-block-kind="choice"],
+      [data-block-kind="chart"]
+    ) {
+    max-width: 46rem;
+    margin-inline: auto;
+  }
+
+  > .canvas-view__body
+    > .canvas-block:is(
+      [data-block-kind="spreadsheet"],
+      [data-block-kind="table"],
+      [data-block-kind="comparison-matrix"]
+    ) {
+    width: fit-content;
+    min-width: min(46rem, 100%);
+    max-width: 100%;
+    margin-inline: auto;
+  }
+}
+
 /* The page an agent's preview is screenshotted from: the workspace backdrop
    the thread draws a Canvas on, and nothing else. */
 
@@ -464,7 +511,7 @@
 
 .canvas-block__citation figcaption {
   font-size: var(--oct-text-xs);
-  font-family: var(--oct-font-mono);
+  font-variant-numeric: tabular-nums;
   color: var(--oct-meta);
   margin-top: var(--oct-space-1);
 }
@@ -848,7 +895,7 @@
 .canvas-chart__grid {
   /* The shared grid token is tuned for the usage chart's flat ground; on the
      reply card it vanishes, so the rule is drawn from the ink instead. */
-  stroke: color-mix(in oklab, var(--oct-fg) 9%, transparent);
+  stroke: color-mix(in oklab, var(--oct-wash-ink) 9%, transparent);
   stroke-width: 1;
 }
 
@@ -926,7 +973,7 @@
   margin-left: auto;
   padding: 2px var(--oct-space-2);
   border-radius: var(--oct-radius-sm);
-  background: color-mix(in oklab, var(--oct-fg) 6%, transparent);
+  background: color-mix(in oklab, var(--oct-wash-ink) 6%, transparent);
   color: var(--octant-text-secondary);
   font-size: var(--oct-text-xs);
   font-variant-numeric: tabular-nums;
@@ -1142,15 +1189,15 @@
    shape rather than colour. */
 
 .canvas-chart__bullet-band {
-  fill: color-mix(in oklab, var(--oct-fg) 16%, transparent);
+  fill: color-mix(in oklab, var(--oct-wash-ink) 16%, transparent);
 }
 
 .canvas-chart__bullet-band[data-level="1"] {
-  fill: color-mix(in oklab, var(--oct-fg) 10%, transparent);
+  fill: color-mix(in oklab, var(--oct-wash-ink) 10%, transparent);
 }
 
 .canvas-chart__bullet-band[data-level="2"] {
-  fill: color-mix(in oklab, var(--oct-fg) 6%, transparent);
+  fill: color-mix(in oklab, var(--oct-wash-ink) 6%, transparent);
 }
 
 .canvas-chart__bullet-target {
@@ -1336,7 +1383,7 @@
   background: transparent;
   color: var(--oct-fg-2);
   font: inherit;
-  font-family: var(--oct-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: var(--oct-text-xs);
   cursor: default;
 }
@@ -1558,7 +1605,7 @@
 
 .canvas-block__treemap-group-label {
   fill: var(--oct-meta);
-  font-family: var(--oct-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: var(--oct-text-xs);
   /* A group reads as a heading over its cells, not as one more cell label. */
   font-weight: 600;
@@ -1584,7 +1631,7 @@
 
 .canvas-block__treemap-label {
   fill: var(--oct-fg);
-  font-family: var(--oct-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: var(--oct-text-xs);
   pointer-events: none;
   /* A label sits on a cell whose colour is the data, so it keeps a surface
@@ -1618,7 +1665,7 @@
   align-items: center;
   gap: var(--oct-space-2);
   margin-top: var(--oct-space-2);
-  font-family: var(--oct-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: var(--oct-text-xs);
   color: var(--oct-fg-2);
 }
@@ -1775,7 +1822,7 @@
 
 .canvas-block__heatmap-axis {
   fill: var(--oct-meta);
-  font-family: var(--oct-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: var(--oct-text-xs);
 }
 
@@ -1810,7 +1857,7 @@
   flex-wrap: wrap;
   gap: var(--oct-space-2);
   margin-top: var(--oct-space-2);
-  font-family: var(--oct-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: var(--oct-text-xs);
   color: var(--oct-fg-2);
 }
@@ -1948,7 +1995,7 @@
   grid-column: 1 / -1;
   height: 6px;
   border-radius: 3px;
-  background: color-mix(in oklab, var(--oct-fg) 8%, transparent);
+  background: color-mix(in oklab, var(--oct-wash-ink) 8%, transparent);
   overflow: hidden;
 }
 
@@ -2605,7 +2652,7 @@
 .canvas-block__table-bar {
   height: 4px;
   border-radius: 2px;
-  background: color-mix(in oklab, var(--oct-fg) 10%, transparent);
+  background: color-mix(in oklab, var(--oct-wash-ink) 10%, transparent);
   overflow: hidden;
 }
 
@@ -2840,7 +2887,6 @@
 .canvas-block__timeline-item time {
   display: block;
   font-size: var(--oct-text-xs);
-  font-family: var(--oct-font-mono);
   font-variant-numeric: tabular-nums;
   color: var(--oct-meta);
 }
@@ -3062,6 +3108,10 @@
    surrounding document keeps its height while the picture moves. */
 
 .canvas-board {
+  /* What stands on a board: the surface raised towards white, which leaves it
+     white on a light page and lifts it clear of a dark one. Notes and screens
+     at the surface's own shade were lost there. */
+  --canvas-board-paper: color-mix(in oklab, white 11%, var(--oct-surface));
   position: relative;
   display: grid;
   gap: var(--oct-space-2);
@@ -3141,6 +3191,14 @@
   cursor: grab;
 }
 
+/* Never past a quarter over its own size, as a flow: two boxes and an arrow
+   stretched over a wide window read as a poster. */
+.canvas-view:not(.canvas-view--thread) .canvas-block__diagram-svg {
+  --canvas-board-most: calc(var(--canvas-diagram-picture-height, 100vh) * 1.25);
+
+  max-height: var(--canvas-board-most);
+}
+
 /* A conversation reads a flow from top to bottom. Match the diagram's
    proportions so a tall flow is not reduced into a widescreen thumbnail. */
 
@@ -3153,6 +3211,11 @@
    thread it keeps the picture's own proportions. */
 .canvas-flow-board .canvas-board__svg {
   aspect-ratio: var(--canvas-flow-crop-ratio, 16 / 9);
+  /* Never past a quarter over its own size: two or three phones stretched
+     over a wide pane read as a poster of the flow. */
+  --canvas-board-most: calc(var(--canvas-flow-picture-height, 100vh) * 1.25);
+
+  max-height: var(--canvas-board-most);
 }
 
 .canvas-view--thread .canvas-flow-board .canvas-board__svg {
@@ -3189,19 +3252,23 @@
   gap: var(--oct-space-3);
 }
 
+/* A thread is a short conversation on a card of its own: what it is on and
+   where it stands, then each message under its writer's name, then a reply. */
 .canvas-comments__thread {
   display: grid;
-  gap: var(--oct-space-1);
-  padding-left: var(--oct-space-3);
-  border-left: 2px solid var(--oct-border);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--oct-space-3);
+  padding: var(--oct-space-3);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-surface);
 }
 
 .canvas-comments__thread[data-resolved="true"] {
   color: var(--oct-muted);
 }
 
-/* What a thread is on and who wrote it are read, not copied, so they take
-   the interface face; in the mono face they read as code. */
+/* What a thread is on is read, not copied, so it takes the interface face; in
+   the mono face it read as code. */
 .canvas-comments__meta {
   display: flex;
   flex-wrap: wrap;
@@ -3212,35 +3279,65 @@
   color: var(--oct-meta);
 }
 
-.canvas-comments__body,
-.canvas-comments__reply {
+.canvas-comments__message {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--oct-space-1);
+}
+
+.canvas-comments__head {
+  display: flex;
+  min-height: 24px;
+  align-items: center;
+  gap: var(--oct-space-2);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+.canvas-comments__face {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--octant-control);
+  color: var(--oct-fg-2);
+}
+
+.canvas-comments__author {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvas-comments__head > time {
+  flex: none;
+}
+
+.canvas-comments__tools {
+  display: flex;
+  flex: none;
+  margin-inline-start: auto;
+}
+
+.canvas-comments__body {
   margin: 0;
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-leading-body);
   white-space: pre-wrap;
 }
 
-.canvas-comments__reply {
-  padding-left: var(--oct-space-3);
-  display: grid;
-  gap: var(--oct-space-1);
-}
-
-.canvas-comments__compose {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--oct-space-2);
-}
-
-/* A thread's reply field shares its row with Reply, one line tall until
-   something is typed, and what is done to the thread itself (Send to agent,
-   Resolve, Delete) follows on a row of its own, each button at its own
-   width. Stacked at the drawer's width each read as a bar of its own, and all
-   four in one row left Delete alone on a second line in the 300px drawer. */
+/* A thread's reply field is one line tall until something is typed, and its
+   Reply comes with the first word. */
 .canvas-comments__actions {
   display: flex;
-  flex-wrap: wrap;
   align-items: end;
-  gap: var(--oct-space-1);
+  gap: var(--oct-space-2);
 }
 
 .canvas-comments__actions > textarea {
@@ -3250,60 +3347,76 @@
 }
 
 /* The row starts a button's padding early, so its first word stands on the
-   line the comment's words and the reply field start on. */
+   line the filter starts on. */
 .canvas-comments__thread-actions {
   display: flex;
-  flex: 1 0 100%;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--oct-space-1);
   margin-inline-start: calc(-1 * var(--oct-space-2) - 1px);
 }
 
-/* The sheet's one action: a solid button of its own width at the end of the
-   comment box's row, held back (and so quiet) while the box is empty. */
-.canvas-comments__submit {
-  justify-self: end;
-  margin-top: var(--oct-space-1);
+.canvas-comments__send {
+  justify-self: start;
 }
 
-.canvas-comments__field {
+/* A new comment is one box, as a message is everywhere: what it is on, the
+   words, and Comment at its end. A picker, a label, a list and a second
+   picker over the box read as a form to fill in. */
+.canvas-comments__compose {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--oct-space-1);
-  font-size: var(--oct-text-xs);
-  color: var(--oct-muted);
+  padding: var(--oct-space-2);
+  border: 1px solid var(--oct-border);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-surface);
 }
 
-/* The further parts a new comment is also on: under its label, a line each,
-   its name in the ordinary ink and Remove at its end, then the picker that
-   adds another. */
-.canvas-comments__parts {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+.canvas-comments__compose:focus-within {
+  border-color: var(--oct-hairline-strong);
+}
+
+.canvas-comments__compose > textarea {
+  min-width: 0;
+  padding: var(--oct-space-1);
+  border: 0;
+  background: transparent;
+}
+
+.canvas-comments__targets {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--oct-space-1);
+  padding-inline-start: var(--oct-space-1);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
 }
 
-.canvas-comments__parts-label {
-  font-size: var(--oct-text-xs);
-  color: var(--oct-muted);
+/* The parts chosen are the box's facts and stand on one ground each; the
+   picker that adds another stays quiet beside them. */
+.canvas-comments__targets > span[aria-hidden] + span > button {
+  min-width: 0;
+  max-width: calc(100% - var(--oct-space-8));
+  background: var(--octant-control);
+  color: var(--oct-fg);
 }
 
 .canvas-comments__part-list {
+  display: contents;
   list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: var(--oct-space-1);
 }
 
 .canvas-comments__part {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--oct-space-2);
   min-width: 0;
-  font-size: var(--oct-text-xs);
+  align-items: center;
+  padding-inline-start: var(--oct-space-2);
+  border-radius: var(--oct-radius-sm);
+  background: var(--octant-control);
+  color: var(--oct-fg);
 }
 
 .canvas-comments__part > span {
@@ -3313,20 +3426,42 @@
   white-space: nowrap;
 }
 
-.canvas-board__message {
-  margin: 0;
-  font-size: var(--oct-text-xs);
-  color: var(--oct-danger-fg);
+.canvas-comments__submit {
+  justify-self: end;
 }
 
 /* A whiteboard draws on the board's frame. Its tints are theme roles mixed
-   into the surface, never colours an author picks, and there is no warning
+   into a note's paper, never colours an author picks, and there is no warning
    tint: a tint groups notes, it is not a status. */
 
 .canvas-whiteboard {
   --canvas-whiteboard-tone: var(--oct-fg);
-  /* A row under the board wraps to the board's width; it never widens it. */
-  grid-template-columns: minmax(0, 1fr);
+  /* The board's name and its controls share the first row; everything else
+     has the whole width. A row under the board wraps to that width and never
+     widens it. */
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.canvas-whiteboard > * {
+  grid-column: 1 / -1;
+}
+
+.canvas-whiteboard > .canvas-whiteboard__title {
+  grid-column: 1;
+  align-self: center;
+}
+
+.canvas-whiteboard > .canvas-whiteboard__title + .canvas-board__controls {
+  grid-column: 2;
+}
+
+/* The document's heading has said the board's name, so the row is the
+   controls' alone and starts where every board's does. */
+.canvas-block[data-title-repeats="true"]
+  > .canvas-whiteboard
+  > .canvas-whiteboard__title
+  + .canvas-board__controls {
+  grid-column: 1 / -1;
 }
 
 .canvas-whiteboard__title {
@@ -3355,9 +3490,8 @@
 }
 
 .canvas-whiteboard__section-area {
-  fill: color-mix(in oklab, var(--canvas-whiteboard-tone) 5%, transparent);
-  stroke: color-mix(in oklab, var(--canvas-whiteboard-tone) 35%, transparent);
-  stroke-width: 1;
+  fill: color-mix(in oklab, var(--canvas-whiteboard-tone) 8%, transparent);
+  stroke: none;
   pointer-events: none;
 }
 
@@ -3373,7 +3507,7 @@
 }
 
 .canvas-whiteboard__connector line {
-  stroke: var(--oct-chart-axis);
+  stroke: var(--oct-meta);
   stroke-width: 1.5;
   pointer-events: none;
 }
@@ -3383,7 +3517,7 @@
 }
 
 .canvas-whiteboard__arrowhead path {
-  fill: var(--oct-chart-axis);
+  fill: var(--oct-meta);
 }
 
 /* The halo is wide enough to close the spaces between the words, so the line
@@ -3400,19 +3534,19 @@
 }
 
 .canvas-whiteboard__note {
-  fill: var(--oct-surface);
+  fill: var(--canvas-board-paper);
   stroke: var(--oct-border);
   stroke-width: 1;
 }
 
 .canvas-whiteboard__item:not([data-tone="neutral"]) .canvas-whiteboard__note {
-  fill: color-mix(in oklab, var(--canvas-whiteboard-tone) 16%, var(--oct-surface));
-  stroke: color-mix(in oklab, var(--canvas-whiteboard-tone) 40%, var(--oct-border));
+  fill: color-mix(in oklab, var(--canvas-whiteboard-tone) 34%, var(--canvas-board-paper));
+  stroke: none;
 }
 
 .canvas-whiteboard__shape {
-  fill: var(--oct-surface);
-  stroke: color-mix(in oklab, var(--canvas-whiteboard-tone) 70%, var(--oct-border));
+  fill: var(--canvas-board-paper);
+  stroke: color-mix(in oklab, var(--canvas-whiteboard-tone) 45%, var(--oct-border));
   stroke-width: 1.5;
 }
 
@@ -3607,6 +3741,13 @@
 .canvas-flow-board__design-frame {
   border-radius: var(--oct-radius-sm);
   overflow: hidden;
+}
+
+/* On the raised paper the page's own hairline would vanish, and with it every
+   button and field the mockup draws. */
+.canvas-flow-board__screen .canvas-mockup__frame {
+  --oct-border: color-mix(in oklab, var(--oct-fg) 18%, var(--canvas-board-paper));
+  background: var(--canvas-board-paper);
 }
 
 .canvas-flow-board__design-frame {
@@ -4947,7 +5088,7 @@
 .canvas-block__code-head {
   display: flex;
   justify-content: space-between;
-  font-family: var(--oct-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: var(--oct-text-xs);
   color: var(--oct-meta);
   margin-bottom: var(--oct-space-1);
@@ -5010,7 +5151,7 @@
 }
 
 .canvas-block__image-badge {
-  font-family: var(--oct-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: var(--oct-text-xs);
 }
 
@@ -5031,7 +5172,7 @@
 }
 
 .canvas-block__reference-kind {
-  font-family: var(--oct-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: var(--oct-text-xs);
   letter-spacing: 0;
   text-transform: none;
@@ -5107,7 +5248,7 @@
 
 .canvas-workspace-tab__older,
 .canvas-workspace-tab__count {
-  font-family: var(--oct-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: var(--oct-text-xs);
   color: var(--oct-meta);
 }
@@ -5314,7 +5455,7 @@
     aspect-ratio: auto;
     width: 100%;
     min-width: var(--canvas-flow-picture-width, 0);
-    max-height: 70svh;
+    max-height: min(70svh, var(--canvas-board-most, 100vh));
   }
 }
 
@@ -5581,7 +5722,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-2);
-  padding: var(--oct-space-4);
+  padding: var(--oct-dialog-inset);
 }
 
 .canvas-block {
@@ -5726,7 +5867,7 @@
 
 .canvas-compare__kind {
   min-width: 64px;
-  font-family: var(--oct-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: var(--oct-text-xs);
   color: var(--oct-meta);
 }
@@ -7225,6 +7366,121 @@
   font-size: var(--oct-text-xs);
 }
 
+/* What the file will hold, drawn as it will read: slides and a document on
+   white paper in either theme, a sheet as a table. */
+.canvas-export__pages {
+  max-height: min(340px, 44vh);
+  overflow: auto;
+  border: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-sm);
+  background: var(--octant-well);
+}
+
+.canvas-export__form > .canvas-export__payload {
+  margin: 0;
+}
+
+.canvas-export__pages--sheets {
+  padding: var(--oct-space-2) var(--oct-space-3);
+  font-size: var(--oct-text-xs);
+}
+
+.canvas-export__pages--text {
+  padding: var(--oct-space-6) var(--oct-space-8);
+  color: black;
+  background: white;
+  font-size: var(--oct-text-xs);
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+.canvas-slide-preview {
+  display: grid;
+  gap: var(--oct-space-3);
+  margin: 0;
+  padding: var(--oct-space-3);
+  list-style: none;
+}
+
+/* One point of the file's 960-point page, at the width the preview has. */
+.canvas-slide-preview > li {
+  --slide-point: calc(100cqi / 960);
+  container-type: inline-size;
+}
+
+.canvas-slide-preview__page {
+  position: relative;
+  overflow: hidden;
+  border-radius: 2px;
+  background: white;
+  line-height: 1.2;
+}
+
+/* The file centres each text in its box. */
+.canvas-slide-preview__text {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.canvas-slide-preview__text > p {
+  margin: 0;
+}
+
+.canvas-slide-preview__text > p[data-bullet="true"] {
+  display: list-item;
+  margin-inline-start: calc(var(--slide-point) * 24);
+  list-style: disc;
+}
+
+.canvas-slide-preview__table {
+  position: absolute;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.canvas-slide-preview__table :is(th, td) {
+  padding: 0 calc(var(--slide-point) * 7);
+  border: calc(var(--slide-point) * 1) solid white;
+  text-align: start;
+  vertical-align: middle;
+}
+
+/* The file's name and size, under its preview. */
+.canvas-export__file {
+  margin: 0;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-xs);
+  overflow-wrap: anywhere;
+}
+
+.canvas-export__notes {
+  display: grid;
+  gap: var(--oct-space-1);
+}
+
+.canvas-export__notes-summary {
+  width: fit-content;
+  color: var(--oct-muted);
+  cursor: default;
+  font-size: var(--oct-text-xs);
+}
+
+.canvas-export__notes-summary:hover {
+  color: var(--oct-fg);
+}
+
+.canvas-export__notes-list {
+  display: grid;
+  gap: var(--oct-space-1);
+  margin: var(--oct-space-1) 0 0;
+  padding-inline-start: var(--oct-space-5);
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
+  list-style: disc;
+}
+
 /* The folder, the file, and where it goes: the person is approving a place, so
    the path is a row of the surface rather than fine print. */
 
@@ -7432,7 +7688,6 @@
 .decision-form__progress {
   margin: 0;
   color: var(--oct-meta);
-  font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
   font-variant-numeric: tabular-nums;
 }
@@ -7637,7 +7892,7 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
 
 .canvas-map__grid-label {
   fill: var(--oct-muted);
-  font-family: var(--oct-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: var(--oct-text-2xs);
 }
 
@@ -7803,7 +8058,7 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
 }
 
 .canvas-map__scale-label {
-  font-family: var(--oct-font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: var(--oct-text-2xs);
   color: var(--oct-fg);
 }
@@ -8367,6 +8622,27 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
   min-width: 0;
 }
 
+/* A sheet that is only read has its name and the bar on one line, so the
+   line is never empty while the bar waits for a pointer: the bar kept a row of
+   its own between the name and the grid, blank until then. */
+.canvas-spreadsheet:not([data-editable]) {
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
+  column-gap: var(--oct-space-4);
+}
+
+.canvas-spreadsheet:not([data-editable]) > * {
+  grid-column: 1 / -1;
+}
+
+.canvas-spreadsheet:not([data-editable]) > .canvas-spreadsheet__header {
+  grid-area: 1 / 1;
+  align-self: center;
+}
+
+.canvas-spreadsheet:not([data-editable]) > .canvas-spreadsheet__formula-bar {
+  grid-area: 1 / 2;
+}
+
 .canvas-spreadsheet__header,
 .canvas-spreadsheet__chart-refusal {
   margin: 0;
@@ -8435,7 +8711,11 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
 }
 
 .canvas-spreadsheet__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
+  gap: var(--oct-space-1) var(--oct-space-4);
 }
 
 .canvas-spreadsheet__actions,
@@ -8799,7 +9079,7 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
   height: var(--oct-space-2);
   overflow: hidden;
   border-radius: 2px;
-  background: color-mix(in oklab, var(--oct-fg) 6%, transparent);
+  background: color-mix(in oklab, var(--oct-wash-ink) 6%, transparent);
   pointer-events: none;
 }
 

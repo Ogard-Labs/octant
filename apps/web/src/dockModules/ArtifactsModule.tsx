@@ -21,14 +21,15 @@ import type { OctantMode } from "@octant/contracts/modes";
 import type { ProjectId } from "@octant/contracts/projects";
 import { decodeWorkspaceTab, decodeWorkspaceTabId } from "@octant/contracts";
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from "react";
-import { ArtifactTableHead, ArtifactTableRow } from "../artifacts/ArtifactTableRow";
+import { ArtifactCard } from "../artifacts/ArtifactCard";
+import { ArtifactTableRow } from "../artifacts/ArtifactTableRow";
 import { ClaudePageCard } from "../artifacts/ClaudePageCard";
 import { buildCanvasCreationContext } from "../canvas/buildCanvasCreationContext";
 import { createThreadMessageQueueClient } from "../messageQueue/threadMessageQueueClient";
 import { createThreadImageResults } from "@octant/client-runtime/image-generation-client";
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
 import { isAuthorizedCanvasDocument } from "../shell/dockToolAvailability";
-import { PaneBar } from "../shell/PaneBar";
+import { ToolHead, ToolPart } from "../surface/ToolParts";
 import { relativeTimeLabel } from "../lib/relativeTime";
 import { Compass, RotateCw, SquarePen } from "../ui/icons";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -77,30 +78,61 @@ interface OpenArtifactSelection {
  */
 const openArtifactByThread = new Map<string, OpenArtifactSelection>();
 
+const NO_CANVASES: ReadonlySet<string> = new Set();
+
 /**
- * The library's table in a column that is 280px when tiled and 480px at least
- * when flexible: its container tiers drop the tags, the share mark and the
- * edited time so the name keeps the width.
+ * The artifacts a thread's panel lists: the thread's own as pictures, since a
+ * person looks for what they just saw made, and the rest of the Project as
+ * rows under them. A tiled panel is 280px wide and a flexible one 480px at
+ * least, so a row is its name, its Project and its kind.
  */
 export function ArtifactDockList(props: {
   readonly entries: ReadonlyArray<ArtifactLibraryEntry>;
   readonly observedAt: string;
   readonly onOpen: (entry: ArtifactLibraryEntry) => void;
+  /** The artifacts this thread made or changed. */
+  readonly threadCanvasIds?: ReadonlySet<string>;
 }) {
+  const fromThread = props.threadCanvasIds ?? NO_CANVASES;
+  const own = props.entries.filter((entry) => fromThread.has(String(entry.canvasId)));
+  const rest = props.entries.filter((entry) => !fromThread.has(String(entry.canvasId)));
   return (
-    <div className="artifact-table artifact-table--dock">
-      <ArtifactTableHead />
-      <ul className="surface-table__rows">
-        {props.entries.map((entry) => (
-          <ArtifactTableRow
-            key={String(entry.canvasId)}
-            entry={entry}
-            observedAt={props.observedAt}
-            onOpen={props.onOpen}
-          />
-        ))}
-      </ul>
-    </div>
+    <>
+      {own.length === 0 ? null : (
+        // The panel's first line has said how many the thread made.
+        <ul aria-label="From this thread" className="artifact-library__grid dock-artifacts__grid">
+          {own.map((entry) => (
+            <ArtifactCard
+              entry={entry}
+              key={String(entry.canvasId)}
+              observedAt={props.observedAt}
+              onOpen={props.onOpen}
+              withoutProject
+            />
+          ))}
+        </ul>
+      )}
+      {rest.length === 0 ? null : (
+        <ToolPart
+          count={rest.length}
+          label={own.length === 0 ? "In this Project" : "Elsewhere in this Project"}
+        >
+          <div className="artifact-table artifact-table--dock">
+            <ul className="surface-table__rows">
+              {rest.map((entry) => (
+                <ArtifactTableRow
+                  key={String(entry.canvasId)}
+                  entry={entry}
+                  observedAt={props.observedAt}
+                  onOpen={props.onOpen}
+                  withoutProject
+                />
+              ))}
+            </ul>
+          </div>
+        </ToolPart>
+      )}
+    </>
   );
 }
 
@@ -413,27 +445,30 @@ export default function ArtifactsModule(props: Props) {
   // Project-less Chat threads with multiple thread-owned artifacts list them directly.
   if (projectId === undefined && threadCards.length > 0) {
     return (
-      <section aria-label="Thread artifacts" className="dock-canvas-tool">
-        <PaneBar title="Artifacts">
-          {canCreateDesign ? (
-            <OctantButton
-              data-testid="dock-new-design"
-              disabled={creatingDesign}
-              onClick={() => void handleCreateDesign()}
-              type="button"
-              variant="outline"
-            >
-              <SquarePen aria-hidden="true" size={16} />
-              New design
-            </OctantButton>
-          ) : null}
-        </PaneBar>
+      <section aria-label="Thread artifacts" className="dock-artifacts tool-pane">
+        <ToolHead
+          actions={
+            canCreateDesign ? (
+              <OctantButton
+                data-testid="dock-new-design"
+                disabled={creatingDesign}
+                onClick={() => void handleCreateDesign()}
+                type="button"
+                variant="outline"
+              >
+                <SquarePen aria-hidden="true" size={16} />
+                New design
+              </OctantButton>
+            ) : undefined
+          }
+          title={artifactCount(threadCards.length, "from this thread")}
+        />
         {createError === undefined ? null : (
           <OctantAlert layout="row" tone="warning">
             {createError}
           </OctantAlert>
         )}
-        <ul className="dock-canvas-tool__list">
+        <ul className="tool-rows">
           {threadCards.map((card) => {
             const cardProject = cardProjectId(card, undefined);
             return (
@@ -519,96 +554,109 @@ export default function ArtifactsModule(props: Props) {
 
   const { entries, truncated } = state.listing;
   const claudePages = state.listing.claude ?? [];
-  return (
-    <section aria-label="Project artifacts" className="dock-artifacts">
-      <div className="dock-artifacts__bar">
-        {canCreateDesign ? (
-          <OctantButton
-            data-testid="dock-new-design"
-            disabled={creatingDesign}
-            onClick={() => void handleCreateDesign()}
-            type="button"
-            variant="outline"
-          >
-            <SquarePen aria-hidden="true" size={16} />
-            New design
-          </OctantButton>
-        ) : null}
-        {/* The panels' one refresh: an icon button with its name, as Run and
-            debug and the Browser's local servers draw it. A word button beside
-            the icon-and-word New design read as a second button style. */}
-        <OctantIconButton
-          label="Refresh artifacts"
-          onClick={() => setReloads((count) => count + 1)}
+  const threadCanvasIds = new Set(threadCards.map((card) => String(card.canvasId)));
+  const own = entries.filter((entry) => threadCanvasIds.has(String(entry.canvasId))).length;
+  const total = entries.length + claudePages.length;
+  const actions = (
+    <>
+      {/* The panels' one refresh: an icon button with its name, as Run and
+          debug and the Browser's local servers draw it. A word button beside
+          the icon-and-word New design read as a second button style. */}
+      <OctantIconButton
+        label="Refresh artifacts"
+        onClick={() => setReloads((count) => count + 1)}
+        type="button"
+      >
+        <RotateCw aria-hidden="true" size={16} />
+      </OctantIconButton>
+      {canCreateDesign ? (
+        <OctantButton
+          data-testid="dock-new-design"
+          disabled={creatingDesign}
+          onClick={() => void handleCreateDesign()}
           type="button"
+          variant="outline"
         >
-          <RotateCw aria-hidden="true" size={16} />
-        </OctantIconButton>
-      </div>
+          <SquarePen aria-hidden="true" size={16} />
+          New design
+        </OctantButton>
+      ) : null}
+    </>
+  );
+  return (
+    <section aria-label="Project artifacts" className="dock-artifacts tool-pane">
+      <ToolHead
+        actions={actions}
+        title={
+          total === 0
+            ? "No artifacts yet"
+            : own === 0
+              ? artifactCount(total, "in this Project")
+              : artifactCount(own, "from this thread")
+        }
+        {...(total === 0
+          ? { note: "Designs, documents and pages made in this Project's threads show here." }
+          : {})}
+      />
       {createError === undefined ? null : (
         <OctantAlert layout="row" tone="warning">
           {createError}
         </OctantAlert>
       )}
-      <div className="dock-artifacts__body">
-        {entries.length === 0 && claudePages.length === 0 ? (
-          <OctantEmpty
-            detail="Designs, documents and pages made in this Project's threads show here."
-            icon={<Compass size={16} />}
-            layout="line"
-            title="No artifacts yet"
-          />
-        ) : (
-          <ArtifactDockList
-            entries={entries}
-            observedAt={observedAt}
-            onOpen={(entry) => {
-              setBrowsingList(false);
-              setOpen({
-                canvasId: entry.canvasId,
-                versionId: entry.currentVersionId,
-                mode: entry.mode,
-                title: entry.title,
-                ...(entry.projectId === undefined ? {} : { projectId: entry.projectId }),
-              });
-            }}
-          />
-        )}
-        {claudePages.length === 0 ||
-        serverUrl === undefined ||
-        windowCapability === undefined ? null : (
-          <ul aria-label="Claude hosted artifacts" className="artifact-library__claude">
-            {claudePages.map((page) => (
-              <ClaudePageCard
-                entry={page}
-                key={page.url}
-                onLoadSnapshot={(entry) =>
-                  loadClaudePageSnapshot(
-                    { baseUrl: serverUrl, fetch, windowCapability },
-                    { mode: entry.mode, threadId: entry.threadId, toolCallId: entry.toolCallId },
-                  )
-                }
-                onCopyToCanvas={(entry, title) =>
-                  copyClaudePageToCanvas(
-                    { baseUrl: serverUrl, fetch, windowCapability },
-                    {
-                      mode: entry.mode,
-                      threadId: entry.threadId,
-                      toolCallId: entry.toolCallId,
-                      title,
-                    },
-                  )
-                }
-              />
-            ))}
-          </ul>
-        )}
-        {truncated ? (
-          <p className="dock-artifacts__note">Showing the most recent artifacts.</p>
-        ) : null}
-      </div>
+      <ArtifactDockList
+        entries={entries}
+        observedAt={observedAt}
+        onOpen={(entry) => {
+          setBrowsingList(false);
+          setOpen({
+            canvasId: entry.canvasId,
+            versionId: entry.currentVersionId,
+            mode: entry.mode,
+            title: entry.title,
+            ...(entry.projectId === undefined ? {} : { projectId: entry.projectId }),
+          });
+        }}
+        threadCanvasIds={threadCanvasIds}
+      />
+      {claudePages.length === 0 ||
+      serverUrl === undefined ||
+      windowCapability === undefined ? null : (
+        <ul aria-label="Claude hosted artifacts" className="artifact-library__claude">
+          {claudePages.map((page) => (
+            <ClaudePageCard
+              entry={page}
+              key={page.url}
+              onLoadSnapshot={(entry) =>
+                loadClaudePageSnapshot(
+                  { baseUrl: serverUrl, fetch, windowCapability },
+                  { mode: entry.mode, threadId: entry.threadId, toolCallId: entry.toolCallId },
+                )
+              }
+              onCopyToCanvas={(entry, title) =>
+                copyClaudePageToCanvas(
+                  { baseUrl: serverUrl, fetch, windowCapability },
+                  {
+                    mode: entry.mode,
+                    threadId: entry.threadId,
+                    toolCallId: entry.toolCallId,
+                    title,
+                  },
+                )
+              }
+            />
+          ))}
+        </ul>
+      )}
+      {truncated ? (
+        <p className="dock-artifacts__note">Showing the most recent artifacts.</p>
+      ) : null}
     </section>
   );
+}
+
+/** "2 artifacts from this thread": the panel's first line. */
+function artifactCount(count: number, where: string): string {
+  return `${String(count)} ${count === 1 ? "artifact" : "artifacts"} ${where}`;
 }
 
 function cardProjectId(

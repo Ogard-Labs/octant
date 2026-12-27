@@ -57,6 +57,7 @@ export function ZenNotes({ element, onSave }: ZenNotesProps) {
           setDraft(event.currentTarget.value);
           setStatus("saving");
         }}
+        placeholder="Write a note…"
         spellCheck
         value={draft}
       />
@@ -70,7 +71,8 @@ export function ZenNotes({ element, onSave }: ZenNotesProps) {
           Save failed. Your draft is still here; edit it to retry.
         </p>
       ) : (
-        <p aria-label={statusLabel} aria-live="polite" className="zen-widget-status" role="status">
+        /* Notes keep themselves, so only a save that failed is worth a line. */
+        <p aria-label={statusLabel} aria-live="polite" className="visually-hidden" role="status">
           {status === "saving" ? "Saving…" : "Saved"}
         </p>
       )}

@@ -196,8 +196,15 @@ const computer = (
   client: { read: async () => ({ status: "answered", work: { rows, truncated: false } }) },
 });
 
-const COMPUTERS = [
+/** Work on two computers, as the Agents page and Navigator's start list it. */
+export const ACTIVE_WORK_COMPUTERS = [
   computer(String(LOCAL_HOST_ID), "studio", [
+    activeRow(16, "Fix composer focus after send", 4, {
+      ...inProject(CODE_PROJECT),
+      repository: "octant/octant",
+      branch: "fix/composer-focus",
+      board: { status: "waiting", reason: "decision-pending" },
+    }),
     activeRow(14, "Move the importer to streams", 2, {
       ...inProject(CODE_PROJECT),
       board: { status: "in-progress", reason: "executing" },
@@ -255,7 +262,12 @@ export const FINISHED_THREAD_RENDERERS: ReadonlyArray<{
     render: () => (
       <div className="visual-check__pane">
         <AgentsCenter
-          activeWork={{ hosts: COMPUTERS, canOpen: () => true, onOpen: noop, settleListed }}
+          activeWork={{
+            hosts: ACTIVE_WORK_COMPUTERS,
+            canOpen: () => true,
+            onOpen: noop,
+            settleListed,
+          }}
           client={agentRunClient()}
         />
       </div>

@@ -1,6 +1,7 @@
 import { type ReactNode, type Ref } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { ModelRoleModels, type ModelRoleModelsProps } from "./ModelRoleModels";
+import { ModelRoleSummary } from "./ModelRoleSummary";
 
 export interface ModelRoleEditorProps extends Omit<
   ModelRoleModelsProps,
@@ -8,6 +9,8 @@ export interface ModelRoleEditorProps extends Omit<
 > {
   /** Sits at the trailing edge of the role's head: a Project's Use Settings choice. */
   readonly headAction?: ReactNode;
+  /** Whose list a read-only role shows, said beside its models. */
+  readonly source?: string;
   /** Previews a suggestion for this role only; absent hides the button. */
   readonly onSuggest?: () => void;
   /**
@@ -24,23 +27,16 @@ export interface ModelRoleEditorProps extends Omit<
 
 /**
  * One role: its main model, the fallbacks behind it, and the two choices that
- * ride with the role. Used for Settings and for a Project that chose its own.
+ * ride with the role. Used for Settings and for a Project or a coordinator that
+ * chose its own. A role that follows another list is one line of words.
  */
 export function ModelRoleEditor(props: ModelRoleEditorProps) {
-  const { role, slot, headAction, onSuggest, row, ...list } = props;
+  const { role, slot, headAction, source: from, onSuggest, row, ...list } = props;
   const candidates = slot?.candidates ?? [];
   const readOnly = props.readOnly === true;
   const busy = props.disabled === true;
   const headingId = `model-role-${role.id}`;
-  const models = (
-    <ModelRoleModels
-      {...list}
-      headingId={headingId}
-      noFallbackNote={row === undefined}
-      role={role}
-      slot={slot}
-    />
-  );
+  const models = <ModelRoleModels {...list} headingId={headingId} role={role} slot={slot} />;
   if (row !== undefined) {
     const fallbacks = candidates.length - 1;
     // Where the choice came from, quietly. An empty role's chooser already
@@ -83,6 +79,15 @@ export function ModelRoleEditor(props: ModelRoleEditorProps) {
           </span>
           <span className="model-role__meaning">{role.meaning}</span>
         </div>
+        {readOnly ? (
+          <ModelRoleSummary
+            groups={props.groups}
+            {...(props.readiness === undefined ? {} : { readiness: props.readiness })}
+            role={role}
+            slot={slot}
+            {...(from === undefined ? {} : { source: from })}
+          />
+        ) : null}
         <div className="model-role__head-action">
           {onSuggest === undefined || readOnly ? null : (
             <OctantButton
@@ -98,7 +103,7 @@ export function ModelRoleEditor(props: ModelRoleEditorProps) {
           {headAction}
         </div>
       </div>
-      {models}
+      {readOnly ? null : models}
     </div>
   );
 }

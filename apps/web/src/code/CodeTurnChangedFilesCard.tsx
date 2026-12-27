@@ -3,7 +3,7 @@ import type { CodeCheckoutId } from "@octant/contracts/code";
 import type { CodeTurnChangedFile, CodeTurnChangedFiles } from "@octant/contracts/code-operations";
 import type { CodeTurnReviewPreview, ThreadFinishedReceipt } from "@octant/contracts";
 import { FinishedReceiptDetails } from "../finishedReceipts/FinishedReceiptCard";
-import { ChevronDown, CircleCheck } from "../ui/icons";
+import { ChevronDown, ChevronRight, CircleCheck, ReviewDiff } from "../ui/icons";
 import { useId, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { fileTreeKindOf } from "./fileTreeKinds";
@@ -193,6 +193,7 @@ export function CodeTurnChangedFilesCard(props: {
       data-summary={props.proof ? "true" : undefined}
     >
       <header className="code-turn-files__head">
+        <ReviewDiff aria-hidden="true" className="code-turn-files__mark" size={16} />
         <h3 className="code-turn-files__title">
           {checks === undefined ? (
             title
@@ -202,9 +203,8 @@ export function CodeTurnChangedFilesCard(props: {
               className="code-turn-files__summary"
               onClick={() => setExpanded((value) => !value)}
               type="button"
-              variant="ghost"
+              variant="bare"
             >
-              <ChevronDown aria-hidden="true" data-open={expanded} size={16} />
               <span>{title}</span>
               <span className="code-turn-files__verified">
                 <CircleCheck aria-hidden="true" size={16} />
@@ -236,6 +236,14 @@ export function CodeTurnChangedFilesCard(props: {
             )}
           </div>
         ) : null}
+        {checks === undefined ? null : (
+          <ChevronRight
+            aria-hidden="true"
+            className="code-turn-files__chevron"
+            data-open={expanded}
+            size={16}
+          />
+        )}
       </header>
       {!showDetails || shown.length === 0 ? null : grouped ? (
         <div className="code-turn-files__groups" id={listId}>

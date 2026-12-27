@@ -347,7 +347,7 @@ export function WebSearchSettingsView(props: WebSearchSettingsViewProps) {
         </div>
       </SettingsSection>
       <SettingsSection
-        description="A query goes to the first backend that may receive it, and moves to the next only when one does not answer."
+        description="A query goes to the first one allowed, and on only if it does not answer."
         title="Web search backends"
       >
         {/* No backend yet is the group's first row, over Add backend: as a

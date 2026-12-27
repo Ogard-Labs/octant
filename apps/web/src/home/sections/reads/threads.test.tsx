@@ -168,9 +168,9 @@ describe("Working on Home", () => {
     );
     const section = await findSection("Working");
 
-    expect(within(section).getByRole("button", { name: /Task 4/ })).toHaveTextContent(
-      "octant · Running the web tests",
-    );
+    const row = within(section).getByRole("button", { name: /Task 4/ });
+    expect(row).toHaveTextContent("Running the web tests");
+    expect(row.querySelector(".home-section__row-project")).toHaveTextContent("octant");
     expect(section.querySelector(".home-section__since")).toHaveTextContent("4mLast active 4m");
   });
 
@@ -206,7 +206,7 @@ describe("Working on Home", () => {
       }),
     );
 
-    expect(await screen.findByRole("button", { name: /Task 1/ })).toHaveTextContent("Permission");
+    expect(await screen.findByRole("button", { name: /Task 1/ })).toHaveTextContent("Needs you");
   });
 
   it("falls back to the Project name when the host reports no step, and names a remote host", async () => {
@@ -219,9 +219,9 @@ describe("Working on Home", () => {
       }),
     );
 
-    expect(await screen.findByRole("button", { name: /Task 1/ })).toHaveTextContent(
-      "octant · Studio Mac",
-    );
+    const row = await screen.findByRole("button", { name: /Task 1/ });
+    expect(row).toHaveTextContent("Studio Mac");
+    expect(row.querySelector(".home-section__row-project")).toHaveTextContent("octant");
   });
 
   it("opens the thread that was clicked", async () => {
@@ -463,11 +463,18 @@ describe("Pinned threads on Home", () => {
       "Weekly brief",
       "Naming ideas",
     ]);
-    expect(within(section).getByText("Docs · 8m")).toBeVisible();
-    expect(within(section).getByText("Docs · release/1.2 · 2m")).toBeVisible();
-    expect(within(section).getByText("Octant · feature/home-widgets · 5m")).toBeVisible();
+    // Where it is gives way first, its Project keeps its mark and its name, and
+    // its age stands whole at the row's end.
+    const facts = [...section.querySelectorAll(".home-section__row-meta")].map((meta) => [
+      meta.querySelector(".home-section__row-where")?.textContent,
+      meta.querySelector(".home-section__row-project")?.lastChild?.lastChild?.textContent,
+      meta.querySelector(".home-section__row-when")?.textContent,
+    ]);
+    expect(facts).toContainEqual([undefined, "Docs", "8m"]);
+    expect(facts).toContainEqual(["release/1.2", "Docs", "2m"]);
+    expect(facts).toContainEqual(["feature/home-widgets", "Octant", "5m"]);
     // The glyph, tone and word the sidebar row gives the state.
-    const asks = within(section).getByRole("img", { name: "Permission" });
+    const asks = within(section).getByRole("img", { name: "Needs you" });
     expect(asks).toBeVisible();
     expect(asks).toHaveAttribute("data-tone", "held");
     expect(asks).toHaveAttribute("data-glyph", "shield");
@@ -534,8 +541,8 @@ describe("Pinned threads on Home", () => {
     // The age is the thread's own last change, as the sidebar reads it, and
     // stands apart so the chip beside it cuts the branch before the age.
     const meta = section.querySelector(".home-section__row-meta");
-    expect(meta?.textContent).toBe("Octant · main · 1m");
-    expect(meta?.querySelector(".home-section__row-meta-age")?.textContent).toBe(" · 1m");
+    expect(meta?.querySelector(".home-section__row-where")?.textContent).toBe("Octant · main");
+    expect(meta?.querySelector(".home-section__row-when")?.textContent).toBe("1m");
     await user.click(within(section).getByRole("button", { name: /Keep the list position/ }));
     expect(onOpenEntry).toHaveBeenCalledExactlyOnceWith(boardEntry(card));
   });
@@ -583,9 +590,8 @@ describe("Pinned threads on Home", () => {
     const recent = await findSection("Recent work");
     const pinnedSection = await findSection("Pinned threads");
     for (const section of [recent, pinnedSection]) {
-      expect(section.querySelector(".home-section__row-meta")?.textContent).toBe(
-        "Octant · main · 3d",
-      );
+      expect(section.querySelector(".home-section__row-where")?.textContent).toBe("Octant · main");
+      expect(section.querySelector(".home-section__row-when")?.textContent).toBe("3d");
     }
   });
 

@@ -794,14 +794,13 @@ describe("the public-block visual language", () => {
     // window still replaces it.
     const paneEdge =
       /\n:where\(\.zen-surface\)\s*:where\(\s*\.zen-el,[^{]*\{([^}]*)\}/.exec(zen)?.[1] ?? "";
-    // A pane stands on a picture, where the card's 8% hairline was lost
-    // (1.00 to 1.06:1 against a bright picture in light), so its one outline
-    // is the ink at 20% (maintainer decision, 2026-12-09).
+    // A pane stands on a picture, where the card's 8% hairline is lost, so its
+    // one outline is the ink at 14%.
     const paneOutline = hairline.map((declaration) =>
       declaration.replace("--oct-hairline", "--zen-glass-edge"),
     );
     expect(zen).toMatch(
-      /--zen-glass-edge:\s*color-mix\(\s*in oklab,\s*var\(--octant-text-strong\) calc\(20% \* var\(--oct-contrast-scale, 1\)\),\s*transparent\s*\);/,
+      /--zen-glass-edge:\s*color-mix\(\s*in oklab,\s*var\(--octant-text-strong\) calc\(14% \* var\(--oct-contrast-scale, 1\)\),\s*transparent\s*\);/,
     );
     for (const [surface, rule, outline] of [
       ["the activity overlay", pip, hairline],
@@ -855,15 +854,13 @@ describe("the public-block visual language", () => {
     expect(frame).toMatch(/border-radius:\s*var\(--oct-radius-lg\)/);
     expect(frame).toMatch(/box-shadow:\s*none/);
     expect(frame).toMatch(/outline:\s*1px solid var\(--oct-border\)/);
-    expect(surface).toContain("border-radius: var(--oct-radius-xl);");
+    expect(surface).toContain("border-radius: var(--oct-radius-lg);");
     expect(surface).toContain("background: var(--oct-composer-tint);");
     expect(surface).toContain("box-shadow: var(--oct-shadow-rest);");
     expect(surface).toContain("outline: 1px solid var(--oct-hairline);");
     expect(surface).toContain("outline-offset: -1px;");
-    // The field above the strip turns up with the box's own corner.
-    expect(system).toMatch(
-      /\.composer-field:has\(~ \.composer-row\) \{\s*border-bottom: 1px solid var\(--oct-hairline\);\s*border-radius: 0 0 var\(--oct-radius-xl\) var\(--oct-radius-xl\);/,
-    );
+    // One fill over the prompt and its row, with no line between them.
+    expect(system).not.toMatch(/\.composer-(?:field|row)\b[^{]*\{[^}]*border-(?:top|bottom):/);
     // The resting shadow is the float's own ink in each scheme, drawn closer
     // and shorter, so the box sits on the page rather than hovering over it.
     expect(system).toMatch(/--oct-shadow-rest:\s*0 2px 12px -6px rgb\(0 0 0 \/ 30%\);/);
@@ -888,7 +885,8 @@ describe("the public-block visual language", () => {
       expect(bodies.length, selector).toBeGreaterThan(0);
       return bodies.join("\n");
     };
-    const controls = '.composer-row :is(button:not([data-variant="default"]), [role="combobox"])';
+    const controls =
+      '.composer-row :is(button:not([data-variant="default"], [data-variant="ink"]), [role="combobox"])';
     for (const selector of [".composer-place", controls]) {
       const body = block(selector);
       expect(body, selector).toContain("color: var(--oct-meta);");
@@ -898,7 +896,7 @@ describe("the public-block visual language", () => {
     expect(block(controls)).toContain("background: transparent;");
     // The wash comes under the pointer and stays while what it opens is open.
     expect(system).toMatch(
-      /\.composer-row\s*:is\(button:not\(\[data-variant="default"\]\), \[role="combobox"\]\):is\(\s*:hover:not\(:disabled\),\s*\[aria-expanded="true"\]\s*\) \{\s*background: color-mix\(in oklab, var\(--oct-fg\) 8%, transparent\);\s*color: var\(--oct-fg\);/,
+      /\.composer-row\s*:is\(button:not\(\[data-variant="default"\], \[data-variant="ink"\]\), \[role="combobox"\]\):is\(\s*:hover:not\(:disabled\),\s*\[aria-expanded="true"\]\s*\) \{\s*background: color-mix\(in oklab, var\(--oct-wash-ink\) 8%, transparent\);\s*color: var\(--oct-fg\);/,
     );
     // Full access is the danger ink on the same rules: no fill at rest.
     const full = block('.composer-row .code-composer-choice__trigger[data-mode="full-access"]');
@@ -960,24 +958,31 @@ describe("the public-block visual language", () => {
     expect(cards).not.toContain(".ask-card:not(.canvas-choice *)::before");
     expect(cards).not.toContain("--ask-card-");
     expect(cards).not.toMatch(/\.ask-card[^{]*\[data-ask-kind/);
-    // The kind and its glyph are the quiet ink, never a status or accent hue,
-    // with the card's place at the trailing edge.
+    // The question stands on the head's own line beside the kind's glyph, with
+    // the card's place at the trailing edge.
     const head = block(cards, ".ask-card__head");
     expect(head).not.toContain("border-bottom");
-    expect(head).toContain("color: var(--oct-meta)");
-    expect(cards).not.toMatch(/\.ask-card__head[^{]*\{[^}]*(warn|warning|accent)/);
+    expect(head).not.toMatch(/color:|background/);
+    // The kind's glyph is the one colour: the accent, or amber where work waits
+    // for a yes. It has no fill or badge round it.
+    expect(block(cards, ".ask-card__glyph")).toContain("color: var(--octant-accent-text)");
+    expect(cards).toMatch(
+      /\.ask-card__glyph\[data-kind="permission"\] \{\s*color: var\(--oct-held-mark\);/,
+    );
+    expect(cards.match(/--oct-held-mark/g)).toHaveLength(1);
+    expect(cards).not.toMatch(/\.ask-card__(?:badge|glyph)[^{]*\{[^}]*background/);
     expect(cards).not.toMatch(/--oct-warn|--octant-warning/);
-    expect(block(cards, ".ask-card__badge")).not.toMatch(/background|color:/);
     expect(block(cards, ".ask-card__place")).toContain("margin-inline-start: auto");
     // Who asks is one line in the head, in its quiet ink, never above the card
     // (maintainer decision, 2026-12-18).
-    expect(block(cards, ".ask-card__meta")).not.toMatch(/color:|background/);
+    expect(block(cards, ".ask-card__meta")).toContain("color: var(--oct-fg-2);");
+    expect(block(cards, ".ask-card__meta")).not.toContain("background");
     expect(readFileSync(join(webRoot, "agents/ChildRunRequests.tsx"), "utf8")).not.toContain(
       '<p className="oct-meta">{connection}</p>',
     );
     // The question in the strong ink stacked cleanly above why it is asked.
     expect(block(cards, ".ask-card__title")).toContain("color: var(--oct-fg-strong)");
-    expect(block(cards, ".ask-card__reason")).toContain("color: var(--oct-meta)");
+    expect(block(cards, ".ask-card__reason")).toContain("color: var(--oct-fg-2)");
     expect(block(cards, ".ask-card__question")).toMatch(/display:\s*grid/);
     // The foot is part of the one surface: no rule above it and no band.
     expect(block(cards, ".ask-card__foot")).not.toMatch(/border-top|background/);
@@ -1021,18 +1026,17 @@ describe("the public-block visual language", () => {
     expect(body).toContain("padding-bottom: var(--oct-space-1);");
     expect(body).toContain("scroll-padding-block: var(--oct-space-1);");
     expect(block(system, ".composer.thread-composer")).toContain("margin: 24px auto 12px;");
-    // The answers stand from the trailing edge, each at least 72px wide.
+    // The answers stand from the trailing edge, the one that proceeds at least 72px wide.
     const answers = block(cards, ".ask-card__answers");
     expect(answers).toMatch(/justify-content:\s*flex-end/);
     expect(answers).toMatch(/margin-inline-start:\s*auto/);
-    expect(block(system, '.ask-card__answer:not([data-ask-answer="quiet"])')).toContain(
+    expect(block(system, '.ask-card__answer[data-ask-answer="proceed"]')).toContain(
       "min-width: 72px",
     );
-    // One button family (maintainer decision, 2026-12-18): the way out and
-    // every further choice wear the one outline button, and only the answer
-    // that proceeds is the solid ink.
+    // One primary answer (maintainer decision, 2026-12-26): only the answer that
+    // proceeds is solid, a further choice is grey and the way out is quiet.
     expect(readFileSync(join(webRoot, "ui/base/AskAnswer.tsx"), "utf8")).toContain(
-      'variant={tone === "proceed" ? "solid" : "outline"}',
+      'variant={tone === "proceed" ? "solid" : tone === "quiet" ? "secondary" : "ghost"}',
     );
     // An answer that cannot be given yet is the ordinary quiet held button,
     // never the ink fill faded (maintainer decision, 2026-12-18).
@@ -1042,11 +1046,11 @@ describe("the public-block visual language", () => {
       /@container decision [^{]+\{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/,
     );
     expect(cards).toMatch(/\[data-ask-answer="quiet"\]\s*\{\s*grid-column: 1 \/ -1/);
-    // The call sits in a recessed terminal well with a hairline edge, mono,
+    // The call sits in a recessed terminal well with no edge of its own, mono,
     // wrapped, and three lines before Show all.
     const well = block(cards, ".approval-row__well");
     expect(well).toContain("background: var(--octant-well)");
-    expect(well).toContain("border: 1px solid var(--oct-hairline)");
+    expect(well).not.toContain("border:");
     expect(well).toContain("border-radius: var(--oct-radius-sm)");
     const code = block(cards, ".approval-row__well > code");
     expect(code).toContain("font-family: var(--oct-font-mono)");
@@ -1206,12 +1210,12 @@ describe("the public-block visual language", () => {
       new RegExp(`\\n${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\{([^}]*)\\}`).exec(
         css,
       )?.[1] ?? "";
-    // The request card's fill and one hairline, 36px high with round ends, as
+    // The request card's fill and one hairline, 30px high with round ends, as
     // wide as its words, and nothing under it.
     const pill = rule(".thread-pill");
     for (const declaration of [
       "width: fit-content;",
-      "height: 36px;",
+      "height: 30px;",
       "margin-inline: auto;",
       "background: var(--octant-decision-surface);",
       "border: 1px solid var(--oct-hairline);",
@@ -1233,7 +1237,10 @@ describe("the public-block visual language", () => {
     expect(css).toMatch(/\.composer-notices:empty\s*\{\s*display:\s*none/);
     // The tone is the glyph's ink and nothing else.
     expect(rule(".composer-notice > svg")).toContain("color: var(--composer-notice-tone);");
-    expect(css.match(/var\(--composer-notice-tone\)/g)).toHaveLength(1);
+    expect(rule(".work-pill > .work-pill__open > svg")).toContain(
+      "color: var(--composer-notice-tone);",
+    );
+    expect(css.match(/var\(--composer-notice-tone\)/g)).toHaveLength(2);
     // The same short rise as the card's (200ms), none under reduced motion.
     expect(pill).toMatch(/animation:\s*composer-notice-in var\(--oct-motion-base\)/);
     expect(css).toMatch(/@keyframes composer-notice-in\s*\{\s*from\s*\{[^}]*translateY\(4px\)/);
@@ -1251,9 +1258,9 @@ describe("the public-block visual language", () => {
     expect(css).toMatch(
       /@media \(forced-colors: active\) \{\s*\.thread-pill \{\s*border-color: CanvasText;/,
     );
-    // A finger has 44px of each control round the 36px line.
+    // A finger has 44px of each control round the 30px line.
     expect(css).toMatch(
-      /@media \(pointer: coarse\) \{\s*\.composer-notice > button \{[^}]*min-width: 40px;[^}]*\}\s*\.composer-notice > button::after \{[^}]*inset: -9px -2px;/,
+      /@media \(pointer: coarse\) \{\s*\.composer-notice > button \{[^}]*min-width: 40px;[^}]*\}\s*\.composer-notice > button::after \{[^}]*inset: -11px -2px;/,
     );
     // No card for a notice survives, over the box or in it.
     expect(css).not.toMatch(/\.callout\.composer-notice|\.thread-column > \.callout/);
@@ -1269,7 +1276,7 @@ describe("the public-block visual language", () => {
     expect(icon).not.toMatch(/background|border-radius/);
   });
 
-  it("draws the field's controls as 28px rounded squares beside the prompt with Send as the ink, in a round 32px disc", () => {
+  it("draws the field's controls as 28px rounded squares under the prompt with Send as the accent, in a round 32px disc", () => {
     const css = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
     const controls =
       /\.composer-field__attach :is\(button, \[role="button"\]\),\s*\.composer-field__actions :is\(button, \[role="button"\]\)\s*\{([^}]*)\}/.exec(
@@ -1281,20 +1288,28 @@ describe("the public-block visual language", () => {
     // No fill at rest, and the wash under the pointer and while open reaches the
     // plus as a menu's trigger too, which carries no variant.
     expect(css).toMatch(
-      /\.composer-field\s*:is\(\s*\.composer-field__attach :is\(button, \[role="button"\]\),\s*\.composer-field__actions :is\(button, \[role="button"\]\)\[data-variant="ghost"\]\s*\):is\(:hover:not\(:disabled\), \[aria-expanded="true"\]\)\s*\{\s*background:\s*color-mix\(in oklab, var\(--octant-text-strong\) 8%, transparent\)/,
+      /\.composer-field\s*:is\(\s*\.composer-field__attach :is\(button, \[role="button"\]\),\s*\.composer-field__actions :is\(button, \[role="button"\]\)\[data-variant="ghost"\]\s*\):is\(:hover:not\(:disabled\), \[aria-expanded="true"\]\)\s*\{\s*background:\s*color-mix\(in oklab, var\(--oct-wash-ink\) 8%, transparent\)/,
     );
     const send =
-      /\.composer-field__actions button\[data-variant="default"\]\s*\{([^}]*)\}/.exec(css)?.[1] ??
-      "";
-    expect(send).toMatch(/background:\s*var\(--octant-text-strong\)/);
-    expect(send).toMatch(/color:\s*var\(--octant-workspace\)/);
+      /\.composer-field__actions button:is\(\[data-variant="default"\], \[data-variant="ink"\]\)\s*\{([^}]*)\}/.exec(
+        css,
+      )?.[1] ?? "";
+    // Send is the one primary button, so it keeps that button's accent; Stop is
+    // the ink, so the two never look alike.
+    expect(send).not.toMatch(/background|(?:^|\s)color:/);
+    expect(readFileSync(join(webRoot, "ui/shadcn/button.tsx"), "utf8")).toMatch(
+      /\bink: "octant-button-ink bg-\(--octant-text-strong\) text-\(--octant-workspace\)/,
+    );
+    expect(readFileSync(join(webRoot, "composer/ThreadComposer.tsx"), "utf8")).toContain(
+      'variant={stopInPlace ? "ink" : "ghost"}',
+    );
     // Nothing to send: a quiet ink-8% disc with a secondary-ink arrow, which
     // reads as "not yet" and not as a broken control.
     expect(css).toMatch(
-      /\.composer-field__actions button\[data-variant="default"\]:disabled\s*\{[^}]*background:\s*color-mix\(in oklab, var\(--octant-text-strong\) 8%, transparent\);[^}]*color:\s*var\(--octant-text-secondary\);[^}]*opacity:\s*1/,
+      /\.composer-field__actions button:is\(\[data-variant="default"\], \[data-variant="ink"\]\):disabled\s*\{[^}]*background:\s*color-mix\(in oklab, var\(--oct-wash-ink\) 8%, transparent\);[^}]*color:\s*var\(--octant-text-secondary\);[^}]*opacity:\s*1/,
     );
     expect(css).toMatch(
-      /\.composer-field__actions button\[data-size="icon"\]\[data-variant="default"\]\s*\{\s*width:\s*var\(--oct-composer-send\)/,
+      /\.composer-field__actions\s+button\[data-size="icon"\]:is\(\s*\[data-variant="default"\],\s*\[data-variant="ink"\]\s*\)\s*\{\s*width:\s*var\(--oct-composer-send\)/,
     );
     // The prompt and its controls are one line; what grows is the prompt, and
     // the controls stay on its last line.
@@ -1393,8 +1408,8 @@ describe("the public-block visual language", () => {
     expect(withoutComments).toMatch(
       /\.octant-checkbox:checked:focus-visible[^{]*\{[^}]*--oct-focus-edge-on-accent/,
     );
-    // The primary button is filled with the strong text colour, as the
-    // composer's send is, so both draw the edge in the page colour. The rule
+    // The primary button is filled with the accent, as the composer's Send is,
+    // so both draw the edge in the page colour. The rule
     // reads a class the recipe carries, so a menu trigger wearing the
     // button's classes gets the same edge: matched by the button's variant
     // attribute alone, the Merge chevron's edge was ink on its own ink fill.
@@ -1404,7 +1419,7 @@ describe("the public-block visual language", () => {
     const buttonRecipe = readFileSync(join(webRoot, "ui", "shadcn", "button.tsx"), "utf8");
     for (const variant of ["default", "solid"]) {
       expect(buttonRecipe).toMatch(
-        new RegExp(`${variant}:\\s*"octant-button-ink bg-\\(--oct-fg-strong\\) text-background`),
+        new RegExp(`${variant}:\\s*"octant-button-ink bg-primary text-primary-foreground`),
       );
     }
 
@@ -1450,9 +1465,17 @@ describe("the public-block visual language", () => {
       ".command-palette__field > input",
       ".artifact-tags__input",
       ".browser-workspace__omnibox input",
+      // A document's own text while it is edited: the caret and the bar over it
+      // say where the keyboard is.
+      ".rich-text-editor .rich-text-editor__content",
+      // On the To-dos page the line round it is the field and takes the edge.
+      ".todo-quick-add__input",
       // Static cards that draw a fill and no edge; nothing in them takes focus
       // for the card itself.
       ".turn-user .bubble",
+      // A request standing in one of Home's own sections is a row of it, with the
+      // section's lines and not a card's edge; its answers take focus.
+      '.home-section__custom > .pending-request[data-presentation="slot"]',
     ]);
     const resets: string[] = [];
     for (const file of cssFiles(webRoot)) {
@@ -1558,7 +1581,7 @@ describe("the public-block visual language", () => {
       system.match(
         /\.octant-switch\[data-slot="switch"\]\s*>\s*\[data-slot="switch-thumb"\]\s*\{[^}]+\}/,
       )?.[0] ?? "";
-    expect(thumb).toMatch(/background:\s*var\(--octant-text-strong\)/);
+    expect(thumb).toMatch(/background:\s*var\(--oct-switch-knob\)/);
     expect(thumb).toMatch(/box-shadow:\s*none/);
     expect(bridge).not.toMatch(/\[data-slot="switch-thumb"\]\s*\{[^}]*transparent/);
   });
@@ -1601,10 +1624,23 @@ describe("the public-block visual language", () => {
     const rule = (css: string, selector: string) =>
       css.match(new RegExp(`${selector}\\s*\\{[^}]+\\}`))?.[0] ?? "";
 
-    // The chosen segment is a stronger tint than its tray, not the tray itself.
-    expect(rule(system, '\\.modeswitch__tray > \\.mode\\[aria-current="page"\\]')).toMatch(
-      /background:\s*color-mix\(in srgb, var\(--oct-fg\) 12%, transparent\)/,
-    );
+    // The chosen segment is every segmented choice's, not the tray's own tint.
+    const chosen = rule(system, '\\.modeswitch__tray > \\.mode\\[aria-current="page"\\]');
+    expect(chosen).toMatch(/background:\s*var\(--oct-tray-thumb\)/);
+    expect(chosen).toMatch(/box-shadow:\s*var\(--oct-tray-thumb-shadow\)/);
+    const bridge = readFileSync(join(webRoot, "styles/octant-bridge.css"), "utf8");
+    // On white the tray is the darker one and the chosen segment the page.
+    const light = rule(bridge, 'html\\[data-octant-theme-mode="light"\\]');
+    expect(light).toMatch(/--oct-tray:\s*var\(--oct-fill-2\)/);
+    expect(light).toMatch(/--oct-tray-thumb:\s*var\(--octant-workspace-base\)/);
+    // Washes on white keep the theme's hue. Named on the axes: the browser
+    // calls the hue of a near-black ink powerless and drew every wash pink.
+    expect(light).toMatch(/--oct-wash-ink:\s*oklab\(\s*from var\(--octant-text-strong\)/);
+    for (const wash of ["fill-1", "fill-4", "wash-hover", "wash-selected", "hairline"]) {
+      expect(bridge).toMatch(
+        new RegExp(`--oct-${wash}: color-mix\\(\\s*in oklab,\\s*var\\(--oct-wash-ink\\)`),
+      );
+    }
     // Dimming a muted role with opacity fell under 4.5:1 on the page.
     for (const selector of [
       "\\.project-threads__more",
@@ -1734,7 +1770,8 @@ describe("the public-block visual language", () => {
     expect(tabs).not.toContain("data-selected");
     expect(tabs).not.toContain("data-active:shadow-sm");
     // Two pixels of padding around a 24px segment make the tray 28px tall.
-    expect(toggles).toContain("rounded-lg bg-(--oct-fill-4) p-[2px]");
+    expect(toggles).toContain("rounded-lg bg-(--oct-tray) p-[2px]");
+    expect(toggles).toContain("data-pressed:bg-(--oct-tray-thumb)");
     // An item inside the padded track takes the control corner less the
     // padding, never below 2px.
     expect(toggles).toContain("gap-1 rounded-sm border");
@@ -1849,38 +1886,18 @@ describe("the public-block visual language", () => {
 
   it("keeps Settings navigation and explanatory text readable without shouting", () => {
     const settings = readFileSync(join(webRoot, "styles/settings.css"), "utf8");
-    const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
-    const navigation =
-      settings.match(/(?:^|\n)\.settings-navigation \.setnav-section\s*\{[^}]+\}/)?.[0] ?? "";
-    // A rail group label is the Navigation group label role: its type is
-    // defined once, in `oct-nav-group`, and neither rule here sets any.
-    const surface = readFileSync(join(webRoot, "styles/surface.css"), "utf8");
-    const groupRole = surface.match(/(?:^|\n)\.oct-nav-group\s*\{[^}]+\}/)?.[0] ?? "";
-    const sectionLabel = system.match(/(?:^|\n)\.setnav-section\s*\{[^}]+\}/)?.[0] ?? "";
-    const hint = settings.match(/\.setrow-hint\s*\{[^}]+\}/)?.[0] ?? "";
-
-    expect(groupRole).toMatch(/font-size:\s*var\(--oct-type-section-head\)/);
-    expect(groupRole).toMatch(/font-weight:\s*var\(--oct-weight-medium\)/);
-    expect(groupRole).not.toMatch(/letter-spacing/);
-    expect(sectionLabel).not.toMatch(/font-size|font-weight|letter-spacing/);
-    expect(readFileSync(join(webRoot, "shell/SettingsNavigation.tsx"), "utf8")).toContain(
-      "oct-nav-group setnav-section",
-    );
-    expect(navigation).not.toMatch(/font-size|font-weight|letter-spacing/);
-    expect(navigation).toMatch(/text-transform:\s*none/);
-    // The page list shows its group labels; a quiet label is what separates
-    // one group of pages from the next, not a hairline and not a hidden name.
-    // Any way of hiding them counts: the sr-only recipe, display, visibility.
-    const listLabelRules = settings.match(/[^{}]*\.setnav-section[^{]*\{[^}]*\}/g);
-    expect(listLabelRules).not.toBeNull();
-    for (const rule of listLabelRules ?? []) {
-      expect(rule).not.toMatch(
-        /clip-path|display:\s*none|visibility:\s*hidden|width:\s*1px|font-size:\s*0/,
-      );
-    }
+    const rule = (selector: string) =>
+      settings.match(new RegExp(`(?:^|\\n)${selector}\\s*\\{[^}]+\\}`))?.[0] ?? "";
+    // A gap parts the groups of pages: no hairline, and their names are said
+    // to a screen reader on the lists themselves.
+    expect(rule("\\.settings-navigation")).toMatch(/gap:\s*var\(--oct-space-4\)/);
     expect(settings).not.toMatch(
       /\.settings-navigation__group \+ \.settings-navigation__group\s*\{[^}]*border-top/,
     );
+    expect(readFileSync(join(webRoot, "shell/SettingsNavigation.tsx"), "utf8")).toContain(
+      '<ul aria-label={label} className="settings-navigation__group"',
+    );
+    const hint = settings.match(/\.setrow-hint\s*\{[^}]+\}/)?.[0] ?? "";
     expect(hint).toMatch(/font-size:\s*var\(--oct-type-meta\)/);
     expect(hint).toMatch(/color:\s*var\(--oct-fg-2\)/);
   });
@@ -2280,8 +2297,8 @@ describe("the public-block visual language", () => {
       // The same one-line row was 24px in a menu, 26px in a context menu and
       // a select, 30px in a combobox and a picker, 34px in the palette and
       // 24px in a typeahead, on a 6.5, 8 or 12px inset.
-      expect(system).toMatch(/--oct-menu-row-h:\s*28px;/);
-      expect(system).toMatch(/--oct-menu-row-inset:\s*var\(--oct-space-2\);/);
+      expect(system).toMatch(/--oct-menu-row-h:\s*32px;/);
+      expect(system).toMatch(/--oct-menu-row-inset:\s*var\(--oct-space-3\);/);
       expect(system).toMatch(/--oct-menu-inset:\s*var\(--oct-space-1\);/);
 
       const row = readFileSync(join(webRoot, "ui/shadcn/menu-row.ts"), "utf8");
@@ -2318,12 +2335,12 @@ describe("the public-block visual language", () => {
       }
     });
 
-    it("draws every menu as one row: 28px, a 16px icon column, one gap, the Menu option type", () => {
+    it("draws every menu as one row: 32px, a 16px icon column, one gap, the Menu option type", () => {
       // The words stood 36px from a menu's edge in More tools, 40 in a thread's
       // context menu and 12 in the mode menu, in 12px and 13px type, behind
       // separators inset 0.8px and 4px, on rows of 28px and 40px.
-      expect(system).toMatch(/--oct-menu-row-h:\s*28px;/);
-      expect(system).toMatch(/--oct-menu-row-two-h:\s*44px;/);
+      expect(system).toMatch(/--oct-menu-row-h:\s*32px;/);
+      expect(system).toMatch(/--oct-menu-row-two-h:\s*48px;/);
       expect(system).toMatch(/--oct-menu-row-gap:\s*var\(--oct-space-2\);/);
       expect(system).toMatch(/--oct-icon-md:\s*16px;/);
 
@@ -2407,7 +2424,6 @@ describe("the public-block visual language", () => {
         ".panel-tabs",
         ".pr-detail__tablist",
         ".setnav",
-        ".settings-view__outline ul",
         ".sidebar-rail__scroll",
         ".thread-activity-pip-stack:has(> :nth-child(2))",
         ".transcript-outline__marks",
@@ -2707,7 +2723,7 @@ describe("shared recipes against the global stylesheets", () => {
     // rule strips the outline there. A field and the combobox share one rule.
     const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
     expect(system).toMatch(
-      /\[data-slot="input"\]:focus-visible,\s*html\[data-octant-input="pointer"\] \[data-slot="textarea"\]:focus-visible,\s*html\[data-octant-input="pointer"\] \[data-slot="combobox-input-group"\]:focus-within\s*\{\s*border-color: color-mix\(in srgb, var\(--octant-text-strong\) 30%, transparent\);/,
+      /\[data-slot="input"\]:focus-visible,\s*html:not\(\[data-octant-input="keyboard"\]\) \[data-slot="textarea"\]:focus-visible,\s*html:not\(\[data-octant-input="keyboard"\]\) \[data-slot="combobox-input-group"\]:focus-within\s*\{\s*border-color: color-mix\(in srgb, var\(--octant-text-strong\) 30%, transparent\);/,
     );
   });
 

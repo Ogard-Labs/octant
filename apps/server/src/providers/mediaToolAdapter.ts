@@ -1,4 +1,4 @@
-import type { MediaToolSet } from "@octant/plugin-api/media-tools";
+import type { MediaToolSet } from "@octant/plugin-host/ports/media-tools";
 import type { AppManagedToolSet } from "./appManagedToolSet";
 import {
   taintAppManagedToolResults,

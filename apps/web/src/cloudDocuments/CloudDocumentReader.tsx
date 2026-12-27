@@ -6,7 +6,16 @@ import type {
   CloudDocumentReconciliation,
   CloudDocumentResult,
 } from "@octant/contracts/cloud-documents";
-import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { useFileDisplay } from "../privacy/displayMask";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -19,6 +28,7 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { CloudCopyForm, copyDestinations, selectionLabels } from "./CloudDocumentDestination";
 import { CloudEntries } from "./CloudFolder";
+import { CloudDocumentText, passageName } from "./CloudDocumentText";
 import { CloudPane } from "./CloudPane";
 import { CloudSheetRange } from "./CloudSheetRange";
 import type { CloudDocuments, CloudRoot } from "./cloudDocuments";
@@ -54,6 +64,8 @@ interface ReadRequest {
 }
 interface ActiveRead extends ReadRequest {
   readonly destinations: readonly string[];
+  /** A passage pressed in the text: the page stands while the host opens it. */
+  readonly picked?: boolean;
 }
 
 function officeDestinations(documents: CloudDocuments) {
@@ -186,6 +198,9 @@ export function CloudDocumentReader(props: ReaderProps) {
   const destinations = officeDestinations(props.documents);
   const [request, setRequest] = useState<ActiveRead | undefined>({ destinations });
   const [read, setRead] = useState<CloudDocumentOpenResult>();
+  const [reads, setReads] = useState(0);
+  const page = useRef<HTMLDivElement>(null);
+  const scrolled = useRef(0);
   const [copyTarget, setCopyTarget] = useState<string>();
   const opaqueRef = entry.opaqueRef;
   useEffect(() => {
@@ -204,6 +219,7 @@ export function CloudDocumentReader(props: ReaderProps) {
       )
       .then((opened) => {
         if (signal.aborted) return;
+        setReads((count) => count + 1);
         if (opened.outcome === "refused") return setRead(opened);
         const { content } = opened;
         const proposal = restoredDraft(opened, draft);
@@ -224,10 +240,24 @@ export function CloudDocumentReader(props: ReaderProps) {
     return () => controller.abort();
   }, [client, entry.kind, opaqueRef, request]);
 
+  // The page that opens a passage replaces the one it was pressed on, so it is
+  // put back where that one stood.
+  const picked = request?.picked === true;
+  useLayoutEffect(() => {
+    if (!picked || page.current === null) return;
+    page.current.scrollTop = scrolled.current;
+    page.current.querySelector(".cloud-text__editor")?.scrollIntoView?.({ block: "nearest" });
+  }, [picked, reads]);
+
   function reload(next: ReadRequest) {
     setRead(undefined);
     setCopyTarget(undefined);
     setRequest({ ...next, destinations });
+  }
+  function pick(anchor: string) {
+    setCopyTarget(undefined);
+    scrolled.current = page.current?.scrollTop ?? 0;
+    setRequest({ anchor, destinations, picked: true });
   }
   if (request && read?.outcome === "opened" && read.content.kind !== "message") {
     const check = unresolvedCheck(read, request);
@@ -249,7 +279,11 @@ export function CloudDocumentReader(props: ReaderProps) {
     }
     return (
       <Selection
+        key={reads}
         {...props}
+        anchor={request.anchor}
+        onPick={pick}
+        page={page}
         opened={check ? { ...read, pendingOperationId: check.operationId } : read}
         content={read.content}
         checked={request.checked}
@@ -315,6 +349,10 @@ function Selection(
     readonly opened: Opened;
     readonly content: CloudDocumentEdit;
     readonly checked: CheckedSave | undefined;
+    /** The passage the last request named: the one opened, or the one being opened. */
+    readonly anchor: string | undefined;
+    readonly page: RefObject<HTMLDivElement | null>;
+    readonly onPick: (anchor: string) => void;
     readonly copyTarget: string | undefined;
     readonly onCopyTarget: (ref: string | undefined) => void;
     readonly onReload: (request: ReadRequest) => void;
@@ -333,6 +371,21 @@ function Selection(
   const changedAnchor = edit.kind !== "bytes" && anchor !== edit.anchor;
   const [copy, setCopy] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  // The whole text is on the page: a passage is edited where it stands, and
+  // nothing is being edited until one is pressed.
+  const { passages } = opened;
+  const [editing, setEditing] = useState(
+    props.anchor !== undefined ||
+      opened.draft !== undefined ||
+      opened.pendingOperationId !== undefined ||
+      props.checked !== undefined,
+  );
+  const opening =
+    props.anchor !== undefined &&
+    base.content.kind !== "bytes" &&
+    props.anchor !== base.content.anchor
+      ? props.anchor
+      : undefined;
   const { busy, run } = useCloudWrite();
   const outcome = draft?.outcome;
   const conflict = outcome === "conflict";
@@ -364,7 +417,11 @@ function Selection(
   const editable = writable && (canSave || canCopy);
   const rangePreview =
     base.content.kind === "formula" && base.content.anchor.includes(":") ? (
-      <CloudSheetRange anchor={base.content.anchor} text={base.content.text} />
+      <CloudSheetRange
+        anchor={base.content.anchor}
+        text={base.content.text}
+        title={(compare ? "Current version · " : "") + display.text(base.content.anchor)}
+      />
     ) : null;
 
   function finish(
@@ -435,35 +492,34 @@ function Selection(
     );
   }
 
-  return (
-    <CloudPane
-      title={entry.title}
-      onBack={() => (dirty || pending ? setLeaving(true) : props.onBack())}
-      busy={busy}
-    >
-      <p className="oct-meta">{props.detail}</p>
-      {edit.kind === "bytes" ? (
-        <>
-          {reviewFile && <h3 className="oct-meta">Earlier version</h3>}
-          <FileBytes base64={edit.base64} />
-        </>
-      ) : (
-        <NativeSelection
-          edit={edit}
-          rangePreview={conflict ? null : rangePreview}
-          anchor={anchor}
-          onAnchorChange={setAnchor}
-          locked={locked}
-          editable={editable}
-          dirty={dirty}
-          onChange={(value) => {
-            setSuccess(undefined);
-            setChecked(undefined);
-            setEdit({ ...edit, text: value });
-          }}
-          onSelect={(anchor) => props.onReload({ anchor })}
-        />
-      )}
+  const shown = passages?.map((passage) =>
+    base.content.kind !== "bytes" && passage.anchor === base.content.anchor
+      ? { ...passage, text: base.content.text }
+      : passage,
+  );
+  const passage =
+    edit.kind === "bytes"
+      ? undefined
+      : shown?.find((candidate) => candidate.anchor === edit.anchor);
+  const copyForm =
+    copy && opened.copyFormat ? (
+      <CloudCopyForm
+        available={destinations}
+        format={opened.copyFormat}
+        compare={compare}
+        busy={busy}
+        onCancel={() => setCopy(false)}
+        onCopy={save}
+      />
+    ) : null;
+  const change = (value: string) => {
+    if (edit.kind === "bytes") return;
+    setSuccess(undefined);
+    setChecked(undefined);
+    setEdit({ ...edit, text: value });
+  };
+  const outcomeParts = (
+    <>
       {checked && !describedByDraft && (
         <CheckedNotice earlier={draft !== undefined || pending} notice={checked.notice} />
       )}
@@ -574,11 +630,15 @@ function Selection(
               </OctantAlert>
               {base.content.kind !== "bytes" && (
                 <div className="grid min-w-0 gap-1">
-                  <h3 className="oct-meta">
-                    Current version · {display.text(base.content.anchor)}
-                  </h3>
                   {rangePreview ?? (
-                    <p className="whitespace-pre-wrap">{display.lines(base.content.text)}</p>
+                    <>
+                      <h3 className="oct-meta">
+                        {shown
+                          ? "Current version"
+                          : "Current version · " + display.text(base.content.anchor)}
+                      </h3>
+                      <p className="whitespace-pre-wrap">{display.lines(base.content.text)}</p>
+                    </>
                   )}
                   <p className="oct-meta">
                     The selection may have moved. Compare it with your edit before copying.
@@ -597,16 +657,7 @@ function Selection(
               Save changes as a copy. The original can't be safely replaced.
             </p>
           )}
-          {copy && opened.copyFormat ? (
-            <CloudCopyForm
-              available={destinations}
-              format={opened.copyFormat}
-              compare={compare}
-              busy={busy}
-              onCancel={() => setCopy(false)}
-              onCopy={save}
-            />
-          ) : (
+          {copyForm ?? (
             <div className="flex flex-wrap items-center gap-2">
               {canSave && (
                 <OctantButton disabled={display.enabled || !dirty || busy} onClick={() => save()}>
@@ -622,11 +673,120 @@ function Selection(
                   Save a copy…
                 </OctantButton>
               )}
+              {shown && edit.kind !== "bytes" && draft === undefined && (
+                <OctantButton
+                  disabled={busy}
+                  onClick={() => {
+                    setEdit(base.content);
+                    setSuccess(undefined);
+                    setChecked(undefined);
+                    setEditing(false);
+                  }}
+                  variant="ghost"
+                >
+                  {dirty ? "Cancel" : "Done"}
+                </OctantButton>
+              )}
               <span className="oct-meta" role="status">
                 {busy ? "Saving…" : (success ?? (dirty ? "Unsaved changes" : ""))}
               </span>
             </div>
           )}
+        </>
+      )}
+    </>
+  );
+
+  return (
+    <CloudPane
+      title={entry.title}
+      onBack={() => (dirty || pending ? setLeaving(true) : props.onBack())}
+      busy={busy}
+      page={props.page}
+      actions={
+        shown && !editing && canCopy && !copy && !pending ? (
+          <OctantButton
+            disabled={display.enabled || busy}
+            onClick={() => setCopy(true)}
+            variant="ghost"
+          >
+            Save a copy…
+          </OctantButton>
+        ) : null
+      }
+    >
+      <div className="oct-meta">
+        <p>{props.detail}</p>
+        {shown && (
+          <p>
+            {edit.kind === "shape"
+              ? "Text only. Slide layout, pictures and formatting aren't shown."
+              : "Text only. Page layout, pictures and formatting aren't shown."}
+          </p>
+        )}
+      </div>
+      {edit.kind === "bytes" ? (
+        <>
+          {reviewFile && <h3 className="oct-meta">Earlier version</h3>}
+          <FileBytes base64={edit.base64} />
+          {outcomeParts}
+        </>
+      ) : shown ? (
+        <>
+          {/* A copy can be made with no passage open, so its answer has to be
+              said here: the editor that would say it is not on the page. */}
+          {editing ? null : pending ? (
+            outcomeParts
+          ) : (
+            <>
+              {copyForm}
+              {success && (
+                <p className="oct-meta" role="status">
+                  {success}
+                </p>
+              )}
+            </>
+          )}
+          <CloudDocumentText
+            editing={editing ? edit.anchor : undefined}
+            onOpen={
+              !editable || display.enabled || dirty || locked
+                ? undefined
+                : (picked) => {
+                    if (base.content.kind !== "bytes" && picked === base.content.anchor)
+                      setEditing(true);
+                    else props.onPick(picked);
+                  }
+            }
+            opening={opening}
+            passages={shown}
+          >
+            <PassageEditor label={passage ? passageName(passage) : "Selected text"}>
+              <SelectionField
+                autoFocus
+                edit={edit}
+                label={passage ? passageName(passage) : "Selected text"}
+                readOnly={display.enabled || !editable || locked || opening !== undefined}
+                onChange={change}
+              />
+              {outcomeParts}
+            </PassageEditor>
+          </CloudDocumentText>
+        </>
+      ) : (
+        <>
+          <NativeSelection
+            edit={edit}
+            rangePreview={conflict ? null : rangePreview}
+            anchor={anchor}
+            onAnchorChange={setAnchor}
+            locked={locked}
+            editable={editable}
+            dirty={dirty}
+            onChange={change}
+            onSelect={(anchor) => props.onReload({ anchor })}
+          />
+          {outcomeParts}
         </>
       )}
       <OctantDialogPresence>
@@ -661,6 +821,54 @@ function navigatePreview(event: KeyboardEvent<HTMLParagraphElement | HTMLTextAre
   preview.scrollTop = start ? 0 : preview.scrollHeight - preview.clientHeight;
 }
 
+/** The editor in the text: it stands where its passage stood, and the page does not move. */
+function PassageEditor(props: { readonly label: string; readonly children: ReactNode }) {
+  const editor = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    // The passage's own line may be the last one in view, with its answers below it.
+    editor.current?.scrollIntoView?.({ block: "nearest" });
+  }, []);
+  return (
+    <section aria-label={props.label} className="cloud-text__editor" ref={editor}>
+      {props.children}
+    </section>
+  );
+}
+
+function SelectionField(props: {
+  readonly edit: Native;
+  readonly label: string;
+  readonly hint?: string | undefined;
+  readonly readOnly: boolean;
+  readonly autoFocus?: boolean;
+  readonly onChange: (text: string) => void;
+}) {
+  const { edit, hint } = props;
+  const display = useFileDisplay();
+  const id = useId();
+  return (
+    <OctantField>
+      <OctantFieldLabel htmlFor={id + "-text"}>{props.label}</OctantFieldLabel>
+      {hint && <OctantFieldDescription id={id + "-hint"}>{hint}</OctantFieldDescription>}
+      <OctantTextarea
+        id={id + "-text"}
+        aria-describedby={hint ? id + "-hint" : undefined}
+        autoFocus={props.autoFocus}
+        className={edit.kind === "formula" ? "cloud-document-cells" : "cloud-document-text"}
+        onKeyDown={edit.kind === "formula" ? undefined : navigatePreview}
+        value={display.lines(edit.text)}
+        // A row of cells is one line, its tabs on one set of stops; wrapped, a date broke in two.
+        wrap={edit.kind === "formula" ? "off" : undefined}
+        maxLength={65536}
+        readOnly={props.readOnly}
+        onChange={
+          display.enabled ? undefined : (event) => props.onChange(event.currentTarget.value)
+        }
+      />
+    </OctantField>
+  );
+}
+
 function NativeSelection(props: {
   readonly edit: Native;
   readonly rangePreview: ReactNode;
@@ -687,25 +895,15 @@ function NativeSelection(props: {
   const disabled = display.enabled || props.locked || props.dirty;
   const id = useId();
   const field = (
-    <OctantField>
-      <OctantFieldLabel htmlFor={id + "-text"}>
-        {label} · {shownAnchor}
-        {props.editable && !display.enabled ? "" : " · Read only"}
-      </OctantFieldLabel>
-      {hint && <OctantFieldDescription id={id + "-hint"}>{hint}</OctantFieldDescription>}
-      <OctantTextarea
-        id={id + "-text"}
-        aria-describedby={hint ? id + "-hint" : undefined}
-        className={edit.kind === "formula" ? undefined : "cloud-document-text"}
-        onKeyDown={edit.kind === "formula" ? undefined : navigatePreview}
-        value={display.lines(edit.text)}
-        maxLength={65536}
-        readOnly={display.enabled || !props.editable || props.locked || anchor !== edit.anchor}
-        onChange={
-          display.enabled ? undefined : (event) => props.onChange(event.currentTarget.value)
-        }
-      />
-    </OctantField>
+    <SelectionField
+      edit={edit}
+      hint={hint}
+      label={
+        label + " · " + shownAnchor + (props.editable && !display.enabled ? "" : " · Read only")
+      }
+      onChange={props.onChange}
+      readOnly={display.enabled || !props.editable || props.locked || anchor !== edit.anchor}
+    />
   );
   return (
     <>
@@ -738,10 +936,7 @@ function NativeSelection(props: {
       </form>
       {props.rangePreview ? (
         <>
-          <div className="grid min-w-0 gap-1">
-            <h3 className="oct-meta">Opened range · {shownAnchor}</h3>
-            {props.rangePreview}
-          </div>
+          <div className="grid min-w-0 gap-1">{props.rangePreview}</div>
           {(props.editable || props.dirty) && (
             <OctantCollapsible
               summary={props.dirty ? "Your changes" : "Edit as text"}

@@ -3,9 +3,11 @@ import {
   buildMachineConnectionMap,
   classifyMachineConnectionPath,
   formatDirectConnectionEdgeLabel,
+  machinesInMapOrder,
   planMachinePairLink,
   planSelectedMachinesLinks,
   type MachineConnectionMapInput,
+  type MachineRoutesInput,
 } from "./machineConnectionMap";
 
 describe("classifyMachineConnectionPath", () => {
@@ -145,6 +147,68 @@ describe("buildMachineConnectionMap", () => {
     expect(formatDirectConnectionEdgeLabel("hub-introduced", "unknown")).toBe(
       "Introduced by the hub",
     );
+  });
+
+  const wayTo = (
+    routes: MachineRoutesInput | undefined,
+    state: "ready" | "stale" = "ready",
+    origin = "https://192.168.1.40:8443",
+  ) => {
+    const node = buildMachineConnectionMap({
+      local: { hostId: "local", displayName: "Laptop", role: "standalone" },
+      registry: [{ hostId: "office", displayName: "Office Mac", origin, state, routes }],
+      roster: [],
+    }).nodes.find(({ id }) => id === "office");
+    return {
+      label: node?.pathLabel,
+      ways: node?.ways.map((way) => `${way.path} ${way.state}`),
+    };
+  };
+  const LAN = "https://192.168.1.40:8443";
+  const TAILNET = "https://100.101.102.105:8443";
+
+  it("says which of a computer's paths is in use and which stand by", () => {
+    expect(wayTo(undefined)).toEqual({ label: "LAN", ways: ["lan in-use"] });
+    expect(
+      wayTo({ origins: [LAN, TAILNET], activeOrigin: TAILNET, offlineOrigins: [LAN] }),
+    ).toEqual({ label: "Tailscale", ways: ["lan offline", "tailscale in-use"] });
+    expect(wayTo({ origins: [LAN, TAILNET], activeOrigin: LAN, connect: "standby" })).toEqual({
+      label: "LAN",
+      ways: ["lan in-use", "tailscale standby", "connect standby"],
+    });
+    // A second address on the same network is the same way there.
+    expect(
+      wayTo({ origins: [LAN, "https://10.0.0.4:8443"], activeOrigin: "https://10.0.0.4:8443" }),
+    ).toEqual({ label: "LAN", ways: ["lan in-use"] });
+  });
+
+  it("names the relay that carries a connection, and no address as in use beside it", () => {
+    expect(wayTo({ origins: [LAN, TAILNET], relay: "connect", connect: "standby" })).toEqual({
+      label: "Octant Connect",
+      ways: ["lan offline", "tailscale offline", "connect in-use"],
+    });
+    expect(wayTo({ origins: [LAN], relay: "entrance" })).toEqual({
+      label: "Public entrance",
+      ways: ["lan offline", "entrance in-use"],
+    });
+    expect(wayTo({ origins: [LAN], relay: "unnamed" }).label).toBe("Unknown network");
+  });
+
+  it("has nothing in use to a computer that is not connected", () => {
+    const routes = { origins: [LAN, TAILNET], activeOrigin: LAN, relay: "connect" } as const;
+    expect(wayTo({ ...routes, connect: "standby" }, "stale")).toEqual({
+      label: "LAN",
+      ways: ["lan offline", "tailscale offline", "connect standby"],
+    });
+  });
+
+  it("puts computers on the same path beside each other, and those not connected last", () => {
+    const { nodes } = buildMachineConnectionMap(baseInput);
+    expect(
+      machinesInMapOrder(nodes.filter(({ kind }) => kind === "remote")).map(
+        ({ displayName }) => displayName,
+      ),
+    ).toEqual(["Office Mac", "Studio", "Mac mini", "Mini PC", "Unknown box"]);
   });
 
   it("shows a member refusing confirmation as waiting and a locally held member as unconfirmed", () => {

@@ -149,7 +149,7 @@ export function CanvasView({
   if (!gate.ok) {
     return (
       <OctantAlert className="canvas-view__denied" tone="warning">
-        <h2>Unable to render canvas</h2>
+        <h2 className="canvas-view__denied-title">Unable to render canvas</h2>
         <p>The canvas did not pass the safety check, so its content was not rendered.</p>
       </OctantAlert>
     );

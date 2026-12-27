@@ -68,6 +68,7 @@ import type { CodeEditorFileProjection } from "./MonacoEditorPane";
 import { CodeOverview, type CodeOverviewSurfaceKind } from "./CodeOverview";
 import { CodePullRequestPane } from "./CodePullRequestPane";
 import { CodeReviewPane, type CodeReviewTarget } from "./CodeReviewPane";
+import { composerThreadDrafts } from "../composer/composerThreadDraftStore";
 import { CodeTestPane } from "./CodeTestPane";
 import { CodeThreadWorkspace, type CodeThreadWorkspaceProps } from "./CodeThreadWorkspace";
 import { composerModeMenu, useHasComposerModeMenu } from "./composerModeMenu";
@@ -275,6 +276,18 @@ export interface CodeWorkspaceProps {
   /** Reaches the host's `#thread` mention surface from the Code composer. */
   readonly serverUrl?: string;
   readonly windowCapability?: string;
+}
+
+/** Adds a request to the thread's unsent message, after what is already written there. */
+function addToCodeDraft(threadId: string, request: string): void {
+  const current = composerThreadDrafts.read("code", threadId);
+  const text =
+    current === undefined || current.text.length === 0 ? request : `${current.text}\n\n${request}`;
+  composerThreadDrafts.write("code", threadId, {
+    ...(current ?? { stagedDropped: false }),
+    text,
+    caretIndex: text.length,
+  });
 }
 
 export function CodeWorkspace(props: CodeWorkspaceProps) {
@@ -673,6 +686,8 @@ export function CodeWorkspace(props: CodeWorkspaceProps) {
           definitions={tests.definitions}
           executionPolicy={view.thread.executionPolicy}
           {...(props.projectName === undefined ? {} : { folderName: props.projectName })}
+          onAskToFix={(request) => addToCodeDraft(String(scope.threadId), request)}
+          {...(props.onOpenFile === undefined ? {} : { onOpenFile: props.onOpenFile })}
           {...(onOpenModeMenu === undefined ? {} : { onOpenModeMenu })}
           {...(props.approvals?.test === undefined
             ? {}

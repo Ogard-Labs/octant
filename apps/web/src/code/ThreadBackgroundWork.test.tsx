@@ -109,9 +109,9 @@ describe("a thread's background work", () => {
     ]);
     render(<ThreadBackgroundWork threadId={threadId} client={value} />);
 
-    expect(await screen.findByText("bun run dev")).toBeTruthy();
-    expect(screen.getByText("tail -f server.log")).toBeTruthy();
-    expect(screen.getByText("Running 2 tasks")).toBeTruthy();
+    // Several are counted on the pill; Details names each.
+    expect(await screen.findByText("Running 2 tasks")).toBeTruthy();
+    expect(screen.queryByText("bun run dev")).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Stop the live tasks" }));
     expect(stopLiveTasks).toHaveBeenCalledWith(threadId);
@@ -144,7 +144,7 @@ describe("a thread's background work", () => {
     await waitFor(() => expect(screen.queryByLabelText("Background work")).toBeNull());
   });
 
-  it("names babysitting and Auto-fix in their own words", async () => {
+  it("counts two pull requests on the pill, which then offers no Stop of its own", async () => {
     const { pullRequests } = waiting([
       wait({ kind: "babysit" }),
       wait({ kind: "auto-fix", target: { ...target, number: 373 } }),
@@ -152,11 +152,13 @@ describe("a thread's background work", () => {
     render(
       <ThreadBackgroundWork threadId={threadId} client={undefined} pullRequests={pullRequests} />,
     );
-    expect(await screen.findByText("Babysitting pull request #372")).toBeTruthy();
-    expect(screen.getByText("Auto-fixing pull request #373")).toBeTruthy();
-    expect(screen.getByText("Waiting on 2 pull requests")).toBeTruthy();
-    // Two pull requests: the row's Stop could mean either, so each is stopped in Details.
+    expect(await screen.findByText("Waiting on 2 pull requests")).toBeTruthy();
+    // Its Stop could mean either, so each is stopped in Details, by name.
     expect(screen.queryByRole("button", { name: /^Stop/ })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: /Show background work details$/ }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Background work" }));
+    expect(dialog.getByText("Babysitting pull request #372")).toBeTruthy();
+    expect(dialog.getByText("Auto-fixing pull request #373")).toBeTruthy();
   });
 
   it("shows no wait while a turn runs in the thread", async () => {
@@ -175,7 +177,7 @@ describe("a thread's background work", () => {
       <ThreadBackgroundWork threadId={threadId} client={undefined} pullRequests={pullRequests} />,
     );
     expect(await screen.findByText("Paused")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Show background work details" }));
+    await user.click(screen.getByRole("button", { name: /Show background work details$/ }));
     const dialog = await screen.findByRole("dialog", { name: "Background work" });
     expect(within(dialog).getByText(/Open the pull request to resume/)).toBeTruthy();
   });
@@ -195,7 +197,7 @@ describe("a thread's background work", () => {
       <ThreadBackgroundWork threadId={threadId} client={undefined} pullRequests={pullRequests} />,
     );
     await screen.findByText("Paused on 2 pull requests");
-    await user.click(screen.getByRole("button", { name: "Show background work details" }));
+    await user.click(screen.getByRole("button", { name: /Show background work details$/ }));
     const dialog = await screen.findByRole("dialog", { name: "Background work" });
     expect(within(dialog).getByText(/GitHub is disconnected/)).toBeTruthy();
     expect(within(dialog).getByText(/Octant can’t reach this pull request/)).toBeTruthy();
@@ -283,7 +285,7 @@ describe("a thread's background work", () => {
         pullRequests={pullRequests}
       />,
     );
-    await user.click(await screen.findByRole("button", { name: "Show background work details" }));
+    await user.click(await screen.findByRole("button", { name: /Show background work details$/ }));
     const dialog = await screen.findByRole("dialog", { name: "Background work" });
     expect(within(dialog).getByText("bun run dev")).toBeTruthy();
     expect(within(dialog).getAllByText("Running")).toHaveLength(2);
@@ -309,7 +311,7 @@ describe("a thread's background work", () => {
     render(
       <ThreadBackgroundWork threadId={threadId} client={undefined} pullRequests={pullRequests} />,
     );
-    await user.click(await screen.findByRole("button", { name: "Show background work details" }));
+    await user.click(await screen.findByRole("button", { name: /Show background work details$/ }));
     const dialog = await screen.findByRole("dialog", { name: "Background work" });
     await user.click(
       within(dialog).getByRole("button", { name: "Stop: Watching pull request #372" }),
@@ -330,7 +332,7 @@ describe("a thread's background work", () => {
         <textarea aria-label="Message" />
       </div>,
     );
-    await user.click(await screen.findByRole("button", { name: "Show background work details" }));
+    await user.click(await screen.findByRole("button", { name: /Show background work details$/ }));
     const dialog = await screen.findByRole("dialog", { name: "Background work" });
     await user.click(
       within(dialog).getByRole("button", { name: "Stop: Watching pull request #372" }),
@@ -447,7 +449,7 @@ describe("the unified waiting row", () => {
       />,
     );
     expect(await screen.findByText("Waiting on 1 pull request, 1 merge request")).toBeVisible();
-    await user.click(screen.getByRole("button", { name: "Show background work details" }));
+    await user.click(screen.getByRole("button", { name: /Show background work details$/ }));
     const dialog = within(await screen.findByRole("dialog", { name: "Background work" }));
     expect(dialog.getByText(/GitLab is disconnected/)).toBeVisible();
     expect(dialog.getByText("Watching pull request #372")).toBeVisible();
@@ -505,7 +507,7 @@ describe("the unified waiting row", () => {
     );
     const region = await screen.findByRole("region", { name: "Background work" });
     expect(within(region).getByText(condition)).toBeTruthy();
-    await user.click(within(region).getByRole("button", { name: "Show background work details" }));
+    await user.click(within(region).getByRole("button", { name: /Show background work details$/ }));
     const dialog = await screen.findByRole("dialog", { name: "Background work" });
     expect(within(dialog).getByText(condition)).toBeTruthy();
     expect(within(dialog).getByText(prompt)).toBeTruthy();
@@ -515,7 +517,7 @@ describe("the unified waiting row", () => {
     );
   });
 
-  it("reads one waiting line for an idle thread with a working agent and a wake-up", async () => {
+  it("counts a working agent and a wake-up on one pill, in the clock's mark", async () => {
     const client: UnifiedThreadWaitsClient = {
       read: vi.fn(async () =>
         unifiedWaits({
@@ -560,8 +562,7 @@ describe("the unified waiting row", () => {
 
     const region = await screen.findByRole("region", { name: "Background work" });
     expect(within(region).getByText("Waiting on 1 wake-up, 1 agent")).toBeTruthy();
-    expect(within(region).getByText("Verify migration scripts")).toBeTruthy();
-    expect(within(region).getByText(/^Wakes /)).toBeTruthy();
+    expect(within(region).queryByText("Verify migration scripts")).toBeNull();
   });
 
   const agentIds = [
@@ -646,7 +647,7 @@ describe("the unified waiting row", () => {
         />,
       );
       const region = await screen.findByRole("region", { name: "Background work" });
-      const mark = region.querySelector(".thread-background-work__icon")?.innerHTML;
+      const mark = region.querySelector(".work-pill__open > svg")?.innerHTML;
       view.unmount();
       return mark;
     };
@@ -675,7 +676,7 @@ describe("the unified waiting row", () => {
 
     const region = await screen.findByRole("region", { name: "Background work" });
     expect(within(region).queryByRole("button", { name: /^Stop/ })).toBeNull();
-    await user.click(within(region).getByRole("button", { name: "Show background work details" }));
+    await user.click(within(region).getByRole("button", { name: /Show background work details$/ }));
     const details = await screen.findByRole("dialog", { name: "Background work" });
     await user.click(within(details).getByRole("button", { name: "Stop all agents" }));
 
@@ -709,7 +710,7 @@ describe("the unified waiting row", () => {
       async () => false,
     );
     render(rowWithAgents(waits, agents));
-    await user.click(await screen.findByRole("button", { name: "Show background work details" }));
+    await user.click(await screen.findByRole("button", { name: /Show background work details$/ }));
     const details = await screen.findByRole("dialog", { name: "Background work" });
     await user.click(within(details).getByRole("button", { name: "Stop all agents" }));
     const confirm = await screen.findByRole("dialog", { name: "Stop 2 agents?" });
@@ -731,7 +732,7 @@ describe("the unified waiting row", () => {
         paneAgents({ [agentIds[0]]: "running" }, async () => true),
       ),
     );
-    await user.click(await screen.findByRole("button", { name: "Show background work details" }));
+    await user.click(await screen.findByRole("button", { name: /Show background work details$/ }));
     const details = await screen.findByRole("dialog", { name: "Background work" });
     expect(within(details).getByRole("button", { name: "Stop agent: Audit" })).toBeVisible();
     expect(within(details).queryByRole("button", { name: "Stop all agents" })).toBeNull();
@@ -849,7 +850,7 @@ describe("the unified waiting row", () => {
       </ThreadReferencesContext.Provider>,
     );
 
-    await user.click(await screen.findByRole("button", { name: "Show background work details" }));
+    await user.click(await screen.findByRole("button", { name: /Show background work details$/ }));
     const dialog = await screen.findByRole("dialog", { name: "Background work" });
 
     // Per-task Stop only for stoppable live tasks, plus group Stop for non-stoppable ones.
@@ -867,7 +868,7 @@ describe("the unified waiting row", () => {
     // Opening a managed agent passes its raw run id.
     await user.click(within(dialog).getByRole("button", { name: "Open agent: Managed audit" }));
     expect(openSubagent).toHaveBeenCalledWith("33333333-3333-4333-8333-333333333333");
-    await user.click(screen.getByRole("button", { name: "Show background work details" }));
+    await user.click(screen.getByRole("button", { name: /Show background work details$/ }));
     const dialogAfterManagedOpen = await screen.findByRole("dialog", { name: "Background work" });
 
     // Cancel pending wake-up, run missed wake-up, stop managed agent, and stop one live task.
@@ -935,14 +936,14 @@ describe("the unified waiting row", () => {
       expect.objectContaining({ number: 372, repositoryOwner: "octant" }),
     );
 
-    await user.click(screen.getByRole("button", { name: "Show background work details" }));
+    await user.click(screen.getByRole("button", { name: /Show background work details$/ }));
     const dialog2 = await screen.findByRole("dialog", { name: "Background work" });
     await user.click(
       within(dialog2).getByRole("button", { name: "Open agent: Provider exploration" }),
     );
     expect(openSubagent).toHaveBeenCalledWith(`observation:${longObservationId}`);
 
-    await user.click(screen.getByRole("button", { name: "Show background work details" }));
+    await user.click(screen.getByRole("button", { name: /Show background work details$/ }));
     const dialog3 = await screen.findByRole("dialog", { name: "Background work" });
     await user.click(within(dialog3).getByRole("button", { name: "Open agent: Side review" }));
     expect(openSideTask).toHaveBeenCalledWith({

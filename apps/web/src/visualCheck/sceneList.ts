@@ -12,6 +12,10 @@ import { CANVAS_WHITEBOARD_SCENES } from "./canvasWhiteboardSceneList";
 import { CLOUD_DOCUMENT_SCENES } from "./cloudDocumentSceneList";
 import { DESIGN_STUDIO_SCENES } from "./designStudioSceneList";
 import { FINISHED_THREAD_SCENES } from "./finishedThreadSceneList";
+import { DAY_PAGE_SCENES } from "./dayPageSceneList";
+import { THREAD_TOOL_SCENES } from "./threadToolSceneList";
+import { ZEN_SCENES } from "./zenSceneList";
+import { MENU_SCENES } from "./menuSceneList";
 import { WORKFLOW_PAGE_SCENES } from "./workflowPageSceneList";
 import { WORKFLOW_QUESTION_SCENES } from "./workflowQuestionSceneList";
 import { WORKFLOW_RUN_SCENES } from "./workflowRunSceneList";
@@ -173,6 +177,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "first-run", narrow: true },
   { id: "code-side-panel", narrow: true },
   // A Word paragraph edited beside its thread, refused because the file changed.
+  { id: "office-preview", waitFor: '.preview-document [data-selected="true"]' },
   { id: "office-edit-conflict", narrow: true, waitFor: ".octant-form-dialog .callout" },
   // A coordinator's pane header (Workers and the Coordinator menu) over its Workers
   // panel, and the Playbooks dialog with one run waiting at its second step.
@@ -210,6 +215,15 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // A Project's own Models opened: the roles it can choose for itself, then
   // whether its threads follow the review flows.
   { id: "project-page-models", narrow: true },
+  // What its agents remember, on the page's second tab.
+  { id: "project-page-memory" },
+  // Which way each computer is reached, and then what one card opens to say.
+  { id: "settings-connections-map", narrow: true, waitFor: "path[data-line][d]" },
+  {
+    id: "settings-connections-map-details",
+    open: '[aria-label="Show details of Office Mac"]',
+    waitFor: ".connections-map__details",
+  },
   // Signed in to Octant Connect: a tablet asks to be accepted, then the person's computers.
   {
     id: "settings-octant-connect",
@@ -251,6 +265,11 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "automations-table", narrow: true },
   ...WORKFLOW_RUN_SCENES,
   ...WORKFLOW_SHEET_SCENES,
+  // The everyday menus and small dialogs, each open.
+  ...MENU_SCENES,
+  ...DAY_PAGE_SCENES,
+  ...THREAD_TOOL_SCENES,
+  ...ZEN_SCENES,
   // Each look a Canvas can wear, its light and dark schemes side by side.
   ...CANVAS_LOOK_SCENES,
   // A deck's slides in its layouts, and Present open on one.
@@ -424,6 +443,20 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     id: "message-queue",
     narrow: true,
   },
+  {
+    // A thread at work: its agents, its task list and its queue as pills, the
+    // task list open.
+    id: "composer-pills",
+    narrow: true,
+    open: ".composer-pills > .thread-pill:nth-of-type(2) > .work-pill__open",
+  },
+  {
+    // The same thread with its agents open: those at work, the latest that
+    // finished, and the foot that opens the Agents tool or stops them all.
+    id: "composer-pills-agents",
+    narrow: true,
+    open: ".composer-pills > .thread-pill:first-of-type > .work-pill__open",
+  },
   // Links and references in a thread, each kind in one recipe.
   { id: "reading-references" },
   // The shared control recipes together, with the pointer on the button whose
@@ -521,6 +554,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "shell-reader", waitFor: READER_READY },
   { id: "shell-settings", narrow: true, waitFor: ".rail-usage-ring" },
   { id: "shell-navigator", full: true, waitFor: ".rail-usage-ring" },
+  { id: "shell-navigator-start", waitFor: ".rail-usage-ring" },
   {
     id: "shell-search",
     hover: ".sidebar-search-results__list > .sidebar-search-result:nth-child(2)",
@@ -528,7 +562,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   },
   {
     id: "shell-reader-scrolled",
-    scrollTo: ".inbox-layer .surface-list > li:nth-child(10)",
+    scrollTo: ".inbox-layer .inbox-group:last-of-type .inbox-row:last-child",
     waitFor: READER_READY,
   },
   { id: "shell-panel-tabs", waitFor: ".rail-usage-ring" },
@@ -540,19 +574,37 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   { id: "shell-browser-cards", waitFor: ".rail-usage-ring" },
   { id: "shell-browser-cards-docked", waitFor: ".rail-usage-ring" },
   { id: "shell-panel-asked", waitFor: ".rail-usage-ring" },
+  // The side panel with no tool open, and the same with its other tools unfolded.
+  { id: "shell-panel-empty", waitFor: ".rail-usage-ring" },
+  {
+    id: "shell-panel-empty-more",
+    open: ".side-panel-empty__more",
+    waitFor: ".side-panel-empty__rest:not([hidden])",
+  },
   // Environment pinned to the thread: the flush column on the pane's line,
   // beside `shell-open-no-rail`, which draws the same window's unpinned card.
   { id: "shell-environment-pinned", waitFor: OPEN_IN_MENU },
   { id: "shell-environment-browser", full: true, waitFor: ".rail-usage-ring" },
+  {
+    id: "shell-environment-line-open",
+    full: true,
+    open: ".environment-line",
+    waitFor: ".rail-usage-ring",
+  },
   { id: "shell-project-page", waitFor: ".rail-usage-ring" },
-  // The sidebar's default three-line rows, flat and with headings on, at both
+  // The sidebar's default rows, flat and with headings on, at both
   // widths. The usage ring loads after the rows at both, so it is what to
   // wait for: a capture taken on the rows alone drew the face without it.
   { id: "shell-sidebar-rows", narrow: true, waitFor: ".rail-usage-ring" },
   { id: "shell-sidebar-headings", waitFor: ".rail-usage-ring" },
+  { id: "shell-project-tree", waitFor: ".rail-usage-ring" },
   // The window's notice stack with two notices, and the centred ⌘Q hint, over
   // the thread with Environment's card open.
   { id: "shell-notices-stack", narrow: true, waitFor: ".rail-usage-ring" },
+  // The guided tour's three cards, each beside the control it speaks of.
+  { id: "shell-tour-start", waitFor: ".guided-tour__picture-art .gt-accent" },
+  { id: "shell-tour-threads", waitFor: ".guided-tour__picture-art .gt-working" },
+  { id: "shell-tour-tools", waitFor: ".guided-tour__picture-art .gt-added" },
   { id: "shell-notices-quit", narrow: true, waitFor: ".rail-usage-ring" },
   // What a thread says about itself, in the pill at its composer: one message,
   // three with the most serious shown and the rest counted, and all three in

@@ -67,7 +67,10 @@ import {
   type CanvasShareSlideStillSource,
 } from "@octant/domain";
 import type { CanvasShareImage } from "@octant/contracts/canvas-share";
-import type { CanvasExportDestination, CanvasExportTarget } from "@octant/plugin-api/canvas-export";
+import type {
+  CanvasExportDestination,
+  CanvasExportTarget,
+} from "@octant/plugin-host/ports/canvas-export";
 import {
   offerCanvasExportTargets,
   type CanvasExportActivationFacts,

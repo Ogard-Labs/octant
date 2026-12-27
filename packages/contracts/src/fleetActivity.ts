@@ -4,6 +4,8 @@ import { UtcTimestamp } from "./events";
 import { WindowId } from "./shell";
 
 export const FLEET_OFFER_WINDOWS_MEDIA_TYPE = "application/vnd.octant.fleet-offer-windows+json";
+/** Opt in separately so an older host still recognizes the offer-window media type. */
+export const FLEET_WAIT_KIND_HEADER = "x-octant-fleet-wait-kind";
 
 export const MAX_FLEET_ACTIVITY_TITLE_LENGTH = 200;
 export const MAX_FLEET_ACTIVITY_THREADS = 64;
@@ -38,12 +40,18 @@ export const FleetActivityThread = Schema.Struct({
     Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(MAX_FLEET_ACTIVITY_TITLE_LENGTH)),
   ),
   state: Schema.Literals(["needs-you", "working"]),
+  /** What the oldest wait asks for. The request itself stays in the thread. */
+  waitKind: Schema.optional(Schema.Literals(["permission", "input"])),
   activitySource: FleetActivitySource,
   /** When the request was raised or the turn started; absent when the host did not say. */
   since: Schema.optional(UtcTimestamp),
 }).check(
   Schema.makeFilter((thread) => thread.activitySource !== "screen" || thread.state === "working", {
     message: "A state seen only on screen can never say a thread needs the person.",
+    jsonSchema: {},
+  }),
+  Schema.makeFilter((thread) => thread.waitKind === undefined || thread.state === "needs-you", {
+    message: "Only a thread waiting on the person can name what it needs.",
     jsonSchema: {},
   }),
 );

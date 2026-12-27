@@ -52,7 +52,7 @@ import type {
   ForgeRepositoryCoordinates,
   ForgeUnavailable,
   ForgeWriteResult,
-} from "@octant/plugin-api/forge";
+} from "@octant/plugin-host/ports/forge";
 import {
   declaredForgeCapabilities,
   offeredForgeAdapters,

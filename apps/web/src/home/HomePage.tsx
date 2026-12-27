@@ -9,13 +9,13 @@ import {
 } from "@octant/domain";
 import { addHomeSection, homeSectionsOf, saveCustomHomeWidget } from "@octant/domain/home-sections";
 import { useEffect, useRef, useState } from "react";
-import { WELCOME_QUESTION } from "../composer/welcomeQuestion";
 import { useMinuteTick } from "../polling/useMinuteTick";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
+import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { Plus, SlidersHorizontal } from "../ui/icons";
 import { ActivityTimeframeField } from "./CodeHomeActivity";
-import { homeDetail, type HomeThreadCounts } from "./homeCounts";
+import { homeDetail, homeGreeting, type HomeThreadCounts } from "./homeCounts";
 import { setHomeComposerSlot } from "./homeComposerSlot";
 import { waitingRequestCount } from "./homeOutline";
 import { HomeSectionsView, type HomeArranging } from "./sections/HomeSectionsView";
@@ -29,6 +29,8 @@ export interface HomePageProps {
   readonly onCustomizationChange: (next: HomeCardCustomization) => void;
   /** The counts New thread's foot line shows, so the two never disagree. */
   readonly counts: HomeThreadCounts;
+  /** The person's name from their profile, which the greeting takes the first of. */
+  readonly displayName?: string | undefined;
 }
 
 function sameSections(left: HomeSections, right: HomeSections): boolean {
@@ -42,8 +44,8 @@ function sameSections(left: HomeSections, right: HomeSections): boolean {
 }
 
 /**
- * Home is one page: the start screen's question with what the window counts,
- * the New thread composer, then what needs the person, what works and what
+ * Home is one page: a greeting over what the window counts, the New thread
+ * composer, then what needs the person, what works and what
  * finished, with the plan's limits and the week's numbers beside them.
  * Customize arranges that same page rather than another view of it.
  */
@@ -94,7 +96,7 @@ export function HomePage(props: HomePageProps) {
     setGeneration((count) => count + 1);
     props.sources.board.reread();
   };
-  useMinuteTick();
+  const now = useMinuteTick().getTime();
   // Opened from New thread's foot or by the chord in its composer, focus sat
   // in the workspace this page hides and fell to the body: Tab started again
   // at the window's top and a screen reader heard nothing of the page. The
@@ -187,22 +189,24 @@ export function HomePage(props: HomePageProps) {
               title="Customize Home"
               titleRef={titleRef}
             />
-            {galleryOpen ? (
-              <HomeWidgetGallery
-                customWidgets={choices.customWidgets ?? []}
-                onAdd={(widget) => add({ id: widget.id, read: widget.declaration.read })}
-                onAddCustomWidget={(widget) =>
-                  add({ id: widget.id, read: widget.kind === "read" ? widget.read : undefined })
-                }
-                onClose={closeGallery}
-                onCreateCustomWidget={createCustomWidget}
-                onDeleteCustomWidget={(id) => {
-                  setSections((current) => hideHomeSection(current, id));
-                  change(deleteCustomHomeWidget({ ...choices, sections }, id));
-                }}
-                placed={new Set(sections.map(({ id }) => id))}
-              />
-            ) : null}
+            <OctantDialogPresence>
+              {galleryOpen ? (
+                <HomeWidgetGallery
+                  customWidgets={choices.customWidgets ?? []}
+                  onAdd={(widget) => add({ id: widget.id, read: widget.declaration.read })}
+                  onAddCustomWidget={(widget) =>
+                    add({ id: widget.id, read: widget.kind === "read" ? widget.read : undefined })
+                  }
+                  onClose={closeGallery}
+                  onCreateCustomWidget={createCustomWidget}
+                  onDeleteCustomWidget={(id) => {
+                    setSections((current) => hideHomeSection(current, id));
+                    change(deleteCustomHomeWidget({ ...choices, sections }, id));
+                  }}
+                  placed={new Set(sections.map(({ id }) => id))}
+                />
+              ) : null}
+            </OctantDialogPresence>
           </>
         ) : (
           <SurfaceHeader
@@ -216,7 +220,7 @@ export function HomePage(props: HomePageProps) {
                 <SlidersHorizontal aria-hidden="true" size={16} />
               </OctantIconButton>
             }
-            detail={homeDetail(Date.now(), props.counts, requests)}
+            detail={homeDetail(now, props.counts, requests)}
             refresh={{
               label: "Refresh Home",
               updatedAt: stale ? updatedBefore : updatedAt,
@@ -224,7 +228,7 @@ export function HomePage(props: HomePageProps) {
               failed: stale,
               onRefresh: refresh,
             }}
-            title={WELCOME_QUESTION}
+            title={homeGreeting(now, props.displayName)}
             titleRef={titleRef}
           />
         )

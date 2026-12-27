@@ -53,10 +53,14 @@
      restyle every active palette and picker row from one place. */
   --oct-selection: var(--octant-selection);
 
+  /* The ink every wash, fill and hairline is mixed from. On a dark theme it is
+     the strong text ink; a light theme's needs more of its own hue (below). */
+  --oct-wash-ink: var(--octant-text-strong);
+
   /* A translucent tint for chips and hover fills that sit over
      whichever layer they land on. Kept translucent for that reason
      rather than mapped to the app's solid --octant-control. */
-  --oct-fg-soft: color-mix(in oklab, var(--octant-text-strong) 7%, transparent);
+  --oct-fg-soft: color-mix(in oklab, var(--oct-wash-ink) 7%, transparent);
 
   /* ─── fills and hairlines ───────────────────────────────────────────
      Interior surfaces are tints of the foreground, not fixed greys, so a
@@ -65,36 +69,40 @@
      one ground; below a certain surface it turns darker than the thing
      it borders. Hairlines are drawn as inset rings rather than borders
      so they never take part in layout or fight overflow clipping. */
+  /* A segmented choice: the tray and the chosen segment on it. */
+  --oct-tray: var(--oct-fill-3);
+  --oct-tray-thumb: var(--oct-fill-1);
+  --oct-tray-thumb-shadow: none;
   /* One step of Contrast on a Custom theme scales every derived wash and edge. */
   --oct-contrast-scale: 1;
   --oct-fill-1: color-mix(
     in oklab,
-    var(--octant-text-strong) calc(14% * var(--oct-contrast-scale, 1)),
+    var(--oct-wash-ink) calc(14% * var(--oct-contrast-scale, 1)),
     transparent
   );
   --oct-fill-2: color-mix(
     in oklab,
-    var(--octant-text-strong) calc(8% * var(--oct-contrast-scale, 1)),
+    var(--oct-wash-ink) calc(8% * var(--oct-contrast-scale, 1)),
     transparent
   );
   --oct-fill-3: color-mix(
     in oklab,
-    var(--octant-text-strong) calc(6% * var(--oct-contrast-scale, 1)),
+    var(--oct-wash-ink) calc(6% * var(--oct-contrast-scale, 1)),
     transparent
   );
   --oct-fill-4: color-mix(
     in oklab,
-    var(--octant-text-strong) calc(4% * var(--oct-contrast-scale, 1)),
+    var(--oct-wash-ink) calc(4% * var(--oct-contrast-scale, 1)),
     transparent
   );
   --oct-wash-hover: color-mix(
     in oklab,
-    var(--octant-text-strong) calc(4.5% * var(--oct-contrast-scale, 1)),
+    var(--oct-wash-ink) calc(4.5% * var(--oct-contrast-scale, 1)),
     transparent
   );
   --oct-wash-selected: color-mix(
     in oklab,
-    var(--octant-text-strong) calc(9.5% * var(--oct-contrast-scale, 1)),
+    var(--oct-wash-ink) calc(9.5% * var(--oct-contrast-scale, 1)),
     transparent
   );
   /* The step under a pointer held down on a row: past hover (4.5%) and the
@@ -102,17 +110,17 @@
      without moving it. */
   --oct-wash-pressed: color-mix(
     in oklab,
-    var(--octant-text-strong) calc(12.5% * var(--oct-contrast-scale, 1)),
+    var(--oct-wash-ink) calc(12.5% * var(--oct-contrast-scale, 1)),
     transparent
   );
   --oct-hairline: color-mix(
     in oklab,
-    var(--octant-text-strong) calc(8% * var(--oct-contrast-scale, 1)),
+    var(--oct-wash-ink) calc(8% * var(--oct-contrast-scale, 1)),
     transparent
   );
   --oct-hairline-strong: color-mix(
     in oklab,
-    var(--octant-text-strong) calc(13% * var(--oct-contrast-scale, 1)),
+    var(--oct-wash-ink) calc(13% * var(--oct-contrast-scale, 1)),
     transparent
   );
 
@@ -168,6 +176,7 @@
   /* Held until the person acts (an ask, an approval, a reached limit) is the
      warning role's ink, read from the theme directly. Where it needs a ground,
      this is the whole of it: a tint of at most 10% and no amber border. */
+  --oct-held-mark: oklch(from var(--octant-warning-text) max(l, 0.6) calc(c * 1.25) h);
   --oct-held-wash: color-mix(in oklab, var(--octant-warning-text) 10%, transparent);
 
   --oct-success-soft: var(--octant-success-surface);
@@ -178,6 +187,11 @@
      which is what the design system does in dark mode anyway. */
   --oct-success: var(--octant-success-text);
   --oct-danger: var(--octant-danger-text);
+  /* The one danger fill: the answer in a confirmation that cannot be undone.
+     The hue is the theme's own; the lightness is fixed, so white reads on it at
+     4.5:1 or more whether the theme's danger text is a pale coral or a deep red. */
+  --oct-danger-fill: oklch(from var(--octant-danger-text) 0.54 0.19 h);
+  --oct-danger-fill-hover: oklch(from var(--octant-danger-text) 0.5 0.18 h);
 
   /* ─── depth ─────────────────────────────────────────────────────────
      A surface at rest is flat: a hairline and no shadow. What floats keeps the
@@ -207,10 +221,11 @@
 
      The edge keyboard focus does paint is mixed from the foreground instead.
      Because the mix keeps its alpha, it composites against whatever
-     surface the control sits on and holds about 4.9:1 there in both schemes,
+     surface the control sits on and holds at least 3:1 there in both schemes,
      which a fixed hex could not do across the workspace, the sidebar, and the
-     control fill at once. */
-  --oct-focus-edge: color-mix(in srgb, var(--oct-fg) 62%, transparent);
+     control fill at once. It was drawn at 62%, and a dialog that opened on its
+     first button read as a white frame round that button. */
+  --oct-focus-edge: color-mix(in srgb, var(--oct-fg) 50%, transparent);
   /* A control filled with the accent is the one place the edge above lands on
      its own colour and disappears, because the accent and the foreground are
      the same ink. There it inverts to the accent's own foreground. */
@@ -238,7 +253,26 @@
 }
 
 html[data-octant-theme-mode="light"] {
-  --oct-scrim: color-mix(in srgb, var(--octant-scrim) 38%, transparent);
+  /* A near-black ink at 4 to 14% loses its hue on a white page and leaves a
+     plain grey beside the theme's own cool controls. The same hue with more
+     chroma keeps every wash in the theme's family; a neutral theme's ink has
+     none to raise and stays neutral. The axes and not a hue: the browser
+     calls the hue of an ink this dark powerless and turned it red. */
+  --oct-wash-ink: oklab(
+    from var(--octant-text-strong) 0.3 clamp(-0.07, a * 7, 0.07) clamp(-0.07, b * 7, 0.07)
+  );
+  /* On white the tray is the darker one, so the chosen segment is a raised
+     piece of the page and not a darker grey on a grey. */
+  --oct-tray: var(--oct-fill-2);
+  --oct-tray-thumb: var(--octant-workspace-base);
+  --oct-tray-thumb-shadow: 0 1px 2px color-mix(in srgb, var(--octant-text-strong) 16%, transparent);
+  /* The dimming keeps the ink's hue too: black over a cool window turned
+     everything behind a dialog plain grey. */
+  --oct-scrim: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--octant-scrim) 72%, var(--oct-wash-ink)) 34%,
+    transparent
+  );
 }
 
 /* ── Deliberately not mapped ───────────────────────────────────────────
@@ -272,16 +306,16 @@ html[data-octant-theme-mode="light"] {
    shell and keep the opaque floating surface. */
 html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contrast="true"])
   .shell--material-translucent {
-  --octant-control: color-mix(in srgb, var(--octant-text-strong) 7%, transparent);
-  --octant-control-hover: color-mix(in srgb, var(--octant-text-strong) 11%, transparent);
-  --octant-control-pressed: color-mix(in srgb, var(--octant-text-strong) 15%, transparent);
+  --octant-control: color-mix(in srgb, var(--oct-wash-ink) 7%, transparent);
+  --octant-control-hover: color-mix(in srgb, var(--oct-wash-ink) 11%, transparent);
+  --octant-control-pressed: color-mix(in srgb, var(--oct-wash-ink) 15%, transparent);
   --secondary: var(--octant-control);
   --muted: var(--octant-control);
   --accent: var(--octant-control-hover);
   --oct-surface-warm: var(--octant-control);
   /* What is chosen (the mode in the switch, a selected row) is one step
      above the control tint, for the same reason. */
-  --octant-selection: color-mix(in srgb, var(--octant-text-strong) 12%, transparent);
+  --octant-selection: color-mix(in srgb, var(--oct-wash-ink) 12%, transparent);
   --oct-selection: var(--octant-selection);
   /* The grounds behind a toned notice: each was an opaque dark made for the
      theme's page. Keep `--input` on `--octant-border-strong` so form fields
@@ -293,8 +327,8 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
      for legibility over the ground, then a tint of the foreground, so the
      surface reads as a pane of the same glass and not as a slab laid on it. */
   --oct-glass-floor: color-mix(in srgb, var(--octant-workspace) 30%, transparent);
-  --oct-glass-thick: color-mix(in srgb, var(--octant-text-strong) 6%, transparent);
-  --oct-glass-chrome: color-mix(in srgb, var(--octant-text-strong) 4%, transparent);
+  --oct-glass-thick: color-mix(in srgb, var(--oct-wash-ink) 6%, transparent);
+  --oct-glass-chrome: color-mix(in srgb, var(--oct-wash-ink) 4%, transparent);
 }
 
 /* A switch's track at rest on translucent glass uses the pressed tint directly
@@ -307,13 +341,15 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 
 /* ─── density ───────────────────────────────────────────────────────
    Comfortable is the default and declares nothing. Compact takes the
-   navigation row from 32px to 28px, the Settings section row from 52px to
+   navigation and menu rows from 32px to 28px, the Settings section row from 52px to
    44px (and a row's padding with it), and the thread's gutter from 40px to
    32px. Controls stay 28px: density changes room,
    never what is pressed. The values hang on properties so a feature stylesheet
    reads one name and never a density. */
 html[data-octant-density="compact"] {
   --oct-nav-row-h: 28px;
+  --oct-menu-row-h: 28px;
+  --oct-menu-row-two-h: 44px;
   --oct-thread-gutter: 32px;
   --oct-settings-section-row-h: 44px;
   --oct-settings-row-pad: 8px;

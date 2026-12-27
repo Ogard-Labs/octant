@@ -27,6 +27,7 @@ import type { PageIconState } from "./PageFavicon";
 import {
   browserPageOf,
   showUtilityTabBeside,
+  shownPagePair,
   shownUtilityTabIds,
   type DockSplit,
   type ThreadUtilityDockState,
@@ -56,6 +57,8 @@ const NEW_PAGE_KEYBOARD_MS = 500;
 export interface DockPanelControls {
   /** Two tabs side by side; absent, the tab in front is shown alone. */
   readonly split?: DockSplit;
+  /** Two of the Browser's pages side by side while the Browser has the panel to itself. */
+  readonly pagePair?: DockSplit;
   /** The Browser page that comes back when the Browser's tab is chosen again. */
   readonly browserPage?: string;
   /** A narrow window presents tools one at a time in a sheet. */
@@ -74,6 +77,8 @@ export interface DockPanelControls {
   /** Splits the panel and shows the tab on the side not in front. */
   readonly onShowBeside: (tabId: string) => void;
   readonly onShowAlone: (tabId: string) => void;
+  /** Shows a page beside the Browser's page in front; with none, that page alone again. */
+  readonly onPagesSideBySide: (besideId: string | undefined) => void;
   readonly onResizeSplit: (share: number) => void;
   /** The tools the bottom panel can hold; a tab of one of them offers to move there. */
   readonly bottomSurfaces?: ReadonlyArray<RightUtilityDockSurfaceId>;
@@ -111,6 +116,8 @@ export interface RightUtilityDockSurfaceProps {
   readonly pageIcon?: (tabId: string) => PageIconState | undefined;
   /** What a Browser page shows: its title, else its host; absent before a page loads. */
   readonly pageTitle?: (tabId: string) => string | undefined;
+  /** Whether an agent is using a Browser page now. */
+  readonly pageUsedByAgent?: (tabId: string) => boolean;
   readonly onSelectSurface: (tabId: string) => void;
   readonly plan?: ReactNode;
   readonly resolution: RightUtilityDockResolution;
@@ -144,6 +151,7 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
     tabs: props.tabs.map((tab) => ({ id: tab.id, surface: surfaceOf(tab) })),
     ...(props.activeTabId === undefined ? {} : { active: props.activeTabId }),
     ...(panel.split === undefined ? {} : { split: panel.split }),
+    ...(panel.pagePair === undefined ? {} : { pagePair: panel.pagePair }),
     ...(panel.browserPage === undefined ? {} : { browserPage: panel.browserPage }),
   };
   const environmentTab = props.tabs.find((tab) => surfaceOf(tab) === "environment");
@@ -216,6 +224,23 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
         ? []
         : [front]
       : shownUtilityTabIds(displayed).filter((id) => id !== environmentTab?.id);
+  const pagePair = shown.length === 2 ? shownPagePair(displayed) : undefined;
+  const [pageHead, setPageHead] = useState<HTMLElement | null>(null);
+  const keyboardInSideBySide = useRef(false);
+  // The page after the one in front in the row, else the one before it.
+  const listedPages = pages.filter((page) => page.title !== undefined || page === blank);
+  const frontPage = listedPages.findIndex((page) => page.id === front);
+  const nextPage = listedPages[frontPage + 1] ?? listedPages[frontPage - 1];
+  const pagesSideBySide =
+    pagePair !== undefined
+      ? () => panel.onPagesSideBySide(undefined)
+      : narrow ||
+          props.splitFits === false ||
+          panel.split !== undefined ||
+          frontPage < 0 ||
+          nextPage === undefined
+        ? undefined
+        : () => panel.onPagesSideBySide(nextPage.id);
   const live = useDockToolStates(panel.thread, shown.length === 0 && !inspecting);
   const phone = useSidebarDrawerViewport();
   // Closing the tab that held the keyboard hands it to the tab now in front,
@@ -383,18 +408,28 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
         tool.id === "browser" ? (
           <BrowserPagesContext.Provider
             value={{
-              pages: pages
-                .filter((page) => page.title !== undefined || page === blank)
-                .map((page) => ({
-                  id: page.id,
-                  title: page.title ?? "New tab",
-                  icon: props.pageIcon?.(page.id),
-                })),
+              pages: listedPages.map((page) => ({
+                id: page.id,
+                title: page.title ?? "New tab",
+                icon: props.pageIcon?.(page.id),
+                agent: props.pageUsedByAgent?.(page.id),
+              })),
               startPage: blank?.id,
               front: tab.id,
               onSelect: props.onSelectSurface,
               onClose: closeTab,
               onNew: newPage,
+              ...(pagePair === undefined
+                ? {}
+                : {
+                    pair: {
+                      beside: tab.id === pagePair.start ? pagePair.end : pagePair.start,
+                      inFront: tab.id === front,
+                      head: pageHead,
+                    },
+                  }),
+              onSideBySide: pagesSideBySide,
+              keyboardInSideBySide,
               keyboardInRow: keyboardInPageRow,
               keyboardInAddress: keyboardInPageAddress,
             }}
@@ -505,7 +540,8 @@ export function RightUtilityDockSurface(props: RightUtilityDockSurfaceProps) {
             onResizeSplit={panel.onResizeSplit}
             panelRef={toolPanel}
             renderPane={renderPane}
-            share={panel.split?.share ?? 0.5}
+            headRef={pagePair === undefined ? undefined : setPageHead}
+            share={(panel.split ?? pagePair)?.share ?? 0.5}
             shownTabIds={shown}
           />
         )}

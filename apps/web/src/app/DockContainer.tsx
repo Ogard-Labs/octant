@@ -13,6 +13,7 @@ import type { ChatThreadId } from "@octant/contracts/chat";
 import { decodeBrowserThreadId } from "@octant/contracts/browser-automation";
 import { useBrowserThreadSnapshot } from "../threadActivity/useBrowserThreadSnapshot";
 import { useBrowserSurfaceTabIcons } from "../browser/tabIcons";
+import { useAgentDrivenContexts } from "../browser/useAgentDrivenContexts";
 import {
   decodeCodeThreadId,
   type CodeCheckoutId,
@@ -68,7 +69,9 @@ import type {
   RightUtilityDockSurfaceDescriptor,
   RightUtilityDockSurfaceId,
 } from "../shell/rightUtilityDockModel";
+import { environmentApart } from "../shell/dockEnvironmentCard";
 import {
+  shownPagePair,
   updateThreadUtilityTabBrowserContext,
   updateUtilityTabBrowserContext,
   type ThreadUtilityDockKey,
@@ -104,6 +107,7 @@ export interface DockContainerProps {
     | "mergeProjectPullRequest"
     | "openBottomTool"
     | "resizeDockSplit"
+    | "showDockPagesSideBySide"
     | "showDockTabAlone"
     | "showDockTabBeside"
     | "openCitedFileForThread"
@@ -577,6 +581,17 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
               relativePath,
             });
           }}
+          {...(dockThread.mode !== "code"
+            ? {}
+            : {
+                onOpenGit: () => {
+                  void actions.openCodeSurface({
+                    kind: "code-git",
+                    threadId: decodeCodeThreadId(dockThread.threadId),
+                    title: "Git",
+                  });
+                },
+              })}
           onBrowserContextCreated={(contextId) => {
             if (utilityTab === undefined || utilityTab.surface !== "browser") return;
             if (dockThreadKey === undefined) {
@@ -735,6 +750,13 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
     return browserTabName(live, pageObservation(tabId));
   };
 
+  const agentContexts = useAgentDrivenContexts(hostBridge);
+  const pageUsedByAgent = (tabId: string): boolean => {
+    const contextId = pageContexts.get(tabId);
+    return contextId !== undefined && agentContexts.has(contextId);
+  };
+  const pagePair = shownPagePair(environmentApart(displayedDockState));
+
   const terminalProgramKey = useCallback(
     (tabId: string) => dockTerminalTabKey(tabId, pageThreadId),
     [pageThreadId],
@@ -890,9 +912,11 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
         }
         pageIcon={pageIcon}
         pageTitle={pageTitle}
+        pageUsedByAgent={pageUsedByAgent}
         tabs={dockTabs}
         panel={{
           ...(displayedDockState.split === undefined ? {} : { split: displayedDockState.split }),
+          ...(pagePair === undefined ? {} : { pagePair }),
           ...(displayedDockState.browserPage === undefined
             ? {}
             : { browserPage: displayedDockState.browserPage }),
@@ -902,6 +926,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
           onMoveTab: actions.moveDockTab,
           onShowBeside: actions.showDockTabBeside,
           onShowAlone: actions.showDockTabAlone,
+          onPagesSideBySide: actions.showDockPagesSideBySide,
           onResizeSplit: actions.resizeDockSplit,
           bottomSurfaces: bottomPanelSurfaces.map((surface) => surface.id),
           onMoveToBottom: actions.openBottomTool,

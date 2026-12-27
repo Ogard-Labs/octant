@@ -3,11 +3,21 @@ import { DecisionsView, PairedDecisionCards } from "../decisions/DecisionsView";
 import type { DecisionAccess } from "../decisions/decisionAccess";
 import { usePendingRequests } from "../pendingRequests/usePendingRequests";
 import type { ThreadUtilityDockContentProps } from "../shell/dockModuleContext";
+import { useThreadAnswers, type ThreadAnswerClients } from "../decisions/useThreadAnswers";
 import { ToolUnavailable, toolCannotOpen } from "../shell/ToolUnavailable";
 
-type Props = Pick<ThreadUtilityDockContentProps, "subject" | "decisionAccess">;
+type Props = Pick<
+  ThreadUtilityDockContentProps,
+  "decisionAccess" | "nativeHarnessClient" | "subject"
+> &
+  Partial<Pick<ThreadUtilityDockContentProps, "chatClient">>;
 
-export default function DecisionsModule({ subject, decisionAccess }: Props) {
+export default function DecisionsModule({
+  chatClient,
+  decisionAccess,
+  nativeHarnessClient,
+  subject,
+}: Props) {
   if (
     decisionAccess?.paired &&
     subject.hostId !== undefined &&
@@ -23,7 +33,7 @@ export default function DecisionsModule({ subject, decisionAccess }: Props) {
       decisionAccess.paired.failures?.filter((row) => row.hostId === subject.hostId) ?? [];
     if (asks.length > 0 || failures.length > 0)
       return (
-        <div className="decisions-view__dock">
+        <div className="decisions-view__dock tool-pane">
           <PairedDecisionCards
             paired={{ ...decisionAccess.paired, asks, failures, waiting: [] }}
             now={decisionAccess.decisions.now}
@@ -47,17 +57,24 @@ export default function DecisionsModule({ subject, decisionAccess }: Props) {
     <ThreadDecisions
       key={subject.mode + ":" + subject.threadId}
       {...decisionAccess}
+      clients={{ chatClient, nativeHarnessClient }}
       decisions={{ ...decisionAccess.decisions, modes: [subject.mode] }}
-      threadId={subject.threadId}
+      subject={subject}
     />
   );
 }
 
 function ThreadDecisions({
+  clients,
   decisions,
-  threadId,
   onOpenSource,
-}: DecisionAccess & { readonly threadId: string }) {
+  subject,
+}: DecisionAccess & {
+  readonly clients: ThreadAnswerClients;
+  readonly subject: ThreadUtilityDockContentProps["subject"];
+}) {
+  const { threadId } = subject;
+  const answers = useThreadAnswers(clients, subject);
   // A complete window read covers this thread. Only fetch separately when the global limit would hide its cards.
   const scoped =
     decisions.shared === undefined ||
@@ -78,6 +95,7 @@ function ThreadDecisions({
     : decisions.shared;
   return (
     <DecisionsView
+      answers={answers}
       decisions={shared ? { ...decisions, shared } : decisions}
       threadId={threadId}
       onOpenSource={onOpenSource}

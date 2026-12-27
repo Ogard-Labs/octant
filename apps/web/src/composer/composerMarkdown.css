@@ -58,7 +58,7 @@ octant-composer-input [data-composer-style~="strike"] {
 }
 octant-composer-input [data-composer-style~="code"] {
   padding: 1px 2px;
-  background: color-mix(in oklab, var(--oct-fg) 7%, transparent);
+  background: color-mix(in oklab, var(--oct-wash-ink) 7%, transparent);
   border-radius: 4px;
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-transcript-code);

@@ -770,7 +770,11 @@ describe("Code host queue", () => {
       pasteImage(composer, "first.png");
       await screen.findByAltText("first.png");
       await user.click(screen.getByRole("button", { name: "Send into the running turn" }));
-      await screen.findByText(/This computer has not confirmed/);
+      await waitFor(() =>
+        expect(screen.getByRole("region", { name: "Message queue" })).toHaveTextContent(
+          /This computer has not confirmed/,
+        ),
+      );
       pasteImage(composer, "later.png");
       await screen.findByAltText("later.png");
       await user.click(screen.getByRole("button", { name: "Check queue" }));
@@ -2556,7 +2560,7 @@ describe("CodeThreadWorkspace", () => {
     );
 
     expect(
-      screen.getByText("Permission · Plan access cannot approve tools.").closest('[role="status"]'),
+      screen.getByText("Needs you · Plan access cannot approve tools.").closest('[role="status"]'),
     ).toBeVisible();
     expect(screen.getByRole("button", { name: "Allow once" })).toBeVisible();
   });
@@ -2587,7 +2591,7 @@ describe("CodeThreadWorkspace", () => {
       />,
     );
     expect(
-      within(screen.getByRole("article", { name: "Assistant message" })).getByText("Permission"),
+      within(screen.getByRole("article", { name: "Assistant message" })).getByText("Needs you"),
     ).toBeVisible();
     expect(screen.queryByText("Working")).not.toBeInTheDocument();
     expect(document.querySelector(".turn-live-line")).toBeNull();
@@ -2621,8 +2625,8 @@ describe("CodeThreadWorkspace", () => {
     );
     expect(screen.getByRole("group", { name: "Provider approval" })).toBeVisible();
     const reply = within(screen.getByRole("article", { name: "Assistant message" }));
-    expect(reply.getByText("Permission")).toBeVisible();
-    expect(reply.queryByText("Input")).not.toBeInTheDocument();
+    // The shield of a permission, not the question mark of the one behind it.
+    expect(reply.getByRole("status").querySelector("svg.octant-icon-shield")).not.toBeNull();
   });
 
   it("folds inline reasoning in Code history while leaving the answer readable", async () => {
@@ -5968,7 +5972,7 @@ describe("CodeThreadWorkspace", () => {
     expect(screen.queryByRole("button", { name: "Complete follow-up" })).not.toBeInTheDocument();
   });
 
-  it("ends the last reply with what a pull request came to, in the changed files' frame", () => {
+  it("ends the last reply with what a pull request came to, on the tool calls' own ground", () => {
     const base = controller({
       conversation: [
         { id: "turn:user", role: "user", text: "Open the pull request." },
@@ -6028,8 +6032,9 @@ describe("CodeThreadWorkspace", () => {
     ).not.toBe(0);
     const styles = readFileSync(resolve(process.cwd(), "src/styles/code-thread.css"), "utf8");
     expect(styles).toMatch(
-      /\.code-turn-files,\s*\.pull-request-offers \{[^}]*border: 1px solid var\(--octant-border\);/,
+      /\n\.pull-request-offers \{[^}]*background: var\(--octant-card,[^}]*border-radius: var\(--oct-radius-md\);/,
     );
+    expect(styles).not.toMatch(/\.pull-request-offers \{[^}]*border:/);
   });
 
   it("shows the host's observed changed-file evidence on the thread plan", async () => {

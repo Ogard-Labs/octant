@@ -1,0 +1,112 @@
+import { useState } from "react";
+import { StyleSheet, View } from "react-native";
+import type { MobileThreadDetail } from "@octant/contracts";
+import { useTheme } from "../../design-system";
+import { useAppearance } from "../appearance/AppearanceContext";
+import { ActivityChoices } from "../inbox/ActivityChoices";
+import { ReplyDetailDefaults } from "../inbox/ReplyDetailChoice";
+import { RowDensityChoice } from "../inbox/RowDensityChoice";
+import { sayViewsNotSaved, ThreadDetailChoices } from "../inbox/ThreadDetailChoices";
+import { MOBILE_THREAD_ARRANGEMENTS } from "../inbox/threadArrangement";
+import { useThreadViews } from "../inbox/useThreadViews";
+import { ChoiceRow } from "../ui/ChoiceRow";
+import { ListSection } from "../ui/NativeChrome";
+import { SegmentedControl } from "../ui/SegmentedControl";
+
+/** The same choices as Thread views, a thread's details and Activity's own menu, in one place. */
+export function ThreadSettings() {
+  const { colors } = useTheme();
+  const { preferences, setThreadArrangement } = useAppearance();
+  const { demo, save, sources } = useThreadViews();
+  return (
+    <>
+      <ListSection
+        title="Thread list"
+        footer="Saved filters and collections are under the sliders in Threads."
+      >
+        <View style={[styles.arrangement, { borderBottomColor: colors.hairline }]}>
+          <SegmentedControl
+            onSelect={setThreadArrangement}
+            optionTestID={(id) => `mobile-settings-arrangement-${id}`}
+            options={MOBILE_THREAD_ARRANGEMENTS}
+            selected={preferences.threadArrangement}
+          />
+        </View>
+        <RowDensityChoice />
+      </ListSection>
+      <RowDetails
+        demo={demo}
+        layout={preferences.threadArrangement === "projects" ? "projects" : "activity"}
+        save={save}
+        sources={sources}
+      />
+      <ReplyDetailDefaults computers={sources} />
+      <ListSection title="Activity shows" footer="Decisions always appear first.">
+        <ActivityChoices last />
+      </ListSection>
+    </>
+  );
+}
+
+/**
+ * What each thread's row shows. A computer keeps its own choices for all its
+ * paired devices, one set for the list and one for the list by Project.
+ */
+function RowDetails(props: {
+  readonly layout: "activity" | "projects";
+  readonly demo: boolean;
+  readonly sources: ReturnType<typeof useThreadViews>["sources"];
+  readonly save: ReturnType<typeof useThreadViews>["save"];
+}) {
+  const { layout } = props;
+  const known = props.sources.filter(({ views }) => views !== undefined);
+  const [chosen, setChosen] = useState<string>();
+  const [pending, setPending] = useState(false);
+  const source = known.find(({ transport }) => transport.hostId === chosen) ?? known[0];
+  const views = source?.views;
+  if (source === undefined || views === undefined) return null;
+  const change = async (hidden: ReadonlyArray<MobileThreadDetail>) => {
+    setPending(true);
+    try {
+      await props.save(source.transport, views, {
+        ...views,
+        hidden: { ...views.hidden, [layout]: hidden },
+      });
+    } catch (error) {
+      sayViewsNotSaved(error);
+    } finally {
+      setPending(false);
+    }
+  };
+  return (
+    <ListSection
+      title="Each thread shows"
+      footer={
+        props.demo
+          ? "The title and status always show. Changes stay in this demo."
+          : "The title and status always show. Saved on the computer for all your devices."
+      }
+    >
+      {known.length > 1 ? (
+        <ChoiceRow
+          divider
+          label="Threads from"
+          onSelect={setChosen}
+          options={known.map(({ label, transport }) => ({ id: transport.hostId, label }))}
+          selected={source.transport.hostId}
+          testID="mobile-settings-details-computer"
+          title="Computer"
+        />
+      ) : null}
+      <ThreadDetailChoices
+        disabled={pending}
+        hidden={views.hidden[layout]}
+        onChange={(hidden) => void change(hidden)}
+      />
+    </ListSection>
+  );
+}
+
+const styles = StyleSheet.create({
+  arrangement: { padding: 10, borderBottomWidth: StyleSheet.hairlineWidth },
+});

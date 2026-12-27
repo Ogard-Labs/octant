@@ -280,7 +280,7 @@ describe("Run and debug panel", () => {
         pollMs={fast}
       />,
     );
-    await screen.findByText("Paused · breakpoint");
+    await screen.findByText("Paused at main.js, line 3");
     expect(client.start).not.toHaveBeenCalled();
     expect(store.read(key).session?.name).toBe("Run the fixture");
     await userEvent.click(screen.getByRole("button", { name: "Stop" }));
@@ -335,7 +335,7 @@ describe("Run and debug panel", () => {
         pollMs={fast}
       />,
     );
-    await screen.findByText("Paused · breakpoint");
+    await screen.findByText("Paused at main.js, line 3");
     act(() => {
       dirty = true;
       store.observeFile(key, path as never, { ...observation, clean: false });
@@ -413,7 +413,7 @@ describe("Run and debug panel", () => {
     });
 
     // Stopped at the breakpoint: the editor is asked to show the line.
-    expect(await screen.findByText("Paused · breakpoint")).toBeVisible();
+    expect(await screen.findByText("Paused at main.js, line 3")).toBeVisible();
     expect(
       await within(screen.getByRole("region", { name: "Call stack" })).findByText("src/main.js:3"),
     ).toBeVisible();
@@ -490,7 +490,7 @@ describe("Run and debug panel", () => {
     );
 
     await user.click(await screen.findByRole("button", { name: "Start Run the fixture" }));
-    expect(await screen.findByText("Paused · breakpoint")).toBeVisible();
+    expect(await screen.findByText("Paused at main.js, line 3")).toBeVisible();
     expect(screen.getByText("Run the fixture")).toHaveFocus();
     // A step keeps focus on its own button while the adapter answers.
     const stepOver = screen.getByRole("button", { name: "Step over" });
@@ -502,31 +502,31 @@ describe("Run and debug panel", () => {
     expect(await screen.findByText("You stopped the session.")).toHaveFocus();
   });
 
-  it("says in one line that no adapter is on, and opens Skills & Extensions or checks again", async () => {
+  it("says in one line that no adapter is on, and opens Editor & terminal or checks again", async () => {
     const user = userEvent.setup();
     const { client } = fakeHost();
     vi.mocked(client.configurations).mockResolvedValue(listed(false, []));
-    const onOpenExtensions = vi.fn();
+    const onOpenAdapterSettings = vi.fn();
     render(
       <RunDebugPanel
         checkoutId={checkoutId}
         client={client}
-        onOpenExtensions={onOpenExtensions}
+        onOpenAdapterSettings={onOpenAdapterSettings}
         store={new CodeDebugWindowState()}
         threadId={threadId}
       />,
     );
-    const line = await screen.findByText(/^Switch one on in Skills & Extensions, then/);
+    const line = await screen.findByText(/^Add or switch one on in Editor & terminal, then/);
     const state = line.closest<HTMLElement>("[role=status]") ?? line;
-    expect(state).toHaveTextContent("Switch one on in Skills & Extensions, then check again.");
+    expect(state).toHaveTextContent("Add or switch one on in Editor & terminal, then check again.");
     // One button, the place the sentence names; Check again is the sentence's link.
     expect(
       within(state)
         .getAllByRole("button")
         .map((button) => button.textContent),
-    ).toEqual(["check again", "Open Skills & Extensions"]);
-    await user.click(screen.getByRole("button", { name: "Open Skills & Extensions" }));
-    expect(onOpenExtensions).toHaveBeenCalledTimes(1);
+    ).toEqual(["check again", "Open Editor & terminal"]);
+    await user.click(screen.getByRole("button", { name: "Open Editor & terminal" }));
+    expect(onOpenAdapterSettings).toHaveBeenCalledTimes(1);
     const before = vi.mocked(client.configurations).mock.calls.length;
     await user.click(screen.getByRole("button", { name: "check again" }));
     await waitFor(() =>
@@ -678,13 +678,13 @@ describe("Run and debug panel", () => {
       />,
     );
     await user.click(await screen.findByRole("button", { name: "Start Run the fixture" }));
-    expect(await screen.findByText("Paused · breakpoint")).toBeVisible();
+    expect(await screen.findByText("Paused at main.js, line 3")).toBeVisible();
     session.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     await screen.findByText("This computer could not be reached.");
     await waitFor(() =>
       expect(screen.queryByText("This computer could not be reached.")).not.toBeInTheDocument(),
     );
-    expect(screen.getByText("Paused · breakpoint")).toBeVisible();
+    expect(screen.getByText("Paused at main.js, line 3")).toBeVisible();
   });
 
   it("shows the host's Plan refusal when Start is pressed in a Plan thread", async () => {
@@ -1170,7 +1170,7 @@ describe("Run and debug panel", () => {
       target: { kind: "process", processId: 4242 },
       breakpoints: [],
     });
-    expect(await screen.findByText("Paused · breakpoint")).toBeVisible();
+    expect(await screen.findByText("Paused at main.js, line 3")).toBeVisible();
     expect(store.read(key).session?.attached).toBe(true);
     const detachButton = screen.getByRole("button", { name: "Detach" });
     expect(detachButton).toBeVisible();

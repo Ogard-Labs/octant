@@ -5,7 +5,10 @@ import {
   decodeComputerTypeSecretCommand,
 } from "@octant/contracts/computer-use-plugin";
 import type { ProviderToolDefinition } from "@octant/contracts/providers";
-import type { ComputerUseHostPort, ComputerUseToolPlugin } from "@octant/plugin-api/computer-use";
+import type {
+  ComputerUseHostPort,
+  ComputerUseToolPlugin,
+} from "@octant/plugin-host/ports/computer-use";
 
 /**
  * Full Computer use guidance, returned by the tool's `help` operation so the

@@ -19,6 +19,24 @@ export interface MobileSpeechReadiness {
   readonly synthesis: MobileTranscriptionReadiness;
 }
 
+/** What the computer says of its own Voice, or `undefined` when it gave no answer to read. */
+export async function readMobileSpeechStatus(input: {
+  readonly transport: MobileRemoteTransport;
+  readonly signal?: AbortSignal;
+}): Promise<SpeechStatusResponse | undefined> {
+  try {
+    const response = await input.transport.authenticatedFetch({
+      method: "GET",
+      path: STATUS_PATH,
+      ...(input.signal === undefined ? {} : { signal: input.signal }),
+    });
+    if (!response.ok) return undefined;
+    return decodeHostAnswer(SpeechStatusResponse)(await response.json());
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Whether the paired computer will transcribe a clip from this phone, and read
  * a reply aloud to it, right now. Anything but the host's own `ready` reads as
@@ -30,19 +48,11 @@ export async function readMobileSpeechReadiness(input: {
   readonly transport: MobileRemoteTransport;
   readonly signal?: AbortSignal;
 }): Promise<MobileSpeechReadiness> {
-  const unavailable = { transcription: "unavailable", synthesis: "unavailable" } as const;
-  try {
-    const response = await input.transport.authenticatedFetch({
-      method: "GET",
-      path: STATUS_PATH,
-      ...(input.signal === undefined ? {} : { signal: input.signal }),
-    });
-    if (!response.ok) return unavailable;
-    const status = decodeHostAnswer(SpeechStatusResponse)(await response.json());
-    return { transcription: status.transcription.status, synthesis: status.synthesis.status };
-  } catch {
-    return unavailable;
-  }
+  const status = await readMobileSpeechStatus(input);
+  return {
+    transcription: status?.transcription.status ?? "unavailable",
+    synthesis: status?.synthesis.status ?? "unavailable",
+  };
 }
 
 /** Whether the paired computer will transcribe a clip from this phone right now. */

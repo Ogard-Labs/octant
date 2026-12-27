@@ -33,6 +33,7 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { HarnessApprovalLostPanel, HarnessApprovalPanel } from "./HarnessApprovalPanel";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
+import { ToolHead, ToolPart } from "../surface/ToolParts";
 import "./native-harness.css";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
@@ -47,8 +48,12 @@ export interface NativeHarnessSessionCardProps {
   readonly refreshIntervalMs?: number;
   /** Rows a host adds after the session's own facts, in the same form. */
   readonly facts?: ReactNode;
-  /** What stands in the card's place when the thread has no session. */
+  /** What stands under the agents when the thread has no session. */
   readonly withoutSession?: ReactNode;
+  /** The thread's agents: under what the session asks, over its numbers. */
+  readonly children?: ReactNode;
+  /** One agent's own page is open: only what asks the person stands over it. */
+  readonly asksOnly?: boolean;
 }
 
 /** The session's state on the shared chip, in the tone every state list uses. */
@@ -70,8 +75,9 @@ function statusTone(status: NativeHarnessSessionStatus): StatusTone {
 }
 
 /**
- * The harness session for one thread: its status, the routing decisions that
- * were made, and what the advisor did. The follow-ups a reply suggests are
+ * The harness session for one thread, around the agents it runs: what waits
+ * on the person over them, and under them its status, the routing decisions
+ * that were made, and what the advisor did. The follow-ups a reply suggests are
  * the thread's on every provider and show over its composer instead.
  */
 export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
@@ -230,9 +236,25 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
   if (view === undefined) {
     // The Agents tab mounts this card above the run hierarchy, which shows
     // the tab's one loading line; a second spinner here stacked two.
-    return error === undefined ? null : <OctantAlert tone="warning">{error}</OctantAlert>;
+    return (
+      <>
+        {error === undefined ? null : (
+          <OctantAlert layout="row" tone="warning">
+            {error}
+          </OctantAlert>
+        )}
+        {props.children}
+      </>
+    );
   }
-  if (view === null) return props.withoutSession ?? null;
+  if (view === null)
+    return (
+      <>
+        {null}
+        {props.children}
+        {props.asksOnly === true ? null : props.withoutSession}
+      </>
+    );
   const statsInput = sessionStatsInputOf(view);
   // The session's own token sums stay out: the thread's figure is one row of
   // the facts, "Used by this thread", read as the composer's popover and the
@@ -244,22 +266,40 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
   const paused = nativeHarnessSessionHeld(view.session.status);
   const restarts = nativeHarnessRestartsLabel(view.session.cutovers);
 
-  return (
-    <section aria-label="Agent coordination" className="native-harness-card">
-      <div className="native-harness-card__head">
-        <h3>Agent coordination</h3>
-        <OctantStatusChip tone={statusTone(view.session.status)}>
-          {nativeHarnessStatusLabel(view.session.status)}
-        </OctantStatusChip>
-        <OctantButton disabled={busy} onClick={() => void pauseOrResume()} variant="outline">
-          {paused ? "Resume" : "Pause"}
-        </OctantButton>
-      </div>
-      {view.session.detail === undefined ? null : (
-        <p className="native-harness-card__detail">{view.session.detail}</p>
-      )}
+  const answered = view.questions.filter(
+    (question) => question.status === "answered" && question.questionnaire !== undefined,
+  );
+  const steering = view.steering ?? [];
+  // Nothing here is drawn for a session that runs and asks nothing.
+  const asks =
+    paused ||
+    refusal !== undefined ||
+    pendingApproval !== undefined ||
+    pendingQuestion !== undefined ||
+    steering.length > 0 ||
+    answered.length > 0;
+  const pause = (
+    <OctantButton
+      disabled={busy}
+      onClick={() => void pauseOrResume()}
+      size={paused ? "default" : "sm"}
+      type="button"
+      variant={paused ? "outline" : "ghost"}
+    >
+      {paused ? "Resume" : "Pause"}
+    </OctantButton>
+  );
+  const top = !asks ? null : (
+    <section aria-label="Waiting for you" className="agents-session__asks">
+      {paused ? (
+        <ToolHead
+          actions={pause}
+          title={nativeHarnessStatusLabel(view.session.status)}
+          {...(view.session.detail === undefined ? {} : { note: view.session.detail })}
+        />
+      ) : null}
       {refusal === undefined ? null : (
-        <OctantAlert className="native-harness-card__detail" tone="warning">
+        <OctantAlert layout="row" tone="warning">
           {refusal}
         </OctantAlert>
       )}
@@ -284,9 +324,9 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
           onDecide={(decision, commandHosts) => void decideApproval(decision, commandHosts)}
         />
       )}
-      {view.steering === undefined || view.steering.length === 0 ? null : (
+      {steering.length === 0 ? null : (
         <ul aria-label="Notes for the running turn" className="native-harness-steering">
-          {view.steering.map((note) => (
+          {steering.map((note) => (
             <li key={note.id}>
               <span className="native-harness-steering__status">
                 {note.status === "queued" ? "queued" : "delivered"}
@@ -296,21 +336,17 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
           ))}
         </ul>
       )}
-      {view.questions
-        .filter(
-          (question) => question.status === "answered" && question.questionnaire !== undefined,
-        )
-        .map((question) =>
-          question.questionnaire === undefined || question.answer === undefined ? null : (
-            <QuestionnaireSummary
-              key={String(question.id)}
-              prompt={question.prompt}
-              questionnaire={question.questionnaire}
-              answer={question.answer}
-              files={question.answerAttachments}
-            />
-          ),
-        )}
+      {answered.map((question) =>
+        question.questionnaire === undefined || question.answer === undefined ? null : (
+          <QuestionnaireSummary
+            key={String(question.id)}
+            prompt={question.prompt}
+            questionnaire={question.questionnaire}
+            answer={question.answer}
+            files={question.answerAttachments}
+          />
+        ),
+      )}
       {pendingQuestion === undefined ? null : pendingQuestion.secret === true ? (
         <ProviderQuestionCard
           key={String(pendingQuestion.id)}
@@ -392,59 +428,78 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
           </div>
         </form>
       )}
-      <dl className="native-harness-card__facts">
-        <dt>Model</dt>
-        {/* The id stays in the tooltip for a person who must copy it. */}
-        <dd title={display.label(view.session.lead.modelId)}>
-          {displayModelName(view.session.lead.modelId, display.label)}
-        </dd>
-        <dt>Turns</dt>
-        <dd>{view.session.turnsRun}</dd>
-        {restarts === undefined ? null : (
-          <>
-            <dt>Restarted from a summary</dt>
-            <dd>{restarts}</dd>
-          </>
+    </section>
+  );
+  const facts = (
+    <>
+      <ToolPart
+        actions={
+          paused ? undefined : (
+            <>
+              <OctantStatusChip tone={statusTone(view.session.status)}>
+                {nativeHarnessStatusLabel(view.session.status)}
+              </OctantStatusChip>
+              {pause}
+            </>
+          )
+        }
+        label="Session"
+      >
+        {paused || view.session.detail === undefined ? null : (
+          <p className="native-harness-card__detail">{view.session.detail}</p>
         )}
-        {stats.length === 0 ? null : (
-          <>
-            {/* How the coordination session's own requests ran, lead and
-                helpers: cache, speed, first token. */}
-            <dt>Session stats</dt>
-            <dd className="native-harness-card__stats" data-testid="native-harness-stats">
-              {stats.map((stat) =>
-                stat.hint === undefined ? (
-                  <span key={stat.key}>{stat.text}</span>
-                ) : (
-                  <OctantTooltip key={stat.key} label={stat.hint} side="top">
-                    <span data-hinted="true">{stat.text}</span>
-                  </OctantTooltip>
-                ),
-              )}
-            </dd>
-          </>
-        )}
-        {props.facts}
-      </dl>
+        <dl className="native-harness-card__facts">
+          <dt>Model</dt>
+          {/* The id stays in the tooltip for a person who must copy it. */}
+          <dd title={display.label(view.session.lead.modelId)}>
+            {displayModelName(view.session.lead.modelId, display.label)}
+          </dd>
+          <dt>Turns</dt>
+          <dd>{view.session.turnsRun}</dd>
+          {restarts === undefined ? null : (
+            <>
+              <dt>Restarted from a summary</dt>
+              <dd>{restarts}</dd>
+            </>
+          )}
+          {stats.length === 0 ? null : (
+            <>
+              {/* How the coordination session's own requests ran, lead and
+                  helpers: cache, speed, first token. */}
+              <dt>Session stats</dt>
+              <dd className="native-harness-card__stats" data-testid="native-harness-stats">
+                {stats.map((stat) =>
+                  stat.hint === undefined ? (
+                    <span key={stat.key}>{stat.text}</span>
+                  ) : (
+                    <OctantTooltip key={stat.key} label={stat.hint} side="top">
+                      <span data-hinted="true">{stat.text}</span>
+                    </OctantTooltip>
+                  ),
+                )}
+              </dd>
+            </>
+          )}
+          {props.facts}
+        </dl>
+      </ToolPart>
       {view.tasks === undefined || view.tasks.length === 0 ? null : (
-        <>
-          <h4>Tasks</h4>
-          <ul className="native-harness-card__list" aria-label="Lead tasks">
+        <ToolPart count={view.tasks.length} label="Tasks">
+          <ul aria-label="Lead tasks" className="tool-rows">
             {view.tasks.map((task, index) => (
-              <li key={index}>
-                <span className="native-harness-steering__status">
-                  {nativeHarnessTaskLabel(task.status)}
-                </span>{" "}
-                {task.title}
+              <li className="tool-row" key={index}>
+                <span className="tool-row__name" title={task.title}>
+                  {task.title}
+                </span>
+                <span className="tool-row__meta">{nativeHarnessTaskLabel(task.status)}</span>
               </li>
             ))}
           </ul>
-        </>
+        </ToolPart>
       )}
       {view.routes.length === 0 ? null : (
-        <>
-          <h4>Routing</h4>
-          <ul className="native-harness-card__list">
+        <ToolPart label="Routing">
+          <ul className="agents-session__log">
             {view.routes.slice(-5).map((decision, index) => (
               <li
                 className={`native-harness-route native-harness-route--${decision.kind}`}
@@ -454,25 +509,36 @@ export function NativeHarnessSessionCard(props: NativeHarnessSessionCardProps) {
               </li>
             ))}
           </ul>
-        </>
+        </ToolPart>
       )}
       {view.interventions.length === 0 ? null : (
-        <>
-          <h4>Advisor</h4>
-          <ul className="native-harness-card__list">
+        <ToolPart label="Advisor">
+          <ul className="agents-session__log">
             {view.interventions.slice(-5).map((intervention) => (
               <li key={String(intervention.id)}>
                 <strong>{intervention.kind}</strong> {nativeHarnessInterventionText(intervention)}
               </li>
             ))}
           </ul>
+        </ToolPart>
+      )}
+    </>
+  );
+
+  return (
+    <>
+      {top === null && error === undefined ? null : (
+        <>
+          {error === undefined ? null : (
+            <OctantAlert layout="row" tone="danger">
+              {error}
+            </OctantAlert>
+          )}
+          {top}
         </>
       )}
-      {error === undefined ? null : (
-        <OctantAlert className="native-harness-panel__error" tone="danger">
-          {error}
-        </OctantAlert>
-      )}
-    </section>
+      {props.children}
+      {props.asksOnly === true ? null : facts}
+    </>
   );
 }

@@ -229,6 +229,14 @@ function openIssueOnHome(url: string, init?: RequestInit): Response | undefined 
   return undefined;
 }
 
+/** What agents remember stands on a tab of its own on the Project's page. */
+async function openProjectMemory(
+  user: ReturnType<typeof userEvent.setup>,
+  overview: HTMLElement,
+): Promise<void> {
+  await user.click(await within(overview).findByRole("tab", { name: /^Memory/ }));
+}
+
 describe("App", () => {
   it("keeps thread-pane inputs stable when only its parent renders again", async () => {
     paneBoundary.observing = true;
@@ -733,6 +741,8 @@ describe("App", () => {
       // The planner's window puts its thread back; the composer's opens Home.
       if (source === "composer") await backFromLaunchHome(user);
       if (source === "planner") {
+        // The page opens on its threads and says a proposal waits.
+        await user.click(await screen.findByRole("button", { name: "Review" }, { timeout: 8000 }));
         await user.click(
           await screen.findByRole("button", { name: "Review and approve" }, { timeout: 8000 }),
         );
@@ -1714,8 +1724,8 @@ describe("App", () => {
         "Back",
         "Forward",
         "Search",
+        "New coordinator",
         "New thread",
-        "New thread options",
       ]);
       for (const name of [
         "Show sidebar",
@@ -1723,7 +1733,7 @@ describe("App", () => {
         "Forward",
         "Search",
         "New thread",
-        "New thread options",
+        "New coordinator",
       ]) {
         expect(screen.getAllByRole("button", { name }), name).toHaveLength(1);
       }
@@ -2193,7 +2203,7 @@ describe("App", () => {
 
     expect(await screen.findByRole("heading", { name: "Archive" })).toBeVisible();
     expect(await screen.findByText("Retired chat")).toBeVisible();
-    expect(screen.getByLabelText("Filter archive by Project")).toBeVisible();
+    expect(screen.getByRole("button", { name: /^Filter/ })).toBeVisible();
     expect(screen.queryByText("Chat")).toBeNull();
     expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining("/api/chat/archived?limit=50"),
@@ -4306,7 +4316,7 @@ describe("App", () => {
     await user.click(screen.getByRole("option", { name: "GPT-5" }));
 
     await openSettingsFromSidebar(user);
-    fireEvent.click(await screen.findByRole("button", { name: "Providers & Models" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Models" }));
     // An endpoint's Use switch is on its detail page; its row says Off.
     await user.click(await screen.findByRole("link", { name: /^Primary Gateway,/ }));
     await user.click(await screen.findByRole("switch", { name: "Use Primary Gateway" }));
@@ -5313,7 +5323,8 @@ describe("App", () => {
     expect(within(row).getByText("feature/sidebar")).toBeVisible();
 
     await openSettingsFromSidebar(user);
-    fireEvent.click(await screen.findByRole("button", { name: "Sidebar" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Appearance" }));
+    await user.click(await screen.findByRole("tab", { name: "Sidebar" }));
     await user.click(
       within(await screen.findByRole("group", { name: "Sidebar view" })).getByRole("button", {
         name: "Project tree",
@@ -5346,7 +5357,8 @@ describe("App", () => {
     // The saved choice comes back with the page, so the layout is a persisted
     // setting rather than renderer state that dies with the surface.
     await openSettingsFromSidebar(user);
-    fireEvent.click(await screen.findByRole("button", { name: "Sidebar" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Appearance" }));
+    await user.click(await screen.findByRole("tab", { name: "Sidebar" }));
     await user.click(
       within(await screen.findByRole("group", { name: "Sidebar view" })).getByRole("button", {
         name: "Project tree",
@@ -5469,6 +5481,7 @@ describe("App", () => {
     await openSidebarProject(user, "Octant");
     const overview = (await screen.findByDisplayValue("Octant")).closest(".project-overview");
     if (!(overview instanceof HTMLElement)) throw new Error("Expected Octant Overview.");
+    await openProjectMemory(user, overview);
     expect(await within(overview).findByText("Keep this Project's memory visible.")).toBeVisible();
     expect(document.querySelector("#environment-hub, #context-sidebar")).toBeNull();
     expect(screen.queryByRole("tab", { name: "Project memory" })).not.toBeInTheDocument();
@@ -5568,6 +5581,7 @@ describe("App", () => {
   });
 
   it("opens memory for the invoking Chat Project instead of the globally active split", async () => {
+    const user = userEvent.setup();
     const betaMemory = deferred<Awaited<ReturnType<ProjectClient["memory"]>>>();
     const firstChatProject = {
       id: projectId,
@@ -5665,11 +5679,13 @@ describe("App", () => {
     const alphaOverview = await screen.findByDisplayValue("Project Alpha");
     const alphaProject = alphaOverview.closest(".project-overview");
     if (!(alphaProject instanceof HTMLElement)) throw new Error("Expected Project Alpha overview.");
+    await openProjectMemory(user, alphaProject);
     const alphaMemory = await within(alphaProject).findByRole("region", { name: "Project memory" });
     expect(await within(alphaMemory).findByText("Memory 1")).toBeVisible();
 
     const betaOverview = screen.getByDisplayValue("Project Beta").closest(".project-overview");
     if (!(betaOverview instanceof HTMLElement)) throw new Error("Expected Project Beta overview.");
+    await openProjectMemory(user, betaOverview);
     const betaMemoryRegion = within(betaOverview).getByRole("region", { name: "Project memory" });
     expect(within(betaMemoryRegion).queryByText("Memory 1")).not.toBeInTheDocument();
     expect(within(betaMemoryRegion).getByRole("button", { name: "Add memory" })).toBeDisabled();
@@ -5762,13 +5778,15 @@ describe("App", () => {
     const alphaOverview = await screen.findByDisplayValue("Project Alpha");
     const alphaProject = alphaOverview.closest(".project-overview");
     if (!(alphaProject instanceof HTMLElement)) throw new Error("Expected Project Alpha overview.");
-    expect(within(alphaProject).getByRole("button", { name: "Manage Memory" })).toBeVisible();
+    await openProjectMemory(user, alphaProject);
+    expect(within(alphaProject).getByRole("region", { name: "Project memory" })).toBeVisible();
 
     await user.click(screen.getByDisplayValue("Project Beta"));
     const betaOverview = screen.getByDisplayValue("Project Beta").closest(".project-overview");
     if (!(betaOverview instanceof HTMLElement)) throw new Error("Expected Project Beta overview.");
     expect(within(betaOverview).queryByText("Project Alpha")).not.toBeInTheDocument();
-    expect(within(betaOverview).getByRole("button", { name: "Manage Memory" })).toBeVisible();
+    await openProjectMemory(user, betaOverview);
+    expect(within(betaOverview).getByRole("region", { name: "Project memory" })).toBeVisible();
     await waitFor(() => expect(projectApi.memory).toHaveBeenCalledWith(otherProjectId));
   });
 
@@ -5864,6 +5882,7 @@ describe("App", () => {
     const alphaOverview = await screen.findByDisplayValue("Project Alpha");
     const alphaProject = alphaOverview.closest(".project-overview");
     if (!(alphaProject instanceof HTMLElement)) throw new Error("Expected Project Alpha overview.");
+    await openProjectMemory(user, alphaProject);
     const alphaMemory = await within(alphaProject).findByRole("region", { name: "Project memory" });
     await within(alphaMemory).findByText("Alpha remembers the roadmap.");
 
@@ -6072,10 +6091,17 @@ describe("App", () => {
       const openEnvironmentCard = async () => {
         const existing = screen.queryByRole("region", { name: "Environment" });
         if (existing !== null) return existing;
-        const buttons = await screen.findAllByRole("button", { name: "Environment" });
-        const target = buttons[0];
-        if (target === undefined) throw new Error("Expected Environment button");
-        await user.click(target);
+        // Beside an open tool Environment is one line, and the line opens the card.
+        const findLine = () =>
+          screen.queryByRole("button", { name: /^Environment/, expanded: false });
+        if (findLine() === null) {
+          const buttons = await screen.findAllByRole("button", { name: "Environment" });
+          const target = buttons[0];
+          if (target === undefined) throw new Error("Expected Environment button");
+          await user.click(target);
+        }
+        const line = findLine();
+        if (line !== null) await user.click(line);
         return await screen.findByRole("region", { name: "Environment" });
       };
       if (openedFrom === "Environment") {
@@ -6725,7 +6751,8 @@ describe("App", () => {
         ...screen
           .queryAllByRole("option")
           .map((option) => option.textContent ?? "")
-          .filter((text) => text.includes(name)),
+          // Searching the messages is offered for any words, whatever pane is active.
+          .filter((text) => text.includes(name) && !text.startsWith("Search messages")),
       );
     }
     await user.keyboard("{Escape}");
@@ -6869,19 +6896,19 @@ describe("App", () => {
     expect(rows[0]).toHaveTextContent("Local · octant");
     expect(rows[0]).toHaveAttribute("title", expect.stringContaining("/Dev/Repos/octant"));
 
-    // Escape closes the list and opens the ready New Thread draft screen directly.
+    // Escape closes the list and opens Home with the ready draft in its composer.
     await user.keyboard("{Escape}");
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: "Start a thread in" })).toBeNull(),
     );
     expect(await screen.findByRole("textbox", { name: "First message" })).toBeVisible();
-    expect(screen.getByRole("heading", { name: "What are we building today?" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Home" })).toBeVisible();
 
     await user.click(composeButton("New thread"));
     await pickNewThreadProject(user, /Octant/);
 
     expect(await screen.findByRole("textbox", { name: "First message" })).toBeVisible();
-    expect(screen.getByRole("heading", { name: "What are we building today?" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Home" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Project: Octant" })).toBeVisible();
   });
 
@@ -7160,7 +7187,7 @@ describe("App", () => {
     ["Work", workHomeShellBootstrap],
     ["Code", codeHomeShellBootstrap],
   ] as const)(
-    "opens Home from the rail and New thread from the compose button as two different screens in %s",
+    "opens the same Home from the rail and from New thread in %s",
     async (_mode, bootstrapFor) => {
       const user = userEvent.setup();
       render(
@@ -7177,9 +7204,7 @@ describe("App", () => {
 
       await user.click(home());
       const page = await screen.findByRole("region", { name: "Home" });
-      expect(
-        within(page).getByRole("heading", { level: 1, name: "What are we building today?" }),
-      ).toBeVisible();
+      expect(within(page).getByRole("heading", { level: 1, name: /^Good / })).toBeVisible();
       expect(home()).toHaveAttribute("aria-current", "page");
       // Home opens on New thread's own composer, the only one on screen.
       expect(await within(page).findByRole("textbox", { name: "First message" })).toBeVisible();
@@ -7187,10 +7212,12 @@ describe("App", () => {
 
       await user.click(composeButton("New thread"));
       await pickNewThreadProject(user, /Octant/);
-      expect(await screen.findByRole("button", { name: "Project: Octant" })).toBeVisible();
-      expect(screen.getByRole("textbox", { name: "First message" })).toBeVisible();
-      expect(screen.queryByRole("region", { name: "Home" })).toBeNull();
-      expect(home()).not.toHaveAttribute("aria-current");
+      const again = await screen.findByRole("region", { name: "Home" });
+      expect(await within(again).findByRole("button", { name: "Project: Octant" })).toBeVisible();
+      const composer = within(again).getByRole("textbox", { name: "First message" });
+      expect(screen.getAllByRole("textbox", { name: "First message" })).toHaveLength(1);
+      await waitFor(() => expect(composer).toHaveFocus());
+      expect(home()).toHaveAttribute("aria-current", "page");
     },
   );
 
@@ -7232,8 +7259,8 @@ describe("App", () => {
         "working-now",
         "finished",
         "recent-work",
-        "pull-requests",
         "usage",
+        "pull-requests",
         "activity",
       ]);
       view.unmount();
@@ -7261,8 +7288,10 @@ describe("App", () => {
       key: "1",
       ctrlKey: true,
     });
-    expect(await screen.findByRole("textbox", { name: "First message" })).toBeVisible();
-    expect(screen.queryByRole("region", { name: "Home" })).toBeNull();
+    const page = await screen.findByRole("region", { name: "Home" });
+    await waitFor(() =>
+      expect(within(page).getByRole("textbox", { name: "First message" })).toHaveFocus(),
+    );
   });
 
   it("opens Home from New thread's foot line, as the rail's Home does", async () => {
@@ -7335,14 +7364,16 @@ describe("App", () => {
     await user.keyboard("{Control>}n{/Control}");
     await pickNewThreadProject(user, /Strategy Docs/);
     await screen.findByRole("button", { name: "Project: Strategy Docs" });
-    expect(screen.queryByRole("region", { name: "Home" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Home" })).toBeVisible();
     await user.type(screen.getByRole("textbox", { name: "First message" }), "Keep the brief");
 
     const sidebar = within(screen.getByRole("complementary", { name: "Octant sidebar" }));
     await user.click(await sidebar.findByRole("button", { name: /Controller foundation/ }));
     await screen.findByRole("region", { name: "Thread conversation" });
+    expect(screen.queryByRole("region", { name: "Home" })).toBeNull();
     await user.keyboard("{Control>}n{/Control}");
     await screen.findByRole("button", { name: "Project: Strategy Docs" });
+    expect(screen.getByRole("region", { name: "Home" })).toBeVisible();
     expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue("Keep the brief");
     expect(screen.queryByRole("dialog", { name: "Start a thread in" })).toBeNull();
     expect((await shell.bootstrap()).workspace.activeMode).toBe("work");
@@ -7382,7 +7413,7 @@ describe("App", () => {
       "data-forge-state",
       "open",
     );
-    expect(within(issue).getByText("#42")).toHaveAttribute("data-forge-state", "open");
+    expect(within(issue).getByText("#42")).toBeVisible();
     await user.click(issue);
 
     expect(screen.queryByRole("region", { name: "Home" })).toBeNull();

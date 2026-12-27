@@ -177,7 +177,7 @@ export function HostMemoryLimits({ client, memory, onSaved }: HostMemoryLimitsPr
               />
             </SettingRow>
             <SettingRow
-              description={`Each from ${HOST_MEMORY_LIMIT_MIN_GB} to ${HOST_MEMORY_LIMIT_MAX_GB} GB, used as entered however much memory the computer has.`}
+              description={`Each from ${HOST_MEMORY_LIMIT_MIN_GB} to ${HOST_MEMORY_LIMIT_MAX_GB} GB, used as entered.`}
               label="Apply custom limits"
               more="They change when Octant frees idle work, never what a running turn does."
               scope="host"

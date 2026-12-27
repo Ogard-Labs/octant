@@ -15,34 +15,34 @@ import {
 
 /**
  * Octant's own Home in reading order: what needs the person, what works, what
- * finished, then the recent work that stands in for them, with pull requests
- * under it and the plan's limits and the week's numbers beside it.
+ * finished, then the recent work that stands in for them, with the plan's
+ * limits, the person's pull requests and the week's numbers beside it.
  */
 const DEFAULT_SECTIONS: HomeSections = [
   { id: "needs-you", column: "main" },
   { id: "working-now", column: "main" },
   { id: "finished", column: "main" },
   { id: "recent-work", column: "main" },
-  { id: "pull-requests", column: "main" },
   { id: "usage", column: "side" },
+  { id: "pull-requests", column: "side" },
   { id: "activity", column: "side" },
 ];
 
-/** The reads that answer with numbers rather than rows; they stand beside the work. */
-const NUMBER_READS: ReadonlySet<HomeWidgetRead> = new Set([
+/** The reads that answer with numbers or a pull request's few words; they stand beside the work. */
+const SIDE_READS: ReadonlySet<HomeWidgetRead> = new Set([
   "plan-usage",
+  "pull-requests",
   "turns-by-hour",
   "activity",
 ]);
-const NUMBER_WIDGETS: ReadonlySet<string> = new Set(["usage", "today", "activity"]);
+const SIDE_WIDGETS: ReadonlySet<string> = new Set(["usage", "pull-requests", "today", "activity"]);
 
-/** The column a widget starts in: numbers beside the work, everything else in it. */
+/** The column a widget starts in: numbers and pull requests beside the work, everything else in it. */
 export function homeSectionColumn(widget: {
   readonly id: HomeWidgetId;
   readonly read?: HomeWidgetRead | undefined;
 }): HomeSectionColumn {
-  return NUMBER_WIDGETS.has(widget.id) ||
-    (widget.read !== undefined && NUMBER_READS.has(widget.read))
+  return SIDE_WIDGETS.has(widget.id) || (widget.read !== undefined && SIDE_READS.has(widget.read))
     ? "side"
     : "main";
 }

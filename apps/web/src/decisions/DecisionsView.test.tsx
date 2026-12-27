@@ -346,9 +346,8 @@ describe("Decisions", () => {
     expect(suggested.getByText("Two saved examples still use that format.")).toBeInTheDocument();
     expect(suggested.queryByText(suggestion.excerpt)).not.toBeInTheDocument();
     expect(suggested.queryByRole("button", { name: /Reply|Approve|Deny/ })).not.toBeInTheDocument();
-    await user.click(suggested.getByRole("button", { name: suggestion.threadTitle }));
-    expect(props.decisions.onOpenThread).toHaveBeenCalledWith(suggestion);
-    expect(props.onOpenSource).not.toHaveBeenCalled();
+    // The panel stands beside that thread, so the card neither names nor opens it.
+    expect(suggested.queryByRole("button", { name: suggestion.threadTitle })).toBeNull();
     await user.click(suggested.getByRole("button", { name: "View original" }));
     expect(props.onOpenSource).toHaveBeenCalledWith(suggestion);
     expect(suggested.queryByRole("textbox")).not.toBeInTheDocument();
@@ -398,6 +397,23 @@ describe("Decisions", () => {
     });
     expect(await screen.findByRole("alert")).toHaveTextContent("This item changed");
     expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("keeps what the thread asked and was answered under the open cards, eight at first", async () => {
+    const { props, user } = setup({ requests: [], suggestions: [] });
+    const answers = Array.from({ length: 9 }, (_, index) => ({
+      id: String(index),
+      asked: `Question ${String(index)}`,
+      answer: `Answer ${String(index)}`,
+      answeredAt: suggestion.requestedAt,
+    }));
+    render(<DecisionsView {...props} answers={answers} />);
+    expect(screen.getByText("Nothing waits for you")).toBeVisible();
+    const answered = within(screen.getByRole("region", { name: "Answered" }));
+    expect(answered.getAllByRole("listitem")).toHaveLength(8);
+    await user.click(answered.getByRole("button", { name: "Show 1 more" }));
+    expect(answered.getAllByRole("listitem")).toHaveLength(9);
+    expect(answered.getByText("Answer 8")).toBeVisible();
   });
 
   it("distinguishes an unavailable or partial read from a quiet thread", async () => {

@@ -7,7 +7,7 @@ import { createCredentialCodeTool } from "@octant/plugin-host/code-tools";
 import type {
   CodeToolOperationEntry,
   CodeToolSavedCommandEntry,
-} from "@octant/plugin-api/code-tools";
+} from "@octant/plugin-host/ports/code-tools";
 import type { ThreadSecretOperations } from "../threadSecrets/threadSecretTools";
 import { withToolFamilyHelp, type AppManagedToolSet } from "../providers/appManagedToolSet";
 

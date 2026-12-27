@@ -92,6 +92,20 @@ export const CloudDocumentReconciliation = Schema.Union([
 ]);
 export type CloudDocumentReconciliation = typeof CloudDocumentReconciliation.Type;
 
+/**
+ * One piece of an opened document's text, read-only. A piece with an anchor can
+ * be opened as a selection of its own; one without it holds something a text
+ * edit would lose.
+ */
+export const CloudDocumentPassage = Schema.Struct({
+  anchor: Schema.optional(Anchor),
+  text: Text,
+  style: Schema.optional(Schema.Literals(["title", "heading", "subheading", "bullet"])),
+  slide: Schema.optional(Schema.Int),
+});
+export type CloudDocumentPassage = typeof CloudDocumentPassage.Type;
+export const CLOUD_DOCUMENT_MAX_PASSAGES = 2_000;
+
 export const CloudDocumentOpenResult = Schema.Union([
   Rejected,
   Schema.Struct({
@@ -102,6 +116,10 @@ export const CloudDocumentOpenResult = Schema.Union([
     canCopy: Schema.Boolean,
     copyFormat: Schema.optional(Format),
     copyDestinationRef: Schema.optional(Ref),
+    /** The whole text in order, or absent where the service has none or it is too long. */
+    passages: Schema.optional(
+      Schema.Array(CloudDocumentPassage).check(Schema.isMaxLength(CLOUD_DOCUMENT_MAX_PASSAGES)),
+    ),
     pendingOperationId: Schema.optional(GuidString),
     draft: Schema.optional(
       Schema.Struct({

@@ -3,8 +3,11 @@ import "./active-work.css";
 import { threadBoardGroup, type ThreadBoardGroup } from "@octant/domain/thread-board-policy";
 import { useContext } from "react";
 import { ListedThreadActivityContext } from "../projects/threadRowShortAge";
-import { threadBoardGroupLabel } from "../threadBoard/threadBoardGrouping";
+import { PageSection } from "../surface/PageSection";
+import { threadBoardGroupLabel, threadBoardGroupNote } from "../threadBoard/threadBoardGrouping";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantEmpty } from "../ui/base/OctantEmpty";
+import { Bot } from "../ui/icons";
 import { ActiveWorkRowItem, ageAt, type ActiveWorkViewProps } from "./ActiveWorkView";
 import { useActiveWork } from "./useActiveWork";
 
@@ -20,6 +23,11 @@ export interface ActiveWorkDigestProps {
   /** Puts a thread that needs the person on the desk the digest stands beside; absent where there is no desk. */
   readonly onPin?: ActiveWorkViewProps["onOpen"];
   readonly canPin?: ActiveWorkViewProps["canOpen"];
+  /**
+   * The digest is the page and not a card over something else: every counted
+   * group has its rows, and nothing to show is said.
+   */
+  readonly whole?: boolean;
 }
 
 /** The groups the digest counts, in the Board's order; Paused and Waiting ask for nothing. */
@@ -53,17 +61,22 @@ export function ActiveWorkDigest(props: ActiveWorkDigestProps) {
     .filter(({ count }) => count > 0)
     .map(({ group, count }) => groupCount(group, count))
     .join(" · ");
+  const newestFirst = (group: ThreadBoardGroup) =>
+    inGroup(group).toSorted((left, right) => right.at.localeCompare(left.at));
+  const showAll =
+    props.onShowAll === undefined ? null : (
+      <OctantButton onClick={props.onShowAll} size="sm" type="button" variant="ghost">
+        Show all
+      </OctantButton>
+    );
+  if (props.whole === true) return page();
   if (summary === "") return null;
-  const needsYou = inGroup("needs-you").toSorted((left, right) => right.at.localeCompare(left.at));
+  const needsYou = newestFirst("needs-you");
   return (
     <section aria-label="Active work" className="active-work-digest">
       <header className="active-work-digest__head oct-meta">
         <h3>{summary}</h3>
-        {props.onShowAll === undefined ? null : (
-          <OctantButton onClick={props.onShowAll} size="sm" type="button" variant="ghost">
-            Show all
-          </OctantButton>
-        )}
+        {showAll}
       </header>
       {needsYou.length === 0 ? null : (
         <ul className="active-work__rows">
@@ -95,4 +108,52 @@ export function ActiveWorkDigest(props: ActiveWorkDigestProps) {
       )}
     </section>
   );
+
+  /** The groups as a list page's parts; Show all stands on the first of them. */
+  function page() {
+    const parts = COUNTED_GROUPS.map((group) => ({ group, rows: newestFirst(group) })).filter(
+      ({ rows }) => rows.length > 0,
+    );
+    const asking = props.hosts.some((host) => readings.get(host.hostId)?.status === "loading");
+    return (
+      <section aria-label="Active work" className="active-work-digest active-work-digest--whole">
+        {parts.length > 0 || asking ? null : (
+          <OctantEmpty
+            detail="Threads that are working, need you or have finished show here."
+            icon={<Bot size={24} />}
+            layout="line"
+            title="Nothing is running and nothing waits for you"
+          />
+        )}
+        {parts.map(({ group, rows }, index) => (
+          <PageSection
+            actions={index === 0 ? showAll : undefined}
+            ariaLabel={`${threadBoardGroupLabel(group)} (${String(rows.length)})`}
+            count={rows.length}
+            key={group}
+            label={threadBoardGroupLabel(group)}
+            note={threadBoardGroupNote(group)}
+          >
+            <ul className="page-list">
+              {rows.slice(0, DIGEST_ROWS).map(({ host, row, at }) => (
+                <li key={`${host.hostId}:${row.mode}:${row.threadId}:${row.runId ?? ""}`}>
+                  <div className="page-row">
+                    <ActiveWorkRowItem
+                      at={at}
+                      host={host}
+                      now={now}
+                      row={row}
+                      {...(props.canOpen(host, row)
+                        ? { onOpen: () => props.onOpen(host, row) }
+                        : {})}
+                    />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </PageSection>
+        ))}
+      </section>
+    );
+  }
 }

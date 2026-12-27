@@ -31,6 +31,12 @@ describe("ZenBar", () => {
     // the answer; the bar's copy meant asking in one place and reading in
     // another.
     expect(within(bar).queryByRole("textbox")).not.toBeInTheDocument();
+    // Navigator wears the same robot here as on the rail.
+    expect(
+      within(bar)
+        .getByRole("button", { name: "Navigator" })
+        .querySelector(".octant-icon-bot-sparkle"),
+    ).toBeInTheDocument();
 
     fireEvent.click(within(bar).getByRole("button", { name: "Exit Zen" }));
     expect(onExit).toHaveBeenCalledOnce();
@@ -38,7 +44,7 @@ describe("ZenBar", () => {
     expect(onHide).toHaveBeenCalledOnce();
   });
 
-  it("writes the way out in words and leaves at most three keys as glyphs alone", () => {
+  it("writes the places a person goes to and the way out in words, and leaves two keys as glyphs", () => {
     render(
       <ZenBar
         collapsed={false}
@@ -59,10 +65,32 @@ describe("ZenBar", () => {
     ).toBeVisible();
     const glyphsAlone = buttons.filter((button) => (button.textContent ?? "").trim() === "");
     expect(glyphsAlone.map((button) => button.getAttribute("aria-label"))).toEqual([
-      "Navigator",
       "Appearance",
       "Hide Navigator bar",
     ]);
+  });
+
+  it("says which sheet is open on the key that opened it", () => {
+    render(
+      <ZenBar
+        collapsed={false}
+        onExit={() => undefined}
+        onOpenAdd={() => undefined}
+        onOpenAppearance={() => undefined}
+        onOpenNavigator={() => undefined}
+        onOpenThreads={() => undefined}
+        open="add"
+      />,
+    );
+    const expanded = (name: string) =>
+      screen.getByRole("button", { name }).getAttribute("aria-expanded");
+    expect(["Threads", "Add", "Navigator", "Appearance"].map(expanded)).toEqual([
+      "false",
+      "true",
+      "false",
+      "false",
+    ]);
+    expect(expanded("Exit Zen")).toBeNull();
   });
 
   it("names a glyph alone in a tooltip and gives a key that shows its name none", async () => {
@@ -83,11 +111,12 @@ describe("ZenBar", () => {
     expect(screen.getByRole("button", { name: "Threads" })).toHaveFocus();
     await user.tab();
     await user.tab();
-    expect(screen.getByRole("button", { name: "Navigator" })).toHaveFocus();
-    expect(await screen.findByRole("tooltip")).toHaveTextContent("Navigator");
-    // Back on Add, whose name is on the key: nothing above it says it again.
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Appearance" })).toHaveFocus();
+    expect(await screen.findByRole("tooltip")).toHaveTextContent("Appearance");
+    // Back on Navigator, whose name is on the key: nothing above it says it again.
     await user.tab({ shift: true });
-    expect(screen.getByRole("button", { name: "Add" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Navigator" })).toHaveFocus();
     await waitFor(() => expect(screen.queryByRole("tooltip")).not.toBeInTheDocument());
   });
 

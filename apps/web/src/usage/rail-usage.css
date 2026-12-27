@@ -31,7 +31,7 @@
 }
 
 .rail-usage-ring__track {
-  stroke: color-mix(in oklab, var(--oct-fg) 12%, transparent);
+  stroke: color-mix(in oklab, var(--oct-wash-ink) 12%, transparent);
 }
 
 .rail-usage-ring__arc {
@@ -123,7 +123,7 @@
   height: 4px;
   overflow: hidden;
   border-radius: var(--oct-radius-pill);
-  background: color-mix(in oklab, var(--oct-fg) 12%, transparent);
+  background: color-mix(in oklab, var(--oct-wash-ink) 12%, transparent);
 }
 
 .rail-usage-card__bar > span {

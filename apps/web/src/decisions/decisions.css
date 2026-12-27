@@ -1,7 +1,5 @@
 .decisions-view__dock {
-  min-height: 0;
   height: 100%;
-  padding: var(--oct-space-3);
   overflow: auto;
 }
 
@@ -14,7 +12,69 @@
 
 .decisions-view {
   container: inbox-cards / inline-size;
-  gap: var(--oct-space-4);
+  gap: var(--oct-space-6);
+}
+
+.decisions-view .tool-part > .decisions-view__group {
+  padding-block-start: var(--oct-space-1);
+}
+
+/* An answer the thread already has: what was asked in the quiet ink, what the
+   person said under it in the reading ink, and when, at the end. */
+.answered-decision {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px var(--oct-space-3);
+  padding-block: var(--oct-space-2);
+  border-bottom: 1px solid var(--oct-border-faint);
+}
+
+.answered-decision > p {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.answered-decision__asked,
+.answered-decision__at {
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+.answered-decision__at {
+  font-variant-numeric: tabular-nums;
+}
+
+.answered-decision__answer {
+  grid-column: 1 / -1;
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-detail);
+}
+
+.answered-decision__more {
+  margin-block-start: var(--oct-space-2);
+  margin-inline-start: calc(-1 * var(--oct-space-2));
+  justify-self: start;
+}
+
+.page-section > .decisions-view__group {
+  padding-block-start: var(--oct-space-3);
+}
+
+/* The computers stand in one column, however long the states before them are. */
+.decisions-view__computer {
+  width: 128px;
+  justify-content: flex-end;
+}
+
+@container page-list (width < 560px) {
+  .decisions-view__computer {
+    width: auto;
+  }
 }
 
 .decisions-view__group :is(h2, h3, p) {

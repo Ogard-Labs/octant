@@ -136,7 +136,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.project-work__intro,
 .project-work__report-head {
   display: flex;
   align-items: center;
@@ -228,12 +227,4 @@
   grid-column: 2;
   margin: 0;
   overflow-wrap: anywhere;
-}
-
-.project-rail-unread {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline-end: 0;
-  color: var(--oct-accent-fg);
-  font-size: var(--oct-text-xs);
 }

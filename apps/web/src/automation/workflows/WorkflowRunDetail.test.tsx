@@ -1,6 +1,6 @@
 import { SCRIPTED_WORKFLOW_PAUSE_REASONS } from "@octant/contracts/scripted-workflows";
 import type { ScriptedWorkflowRouteQuestion } from "@octant/contracts/scripted-workflow-routes";
-import { ASK_PRESENTATION } from "@octant/theme/status-presentation";
+import { NEEDS_YOU_PRESENTATION } from "@octant/theme/status-presentation";
 import { RUN_STATUS_PRESENTATION } from "@octant/theme/work-presentation";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -259,7 +259,7 @@ describe("the workflow run detail", () => {
     expect(within(dialog).getByText("Ends the run. Nothing more of it runs.")).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Stop run" })).toHaveAttribute(
       "data-variant",
-      "destructive",
+      "danger",
     );
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(props.onButton).not.toHaveBeenCalled();
@@ -267,6 +267,13 @@ describe("the workflow run detail", () => {
     await user.click(screen.getByRole("button", { name: "Stop run…" }));
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Stop run" }));
     expect(props.onButton).toHaveBeenCalledExactlyOnceWith("cancel");
+  });
+
+  it("a run that only goes on has Stop run at its head's end and no row of buttons", () => {
+    renderDetail(workflowRunFixture("running"));
+    expect(screen.queryByRole("group", { name: "Run actions" })).toBeNull();
+    const head = screen.getByRole("heading", { level: 2 }).parentElement;
+    expect(within(head as HTMLElement).getByRole("button", { name: "Stop run…" })).toBeVisible();
   });
 
   it("Stop run stands last and quiet, whatever order the host lists its buttons in", () => {
@@ -420,7 +427,7 @@ describe("the workflow run detail", () => {
     ["is paused", workflowPausedRunFixture("cut-off").run, "Paused"],
     ["is suspended", workflowRunFixture("suspended").run, "Suspended"],
     ["is being stopped", { status: "cancelling" }, "Cancelling"],
-    ["waits for an answer", workflowRunFixture("needs-you").run, "Input"],
+    ["waits for an answer", workflowRunFixture("needs-you").run, "Needs you"],
     ["waits for a time", { waiting: { on: "time" } }, "Waiting"],
     ["runs a command", { waiting: { on: "command" } }, "Working"],
     ["has ended", { status: "ended", outcome: "stopped" }, "Not finished"],
@@ -430,7 +437,7 @@ describe("the workflow run detail", () => {
       run: workflowRunSummaryFixture(run),
       steps: { items: [openStep()] },
     });
-    expect(screen.getByText(`step · ${word}`)).toBeVisible();
+    expect(screen.getByText(word, { selector: ".workflow-steps__state" })).toBeVisible();
   });
 
   it("a turn that runs on under a revoked run still says Working", () => {
@@ -438,7 +445,7 @@ describe("the workflow run detail", () => {
       ...workflowRunFixture("waiting-turn"),
       run: { ...workflowRunFixture("waiting-turn").run, overlay: "revoked" },
     });
-    expect(screen.getByText("agent · Working")).toBeVisible();
+    expect(screen.getByText("Working", { selector: ".workflow-steps__state" })).toBeVisible();
   });
 
   it("a step its run ended on stops counting there", () => {
@@ -658,7 +665,7 @@ describe("the workflow run list", () => {
   it("names what a waiting run waits for", () => {
     const state = (waiting: Parameters<typeof workflowRunState>[0]["waiting"]) =>
       workflowRunState(workflowRunSummaryFixture(waiting === undefined ? {} : { waiting }), none);
-    expect(state({ on: "question" })).toEqual({ state: ASK_PRESENTATION["user-input"] });
+    expect(state({ on: "question" })).toEqual({ state: NEEDS_YOU_PRESENTATION["user-input"] });
     expect(state({ on: "command" })).toEqual({
       state: RUN_STATUS_PRESENTATION.running,
       note: "on a command",

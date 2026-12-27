@@ -37,6 +37,7 @@ import { absoluteTimeFormatter } from "../lib/relativeTime";
 import "./usageWorkspace.css";
 import "./turnDiagnostics.css";
 import { SettingsEmptyRow, SettingsFold } from "../settings/primitives";
+import { interfaceLocale } from "../theme/interfaceLocale";
 
 export interface TurnDiagnosticsWorkspaceProps {
   /** `hostHealth` adds the Host health section; without it the section is left out. */
@@ -80,7 +81,7 @@ function formatShortWhen(timestamp: string, timeZone: string, now: number): stri
   const date = new Date(timestamp);
   try {
     const year = new Intl.DateTimeFormat("en", { year: "numeric", timeZone });
-    return date.toLocaleString(undefined, {
+    return date.toLocaleString(interfaceLocale, {
       month: "short",
       day: "numeric",
       ...(year.format(date) === year.format(new Date(now)) ? {} : { year: "numeric" }),
@@ -105,7 +106,7 @@ function readAt(timestamp: string, timeZone: string): string {
 /** The app's one date style (medium date, short time), in the page's zone. */
 function formatWhen(timestamp: string, timeZone: string): string {
   try {
-    return new Date(timestamp).toLocaleString(undefined, {
+    return new Date(timestamp).toLocaleString(interfaceLocale, {
       dateStyle: "medium",
       timeStyle: "short",
       timeZone,

@@ -26,8 +26,8 @@
   --oct-settings-control-height: 28px;
   /* A box is the page with a 2% wash of ink over it and one hairline, so it
      reads as a quiet region of the page, not a raised object. */
-  --oct-settings-card-fill: color-mix(in srgb, var(--octant-text-strong) 2%, transparent);
-  --oct-settings-tile-fill: color-mix(in oklab, var(--oct-fg) 8%, transparent);
+  --oct-settings-card-fill: color-mix(in srgb, var(--oct-wash-ink) 2%, transparent);
+  --oct-settings-tile-fill: color-mix(in oklab, var(--oct-wash-ink) 8%, transparent);
   /* Rows stand on the page's ground with their text on the heading's left
      edge. What a pointer washes reaches this far past that edge, so its words
      do not touch the wash's end. */
@@ -46,7 +46,7 @@
   width: 100%;
   height: 100%;
   min-height: 0;
-  grid-template-columns: max(224px, 16rem) minmax(0, 1fr);
+  grid-template-columns: max(236px, 16.875rem) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   overflow: clip;
   overflow-clip-margin: var(--octant-stage-top, 0px);
@@ -67,7 +67,7 @@
   padding-top: var(--octant-stage-top, 0px);
   overflow: clip;
   border-inline-end: 1px solid var(--octant-pane-line, var(--octant-border-soft));
-  --settings-list-inset: var(--oct-space-3);
+  --settings-list-inset: var(--oct-space-2);
 }
 
 /* With the sidebar hidden the window's controls float over this corner, and
@@ -141,7 +141,6 @@
   padding: 0 var(--settings-list-inset) var(--oct-space-6);
   overflow-y: auto;
   overscroll-behavior-y: contain;
-  scrollbar-gutter: stable;
   /* Brings the selected page clear of the fades, not to the list's very edge
      where the bottom fade washed it out. */
   scroll-padding-block: calc(var(--oct-space-6) + var(--oct-space-2));
@@ -265,75 +264,113 @@
   }
 }
 
-/* The slot a long page keeps for its links whether or not they are drawn, so
-   neither a late section nor a taller window moves the page. Every chip shows:
-   the row wraps onto a second line where the column ends, the rows' controls'
-   edge, rather than hiding chips behind More while their boxes ran sideways
-   past the column (Limits measured 1632 against a 1216 edge). */
-.settings-view__page-head:has(> .settings-view__outline) {
-  /* The slot is most of the step to the first section, so a page whose links
-     are not drawn has no hole under its name, and drawn links stay clear of
-     the first section's heading. */
+/* A page read in parts has them as tabs under its title: the shared tabs,
+   whose first word stands on the text's edge. */
+.settings-view__parts {
+  max-width: 100%;
+  flex-wrap: wrap;
+  height: auto;
+  margin-inline-start: calc(-1 * var(--oct-space-2));
+}
+
+/* A page's own tabs take the place a page's parts have in its head. */
+.settings-section-stack > .settings-view__parts {
+  align-self: start;
+  justify-self: start;
+}
+
+.settings-view__page-head:has(+ * .settings-section-stack > .settings-view__parts) {
   margin-bottom: var(--oct-space-3);
 }
 
-.settings-view__outline {
-  min-height: 28px;
-  min-width: 0;
-  padding-inline-end: var(--oct-space-4);
+.settings-section-stack[hidden] {
+  display: none;
 }
 
-/* The chips are laid as words on lines, not as a wrapping flex row, so the
-   lines can be balanced: a flex row fills its first line and left the last
-   chip alone under it (This computer's eighth, Compaction's fifth). A line is
-   the 28px slot: a 24px chip with 2px above and below. */
-.settings-view__outline ul {
-  min-height: 28px;
-  margin: 0;
-  padding: 0;
-  line-height: 0;
-  list-style: none;
-  text-wrap: balance;
-}
-
-.settings-view__outline li {
-  display: inline-block;
-  margin-block: 2px;
-  vertical-align: top;
-}
-
-.settings-view__outline li:not(:last-child) {
-  margin-inline-end: var(--oct-space-1);
-}
-
-/* The shared chip's 8px sides. At 12px Compaction's five links needed 761px of
-   the row's 744. */
-.settings-view__outline-link {
-  display: inline-flex;
-  gap: var(--oct-space-1);
-  height: 24px;
-  align-items: center;
-  padding: 0 var(--oct-space-2);
-  border-radius: var(--oct-radius-sm);
-  background: var(--oct-fill-4);
-  color: var(--octant-text-secondary);
+/* Where the page's rows are kept in more than one place, said once at its
+   foot. */
+.settings-view__page-scope {
+  margin: var(--oct-space-8) 0 0;
+  color: var(--oct-meta);
   font-size: var(--oct-text-xs);
-  line-height: 1;
+  line-height: 1.45;
+}
+
+/* "On this page" stands in the margin after the text, where the margin has
+   room for it, and holds its place while the page scrolls. */
+.settings-view__outline {
+  display: none;
+}
+
+@container settings-frame (min-width: 1480px) {
+  .settings-view__content {
+    /* A wide window has the room: the rows keep their text on one line. */
+    --oct-settings-reading-width: 880px;
+
+    display: grid;
+    align-content: start;
+    grid-template-columns:
+      minmax(0, 1fr)
+      minmax(
+        0,
+        calc(
+          var(--oct-settings-reading-width) + var(--oct-settings-gutter) +
+            var(--oct-settings-gutter)
+        )
+      )
+      minmax(0, 1fr);
+  }
+
+  .settings-view__content > .settings-view__content-inner {
+    grid-area: 1 / 2;
+  }
+
+  .settings-view__outline {
+    position: sticky;
+    top: var(--oct-space-6);
+    display: grid;
+    width: 200px;
+    max-width: 100%;
+    max-height: calc(100dvh - 160px);
+    align-self: start;
+    align-content: start;
+    grid-area: 1 / 3;
+    margin-top: var(--oct-space-6);
+    padding-inline: var(--oct-space-2);
+    overflow-y: auto;
+  }
+}
+
+.settings-view__outline-title {
+  margin: 0;
+  padding: var(--oct-space-1) var(--oct-space-2);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+.settings-view__outline ul {
+  display: grid;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.settings-view__outline-link {
+  display: block;
+  padding: var(--oct-space-1) var(--oct-space-2);
+  border-radius: var(--oct-radius-sm);
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
+  line-height: 20px;
   text-decoration: none;
-  white-space: nowrap;
 }
 
 .settings-view__outline-link:hover {
-  background: var(--oct-fill-3);
-  color: var(--octant-text-primary);
-}
-.settings-view__outline-link:active {
-  background: var(--oct-wash-pressed);
+  color: var(--oct-fg);
 }
 
 .settings-view__outline-link[aria-current="location"] {
-  background: var(--oct-fill-2);
-  color: var(--octant-text-primary);
+  color: var(--oct-fg-strong);
 }
 
 /* Buttons on a Settings page are never plain text. An action with words is a
@@ -432,7 +469,7 @@
   }
 }
 
-/* The name stands over the search icon and the section labels. */
+/* The name stands over the search icon and the rows' icons. */
 .settings-view__list-head {
   display: flex;
   min-height: var(--oct-pane-header-h);
@@ -446,7 +483,7 @@
   margin: 0;
   color: var(--octant-text-primary);
   font-family: var(--oct-font-display);
-  font-size: var(--oct-text-lg);
+  font-size: var(--oct-text-sm);
   font-weight: var(--oct-weight-strong);
   line-height: var(--oct-leading-snug);
 }
@@ -460,7 +497,7 @@
   min-height: 0;
   flex: 0 0 auto;
   align-items: center;
-  margin: var(--oct-space-2) var(--settings-list-inset) 12px;
+  margin: var(--oct-space-1) var(--settings-list-inset) var(--oct-space-2);
   padding: 0;
   border: 0;
 }
@@ -489,23 +526,29 @@
   pointer-events: none;
 }
 
-.settings-view .settings-view__field--search .settings-view__text-input {
-  min-height: max(28px, 1.45em);
+/* The search is a row of the list until it is used, as the sidebar's is: its
+   glyph and words stand on the rows' own edges, on no face of its own. */
+.settings-view__search-input {
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 36px;
+  border: 1px solid transparent;
+  border-radius: var(--oct-radius-sm);
+  background: transparent;
   font-family: var(--oct-font-display);
-  font-size: var(--oct-text-xs);
-  padding-right: 36px;
-  padding-left: 28px;
+  font-size: var(--octant-ui-font-size);
 }
 
-.settings-view__field--search input {
-  min-height: 32px;
-  border-radius: var(--oct-radius-sm);
+.settings-view__search-input:is(:hover, :focus-visible, :not(:placeholder-shown)) {
+  background: var(--oct-fill-4);
+}
+
+.settings-view__search-input:focus-visible {
+  border-color: var(--input);
 }
 
 .settings-view
-  [data-slot="toggle-group-item"]:where(:not([data-pressed], :disabled, [data-disabled], :hover)),
-.settings-scheme
-  [role="radio"]:where([aria-checked="false"]:not(:disabled, [data-disabled], :hover)) {
+  [data-slot="toggle-group-item"]:where(:not([data-pressed], :disabled, [data-disabled], :hover)) {
   color: var(--octant-text-secondary);
 }
 
@@ -546,31 +589,27 @@
   margin-inline: -6px calc(-1 * var(--oct-space-2));
 }
 
-/* Each group wraps its .setnav-section label, so the label's own first-child
-   margin never parts two groups: the grid's gap does. */
+/* The groups have names for a screen reader alone: a gap parts fifteen rows
+   well enough for the eye. */
 .settings-navigation {
   display: grid;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-4);
   font-family: var(--oct-font-display);
 }
 
 .settings-navigation__group {
   display: grid;
   gap: 0;
+  padding: 0;
+  margin: 0;
+  list-style: none;
 }
 
-/* The group label is what separates one group of pages from the next; a
-   hairline on top of it drew two dividers where the eye needs one. The label
-   was once for screen readers only, which left one undifferentiated list. The
-   group gap and row height are kept tight so most of it fits without
-   scrolling. */
-.settings-navigation__group + .settings-navigation__group {
-  padding-top: var(--oct-space-2);
-}
-
-.settings-navigation .setnav-section,
+/* A name that wraps onto a second line keeps room above and below it. One
+   line stays at the row's own height. */
 .settings-navigation .setnav-item {
   height: auto;
+  padding-block: var(--oct-space-1);
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -579,37 +618,15 @@
   min-width: 0;
 }
 
-/* A name that wraps onto a second line keeps room above and below it. One
-   line stays at the row's own height. */
-.settings-navigation .setnav-item {
-  padding-block: var(--oct-space-1);
-}
-
-.settings-navigation .setnav-section {
-  color: var(--octant-text-secondary);
-  margin-top: 0;
-  padding: 4px 8px;
-  font-family: var(--oct-font-display);
-  text-transform: none;
-}
-
-.settings-navigation ul {
-  display: grid;
-  gap: 0;
-  padding: 0;
-  margin: 0;
-  list-style: none;
-}
-
 /* Product navigation is edge-aligned. The shared button recipe centers its
    contents, so this scoped rule must own the final alignment instead of
    relying on utility ordering. */
 .settings-navigation .setnav-item {
-  min-height: 28px;
+  min-height: 32px;
   justify-content: flex-start;
 }
 
-/* Keep destination names distinct from quieter group labels and icons. */
+/* Keep the names distinct from their quieter icons. */
 .settings-navigation .setnav-item:not(:hover, :focus-visible, [aria-current="page"]) {
   color: var(--oct-fg);
 }
@@ -698,6 +715,10 @@
     margin-inline: calc(-1 * var(--oct-space-2));
   }
 
+  .settings-view__field.settings-view__field--search {
+    margin-inline: calc(var(--settings-list-inset) - var(--oct-space-2));
+  }
+
   /* A search still shows its field above what it found, so there is nothing
      to go back to. */
   .settings-view[data-view="page"] .settings-view__back {
@@ -708,7 +729,7 @@
 /* A finger's rows, field and way back. The arrow keeps its place. */
 @media (pointer: coarse) {
   .settings-navigation .setnav-item,
-  .settings-view .settings-view__field--search .settings-view__text-input {
+  .settings-view .settings-view__search-input {
     min-height: 44px;
   }
 
@@ -914,7 +935,7 @@
 .setrow[data-setting-id="code-worktree-location"]:has(.worktree-location__control),
 .setrow[data-setting-id="troubleshoot-octant"]:has(> .setrow-control > .oct-meta),
 .setrow:has(> .setrow-control .settings-accent-wrap [aria-expanded="true"]),
-.setrow:has(> .setrow-control :is(.settings-transparency, .settings-ground-tiles)) {
+.setrow:has(> .setrow-control .settings-ground-tiles) {
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -935,8 +956,7 @@
   > .setrow-control,
 .setrow[data-setting-id="troubleshoot-octant"]:has(> .setrow-control > .oct-meta) > .setrow-control,
 .setrow:has(> .setrow-control .settings-accent-wrap [aria-expanded="true"]) > .setrow-control,
-.setrow:has(> .setrow-control :is(.settings-transparency, .settings-ground-tiles))
-  > .setrow-control {
+.setrow:has(> .setrow-control .settings-ground-tiles) > .setrow-control {
   grid-column: 1;
   grid-row: auto;
   justify-self: stretch;
@@ -1071,6 +1091,12 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--oct-space-2);
   width: 100%;
+}
+
+/* The choice and its line end where every other row's control does. */
+.voice-settings__choice {
+  justify-items: end;
+  text-align: end;
 }
 
 .voice-settings__test-controls {
@@ -1908,10 +1934,10 @@
   line-height: var(--oct-line-detail);
 }
 
-/* What a row says beyond its one sentence waits behind More, a quiet word at
-   the end of the sentence's last line. The note holds both in the sentence's
-   cell; the control spans the row's first two lines only, so opening More
-   adds height below the sentence and leaves the control where it was. */
+/* What a row says beyond its one sentence waits behind the details mark, one
+   quiet glyph at the end of the sentence's last line. The note holds both in
+   the sentence's cell; the control spans the row's first two lines only, so
+   opening it adds height below the sentence and leaves the control where it was. */
 .setrow-note {
   grid-column: 1;
   min-width: 0;
@@ -1950,17 +1976,18 @@
    summary's own padding makes the height and the margin gives it back. */
 .setrow-more__summary {
   display: inline-flex;
+  width: 24px;
   min-height: 24px;
-  margin-block: -4px;
-  padding-inline: 2px;
-  gap: 2px;
+  justify-content: center;
+  margin-block: -5px;
+  margin-inline: -4px 0;
   border-radius: var(--oct-radius-sm);
-  vertical-align: baseline;
+  vertical-align: middle;
 }
 
 .setrow-more__summary:hover,
 .setrow-more[open] > .setrow-more__summary {
-  color: var(--octant-text-secondary);
+  color: var(--oct-fg);
 }
 
 .setrow-more__body {
@@ -2209,7 +2236,7 @@ textarea.settings-view__text-input {
 .settings-appearance-preview__body {
   --oct-meta: var(--oct-muted);
   --oct-wash-selected: var(--workspace-tool-selected);
-  --oct-hairline: color-mix(in srgb, var(--oct-fg-strong) 12%, transparent);
+  --oct-hairline: color-mix(in srgb, var(--oct-wash-ink) 12%, transparent);
   display: grid;
   grid-template-columns: 28% minmax(0, 1fr) 28%;
   color: var(--oct-fg);
@@ -2361,8 +2388,6 @@ textarea.settings-view__text-input {
 .settings-appearance-preview__strip {
   gap: var(--oct-space-2) var(--oct-space-4);
   padding: var(--oct-space-2) var(--oct-space-3);
-  border-top: 1px solid var(--oct-hairline);
-  background: var(--oct-composer-strip);
 }
 
 .settings-appearance-preview__where,
@@ -2546,17 +2571,6 @@ textarea.settings-view__text-input {
   grid-template-columns: minmax(0, 1fr);
 }
 
-/* Theme is the shared 28px tray of 24px segments, as every tray on the page
-   is; with a hairline frame, 4px of padding and 32px segments it stood 42px
-   tall beside the 28px trays of the preview and Density. */
-.settings-scheme {
-  max-width: 100%;
-}
-
-.settings-scheme [role="radio"] {
-  padding-inline: clamp(4px, 2cqi, 12px);
-}
-
 .settings-view__slider-field {
   display: flex;
   align-items: center;
@@ -2595,222 +2609,16 @@ textarea.settings-view__text-input {
   text-align: start;
 }
 
-/* Transparency scope cards (Off | Sidebar | Window): live miniature desktop
-   previews following the active theme and the Opacity slider below them. */
-.settings-transparency {
-  display: grid;
-  width: 100%;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--oct-space-3);
-}
-
-.settings-transparency__card {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0;
-  height: auto;
-  padding: 0;
-  align-content: start;
-  align-items: stretch;
-  justify-content: stretch;
-  justify-items: stretch;
-  overflow: hidden;
-  border: 1px solid var(--oct-hairline-strong);
-  border-radius: var(--oct-radius-md);
-  background: var(--octant-card);
-  text-align: start;
-  white-space: normal;
-  cursor: default;
-}
-
-.settings-transparency__card:hover:not(:disabled) {
-  border-color: var(--octant-border-strong);
-  background: var(--muted);
-}
-
-.settings-transparency__card:active {
-  background: var(--oct-wash-pressed);
-}
-
-.settings-transparency__card:disabled .settings-transparency__desktop {
-  opacity: 0.4;
-}
-
-.settings-transparency__card:disabled .settings-transparency__label {
-  color: var(--oct-meta);
-}
-
-.settings-transparency__card[aria-pressed="true"] {
-  border-color: var(--octant-accent);
-  box-shadow: 0 0 0 1px color-mix(in oklab, var(--octant-accent) 28%, transparent);
-}
-
-:root[data-octant-style="mono"] .settings-transparency__card[aria-pressed="true"] {
-  border-color: var(--oct-fg-strong);
-  box-shadow: 0 0 0 1px color-mix(in oklab, var(--oct-fg-strong) 24%, transparent);
-}
-
 /* Miniature wallpaper behind the preview window is fixed so the translucency
    difference between Off, Sidebar, and Window is legible in every theme. */
 /* ui-style-exception: fixed-scheme */
-.settings-appearance-preview__body:is([data-glass="sidebar"], [data-glass="window"]),
-.settings-transparency__desktop {
+.settings-appearance-preview__body:is([data-glass="sidebar"], [data-glass="window"]) {
   --preview-wallpaper:
     radial-gradient(circle at 18% 24%, #f59e0b 0%, transparent 48%),
     radial-gradient(circle at 74% 30%, #ec4899 0%, transparent 52%),
     radial-gradient(circle at 84% 80%, #38bdf8 0%, transparent 54%),
     radial-gradient(circle at 46% 86%, #8b5cf6 0%, transparent 52%),
     linear-gradient(135deg, #1e1b4b 0%, #3b1d6a 52%, #0c4a6e 100%);
-}
-
-.settings-transparency__desktop {
-  display: block;
-  height: 88px;
-  padding: var(--oct-space-2);
-  background: var(--preview-wallpaper);
-}
-
-.settings-transparency__window {
-  display: grid;
-  width: 100%;
-  height: 100%;
-  grid-template-columns: 16px 46px minmax(0, 1fr);
-  overflow: hidden;
-  border: 1px solid var(--oct-hairline-strong);
-  border-radius: var(--oct-radius-sm);
-}
-
-.settings-transparency__rail {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--oct-space-1);
-  padding-top: var(--oct-space-2);
-  border-right: 1px solid var(--oct-border-faint);
-  background: var(--octant-sidebar-opaque);
-}
-
-.settings-transparency__rail > span {
-  width: 6px;
-  height: 6px;
-  border-radius: 2px;
-  background: color-mix(in oklab, var(--octant-text-strong) 28%, transparent);
-}
-
-.settings-transparency__sidebar {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-1);
-  padding: var(--oct-space-2) var(--oct-space-1);
-  background: var(--octant-sidebar-opaque);
-}
-
-.settings-transparency__dots {
-  display: flex;
-  gap: 2px;
-  margin-bottom: 2px;
-}
-
-.settings-transparency__dots > span {
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: color-mix(in oklab, var(--octant-text-strong) 34%, transparent);
-}
-
-.settings-transparency__stage {
-  display: flex;
-  background: var(--octant-workspace-base);
-}
-
-.settings-transparency__sheet {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: var(--oct-space-2);
-  border-left: 1px solid var(--oct-hairline);
-}
-
-.settings-transparency__prose {
-  display: flex;
-  flex-direction: column;
-  gap: var(--oct-space-1);
-}
-
-.settings-transparency__line {
-  display: block;
-  height: 4px;
-  border-radius: 2px;
-  background: color-mix(in oklab, var(--octant-text-strong) 24%, transparent);
-}
-
-.settings-transparency__line--short {
-  width: 62%;
-}
-
-.settings-transparency__composer {
-  display: block;
-  height: 10px;
-  border: 1px solid var(--oct-hairline);
-  border-radius: 3px;
-  background: color-mix(in oklab, var(--octant-text-strong) 8%, transparent);
-}
-
-.settings-transparency__card:is([data-scope="sidebar"], [data-scope="window"])
-  :is(.settings-transparency__rail, .settings-transparency__sidebar) {
-  background: color-mix(
-    in oklab,
-    var(--octant-sidebar-opaque) var(--settings-transparency-opacity, 72%),
-    transparent
-  );
-}
-
-.settings-transparency__card[data-scope="window"] .settings-transparency__stage {
-  background: color-mix(
-    in oklab,
-    var(--octant-workspace-base) var(--settings-transparency-opacity, 72%),
-    transparent
-  );
-}
-
-.settings-transparency__foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--oct-space-1);
-  padding: var(--oct-space-2) var(--oct-space-3);
-  border-top: 1px solid var(--oct-border-faint);
-}
-
-.settings-transparency__label {
-  color: var(--oct-muted);
-  font-family: var(--oct-font-display);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
-}
-
-.settings-transparency__card[aria-pressed="true"] .settings-transparency__label {
-  color: var(--oct-fg-strong);
-}
-
-/* The mark is for the eye: the card already says it is pressed, and without
-   the empty alternative a screen reader named it "check mark Window". */
-.settings-transparency__card[aria-pressed="true"] .settings-transparency__label::before {
-  content: "✓ ";
-  content: "✓ " / "";
-}
-
-.settings-transparency__hint {
-  color: var(--oct-meta);
-  font-size: var(--oct-text-2xs);
-}
-
-@container settings-content (width <= max(520px, 36em)) {
-  .settings-transparency {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 /* A labelled control inside a group is a row of that group, so it takes the
@@ -3843,6 +3651,61 @@ html[data-octant-increased-contrast="true"]
   font-weight: var(--oct-weight-medium);
 }
 
+/* Theme: the window in each theme, wide enough to read as a window. System
+   parts one tile between the two on a slant. */
+.settings-ground-tiles--themes {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.settings-ground-tile__page.settings-theme-tile {
+  place-items: stretch;
+  aspect-ratio: 5 / 2;
+  border-radius: var(--oct-radius-md);
+}
+
+/* Its windows are opaque and cover the tile's own hairline. */
+.settings-theme-tile::after {
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--oct-hairline-strong);
+  border-radius: inherit;
+  content: "";
+}
+
+.settings-ground-tile__now {
+  color: var(--oct-meta);
+  font-weight: var(--oct-weight-regular);
+}
+
+.settings-theme-tile__window {
+  position: relative;
+  display: grid;
+  grid-area: 1 / 1;
+  grid-template-columns: 10% 23% minmax(0, 1fr);
+  background: var(--swatch-page);
+}
+
+.settings-theme-tile__window + .settings-theme-tile__window {
+  clip-path: polygon(58% 0, 100% 0, 100% 100%, 42% 100%);
+}
+
+.settings-theme-tile__rail,
+.settings-theme-tile__sidebar {
+  border-inline-end: 1px solid var(--swatch-edge);
+  background: var(--swatch-sidebar);
+}
+
+.settings-theme-tile__composer {
+  align-self: end;
+  justify-self: center;
+  width: 46%;
+  height: 20%;
+  margin-block-end: 16%;
+  border: 1px solid var(--swatch-edge);
+  border-radius: var(--oct-radius-sm);
+  background: var(--swatch-card);
+}
+
 @container settings-content (width <= max(520px, 36em)) {
   .settings-ground-tiles:not(.settings-ground-tiles--scenes) {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -4388,7 +4251,7 @@ html[data-octant-increased-contrast="true"]
    hairline under the section's label and nothing else, so two groups in one
    section read on as one list. */
 .first-run {
-  --oct-settings-card-fill: color-mix(in srgb, var(--octant-text-strong) 2%, transparent);
+  --oct-settings-card-fill: color-mix(in srgb, var(--oct-wash-ink) 2%, transparent);
   --oct-settings-row-inset: 16px;
   --oct-settings-row-bleed: 0px;
 }
@@ -4979,42 +4842,6 @@ html[data-octant-increased-contrast="true"]
   border-top: 1px solid var(--oct-hairline);
 }
 
-/* The state dot says which of three things a provider is, without colour: a
-   filled ring is ready, a ring in ink needs setup or a sign-in, and a muted
-   ring is off or not checked. A failure keeps its own red role. The colour style colours
-   the ready dot green and the setup ring orange. */
-:is(.settings-view, .first-run) .prov-state {
-  color: var(--octant-text-secondary);
-}
-
-:is(.settings-view, .first-run) .prov-state::before {
-  box-sizing: border-box;
-  width: 8px;
-  height: 8px;
-  background: transparent;
-  border: 1.5px solid var(--octant-text-muted);
-  opacity: 1;
-}
-
-:is(.settings-view, .first-run) .prov-state[data-tone="ok"]::before {
-  background: var(--oct-provider-ready, var(--octant-text-primary));
-  border-color: var(--oct-provider-ready, var(--octant-text-primary));
-}
-
-:is(.settings-view, .first-run) .prov-state[data-tone="warn"]::before {
-  background: transparent;
-  border-color: var(--oct-provider-setup, var(--octant-text-primary));
-}
-
-:is(.settings-view, .first-run) .prov-state[data-tone="danger"] {
-  color: var(--oct-danger-fg);
-}
-
-:is(.settings-view, .first-run) .prov-state[data-tone="danger"]::before {
-  background: transparent;
-  border-color: var(--oct-danger-fg);
-}
-
 .settings-view .provider-settings__summary {
   display: block;
   padding: var(--oct-space-1) 0 0;
@@ -5215,12 +5042,11 @@ html[data-octant-increased-contrast="true"]
 }
 
 @container appearance-scheme (width <= max(580px, 39em)) {
-  .setrow:has(.settings-scheme, .settings-accent-wrap, [data-slot="toggle-group"]) {
+  .setrow:has(.settings-accent-wrap, [data-slot="toggle-group"]) {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .setrow:has(.settings-scheme, .settings-accent-wrap, [data-slot="toggle-group"])
-    > .setrow-control {
+  .setrow:has(.settings-accent-wrap, [data-slot="toggle-group"]) > .setrow-control {
     grid-column: 1;
     grid-row: auto;
     justify-self: stretch;
@@ -5553,9 +5379,7 @@ html[data-octant-increased-contrast="true"]
 .settings-section-stack:has(
     > #settings-configured-providers .provider-settings[data-provider-detail="true"]
   )
-  > :not(#settings-configured-providers),
-.settings-view__content-inner:has(.provider-settings[data-provider-detail="true"])
-  .settings-view__outline {
+  > :not(#settings-configured-providers) {
   display: none;
 }
 
@@ -6108,8 +5932,8 @@ html[data-octant-increased-contrast="true"]
    in light and 2.2:1 in dark, and in the secondary ink, under the disabled
    opacity, 2.7:1. */
 .settings-view .setrow[data-dependent="inactive"] .octant-switch[data-slot="switch"][data-checked] {
-  --oct-accent: color-mix(in srgb, var(--octant-divider-strong) 28%, var(--octant-control));
-  --oct-accent-on: var(--octant-text-strong);
+  --oct-accent: var(--oct-switch-off);
+  --oct-accent-on: var(--oct-switch-knob);
   border-color: var(--octant-divider-strong);
 }
 
@@ -6361,4 +6185,20 @@ body:has(.settings-view [data-slot="select-trigger"][data-popup-open])
   [data-slot="select-content"] {
   width: var(--anchor-width);
   max-width: var(--anchor-width);
+}
+
+/* A list names the step that takes a thing away on every row, so at rest it
+   reads as the other buttons do: a column of red was the loudest thing on
+   Computers & devices. The danger ink answers the pointer and the keyboard, and
+   the question that follows is red. A destructive group of its own keeps it. */
+.settings-view
+  .settings-card-section:not([data-tone="danger"])
+  button[data-variant="destructive"]:not(
+    :hover,
+    :focus-visible,
+    :active,
+    [aria-expanded="true"],
+    :disabled
+  ) {
+  color: var(--oct-fg);
 }

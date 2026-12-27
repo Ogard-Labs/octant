@@ -7,8 +7,11 @@ import type { SceneMeta } from "./sceneList";
  * list without importing a stylesheet.
  */
 export const CLOUD_DOCUMENT_SCENES: ReadonlyArray<SceneMeta> = [
-  // Four side panels: the accounts, a folder, a changed original and a new document.
+  // Three side panels: the accounts, a folder and a new document.
   { id: "cloud-documents-panel" },
+  // A document's own text: to read, with one passage being edited, and after
+  // someone else changed the passage.
+  { id: "cloud-documents-text" },
   // An opened range of cells: at rest, with its text open for editing, after
   // the original changed, and one whose shape is uncertain.
   { id: "cloud-documents-sheet" },

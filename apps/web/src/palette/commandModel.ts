@@ -25,7 +25,8 @@ export type OctantCommandGroup =
   | "Workspace"
   | "Settings"
   | "Provider commands"
-  | "Artifacts";
+  | "Artifacts"
+  | "Messages";
 
 /**
  * `run` invokes the callback the equivalent visible control already uses.
@@ -36,7 +37,12 @@ export type OctantCommandGroup =
  * allowed, exactly as it does when the reference is typed.
  */
 export type OctantCommandAction =
-  | { readonly kind: "run"; readonly run: () => void }
+  | {
+      readonly kind: "run";
+      readonly run: () => void;
+      /** Takes the words typed in the palette on, for the search they are the start of. */
+      readonly search?: (query: string) => void;
+    }
   | { readonly kind: "address"; readonly reference: string };
 
 export interface OctantCommand {

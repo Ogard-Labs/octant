@@ -85,10 +85,10 @@
   /* What sits on a floating surface steps up from that surface: the page's
      own control fills are darker than a lifted menu, so a pointed-at row
      showed as a dent or not at all. */
-  --octant-float-control: color-mix(in srgb, var(--octant-float) 96%, var(--octant-text-strong));
-  --octant-float-hover: color-mix(in srgb, var(--octant-float) 93%, var(--octant-text-strong));
-  --octant-float-pressed: color-mix(in srgb, var(--octant-float) 90%, var(--octant-text-strong));
-  --octant-float-line: color-mix(in srgb, var(--octant-float) 90%, var(--octant-text-strong));
+  --octant-float-control: color-mix(in srgb, var(--octant-float) 96%, var(--oct-wash-ink));
+  --octant-float-hover: color-mix(in srgb, var(--octant-float) 93%, var(--oct-wash-ink));
+  --octant-float-pressed: color-mix(in srgb, var(--octant-float) 90%, var(--oct-wash-ink));
+  --octant-float-line: color-mix(in srgb, var(--octant-float) 90%, var(--oct-wash-ink));
   --octant-float-meta: var(--octant-text-secondary);
   --octant-ask-meta: var(--octant-text-primary);
   /* Decisions keep the theme's own answer colours, independently of popup
@@ -1206,7 +1206,7 @@ strong {
   margin-inline-start: auto;
   padding-inline-start: var(--oct-space-2);
   color: var(--oct-meta);
-  font-size: var(--oct-text-2xs);
+  font-size: var(--oct-type-meta);
   font-weight: var(--oct-weight-regular);
   font-variant-numeric: tabular-nums;
 }
@@ -1679,6 +1679,7 @@ strong {
 
 /* The inspector and panel toggles end the thread header. */
 .workspace-pane__header-tools {
+  order: 3;
   display: flex;
   flex: 0 0 auto;
   align-items: center;
@@ -1735,6 +1736,29 @@ strong {
   min-width: 0;
   grid-row: 1 / -1;
   grid-column: 2;
+}
+
+/* Beside a tool Environment is one line under the header, over the thread and
+   as wide as it: a row of the pane, so the thread starts under it. Its card
+   opens over the thread (dock.css). */
+.workspace-pane:has(> .workspace-pane__environment > .environment-line:not([hidden])) {
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+
+.workspace-pane > .workspace-pane__environment:has(> .environment-line) {
+  display: contents;
+}
+
+.workspace-pane__environment > .environment-line {
+  grid-row: 2;
+  grid-column: 1 / -1;
+}
+
+/* A header of tools alone is laid over the pane and takes no row of it. */
+.workspace-pane__header[data-header-kind="tools"]
+  ~ .workspace-pane__environment
+  > .environment-line {
+  margin-top: var(--oct-pane-header-h);
 }
 
 /* The dedicated view borrows only its own place. The previous view stays
@@ -1913,17 +1937,21 @@ html[data-octant-native-host="true"]
   opacity: 0.82;
 }
 
+/* The free run stands between the title and everything that acts on the
+   thread, so the controls end the row together. */
 .workspace-pane__window-drag-space {
+  order: 1;
   min-width: 12px;
   align-self: stretch;
   flex: 1 1 auto;
 }
 
-/* The Project actions, after the title and the thread's own controls. They
-   keep their width: the free run gives way first, then the More menu drops its
-   word and the actions fold into it (ProjectActionButtons), then the title
+/* The Project actions, first of the controls at the row's end. They keep
+   their width: the free run gives way first, then the actions fold into their
+   menu (ProjectActionButtons), then the title
    truncates. A place with nothing in it takes no gap. */
 .workspace-pane__actions {
+  order: 2;
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
@@ -1934,8 +1962,7 @@ html[data-octant-native-host="true"]
   display: none;
 }
 
-/* Where the thread runs: a quiet tile, never a hue. The 4px corner is the
-   mark allowance — the 10px control radius turns a 20px tile into a disc. */
+/* Another computer the thread runs on: a quiet mark, never a hue. */
 .environment-mark {
   display: inline-flex;
   flex: 0 0 auto;
@@ -1944,9 +1971,6 @@ html[data-octant-native-host="true"]
   width: 20px;
   height: 20px;
   color: var(--oct-muted);
-  background: var(--oct-fg-soft);
-  border: 1px solid var(--oct-hairline);
-  border-radius: 4px;
 }
 
 /* What follows the title and does not shrink (the environment mark, the pull
@@ -2410,10 +2434,6 @@ html[data-octant-native-host="true"]
   min-width: 150px;
 }
 
-.settings-view__field--search .settings-view__text-input {
-  width: 100%;
-}
-
 .settings-view__text-input[type="color"] {
   min-width: 46px;
   width: 46px;
@@ -2826,7 +2846,7 @@ html[data-octant-increased-contrast="true"] .workspace-split .workspace-pane[dat
   display: grid;
   padding: var(--oct-menu-inset);
   border-top: 1px solid var(--octant-float-line);
-  background: color-mix(in oklab, var(--oct-fg) 2%, transparent);
+  background: color-mix(in oklab, var(--oct-wash-ink) 2%, transparent);
 }
 
 /* One setting is one 32px row: its name leading, its value and a chevron
@@ -3159,6 +3179,7 @@ html[data-octant-increased-contrast="true"] .workspace-split .workspace-pane[dat
      shrink gives up height before the list scrolls, and its two lines then
      stand taller than the fill painted behind them. */
   flex: 0 0 auto;
+  position: relative;
   grid-template-columns: minmax(0, 1fr) 24px;
   min-height: var(--oct-menu-row-h);
   align-items: stretch;
@@ -3173,6 +3194,42 @@ html[data-octant-increased-contrast="true"] .workspace-split .workspace-pane[dat
 
 .composer-model-picker__row > .composer-model-picker__star {
   align-self: center;
+}
+
+/* A row with its keys ends in them, at the list's own inset. The star, which
+   shows only on the row in hand, stands before the check and the keys; a column
+   kept for it at the end left every row 24px short. */
+.composer-model-picker__row:has(.composer-model-picker__hint) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.composer-model-picker__row:has(.composer-model-picker__hint) > .composer-model-picker__star {
+  position: absolute;
+  inset-block-start: calc((var(--oct-menu-row-h) - 24px) / 2);
+  inset-inline-end: calc(
+    var(--oct-menu-row-inset) + 24px + var(--oct-menu-row-gap) + var(--oct-icon-md) +
+      var(--oct-space-1)
+  );
+}
+
+.composer-model-picker__row:has(.composer-model-picker__hint):has(
+    .composer-model-picker__model-detail
+  )
+  > .composer-model-picker__star {
+  inset-block-start: calc((var(--oct-menu-row-two-h) - 24px) / 2);
+}
+
+/* A long name ends before the star's place, chosen row or not. */
+.composer-model-picker__model:has(.composer-model-picker__hint)
+  > .composer-model-picker__model-copy {
+  padding-inline-end: calc(24px + var(--oct-icon-md));
+}
+
+.composer-model-picker__model:has(.composer-model-picker__hint):has(
+    .composer-model-picker__model-check
+  )
+  > .composer-model-picker__model-copy {
+  padding-inline-end: 24px;
 }
 
 /* Meta on the lit row steps up to the secondary ink (see `.oct-menu-option`). */

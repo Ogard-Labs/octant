@@ -478,7 +478,7 @@ describe("CodeProjectPullRequests", () => {
     expect(query).toHaveBeenCalledWith({ version: 1, threadId });
     expect(screen.queryByRole("button", { name: "Merge octant/octant#15" })).toBeNull();
     const dialog = within(screen.getByRole("dialog"));
-    expect(dialog.getByText(heads[1]!)).toBeVisible();
+    expect(dialog.getByText(heads[1]!.slice(0, 7))).toHaveAttribute("title", heads[1]!);
     expect(merge).not.toHaveBeenCalled();
     await user.click(dialog.getByRole("button", { name: "Merge #13" }));
     expect(merge).toHaveBeenCalledExactlyOnceWith({
@@ -2376,9 +2376,11 @@ describe("CodeProjectPullRequests", () => {
     expect(screen.queryByText("List active pull requests")).not.toBeInTheDocument();
   });
 
-  it("gives the list a 384px column of its own beside a reading pane", () => {
+  it("gives the list a column of its own beside a reading pane, 384px and wider where there is room", () => {
     const page = readFileSync(resolve(import.meta.dirname, "pull-request-page.css"), "utf8");
-    expect(ruleBody(page, ".pr-page__frame")).toMatch(/grid-template-columns:\s*384px\s+minmax/);
+    expect(ruleBody(page, ".pr-page__frame")).toMatch(
+      /grid-template-columns:\s*clamp\(384px, 26%, 560px\)\s+minmax/,
+    );
     expect(ruleBody(page, ".pr-page__list")).toMatch(/overflow:\s*hidden\s+auto/);
     expect(ruleBody(page, ".pr-page .work-list__list")).toMatch(/gap:\s*4px/);
     const selection = ruleBody(page, '.pr-page__watch-row[data-selected="true"]');
@@ -2389,11 +2391,12 @@ describe("CodeProjectPullRequests", () => {
   });
 
   it("ends the page's header on the edge the column under it ends on", () => {
-    // Both take the column's own end inset, and both keep the scroll bar's room,
-    // so Refresh stands over the search field's end with a bar drawn or without.
+    // Both take the column's own insets, and both keep the scroll bar's room, so
+    // the page's name stands over the search field's start and Refresh over its
+    // end, with a bar drawn or without.
     const page = readFileSync(resolve(import.meta.dirname, "pull-request-page.css"), "utf8");
     expect(ruleBody(page, ".pr-page__frame > .surface__head > .surface__inner")).toMatch(
-      /width:\s*calc\(100% - var\(--oct-surface-gutter\) - var\(--oct-space-4\)\)/,
+      /margin:\s*0 var\(--oct-space-4\) 0 var\(--oct-surface-gutter\)/,
     );
     const list = ruleBody(page, ".pr-page__list");
     expect(list).toMatch(/scrollbar-gutter:\s*stable/);
@@ -3042,7 +3045,7 @@ describe("GitLab merge requests on the Pull requests page", () => {
     expect(merge).not.toHaveBeenCalled();
     await user.click(ready);
     const dialog = within(await screen.findByRole("dialog"));
-    expect(dialog.getByText(sha)).toBeVisible();
+    expect(dialog.getByText(sha.slice(0, 7))).toHaveAttribute("title", sha);
     expect(merge).not.toHaveBeenCalled();
     await user.click(dialog.getByRole("button", { name: "Merge !12" }));
     expect(merge).toHaveBeenCalledExactlyOnceWith({

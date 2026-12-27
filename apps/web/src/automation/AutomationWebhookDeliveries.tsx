@@ -5,6 +5,8 @@ import type {
   AutomationWebhookDeliveryQueryResponse,
   AutomationWebhookDeliveryResponse,
 } from "@octant/contracts";
+import { ChevronRight } from "../ui/icons";
+import "../styles/page-list.css";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
@@ -81,27 +83,43 @@ export function AutomationWebhookDeliveries(props: {
   return (
     <>
       {entries.length === 0 ? (
-        <p>No deliveries yet.</p>
+        <p className="page-list__empty">No deliveries yet.</p>
       ) : (
-        <ul aria-label="Recent deliveries">
+        <ul aria-label="Recent deliveries" className="page-list">
           {entries.map((entry, index) => (
             <li key={`${entry.at}-${entry.deliveryId ?? index}`}>
-              <time dateTime={new Date(entry.at).toJSON() ?? undefined}>
-                {new Date(entry.at).toLocaleString()}
-              </time>
-              <span>{outcomeText(entry.outcome)}</span>
-              {entry.deliveryId === undefined ? null : (
-                <OctantButton
-                  type="button"
-                  variant="ghost"
-                  aria-label={`Open delivery ${entry.deliveryId}`}
-                  onClick={() => {
-                    if (entry.deliveryId !== undefined) void open(entry.deliveryId);
-                  }}
-                >
-                  Open
-                </OctantButton>
-              )}
+              <div className="page-row">
+                {/* The request opens from its line, where the host kept one. */}
+                {entry.deliveryId === undefined ? (
+                  <span className="page-row__title automation-delivery">
+                    {outcomeText(entry.outcome)}
+                  </span>
+                ) : (
+                  <OctantButton
+                    aria-label={`Open delivery ${entry.deliveryId}`}
+                    className="page-row__open"
+                    onClick={() => {
+                      if (entry.deliveryId !== undefined) void open(entry.deliveryId);
+                    }}
+                    type="button"
+                    variant="bare"
+                  >
+                    <span className="page-row__title automation-delivery">
+                      {outcomeText(entry.outcome)}
+                    </span>
+                  </OctantButton>
+                )}
+                <time className="page-row__age" dateTime={new Date(entry.at).toJSON() ?? undefined}>
+                  {new Date(entry.at).toLocaleString()}
+                </time>
+                {entry.deliveryId === undefined ? null : (
+                  <ChevronRight
+                    aria-hidden="true"
+                    className="automation-delivery__open"
+                    size={16}
+                  />
+                )}
+              </div>
             </li>
           ))}
         </ul>

@@ -1343,6 +1343,7 @@ describe("desktop preload bridge", () => {
       "setSidebarVibrancyMode",
       "setViewMenuShortcuts",
       "settlePairedComputer",
+      "showMenuBarWindow",
       "subscribeAppUpdateState",
       "subscribeBrowserSurfaceFind",
       "subscribeBrowserSurfaceState",
@@ -2077,6 +2078,44 @@ describe("desktop preload bridge", () => {
     expect(ipc.removeListener).toHaveBeenCalledWith(IPC_CHANNELS.startNewAgent, registered);
   });
 
+  it("forwards only a Navigator status word after the optional recent threads", async () => {
+    const invoke = vi.fn();
+    const bridge = createHostBridge(
+      { invoke, on: vi.fn(), removeListener: vi.fn() },
+      projectWindowCapability,
+    );
+    for (const invalid of ["unknown", "working ", null, 1, { status: "idle", text: "private" }]) {
+      await expect(bridge.setMenuBarOpenThread(null, [], invalid as never)).rejects.toThrow(
+        TypeError,
+      );
+    }
+    expect(invoke).not.toHaveBeenCalled();
+    for (const status of [
+      "idle",
+      "needs-you",
+      "working",
+      "failed",
+      "unread",
+      "unsupported",
+    ] as const) {
+      await bridge.setMenuBarOpenThread(null, undefined, status);
+      expect(invoke).toHaveBeenLastCalledWith(
+        IPC_CHANNELS.menuBarOpenThread,
+        null,
+        undefined,
+        status,
+      );
+    }
+    const thread = { mode: "work", threadId: "thread-a" } as const;
+    await bridge.setMenuBarOpenThread(thread, [{ ...thread, title: "Review\nplan" }], "working");
+    expect(invoke).toHaveBeenLastCalledWith(
+      IPC_CHANNELS.menuBarOpenThread,
+      thread,
+      [{ ...thread, title: "Review plan" }],
+      "working",
+    );
+  });
+
   it("publishes bounded menu tasks and ignores malformed task activations", async () => {
     let receive: ((event: unknown, value: unknown) => void) | undefined;
     const ipc: IpcRendererPort = {
@@ -2092,13 +2131,43 @@ describe("desktop preload bridge", () => {
       mode: "work",
       threadId: "thread-a",
     });
+    const recent = { mode: "work", threadId: "a", title: "Review\nplan" } as const;
+    await bridge.setMenuBarOpenThread(null, [recent]);
+    expect(ipc.invoke).toHaveBeenLastCalledWith(IPC_CHANNELS.menuBarOpenThread, null, [
+      { ...recent, title: "Review plan" },
+    ]);
+    await expect(bridge.setMenuBarOpenThread(null, [recent, recent, recent])).rejects.toThrow();
+    await expect(
+      bridge.setMenuBarOpenThread(null, [{ ...recent, title: "a".repeat(201) }]),
+    ).rejects.toThrow();
+    const unexpected = { ...recent, destination: "providers" };
+    await expect(bridge.setMenuBarOpenThread(null, [unexpected])).rejects.toThrow();
     await bridge.setMenuBarOpenThread(null);
     expect(ipc.invoke).toHaveBeenLastCalledWith(IPC_CHANNELS.menuBarOpenThread, null);
+    await bridge.showMenuBarWindow();
+    expect(ipc.invoke).toHaveBeenLastCalledWith(IPC_CHANNELS.showMenuBarWindow);
     const listener = vi.fn();
     const unsubscribe = bridge.subscribeMenuBarTask(listener);
     receive?.({}, { mode: "unknown", threadId: "a" });
+    receive?.({}, { mode: "work", threadId: "" });
+    receive?.({}, { mode: "work", threadId: "a".repeat(129) });
+    receive?.({}, { destination: "unknown" });
+    receive?.({}, { destination: "inbox", mode: "code", threadId: "a" });
+    receive?.({}, { destination: "navigator", status: "working" });
+    receive?.({}, { destination: "quick-navigator", prompt: "extra" });
+    expect(listener).not.toHaveBeenCalled();
     receive?.({}, { mode: "work", threadId: "thread-a" });
     expect(listener).toHaveBeenCalledExactlyOnceWith({ mode: "work", threadId: "thread-a" });
+    for (const destination of [
+      "search-threads",
+      "providers",
+      "inbox",
+      "navigator",
+      "quick-navigator",
+    ]) {
+      receive?.({}, { destination });
+      expect(listener).toHaveBeenLastCalledWith({ destination });
+    }
     unsubscribe();
     expect(ipc.removeListener).toHaveBeenCalledWith(IPC_CHANNELS.menuBarTask, receive);
     await expect(bridge.setMenuBarOpenThread({ mode: "work", threadId: "" })).rejects.toThrow();

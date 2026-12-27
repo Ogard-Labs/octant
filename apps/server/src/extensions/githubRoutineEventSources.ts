@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { IntegrationEventSourceProvider } from "@octant/plugin-api/integration";
+import type { IntegrationEventSourceProvider } from "@octant/plugin-host/ports/integration";
 import type { BoundRoutineEventSource } from "../integration/integrationEventSources";
 import {
   type AutomationIntegrationEvent,

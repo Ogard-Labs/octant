@@ -858,7 +858,7 @@ function CodeBoardCardView(props: {
       </span>
       {/* An executing thread says what it is doing under its title, unless it
           is parked on a question: then the question is the card's news and a
-          turning "Working…" would contradict it. */}
+          turning mark would contradict it. */}
       {props.layout === "card" && card.executing && props.request === undefined ? (
         <ThreadBoardCardLive summary={card.childAgents.latestSummary} />
       ) : null}

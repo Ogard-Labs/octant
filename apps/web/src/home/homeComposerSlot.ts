@@ -1,4 +1,5 @@
-import { createContext, useSyncExternalStore } from "react";
+import { createContext, useContext, useSyncExternalStore } from "react";
+import { WELCOME_QUESTION } from "../composer/welcomeQuestion";
 
 /**
  * The place on Home where the workspace puts its New thread composer. Home and
@@ -33,3 +34,8 @@ export function useHomeComposerSlot(): HTMLElement | null {
  * its own.
  */
 export const ComposerOnHomeContext = createContext(false);
+
+/** A start composer's empty words: on Home, whose title greets, the box asks the question itself. */
+export function useStartPlaceholder(words: string): string {
+  return useContext(ComposerOnHomeContext) ? WELCOME_QUESTION : words;
+}

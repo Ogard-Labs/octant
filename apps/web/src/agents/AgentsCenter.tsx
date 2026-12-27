@@ -1,4 +1,3 @@
-import "../styles/surface-table.css";
 import "../styles/agents-center.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type {
@@ -20,10 +19,13 @@ import { Bot, Ellipsis, Search } from "../ui/icons";
 import { useCallback, useId, useMemo, useState } from "react";
 import { SubagentProviderMark, useSubagentProviders } from "./subagentProviders";
 import { AgentMessagingFactsRow } from "./AgentMessagingFactsRow";
-import { InfoTip } from "../shell/PaneBar";
-import { ProjectMark, ProjectNamed } from "../projects/ProjectMark";
+import { absoluteTimeFormatter } from "../lib/relativeTime";
+import { ProjectNamed } from "../projects/ProjectMark";
+import { threadRowShortAge } from "../projects/threadRowShortAge";
+import { PageSection } from "../surface/PageSection";
+import { StateWord } from "../ui/StatusMark";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
-import { AgeCell, EmptyCell, LeadingMark, StateCell } from "../surface/SurfaceTableCells";
+import { StateCell } from "../surface/SurfaceTableCells";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { FilterMenu, FilterMenuGroup } from "../surface/FilterMenu";
 import {
@@ -55,7 +57,7 @@ import {
   type AgentsCenterController,
   type AgentsListQuestion,
 } from "./useAgentsCenterController";
-import { runTimeCell, usageCell } from "./agentsTable";
+import { runTimeCell, usageCell, usageWords } from "./agentsTable";
 import { FollowUpControl } from "./FollowUpControl";
 import { AgentsCenterGraph } from "./AgentsCenterGraph";
 
@@ -423,7 +425,6 @@ function AgentsCenterListBody(props: {
   readonly onSelect: (runId: string) => void;
 }) {
   const { controller } = props;
-  const contextId = useId();
   // One clock per answer from the host, so a table of rows does not each read
   // its own and drift apart by a few milliseconds.
   const now = useMemo(() => new Date().toISOString(), [controller.visibleItems]);
@@ -487,153 +488,143 @@ function AgentsCenterListBody(props: {
       </div>
     );
   }
-  const contextOf = (item: AgentRunCenterSummary) => ({
-    mode: agentRunModeLabel(item.mode),
-    project: agentRunProject(item, props.projectNames),
-  });
-  // While a filter refreshes, the rows can still belong to the previous query.
-  const [first] = controller.visibleItems;
-  const sharedContext =
-    first !== undefined &&
-    controller.visibleItems.length > 1 &&
-    controller.visibleItems.every(
-      (item) => item.mode === first.mode && item.projectId === first.projectId,
-    )
-      ? contextOf(first)
-      : undefined;
-  const contextDescription = sharedContext === undefined ? "" : ` ${contextId}`;
+  // What is under way leads; what has ended is read after it.
+  const live = controller.visibleItems.filter((item) =>
+    isAgentRunActiveStatus(item.lifecycleStatus),
+  );
+  const ended = controller.visibleItems.filter(
+    (item) => !isAgentRunActiveStatus(item.lifecycleStatus),
+  );
+  const refreshing = controller.list.status === "refreshing";
   return (
-    <div className="agents-table">
-      <div className="surface-table__head agents-table__head">
-        <span className="agents-table__agent">
-          Agent
-          {sharedContext === undefined ? null : (
-            <span id={contextId} title={`${sharedContext.mode} · ${sharedContext.project.name}`}>
-              {`${sharedContext.mode} · `}
-              <ProjectNamed {...sharedContext.project} />
+    <div className="agents-runs">
+      {[
+        { label: "Working", runs: live },
+        { label: "Ended", runs: ended },
+      ]
+        .filter(({ runs }) => runs.length > 0)
+        .map(({ label, runs }) => (
+          <PageSection count={runs.length} key={label} label={label}>
+            <ul
+              aria-busy={refreshing}
+              aria-label={`${label} agent runs`}
+              className="page-list agents-center__rows"
+              data-refreshing={refreshing ? "true" : undefined}
+            >
+              {runs.map((summary) => (
+                <AgentRunRow {...props} key={String(summary.runId)} now={now} summary={summary} />
+              ))}
+            </ul>
+          </PageSection>
+        ))}
+    </div>
+  );
+}
+
+/**
+ * One run: its task over the thread it helps and the model it ran on, then its
+ * state and how long it has worked, or how long ago it started once it ended.
+ * What a provider did not report is left out: a column of dashes said nothing
+ * on every row.
+ */
+function AgentRunRow(props: {
+  readonly summary: AgentRunCenterSummary;
+  readonly controller: AgentsCenterController;
+  readonly controls: ReturnType<typeof useAgentRunControlCommands>;
+  readonly now: string;
+  readonly onOpenThread?: AgentsCenterProps["onOpenThread"];
+  readonly projectNames: ReadonlyMap<string, string>;
+  readonly providerLabels: ReadonlyMap<string, string>;
+  readonly onSelect: (runId: string) => void;
+}) {
+  const { controller, now, summary } = props;
+  const rowId = useId();
+  const needsAcknowledgement =
+    summary.resultAcknowledgement.required && !summary.resultAcknowledgement.acknowledged;
+  const project = agentRunProject(summary, props.projectNames);
+  const usage = usageCell(summary);
+  const runTime = runTimeCell(summary, now);
+  const selected = controller.selectedId === String(summary.runId);
+  return (
+    <li data-selected={selected ? "true" : undefined}>
+      <div className="page-row">
+        <OctantButton
+          // Named for the task alone; where it ran, its state and its figures
+          // are the description, so a screen reader hears the name first.
+          aria-current={selected ? "true" : undefined}
+          aria-describedby={`${rowId}-where ${rowId}-state ${rowId}-time`}
+          aria-label={summary.task}
+          className="page-row__open"
+          data-agent-run-row={String(summary.runId)}
+          onClick={() => props.onSelect(String(summary.runId))}
+          type="button"
+          variant="bare"
+        >
+          <span className="page-row__title">
+            {summary.task}
+            <span className="oct-meta" id={`${rowId}-where`}>
+              {`${summary.parentThreadTitle} · `}
+              <span className="agents-center-row__provider">
+                <RanOn providerLabels={props.providerLabels} route={summary.route} />
+              </span>
+              {usage.primary === "" ? null : ` · ${usageWords(usage)}`}
+              {needsAcknowledgement ? " · Needs acknowledgement" : null}
+            </span>
+          </span>
+          {project.projectId === undefined ? null : (
+            <span className="page-row__meta page-row__meta--project">
+              <ProjectNamed {...project} />
             </span>
           )}
-        </span>
-        <span>Status</span>
-        <span>Started</span>
-        <span>Run time</span>
-        <span className="agents-table__usage">
-          Usage
-          <InfoTip text="A dash means usage is unavailable. Zero means the provider reported zero tokens." />
-        </span>
-        <span />
-      </div>
-      <ul
-        aria-busy={controller.list.status === "refreshing"}
-        aria-label="Agent runs"
-        className="surface-table__rows agents-center__rows"
-        data-refreshing={controller.list.status === "refreshing" ? "true" : undefined}
-      >
-        {controller.visibleItems.map((summary) => {
-          const rowId = `agents-row-${String(summary.runId)}`;
-          const needsAcknowledgement =
-            summary.resultAcknowledgement.required && !summary.resultAcknowledgement.acknowledged;
-          const context = contextOf(summary);
-          const usage = usageCell(summary);
-          const runTime = runTimeCell(summary, now);
-          const selected = controller.selectedId === String(summary.runId);
-          return (
-            <li
-              className="surface-table__row agents-center-row"
-              data-selected={selected ? "true" : undefined}
-              key={String(summary.runId)}
+          <span className="page-row__meta page-row__meta--state" id={`${rowId}-state`}>
+            <StateWord state={RUN_STATUS_PRESENTATION[summary.lifecycleStatus]} />
+          </span>
+          <time
+            className="page-row__age"
+            dateTime={summary.createdAt}
+            id={`${rowId}-time`}
+            title={`Started ${absoluteTimeFormatter.format(new Date(summary.createdAt))}`}
+          >
+            {runTime === "" ? threadRowShortAge(summary.createdAt, Date.parse(now)) : runTime}
+          </time>
+        </OctantButton>
+        {props.onOpenThread === undefined ? null : (
+          <span className="page-row__actions page-row__actions--quiet">
+            <OctantButton
+              onClick={() =>
+                props.onOpenThread?.({
+                  ...agentRunCenterThreadTarget(summary),
+                  title: summary.parentThreadTitle,
+                })
+              }
+              size="sm"
+              type="button"
+              variant="outline"
             >
-              <OctantButton
-                // Named for the task alone; where it ran, its state and its
-                // figures are the description, so a screen reader hears the
-                // name first and the rest after.
-                aria-current={selected ? "true" : undefined}
-                aria-describedby={`${rowId}-where${contextDescription} ${rowId}-state ${rowId}-started ${rowId}-time ${rowId}-usage`}
-                aria-label={summary.task}
-                className="surface-table__open surface-table__open--cells surface-table__open--top agents-center-row__open"
-                data-agent-run-row={String(summary.runId)}
-                onClick={() => props.onSelect(String(summary.runId))}
-                type="button"
-                variant="bare"
-              >
-                <span className="surface-table__lead">
-                  <LeadingMark>
-                    <ProjectMark {...context.project} size={20} />
-                  </LeadingMark>
-                  <span className="surface-table__text">
-                    <span className="oct-row-label surface-table__label">{summary.task}</span>
-                    <span className="oct-meta surface-table__meta" id={`${rowId}-where`}>
-                      {`${summary.parentThreadTitle} · `}
-                      {sharedContext !== undefined
-                        ? null
-                        : `${context.mode} · ${context.project.name} · `}
-                      <span className="agents-center-row__provider">
-                        <RanOn providerLabels={props.providerLabels} route={summary.route} />
-                      </span>
-                    </span>
-                  </span>
-                </span>
-                <StateCell
-                  id={`${rowId}-state`}
-                  state={RUN_STATUS_PRESENTATION[summary.lifecycleStatus]}
-                  {...(needsAcknowledgement ? { note: "Needs acknowledgement" } : {})}
-                />
-                <AgeCell at={summary.createdAt} id={`${rowId}-started`} now={Date.parse(now)} />
-                <span className="surface-table__figure" id={`${rowId}-time`}>
-                  {runTime === "" ? <EmptyCell spoken="No run time" /> : runTime}
-                </span>
-                <span
-                  className="surface-table__figure agents-center-row__usage"
-                  id={`${rowId}-usage`}
-                >
-                  {usage.primary === "" ? (
-                    <EmptyCell spoken="No usage reported" />
-                  ) : (
-                    <>
-                      <span>{usage.primary}</span>
-                      <span className="oct-meta surface-table__meta">{usage.secondary}</span>
-                    </>
-                  )}
-                </span>
-              </OctantButton>
-              <span className="agents-center-row__actions">
-                <OctantButton
-                  className="agents-center-row__open-thread"
-                  onClick={() => {
-                    const target = agentRunCenterThreadTarget(summary);
-                    props.onOpenThread?.({
-                      ...target,
-                      title: summary.parentThreadTitle,
-                    });
-                  }}
-                  size="sm"
-                  type="button"
-                  variant="ghost"
-                >
-                  Open thread
-                </OctantButton>
-                {needsAcknowledgement ? (
-                  <OctantButton
-                    onClick={() =>
-                      void props.controls
-                        .acknowledge({ runId: String(summary.runId), version: summary.version })
-                        .then((message) => {
-                          if (message !== undefined) controller.setNotice(message);
-                        })
-                    }
-                    size="sm"
-                    type="button"
-                    variant="secondary"
-                  >
-                    Acknowledge
-                  </OctantButton>
-                ) : null}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-    </div>
+              Open thread
+            </OctantButton>
+          </span>
+        )}
+        {needsAcknowledgement ? (
+          <span className="page-row__actions">
+            <OctantButton
+              onClick={() =>
+                void props.controls
+                  .acknowledge({ runId: String(summary.runId), version: summary.version })
+                  .then((message) => {
+                    if (message !== undefined) controller.setNotice(message);
+                  })
+              }
+              size="sm"
+              type="button"
+              variant="secondary"
+            >
+              Acknowledge
+            </OctantButton>
+          </span>
+        ) : null}
+      </div>
+    </li>
   );
 }
 

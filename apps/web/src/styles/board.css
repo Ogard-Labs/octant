@@ -268,7 +268,7 @@
   padding: 0 var(--oct-space-1);
   border: 1px solid var(--oct-border-soft);
   border-radius: var(--oct-radius-sm);
-  background: color-mix(in oklab, var(--octant-text-strong) 3%, transparent);
+  background: color-mix(in oklab, var(--oct-wash-ink) 3%, transparent);
   color: var(--oct-meta);
   font-family: var(--oct-font-display);
   font-size: var(--oct-text-xs);
@@ -463,7 +463,7 @@ ul.board-col-body {
   gap: var(--oct-space-2);
   min-width: 0;
   color: var(--oct-meta);
-  font-family: var(--oct-font-mono);
+  font-family: var(--oct-font-display);
   font-size: var(--oct-text-xs);
   line-height: 1.3;
 }
@@ -534,11 +534,13 @@ ul.board-col-body {
   max-width: 20rem;
 }
 
+/* The search starts the row; what shapes the board ends it, as on every page. */
 .code-board__filters {
   display: flex;
+  margin-inline-start: auto;
 }
 
-/* A ghost button: its recipe paints hover, press and open. It carries no
+/* Its recipe paints hover, press and open. It carries no
    count: the row of active filters under the toolbar names each one, and a
    count beside it said the same thing twice. */
 .code-board__filters-toggle {
@@ -664,7 +666,6 @@ ul.board-col-body {
 }
 
 .code-board__view-options {
-  margin-left: auto;
   display: flex;
   flex-direction: column;
 }

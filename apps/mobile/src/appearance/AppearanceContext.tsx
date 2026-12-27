@@ -22,6 +22,7 @@ import {
 } from "../../design-system";
 import { createExpoSecureStringStorage } from "../hosts/expoSecureStorage";
 import { ThemeEditorSlot, type ThemeEditor } from "./themeEditor";
+import { allowVibration } from "../ui/haptics";
 import { removeManagedWallpaperFile, wallpaperFileExists } from "./wallpaperFile";
 import {
   createAppearanceStore,
@@ -31,6 +32,7 @@ import {
   type AppearanceStore,
   type ThreadDensity,
   type ActivitySection,
+  type GeneralPreferences,
 } from "./AppearanceStore";
 
 export interface AppearanceContextValue {
@@ -47,6 +49,7 @@ export interface AppearanceContextValue {
   readonly setThreadArrangement: (arrangement: MobileThreadArrangement) => void;
   readonly setHiddenActivity: (sections: ReadonlyArray<ActivitySection>) => void;
   readonly setThreadDensity: (density: ThreadDensity) => void;
+  readonly setGeneral: (choice: GeneralPreferences) => void;
   readonly setThemeSource: (source: string | undefined) => Promise<void>;
   readonly setThemePresetId: (presetId: MobileThemePresetId) => Promise<void>;
   readonly saveCustomTheme: (theme: MobileCustomTheme) => Promise<void>;
@@ -93,6 +96,8 @@ export function AppearanceProvider(props: {
       cancelled = true;
     };
   }, [store]);
+
+  useEffect(() => allowVibration(preferences.vibrationOff !== true), [preferences.vibrationOff]);
 
   // The system draws the bars, menus, sheets and alerts, so it has to know when
   // the person chose a scheme other than the phone's.
@@ -186,6 +191,15 @@ export function AppearanceProvider(props: {
     },
     [store],
   );
+  const setGeneral = useCallback(
+    (choice: GeneralPreferences) => {
+      setPreferences((current) => ({ ...current, ...choice }));
+      void store.setGeneral(choice).catch(() => {
+        // The choice holds for this session even when the device can't save it.
+      });
+    },
+    [store],
+  );
 
   const setThemeSource = useCallback(
     async (source: string | undefined) => {
@@ -253,6 +267,7 @@ export function AppearanceProvider(props: {
       setThreadArrangement,
       setNavigation,
       setThreadDensity,
+      setGeneral,
       setHiddenActivity,
       setThemeSource,
       setThemePresetId,
@@ -273,6 +288,7 @@ export function AppearanceProvider(props: {
       setThreadArrangement,
       setNavigation,
       setThreadDensity,
+      setGeneral,
       setHiddenActivity,
       setThemeSource,
       setThemePresetId,

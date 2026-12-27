@@ -93,6 +93,7 @@ function AddMcpServerForm(props: Omit<AddMcpServerDialogProps, "open">) {
   const [name, setName] = useState("");
   const [command, setCommand] = useState("");
   const [args, setArgs] = useState("");
+  const [allowNetwork, setAllowNetwork] = useState(false);
   const [url, setUrl] = useState("");
   // Environment variables and headers are separate lists. Sharing one list
   // made a variable typed for a local command reappear as a header after
@@ -155,6 +156,7 @@ function AddMcpServerForm(props: Omit<AddMcpServerDialogProps, "open">) {
             .map((line) => line.trim())
             .filter((line) => line.length > 0),
           env: values,
+          ...(allowNetwork ? { allowNetwork: true } : {}),
         },
       };
     } else {
@@ -239,7 +241,8 @@ function AddMcpServerForm(props: Omit<AddMcpServerDialogProps, "open">) {
               {...display.field(command, setCommand, "secret")}
             />
             <span className="endpoint-flow__hint" id={`${ids}-command-hint`}>
-              A program on this computer, by name or full path. Octant runs it confined.
+              A program or launcher on this computer (such as npx, uvx, node, python, or a full
+              path). Under Strict it runs confined offline.
             </span>
           </div>
           <div className="endpoint-flow__field">
@@ -254,6 +257,20 @@ function AddMcpServerForm(props: Omit<AddMcpServerDialogProps, "open">) {
             />
             <span className="endpoint-flow__hint" id={`${ids}-args-hint`}>
               One per line.
+            </span>
+          </div>
+          <div className="endpoint-flow__field">
+            <label className="mcp-server-values__secret" htmlFor={`${ids}-allow-network`}>
+              <OctantCheckbox
+                checked={allowNetwork}
+                id={`${ids}-allow-network`}
+                onChange={(event) => setAllowNetwork(event.currentTarget.checked)}
+              />
+              <span>Allow outbound network access outside Strict</span>
+            </label>
+            <span className="endpoint-flow__hint" id={`${ids}-allow-network-hint`}>
+              Off by default. Turn on when the command downloads packages or calls remote services
+              outside Strict. Ignored under Strict, and tool results count as outside content.
             </span>
           </div>
         </>

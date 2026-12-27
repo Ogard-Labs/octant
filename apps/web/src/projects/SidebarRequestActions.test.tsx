@@ -181,7 +181,7 @@ describe("answering a Needs-you row from the sidebar", () => {
       </ServerCodeProjectsContext.Provider>,
     );
     await rowSays("Wants to set a repository secret");
-    expect(within(row()).getByText("Permission")).toBeVisible();
+    expect(within(row()).getByText("Needs you")).toBeVisible();
     expect(row()).not.toHaveTextContent("Wants to set a repository secret");
     expect(row()).not.toHaveTextContent("This computer");
     expect(answers()).toBeNull();
@@ -196,16 +196,15 @@ describe("answering a Needs-you row from the sidebar", () => {
     ).toEqual(["Open thread", "Deny", "Allow once"]);
   });
 
-  it("draws the card's answers as an outline Deny and a solid Allow once, no smaller than 72 by 28, in no accent", async () => {
+  it("draws the card's answers as a quiet Deny and a solid Allow once, no smaller than 72 by 28", async () => {
     render(<Sidebar source={source([approval])} />);
     const group = await answersOnceRead();
     const deny = within(group).getByRole("button", { name: "Deny" });
     const allow = within(group).getByRole("button", { name: "Allow once" });
-    expect(deny).toHaveAttribute("data-variant", "outline");
+    expect(deny).toHaveAttribute("data-variant", "secondary");
     expect(allow).toHaveAttribute("data-variant", "solid");
     for (const button of [deny, allow]) {
       expect(button).toHaveAttribute("data-size", "default");
-      expect(button.className).not.toMatch(/accent/);
     }
     // jsdom lays nothing out, so the width is read from the stylesheet.
     const css = readFileSync(

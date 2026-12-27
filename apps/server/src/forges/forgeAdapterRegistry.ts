@@ -1,5 +1,5 @@
-import type { ForgeAdapter } from "@octant/plugin-api/forge";
-import type { IntegrationSourceRegistration } from "@octant/plugin-api/integration";
+import type { ForgeAdapter } from "@octant/plugin-host/ports/forge";
+import type { IntegrationSourceRegistration } from "@octant/plugin-host/ports/integration";
 import {
   forgeAdapterDeclarationProblems,
   type ForgeAdapterActivationFacts,

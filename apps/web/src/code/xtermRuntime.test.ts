@@ -804,6 +804,28 @@ describe("Xterm runtime", () => {
     session.dispose();
   });
 
+  it("stands clear on the pane's own ground where the stylesheet gives it none", () => {
+    const element = document.createElement("div");
+    element.style.setProperty("--octant-terminal-well", "transparent");
+    document.body.append(element);
+    const session = mount(element, {
+      colors: darkColors,
+      interactive: false,
+      onData: vi.fn(),
+      onResize: vi.fn(),
+      output: "",
+    });
+    // The page's own red, green and blue stay, for the engine's contrast floor.
+    expect(mocks.terminal).toHaveBeenCalledWith(
+      expect.objectContaining({
+        allowTransparency: true,
+        theme: expect.objectContaining({ background: "#14151900", cursorAccent: "#141519" }),
+      }),
+    );
+    session.dispose();
+    element.remove();
+  });
+
   it("keeps the page's colour with every Transparency setting", async () => {
     const shell = document.createElement("div");
     shell.className = "shell shell--material-translucent";

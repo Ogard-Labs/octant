@@ -2,7 +2,7 @@ import type {
   CloudCredentialHandle,
   CloudMachineActResult,
   CloudMachineTarget,
-} from "@octant/plugin-api/cloud-machine-target";
+} from "@octant/plugin-host/ports/cloud-machine-target";
 
 const IN_BETWEEN = {
   running: "resuming",

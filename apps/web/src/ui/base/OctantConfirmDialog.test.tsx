@@ -45,7 +45,7 @@ describe("OctantConfirmDialog", () => {
 
     expect(await screen.findByRole("button", { name: "Discard changes" })).toHaveAttribute(
       "data-variant",
-      "destructive",
+      "danger",
     );
     await waitFor(() => expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus());
   });

@@ -80,7 +80,7 @@
 .canvas-dashboard__cell:not([data-block-kind="metric"]) > .canvas-block {
   box-sizing: border-box;
   padding: var(--oct-space-3);
-  border: 1px solid color-mix(in oklab, var(--oct-fg) 7%, transparent);
+  border: 1px solid color-mix(in oklab, var(--oct-wash-ink) 7%, transparent);
   border-radius: var(--oct-radius-sm);
 }
 
@@ -97,6 +97,18 @@
   }
 
   .canvas-dashboard__grid:not([data-columns="1"]) > .canvas-dashboard__cell:not([data-span="1"]) {
+    grid-column: span 2;
+  }
+}
+
+/* On two columns a single tile between wide ones takes the whole row: left at
+   half of it, the other half read as a tile that had not come. */
+@container canvas-dashboard (36rem <= width < 52rem) {
+  .canvas-dashboard__grid:not([data-columns="1"])
+    > .canvas-dashboard__cell[data-span="1"]:is(
+      :first-child,
+      .canvas-dashboard__cell:not([data-span="1"]) + *
+    ):is(:last-child, :has(+ .canvas-dashboard__cell:not([data-span="1"]))) {
     grid-column: span 2;
   }
 }

@@ -10,7 +10,10 @@ and what a paired device may do; Connect changes neither.
 
 Ogard Labs runs no Connect service, and Octant has no default address for one.
 Everything in Octant works without it. See [Hosted Connect feasibility](#hosted-connect-feasibility)
-for the proposed alternative.
+for the proposed alternative. Keeping a person's artifacts on Connect, locked so
+that the service cannot read them, is designed and not built. The [Connect
+artifact library](connect-artifact-library.md) owns that, and the eight digits it
+needs where [accepting](#accept-once) shows six.
 
 ## What signing in gives
 
@@ -288,30 +291,60 @@ brings it to their own devices over a private network.
 - **What it shows:** how many people, computers and connections there are, how
   much is carried and by which accounts, which limits were met in the last day,
   mails that failed, memory, processor and disk, when the last backup was written
-  and when the certificate ends. It shows an account's address, how many apps it
-  has and when it was last used. It shows no names of computers, no network
-  address and nothing the relay carries.
+  and when the certificate ends. It draws how much was carried and the most
+  computers and connections at once for each half hour of the last day. Those are
+  totals for everybody together, held in memory, and start over with the service.
+  It shows an account's address, how many apps it has and when it was last used.
+  It shows no names of computers, no network address and nothing the relay
+  carries.
+- **How it is laid out:** an overview, the people and the security of the panel
+  itself, chosen in a sidebar that also says which service it is and whether
+  something needs a look. Where there is no room for a sidebar the choice is
+  along the top. The overview begins with what needs a look: somebody waiting, a mailed
+  code that alone opens the panel, no mail or mails that failed, a missing or late backup, a
+  certificate about to end, and a server or a service that is nearly full. When
+  nothing does, it says that everything is running. It has the look of octant.sh
+  and loads nothing from there or from anywhere else but itself.
 - **What it does:** adds, lets in, declines, removes and blocks addresses, signs
   an account out, deletes one, and sets the sign-up rules. The commands on the
   server do the same. It reads no profile, prints no code that signs in, and
   cannot restore a backup.
-- **Who opens it:** an operator's passkey, and nothing else. An operator is no
-  account, and an account opens nothing here. A one-use code printed on the
-  server, valid for ten minutes, adds a passkey. There are at most ten. The last
-  one can be taken off on the server alone.
+- **Whose it is:** one email address, the first one of the setup unless another is
+  set. It is no account, and an account opens nothing here. The page asks for no
+  address and does not say which it is.
+- **The first time:** a code of eight digits goes to that address and opens it.
+  Without mail, or when a mail cannot be sent, the code is written to the
+  service's own log instead, which only whoever runs the server reads. It works
+  once, for ten minutes and five tries, on the page that asked for it. At most
+  five are sent in an hour.
+- **After that:** whoever has it open can add up to ten passkeys and one
+  authenticator app. From the first of either, a code alone opens it no more, and
+  whoever had it open elsewhere by a code alone is signed out. A passkey opens it
+  by itself. With the authenticator app, a sent code opens it together with one
+  from the app, which works once. Ten wrong ones beside a right sent code stop that
+  way in for the rest of a day, and the panel shows that it happened. Each of them
+  can be taken off there, and after the last one a code alone opens it again. The
+  address is mailed about each one added or taken off.
+- **A lost one:** a command on the server takes them all off, ends every code that
+  was sent and signs everyone out of the panel.
 - **How long:** fifteen minutes without anybody doing something, eight hours at
-  most, or until its passkey is taken off or the service restarts. The page asking
-  for news by itself does not count as somebody.
+  most, or until what opened it is taken off or the service restarts. The page
+  asking for news by itself does not count as somebody.
 - **What is refused:** a request under another host name than its own, a change
-  that did not come from its own page, and more than 30 tries at a passkey or code
-  in a minute.
-- **What is written down:** each change, when, and with which passkey, for a year
-  and at most the last 1,000.
+  that did not come from its own page, and more than 30 tries at opening it in a
+  minute.
+- **What is written down:** each change, when, and what the one who made it had
+  opened it with, for a year and at most the last 1,000.
 
-_Rationale, a private name and a passkey both:_ whoever opens it can sign anyone
+_Rationale, a code first:_ whoever sets a server up has a mail account or its log
+at hand, and nothing else that it knows. A passkey as the only way in needed a
+command, a code and a browser that agrees, before there was anything to see.
+
+_Rationale, a private name and more than a code:_ whoever opens it can sign anyone
 out and let anyone in. That still opens no computer, but it is enough to ruin the
 service for everyone on it. An address the internet cannot reach leaves nobody to
-try, and the passkey holds when somebody is on the private network already.
+try. Somebody on the private network who also reads the mail gets in while a code
+alone opens it, so the panel says so until a passkey or an app is added.
 
 ## Accept once
 
@@ -572,8 +605,9 @@ out.
   and Connect while they do not, and [moves between them by
   itself](hub-and-spokes.md#your-own-devices-through-the-hub). No request waits
   for an address that has gone silent. A refused key, or a failure after a
-  request may have left, is never retried through Connect. The window and
-  phone say **Through a relay** while it is in use.
+  request may have left, is never retried through Connect. The window says
+  **Through Octant Connect** while it is in use and draws it on its
+  [connections map](hub-and-spokes.md), and the phone says **Through a relay**.
 - **Recovery is per computer.** When a relay cannot open, the phone can
   retry the connection with the saved pairing. The relay cannot tell the
   phone whether the computer would accept it. If the computer refuses
@@ -1009,8 +1043,10 @@ decide.
 | An address on the waiting list, and when it asked                                                                                                    | It is let in, declined or blocked, or 90 days                                                     |
 | That an address was let in from the waiting list                                                                                                     | It is mailed about it, normally within a second                                                   |
 | A blocked address, and when it was blocked                                                                                                           | It is unblocked or added                                                                          |
-| Each operator's passkey, what it is called, and when it was added and last used                                                                      | It is taken off                                                                                   |
-| What was done on the panel, when and with which passkey, with the address it was about                                                               | A year, or 1,000 later ones                                                                       |
+| Each passkey of the panel, what it is called, and when it was added and last used                                                                    | It is taken off                                                                                   |
+| What the panel's authenticator app shares with the server, and when it was added and last used. No backup holds it                                   | It is taken off                                                                                   |
+| A code for the panel, as a keyed digest in memory. In the service's own log when it was not mailed                                                   | Used, or ten minutes; the line stays as long as the log                                           |
+| What was done on the panel, when and opened with what, with the address it was about                                                                 | A year, or 1,000 later ones                                                                       |
 | How often each limit was met, and by which accounts, in memory                                                                                       | A day, or a restart                                                                               |
 | Published links, in the share service                                                                                                                | Expiry or revocation                                                                              |
 
@@ -1023,7 +1059,7 @@ told and answers for their data.
 
 | Who                                                                                                                        | Can                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Cannot                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Someone in the person's mail or Google account                                                                             | Sign in and wait; see the keys, roles, host ids and times on the signed list; ask to be accepted, with a code that is on no screen of the person's; once no computer on the list has a sign-in left, start another list, and then read the account, sign its devices out and add a way to sign in; ask often enough that a computer answers no new device for ten minutes, until the person signs those sign-ins out                                                                                                                                                                                                                                                    | Open a computer, start a connection to one, get onto the list the person's computers hold, or remove the account. While a computer on the list is signed in, read a name or the profile, sign anyone out, add a way to sign in, or start the list over                                                                                                                                                                                                             |
+| Someone in the person's mail or Google account                                                                             | Sign in and wait; see the keys, roles, host ids and times on the signed list; ask to be accepted, with a code that is on no screen of the person's; once no computer on the list has a sign-in left, start another list, and then read the account, sign its devices out and add a way to sign in; ask often enough that a computer answers no new device for ten minutes, until the person signs those sign-ins out; open the panel, if it is the operator's mail, they can reach the panel's private address and nothing but a code guards it yet                                                                                                                     | Open a computer, start a connection to one, get onto the list the person's computers hold, or remove the account. While a computer on the list is signed in, read a name or the profile, sign anyone out, add a way to sign in, or start the list over                                                                                                                                                                                                             |
 | Someone who gets the person to use their passkey on a page they sent, and who has a program on that same computer or phone | Get a sign-in that waits and counts as the person for thirty minutes: read the account, sign others out, start the list over and then change its profile and ways to sign in                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Get anything without that program, unless the person also sends them the link on the page within the minute. Open a computer, or be followed by any computer or phone of the person's unasked                                                                                                                                                                                                                                                                      |
 | A program or agent that runs as the person, outside a sandbox, on a computer that is in                                    | Do there what the person can: accept a device whose code it knows, one it signed in itself included, take others off the list and add a passkey                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Do it unseen on the person's other computers and phones, since each computer that adds the device says so. Keep that device or passkey once the person signs the device and this computer out on another one                                                                                                                                                                                                                                                       |
 | Someone who controls the Connect server                                                                                    | Read the names, online status and profile of every account and change the profile; sign anyone out of Connect; see who connects when and from where; refuse or cut connections; hold back the newest entries of a list, a computer's own removal included, show a computer another list so that it lets nobody new in until the person answers, or leave a computer out of what an app is shown; put a key of its own in place of a new device's, with about one chance in 11,000 from each computer that is in for each half hour the device waits; read published links; offer a false share address; show a phone that was never accepted before a list of their own | Reach a computer's listener without a paired device's key, read or change a relayed connection, add or remove anyone on a list a computer or phone holds in any other way, have a computer or phone drop its list unasked, or read what a computer tells a device it adds                                                                                                                                                                                          |
@@ -1032,7 +1068,7 @@ told and answers for their data.
 | Someone at a stolen, unlocked computer                                                                                     | What that computer's window could do on the others; accept further devices, add a passkey, link a provider account of their own and take the others off the list                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Outlast being signed out on another computer, which takes its passkeys along. What it accepted is named there and signed out too. If the others were taken off first, outlast the person starting the list over. Bring back a list everyone was signed out of. A passkey they added stays when the person started over, until they remove it, and can start over in turn. A provider they linked stays until the person unlinks it, and gives a sign-in that waits |
 | Another account on the same service                                                                                        | Use its share of the bandwidth, memory and connections                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | See or reach anything of the person's                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | Someone who signs up under many addresses                                                                                  | Take a day's places, so that others go on the waiting list; get accounts that each have a share of the bandwidth, memory and connections                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Learn who is on the service, have it mail one mailbox more than three times a day about signing up, as far as the spellings of one can be told and until a restart, add more people than the day or the service has room for, or see or reach anything of anyone else's                                                                                                                                                                                            |
-| Someone who gets into the panel                                                                                            | See every address on the service, how many apps each has and when they were used, and who waits; let anyone in, sign anyone out, block or delete their account, and open sign-up; add a passkey of their own once they also have the server                                                                                                                                                                                                                                                                                                                                                                                                                             | Sign in as anyone, read a name of a computer, a profile or a relayed connection, reach a computer, or do it without the panel's log saying so. Get to its page from the internet when it is published as described                                                                                                                                                                                                                                                 |
+| Someone who gets into the panel                                                                                            | See every address on the service, how many apps each has and when they were used, and who waits; let anyone in, sign anyone out, block or delete their account, and open sign-up; add a passkey or authenticator app of their own, which the operator is mailed about, until the server takes them all off                                                                                                                                                                                                                                                                                                                                                              | Sign in as anyone, read a name of a computer, a profile or a relayed connection, reach a computer, or do it without the panel's log saying so. Get to its page from the internet when it is published as described                                                                                                                                                                                                                                                 |
 
 The service can read shared thread settings, withhold edits or remove the
 copy. It cannot sign a new choice as one of the person's accepted computers.
@@ -1117,8 +1153,11 @@ forgets its key at once and says that the service may still list it.
   somebody up.
 - The panel answers nothing at the service's address, under another host name or
   to a change from another page. An account's sign-in and passkey do not open it.
-  A panel code works once, within ten minutes, and what the page asks for by
-  itself does not keep it open.
+  Its code works once, within ten minutes and five tries, on the page that asked
+  for it, and alone only until a passkey or an authenticator app is added. A code
+  from the app works once. Nothing can be added before it is open, and what the
+  page asks for by itself does not keep it open. What the app shares with the
+  server is in no backup.
 - One address past its share of connections is refused, over IPv4 and IPv6, on a
   host that publishes a container's port, while another address still gets in,
   and a container's own connections to others are left alone.

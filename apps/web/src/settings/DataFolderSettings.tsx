@@ -289,7 +289,7 @@ export function DataFolderSettings(props: {
   if (state.status === "named-by-environment") {
     const row = (
       <SettingRow
-        description="Octant was started with this folder named for this launch, so Settings does not move it."
+        description="This launch named the folder itself, so Settings does not move it."
         focused={props.focusedSetting === "data-folder"}
         label="Data folder"
         scope="app"

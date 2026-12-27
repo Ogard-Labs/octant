@@ -1,4 +1,9 @@
 import {
+  CLOUD_DOCUMENT_MAX_PASSAGES,
+  type CloudDocumentPassage,
+} from "@octant/contracts/cloud-documents";
+import { validAnchor } from "./cloudDocumentAuthority";
+import {
   googleDocs,
   googleSlides,
   object,
@@ -13,11 +18,19 @@ import type { CloudDocumentAccess, CloudDocumentEdit } from "./cloudDocumentType
 export type NativeEdit = Exclude<CloudDocumentEdit, { kind: "bytes" }>;
 type TextService = "docs" | "slides";
 
-function paragraph(file: JsonObject, anchor = "1") {
-  if (!/^[1-9]\d{0,5}$/.test(anchor)) return undefined;
+function paragraphs(file: JsonObject) {
   // Omitting includeTabsContent and tabId addresses only the first tab for both read and write.
-  const content = records(object(file.body)?.content);
-  const block = content?.filter((element) => element.paragraph !== undefined)[Number(anchor) - 1];
+  return records(object(file.body)?.content)?.filter((element) => element.paragraph !== undefined);
+}
+
+function paragraph(file: JsonObject, anchor = "1") {
+  return /^[1-9]\d{0,5}$/.test(anchor)
+    ? paragraphText(paragraphs(file)?.[Number(anchor) - 1], anchor)
+    : undefined;
+}
+
+/** A paragraph's words, only where they are all of it and can be replaced as text. */
+function paragraphText(block: JsonObject | undefined, anchor: string) {
   const elements = records(object(block?.paragraph)?.elements);
   const start = block?.startIndex;
   const end = block?.endIndex;
@@ -44,6 +57,17 @@ function paragraph(file: JsonObject, anchor = "1") {
   return { content: { kind: "paragraph" as const, anchor, text: text.slice(0, -1) }, start };
 }
 
+function shapeText(runs: ReadonlyArray<JsonObject>) {
+  let text = "";
+  for (const run of runs) {
+    if (run.paragraphMarker) continue;
+    const value = object(run.textRun)?.content;
+    if (typeof value !== "string") return undefined;
+    text += value;
+  }
+  return text.endsWith("\n") ? text.slice(0, -1) : undefined;
+}
+
 function shape(file: JsonObject, anchor?: string) {
   const slides = records(file.slides);
   if (!slides) return undefined;
@@ -55,18 +79,67 @@ function shape(file: JsonObject, anchor?: string) {
       const runs = records(object(object(element.shape)?.text)?.textElements);
       if (typeof id !== "string" || !id || !runs || (anchor !== undefined && anchor !== id))
         continue;
-      let text = "";
-      for (const run of runs) {
-        if (run.paragraphMarker) continue;
-        const value = object(run.textRun)?.content;
-        if (typeof value !== "string") return undefined;
-        text += value;
-      }
-      if (!text.endsWith("\n")) return undefined;
-      return { content: { kind: "shape" as const, anchor: id, text: text.slice(0, -1) }, start: 0 };
+      const text = shapeText(runs);
+      if (text === undefined) return undefined;
+      return { content: { kind: "shape" as const, anchor: id, text }, start: 0 };
     }
   }
   return undefined;
+}
+
+/** The most text a window is sent beside its selection. A longer document has none. */
+const maxPassageText = 262_144;
+
+function paragraphStyle(block: JsonObject): Pick<CloudDocumentPassage, "style"> {
+  if (object(block.bullet)) return { style: "bullet" };
+  const name = object(block.paragraphStyle)?.namedStyleType;
+  if (name === "TITLE") return { style: "title" };
+  if (name === "HEADING_1" || name === "HEADING_2") return { style: "heading" };
+  return typeof name === "string" && name.startsWith("HEADING_") ? { style: "subheading" } : {};
+}
+
+function docPassages(file: JsonObject): ReadonlyArray<CloudDocumentPassage> {
+  const blocks = paragraphs(file) ?? [];
+  if (blocks.length > CLOUD_DOCUMENT_MAX_PASSAGES) return [];
+  return blocks.map((element, index) => {
+    const block = object(element.paragraph) ?? {};
+    const region = paragraphText(element, String(index + 1))?.content;
+    // A picture or a suggestion leaves the words readable, but not safe to replace.
+    const text =
+      region?.text ??
+      (records(block.elements) ?? [])
+        .map((element) => object(element.textRun)?.content)
+        .filter((run) => typeof run === "string")
+        .join("")
+        .replace(/\n$/, "");
+    return { ...(region && { anchor: region.anchor }), text, ...paragraphStyle(block) };
+  });
+}
+
+function slidePassages(file: JsonObject): ReadonlyArray<CloudDocumentPassage> {
+  return (records(file.slides) ?? []).flatMap((slide, index) =>
+    (records(slide.pageElements ?? []) ?? []).flatMap((element) => {
+      const id = element.objectId;
+      const runs = records(object(object(element.shape)?.text)?.textElements);
+      const text = runs && shapeText(runs);
+      return typeof id === "string" && validAnchor(id) && text !== undefined
+        ? [{ anchor: id, text, slide: index + 1 }]
+        : [];
+    }),
+  );
+}
+
+/** Every paragraph or shape in order, or nothing rather than a part of them. */
+function passagesOf(file: JsonObject, service: TextService) {
+  const passages = service === "docs" ? docPassages(file) : slidePassages(file);
+  let length = 0;
+  for (const { text } of passages) {
+    length += text.length;
+    if (text.length > 65_536 || length > maxPassageText) return undefined;
+  }
+  return passages.length > 0 && passages.length <= CLOUD_DOCUMENT_MAX_PASSAGES
+    ? passages
+    : undefined;
 }
 
 export async function readText(
@@ -84,13 +157,17 @@ export async function readText(
   url.searchParams.set(
     "fields",
     service === "docs"
-      ? "documentId,revisionId,body(content(startIndex,endIndex,paragraph(elements)))"
+      ? "documentId,revisionId,body(content(startIndex,endIndex,paragraph(elements,bullet(listId),paragraphStyle(namedStyleType))))"
       : "presentationId,revisionId,slides(pageElements(objectId,shape(text(textElements))))",
   );
   const file = await api.get(access, url);
   if (!file || file[service === "docs" ? "documentId" : "presentationId"] !== id) return undefined;
   const region = service === "docs" ? paragraph(file, anchor) : shape(file, anchor);
-  return { region, revisionId: revision(file.revisionId) ? file.revisionId : undefined };
+  return {
+    region,
+    revisionId: revision(file.revisionId) ? file.revisionId : undefined,
+    passages: editing ? undefined : passagesOf(file, service),
+  };
 }
 
 type TextRead = NonNullable<Awaited<ReturnType<typeof readText>>>;

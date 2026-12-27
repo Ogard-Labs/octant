@@ -3,7 +3,6 @@ import "../styles/zen-surface.css";
 import {
   FileText,
   Globe,
-  LayoutGrid,
   Link,
   ListChecks,
   Maximize2,
@@ -68,9 +67,10 @@ import {
   UNSUPPORTED_NAVIGATOR_ASSISTANT,
   type NavigatorAssistantController,
 } from "../navigator/useNavigatorAssistant";
+import { ProjectMark } from "../projects/ProjectMark";
 import { ListedThreadActivityContext, threadAgeAgo } from "../projects/threadRowShortAge";
+import { readableModelId } from "../providers/providerModelLabel";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
-import { OctantCard } from "../ui/base/OctantCard";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -80,8 +80,9 @@ import { useMediaQueryMatches } from "../theme/useMediaQueryMatches";
 import { ZenAppearancePanel } from "./ZenAppearancePanel";
 import { ZenGroundEffectLayer } from "./ZenGroundEffectLayer";
 import { useZenFrost } from "./zenFrost";
-import { ZenBar } from "./ZenBar";
+import { ZenBar, type ZenSheetName } from "./ZenBar";
 import { ZenAssistant } from "./ZenAssistant";
+import { ZenSheet } from "./ZenSheet";
 import { ZenSpaceSwitcher } from "./ZenSpaceSwitcher";
 import { ZenThreadElement, type ZenLiveThreadCard } from "./ZenThreadElement";
 import { ZenThreadPicker } from "./ZenThreadPicker";
@@ -337,8 +338,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
   // wall.
   const [manualPanel, setManualPanel] = useState<"add" | "appearance" | null>(null);
   const [toolTarget, setToolTarget] = useState<"terminal" | "browser" | null>(null);
-  // Opening Threads or Navigator must dismiss Add/Appearance so neither center
-  // card covers ZenThreadPicker at the same anchor coordinates.
+  // The four sheets open in one place, so opening one closes the one before it.
   useEffect(() => {
     if (props.threadPickerOpen) {
       setManualPanel(null);
@@ -351,6 +351,14 @@ export function ZenSurface(props: ZenSurfaceProps) {
       setToolTarget(null);
     }
   }, [props.assistantOpen]);
+  const openSheet: ZenSheetName | undefined =
+    manualPanel ??
+    (props.threadPickerOpen === true
+      ? "threads"
+      : props.assistantOpen === true
+        ? "navigator"
+        : undefined);
+  const sheetOpen = openSheet !== undefined;
   const [timerMinutes, setTimerMinutes] = useState(DEFAULT_ZEN_TIMER_DURATION_MS / 60_000);
   const [referenceUrl, setReferenceUrl] = useState("");
   const [referenceLabel, setReferenceLabel] = useState("");
@@ -394,19 +402,16 @@ export function ZenSurface(props: ZenSurfaceProps) {
       // first and last rows underneath them.
       insetTop: ZEN_WALL_INSET_TOP,
       insetBottom: props.barCollapsed ? ZEN_WALL_INSET_BOTTOM_COLLAPSED : ZEN_WALL_INSET_BOTTOM,
-      // Navigator docks at the left edge and the wall stands beside it. A
-      // window too narrow for a card beside the dock keeps the whole width,
-      // and Navigator lies over the cards there.
-      insetLeft:
-        props.assistantOpen === true && surfaceSize.width >= ZEN_NAVIGATOR_DOCK_MIN_SURFACE
-          ? ZEN_NAVIGATOR_DOCK_INSET
-          : 0,
+      // A sheet opens at the left edge and the wall stands beside it. A window
+      // too narrow for a card beside the sheet keeps the whole width, and the
+      // sheet lies over the cards there.
+      insetLeft: sheetOpen && surfaceSize.width >= ZEN_SHEET_MIN_SURFACE ? ZEN_SHEET_INSET : 0,
     });
     return props.space.elements.map((element, index) => {
       const tile = tiles[index];
       return tile === undefined ? element : { ...element, geometry: tile };
     });
-  }, [props.assistantOpen, props.barCollapsed, props.space.elements, sorted, surfaceSize, wall]);
+  }, [props.barCollapsed, props.space.elements, sheetOpen, sorted, surfaceSize, wall]);
   // The desk is the window: nothing is off screen to pan to or zoom out for,
   // and a stored pan or zoom from the old canvas would strand cards out of
   // reach, so the surface always draws at one to one.
@@ -815,6 +820,24 @@ export function ZenSurface(props: ZenSurfaceProps) {
     props.onUpdateElement({ ...element, geometry: nextGeometry });
   }
 
+  /**
+   * Closes the sheet that is open, so the next one takes its place. True when
+   * it was `asked`: pressing the key of the open sheet closes it.
+   */
+  function closeSheet(asked?: ZenSheetName): boolean {
+    const wasAsked = asked !== undefined && openSheet === asked;
+    setToolTarget(null);
+    setManualPanel(null);
+    if (props.threadPickerOpen === true) props.onCloseThreadPicker?.();
+    if (props.assistantOpen === true) props.onCloseAssistant?.();
+    return wasAsked;
+  }
+
+  function openThreads(): void {
+    closeSheet();
+    props.onOpenThreads?.();
+  }
+
   function handleSurfaceKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
     if (event.key !== "Escape") return;
     if (event.target !== event.currentTarget) return;
@@ -908,13 +931,11 @@ export function ZenSurface(props: ZenSurfaceProps) {
     };
   }, [
     glassGround,
-    manualPanel,
-    props.assistantOpen,
+    openSheet,
     props.barCollapsed,
     props.space.elements.length,
     props.space.layout,
     props.space.spaceId,
-    props.threadPickerOpen,
     surfaceSize.height,
     surfaceSize.width,
   ]);
@@ -1054,26 +1075,46 @@ export function ZenSurface(props: ZenSurfaceProps) {
                 className="zen-el-head"
                 onPointerDown={(event) => beginElementInteraction(event, element, "move")}
               >
-                <ZenElementIcon kind={element.kind} />
-                <span className="zen-el-title">{title}</span>
-                {/* How long ago this thread last moved, beside its name. A
-                    person supervising several cards reads that before
-                    anything in the body. */}
-                {threadAt === undefined ? null : (
-                  <span className="zen-el-state">
-                    <time dateTime={threadAt}>{threadAgeAgo(threadAt)}</time>
+                {threadCard?.entry === undefined || threadCard.entry.projectId === null ? (
+                  <ZenElementIcon kind={element.kind} />
+                ) : (
+                  <span className="zen-el-mark" title={threadPlace(threadCard.entry)}>
+                    <ProjectMark
+                      name={threadCard.entry.projectLabel}
+                      projectId={String(threadCard.entry.projectId)}
+                      size={16}
+                    />
                   </span>
                 )}
-                <span className="zen-el-gap" />
-                {/* Two quiet icons instead of two words: a person running
-                    several cards reads the titles, not "Minimize Remove"
-                    repeated on every one. */}
+                <span className="zen-el-title">{title}</span>
+                {/* What answers and how long ago the thread last moved, or how
+                    far a list has come: what a person following several
+                    windows reads before anything in the body. */}
+                {threadCard?.entry === undefined ? null : (
+                  <span className="zen-el-state">
+                    <span className="zen-el-model" title={threadCard.entry.modelId}>
+                      {readableModelId(threadCard.entry.modelId)}
+                    </span>
+                    {threadAt === undefined ? null : (
+                      <time dateTime={threadAt}>{threadAgeAgo(threadAt)}</time>
+                    )}
+                  </span>
+                )}
+                {element.kind !== "checklist" || element.items.length === 0 ? null : (
+                  <span className="zen-el-state">
+                    {`${String(element.items.filter((item) => item.done).length)} of ${String(element.items.length)}`}
+                  </span>
+                )}
+                {/* Two quiet icons instead of two words. Folding a window away
+                    is offered under the pointer or the keyboard; the way to
+                    take it off the desk is always there. */}
                 <span
                   className="zen-el-actions window-no-drag"
                   onPointerDown={(event) => event.stopPropagation()}
                   onMouseDown={(event) => event.stopPropagation()}
                 >
                   <OctantIconButton
+                    className="zen-el-fold"
                     disabled={element.locked}
                     label={`${element.minimized ? "Restore" : "Minimize"} ${title}`}
                     onClick={(event) => {
@@ -1202,7 +1243,6 @@ export function ZenSurface(props: ZenSurfaceProps) {
             type="button"
             variant="ghost"
           >
-            <LayoutGrid aria-hidden="true" size={16} />
             Tidy
           </OctantButton>
         </div>
@@ -1214,320 +1254,295 @@ export function ZenSurface(props: ZenSurfaceProps) {
         </div>
       )}
 
-      {props.threadPickerOpen ? (
-        <div className="zen-surface__panel-anchor window-no-drag">
-          <ZenThreadPicker
-            {...(props.panelBusy === undefined ? {} : { busy: props.panelBusy })}
-            entries={props.threadEntries ?? []}
-            onPin={(catalogRef) => props.onPinThread?.(catalogRef)}
-            onClose={() => props.onCloseThreadPicker?.()}
-            onQueryChange={(query) => props.onOpenThreads?.(query)}
-            query={props.threadQuery ?? ""}
-          />
-        </div>
-      ) : null}
-
-      {props.assistantOpen ? (
-        <div className="zen-surface__panel-anchor zen-surface__panel-anchor--docked window-no-drag">
-          <ZenAssistant
-            lead={props.navigatorLead}
-            controller={navigatorAssistant}
-            {...(props.navigatorConversation === undefined
-              ? {}
-              : { conversation: props.navigatorConversation })}
-            {...(props.onChooseNavigatorModel === undefined
-              ? {}
-              : { onChooseModel: props.onChooseNavigatorModel })}
-            onTurnSettled={onAssistantTurnSettled}
-            onClose={() => props.onCloseAssistant?.()}
-            onOpenSettings={(target) => props.onOpenSettings?.(target)}
-            onOpenThreads={() => {
-              setToolTarget(null);
-              setManualPanel(null);
-              props.onOpenThreads?.();
-            }}
-            snapshot={props.assistant ?? null}
-          />
-        </div>
-      ) : null}
-
-      {manualPanel === null ? null : (
-        /* ui-boundary-exception: non-modal-panel */
-        <OctantCard
-          aria-label={manualPanel === "appearance" ? "Zen appearance" : "Add to this space"}
-          className="zen-panel zen-surface__manual-panel window-no-drag px-5"
-          role="dialog"
-          variant="glass"
-        >
-          <header className="card-head">
-            <h2>{manualPanel === "appearance" ? "Appearance" : "Add"}</h2>
-            <OctantButton
-              aria-label="Close"
-              className="zen-panel__close"
-              onClick={() => setManualPanel(null)}
-              size="icon"
-              type="button"
-              variant="ghost"
-            >
-              <X aria-hidden="true" size={16} />
-            </OctantButton>
-          </header>
-          {manualPanel === "appearance" ? (
-            <ZenAppearancePanel
-              appearance={storedAppearance}
-              {...(props.onUpdateAppearance === undefined
-                ? {}
-                : { onUpdateAppearance: props.onUpdateAppearance })}
-              {...(props.onUploadBackground === undefined
-                ? {}
-                : { onUploadBackground: props.onUploadBackground })}
+      {openSheet === undefined ? null : (
+        <div className="zen-surface__sheet window-no-drag">
+          {openSheet === "threads" ? (
+            <ZenThreadPicker
+              {...(props.panelBusy === undefined ? {} : { busy: props.panelBusy })}
+              entries={props.threadEntries ?? []}
+              onPin={(catalogRef) => props.onPinThread?.(catalogRef)}
+              onClose={() => props.onCloseThreadPicker?.()}
+              onQueryChange={(query) => props.onOpenThreads?.(query)}
+              query={props.threadQuery ?? ""}
             />
+          ) : openSheet === "navigator" ? (
+            <ZenAssistant
+              lead={props.navigatorLead}
+              controller={navigatorAssistant}
+              {...(props.navigatorConversation === undefined
+                ? {}
+                : { conversation: props.navigatorConversation })}
+              {...(props.onChooseNavigatorModel === undefined
+                ? {}
+                : { onChooseModel: props.onChooseNavigatorModel })}
+              onTurnSettled={onAssistantTurnSettled}
+              onClose={() => props.onCloseAssistant?.()}
+              onOpenSettings={(target) => props.onOpenSettings?.(target)}
+              onOpenThreads={openThreads}
+              snapshot={props.assistant ?? null}
+            />
+          ) : openSheet === "appearance" ? (
+            <ZenSheet
+              label="Zen appearance"
+              onClose={() => setManualPanel(null)}
+              title="Appearance"
+            >
+              <ZenAppearancePanel
+                appearance={storedAppearance}
+                {...(props.onUpdateAppearance === undefined
+                  ? {}
+                  : { onUpdateAppearance: props.onUpdateAppearance })}
+                {...(props.onUploadBackground === undefined
+                  ? {}
+                  : { onUploadBackground: props.onUploadBackground })}
+              />
+            </ZenSheet>
           ) : (
-            <div className="zen-add">
-              <section className="zen-add__section">
-                <h3 className="zen-appearance__heading">Windows</h3>
-                <div className="zen-add__tiles">
-                  <AddTile
-                    icon={MessageCircle}
-                    label="Pin a thread"
-                    onClick={() => {
-                      setToolTarget(null);
-                      setManualPanel(null);
-                      props.onOpenThreads?.();
-                    }}
-                    text="Thread"
-                  />
-                  <AddTile
-                    disabled={props.onAddTerminal === undefined && projectTerminal === undefined}
-                    expanded={toolTarget === "terminal"}
-                    icon={Terminal}
-                    label="Add terminal"
-                    onClick={() => setToolTarget(toolTarget === "terminal" ? null : "terminal")}
-                    text="Terminal"
-                  />
-                  <AddTile
-                    disabled={props.onAddBrowser === undefined && projectBrowser === undefined}
-                    expanded={toolTarget === "browser"}
-                    icon={Globe}
-                    label="Add browser"
-                    onClick={() => setToolTarget(toolTarget === "browser" ? null : "browser")}
-                    text="Browser"
-                  />
-                </div>
-                {/* A terminal runs in a Code thread's checkout and a browser in
+            <ZenSheet label="Add to this space" onClose={() => setManualPanel(null)} title="Add">
+              <div className="zen-add">
+                <section className="zen-add__section">
+                  <h3 className="zen-appearance__heading">Windows</h3>
+                  <div className="zen-add__tiles">
+                    <AddTile
+                      icon={MessageCircle}
+                      label="Pin a thread"
+                      onClick={() => {
+                        openThreads();
+                      }}
+                      text="Thread"
+                    />
+                    <AddTile
+                      disabled={props.onAddTerminal === undefined && projectTerminal === undefined}
+                      expanded={toolTarget === "terminal"}
+                      icon={Terminal}
+                      label="Add terminal"
+                      onClick={() => setToolTarget(toolTarget === "terminal" ? null : "terminal")}
+                      text="Terminal"
+                    />
+                    <AddTile
+                      disabled={props.onAddBrowser === undefined && projectBrowser === undefined}
+                      expanded={toolTarget === "browser"}
+                      icon={Globe}
+                      label="Add browser"
+                      onClick={() => setToolTarget(toolTarget === "browser" ? null : "browser")}
+                      text="Browser"
+                    />
+                  </div>
+                  {/* A terminal runs in a Code thread's checkout and a browser in
                     a Work or Code thread's browsing context, under that thread's
                     authority. The person picks which one here instead of first
                     having to focus a card they may not have pinned. */}
-                {toolTarget === null ? null : (
-                  <div
-                    aria-label={
-                      toolTarget === "terminal"
-                        ? "Choose where the terminal runs"
-                        : "Choose a browser"
-                    }
-                    className="zen-add-targets"
-                    role="group"
-                  >
-                    {/* The Project itself comes first: a terminal at its root
+                  {toolTarget === null ? null : (
+                    <div
+                      aria-label={
+                        toolTarget === "terminal"
+                          ? "Choose where the terminal runs"
+                          : "Choose a browser"
+                      }
+                      className="zen-add-targets"
+                      role="group"
+                    >
+                      {/* The Project itself comes first: a terminal at its root
                         or its own browser, with no thread's authority. */}
-                    {toolTarget === "terminal" && projectTerminal !== undefined ? (
-                      <OctantButton
-                        aria-label={`Add terminal for this Project, ${projectTerminal.name}`}
-                        className="zen-add-target"
-                        onClick={() => {
-                          props.onAddProjectTerminal?.(projectTerminal.projectId);
-                          setToolTarget(null);
-                          setManualPanel(null);
-                        }}
-                        type="button"
-                        variant="ghost"
-                      >
-                        <span className="zen-add-target__title">This Project</span>
-                        <span className="zen-add-target__detail">
-                          {projectTerminal.name} · a terminal at its root
-                        </span>
-                      </OctantButton>
-                    ) : null}
-                    {toolTarget === "terminal" && projectTerminal !== undefined
-                      ? projectShellsToPickUp.map((shell) => {
-                          const where = projectShellOpenedWhere(shell.openedFrom, "window");
-                          return (
-                            <OctantButton
-                              aria-label={`Pick up the ${projectTerminal.name} terminal opened ${where}`}
-                              className="zen-add-target"
-                              key={String(shell.terminalId)}
-                              onClick={() => {
-                                props.onPickUpProjectTerminal?.(
-                                  projectTerminal.projectId,
-                                  shell.terminalId,
-                                );
-                                setToolTarget(null);
-                                setManualPanel(null);
-                              }}
-                              type="button"
-                              variant="ghost"
-                            >
-                              <span className="zen-add-target__title">Running terminal</span>
-                              <span className="zen-add-target__detail">
-                                {projectTerminal.name} · opened {where}
-                              </span>
-                            </OctantButton>
-                          );
-                        })
-                      : null}
-                    {toolTarget === "browser" && projectBrowser !== undefined ? (
-                      <OctantButton
-                        aria-label={`Add browser for this Project, ${projectBrowser.name}`}
-                        className="zen-add-target"
-                        onClick={() => {
-                          props.onAddProjectBrowser?.(projectBrowser.projectId);
-                          setToolTarget(null);
-                          setManualPanel(null);
-                        }}
-                        type="button"
-                        variant="ghost"
-                      >
-                        <span className="zen-add-target__title">This Project</span>
-                        <span className="zen-add-target__detail">
-                          {projectBrowser.name} · its own browser
-                        </span>
-                      </OctantButton>
-                    ) : null}
-                    <p className="zen-add-picker__hint">
-                      {toolTarget === "terminal"
-                        ? "Or open it in a thread's checkout."
-                        : "Or open it in a thread's browsing context."}
-                    </p>
-                    {toolCandidates.length === 0 ? (
-                      <p className="zen-add-picker__hint" role="status">
-                        {toolTarget === "terminal"
-                          ? "No Code thread can open a terminal yet. Start a Code thread in a Project first."
-                          : "No Work or Code thread yet. Start one first."}
-                      </p>
-                    ) : (
-                      toolCandidates.map((entry) => (
+                      {toolTarget === "terminal" && projectTerminal !== undefined ? (
                         <OctantButton
+                          aria-label={`Add terminal for this Project, ${projectTerminal.name}`}
                           className="zen-add-target"
-                          key={String(entry.catalogRef)}
                           onClick={() => {
-                            if (toolTarget === "terminal")
-                              props.onAddTerminal?.(entry.sourceContext);
-                            else props.onAddBrowser?.(entry.sourceContext);
+                            props.onAddProjectTerminal?.(projectTerminal.projectId);
                             setToolTarget(null);
                             setManualPanel(null);
                           }}
                           type="button"
                           variant="ghost"
                         >
-                          <span className="zen-add-target__title">{entry.title}</span>
+                          <span className="zen-add-target__title">This Project</span>
                           <span className="zen-add-target__detail">
-                            {entry.projectLabel} · {entry.mode === "code" ? "Code" : "Work"}
+                            {projectTerminal.name} · a terminal at its root
                           </span>
                         </OctantButton>
-                      ))
-                    )}
-                  </div>
-                )}
-              </section>
+                      ) : null}
+                      {toolTarget === "terminal" && projectTerminal !== undefined
+                        ? projectShellsToPickUp.map((shell) => {
+                            const where = projectShellOpenedWhere(shell.openedFrom, "window");
+                            return (
+                              <OctantButton
+                                aria-label={`Pick up the ${projectTerminal.name} terminal opened ${where}`}
+                                className="zen-add-target"
+                                key={String(shell.terminalId)}
+                                onClick={() => {
+                                  props.onPickUpProjectTerminal?.(
+                                    projectTerminal.projectId,
+                                    shell.terminalId,
+                                  );
+                                  setToolTarget(null);
+                                  setManualPanel(null);
+                                }}
+                                type="button"
+                                variant="ghost"
+                              >
+                                <span className="zen-add-target__title">Running terminal</span>
+                                <span className="zen-add-target__detail">
+                                  {projectTerminal.name} · opened {where}
+                                </span>
+                              </OctantButton>
+                            );
+                          })
+                        : null}
+                      {toolTarget === "browser" && projectBrowser !== undefined ? (
+                        <OctantButton
+                          aria-label={`Add browser for this Project, ${projectBrowser.name}`}
+                          className="zen-add-target"
+                          onClick={() => {
+                            props.onAddProjectBrowser?.(projectBrowser.projectId);
+                            setToolTarget(null);
+                            setManualPanel(null);
+                          }}
+                          type="button"
+                          variant="ghost"
+                        >
+                          <span className="zen-add-target__title">This Project</span>
+                          <span className="zen-add-target__detail">
+                            {projectBrowser.name} · its own browser
+                          </span>
+                        </OctantButton>
+                      ) : null}
+                      <p className="zen-add-picker__hint">
+                        {toolTarget === "terminal"
+                          ? "Or open it in a thread's checkout."
+                          : "Or open it in a thread's browsing context."}
+                      </p>
+                      {toolCandidates.length === 0 ? (
+                        <p className="zen-add-picker__hint" role="status">
+                          {toolTarget === "terminal"
+                            ? "No Code thread can open a terminal yet. Start a Code thread in a Project first."
+                            : "No Work or Code thread yet. Start one first."}
+                        </p>
+                      ) : (
+                        toolCandidates.map((entry) => (
+                          <OctantButton
+                            className="zen-add-target"
+                            key={String(entry.catalogRef)}
+                            onClick={() => {
+                              if (toolTarget === "terminal")
+                                props.onAddTerminal?.(entry.sourceContext);
+                              else props.onAddBrowser?.(entry.sourceContext);
+                              setToolTarget(null);
+                              setManualPanel(null);
+                            }}
+                            type="button"
+                            variant="ghost"
+                          >
+                            <span className="zen-add-target__title">{entry.title}</span>
+                            <span className="zen-add-target__detail">
+                              {entry.projectLabel} · {entry.mode === "code" ? "Code" : "Work"}
+                            </span>
+                          </OctantButton>
+                        ))
+                      )}
+                    </div>
+                  )}
+                </section>
 
-              <section className="zen-add__section">
-                <h3 className="zen-appearance__heading">On this desk</h3>
-                <div className="zen-add__tiles">
-                  <AddTile
-                    disabled={props.onCreateWidget === undefined}
-                    icon={NotebookPen}
-                    label="Add Notes"
-                    onClick={() => {
-                      props.onCreateWidget?.("notes");
-                      setManualPanel(null);
-                    }}
-                    text="Notes"
-                  />
-                  <AddTile
-                    disabled={props.onCreateWidget === undefined}
-                    icon={ListChecks}
-                    label="Add Checklist"
-                    onClick={() => {
-                      props.onCreateWidget?.("checklist");
-                      setManualPanel(null);
-                    }}
-                    text="Checklist"
-                  />
-                </div>
-                <div className="zen-add__row">
-                  <Timer aria-hidden="true" className="zen-add__row-icon" size={16} />
-                  <OctantInput
-                    aria-label="Timer duration in minutes"
-                    className="zen-add__minutes"
-                    max="480"
-                    min="1"
-                    onChange={(event) => setTimerMinutes(Number(event.currentTarget.value))}
-                    type="number"
-                    value={timerMinutes}
-                  />
-                  <span className="zen-add__unit">min</span>
-                  <OctantButton
-                    aria-label="Add timer"
-                    className="zen-add__row-action"
-                    disabled={
-                      !Number.isInteger(timerMinutes) || timerMinutes < 1 || timerMinutes > 480
-                    }
-                    onClick={() => {
-                      props.onAddTimer?.(timerMinutes * 60 * 1000);
-                      setManualPanel(null);
-                    }}
-                    size="sm"
-                    type="button"
-                    variant="secondary"
-                  >
-                    Add timer
-                  </OctantButton>
-                </div>
-                <div className="zen-add__row zen-add__row--link">
-                  <Link aria-hidden="true" className="zen-add__row-icon" size={16} />
-                  <OctantInput
-                    aria-label="Reference URL"
-                    onChange={(event) => setReferenceUrl(event.currentTarget.value)}
-                    placeholder="https://"
-                    type="url"
-                    value={referenceUrl}
-                  />
-                  <OctantInput
-                    aria-label="Reference label"
-                    onChange={(event) => setReferenceLabel(event.currentTarget.value)}
-                    placeholder="Label"
-                    type="text"
-                    value={referenceLabel}
-                  />
-                  <OctantButton
-                    aria-label="Add Reference"
-                    className="zen-add__row-action"
-                    disabled={
-                      props.onCreateReference === undefined || referenceUrl.trim().length === 0
-                    }
-                    onClick={() => {
-                      props.onCreateReference?.(
-                        referenceUrl.trim(),
-                        referenceLabel.trim().length === 0 ? undefined : referenceLabel.trim(),
-                      );
-                      setReferenceUrl("");
-                      setReferenceLabel("");
-                      setManualPanel(null);
-                    }}
-                    size="sm"
-                    type="button"
-                    variant="secondary"
-                  >
-                    Add link
-                  </OctantButton>
-                </div>
-                <p className="zen-appearance__note">
-                  Notes, checklists, timers, and links stay local to this Zen space.
-                </p>
-              </section>
-            </div>
+                <section className="zen-add__section">
+                  <h3 className="zen-appearance__heading">On this desk</h3>
+                  <div className="zen-add__tiles">
+                    <AddTile
+                      disabled={props.onCreateWidget === undefined}
+                      icon={NotebookPen}
+                      label="Add Notes"
+                      onClick={() => {
+                        props.onCreateWidget?.("notes");
+                        setManualPanel(null);
+                      }}
+                      text="Notes"
+                    />
+                    <AddTile
+                      disabled={props.onCreateWidget === undefined}
+                      icon={ListChecks}
+                      label="Add Checklist"
+                      onClick={() => {
+                        props.onCreateWidget?.("checklist");
+                        setManualPanel(null);
+                      }}
+                      text="Checklist"
+                    />
+                  </div>
+                  <div className="zen-add__row">
+                    <Timer aria-hidden="true" className="zen-add__row-icon" size={16} />
+                    <OctantInput
+                      aria-label="Timer duration in minutes"
+                      className="zen-add__minutes"
+                      max="480"
+                      min="1"
+                      onChange={(event) => setTimerMinutes(Number(event.currentTarget.value))}
+                      type="number"
+                      value={timerMinutes}
+                    />
+                    <span className="zen-add__unit">min</span>
+                    <OctantButton
+                      aria-label="Add timer"
+                      className="zen-add__row-action"
+                      disabled={
+                        !Number.isInteger(timerMinutes) || timerMinutes < 1 || timerMinutes > 480
+                      }
+                      onClick={() => {
+                        props.onAddTimer?.(timerMinutes * 60 * 1000);
+                        setManualPanel(null);
+                      }}
+                      size="sm"
+                      type="button"
+                      variant="secondary"
+                    >
+                      Add timer
+                    </OctantButton>
+                  </div>
+                  <div className="zen-add__row zen-add__row--link">
+                    <Link aria-hidden="true" className="zen-add__row-icon" size={16} />
+                    <OctantInput
+                      aria-label="Reference URL"
+                      onChange={(event) => setReferenceUrl(event.currentTarget.value)}
+                      placeholder="https://"
+                      type="url"
+                      value={referenceUrl}
+                    />
+                    <OctantInput
+                      aria-label="Reference label"
+                      onChange={(event) => setReferenceLabel(event.currentTarget.value)}
+                      placeholder="Label"
+                      type="text"
+                      value={referenceLabel}
+                    />
+                    <OctantButton
+                      aria-label="Add Reference"
+                      className="zen-add__row-action"
+                      disabled={
+                        props.onCreateReference === undefined || referenceUrl.trim().length === 0
+                      }
+                      onClick={() => {
+                        props.onCreateReference?.(
+                          referenceUrl.trim(),
+                          referenceLabel.trim().length === 0 ? undefined : referenceLabel.trim(),
+                        );
+                        setReferenceUrl("");
+                        setReferenceLabel("");
+                        setManualPanel(null);
+                      }}
+                      size="sm"
+                      type="button"
+                      variant="secondary"
+                    >
+                      Add link
+                    </OctantButton>
+                  </div>
+                  <p className="zen-appearance__note">
+                    Notes, checklists, timers, and links stay local to this Zen space.
+                  </p>
+                </section>
+              </div>
+            </ZenSheet>
           )}
-        </OctantCard>
+        </div>
       )}
 
       <div className="zen-surface__bar-anchor window-no-drag">
@@ -1536,31 +1551,28 @@ export function ZenSurface(props: ZenSurfaceProps) {
           onExit={props.onExit}
           onExpand={props.onExpandBar}
           onHide={props.onHideBar}
+          open={openSheet}
           {...(props.onOpenAssistant === undefined
             ? {}
             : {
                 onOpenNavigator: () => {
-                  setToolTarget(null);
-                  setManualPanel(null);
+                  if (closeSheet("navigator")) return;
                   void props.onOpenAssistant?.();
                 },
               })}
           onOpenAdd={() => {
-            if (props.threadPickerOpen) props.onCloseThreadPicker?.();
+            if (closeSheet("add")) return;
             setManualPanel("add");
-            setToolTarget(null);
             // The catalog is read when the panel opens, so the terminal and
             // browser choices list today's threads without opening Threads.
             props.onLoadThreads?.();
           }}
           onOpenAppearance={() => {
-            if (props.threadPickerOpen) props.onCloseThreadPicker?.();
-            setToolTarget(null);
+            if (closeSheet("appearance")) return;
             setManualPanel("appearance");
           }}
           onOpenThreads={() => {
-            setToolTarget(null);
-            setManualPanel(null);
+            if (closeSheet("threads")) return;
             props.onOpenThreads?.();
           }}
         />
@@ -1641,11 +1653,11 @@ type ResolvedZenBackground = {
 const ZEN_WALL_INSET_TOP = 56;
 const ZEN_WALL_INSET_BOTTOM = 88;
 const ZEN_WALL_INSET_BOTTOM_COLLAPSED = 64;
-/* Navigator's dock: 400px wide at the surface's 16px edge inset, so the wall
-   starts 416px in. Below 880px a card beside it would be narrower than the
-   wall's own minimum, so the wall keeps the whole width. */
-const ZEN_NAVIGATOR_DOCK_INSET = 416;
-const ZEN_NAVIGATOR_DOCK_MIN_SURFACE = 880;
+/* A sheet: 400px wide at the surface's 16px edge inset, so the wall starts
+   416px in. Below 880px a card beside it would be narrower than the wall's own
+   minimum, so the wall keeps the whole width. */
+const ZEN_SHEET_INSET = 416;
+const ZEN_SHEET_MIN_SURFACE = 880;
 
 const SYSTEM_GROUND = "var(--oct-bg)";
 
@@ -1903,6 +1915,12 @@ function mediaBackgroundStyle(src: string, fill: "cover" | "contain" | "tile"): 
 
 /** Keeps a title bar's grab margin inside the desk on every side. */
 const REACH_MARGIN_PX = 48;
+
+/** Where a thread runs, for the mark that stands for its Project. */
+function threadPlace(entry: ZenThreadCatalogEntry): string {
+  const mode = `${entry.mode.slice(0, 1).toUpperCase()}${entry.mode.slice(1)}`;
+  return `${entry.hostLabel} · ${mode} · ${entry.projectLabel}`;
+}
 
 /** True when a window's title bar cannot be reached on a desk this size. */
 function outOfReach(

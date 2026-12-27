@@ -17,7 +17,7 @@ export default function RemoteDiagnostics(props: { readonly client: DiagnosticsE
       <SettingsSection title="Diagnostics">
         <div className="setgroup">
           <SettingRow
-            description="Saves a file about this computer for you to read and send yourself; nothing is uploaded."
+            description="A file about this computer to read and send yourself; nothing is uploaded."
             more="It lists versions, provider status, recent log lines, and activity names, never messages or keys."
             label="Save diagnostics"
             scope="host"
@@ -26,7 +26,7 @@ export default function RemoteDiagnostics(props: { readonly client: DiagnosticsE
             <SupportBundleControl client={props.client} />
           </SettingRow>
           <SettingRow
-            description="Saves a redacted report about one failed action, found by the ID shown with the error."
+            description="A redacted report about one failed action, by the ID shown with its error."
             more="Check it before sharing."
             label="Failure report"
             scope="host"

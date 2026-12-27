@@ -8,7 +8,7 @@ import {
   LINEAR_MISSING_WRITE_SCOPE,
   type LinearIssueWorkflow,
 } from "@octant/contracts/linear-issues";
-import type { IntegrationHostPort } from "@octant/plugin-api/integration";
+import type { IntegrationHostPort } from "@octant/plugin-host/ports/integration";
 import {
   graphqlWithReference,
   isRecord,

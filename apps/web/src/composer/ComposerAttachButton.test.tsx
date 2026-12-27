@@ -46,7 +46,7 @@ describe("Composer attachment", () => {
 });
 
 describe("Composer thread actions", () => {
-  it("offers the thread's own actions under a caption of the add menu and runs the one chosen", async () => {
+  it("lists what goes with the message, then the draft behind one row and the thread last, and runs the one chosen", async () => {
     const user = userEvent.setup();
     const showInfo = vi.fn();
     const choose = vi.fn();
@@ -56,27 +56,26 @@ describe("Composer thread actions", () => {
         onRefused={vi.fn()}
         threadActions={[
           { about: "draft", label: "Save draft", onSelect: vi.fn() },
-          { label: "Thread info", onSelect: showInfo },
-          { label: "Use Canvas instead of Claude artifacts", onSelect: choose, disabled: true },
+          { about: "thread", label: "Thread info", onSelect: showInfo },
+          { label: "Web research", onSelect: choose, disabled: true },
         ]}
       />,
     );
     await user.click(screen.getByRole("button", { name: "Add attachment or thread action" }));
     expect(await screen.findByRole("menuitem", { name: "Choose file…" })).toBeVisible();
-    // Three quiet captions, the message first and the draft's own actions last.
-    expect(
-      screen
-        .getAllByRole("group")
-        .map((group) => [group.firstElementChild?.textContent, group.childElementCount - 1]),
-    ).toEqual([
-      ["Add to message", 1],
-      ["Thread", 2],
-      ["Draft", 1],
+    // No headings: whichever registered first, one order, and a line before the thread.
+    expect(screen.getAllByRole("menuitem").map((row) => row.textContent)).toEqual([
+      "Choose file…",
+      "Web research",
+      "Draft",
+      "Thread info",
     ]);
-    expect(screen.getByRole("group", { name: "Draft" })).toBeVisible();
-    expect(
-      screen.getByRole("menuitem", { name: "Use Canvas instead of Claude artifacts" }),
-    ).toHaveAttribute("aria-disabled", "true");
+    expect(screen.queryByRole("group")).toBeNull();
+    expect(screen.getAllByRole("separator")).toHaveLength(1);
+    expect(screen.getByRole("menuitem", { name: "Web research" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     await user.click(screen.getByRole("menuitem", { name: "Thread info" }));
     expect(showInfo).toHaveBeenCalledOnce();
     expect(choose).not.toHaveBeenCalled();
@@ -110,9 +109,11 @@ describe("Composer menu actions", () => {
     const { rerender } = render(draw(false));
     rerender(draw(true));
     await user.click(screen.getByRole("button", { name: "Add attachment or thread action" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Draft" }));
     await screen.findByRole("menuitem", { name: "Save draft" });
     expect(screen.getAllByRole("menuitem").map((row) => row.textContent)).toEqual([
       "Choose file…",
+      "Draft",
       "Save draft",
       "Saved drafts",
     ]);

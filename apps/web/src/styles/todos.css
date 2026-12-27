@@ -1,6 +1,5 @@
-/* The To-dos page: the person's own list flat on the page, in the Inbox's
-   readable column. Quick add sits at the top, one toolbar under it, then the
-   rows, which carry no rule between them. */
+/* The To-dos page: the person's own list flat on the page, in the shared
+   parts and rows of a list page (page-list.css). The add field stands first. */
 
 .todo-quick-add {
   display: grid;
@@ -22,29 +21,45 @@
   flex: 0 0 auto;
 }
 
-.todo-unsent {
-  display: grid;
-  gap: var(--oct-space-1);
-  margin-block-end: var(--oct-space-3);
-  padding: var(--oct-space-2) var(--oct-space-3);
-  border: 1px solid var(--oct-border);
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-surface-warm);
+/* On the page the whole line is the field, a card like the ones above the
+   composer: it is the page's one place to write. */
+.todo-quick-add__row[data-on-page="true"] {
+  min-height: 48px;
+  gap: var(--oct-space-3);
+  padding-inline: var(--oct-space-4) var(--oct-space-3);
+  border: 1px solid var(--octant-border);
+  border-radius: var(--oct-radius-lg);
+  background: var(--oct-surface);
+
+  > svg {
+    flex: none;
+    color: var(--oct-meta);
+  }
+
+  &:focus-within {
+    border-color: var(--octant-border-strong);
+  }
+
+  .todo-quick-add__input {
+    height: 46px;
+    outline: none;
+    font-size: var(--oct-text-sm);
+  }
 }
 
-.todo-unsent__list {
-  display: grid;
-  gap: var(--oct-space-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.todo-quick-add__hints {
+  display: inline-flex;
+  flex: none;
+  gap: var(--oct-space-4);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
 }
 
 .todo-unsent__row {
   display: flex;
+  min-height: 48px;
   align-items: center;
   gap: var(--oct-space-2);
-  min-width: 0;
 }
 
 .todo-unsent__row > .oct-row-label {
@@ -57,23 +72,8 @@
   margin: 0;
 }
 
-/* The quick add field, the toolbar and the list sit on the page itself, as on
-   the other destinations; one gap below the field before the toolbar. */
 .todos-page .todo-quick-add {
-  margin-block-end: var(--oct-space-4);
-}
-
-.todos-toolbar {
-  justify-content: space-between;
-  margin-block-end: var(--oct-space-2);
-}
-
-/* Filter ends the row under the add field, and a ghost button reads by its
-   word, so the word ends where Add's box ends: the button's inset sat 8px
-   short of it. Nothing stands after it, so a count arriving moves only the
-   word. */
-.todos-toolbar > button:last-child {
-  margin-inline-end: calc(-1 * var(--oct-space-2));
+  margin-block-end: var(--oct-space-6);
 }
 
 .todos-page__problem,
@@ -86,7 +86,7 @@
 }
 
 .todos-page__note {
-  padding: var(--oct-space-1) var(--oct-space-2);
+  padding-block: var(--oct-space-1);
 }
 
 /* What an empty list offers: a narrow column under the empty line, and flat
@@ -170,23 +170,10 @@
   color: inherit;
 }
 
-.todo-list {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.todo-row {
-  border-top: 1px solid transparent;
-  border-radius: var(--oct-radius-sm);
-}
-
-.todo-row:hover,
-.todo-row:focus-within,
 .todo-row[data-selected="true"] {
-  background: var(--oct-fg-soft);
+  background: var(--oct-wash-hover);
 }
+
 .todo-row:active:not(:has(:is(button, a, [role="button"]):active)) {
   background: var(--oct-wash-pressed);
 }
@@ -196,15 +183,16 @@
 }
 
 .todo-row[data-drop-target="true"] {
-  border-top-color: var(--octant-border-strong);
+  box-shadow: inset 0 2px 0 var(--oct-accent);
 }
 
 .todo-row__line {
+  position: relative;
   display: flex;
   min-width: 0;
+  min-height: 48px;
   align-items: center;
-  gap: var(--oct-space-2);
-  padding: var(--oct-space-1) var(--oct-space-2);
+  gap: var(--oct-space-3);
 }
 
 /* A round check, the to-do's own mark: done fills it. The visual mark stays
@@ -217,7 +205,7 @@
   height: 16px;
   place-items: center;
   padding: 0;
-  border: 1px solid var(--octant-divider-strong);
+  border: 1px solid var(--oct-fg-2);
   border-radius: var(--oct-radius-pill);
   background: transparent;
   color: var(--primary-foreground);
@@ -235,11 +223,12 @@
 }
 
 .todo-row__open {
-  display: grid;
+  display: flex;
   min-width: 0;
   flex: 1 1 auto;
-  gap: 2px;
-  padding: var(--oct-space-1) 0;
+  align-items: center;
+  gap: var(--oct-space-4);
+  padding: 0;
   border: 0;
   background: none;
   color: inherit;
@@ -247,46 +236,132 @@
 }
 
 .todo-row__title {
+  min-width: 0;
+  flex: 1 1 auto;
+  padding-block: var(--oct-space-2);
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-medium);
+  line-height: var(--oct-line-snug);
   overflow-wrap: anywhere;
 }
 
 .todo-row[data-state="done"] .todo-row__title,
 .todo-row[data-state="dropped"] .todo-row__title {
   color: var(--oct-meta);
+  font-weight: var(--oct-weight-regular);
 }
 
+/* Its tags and Projects end the row, so the titles keep one clean column. */
 .todo-row__meta {
   display: flex;
+  max-width: 50%;
+  flex: none;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--oct-space-1);
+  justify-content: flex-end;
+  gap: var(--oct-space-1) var(--oct-space-4);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
 }
 
-/* The more menu shows on hover and keyboard focus, and stays while the row is open. */
+.todo-row__project {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 16rem;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.todo-row__project > span:last-child,
+.todo-row__tag {
+  overflow: hidden;
+  max-width: 16rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* How far the agent has come, in a column of its own so the Projects before
+   it line up. The mark and its word are the pair every other list draws. */
+.todo-row__state {
+  display: inline-flex;
+  width: 104px;
+  flex: none;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 0;
+  border: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+.todo-row__state[data-phase]:hover .state-word > :last-child {
+  text-decoration: underline;
+}
+
+/* Start and the more menu arrive with the pointer or the keyboard and take
+   their room only then, so at rest the row ends on what it says. */
 .todo-row__actions {
+  position: absolute;
+  inset-inline-end: 0;
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
   gap: var(--oct-space-1);
   opacity: 0;
+  pointer-events: none;
 }
 
 .todo-row:hover .todo-row__actions,
 .todo-row:focus-within .todo-row__actions,
 .todo-row[data-selected="true"] .todo-row__actions {
+  position: static;
   opacity: 1;
+  pointer-events: auto;
 }
 
 @media (hover: none) {
   .todo-row__actions {
+    position: static;
     opacity: 1;
+    pointer-events: auto;
   }
+}
+
+/* A column too narrow for one line puts what ends the row under its title. */
+@container page-list (width < 560px) {
+  .todo-row__open {
+    flex-wrap: wrap;
+    gap: 0;
+    padding-block: var(--oct-space-2);
+  }
+
+  .todo-row__title {
+    flex-basis: 100%;
+    padding-block: 0;
+  }
+
+  .todo-row__meta {
+    max-width: 100%;
+    justify-content: flex-start;
+  }
+
+  .todo-quick-add__hints {
+    display: none;
+  }
+}
+
+.todo-row__unlinked {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+  padding: 0 0 var(--oct-space-2) calc(var(--oct-space-3) + 16px);
 }
 
 .todo-editor {
   display: grid;
-  gap: var(--oct-space-2);
-  padding: 0 var(--oct-space-2) var(--oct-space-3) calc(var(--oct-space-2) * 2 + 16px);
+  gap: var(--oct-space-3);
+  padding: 0 0 var(--oct-space-4) calc(var(--oct-space-3) + 16px);
 }
 
 .todo-editor__field {
@@ -328,16 +403,17 @@
 .todo-row__open,
 .todo-chip__remove {
   min-height: 0;
-  font-size: inherit;
   font-weight: inherit;
+}
+
+.todo-row__check,
+.todo-chip__remove {
+  font-size: inherit;
 }
 
 .todo-row__open {
   height: auto;
-  /* The recipe centres its content track, which set a short title in the
-     middle of a wide row instead of beside its check. */
-  justify-content: start;
-  justify-items: start;
+  justify-content: flex-start;
   white-space: normal;
 }
 
@@ -357,10 +433,10 @@
   gap: var(--oct-space-3);
 }
 
-/* The add line's own gap already stands above the footer, so the footer
-   keeps 16px under the field as New plan's does, not 24px. */
+/* The add line's own gap and the footer's 12px stand above the answers, so
+   this keeps 16px under the field as New plan's does. */
 .todo-quick-add-dialog .todo-quick-add > .octant-dialog__actions {
-  margin-top: var(--oct-space-2);
+  margin-top: calc(-1 * var(--oct-space-1));
 }
 
 .todo-quick-add__field {

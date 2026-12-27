@@ -83,7 +83,7 @@ export function DesktopNotificationSettings(props: {
     <SettingsSection title="Desktop notifications">
       <div className="setgroup">
         <SettingRow
-          description="For finished and failed turns, approvals, questions, follow-ups and usage limits."
+          description="Finished and failed turns, requests, follow-ups and usage limits."
           more="Sound plays whether or not the window is in front: one sound for a finished turn, another for anything that needs you. The Inbox and the waiting count stay as they are."
           focused={props.focusedSetting === "desktop-notifications"}
           // Named for what it chooses: under the section's own title the row

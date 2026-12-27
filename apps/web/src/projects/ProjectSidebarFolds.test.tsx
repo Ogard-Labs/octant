@@ -57,9 +57,9 @@ const everyGroup: ReadonlyArray<ChatThreadNavigationItem> = [
 const headings = [
   ["Pinned", 2, "Keep the notes"],
   ["Needs you", 2, "Pick a region"],
-  ["Working", 2, "Update the logos"],
   ["Finished", 2, "Trim the images"],
   ["Earlier", 2, "Estimate the rebrand"],
+  ["Working", 2, "Update the logos"],
   ["Snoozed", 1, "Wait for the vendor"],
   ["Settled", 1, "Ship the banner"],
 ] as const;
@@ -78,6 +78,7 @@ function sidebar(props: Partial<ComponentProps<typeof ProjectSidebarSection>> = 
       onRestore={vi.fn()}
       onSelectThread={vi.fn()}
       projects={[projectA, projectB]}
+      statusHeadings
       threads={everyGroup}
       {...props}
     />
@@ -116,7 +117,7 @@ beforeEach(() => {
 });
 
 describe("folding the groups of the thread list", () => {
-  it("lists the states in order, with Snoozed and Settled last, each heading a fold button that names its region", () => {
+  it("lists the states in order, with Working, Snoozed and Settled at the foot, each heading a fold button that names its region", () => {
     render(sidebar());
     const shown = screen
       .getAllByRole("heading", { level: 2 })
@@ -165,11 +166,12 @@ describe("folding the groups of the thread list", () => {
     expect(Object.fromEntries(open)).toMatchObject({
       Pinned: null,
       Earlier: null,
+      // Its rows carry the moving dot, and nothing but running work is under it.
+      Working: null,
       Snoozed: null,
       Settled: null,
     });
     expect(tone("Needs you", 2)).not.toBeNull();
-    expect(tone("Working", 2)).not.toBeNull();
     expect(tone("Finished", 2)).not.toBeNull();
     await user.click(screen.getByRole("button", { name: "Collapse all" }));
     expect(tones()).toEqual(open);

@@ -5,6 +5,7 @@ import {
   MAX_FLEET_ACTIVITY_TITLE_LENGTH,
   type FleetActivity,
   type FleetActivitySource,
+  type FleetActivityThread,
   type PendingRequest,
   type PendingRequestList,
   type ProductSurfaceSettings,
@@ -90,6 +91,7 @@ interface FleetRow {
   readonly title: string;
   readonly projectName?: string;
   readonly state: "needs-you" | "working";
+  readonly waitKind?: FleetActivityThread["waitKind"];
   readonly activitySource: FleetActivitySource;
   readonly offerWindowId?: WindowId;
   readonly since?: string;
@@ -204,6 +206,8 @@ export class FleetActivityService {
     ]);
     const chat = modes.includes("chat") ? this.#sources.chat() : [];
 
+    // Each source can have its own oldest wait. Keep the kind, source and time
+    // of the same request even when a second window lists this thread too.
     const rows = new Map<string, FleetRow>();
     for (const request of [
       ...pending.requests,
@@ -211,7 +215,8 @@ export class FleetActivityService {
       ...boundChildren.flat().filter((request) => modes.includes(request.mode)),
     ].filter(isThreadPendingRequest)) {
       const key = `${request.mode}:${String(request.threadId)}`;
-      if (rows.has(key)) continue;
+      const existing = rows.get(key);
+      if (existing?.since !== undefined && existing.since <= request.requestedAt) continue;
       rows.set(
         key,
         this.#row({
@@ -220,6 +225,12 @@ export class FleetActivityService {
           title: request.threadTitle,
           ...(request.projectId === undefined ? {} : { projectId: request.projectId }),
           state: "needs-you",
+          waitKind:
+            request.kind === "approval" ||
+            request.kind === "child-approval" ||
+            request.kind === "lead-approval"
+              ? "permission"
+              : "input",
           activitySource: pendingRequestSource(request),
           since: request.requestedAt,
         }),
@@ -239,7 +250,8 @@ export class FleetActivityService {
       const key = `${offer.mode}:${String(offer.threadId)}`;
       const destination = includeOfferWindows ? { offerWindowId: owner } : {};
       const existing = rows.get(key);
-      if (existing !== undefined) {
+      if (existing?.since !== undefined && existing.since <= offer.requestedAt) {
+        // Even a newer offer can only be opened by the window that raised it.
         if (existing.offerWindowId === undefined && includeOfferWindows)
           rows.set(key, { ...existing, ...destination });
         continue;
@@ -253,6 +265,7 @@ export class FleetActivityService {
           title: offer.threadTitle,
           ...(offer.projectId === undefined ? {} : { projectId: offer.projectId }),
           state: "needs-you",
+          waitKind: "input",
           activitySource: "session",
           since: offer.requestedAt,
         }),
@@ -279,12 +292,7 @@ export class FleetActivityService {
         );
       }
     }
-    working.sort(
-      (left, right) =>
-        (left.since ?? "").localeCompare(right.since ?? "") ||
-        `${left.mode}:${left.threadId}`.localeCompare(`${right.mode}:${right.threadId}`),
-    );
-    const ordered = [...rows.values(), ...working];
+    const ordered = [...Array.from(rows.values()).sort(oldestFirst), ...working.sort(oldestFirst)];
     return decodeFleetActivity({
       threads: ordered.slice(0, MAX_FLEET_ACTIVITY_THREADS),
       truncated: pending.truncated || ordered.length > MAX_FLEET_ACTIVITY_THREADS,
@@ -302,10 +310,18 @@ export class FleetActivityService {
       title: bounded(input.title) ?? "Untitled",
       ...(projectName === undefined ? {} : { projectName }),
       state: input.state,
+      ...(input.waitKind === undefined ? {} : { waitKind: input.waitKind }),
       activitySource: input.activitySource,
       ...(input.since === undefined ? {} : { since: input.since }),
     };
   }
+}
+
+function oldestFirst(left: FleetRow, right: FleetRow): number {
+  return (
+    (left.since ?? "").localeCompare(right.since ?? "") ||
+    `${left.mode}:${left.threadId}`.localeCompare(`${right.mode}:${right.threadId}`)
+  );
 }
 
 /**

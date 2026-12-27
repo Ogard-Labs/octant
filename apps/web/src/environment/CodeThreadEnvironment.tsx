@@ -54,7 +54,7 @@ import { CodeAttachmentGallery, type CodeAttachmentReader } from "../code/CodeAt
 import type { CodeAttachmentReference, CodeProjectPullRequestView } from "@octant/contracts";
 import { projectFreshnessFor } from "../code/CodeProjectPullRequests";
 import { CodeCheckoutProvider, type CodeCheckoutFacts } from "./CodeCheckoutContext";
-import { EnvironmentGitGroup } from "./EnvironmentGitGroup";
+import { changesReading, EnvironmentGitGroup } from "./EnvironmentGitGroup";
 import { EnvironmentGroup, EnvironmentItem, EnvironmentRow } from "./EnvironmentGroup";
 import type { EnvironmentAddItem } from "./EnvironmentAddMenu";
 import { EnvironmentPathButton } from "./EnvironmentPathButton";
@@ -988,7 +988,9 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
             : {
                 branch: branchLabel(readyObservation.branch),
                 changes: readyObservation.changes,
+                changesRead: changesReading(readyObservation),
                 checkout: checkoutKind,
+                ...(commitsAhead === undefined ? {} : { commitsToPush: commitsAhead }),
               }),
           ...(folderNote === undefined ? {} : { workingLocation: folderNote }),
           ...(runningServerCounts === undefined ? {} : { runningServerCounts }),

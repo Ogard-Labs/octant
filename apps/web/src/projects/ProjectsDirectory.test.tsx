@@ -37,7 +37,7 @@ describe("ProjectsDirectory", () => {
     expect(within(directory).getByRole("button", { name: /Octant, Project/ })).toBeVisible();
   });
 
-  it("shows where each Project lives and how many threads it holds, 0 included, naming only a state that needs the person", () => {
+  it("shows where each Project lives and what goes on in it, naming only a state that needs the person", () => {
     const project = {
       id: "20000000-0000-4000-8000-000000000003",
       name: "Harbor",
@@ -64,17 +64,17 @@ describe("ProjectsDirectory", () => {
         }
         onOpenProject={vi.fn()}
         projects={[project, moved]}
-        threadCountByProject={new Map([[String(project.id), 3]])}
+        workByProject={new Map([[String(project.id), { threads: 3, working: 1, needsYou: 0 }]])}
       />,
     );
     expect(screen.getByRole("button", { name: /^Harbor, Project/ })).toHaveAccessibleDescription(
-      "/opaque/harbor 3 threads",
+      "/opaque/harbor 1 working 3 threads",
     );
     expect(screen.queryByText("Available")).toBeNull();
     expect(
       screen.getByRole("button", { name: "Moved, Project, Relink required" }),
     ).toHaveAccessibleDescription(
-      "/Volumes/Data/Builds/run-1/qa/moved · Relink required 0 threads",
+      "Relink required /Volumes/Data/Builds/run-1/qa/moved No threads yet",
     );
     // A long folder shows its first and last folders, the whole path in its tooltip.
     expect(screen.getByText("/Volumes/…/moved")).toBeVisible();
@@ -97,6 +97,71 @@ describe("ProjectsDirectory", () => {
     render(<ProjectsDirectory onOpenProject={vi.fn()} projects={[]} />);
 
     expect(screen.queryByRole("button", { name: /^Back/ })).toBeNull();
+  });
+});
+
+describe("ProjectsDirectory rail pins", () => {
+  const project = (id: string, name: string, lifecycle = "active") =>
+    ({
+      id,
+      name,
+      lifecycle,
+      pinned: false,
+      rank: "0/1",
+      version: 1,
+      createdAt: "2026-07-21T12:00:00.000Z",
+      updatedAt: "2026-07-21T12:00:00.000Z",
+      type: "code",
+      binding: { canonicalRoot: `/opaque/${name}` },
+      codeAccessPersistence: "current-session",
+    }) as unknown as ProjectSummary;
+  const harbor = project("20000000-0000-4000-8000-000000000005", "Harbor");
+  const closed = project("20000000-0000-4000-8000-000000000006", "Closed", "archived");
+  const pinnableIds = new Set([String(harbor.id)]);
+
+  it("pins and unpins a Project from its card without opening it", async () => {
+    const user = userEvent.setup();
+    const onOpenProject = vi.fn();
+    const onChange = vi.fn();
+    const page = (pinnedIds: ReadonlySet<string>) => (
+      <ProjectsDirectory
+        onOpenProject={onOpenProject}
+        projects={[harbor, closed]}
+        railPins={{ pinnedIds, pinnableIds, onChange }}
+      />
+    );
+    const { rerender } = render(page(new Set()));
+    // The rail draws no archived Project, so its card offers no pin.
+    expect(screen.queryByRole("button", { name: "Pin Closed to rail" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Pin Harbor to rail" }));
+    expect(onChange).toHaveBeenLastCalledWith(harbor.id, true);
+
+    rerender(page(pinnableIds));
+    await user.click(screen.getByRole("button", { name: "Unpin Harbor from rail" }));
+    expect(onChange).toHaveBeenLastCalledWith(harbor.id, false);
+    expect(onOpenProject).not.toHaveBeenCalled();
+  });
+
+  it("holds the pin back with its reason when the rail is full", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <ProjectsDirectory
+        onOpenProject={vi.fn()}
+        projects={[harbor]}
+        railPins={{ pinnedIds: new Set(["1", "2", "3", "4", "5", "6"]), pinnableIds, onChange }}
+      />,
+    );
+    const pin = screen.getByRole("button", { name: "Pin Harbor to rail" });
+    expect(pin).toHaveAttribute("aria-disabled", "true");
+    expect(pin).toHaveAccessibleDescription("The rail holds 6 Projects");
+    await user.click(pin);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("offers no pin in a window that draws no rail", () => {
+    render(<ProjectsDirectory onOpenProject={vi.fn()} projects={[harbor]} />);
+    expect(screen.queryByRole("button", { name: "Pin Harbor to rail" })).toBeNull();
   });
 });
 

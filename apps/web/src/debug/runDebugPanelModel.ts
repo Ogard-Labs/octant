@@ -31,7 +31,7 @@ export function refusalText(reason: CodeDebugRefusalReason): string {
     case "checkout-unavailable":
       return "The thread's checkout is unavailable.";
     case "no-debug-adapter":
-      return "No debug adapter for this configuration is installed and switched on for Code. Add one in Settings › Skills & Extensions.";
+      return "No debug adapter for this configuration is installed and switched on for Code. Add one in Settings › Editor & terminal.";
     case "unsupported-platform":
       return "This computer cannot debug this program. Debugging runs on macOS and Linux, and on Windows outside Strict; native programs are not debugged on macOS yet.";
     case "mode-prohibited":

@@ -75,7 +75,7 @@ export function useFinishedThreadsReading(sources: HomeReadSources): HomeWidgetR
   const now = useMinuteNow(sources.now);
   return useMemo((): HomeWidgetReading => {
     const entries = new Map(board.entries.map((entry) => [boardEntryRowId(entry), entry]));
-    const { label, tone } = WORK_GROUP_PRESENTATION.finished;
+    const { glyph, label, tone } = WORK_GROUP_PRESENTATION.finished;
     const rows = source.threads.map((listed): HomeRow => {
       const { mode, thread } = listed;
       const { threadId, title, updatedAt } = thread;
@@ -91,7 +91,7 @@ export function useFinishedThreadsReading(sources: HomeReadSources): HomeWidgetR
           : undefined;
       return {
         id,
-        glyph: "thread",
+        glyph,
         tone,
         label,
         title,
@@ -104,14 +104,14 @@ export function useFinishedThreadsReading(sources: HomeReadSources): HomeWidgetR
         ...(updatedAt === undefined ? {} : { at: updatedAt }),
         wholeAge: true,
         onOpen: open,
+        quietControls: true,
         controls: (
           <OctantButton
             aria-label={`${review === undefined ? "Open" : "Review"} ${title}`}
             className="home-section__answer window-no-drag"
             onClick={review ?? open}
-            size="sm"
             type="button"
-            variant="outline"
+            variant="secondary"
           >
             {review === undefined ? "Open" : "Review"}
           </OctantButton>

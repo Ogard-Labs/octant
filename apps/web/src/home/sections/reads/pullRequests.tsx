@@ -3,6 +3,7 @@ import type {
   CodeProjectPullRequestRow,
   CodeProjectPullRequestView,
 } from "@octant/contracts";
+import type { StatusGlyph } from "@octant/theme/status-presentation";
 import { useMemo } from "react";
 import { relativeTimeLabel } from "../../../lib/relativeTime";
 import { useMinuteNow } from "../../../polling/useMinuteTick";
@@ -12,7 +13,12 @@ import type { PullRequestIdentity } from "../../../code/PullRequestActionsMenu";
 import { pullRequestListRow } from "../../homeListRows";
 import { gitlabHostsByProject, viewerLoginOf, type ViewerLogins } from "../../forgeLogins";
 import { buildPullRequestCard } from "../../pullRequestCard";
-import { pullRequestSnapshotReach, type PullRequestCardRow } from "../../pullRequests";
+import {
+  pullRequestCardStatus,
+  pullRequestSnapshotReach,
+  type PullRequestCardRow,
+  type PullRequestCardStatus,
+} from "../../pullRequests";
 import { LOADING, readyReading, type HomeRow, type HomeWidgetReading } from "../reading";
 import { homeRowOf } from "./rows";
 import {
@@ -75,8 +81,43 @@ function useForgeLogins(
   }, [availability, gitlabLogins, hosts, loaded, projectLogins, viewerLogin]);
 }
 
-/** The chip a pull request waiting on the person's review wears, sorted first. */
-export const REVIEW_REQUESTED_CHIP = "Waiting on your review";
+/** What a pull request waiting on the person's review says, sorted first. */
+export const REVIEW_REQUESTED_WORDS = "Waiting on your review";
+
+/**
+ * A pull request as one line: where it stands as its mark, its title and its
+ * number. The mark's words come first among the facts, so a wide section says
+ * them too; one with nothing to report is led by the pull request's own mark.
+ */
+function pullRequestRow(
+  row: PullRequestCardRow,
+  now: number,
+  onOpenRow: (row: PullRequestCardRow) => void,
+  status: PullRequestCardStatus,
+): HomeRow {
+  const {
+    chip: _chip,
+    chipGlyph: _glyph,
+    ...base
+  } = homeRowOf(pullRequestListRow(row, now, () => onOpenRow(row)));
+  const pullRequest = { identity: rowIdentity(row), title: row.title };
+  if (status.tone === "neutral") return { ...base, pullRequest };
+  const { pullRequestState: _state, ...stated } = base;
+  return {
+    ...stated,
+    glyph: ROW_GLYPHS[status.glyph] ?? status.glyph,
+    tone: status.tone,
+    label: status.word,
+    meta: [status.word, ...base.meta],
+    pullRequest,
+  };
+}
+
+/** A bare check or cross takes its ring at a row's start, where every mark is one size. */
+const ROW_GLYPHS: { readonly [Glyph in StatusGlyph]?: StatusGlyph } = {
+  check: "check-circle",
+  cross: "x-circle",
+};
 
 /**
  * The person's open pull requests and those waiting on their review, review
@@ -110,27 +151,20 @@ export function usePullRequestsReading(
     });
     const rows: ReadonlyArray<HomeRow> = [
       ...model.everyWaiting.map((row): HomeRow => {
-        const listRow = pullRequestListRow(row, now, () => onOpenRow(row));
-        // The chip says in words what its colour means. A failure (failing
-        // checks, changes requested) says that word in the negative chip;
-        // otherwise the pull request waits on the person's review, a held state
-        // in a quiet chip. A red "Waiting on your review" told the failure by
-        // colour alone, under words that meant something else.
-        const failed = listRow.tone === "negative";
-        const { chipGlyph, ...base } = homeRowOf(listRow);
-        return {
-          ...base,
-          tone: failed ? "negative" : "held",
-          chip: failed ? listRow.label : REVIEW_REQUESTED_CHIP,
-          ...(failed && chipGlyph !== undefined ? { chipGlyph } : {}),
-          pullRequest: { identity: rowIdentity(row), title: row.title },
-        };
+        // A failure (failing checks, changes requested) outranks the wait for
+        // the person's review, which is a state of its own.
+        const status = pullRequestCardStatus(row);
+        return pullRequestRow(
+          row,
+          now,
+          onOpenRow,
+          status.tone === "negative"
+            ? status
+            : { tone: "held", glyph: "clock", word: REVIEW_REQUESTED_WORDS },
+        );
       }),
       ...model.everyYours.map(
-        (row): HomeRow => ({
-          ...homeRowOf(pullRequestListRow(row, now, () => onOpenRow(row))),
-          pullRequest: { identity: rowIdentity(row), title: row.title },
-        }),
+        (row): HomeRow => pullRequestRow(row, now, onOpenRow, pullRequestCardStatus(row)),
       ),
     ];
     const reach = pullRequestSnapshotReach(view);

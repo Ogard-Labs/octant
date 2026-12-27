@@ -206,6 +206,7 @@ describe("Zen takeover shell restore", () => {
           code: { projectId: null },
         },
       } as never,
+      theme: undefined,
       zen: makeZenStub(),
       zenLiveThreadClients: {} as never,
     };

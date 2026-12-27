@@ -113,6 +113,7 @@ import { OctantContextMenuRoot, OctantContextMenuTrigger } from "../ui/base/Octa
 import { OctantMenu, type OctantMenuItem } from "../ui/base/OctantMenu";
 import { OctantPopover } from "../ui/base/OctantPopover";
 import { OctantPreviewCard } from "../ui/base/OctantPreviewCard";
+import { interfaceLocale } from "../theme/interfaceLocale";
 
 /**
  * Thread rows and their honest states, shared by the Project sidebar and the
@@ -176,7 +177,7 @@ export function ProjectThreadStatus(props: { readonly sources: readonly ProjectT
  */
 export { threadRowShortAge };
 
-const THREAD_UPDATED_FORMAT = new Intl.DateTimeFormat(undefined, {
+const THREAD_UPDATED_FORMAT = new Intl.DateTimeFormat(interfaceLocale, {
   dateStyle: "medium",
   timeStyle: "short",
 });
@@ -672,7 +673,7 @@ export interface ProjectThreadRowsProps {
 
 /** Runs of thread rows longer than this draw only the rows in view. */
 export const THREAD_VIRTUALIZATION_THRESHOLD = 40;
-const THREAD_ROW_ESTIMATE = 28;
+const THREAD_ROW_ESTIMATE = 36;
 const THREAD_ROW_OVERSCAN = 6;
 
 function nearestScrollableAncestor(element: HTMLElement | null): HTMLElement | null {

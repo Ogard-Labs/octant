@@ -19,8 +19,11 @@ code, without an account, works as before.
 - A domain with two names under it, all three pointing at the server:
   `octant.example.com`, `share.octant.example.com` and
   `content.octant.example.com`.
-- A way to sign in: a mail account that can send (SMTP or Resend), a client you
-  register with Google or another OpenID Connect provider, or both.
+- A mail account that can send (SMTP or Resend). Connect mails a code to
+  whoever signs in, and to you the first time you open [the panel](#the-panel).
+  Without one you read every code on the server yourself; see
+  [Without mail](#without-mail). You can also register a client with Google or
+  another OpenID Connect provider.
 
 ## Set it up
 
@@ -90,7 +93,23 @@ verified is enough to sign that address in, so use only one you trust.
 
 ### Without mail
 
-Set `SERVER_CODES=1` instead, and print a code on the server each time.
+You must either set up mail or read codes on the server. To go without mail, set
+`SERVER_CODES=1` instead of the `SMTP_` lines. Then:
+
+- **The panel** writes its code to the log when you ask for one on its page. The
+  same happens when a mail cannot be sent, so a wrong mail setting does not lock
+  you out:
+
+  ```sh
+  docker compose -f apps/connect/compose.yaml logs connect | grep 'code for the panel' | tail -1
+  ```
+
+- **An app or a computer** needs a code you print on the server each time one
+  signs in, with `connect code <email>`. [Who may sign in](#who-may-sign-in) sets
+  that command up.
+
+Nobody can sign up by themselves without mail, since only a mailed code shows that
+an address is theirs.
 
 ### Passkeys
 
@@ -159,8 +178,9 @@ you open it.
 ## The panel
 
 A page for you alone: who may sign in, who waits, how much is used, which limits
-were met, what went wrong, and how the server is. It shows nothing of what goes
-through Connect, which the service cannot read. It is off unless you turn it on.
+were met, what went wrong, and how the server is. It opens on what needs you, and a
+chart of the last day. It shows nothing of what goes through Connect, which the
+service cannot read. It is off unless you turn it on.
 
 It never answers at the address your apps use. It listens on the server itself,
 and you bring it to your own devices with something private. With Tailscale on
@@ -171,15 +191,26 @@ sudo tailscale serve --bg 4120          # answers https://<server>.<tailnet>.ts.
 echo 'PANEL_ADDRESS=https://<server>.<tailnet>.ts.net' >> apps/connect/.env
 alias compose='docker compose -f apps/connect/compose.yaml -f apps/connect/compose.panel.yaml'
 compose up -d
-connect panel-code                      # a one-use code, for ten minutes
 ```
 
-Open that address, choose **Add a passkey** and type the code. From then on the
-passkey opens it. It closes after 15 minutes when nobody uses it, and after eight
-hours in any case. Whoever has the code or a passkey runs your service, so keep a
-second passkey on another device rather than a code in a note. If one is lost,
-take them all off with `connect panel-reset`. What is done on the panel is
-written down there for a year.
+1. Open that address and choose **Mail me a code**. It goes to `FIRST_EMAIL`, or to
+   `PANEL_EMAIL` if you set that in `.env`. If mail is not set up, or the mail
+   cannot be sent, [read the code in the log](#without-mail).
+2. Type the code. The panel opens.
+3. Open **Security**. Under **What opens this panel**, add a passkey, an authenticator
+   app, or both.
+
+Until you do the last step, whoever reads your mail and reaches that address can
+run your service. After it, a code alone no longer opens the panel: a passkey does,
+or a code together with one from your authenticator app. Add a second passkey on
+another device in case you lose the first. You get a mail each time one is added
+or taken off.
+
+If you lose them all, run `connect panel-reset` on the server. It takes them off
+and signs everyone out of the panel, and a code opens it again. If somebody else got
+in, first make sure that only you read that mailbox, or set another `PANEL_EMAIL`.
+The panel closes by itself after 15 minutes when nobody uses it, and after eight
+hours in any case. What is done on it is written down there for a year.
 
 Never publish port 4120 to the internet, and use both Compose files each time you
 start or update the service.
@@ -318,30 +349,32 @@ set `OCTANT_CONNECT_ADDRESS=http://localhost:4110` and
 Leave the address out and it is `http://127.0.0.1:4110`, where passkeys do not
 work.
 
-| Variable                                | Default                 | Meaning                                                                                     |
-| --------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------- |
-| `OCTANT_CONNECT_DATA_DIR`               | required                | Where it keeps its data.                                                                    |
-| `OCTANT_CONNECT_ADDRESS`                | the loopback address    | The `https://` address apps use. Every request signs it.                                    |
-| `OCTANT_CONNECT_HOST`, `_PORT`          | `127.0.0.1`, `4110`     | Where it listens.                                                                           |
-| `OCTANT_CONNECT_FIRST_EMAIL`            | unset                   | Added to the list on the first start only.                                                  |
-| `OCTANT_CONNECT_SMTP_HOST`, `_PORT`     | unset, `587`            | The mail server.                                                                            |
-| `OCTANT_CONNECT_SMTP_SECURITY`          | `starttls`              | `starttls` or `tls`. `none` only for a mail server on the same computer.                    |
-| `OCTANT_CONNECT_SMTP_USER`, `_PASSWORD` | unset                   | Its sign-in. `_PASSWORD_FILE` reads the password from a file.                               |
-| `OCTANT_CONNECT_SMTP_FROM`              | required with SMTP      | The sender.                                                                                 |
-| `OCTANT_CONNECT_RESEND_API_KEY`         | unset                   | Sends mail through Resend instead. `_API_KEY_FILE` reads the key from a file.               |
-| `OCTANT_CONNECT_RESEND_FROM`            | required with Resend    | The sender, at a domain verified with Resend.                                               |
-| `OCTANT_CONNECT_OIDC_ISSUER`            | unset                   | The sign-in provider.                                                                       |
-| `OCTANT_CONNECT_OIDC_CLIENT_ID`         | required with an issuer | Its client. `_CLIENT_SECRET` or `_CLIENT_SECRET_FILE` holds the secret.                     |
-| `OCTANT_CONNECT_OIDC_NAME`              | `Google`, or its host   | What the button says.                                                                       |
-| `OCTANT_CONNECT_SHARE_ORIGIN`           | unset                   | The share service beside it. `OCTANT_CONNECT_SHARE_PASS_KEY` or `_FILE` holds the same key. |
-| `OCTANT_CONNECT_SERVER_CODES`           | unset                   | `1` starts it with neither mail nor a provider.                                             |
-| `OCTANT_CONNECT_TRUST_PROXY`            | unset                   | `1` only behind a proxy you control, so its `X-Forwarded-For` is counted for limits.        |
-| `OCTANT_CONNECT_ACCOUNT_MEGABITS`       | `200`                   | What one account's connections may carry in a second. `0` for no limit.                     |
-| `OCTANT_CONNECT_MAX_SOCKETS`            | `6000`                  | How many sockets of signed-in apps and computers may be open.                               |
-| `OCTANT_CONNECT_PANEL_ADDRESS`          | unset                   | Turns the panel on. The private address you open it at, which its passkeys belong to.       |
-| `OCTANT_CONNECT_PANEL_PORT`             | `4120`                  | Where the panel listens, on the same host as the service.                                   |
+| Variable                                | Default                      | Meaning                                                                                     |
+| --------------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------- |
+| `OCTANT_CONNECT_DATA_DIR`               | required                     | Where it keeps its data.                                                                    |
+| `OCTANT_CONNECT_ADDRESS`                | the loopback address         | The `https://` address apps use. Every request signs it.                                    |
+| `OCTANT_CONNECT_HOST`, `_PORT`          | `127.0.0.1`, `4110`          | Where it listens.                                                                           |
+| `OCTANT_CONNECT_FIRST_EMAIL`            | unset                        | Added to the list on the first start only.                                                  |
+| `OCTANT_CONNECT_SMTP_HOST`, `_PORT`     | unset, `587`                 | The mail server.                                                                            |
+| `OCTANT_CONNECT_SMTP_SECURITY`          | `starttls`                   | `starttls` or `tls`. `none` only for a mail server on the same computer.                    |
+| `OCTANT_CONNECT_SMTP_USER`, `_PASSWORD` | unset                        | Its sign-in. `_PASSWORD_FILE` reads the password from a file.                               |
+| `OCTANT_CONNECT_SMTP_FROM`              | required with SMTP           | The sender.                                                                                 |
+| `OCTANT_CONNECT_RESEND_API_KEY`         | unset                        | Sends mail through Resend instead. `_API_KEY_FILE` reads the key from a file.               |
+| `OCTANT_CONNECT_RESEND_FROM`            | required with Resend         | The sender, at a domain verified with Resend.                                               |
+| `OCTANT_CONNECT_OIDC_ISSUER`            | unset                        | The sign-in provider.                                                                       |
+| `OCTANT_CONNECT_OIDC_CLIENT_ID`         | required with an issuer      | Its client. `_CLIENT_SECRET` or `_CLIENT_SECRET_FILE` holds the secret.                     |
+| `OCTANT_CONNECT_OIDC_NAME`              | `Google`, or its host        | What the button says.                                                                       |
+| `OCTANT_CONNECT_SHARE_ORIGIN`           | unset                        | The share service beside it. `OCTANT_CONNECT_SHARE_PASS_KEY` or `_FILE` holds the same key. |
+| `OCTANT_CONNECT_SERVER_CODES`           | unset                        | `1` starts it with neither mail nor a provider. You read every code on the server.          |
+| `OCTANT_CONNECT_TRUST_PROXY`            | unset                        | `1` only behind a proxy you control, so its `X-Forwarded-For` is counted for limits.        |
+| `OCTANT_CONNECT_ACCOUNT_MEGABITS`       | `200`                        | What one account's connections may carry in a second. `0` for no limit.                     |
+| `OCTANT_CONNECT_MAX_SOCKETS`            | `6000`                       | How many sockets of signed-in apps and computers may be open.                               |
+| `OCTANT_CONNECT_PANEL_ADDRESS`          | unset                        | Turns the panel on. The private address you open it at, which its passkeys belong to.       |
+| `OCTANT_CONNECT_PANEL_EMAIL`            | `OCTANT_CONNECT_FIRST_EMAIL` | The one address the panel's codes are mailed to.                                            |
+| `OCTANT_CONNECT_PANEL_PORT`             | `4120`                       | Where the panel listens, on the same host as the service.                                   |
 
-It writes no access log, network address or user agent.
+It writes no access log, network address or user agent. A code for the panel is
+written to its output only when it was not mailed.
 
 ## Develop
 

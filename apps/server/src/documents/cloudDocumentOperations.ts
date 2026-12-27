@@ -230,6 +230,7 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
           kind: "message" as const,
           text: content.html ? htmlToText(content.text) : content.text,
         },
+        passages: undefined,
         format: undefined,
         canSave: false,
         canCopy: false,
@@ -248,6 +249,7 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
     return {
       version,
       content: copyEdit(content),
+      passages: result.passages,
       format,
       canSave: result.canSave !== false,
       canCopy: result.canCopy !== false,
@@ -428,6 +430,7 @@ export function createCloudDocumentOperations(options: CloudDocumentOptions) {
       canSave,
       canCopy,
       ...(canCopy && format !== undefined ? { copyFormat: format } : {}),
+      ...(snapshot.passages && scope.actor === "person" ? { passages: snapshot.passages } : {}),
       ...(pendingOperationId ? { pendingOperationId } : {}),
       ...(proposal ? { draft: proposal } : {}),
     };

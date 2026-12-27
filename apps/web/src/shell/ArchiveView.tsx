@@ -1,4 +1,4 @@
-import "../styles/surface-table.css";
+import "../styles/page-list.css";
 import "../styles/archive-view.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type {
@@ -14,11 +14,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useMinuteTick } from "../polling/useMinuteTick";
 import { ProjectNamed } from "../projects/ProjectMark";
 import { SCRATCH_PROJECT_GROUP_LABEL } from "../projects/scratchProject";
+import { FilterMenu, FilterMenuGroup } from "../surface/FilterMenu";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
 import { Age } from "../surface/SurfaceTableCells";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
-import { OctantSelectField } from "../ui/base/OctantSelect";
 
 export interface ArchivedThreadEntry {
   readonly mode: OctantMode;
@@ -330,20 +330,24 @@ export function ArchiveView(props: ArchiveViewProps) {
               value={search}
             />
           </label>
-          <OctantSelectField
-            aria-label="Filter archive by Project"
-            className="w-auto min-w-[12rem]"
-            onValueChange={(value) => setProjectFilter(value)}
-            options={[
-              { id: ALL_PROJECTS, label: "All Projects" },
-              { id: UNFILED, label: SCRATCH_PROJECT_GROUP_LABEL },
-              ...props.projects.map((project) => ({
-                id: project.id,
-                label: project.name,
-              })),
-            ]}
-            value={projectFilter}
-          />
+          <FilterMenu
+            count={projectFilter === ALL_PROJECTS ? 0 : 1}
+            onReset={() => setProjectFilter(ALL_PROJECTS)}
+          >
+            <FilterMenuGroup<string>
+              label="Project"
+              onChange={setProjectFilter}
+              options={[
+                { value: ALL_PROJECTS, label: "All Projects" },
+                { value: UNFILED, label: SCRATCH_PROJECT_GROUP_LABEL },
+                ...props.projects.map((project) => ({
+                  value: String(project.id),
+                  label: project.name,
+                })),
+              ]}
+              value={projectFilter}
+            />
+          </FilterMenu>
         </div>
       )}
 
@@ -384,43 +388,50 @@ export function ArchiveView(props: ArchiveViewProps) {
           {...(showOlder === null ? {} : { action: showOlder })}
         />
       ) : (
-        <ul className="surface-list">
-          {entries.map((entry) => (
-            <li className="surface-row archive-view__item" key={rowKey(entry)}>
-              <OctantButton
-                className="archive-view__row"
-                onClick={() => props.onOpenThread(entry)}
-                type="button"
-                variant="bare"
-              >
-                <span className="surface-row__copy">
-                  <span className="oct-row-label">{entry.title}</span>
-                  <span className="oct-meta">
-                    <ProjectNamed
-                      name={projectNames.get(entry.projectId ?? "") ?? SCRATCH_PROJECT_GROUP_LABEL}
-                      projectId={entry.projectId}
-                    />
-                    {" · Archived "}
-                    <Age at={threadActivityTime(entry)} now={now} />
-                  </span>
-                </span>
-              </OctantButton>
-              {onRestoreThread === undefined ? null : (
-                <span className="surface-row__control">
+        <div className="archive-view__list">
+          <ul aria-label="Archived threads" className="page-list">
+            {entries.map((entry) => (
+              <li key={rowKey(entry)}>
+                <div className="page-row">
                   <OctantButton
-                    aria-label={`Restore ${entry.title}`}
-                    disabled={restoring.has(rowKey(entry))}
-                    onClick={() => restore(entry)}
+                    className="page-row__open"
+                    onClick={() => props.onOpenThread(entry)}
                     type="button"
-                    variant="secondary"
+                    variant="bare"
                   >
-                    Restore
+                    <span className="page-row__title">{entry.title}</span>
+                    <span className="page-row__meta page-row__meta--project">
+                      <ProjectNamed
+                        name={
+                          projectNames.get(entry.projectId ?? "") ?? SCRATCH_PROJECT_GROUP_LABEL
+                        }
+                        projectId={entry.projectId}
+                      />
+                    </span>
+                    <span className="page-row__age archive-view__age">
+                      <span className="sr-only">Archived </span>
+                      <Age at={threadActivityTime(entry)} now={now} />
+                    </span>
                   </OctantButton>
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
+                  {onRestoreThread === undefined ? null : (
+                    <span className="page-row__actions page-row__actions--quiet">
+                      <OctantButton
+                        aria-label={`Restore ${entry.title}`}
+                        disabled={restoring.has(rowKey(entry))}
+                        onClick={() => restore(entry)}
+                        size="sm"
+                        type="button"
+                        variant="secondary"
+                      >
+                        Restore
+                      </OctantButton>
+                    </span>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       {!firstLoad && entries.length > 0 && showOlder !== null ? (

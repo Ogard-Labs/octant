@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ForgeAdapter, ForgeKind } from "@octant/plugin-api/forge";
+import type { ForgeAdapter, ForgeKind } from "@octant/plugin-host/ports/forge";
 import { createIntegrationHostPort } from "../integration/integrationHostPort";
 import { ForgeAdapterRegistry } from "./forgeAdapterRegistry";
 

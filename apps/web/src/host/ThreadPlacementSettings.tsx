@@ -33,7 +33,7 @@ export function ThreadPlacementSettings({ extraRow }: { readonly extraRow?: Reac
   return (
     <SettingsSection
       title="Load balancing"
-      description="New threads favor computers with free CPU and memory that are usually reachable. Availability is estimated from connections observed on this device while the window is visible."
+      description="New threads favor computers with free CPU and memory that this device can usually reach."
     >
       <div className="setgroup">
         <SettingRow
@@ -89,7 +89,7 @@ export function ThreadPlacementSettings({ extraRow }: { readonly extraRow?: Reac
                   settingId="placement-project"
                   scope="app"
                   label="Link a Project"
-                  description="Choose a Project on this computer, then match it to a Project on each other computer."
+                  description="Pick one here, then match it to a Project on each other computer."
                 >
                   <OctantSelectField
                     aria-label="Project on this computer"

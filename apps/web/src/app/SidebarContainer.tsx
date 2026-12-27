@@ -78,8 +78,7 @@ import {
   type SidebarDestinationActionContext,
 } from "../shell/pluginSidebarDestinationRegistry";
 import { ShellSidebar, type ShellSidebarProps } from "../shell/ShellSidebar";
-import { resolveRailPins } from "../shell/SidebarRail";
-import { useRailPinSetter } from "../shell/useRailPinSetter";
+import { railProjectStates } from "../shell/SidebarRail";
 import { githubPullRequestUrl, projectRepositoryHost } from "../threadBoard/githubPullRequestUrl";
 import {
   prepareThreadSnapshot,
@@ -95,6 +94,7 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import type { useWorkThreadNavigation } from "../work/useWorkThreadNavigation";
 import type { ShellActions, ThreadMoveRequest } from "./shellActions";
 import type { ShellNavigationModel } from "./shellNavigationModel";
+import type { RailPins } from "./useRailPins";
 
 const NO_TRACE_ACT = "leave the thread out of memory";
 
@@ -260,6 +260,8 @@ export interface SidebarContainerProps {
   readonly openSidebarThreadIds?: ReadonlyArray<string>;
   readonly projectErrorMessage?: string;
   readonly projectStatus: ProjectController["status"];
+  /** The Projects pinned to the icon rail, shared with the Projects page. */
+  readonly railPins: RailPins;
   readonly resolvedSidebarBackground: ShellSidebarProps["resolvedSidebarBackground"];
   readonly setEnvironmentSelection: (selection: EnvironmentSelection) => void;
   readonly setSidebarFilterQuery: (query: string) => void;
@@ -342,6 +344,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     openSidebarThreadIds,
     projectErrorMessage,
     projectStatus,
+    railPins,
     resolvedSidebarBackground,
     setEnvironmentSelection,
     setSidebarFilterQuery,
@@ -732,41 +735,34 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
           activeMode
         ];
 
-  // Pins are saved by Project id and resolve against every active Project, in
-  // any mode: opening one is the same action as clicking it in the Projects
-  // page, and a pin must survive a visit to a mode that does not list it. A pin
-  // for a Project that no longer exists draws nothing, and is dropped from the
-  // next saved list.
-  const railPinnedSetting = settings.sidebarPinnedProjects;
-  const railPinnedProjects = useMemo(
-    () => resolveRailPins(railPinnedSetting, projects.active),
-    [projects.active, railPinnedSetting],
-  );
-  // The Project list starts empty and is replaced wholesale on each load, so
-  // only a "ready" list may prune pins; otherwise a pin saved during a load
-  // would drop every other one.
-  const completeProjectIds = useMemo(
-    () =>
-      projectStatus === "ready"
-        ? new Set<string>(
-            allProjects
-              .filter((project) => !isScratchProject(project))
-              .map((project) => project.id),
-          )
-        : undefined,
-    [projectStatus, allProjects],
-  );
-  const setRailPin = useRailPinSetter<ProjectId>(
-    railPinnedSetting,
-    completeProjectIds,
-    (sidebarPinnedProjects) => updateSettings({ sidebarPinnedProjects }),
-  );
   // The host and the immediate title matches share the same authorized modes
   // and Project scope. Changing the focused pane never changes a search.
   const [searchScope, setSearchScope] = useState<ReadonlyArray<string> | undefined>(undefined);
   const { titles, states } = useMemo(
     () => sidebarSearchRows([...rows.local, ...rows.remote], searchScope),
     [rows, searchScope],
+  );
+  const projectStates = useMemo(
+    () =>
+      railProjectStates(
+        [...rows.local].map((thread) => {
+          const activity = threadRowActivity(thread);
+          return {
+            projectId: thread.projectId === undefined ? undefined : String(thread.projectId),
+            state:
+              thread.shelf !== undefined
+                ? undefined
+                : activity === "attention"
+                  ? ("asks" as const)
+                  : activity === "unread"
+                    ? ("done" as const)
+                    : activity === "working"
+                      ? ("working" as const)
+                      : undefined,
+          };
+        }),
+      ),
+    [rows.local],
   );
   const { searchThreads } = actions;
   const searchInScope = useCallback(
@@ -856,14 +852,6 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
     () => projectViewEnvironmentOptionsFromHosts(hosts),
     [hosts],
   );
-  const railPins = useMemo(
-    () => ({
-      pinnedIds: new Set(railPinnedProjects.map((project) => String(project.id))),
-      onChange: setRailPin,
-    }),
-    [railPinnedProjects, setRailPin],
-  );
-
   const shareConfirmed = (): void => {
     const prepare = threadExportClient?.shareSnapshot;
     if (sharing === undefined || prepare === undefined) return;
@@ -1016,16 +1004,17 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
         {...(sidebarRail || sidebarRailBeside
           ? {
               railPins: {
-                projects: railPinnedProjects.map((project) => ({
+                projects: railPins.projects.map((project) => ({
                   unread: props.navigation.unreadProjects.has(String(project.id)),
+                  state: projectStates.get(String(project.id)),
                   id: String(project.id),
                   name: project.name,
                   active: !props.pageOpen && String(activeProjectId) === String(project.id),
                   onOpen: () => void openSelectedProject(project, "conversation"),
                 })),
                 onUnpin: (projectId: string) => {
-                  const project = railPinnedProjects.find((p) => String(p.id) === projectId);
-                  if (project !== undefined) setRailPin(project.id, false);
+                  const project = railPins.projects.find((p) => String(p.id) === projectId);
+                  if (project !== undefined) railPins.onChange(project.id, false);
                 },
               },
             }
@@ -1045,6 +1034,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
           ? {
               rail: {
                 projects: projects.active.map((project) => ({
+                  state: projectStates.get(String(project.id)),
                   id: String(project.id),
                   name: project.name,
                   active: !props.pageOpen && String(activeProjectId) === String(project.id),
@@ -1085,7 +1075,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                       active: props.coordinatorFilter,
                       onChange: actions.setCoordinatorFilter,
                     }}
-                    statusHeadings={settings.sidebarListHeadings !== false}
+                    statusHeadings={settings.sidebarListHeadings === true}
                     groupsBelow={{
                       ids: [
                         ...serverProjects

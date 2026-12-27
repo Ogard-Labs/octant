@@ -1,5 +1,6 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import type { EdgeInsets } from "react-native-safe-area-context";
 import { Text } from "../ui/Text";
 import { radii, typography, useTheme, withAlpha } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
@@ -7,13 +8,12 @@ import { Icon } from "../ui/Icon";
 import { LiquidGlassGroup, LiquidGlassSurface } from "../ui/LiquidGlassSurface";
 import { MoreMenu, type MoreMenuSection } from "../ui/MoreMenu";
 import { PointerHover } from "../ui/PointerHover";
+import { StatusArea } from "../ui/StatusArea";
 import type { MobileIconName } from "../ui/symbols";
+import { controlsColumn } from "./columns";
 import type { ScreenHeaderAction } from "./ScreenHeader";
 import { orderedPlaces, type Destination, type MobilePlaceId } from "./places";
 import { StageTopTone } from "./stageTop";
-
-/** Width of the trailing column the workbench keeps for its controls. */
-export const PAD_CONTROLS_WIDTH = 72;
 
 /**
  * Below this window height (a phone on its side) the buttons draw smaller and
@@ -23,10 +23,15 @@ export const PAD_CONTROLS_WIDTH = 72;
  */
 const SHORT_WINDOW_HEIGHT = 480;
 
+/**
+ * Room for iPhone Duo's status items in the side strip until the system says
+ * how much they take: the clock and battery under a Live Activity.
+ */
+const STATUS_ITEMS_HEIGHT = 216;
+
 export interface PadControlsProps {
   readonly topInset: number;
-  readonly bottomInset: number;
-  readonly rightInset?: number | undefined;
+  readonly insets: EdgeInsets;
   readonly activePlace: MobilePlaceId;
   readonly rail: ReadonlyArray<Destination> | undefined;
   readonly inboxCount: number;
@@ -53,6 +58,7 @@ export interface PadControlsProps {
  * only the list and its filters and search; with the places, the tools and
  * the search stacked above it, the list started a third of the way down an
  * iPad. Home is the stage itself while no thread is open, so it has no button.
+ * On iPhone Duo held sideways they stand in the strip under the clock.
  */
 export function PadControls(props: PadControlsProps) {
   const { accentStyle, colors, increasedContrast, reduceTransparency, scheme } = useTheme();
@@ -61,7 +67,10 @@ export function PadControls(props: PadControlsProps) {
   const roundSize = short ? 40 : 48;
   const placeSize = short ? 40 : 44;
   const gap = short ? 4 : 6;
-  const rightInset = props.rightInset ?? 0;
+  const { inStrip, width, paddingRight } = controlsColumn(props.insets);
+  const [statusItems, setStatusItems] = useState(STATUS_ITEMS_HEIGHT);
+  const paddingTop = inStrip ? statusItems : props.topInset + 8;
+  const bottomInset = props.insets.bottom;
   const transparentGround = props.backgroundVisible === true;
   const columnBackground = transparentGround
     ? reduceTransparency
@@ -72,15 +81,15 @@ export function PadControls(props: PadControlsProps) {
     () =>
       StyleSheet.create({
         column: {
-          width: PAD_CONTROLS_WIDTH + rightInset,
-          paddingRight: rightInset,
+          width,
+          paddingRight,
           backgroundColor: columnBackground,
         },
         columnScroll: { flex: 1 },
         columnContent: {
           flexGrow: 1,
-          paddingTop: props.topInset + 8,
-          paddingBottom: Math.max(props.bottomInset, 12) + 4,
+          paddingTop,
+          paddingBottom: Math.max(bottomInset, 12) + 4,
           gap: short ? 8 : 12,
           alignItems: "center",
           justifyContent: "space-between",
@@ -148,18 +157,19 @@ export function PadControls(props: PadControlsProps) {
       }),
     [
       accentStyle,
+      bottomInset,
       colors,
       columnBackground,
       gap,
       increasedContrast,
+      paddingRight,
+      paddingTop,
       placeSize,
-      props.bottomInset,
-      props.topInset,
-      rightInset,
       roundSize,
       scheme,
       short,
       transparentGround,
+      width,
     ],
   );
 
@@ -223,6 +233,7 @@ export function PadControls(props: PadControlsProps) {
   return (
     <View style={styles.column} testID="mobile-pad-controls">
       <StageTopTone />
+      {inStrip ? <StatusArea onHeight={setStatusItems} /> : null}
       <ScrollView
         bounces={false}
         contentContainerStyle={styles.columnContent}

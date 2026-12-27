@@ -48,7 +48,7 @@ import type { InboxDecisionSource } from "../inbox/InboxView";
 import type { buildInboxAttentionItems } from "../inbox/inboxModel";
 import { inboxThreadProjectId } from "../inbox/inboxModel";
 import { ProjectsDirectory } from "../projects/ProjectsDirectory";
-import { countProjectThreads } from "../projects/projectThreadCounts";
+import { projectWork } from "../projects/projectThreadCounts";
 import { listedProjects } from "../projects/scratchProject";
 import type { useProjectController } from "../projects/useProjectController";
 import type { buildModelPickerGroups } from "@octant/domain";
@@ -77,6 +77,7 @@ import type { ShellActions } from "./shellActions";
 import { archiveReaderOf } from "./archiveReader";
 import { listedThreadSettle } from "./listedThreadSettle";
 import type { ThreadRestShellActions } from "./threadRestRowActions";
+import type { RailPins } from "./useRailPins";
 
 type ProjectController = ReturnType<typeof useProjectController>;
 type ShellController = ReturnType<typeof useShellController>;
@@ -178,6 +179,8 @@ export interface ReaderPagesContainerProps {
   /** Only populated while the Automation center is open. */
   readonly automationCatalogSource?: AutomationCatalogSource;
   readonly availabilityByProject: ProjectController["availabilityByProject"];
+  /** Pinning a Project to the icon rail from its card; absent in a window that draws no rail. */
+  readonly railPins?: RailPins;
   readonly boundCodeProjectId: ShellController["boundCodeProjectId"];
   readonly clients: ReturnType<typeof createLaunchedShellClients>;
   /** The clients the Inbox answers a host-held ask through, kept by identity. */
@@ -795,9 +798,9 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
       ? activeProject.linearTarget
       : undefined;
 
-  const projectThreadCounts = useMemo(
+  const workByProject = useMemo(
     () =>
-      countProjectThreads({
+      projectWork({
         modeThreads: [...(workThreads ?? []), ...(codeThreads ?? [])],
         navigationRows: [...workNavigationRows, ...codeNavigationRows],
         chatRows: chatThreadRows ?? [],
@@ -957,7 +960,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
         <div className="projects-page-layer">
           <ProjectsDirectory
             availabilityByProject={availabilityByProject}
-            threadCountByProject={projectThreadCounts}
+            workByProject={workByProject}
             onAddProject={() => openProjectCreate()}
             {...(props.githubCloneAvailable === true
               ? {
@@ -967,6 +970,7 @@ export const ReaderPagesContainer = memo(function ReaderPagesContainer(
               : {})}
             onOpenProject={(project) => void openSelectedProject(project)}
             projects={listedProjects(allProjects)}
+            {...(props.railPins === undefined ? {} : { railPins: props.railPins })}
             {...(activeProjectId === undefined ? {} : { selectedProjectId: activeProjectId })}
           />
         </div>

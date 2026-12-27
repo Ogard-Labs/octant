@@ -1,11 +1,24 @@
 import type { ReactNode } from "react";
+import {
+  ArrowUp,
+  File,
+  Globe,
+  Palette,
+  Plug,
+  Plus,
+  ReviewDiff,
+  Shield,
+  Terminal,
+} from "../ui/icons";
 import type { GuidedTourPictureId } from "./guidedTourSteps";
 
 /**
- * A small picture of a feature, drawn from the parts the interface is made of:
- * rows, chips, a pill and a few lines. It is decoration, so it is hidden from
- * assistive technology; the step's title and body carry the meaning. Colour
- * comes from the stylesheet's classes, so it follows the theme.
+ * A small picture of a feature, drawn as the interface draws it: the box with
+ * a request in it, a Project with its threads, a tool beside a thread. Its
+ * viewBox is the size it is shown at, so its lines stand on whole pixels. It is
+ * decoration, so it is hidden from assistive technology; the step's title and
+ * body carry the meaning. Colour comes from the stylesheet's classes, so it
+ * follows the theme.
  */
 export function GuidedTourPicture(props: { readonly id: GuidedTourPictureId }) {
   return (
@@ -13,7 +26,7 @@ export function GuidedTourPicture(props: { readonly id: GuidedTourPictureId }) {
       aria-hidden="true"
       className="guided-tour__picture-art"
       focusable="false"
-      viewBox="0 0 300 112"
+      viewBox="0 0 312 136"
     >
       {PICTURES[props.id]}
     </svg>
@@ -21,76 +34,102 @@ export function GuidedTourPicture(props: { readonly id: GuidedTourPictureId }) {
 }
 
 const PICTURES: Record<GuidedTourPictureId, ReactNode> = {
-  "new-thread": (
+  compose: (
     <>
-      <rect className="gt-fill gt-strong" height="26" rx="8" width="84" x="108" y="14" />
-      <rect className="gt-on-strong" height="5" rx="2.5" width="40" x="130" y="24.5" />
-      <rect className="gt-line" height="26" rx="8" width="58" x="64" y="52" />
-      <rect className="gt-fill gt-accent-soft" height="26" rx="8" width="58" x="128" y="52" />
-      <rect className="gt-line" height="26" rx="8" width="58" x="192" y="52" />
-      <rect className="gt-text" height="4" rx="2" width="26" x="80" y="63" />
-      <rect className="gt-text gt-accent" height="4" rx="2" width="26" x="144" y="63" />
-      <rect className="gt-text" height="4" rx="2" width="26" x="208" y="63" />
-      <rect className="gt-line" height="20" rx="8" width="172" x="64" y="86" />
-      <circle className="gt-fill gt-accent" cx="78" cy="96" r="3.5" />
-      <rect className="gt-text" height="4" rx="2" width="56" x="88" y="94" />
-      <rect className="gt-text gt-faint" height="4" rx="2" width="40" x="184" y="94" />
+      <rect className="gt-card" height="86" rx="16" width="263" x="24.5" y="25.5" />
+      <text className="gt-text gt-text--request" x="40" y="54">
+        Round the order total once
+      </text>
+      <Plus className="gt-icon" x={38} y={83} />
+      <rect className="gt-mark" height="12" rx="3" width="12" x="68" y="85" />
+      <text className="gt-text gt-quiet" x="86" y="95">
+        Storefront
+      </text>
+      <Shield className="gt-icon" x={158} y={83} />
+      <text className="gt-text gt-quiet" x="180" y="95">
+        Ask first
+      </text>
+      <circle className="gt-accent" cx="266" cy="91" r="12" />
+      <ArrowUp className="gt-on-accent" x={258} y={83} />
     </>
   ),
-  projects: (
+  threads: (
     <>
-      <rect className="gt-fill gt-accent" height="12" rx="3" width="12" x="58" y="14" />
-      <rect className="gt-text" height="5" rx="2.5" width="64" x="78" y="17.5" />
-      <rect className="gt-fill gt-soft" height="20" rx="8" width="184" x="58" y="34" />
-      <rect className="gt-text gt-faint" height="4" rx="2" width="120" x="70" y="42" />
-      <rect className="gt-line" height="20" rx="8" width="184" x="58" y="58" />
-      <rect className="gt-text gt-faint" height="4" rx="2" width="96" x="70" y="66" />
-      <rect className="gt-fill gt-strong" height="12" rx="3" width="12" x="58" y="86" />
-      <rect className="gt-text" height="5" rx="2.5" width="48" x="78" y="89.5" />
-      <rect className="gt-text gt-faint" height="4" rx="2" width="44" x="252" y="42" />
-      <rect className="gt-text gt-faint" height="4" rx="2" width="28" x="252" y="66" />
+      <rect className="gt-card" height="140" rx="12" width="223" x="44.5" y="14.5" />
+      <rect className="gt-selected" height="38" rx="8" width="211" x="51" y="21" />
+      <text className="gt-text" x="62" y="37">
+        Round the order total
+      </text>
+      <path className="gt-working" d="M247 28.5a5.5 5.5 0 1 0 5.5 5.5" />
+      <rect className="gt-mark" height="10" rx="3" width="10" x="62" y="43" />
+      <text className="gt-text gt-quiet" x="78" y="52">
+        Storefront
+      </text>
+      <text className="gt-text" x="62" y="77">
+        Plan the release notes
+      </text>
+      <text className="gt-text gt-quiet" textAnchor="end" x="253" y="77">
+        4m
+      </text>
+      <rect className="gt-mark gt-mark--other" height="10" rx="3" width="10" x="62" y="83" />
+      <text className="gt-text gt-quiet" x="78" y="92">
+        Handbook
+      </text>
+      <path className="gt-divider" d="M45 105.5h222" />
+      <text className="gt-text gt-name" x="62" y="125">
+        Working
+      </text>
+      <text className="gt-text gt-quiet" textAnchor="end" x="253" y="125">
+        1
+      </text>
     </>
   ),
   tools: (
     <>
-      <rect className="gt-line" height="86" rx="10" width="128" x="26" y="14" />
-      <rect className="gt-text gt-faint" height="4" rx="2" width="76" x="40" y="30" />
-      <rect className="gt-text gt-faint" height="4" rx="2" width="92" x="40" y="44" />
-      <rect className="gt-text gt-faint" height="4" rx="2" width="58" x="40" y="58" />
-      <rect className="gt-fill gt-soft" height="86" rx="10" width="108" x="166" y="14" />
-      <rect className="gt-fill gt-accent-soft" height="22" rx="7" width="22" x="176" y="24" />
-      <rect className="gt-fill gt-soft-2" height="22" rx="7" width="22" x="202" y="24" />
-      <rect className="gt-fill gt-soft-2" height="22" rx="7" width="22" x="228" y="24" />
-      <rect className="gt-text gt-faint" height="4" rx="2" width="80" x="178" y="62" />
-      <rect className="gt-text gt-faint" height="4" rx="2" width="60" x="178" y="76" />
-    </>
-  ),
-  composer: (
-    <>
-      <rect className="gt-line" height="62" rx="20" width="230" x="35" y="28" />
-      <rect className="gt-text gt-faint" height="4" rx="2" width="120" x="56" y="44" />
-      <circle className="gt-line" cx="58" cy="76" r="8" />
-      <rect className="gt-text" height="3" rx="1.5" width="8" x="54" y="74.5" />
-      <rect className="gt-text" height="8" rx="1.5" width="3" x="56.5" y="72" />
-      <rect className="gt-fill gt-accent-soft" height="16" rx="8" width="44" x="76" y="68" />
-      <rect className="gt-line" height="16" rx="8" width="56" x="126" y="68" />
-      <circle className="gt-fill gt-strong" cx="244" cy="76" r="8" />
+      <rect className="gt-card" height="130" rx="12" width="271" x="20.5" y="18.5" />
+      <path className="gt-divider" d="M140.5 19v117M141 47.5h150" />
+      <rect className="gt-bubble" height="24" rx="8" width="76" x="54" y="34" />
+      <rect className="gt-line" height="4" rx="2" width="54" x="65" y="44" />
+      <rect className="gt-line" height="4" rx="2" width="92" x="34" y="74" />
+      <rect className="gt-line" height="4" rx="2" width="80" x="34" y="86" />
+      <rect className="gt-line" height="4" rx="2" width="58" x="34" y="98" />
+      <rect className="gt-selected" height="22" rx="6" width="26" x="148" y="22" />
+      <ReviewDiff className="gt-icon gt-icon--on" x={153} y={25} />
+      <File className="gt-icon" x={185} y={25} />
+      <Globe className="gt-icon" x={217} y={25} />
+      <Terminal className="gt-icon" x={249} y={25} />
+      <rect className="gt-line" height="4" rx="2" width="96" x="156" y="62" />
+      <rect className="gt-removed" height="18" width="150" x="141" y="74" />
+      <rect className="gt-removed-line" height="4" rx="2" width="82" x="156" y="81" />
+      <rect className="gt-added" height="18" width="150" x="141" y="92" />
+      <rect className="gt-added-line" height="4" rx="2" width="104" x="156" y="99" />
+      <rect className="gt-line" height="4" rx="2" width="66" x="156" y="120" />
     </>
   ),
   settings: (
     <>
-      <rect className="gt-line" height="24" rx="8" width="210" x="45" y="12" />
-      <circle className="gt-fill gt-accent" cx="62" cy="24" r="4" />
-      <rect className="gt-text" height="4" rx="2" width="64" x="74" y="22" />
-      <rect className="gt-fill gt-accent-soft" height="10" rx="5" width="20" x="226" y="19" />
-      <rect className="gt-line" height="24" rx="8" width="210" x="45" y="44" />
-      <circle className="gt-fill gt-accent" cx="62" cy="56" r="4" />
-      <rect className="gt-text" height="4" rx="2" width="80" x="74" y="54" />
-      <rect className="gt-fill gt-soft" height="10" rx="5" width="20" x="226" y="51" />
-      <rect className="gt-line" height="24" rx="8" width="210" x="45" y="76" />
-      <circle className="gt-fill gt-accent" cx="62" cy="88" r="4" />
-      <rect className="gt-text" height="4" rx="2" width="52" x="74" y="86" />
-      <rect className="gt-fill gt-accent-soft" height="10" rx="5" width="20" x="226" y="83" />
+      <rect className="gt-card" height="140" rx="12" width="239" x="36.5" y="18.5" />
+      <Palette className="gt-icon" x={50} y={31} />
+      <text className="gt-text" x="76" y="43">
+        Appearance
+      </text>
+      <rect className="gt-swatch-light" height="17" rx="5" width="21" x="219.5" y="30.5" />
+      <rect className="gt-swatch-dark" height="17" rx="5" width="21" x="244.5" y="30.5" />
+      <path className="gt-divider" d="M50 60.5h212M50 100.5h212" />
+      <Plug className="gt-icon" x={50} y={72} />
+      <text className="gt-text" x="76" y="84">
+        Providers
+      </text>
+      <text className="gt-text gt-quiet" textAnchor="end" x="262" y="84">
+        2 ready
+      </text>
+      <Shield className="gt-icon" x={50} y={112} />
+      <text className="gt-text" x="76" y="124">
+        Permissions
+      </text>
+      <text className="gt-text gt-quiet" textAnchor="end" x="262" y="124">
+        Ask first
+      </text>
     </>
   ),
 };

@@ -66,6 +66,8 @@ export interface DebugAdapterLaunchInput {
   readonly sessionId: string;
   /** Absolute, verified path of the adapter's binary. */
   readonly executable: string;
+  /** Fixed arguments passed when launching the adapter binary. */
+  readonly args?: ReadonlyArray<string>;
   /** The adapter's stored version, readable inside the capsule. */
   readonly installRoot: string;
   /** The canonical checkout root, writable. */
@@ -104,6 +106,8 @@ export interface DebugAttachAdapterLaunchInput {
   readonly sessionId: string;
   /** Absolute, verified path of the adapter's binary. */
   readonly executable: string;
+  /** Fixed arguments passed when launching the adapter binary. */
+  readonly args?: ReadonlyArray<string>;
   /** The adapter's stored version. */
   readonly installRoot: string;
   /** The canonical checkout or extra folder root where the attached program lives. */
@@ -259,7 +263,7 @@ export class DebugAdapterProcessPort {
       launch = this.#confinement.prepare({
         ...(input.sandboxPolicy === undefined ? {} : { sandboxPolicy: input.sandboxPolicy }),
         executable: input.executable,
-        args: [],
+        args: input.args ?? [],
         boundRoot: input.checkoutRoot,
         writeBoundRoot: true,
         temporaryDirectory,
@@ -421,7 +425,7 @@ export class DebugAdapterProcessPort {
     };
     let child: ChildProcess;
     try {
-      child = this.#spawn(input.executable, [], {
+      child = this.#spawn(input.executable, input.args ?? [], {
         cwd: input.checkoutRoot,
         env: sessionEnvironment({
           stateDirectory,
@@ -527,7 +531,7 @@ export class DebugAdapterProcessPort {
     const program = resolveWindowsProviderProgram({
       displayName: "This debug adapter",
       executable: input.executable,
-      args: [],
+      args: input.args ?? [],
       environment: process.env,
     });
     if (program.status === "refused") {

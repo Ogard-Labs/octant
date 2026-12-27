@@ -24,7 +24,6 @@ import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import { SettingRow, SettingsFold, SettingsSection, SettingsState } from "../settings/primitives";
-import { AppearancePreview, type PreviewGlass } from "./AppearancePreview";
 import { SliderField } from "../settings/SliderField";
 import { FontFamilyPicker } from "./FontFamilyPicker";
 import "../settings/settings-json-block.css";
@@ -76,8 +75,6 @@ export function ThemeAppearanceEditor(props: {
    */
   readonly afterScheme?: ReactNode;
   readonly afterTypography?: ReactNode;
-  /** What of the window is see-through now, for the preview. */
-  readonly glass?: PreviewGlass;
   /** The host's photo library; an imported theme's photo that is not in it is left out. */
   readonly photoLibrary?: BackgroundImageLibrary | undefined;
 }) {
@@ -192,51 +189,24 @@ export function ThemeAppearanceEditor(props: {
       </div>
       {look ? (
         <>
-          <AppearancePreview
-            draft={draft}
-            mode={shownMode}
-            photoFetcher={props.photoLibrary?.fetch}
-            {...(props.glass === undefined ? {} : { glass: props.glass })}
-          />
           <SettingsSection
             className="settings-theme-editor__scheme-section"
             id="settings-color-scheme"
-            title="Color scheme"
+            title="Theme"
           >
             <div className="setgroup">
               <SettingRow
                 focused={focusedSetting === "appearance.scheme.mode"}
                 label="Theme"
+                labelledBySection
                 scope="app"
                 settingId="appearance.scheme.mode"
               >
-                <OctantRadioGroup
-                  aria-label="Theme mode"
-                  appearance="segmented"
-                  className="settings-scheme"
-                  onValueChange={(next) => {
-                    if (next === "system" || next === "light" || next === "dark") {
-                      void theme.applyPatch({ mode: next });
-                    }
-                  }}
-                  value={draft.mode}
-                >
-                  {(
-                    [
-                      { value: "system", label: "System" },
-                      { value: "light", label: "Light" },
-                      { value: "dark", label: "Dark" },
-                    ] as const
-                  ).map((option) => (
-                    <OctantRadioGroupItem
-                      appearance="segmented"
-                      key={option.value}
-                      value={option.value}
-                    >
-                      {option.label}
-                    </OctantRadioGroupItem>
-                  ))}
-                </OctantRadioGroup>
+                <ThemeTiles
+                  draft={draft}
+                  onChoose={(mode) => void theme.applyPatch({ mode })}
+                  systemPrefersDark={systemPrefersDark}
+                />
               </SettingRow>
               <SettingRow
                 description={shownAccentLabel}
@@ -428,7 +398,7 @@ export function ThemeAppearanceEditor(props: {
               <SettingRow
                 atDefault={shownDepth === "flat"}
                 defaultValue="Flat"
-                description="Adds highlights and shadows to cards, except while Increased contrast is on."
+                description="Highlights and shadows on cards, except under Increased contrast."
                 focused={focusedSetting === "appearance.depth"}
                 label="Depth"
                 scope="app"
@@ -568,7 +538,7 @@ export function ThemeAppearanceEditor(props: {
               />
               {runsOnMac() ? (
                 <SettingRow
-                  description="Thinner letters on a high-resolution display; a standard one always keeps the system's fuller letters."
+                  description="Thinner letters on a high-resolution display, and no change on a standard one."
                   focused={focusedSetting === "appearance.typography.smoothing"}
                   label="Smooth text"
                   scope="app"
@@ -1022,6 +992,79 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantFieldError } from "../ui/base/OctantField";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 import { useMediaQueryMatches } from "./useMediaQueryMatches";
+
+const THEME_TILES = [
+  { mode: "dark", label: "Dark", draws: ["dark"] },
+  { mode: "light", label: "Light", draws: ["light"] },
+  { mode: "system", label: "System", draws: ["dark", "light"] },
+] as const satisfies ReadonlyArray<{
+  mode: ThemeSettings["mode"];
+  label: string;
+  draws: ReadonlyArray<"light" | "dark">;
+}>;
+
+/**
+ * The window in each theme, in the colours that theme's own preset paints:
+ * the rail, the sidebar, the page and a composer. System is both, parted.
+ */
+function ThemeTiles(props: {
+  readonly draft: ThemeSettings;
+  readonly systemPrefersDark: boolean;
+  readonly onChoose: (mode: ThemeSettings["mode"]) => void;
+}) {
+  const { draft, systemPrefersDark } = props;
+  const painted = useMemo(() => {
+    const paint = (mode: "light" | "dark") => {
+      const tokens = resolveEffectiveTokens({ ...draft, mode }, mode === "dark");
+      return {
+        "--swatch-sidebar": tokens.painted.sidebar,
+        "--swatch-page": tokens.surfaces.base,
+        "--swatch-card": tokens.painted.control,
+        "--swatch-edge": tokens.painted.border,
+      } as CSSProperties;
+    };
+    return { dark: paint("dark"), light: paint("light") };
+  }, [draft]);
+  return (
+    <OctantRadioGroup
+      aria-label="Theme mode"
+      className="settings-ground-tiles settings-ground-tiles--themes"
+      onValueChange={(next) => {
+        const tile = THEME_TILES.find(({ mode }) => mode === next);
+        if (tile !== undefined) props.onChoose(tile.mode);
+      }}
+      value={draft.mode}
+    >
+      {THEME_TILES.map(({ mode, label, draws }) => (
+        <OctantRadioGroupItem
+          aria-label={label}
+          className="settings-ground-tile"
+          key={mode}
+          value={mode}
+          variant="bare"
+        >
+          <span aria-hidden="true" className="settings-ground-tile__page settings-theme-tile">
+            {draws.map((scheme) => (
+              <span className="settings-theme-tile__window" key={scheme} style={painted[scheme]}>
+                <span className="settings-theme-tile__rail" />
+                <span className="settings-theme-tile__sidebar" />
+                <span className="settings-theme-tile__composer" />
+              </span>
+            ))}
+          </span>
+          <span aria-hidden="true" className="settings-ground-tile__label">
+            {label}
+            {mode === "system" ? (
+              <span className="settings-ground-tile__now">
+                {systemPrefersDark ? ", dark now" : ", light now"}
+              </span>
+            ) : null}
+          </span>
+        </OctantRadioGroupItem>
+      ))}
+    </OctantRadioGroup>
+  );
+}
 
 /**
  * A small window (the sidebar, the page, one card and the accent) in the

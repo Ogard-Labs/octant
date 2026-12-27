@@ -12,7 +12,7 @@ import { decideProfileToolConstraint, isToolAllowedByAllowlist } from "@octant/d
 import type {
   PlatformThemeHostPort,
   PlatformToolHostPort,
-} from "@octant/plugin-api/platform-tools";
+} from "@octant/plugin-host/ports/platform-tools";
 import {
   THEME_TOOL_DEFINITION,
   THEME_TOOL_NAME,

@@ -6,14 +6,14 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
-  gap: var(--oct-space-3);
+  gap: var(--oct-space-4);
   overflow: auto;
   overflow-wrap: anywhere;
-  padding: var(--oct-space-3);
+  padding: var(--oct-space-4) var(--oct-space-5) var(--oct-space-5);
   --octant-dialog-part-margin: 0px;
 }
 
-/* The pane's own 12px is the one inset: a notice row and the loading line
+/* The pane's own padding is the one inset: a notice row and the loading line
    added theirs to it and stood 12px further in than the words over them. */
 .cloud-document-body .callout--row {
   padding-inline: 0;
@@ -72,11 +72,157 @@
   font-weight: var(--oct-weight-regular);
 }
 
+/* An account is a tile, as a recent page is on the Browser's start page. */
+.cloud-document-accounts {
+  gap: var(--oct-space-2);
+  margin: 0;
+}
+
+.cloud-document-accounts > li > button {
+  min-height: 60px;
+  gap: var(--oct-space-3);
+  padding-inline-end: var(--oct-space-3);
+  border: 0;
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-surface);
+}
+
+.cloud-document-accounts > li > button:hover {
+  background: var(--oct-wash-hover);
+}
+
+.cloud-document-account__icon {
+  display: grid;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  color: var(--oct-muted);
+  border-radius: var(--oct-radius-sm);
+  background: var(--octant-control);
+}
+
+.cloud-document-account__name {
+  color: var(--oct-fg);
+  font-weight: var(--oct-weight-medium);
+}
+
+/* A document's own text: a page to read, each passage a press from its editor.
+   The wash and the editor reach past the words on both sides, so the words
+   stand on one edge whether they are read or edited. */
+.cloud-text {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 720px;
+  gap: 2px;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-sm);
+  line-height: var(--oct-leading-body);
+}
+
+.cloud-text__passage {
+  position: relative;
+  min-height: calc(1lh + 2 * var(--oct-space-1));
+  margin: 0 calc(-1 * var(--oct-space-2));
+  padding: var(--oct-space-1) var(--oct-space-8) var(--oct-space-1) var(--oct-space-2);
+  border-radius: var(--oct-radius-sm);
+}
+
+.cloud-text__passage > p {
+  margin: 0;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+.cloud-text__passage[data-opens] {
+  cursor: text;
+}
+
+.cloud-text__passage[data-opens]:is(:hover, :focus-within),
+.cloud-text__passage[aria-busy="true"] {
+  background: var(--oct-wash-hover);
+}
+
+.cloud-text__passage[data-style="title"] {
+  margin-block-end: var(--oct-space-2);
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-xl);
+  font-weight: var(--oct-weight-medium);
+  line-height: var(--oct-line-snug);
+}
+
+.cloud-text__passage[data-style="heading"],
+.cloud-text__passage[data-style="subheading"] {
+  margin-block-start: var(--oct-space-3);
+  color: var(--oct-fg-strong);
+  font-weight: var(--oct-weight-medium);
+}
+
+.cloud-text__passage[data-style="heading"] {
+  font-size: var(--oct-text-lg);
+  line-height: var(--oct-line-snug);
+}
+
+.cloud-text__passage[data-style="bullet"] {
+  padding-inline-start: calc(var(--oct-space-2) + var(--oct-space-5));
+}
+
+.cloud-text__passage[data-style="bullet"]::before {
+  position: absolute;
+  inset-inline-start: var(--oct-space-3);
+  color: var(--oct-meta);
+  content: "•";
+}
+
+/* At the end of the passage's first line, where no word reaches it. */
+.cloud-text__passage > button {
+  position: absolute;
+  inset-block-start: var(--oct-space-1);
+  inset-inline-end: var(--oct-space-1);
+  opacity: 0;
+}
+
+.cloud-text__passage:is(:hover, :focus-within) > button {
+  opacity: 1;
+}
+
+.cloud-text__slide {
+  margin: var(--oct-space-4) 0 var(--oct-space-1);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
+}
+
+.cloud-text__slide:first-child {
+  margin-block-start: 0;
+}
+
+.cloud-text__editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--oct-space-3);
+  margin: var(--oct-space-2) calc(-1 * var(--oct-space-3));
+  padding: var(--oct-space-3);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-surface);
+  font-size: var(--oct-text-detail);
+}
+
 .cloud-document-body .preview-workbook .preview-viewer__body,
 .cloud-document-text {
   max-height: min(45vh, 28rem);
   min-width: 0;
   overflow: auto;
+}
+
+/* A sheet runs from edge to edge of the pane, as in its own app: inset, its
+   last column read as cut off by a box. */
+.cloud-document-body .preview-workbook {
+  margin-inline: calc(-1 * var(--oct-space-5));
+}
+
+.cloud-document-body .preview-workbook__formula {
+  padding-inline: var(--oct-space-5);
 }
 
 .cloud-document-body .preview-workbook .preview-table :is(td, .rownum) {
@@ -86,6 +232,16 @@
 .cloud-document-text {
   white-space: pre-wrap;
   user-select: text;
+}
+
+/* A range edited as text keeps its columns: the mono face and wide stops line
+   its tabs up as the grid above them does. */
+.cloud-document-cells {
+  overflow-x: auto;
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-xs);
+  tab-size: 18;
+  white-space: pre;
 }
 
 /* A range keeps its own lines and scrolls sideways: wrapped, a date broke in

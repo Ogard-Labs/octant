@@ -6,7 +6,6 @@ import type {
 import type { OctantMode } from "@octant/contracts/modes";
 
 const rendererKinds = ["ui-surface", "appearance-pack", "preview-viewer"] as const;
-const providerDriverKind = ["provider-driver"] as const;
 // Chat never leases a desktop: a Chat Project has no root to send an artifact from.
 const desktopProviderKind = ["desktop-provider"] as const;
 
@@ -17,8 +16,8 @@ const modeKinds: Readonly<Record<OctantMode, ReadonlySet<ExtensionComponent["kin
     "mcp-tool",
     "mcp-prompt",
     "mcp-resource",
+    "provider-driver",
     ...rendererKinds,
-    ...providerDriverKind,
   ]),
   work: new Set([
     "skill-instructions",
@@ -26,9 +25,8 @@ const modeKinds: Readonly<Record<OctantMode, ReadonlySet<ExtensionComponent["kin
     "mcp-tool",
     "mcp-prompt",
     "mcp-resource",
-    "app",
+    "provider-driver",
     ...rendererKinds,
-    ...providerDriverKind,
     ...desktopProviderKind,
   ]),
   code: new Set([
@@ -37,10 +35,7 @@ const modeKinds: Readonly<Record<OctantMode, ReadonlySet<ExtensionComponent["kin
     "mcp-tool",
     "mcp-prompt",
     "mcp-resource",
-    "hook",
-    "app",
-    "agent",
-    "apple-development-adapter",
+    "provider-driver",
     "board",
     "integration",
     // Code only: Work has no developer environment and Chat has no folder.
@@ -50,7 +45,6 @@ const modeKinds: Readonly<Record<OctantMode, ReadonlySet<ExtensionComponent["kin
     "pull-request-guide-writer",
     "ship-target",
     ...rendererKinds,
-    ...providerDriverKind,
     ...desktopProviderKind,
   ]),
 };
@@ -84,30 +78,42 @@ export function isExtensionComponentModeSafe(
   );
 }
 
-// These declarations still occur in version-one lifecycle events. Built-in
-// providers and cloud machines are registered separately, never from storage.
-const retiredStoredKinds: ReadonlySet<ExtensionComponent["kind"]> = new Set([
+/** Retired stored component kinds remain decodable on replay but are never admitted at runtime. */
+const RETIRED_STORED_COMPONENT_KINDS: ReadonlySet<ExtensionComponent["kind"]> = new Set([
   "provider-driver",
-  "media-tool",
+  "language-server",
+  "debug-adapter",
   "canvas-export-target",
   "cloud-machine-target",
+  "media-tool",
   "theme",
   "ground",
   "home-widget",
   "code-tool",
+  "ship-target",
+  "pull-request-reviewer",
+  "pull-request-guide-writer",
+  "hook",
+  "app",
+  "agent",
+  "apple-development-adapter",
 ]);
 
-export function isRetiredStoredComponent(component: ExtensionComponent): boolean {
-  return retiredStoredKinds.has(component.kind);
+/**
+ * Whether a stored component belongs to a retired third-party kind. Retired
+ * declarations stay decodable on replay for cleanup and history, never activate.
+ */
+export function isRetiredStoredComponent(component: Pick<ExtensionComponent, "kind">): boolean {
+  return RETIRED_STORED_COMPONENT_KINDS.has(component.kind);
 }
 
+/**
+ * Whether a host may run or expose a stored component. Retired third-party
+ * component kinds always resolve as host-prohibited while historical journal
+ * records still decode losslessly.
+ */
 export function isExtensionComponentHostAdmitted(component: ExtensionComponent): boolean {
-  return (
-    !isRetiredStoredComponent(component) &&
-    component.kind !== "ship-target" &&
-    component.kind !== "pull-request-reviewer" &&
-    component.kind !== "pull-request-guide-writer"
-  );
+  return !isRetiredStoredComponent(component);
 }
 
 export interface ExtensionActivationContext extends ExtensionActivationState {

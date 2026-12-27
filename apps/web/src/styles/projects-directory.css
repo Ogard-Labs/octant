@@ -1,52 +1,136 @@
 /* The Projects page. Its own sheet, loaded with the page, so the window's
    first paint does not carry it (scripts/initial-renderer-budget.json). */
 
-/* The Projects page is the page table (surface-table.css): the Project (its
-   mark, name and folder), and how many threads it holds. */
-.projects-table {
-  --surface-table-columns: minmax(0, 1fr) 6rem;
-
-  container-type: inline-size;
+/* One card a Project, three across the page's column: its colour and name are
+   what a person looks for, and under them where it lives and what goes on in
+   it. Every card is one height, so the work lines stand on one line. */
+.project-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 264px), 1fr));
+  gap: var(--oct-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-/* The Project being read is named to assistive technology (aria-current), not
-   filled at rest: a grey first row on arrival read as a choice already made. */
-.projects-table__row[data-selected="true"]:not(:hover) {
-  background: transparent;
+.project-card {
+  position: relative;
+  display: grid;
+  min-width: 0;
 }
 
-/* Every row is the height of a row with a second line: a name alone stood in
-   a row 14px shorter than its neighbours. The missing line's room is split
-   above and below, so the name stands on the row's middle with its count: all
-   of it below, the name sat 9px high. */
-.projects-table__name:not(:has(> .surface-table__meta))::before,
-.projects-table__name:not(:has(> .surface-table__meta))::after {
-  display: block;
-  height: calc(var(--oct-line-meta) / 2);
-  font-size: var(--oct-type-meta);
-  content: "";
+.project-card__open {
+  display: flex;
+  min-width: 0;
+  height: auto;
+  min-height: 136px;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: var(--oct-space-4);
+  padding: var(--oct-space-4);
+  border: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-lg);
+  background: var(--oct-surface);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  white-space: normal;
 }
 
-.projects-table__open {
-  grid-column: 1 / -1;
+.project-card__open:hover {
+  border-color: var(--oct-hairline-strong);
+  background: linear-gradient(var(--oct-wash-hover), var(--oct-wash-hover)), var(--oct-surface);
 }
 
-.projects-table__state[data-status="Relink required"] {
+.project-card__top {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-3);
+}
+
+/* Pin to rail stands on the mark's line at the card's end and waits for the
+   pointer or the keyboard. What is pinned the rail itself shows. */
+.project-card__pin {
+  position: absolute;
+  top: calc(var(--oct-space-4) + 3px);
+  right: var(--oct-space-3);
+  opacity: 0;
+}
+
+.project-card:is(:hover, :focus-within) .project-card__pin {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .project-card__pin {
+    opacity: 1;
+  }
+}
+
+.project-card__pin[aria-disabled="true"] > svg {
+  opacity: var(--oct-disabled-opacity);
+}
+
+/* The name ends before the pin whether or not it shows, so it never moves. */
+.project-card:has(.project-card__pin) .project-card__top {
+  padding-inline-end: var(--oct-space-8);
+}
+
+.project-card__name {
+  overflow: hidden;
+  min-width: 0;
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-base);
+  font-weight: var(--oct-weight-strong);
+  line-height: var(--oct-line-snug);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-card[data-archived="true"] .project-card__name {
+  color: var(--oct-fg-2);
+}
+
+.project-card__facts {
+  display: grid;
+  min-width: 0;
+  gap: var(--oct-space-1);
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+
+.project-card__where,
+.project-card__work {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: var(--oct-space-3);
+}
+
+.project-card__path {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-card__state,
+.project-card__live {
+  flex: none;
+}
+
+.project-card__state[data-status="Relink required"],
+.project-card__live[data-tone="held"] {
   color: var(--octant-warning-text);
 }
 
-.projects-table__row[data-archived="true"] .surface-table__label {
-  color: var(--oct-fg-2);
+.project-card__live[data-tone="working"] {
+  color: var(--oct-accent-fg);
 }
 
-.projects-table__figure {
-  color: var(--oct-fg-2);
-  text-align: end;
-}
-
-/* Let long folder names keep the space on narrow screens. */
-@container (max-width: 520px) {
-  .projects-table :is(.surface-table__head, .surface-table__row) {
-    --surface-table-columns: minmax(0, 1fr) 4rem;
-  }
+.project-card__age {
+  margin-inline-start: auto;
+  white-space: nowrap;
 }

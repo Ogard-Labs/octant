@@ -1,7 +1,8 @@
 import { useFileDisplay } from "../privacy/displayMask";
 import { Component, useRef, type ReactNode, type RefObject } from "react";
 import type { PreviewHandoffKind, PreviewTarget } from "@octant/contracts/previews";
-import { OctantButton } from "../ui/base/OctantButton";
+import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
+import { ExternalLink, Eye, FolderOpen, Maximize2, RotateCw } from "../ui/icons";
 import type { PreviewControllerModel } from "./usePreviewController";
 import { selectPreviewViewer } from "./previewViewers";
 import { renderPreviewViewer } from "./PreviewRegistry";
@@ -49,9 +50,9 @@ export function PreviewShell(props: PreviewShellProps): ReactNode {
         {props.heading ?? <h2>{display.text(props.target?.displayName ?? "Preview")}</h2>}
         <div className="preview-shell__actions">
           {props.onOpenTab && showRefresh && !refreshing ? (
-            <OctantButton type="button" variant="secondary" onClick={props.onOpenTab}>
-              Open in tab
-            </OctantButton>
+            <OctantIconButton label="Open in tab" onClick={props.onOpenTab}>
+              <Maximize2 aria-hidden="true" size={16} />
+            </OctantIconButton>
           ) : null}
           {showRefresh ? (
             <OctantButton
@@ -73,10 +74,12 @@ export function PreviewShell(props: PreviewShellProps): ReactNode {
                 }
               }}
               onClick={props.onRetry}
+              size={refreshing ? "default" : "icon"}
+              title={refreshing ? undefined : "Refresh"}
               type="button"
-              variant="secondary"
+              variant="ghost"
             >
-              {refreshing ? "Refreshing…" : "Refresh"}
+              {refreshing ? "Refreshing…" : <RotateCw aria-hidden="true" size={16} />}
             </OctantButton>
           ) : null}
           {model.canRetry ? (
@@ -114,37 +117,31 @@ export function PreviewShell(props: PreviewShellProps): ReactNode {
                 </OctantButton>
               ) : null}
               {canRevealInFinder ? (
-                <OctantButton
-                  aria-label="Show preview in Finder"
-                  className="project-button"
+                <OctantIconButton
+                  label="Show preview in Finder"
                   onClick={() => void props.onHandoff?.("reveal-in-finder")}
-                  type="button"
-                  variant="secondary"
+                  title="Show in Finder"
                 >
-                  Show in Finder
-                </OctantButton>
+                  <FolderOpen aria-hidden="true" size={16} />
+                </OctantIconButton>
               ) : null}
               {canQuickLook ? (
-                <OctantButton
-                  aria-label="Open preview in Quick Look"
-                  className="project-button"
+                <OctantIconButton
+                  label="Open preview in Quick Look"
                   onClick={() => void props.onHandoff?.("quick-look")}
-                  type="button"
-                  variant="secondary"
+                  title="Quick Look"
                 >
-                  Quick Look
-                </OctantButton>
+                  <Eye aria-hidden="true" size={16} />
+                </OctantIconButton>
               ) : null}
               {model.canOpenExternally ? (
-                <OctantButton
-                  aria-label="Open preview externally"
-                  className="project-button"
+                <OctantIconButton
+                  label="Open preview externally"
                   onClick={() => void props.onHandoff?.("open-external")}
-                  type="button"
-                  variant="secondary"
+                  title="Open externally"
                 >
-                  Open externally
-                </OctantButton>
+                  <ExternalLink aria-hidden="true" size={16} />
+                </OctantIconButton>
               ) : null}
             </>
           ) : null}

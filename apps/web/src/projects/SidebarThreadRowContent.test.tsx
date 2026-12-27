@@ -22,14 +22,14 @@ const working: SidebarThreadRowState = {
 const permission: SidebarThreadRowState = {
   status: "attention",
   text: "Needs you: permission",
-  word: "Permission",
+  word: "Needs you",
   tone: "held",
   glyph: "shield",
 };
 const input: SidebarThreadRowState = {
   status: "attention",
   text: "Needs you: input",
-  word: "Input",
+  word: "Needs you",
   tone: "held",
   glyph: "question",
 };
@@ -133,8 +133,8 @@ describe("SidebarThreadRowContent", () => {
       activity: "working",
       glyph: ".octant-spinner, [data-slot='spinner']",
     },
-    { name: "Permission", state: permission, activity: "attention", glyph: "svg" },
-    { name: "Input", state: input, activity: "attention", glyph: "svg" },
+    { name: "Needs you", state: permission, activity: "attention", glyph: "svg" },
+    { name: "Needs you", state: input, activity: "attention", glyph: "svg" },
     { name: "Finished", state: ready, activity: "unread", glyph: "svg" },
     {
       name: "Snooze ended",
@@ -463,13 +463,13 @@ describe("SidebarThreadRowContent default layout", () => {
         age={{ label: "3h" }}
         layout={DEFAULT_SIDEBAR_ROW_LAYOUTS.activity}
         projectName="Harbor"
-        provider={{ displayName: "Claude", driverKind: "claudeAgent" }}
+        provider={{ displayName: "Claude", driverKind: "claude" }}
         title="Tighten the sidebar"
         {...overrides}
       />,
     );
 
-  it("keeps the title between project status and linked work on a new install", () => {
+  it("gives the title its own line, over how the thread stands, where it is, what it carries and the time", () => {
     const { container } = defaultRow({
       age: { label: "14m" },
       checkout: { checkoutKind: "managed-worktree", label: "feature/rows" },
@@ -479,98 +479,80 @@ describe("SidebarThreadRowContent default layout", () => {
       state: working,
     });
     const line = (key: string) => container.querySelector(`[data-line="${key}"]`);
-    expect(line("middle")?.querySelector(".sidebar-navigation__thread-title")).toHaveTextContent(
-      "Tighten the sidebar",
-    );
-    expect(line("top")?.querySelector(".sidebar-navigation__thread-state")).toHaveTextContent(
-      "Working 14m",
-    );
-    expect(line("top")).toHaveTextContent("Harbor");
-    const carries = line("bottom");
+    expect(line("top")).toHaveTextContent(/^Tighten the sidebar$/);
+    const carries = line("middle");
+    expect(
+      carries?.querySelector(".sidebar-navigation__thread-context")?.firstElementChild,
+    ).toHaveTextContent(/^Working$/);
+    expect(carries).toHaveTextContent("Harbor");
     expect(carries).toHaveTextContent("Build box");
     expect(carries?.querySelector('[data-count="subagents"]')).toHaveTextContent("2");
     expect(carries?.querySelector(".sidebar-navigation__thread-pr")).toHaveTextContent("#1205");
     expect(carries).not.toHaveTextContent("feature/rows");
-    expect(carries?.lastElementChild).toHaveClass("sidebar-navigation__thread-provider");
-  });
-
-  it("draws three lines whatever the row carries: the Project and time, the title, the computer and the provider's mark", () => {
-    const { container } = defaultRow({ environment: { label: "Studio", kind: "local" } });
-    const lines = [...container.querySelectorAll("[data-line]")];
-    expect(lines.map((line) => line.getAttribute("data-line"))).toEqual([
-      "top",
-      "middle",
-      "bottom",
-    ]);
-    expect(lines[0]).toHaveTextContent(/Harbor.*3h/);
-    expect(lines[1]).toHaveTextContent("Tighten the sidebar");
-    expect(lines[2]).toHaveTextContent("Studio");
-    expect(lines[2]?.lastElementChild).toHaveClass("sidebar-navigation__thread-provider");
-  });
-
-  it("keeps the title on its own line when the row names no Project", () => {
-    const { container } = render(
-      <SidebarThreadRowContent
-        age={{ label: "5h" }}
-        layout={DEFAULT_SIDEBAR_ROW_LAYOUTS.activity}
-        provider={{ displayName: "Claude", driverKind: "claude" }}
-        title="Keep the sidebar steady while switching modes"
-      />,
-    );
-    const line = (key: string) => container.querySelector(`[data-line="${key}"]`);
-    expect(line("top")?.querySelector(".sidebar-navigation__thread-age")).toHaveTextContent("5h");
-    expect(line("top")?.querySelector(".sidebar-navigation__thread-title")).toBeNull();
-    expect(line("middle")).toHaveTextContent("Keep the sidebar steady while switching modes");
-    // Nothing else stands on the third line, so it is not opened for the
-    // provider's mark: the mark ends the title's line.
+    const end = carries?.querySelector(".sidebar-navigation__thread-end");
+    expect(end?.firstElementChild).toHaveAttribute("title", "Claude");
+    expect(end?.lastElementChild).toHaveTextContent(/^14m$/);
     expect(line("bottom")).toBeNull();
-    expect(line("middle")?.lastElementChild).toHaveClass("sidebar-navigation__thread-provider");
-    // At the line's end under a short title too, and not beside its last word.
-    expect(line("middle")?.lastElementChild?.previousElementSibling).toHaveClass(
-      "sidebar-navigation__thread-spacer",
-    );
   });
 
   it.each([
+    ["a Project alone", {}],
     ["another computer", { environment: { kind: "remote", label: "Studio" } }],
     ["working agents", { runningSubagentCount: 2 }],
     ["linked issues", { issueCount: 1 }],
-  ] as const)("opens the third line for %s, which the provider's mark then ends", (_, facts) => {
-    const { container } = render(
-      <SidebarThreadRowContent
-        layout={DEFAULT_SIDEBAR_ROW_LAYOUTS.activity}
-        projectName="Storefront"
-        provider={{ displayName: "Claude", driverKind: "claude" }}
-        title="Round prices"
-        {...facts}
-      />,
-    );
+  ] as const)(
+    "draws two lines for %s, the second ending in the provider's mark and the time",
+    (_, facts) => {
+      const { container } = defaultRow(facts);
+      const lines = [...container.querySelectorAll("[data-line]")];
+      expect(lines.map((line) => line.getAttribute("data-line"))).toEqual(["top", "middle"]);
+      expect(lines[0]).toHaveTextContent(/^Tighten the sidebar$/);
+      expect(lines[1]).toHaveTextContent(/^Harbor.*3h$/);
+      expect(
+        lines[1]?.querySelector(
+          ".sidebar-navigation__thread-end > .sidebar-navigation__thread-provider",
+        ),
+      ).toHaveAttribute("title", "Claude");
+    },
+  );
+
+  it("draws one line when there is nothing for the second but the time, and keeps it one in any state", () => {
+    const quiet = {
+      age: { label: "5h" },
+      layout: DEFAULT_SIDEBAR_ROW_LAYOUTS.activity,
+      provider: { displayName: "Claude", driverKind: "claude" },
+      title: "Keep the sidebar steady while switching modes",
+    };
+    const { container, rerender } = render(<SidebarThreadRowContent {...quiet} />);
     const line = (key: string) => container.querySelector(`[data-line="${key}"]`);
-    expect(line("middle")?.querySelector(".sidebar-navigation__thread-provider")).toBeNull();
-    expect(line("bottom")?.lastElementChild).toHaveClass("sidebar-navigation__thread-provider");
-  });
-
-  it("keeps no room on the title's line for a provider with no mark", () => {
-    const { container } = render(
-      <SidebarThreadRowContent
-        layout={DEFAULT_SIDEBAR_ROW_LAYOUTS.activity}
-        projectName="Storefront"
-        title="Round prices"
-      />,
+    expect(line("top")).toHaveTextContent("Keep the sidebar steady while switching modes");
+    expect(line("top")?.querySelector(".sidebar-navigation__thread-age")).toHaveTextContent("5h");
+    expect(line("top")?.querySelector(".sidebar-navigation__thread-provider")).toHaveAttribute(
+      "title",
+      "Claude",
     );
-    expect(container.querySelectorAll("[data-line]")).toHaveLength(2);
-    expect(container.querySelector(".sidebar-navigation__thread-provider")).toBeNull();
+    // The second line is not opened for the time and the provider's mark.
+    expect(line("middle")).toBeNull();
+    expect(line("bottom")).toBeNull();
+
+    for (const state of [working, permission, ready]) {
+      rerender(<SidebarThreadRowContent {...quiet} state={state} />);
+      expect(container.querySelectorAll("[data-line]")).toHaveLength(1);
+      // The mark and the time; the word would take the title's width.
+      const end = line("top")?.querySelector(".sidebar-navigation__thread-end");
+      expect(end?.firstElementChild).toHaveAttribute("title", state.text);
+      expect(end?.querySelector(".status-mark")).not.toBeNull();
+      expect(end).toHaveTextContent(/^5h$/);
+    }
   });
 
-  it("keeps the distinguishing end of similar one-line titles below their pinned age", () => {
+  it("keeps the distinguishing end of similar one-line titles", () => {
     for (const ending of ["desktop", "mobile"]) {
       const title = `Tidy the release notes for ${ending}`;
       const { container, unmount } = defaultRow({ similarTitle: true, title });
       const top = container.querySelector('[data-line="top"]');
-      const middle = container.querySelector('[data-line="middle"]');
-      expect(middle?.querySelector(".sidebar-navigation__thread-title")?.textContent).toBe(title);
-      expect(middle?.querySelector(".middle-truncated-text__tail")).toHaveTextContent(ending);
-      expect(top?.querySelector(".sidebar-navigation__thread-age")).toHaveTextContent("3h");
+      expect(top?.querySelector(".sidebar-navigation__thread-title")?.textContent).toBe(title);
+      expect(top?.querySelector(".middle-truncated-text__tail")).toHaveTextContent(ending);
       unmount();
     }
   });
@@ -713,115 +695,29 @@ describe("SidebarThreadRowContent default layout", () => {
     expect(container.querySelector(".middle-truncated-text__tail")).toBeNull();
   });
 
-  it.each([false, true])(
-    "fits the status beside the title and restores it on resize (wake time %s)",
-    (wakes) => {
-      let resize = () => {};
-      vi.stubGlobal(
-        "ResizeObserver",
-        class {
-          constructor(callback: () => void) {
-            resize = callback;
-          }
-          observe() {}
-          disconnect() {}
-        },
-      );
-      try {
-        const snooze: Parameters<typeof SidebarThreadRowContent>[0] = {
-          title: "Tighten the sidebar",
-          state: working,
-          layout: DEFAULT_SIDEBAR_ROW_LAYOUTS.projects,
-          age: { label: "3h", title: "Wakes at noon", wakes: true },
-        };
-        const { container, rerender } = wakes
-          ? render(<SidebarThreadRowContent {...snooze} />)
-          : defaultRow({
-              state: working,
-              layout: DEFAULT_SIDEBAR_ROW_LAYOUTS.projects,
-              checkout: { checkoutKind: "managed-worktree", label: "feature/rows" },
-            });
-        // A provider can be reported after the first sidebar snapshot.
-        if (wakes) {
-          rerender(
-            <SidebarThreadRowContent
-              {...snooze}
-              provider={{ displayName: "Claude", driverKind: "claudeAgent" }}
-            />,
-          );
-        }
-        const copy = container.querySelector(".sidebar-navigation__thread-copy");
-        const top = container.querySelector<HTMLElement>('[data-line="top"]');
-        const state = container.querySelector<HTMLElement>(".sidebar-navigation__thread-state");
-        if (!state || !top) throw new Error("Missing the labelled title line");
-        top.style.columnGap = "8px";
-        state.style.columnGap = "4px";
-        let width = wakes ? 290 : 200;
-        if (wakes) {
-          const provider = top.querySelector<HTMLElement>(".sidebar-navigation__thread-provider");
-          if (!provider) throw new Error("Missing folded provider");
-          Object.defineProperty(provider, "offsetWidth", { value: 12 });
-          provider.style.marginInlineStart = "4px";
-        }
-        Object.defineProperty(top, "clientWidth", { get: () => width });
-        Object.defineProperty(
-          top.querySelector(".sidebar-navigation__thread-title"),
-          "scrollWidth",
-          {
-            value: 135,
-          },
-        );
-        Object.defineProperty(
-          state.querySelector(".sidebar-navigation__thread-state-word"),
-          "offsetWidth",
-          { value: 70 },
-        );
-        Object.defineProperty(
-          wakes
-            ? top.querySelector("[data-wake]")
-            : state.querySelector(".sidebar-navigation__thread-state-time"),
-          "offsetWidth",
-          { value: wakes ? 50 : 20 },
-        );
-        resize();
-        expect(copy).toHaveAttribute("data-status-below");
-        expect(
-          top.querySelector(wakes ? "[data-wake]" : ".sidebar-navigation__thread-state-time"),
-        ).toHaveTextContent("3h");
-        if (!wakes) expect(container.querySelectorAll("[data-line]")).toHaveLength(2);
-        if (wakes) {
-          expect(copy).toHaveAttribute("data-provider-below");
-          width = 135;
-          resize();
-          expect(copy).not.toHaveAttribute("data-provider-below");
-        }
-        width = 320;
-        resize();
-        expect(copy).not.toHaveAttribute("data-status-below");
-        expect(copy).not.toHaveAttribute("data-provider-below");
-      } finally {
-        vi.unstubAllGlobals();
-      }
-    },
-  );
-
-  it("shows the age alone on the first line of a row with no state", () => {
+  it("shows the age alone for a row with no state", () => {
     const { container } = defaultRow({});
-    const top = container.querySelector('[data-line="top"]');
-    expect(top?.querySelector(".sidebar-navigation__thread-age")).toHaveTextContent("3h");
+    expect(container.querySelector(".sidebar-navigation__thread-age")).toHaveTextContent("3h");
     expect(container.querySelector(".sidebar-navigation__thread-state")).toBeNull();
     expect(container.querySelector(".sidebar-navigation__thread-word")).toBeNull();
   });
 
-  it("says a row's state once: one mark and one word", () => {
-    for (const state of [working, permission, input, ready]) {
+  it("says a row's state once, as one mark and one word, whatever the state", () => {
+    for (const [state, word] of [
+      [working, "Working"],
+      [permission, "Needs you"],
+      [input, "Needs you"],
+      [ready, "Finished"],
+    ] as const) {
       const { container, unmount } = defaultRow({ state });
-      expect(container.querySelectorAll(".sidebar-navigation__thread-state")).toHaveLength(1);
+      const marks = container.querySelectorAll(".sidebar-navigation__thread-state");
+      expect(marks).toHaveLength(1);
       expect(container.querySelectorAll(".sidebar-navigation__thread-word")).toHaveLength(0);
-      // The state's mark is the one glyph before the provider's.
-      expect(container.querySelectorAll(".sidebar-navigation__thread-state svg")).toHaveLength(1);
-      expect(container.querySelectorAll("[data-activity]")).toHaveLength(1);
-      expect(container.textContent?.split(state.word).length, `${state.word} is said once`).toBe(2);
+      expect(marks[0]?.querySelectorAll(".status-mark")).toHaveLength(1);
+      expect(marks[0]?.querySelector(".status-mark")).toHaveAttribute("data-tone", state.tone);
+      expect(marks[0]).toHaveTextContent(new RegExp(`^${word}$`));
+      // The time closes the line, outside the state.
+      expect(container.querySelectorAll(".sidebar-navigation__thread-age")).toHaveLength(1);
       unmount();
     }
   });
@@ -907,10 +803,11 @@ describe("SidebarThreadRowContent custom layouts", () => {
       />,
     );
 
-    // The field names the state itself, so the row adds no second word.
-    expect(container.querySelector(".sidebar-navigation__thread-state")).toHaveTextContent(
-      /^Working 4m$/,
-    );
+    // The field says the state itself, so the row adds no second word.
+    expect(container.querySelector(".sidebar-navigation__thread-state")).toHaveTextContent(/^4m$/);
+    expect(
+      container.querySelector(".sidebar-navigation__thread-state .status-mark"),
+    ).not.toBeNull();
     expect(container.querySelector(".sidebar-navigation__thread-word")).toBeNull();
     expect(screen.getByRole("img", { name: "pull request #412 open" })).toHaveTextContent("#412");
     expect(
@@ -937,7 +834,7 @@ describe("SidebarThreadRowContent custom layouts", () => {
     expect(iconOnlyPr.textContent).toBe("");
   });
 
-  it("keeps a finished turn's time beside Finished where a layout names the state", () => {
+  it("says Finished alone where a layout names the state beside the title, with its time in the tooltip", () => {
     const { container } = render(
       <SidebarThreadRowContent
         age={{ label: "12m" }}
@@ -958,37 +855,41 @@ describe("SidebarThreadRowContent custom layouts", () => {
       />,
     );
 
-    expect(container.querySelector(".sidebar-navigation__thread-state")).toHaveTextContent(
-      /^Finished 12m$/,
-    );
+    const state = container.querySelector(".sidebar-navigation__thread-state");
+    expect(state).toHaveTextContent(/^Finished$/);
+    expect(state).toHaveAttribute("title", ready.text);
   });
 
-  describe("ends the first line with the state's mark, its word and its time", () => {
+  describe("opens the second line with the state's mark and word, and closes it with the time", () => {
     const NOW = Date.parse("2026-08-18T09:00:00.000Z");
     const minutesAgo = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
     const cases = [
       {
         name: "Working, for as long as the turn has run",
         facts: { activity: "working", startedAt: minutesAgo(9) },
-        shown: "Working 9m",
+        shown: "Working",
+        time: "9m",
         spoken: "Working, 9 minutes",
       },
       {
         name: "Permission, for as long as the thread has waited",
         facts: { activity: "attention", awaitingKind: "approval", updatedAt: minutesAgo(3) },
-        shown: "Permission 3m",
+        shown: "Needs you",
+        time: "3m",
         spoken: "Needs you: permission, 3 minutes",
       },
       {
         name: "Input, for as long as the thread has waited",
         facts: { activity: "attention", awaitingKind: "user-input", updatedAt: minutesAgo(6) },
-        shown: "Input 6m",
+        shown: "Needs you",
+        time: "6m",
         spoken: "Needs you: input, 6 minutes",
       },
       {
         name: "Waiting, for as long as it has waited",
         facts: { activity: "idle", waitingSince: minutesAgo(5) },
-        shown: "Waiting 5m",
+        shown: "Waiting",
+        time: "5m",
         spoken: "Waiting, 5 minutes",
       },
       {
@@ -997,43 +898,44 @@ describe("SidebarThreadRowContent custom layouts", () => {
           activity: "idle",
           limited: { resetsAt: new Date(NOW + 2 * 3_600_000).toISOString() as never },
         },
-        shown: "Limited 2h",
+        shown: "Limited",
+        time: "2h",
         spoken: "Limited, resets in 2 hours",
       },
       {
         name: "Finished, for how long ago it moved",
         facts: { activity: "idle", unread: true },
-        shown: "Finished 12m",
+        shown: "Finished",
+        time: "12m",
         spoken: "Finished",
       },
       {
         name: "Snooze ended, with no time",
         facts: { activity: "idle", woke: true },
         shown: "Snooze ended",
+        time: "",
         spoken: "Snooze ended",
       },
     ] as const;
 
-    it.each(cases)("$name", ({ facts, shown, spoken }) => {
+    it.each(cases)("$name", ({ facts, shown, time: closing, spoken }) => {
       const reading = threadRowState({ unread: false, woke: false, now: NOW, ...facts });
       const time = threadRowTime(reading.state, { label: "12m" }, true);
       const { container } = render(
         <SidebarThreadRowContent
           {...(time === undefined ? {} : { age: time })}
+          checkout={{ checkoutKind: "managed-worktree", label: "feature/rows" }}
           layout={DEFAULT_SIDEBAR_ROW_LAYOUTS.projects}
           {...(reading.state === undefined ? {} : { state: reading.state })}
           title="Release cleanup"
         />,
       );
-      const state = container.querySelector('[data-line="top"] .sidebar-navigation__thread-state');
+      const line = container.querySelector('[data-line="middle"]');
+      const state = line?.querySelector(".sidebar-navigation__thread-context")?.firstElementChild;
       expect(state).toHaveTextContent(new RegExp(`^${shown}$`));
-      expect(state?.querySelector("svg")).not.toBeNull();
-      // The mark and the word take the state's ink; the time is not inside them.
-      const word = state?.querySelector("[data-activity]");
-      expect(word?.textContent).toBe(reading.state?.word);
-      expect(word?.querySelector(".sidebar-navigation__thread-state-time")).toBeNull();
-      expect(state?.querySelector(".sidebar-navigation__thread-state-time")?.textContent).toBe(
-        time === undefined ? undefined : time.label,
+      expect(state?.querySelector("[data-activity] > .status-mark")).not.toBeNull();
+      expect(line?.querySelector(".sidebar-navigation__thread-end")).toHaveTextContent(
+        new RegExp(`^${closing}$`),
       );
       // The row's one accessible phrase says the same time in words.
       expect(reading.label).toBe(spoken);
@@ -1118,7 +1020,7 @@ describe("SidebarThreadRowContent custom layouts", () => {
       />,
     );
     const context = container.querySelector(".sidebar-navigation__thread-context");
-    expect(context?.lastElementChild).toHaveTextContent(/^Permission$/);
+    expect(context?.lastElementChild).toHaveTextContent(/^Needs you$/);
     expect(context?.lastElementChild?.querySelector("svg")).not.toBeNull();
     expect(context?.lastElementChild).toHaveAttribute("title", "Needs you: permission");
     expect(container.querySelector(".sidebar-navigation__thread-provider")).toBeNull();
@@ -1154,7 +1056,7 @@ describe("SidebarThreadRowContent custom layouts", () => {
     expect(lines()).toHaveLength(1);
     expect(
       within(container.querySelector(".sidebar-navigation__thread-main") as HTMLElement).getByText(
-        "Input",
+        "Needs you",
       ),
     ).toBeInTheDocument();
     expect(container.querySelector(".sidebar-navigation__thread-provider")).toBeNull();

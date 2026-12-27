@@ -7,7 +7,12 @@ import {
   nativeSurfaceEnvironmentCardRect,
   rectClearOfEnvironmentCard,
 } from "../browser/useNativeBrowserSurface";
-import { PANE_TOOL_OPENED_EVENT, setEnvironmentCardHost } from "./environmentCardHost";
+import {
+  PANE_TOOL_OPENED_EVENT,
+  setEnvironmentCardHost,
+  THREAD_MOVE_ASKED_EVENT,
+} from "./environmentCardHost";
+import { writeEnvironmentPinned } from "./environmentPinned";
 import { useEnvironmentPictureSlot } from "./environmentPictureSlot";
 import { EnvironmentPart } from "../environment/EnvironmentGroup";
 import { FloatingEnvironment } from "./FloatingEnvironment";
@@ -20,7 +25,7 @@ function pageAround(page: { left: number; top: number; right: number; bottom: nu
 
 afterEach(() => {
   act(() => setEnvironmentCardHost(null));
-  globalThis.localStorage?.removeItem("octant:environment-pinned");
+  act(() => writeEnvironmentPinned(false));
 });
 
 describe("the floating Environment card", () => {
@@ -551,6 +556,63 @@ describe("the floating Environment card", () => {
       expect(draft.value).toBe("Keep this draft");
     } finally {
       vi.unstubAllGlobals();
+      pane.remove();
+    }
+  });
+
+  it("is one line beside a tool, which opens the card over the thread and folds it on Escape", async () => {
+    const user = userEvent.setup();
+    const pane = document.createElement("section");
+    pane.className = "workspace-pane";
+    const host = document.createElement("div");
+    host.className = "workspace-pane__environment";
+    pane.append(host);
+    document.body.append(pane);
+    vi.spyOn(pane, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 1100, 600));
+    act(() => setEnvironmentCardHost(host));
+    const onClose = vi.fn();
+    const onStand = vi.fn();
+    try {
+      render(
+        <FloatingEnvironment onClose={onClose} onStand={onStand} tools="busy">
+          <button type="button">Checkout facts</button>
+        </FloatingEnvironment>,
+      );
+      const line = within(host).getByRole("button", { name: "Environment" });
+      expect(line).toHaveAttribute("aria-expanded", "false");
+      expect(within(host).queryByRole("region", { name: "Environment" })).toBeNull();
+      // The panel keeps its tool in view: nothing of its column is taken.
+      expect(onStand).toHaveBeenLastCalledWith("apart");
+
+      await user.click(line);
+      const card = within(host).getByRole("region", { name: "Environment" });
+      expect(line).toHaveAttribute("aria-controls", card.id);
+      expect(card).toHaveAttribute("data-placement", "line");
+      within(card).getByRole("button", { name: "Checkout facts" }).focus();
+      await user.keyboard("{Escape}");
+      expect(card).not.toBeVisible();
+      expect(line).toHaveFocus();
+      expect(onClose).not.toHaveBeenCalled();
+
+      // The move's controls stand in the card, so asking for them opens it; a
+      // tool opened in the pane under it folds it again.
+      act(() => {
+        window.dispatchEvent(new Event(THREAD_MOVE_ASKED_EVENT));
+      });
+      expect(card).toBeVisible();
+      act(() => {
+        window.dispatchEvent(new Event(PANE_TOOL_OPENED_EVENT));
+      });
+      expect(card).not.toBeVisible();
+      expect(onClose).not.toHaveBeenCalled();
+
+      // A pin asks for the column by name, where the thread has room for one.
+      await user.click(line);
+      await user.click(within(card).getByRole("button", { name: "Pin Environment to thread" }));
+      expect(card).toHaveAttribute("data-placement", "column");
+      expect(within(host).queryByRole("button", { name: "Environment" })).toBeNull();
+    } finally {
+      vi.restoreAllMocks();
       pane.remove();
     }
   });

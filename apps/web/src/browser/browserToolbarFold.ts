@@ -5,6 +5,7 @@ export type BrowserToolbarTrailing =
   | "hold"
   | "extensions"
   | "new-page"
+  | "side-by-side"
   | "profile";
 
 /** A trailing control and the width it takes in the row. */
@@ -15,7 +16,7 @@ export interface BrowserToolbarTrailingItem {
 
 /** The address keeps at least this much width. */
 export const BROWSER_ADDRESS_MIN_WIDTH = 120;
-/** Most trailing icons the row draws besides New page and the More menu. */
+/** Most trailing icons the row draws besides the page buttons and the More menu. */
 export const BROWSER_TRAILING_LIMIT = 3;
 
 // Match browser-workspace.css. The three 28px history buttons share a
@@ -35,9 +36,11 @@ export function addressWidth(rowWidth: number, trailing: ReadonlyArray<number>):
 
 /**
  * Which trailing icons move into the More menu: from the left of the list,
- * until no more than three remain and the address keeps its floor. New page
- * takes its width and is not one of the three: it is the way to a second page
- * while no page row is drawn, so it never pushes another icon out by count.
+ * until no more than three remain and the address keeps its floor. The page
+ * buttons take their width and are not among the three: New page is the way to
+ * a second page while no page row is drawn, and with two pages the button that
+ * puts them side by side takes its place, so neither pushes another icon out
+ * by count.
  * The profile is last, so it folds only when nothing else is left to fold and
  * the floor still fails. Its name shrinks with an ellipsis before anything
  * folds, so it counts as its icon's width. An unknown width only applies the
@@ -58,7 +61,8 @@ export function foldedTrailing(options: {
       ...(more ? [BROWSER_BUTTON_WIDTH] : []),
     ];
     const fits =
-      drawn.filter((item) => item.id !== "new-page").length <= BROWSER_TRAILING_LIMIT &&
+      drawn.filter((item) => item.id !== "new-page" && item.id !== "side-by-side").length <=
+        BROWSER_TRAILING_LIMIT &&
       (options.rowWidth === undefined ||
         addressWidth(options.rowWidth, widths) >= BROWSER_ADDRESS_MIN_WIDTH);
     if (fits) break;

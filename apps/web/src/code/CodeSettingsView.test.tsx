@@ -302,7 +302,7 @@ describe("CodeSettingsView", () => {
 
     const requirement = screen.getByRole("switch", { name: "Require a Git repository" });
     expect(requirement).toBeChecked();
-    expect(screen.getByText(/in a plain folder or without a Project/)).toBeVisible();
+    expect(screen.getByText(/a thread can start without Git/)).toBeVisible();
     expect(screen.queryByRole("switch", { name: "Threads without a Project" })).toBeNull();
 
     await userEvent.setup().click(requirement);
@@ -435,7 +435,7 @@ describe("CodeSettingsView", () => {
 
     const services = screen.getByRole("switch", { name: "Language services" });
     expect(services).toBeChecked();
-    expect(screen.getByText(/from a TypeScript server that only reads the checkout/)).toBeVisible();
+    expect(screen.getByText(/from a server that only reads the checkout/)).toBeVisible();
 
     await userEvent.setup().click(services);
     expect(update).toHaveBeenLastCalledWith({
@@ -465,9 +465,7 @@ describe("CodeSettingsView", () => {
     expect(snapshotBoot).not.toBeChecked();
     // What each choice costs is on the row.
     expect(
-      screen.getByText(
-        "A saved snapshot can time out, but without one every boot is cold and takes about a minute.",
-      ),
+      screen.getByText("Without one, every boot is cold and takes about a minute."),
     ).toBeVisible();
 
     await userEvent.setup().click(snapshotBoot);
@@ -600,5 +598,72 @@ describe("CodeSettingsView", () => {
     ).toHaveLength(1);
     expect(screen.getByRole("switch", { name: "Language services" })).toBeChecked();
     expect(field).toHaveValue("editor");
+  });
+
+  it("renders detected language servers and debug adapters under Editor & terminal and toggles presets", async () => {
+    const update = vi.fn(async () => true);
+    const readCodeToolchains = vi.fn(async () => ({
+      bundledTypeScript: {
+        enabled: true,
+        available: true,
+        languages: ["typescript" as never],
+      },
+      languageServers: [
+        {
+          id: "pyright",
+          source: "preset" as const,
+          displayName: "Pyright (Python)",
+          languages: ["python" as never],
+          launchClass: "static" as const,
+          executablePath: "/usr/local/bin/pyright-langserver",
+          args: ["--stdio"],
+          available: true,
+          enabled: true,
+        },
+      ],
+      debugAdapters: [
+        {
+          id: "go-delve",
+          adapterId: "10000000-0000-4000-8000-00000000d003/go-delve" as never,
+          source: "preset" as const,
+          displayName: "Go (Delve)",
+          runtimes: ["go" as never],
+          importTypes: ["go" as never],
+          executablePath: "/usr/local/bin/dlv",
+          args: ["dap"],
+          available: true,
+          enabled: true,
+          declaration: {
+            runtimes: ["go" as never],
+            importTypes: ["go" as never],
+            debugPorts: 0 as const,
+            launchArguments: { type: "go", program: "{{program}}" },
+          },
+        },
+      ],
+    }));
+    const user = userEvent.setup();
+    render(
+      <CodeSettingsView
+        onUpdate={update}
+        part="editor"
+        readCodeToolchains={readCodeToolchains}
+        settings={settings as never}
+      />,
+    );
+
+    const pyrightSwitch = await screen.findByRole("switch", { name: "Pyright (Python)" });
+    expect(pyrightSwitch).toBeChecked();
+    expect(screen.getByRole("switch", { name: "Go (Delve)" })).toBeChecked();
+    expect(screen.getByText(/Found at \/usr\/local\/bin\/pyright-langserver/)).toBeVisible();
+
+    await user.click(pyrightSwitch);
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        codeToolchains: expect.objectContaining({
+          disabledPresetIds: ["pyright"],
+        }),
+      }),
+    );
   });
 });

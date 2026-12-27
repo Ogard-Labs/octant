@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runAdmin } from "./adminCli.ts";
+import { authenticatorCode } from "./authenticator.ts";
 import { readConnectConfig } from "./config.ts";
 import { type PasskeyChange, TestAuthenticator } from "./connect.test-support.ts";
 import type { Mail } from "./mail.ts";
@@ -22,6 +23,7 @@ let panel = "";
 let now = START;
 let mails: Mail[] = [];
 let mailFails = false;
+let said: string[] = [];
 
 afterEach(() => {
   service?.stop();
@@ -31,9 +33,10 @@ afterEach(() => {
   now = START;
   mails = [];
   mailFails = false;
+  said = [];
 });
 
-function start(): void {
+function start(mail = true): void {
   folder = mkdtempSync(join(tmpdir(), "octant-panel-"));
   const taken = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
   const port = taken.port ?? 0;
@@ -46,20 +49,22 @@ function start(): void {
       address: undefined,
       dataDir: folder,
       firstEmail: ME,
-      smtp: {
-        host: "mail.example.com",
-        port: 587,
-        security: "starttls",
-        user: undefined,
-        password: undefined,
-        from: "octant@example.com",
-      },
+      smtp: mail
+        ? {
+            host: "mail.example.com",
+            port: 587,
+            security: "starttls",
+            user: undefined,
+            password: undefined,
+            from: "octant@example.com",
+          }
+        : undefined,
       provider: undefined,
       share: undefined,
       trustProxy: true,
       accountMegabits: 200,
       maxSockets: 100,
-      panel: { address: panel, port },
+      panel: { address: panel, email: ME, port },
     },
     {
       clock: () => now,
@@ -67,6 +72,7 @@ function start(): void {
         if (mailFails) throw new Error("The mail server answered 550.");
         mails.push(mail);
       },
+      say: (line) => said.push(line),
     },
   );
 }
@@ -102,33 +108,71 @@ const send = (path: string, value: unknown, headers: Record<string, string> = {}
   });
 const cookieOf = ({ cookie }: Said) => ({ cookie: cookie.split(";")[0] ?? "" });
 
-const printed = () => admin("panel-code").message.split("\n")[0] ?? "";
-async function add(key: TestAuthenticator, name = "My Mac", code = printed()): Promise<Said> {
-  const asked = await send("/panel/passkey/new", { code, name });
+/** What the last code sent says, wherever it went. */
+const codeIn = (text = "") => /\b(\d{4} \d{4})\b/.exec(text)?.[1] ?? "";
+interface Sent {
+  readonly askedId: string;
+  readonly code: string;
+}
+async function sendCode(): Promise<Sent> {
+  const { body } = await send("/panel/code/send", {});
+  return {
+    askedId: body.askedId,
+    code: codeIn(body.sentTo === "mail" ? mails.at(-1)?.text : said.at(-1)),
+  };
+}
+const enter = async (authenticator?: string) =>
+  await send("/panel/code/use", {
+    ...(await sendCode()),
+    ...(authenticator === undefined ? {} : { authenticator }),
+  });
+
+async function add(key: TestAuthenticator, cookie: object, name = "My Mac"): Promise<Said> {
+  const asked = await send("/panel/passkey/new", { name }, { ...cookie });
   if (asked.body.status !== "ok") return asked;
   const credential = key.create(asked.body.options);
-  return await send("/panel/passkey/add", { askedId: asked.body.askedId, code, name, credential });
+  const value = { askedId: asked.body.askedId, name, credential };
+  return await send("/panel/passkey/add", value, { ...cookie });
 }
 async function use(key: TestAuthenticator, change?: PasskeyChange): Promise<Said> {
   const asked = await send("/panel/passkey/ask", {});
   const credential = key.get(asked.body.options, change);
   return await send("/panel/passkey/use", { askedId: asked.body.askedId, credential });
 }
+/** What an authenticator app shows now. */
+const shown = (secret: string) => authenticatorCode(secret, Math.floor(now / 30_000));
+async function addApp(cookie: object): Promise<string> {
+  const { secret } = (await send("/panel/authenticator/new", {}, { ...cookie })).body;
+  const added = await send("/panel/authenticator/add", { code: shown(secret) }, { ...cookie });
+  expect(added.body.status).toBe("ok");
+  // Its code is spent, so the next one is waited for.
+  now += 30_000;
+  return secret;
+}
+/** Opened the first time, by the code that was mailed. */
 async function opened() {
   start();
-  const key = new TestAuthenticator(panel);
-  const cookie = cookieOf(await add(key));
+  const cookie = cookieOf(await enter());
+  mails = [];
   const state = async () => (await call("/panel/state", { headers: cookie })).body;
   const act = async (value: object) => (await send("/panel/act", value, cookie)).body;
-  return { key, cookie, state, act };
+  return { cookie, state, act };
 }
+async function openedWithPasskey() {
+  const { cookie: first } = await opened();
+  const key = new TestAuthenticator(panel);
+  expect((await add(key, first)).body.status).toBe("ok");
+  return { key, cookie: cookieOf(await use(key)) };
+}
+const stateOf = (cookie: Record<string, string>) => call("/panel/state", { headers: cookie });
+const ways = async () => (await call("/panel/ways")).body;
 
 describe("the panel", () => {
   test("listens nowhere unless it is set up, and never on the service's own address", async () => {
     start();
-    for (const path of ["/panel/state", "/panel.js", "/panel/passkey/ask"]) {
+    for (const path of ["/panel/state", "/panel/ways", "/panel.js", "/panel/code/send"]) {
       const answer = await fetch(`${service?.listening ?? ""}${path}`, {
-        method: path.endsWith("ask") ? "POST" : "GET",
+        method: path.endsWith("send") ? "POST" : "GET",
       });
       expect(answer.status).toBe(404);
     }
@@ -145,49 +189,198 @@ describe("the panel", () => {
     for (const address of wrong) {
       const refused = read({
         OCTANT_CONNECT_ADDRESS: "https://connect.example.com",
+        OCTANT_CONNECT_FIRST_EMAIL: ME,
         OCTANT_CONNECT_PANEL_ADDRESS: address,
       });
       expect(refused.status).toBe("refused");
     }
-    const right = read({
+    const right = {
       OCTANT_CONNECT_ADDRESS: "https://connect.example.com",
       OCTANT_CONNECT_PANEL_ADDRESS: "https://connect.example.ts.net",
-    });
-    expect(right.status === "ok" && right.config.panel).toEqual({
-      address: "https://connect.example.ts.net",
-      port: 4120,
+    };
+    const panelOf = (env: Record<string, string>) => {
+      const result = read({ ...right, ...env });
+      return result.status === "ok" ? result.config.panel : result.reason;
+    };
+    // Somebody has to be the one its codes go to.
+    expect(panelOf({})).toContain("OCTANT_CONNECT_PANEL_EMAIL");
+    const first = { OCTANT_CONNECT_FIRST_EMAIL: ME };
+    const set = { address: "https://connect.example.ts.net", port: 4120 };
+    expect(panelOf(first)).toEqual({ ...set, email: ME });
+    expect(panelOf({ ...first, OCTANT_CONNECT_PANEL_EMAIL: "it@example.com" })).toEqual({
+      ...set,
+      email: "it@example.com",
     });
   });
 
-  test("opens with a passkey a code from the server added, and the code works once", async () => {
+  test("opens the first time with a code mailed to whoever runs it, which works once", async () => {
     start();
-    const key = new TestAuthenticator(panel);
-    const code = printed();
-    expect((await add(key, "My Mac", "ABCD-EFGH-JKLM-NPQR")).body.kind).toBe("code-refused");
-    const added = await add(key, "My Mac", code);
-    expect(added.body.status).toBe("ok");
-    expect(added.cookie).toContain("HttpOnly; SameSite=Strict");
-    expect((await add(new TestAuthenticator(panel), "Another", code)).body.kind).toBe(
-      "code-refused",
+    expect(await ways()).toEqual({
+      status: "ok",
+      passkey: false,
+      code: true,
+      authenticator: false,
+      mails: true,
+    });
+    const sent = await sendCode();
+    expect(mails.map(({ subject, to }) => [to, subject])).toEqual([
+      [ME, "Your code for the Octant Connect panel"],
+    ]);
+    expect(said).toEqual([]);
+    const wrong = { ...sent, code: sent.code === "0000 0000" ? "1111 1111" : "0000 0000" };
+    expect((await send("/panel/code/use", wrong)).body.kind).toBe("code-refused");
+    const opens = await send("/panel/code/use", sent);
+    expect(opens.body.status).toBe("ok");
+    expect(opens.cookie).toContain("HttpOnly; SameSite=Strict");
+    expect((await stateOf(cookieOf(opens))).body).toMatchObject({ you: "Code", passkeys: [] });
+    expect((await send("/panel/code/use", sent)).body.kind).toBe("code-refused");
+  });
+
+  test("writes the code to its own output without mail, and when a mail fails", async () => {
+    start(false);
+    expect((await ways()).mails).toBe(false);
+    expect((await enter()).body.status).toBe("ok");
+    expect(said).toHaveLength(1);
+    expect(said[0]).toMatch(
+      /^octant-connect: code for the panel: \d{4} \d{4}\. It works once, until 2026-12-26 08:10 UTC\.$/,
     );
-    const used = await use(key);
-    expect(used.body.status).toBe("ok");
-    const state = (await call("/panel/state", { headers: cookieOf(used) })).body;
-    expect(state.you).toBe("My Mac");
-    expect(state.log[0]).toMatchObject({ what: "add-passkey", about: "My Mac" });
+    service?.stop();
+    rmSync(folder, { recursive: true, force: true });
+
+    start();
+    mailFails = true;
+    expect((await enter()).body.status).toBe("ok");
+    expect(said).toHaveLength(2);
+    expect(said.join()).not.toContain(ME);
   });
 
-  test("a code from the server ends after ten minutes, and with the next one", async () => {
+  test("ends a code after ten minutes and after five wrong tries, and sends five an hour", async () => {
     start();
-    const first = printed();
-    const second = printed();
-    expect((await add(new TestAuthenticator(panel), "One", first)).body.kind).toBe("code-refused");
-    now += 11 * MINUTE;
-    expect((await add(new TestAuthenticator(panel), "One", second)).body.kind).toBe("code-refused");
+    const late = await sendCode();
+    now += 10 * MINUTE;
+    expect((await send("/panel/code/use", late)).body.kind).toBe("code-refused");
+    const guessed = await sendCode();
+    for (let tried = 0; tried < 5; tried += 1) {
+      await send("/panel/code/use", { ...guessed, code: "not it" });
+    }
+    expect((await send("/panel/code/use", guessed)).body.kind).toBe("code-refused");
+    // One that is right belongs to the page that asked for it.
+    const other = await sendCode();
+    const swapped = { askedId: (await sendCode()).askedId, code: other.code };
+    expect((await send("/panel/code/use", swapped)).body.kind).toBe("code-refused");
+    expect((await send("/panel/code/send", {})).status).toBe(200);
+    const sixth = await send("/panel/code/send", {});
+    expect(sixth.status).toBe(429);
+    expect(sixth.body.retryAfterSeconds).toBe(50 * 60);
+  });
+
+  test("with a passkey, a code opens it no more, and who came in by one elsewhere is out", async () => {
+    start();
+    const mine = cookieOf(await enter());
+    const elsewhere = cookieOf(await enter());
+    const waiting = await sendCode();
+    mails = [];
+    const key = new TestAuthenticator(panel);
+    expect((await add(key, mine)).body.status).toBe("ok");
+    expect(mails.map(({ subject, to }) => [to, subject])).toEqual([
+      [ME, "What opens your Octant Connect panel changed"],
+    ]);
+    expect((await stateOf(mine)).status).toBe(200);
+    expect((await stateOf(elsewhere)).status).toBe(401);
+    expect(await ways()).toMatchObject({ passkey: true, code: false });
+    expect((await send("/panel/code/use", waiting)).body.kind).toBe("code-refused");
+    expect((await send("/panel/code/send", {})).body.kind).toBe("not-offered");
+    const state = (await stateOf(cookieOf(await use(key)))).body;
+    expect(state.you).toBe("My Mac");
+    expect(state.log[0]).toMatchObject({ by: "Code", what: "add-passkey", about: "My Mac" });
+  });
+
+  test("with an authenticator app, a code needs one from there, which works once", async () => {
+    const { cookie } = await opened();
+    const wrong = await send("/panel/authenticator/add", { code: "000000" }, cookie);
+    expect(wrong.body.kind).toBe("code-refused");
+    const secret = await addApp(cookie);
+    expect(mails.at(-1)?.text).toContain("An authenticator app was added");
+    expect(await ways()).toMatchObject({ passkey: false, code: true, authenticator: true });
+    expect((await send("/panel/authenticator/new", {}, cookie)).body.kind).toBe("not-allowed");
+    expect(JSON.stringify((await stateOf(cookie)).body)).not.toContain(secret);
+
+    expect((await enter()).body.kind).toBe("code-refused");
+    const sent = await sendCode();
+    const code = shown(secret);
+    const almost = { ...sent, code: "0000 0000", authenticator: code };
+    expect((await send("/panel/code/use", almost)).body.kind).toBe("code-refused");
+    const both = cookieOf(await send("/panel/code/use", { ...sent, authenticator: code }));
+    expect((await stateOf(both)).body.you).toBe("Code and authenticator app");
+    expect((await enter(code)).body.kind).toBe("code-refused");
+
+    // Beside a passkey it still opens, and taking it off ends what it opened.
+    expect((await add(new TestAuthenticator(panel), both)).body.status).toBe("ok");
+    expect(await ways()).toMatchObject({ passkey: true, code: true, authenticator: true });
+    expect((await stateOf(cookie)).status).toBe(401);
+    const removed = await send("/panel/act", { act: "remove-authenticator" }, both);
+    expect(removed.body.status).toBe("ok");
+    expect((await stateOf(both)).status).toBe(401);
+    expect(await ways()).toMatchObject({ passkey: true, code: false, authenticator: false });
+  });
+
+  test("stops whoever reads the mail and guesses at the app, and says that it happened", async () => {
+    const { cookie } = await opened();
+    const secret = await addApp(cookie);
+    const guess = async () => {
+      const sent = await sendCode();
+      const wrong = shown(secret) === "000000" ? "111111" : "000000";
+      for (let tried = 0; tried < 5; tried += 1) {
+        await send("/panel/code/use", { ...sent, authenticator: wrong });
+      }
+    };
+    await guess();
+    await guess();
+    const { met, problems } = (await stateOf(cookie)).body;
+    expect(met).toEqual([]);
+    expect(problems).toHaveLength(10);
+    expect(problems[0].what).toContain("wrong one from the authenticator app");
+    const right = await enter(shown(secret));
+    expect(right.status).toBe(429);
+    expect(right.body.retryAfterSeconds).toBeGreaterThan(23 * 60 * 60);
+    now += 24 * HOUR;
+    expect((await enter(shown(secret))).body.status).toBe("ok");
+  });
+
+  test("a reset on the server ends the codes that were sent, and counts them anew", async () => {
+    start();
+    let last = await sendCode();
+    for (let sent = 1; sent < 5; sent += 1) last = await sendCode();
+    expect((await send("/panel/code/send", {})).status).toBe(429);
+    admin("panel-reset");
+    expect((await send("/panel/code/use", last)).body.kind).toBe("code-refused");
+    expect((await enter()).body.status).toBe("ok");
+  });
+
+  test("adds nothing for somebody who has not opened it", async () => {
+    start();
+    const paths = [
+      ["/panel/passkey/new", { name: "Theirs" }],
+      ["/panel/authenticator/new", {}],
+      ["/panel/authenticator/add", { code: "000000" }],
+    ] as const;
+    for (const [path, value] of paths) expect((await send(path, value)).status).toBe(401);
+  });
+
+  test("keeps what the authenticator app was given out of a backup", async () => {
+    const { cookie } = await opened();
+    const secret = await addApp(cookie);
+    const copy = join(folder, "copy.sqlite");
+    expect(admin("backup", copy).code).toBe(0);
+    expect(readFileSync(copy).includes(secret)).toBe(false);
+    expect(readdirSync(folder).filter((name) => name.startsWith("copy"))).toEqual(["copy.sqlite"]);
+    expect(admin("backup", copy).code).toBe(1);
+    expect(admin("restore", copy).code).toBe(0);
+    expect((await ways()).authenticator).toBe(true);
   });
 
   test("refuses a passkey that is not its own, was not unlocked, or answered elsewhere", async () => {
-    const { key } = await opened();
+    const { key } = await openedWithPasskey();
     expect((await use(new TestAuthenticator(panel))).body.kind).toBe("code-refused");
     const changes: PasskeyChange[] = [
       { flags: 0x01 | 0x08 | 0x10 },
@@ -224,7 +417,8 @@ describe("the panel", () => {
   });
 
   test("closes when nobody is there, after eight hours, and when its passkey goes", async () => {
-    const { cookie, key, state } = await opened();
+    const { cookie, key } = await openedWithPasskey();
+    const state = async () => (await stateOf(cookie)).body;
     const news = () => call("/panel/state", { headers: { ...cookie, "octant-panel-news": "1" } });
     now += 14 * MINUTE;
     expect((await state()).status).toBe("ok");
@@ -242,17 +436,57 @@ describe("the panel", () => {
     expect((await call("/panel/state", { headers: again })).status).toBe(401);
 
     const last = cookieOf(await use(key));
-    admin("panel-reset");
+    expect(admin("panel-reset").message).toContain("Took 1 passkey off the panel.");
     expect((await call("/panel/state", { headers: last })).status).toBe(401);
     expect((await use(key)).body.kind).toBe("code-refused");
+    // A code alone opens it again, and the server puts that one out too.
+    const byCode = cookieOf(await enter());
+    expect((await stateOf(byCode)).status).toBe(200);
+    admin("panel-reset");
+    expect((await stateOf(byCode)).status).toBe(401);
   });
 
   test("signs out only the one that asks", async () => {
-    const { cookie, key } = await opened();
+    const { cookie, key } = await openedWithPasskey();
     const other = cookieOf(await use(key));
     expect((await send("/panel/sign-out", {}, cookie)).cookie).toContain("Max-Age=0");
     expect((await call("/panel/state", { headers: cookie })).status).toBe(401);
     expect((await call("/panel/state", { headers: other })).status).toBe(200);
+  });
+
+  test("serves everything its page loads, itself", async () => {
+    start();
+    const text = async (path: string) => {
+      const response = await fetch(`${panel}${path}`);
+      expect([path, response.status]).toEqual([path, 200]);
+      return await response.text();
+    };
+    const html = await text("/");
+    const css = await text("/panel.css");
+    const named = [
+      ...html.matchAll(/(?:href|src)="(\/[^"]+)"/g),
+      ...css.matchAll(/url\("([^"]+)"\)/g),
+    ].map(([, path]) => path ?? "");
+    expect(named).toContain("/fonts/geist.woff2");
+    const scripts = new Set(named.filter((path) => path.endsWith(".js")));
+    for (const script of scripts) {
+      for (const [, path] of (await text(script)).matchAll(/from "\.(\/[^"]+)"/g)) {
+        scripts.add(path ?? "");
+      }
+    }
+    expect([...scripts].sort()).toEqual([
+      "/chart.js",
+      "/credentials.js",
+      "/ground.js",
+      "/panel.js",
+    ]);
+    for (const path of named) await text(path);
+    const face = await fetch(`${panel}/fonts/geist.woff2`);
+    expect(face.headers.get("content-type")).toBe("font/woff2");
+    // Nothing but the page's own address may be asked for anything.
+    const policy = (await fetch(`${panel}/`)).headers.get("content-security-policy") ?? "";
+    expect(policy).not.toContain("http");
+    expect(policy).not.toContain("unsafe");
   });
 
   test("slows down whoever keeps trying", async () => {
@@ -301,32 +535,37 @@ describe("the panel", () => {
     const after = await state();
     expect(after.blocked.map(({ email }: { email: string }) => email)).toEqual(["one@example.org"]);
     expect(after.log.map((each: any) => `${each.by}: ${each.what} ${each.about}`)).toEqual([
-      "My Mac: remove three@example.org",
-      "My Mac: block one@example.org",
-      "My Mac: add three@example.org",
-      "My Mac: decline two@example.org",
-      "My Mac: let-in one@example.org",
-      "My Mac: sign-up waiting, 7 a day, 70 in all",
-      "The server: add-passkey My Mac",
+      "Code: remove three@example.org",
+      "Code: block one@example.org",
+      "Code: add three@example.org",
+      "Code: decline two@example.org",
+      "Code: let-in one@example.org",
+      "Code: sign-up waiting, 7 a day, 70 in all",
     ]);
     expect((await act({ act: "add", email: "not an address" })).kind).toBe("invalid");
     expect((await act({ act: "restore", email: ME })).kind).toBe("invalid");
   });
 
-  test("says that a passkey's name is taken, and keeps the code for another", async () => {
-    await opened();
-    const code = printed();
-    expect((await add(new TestAuthenticator(panel), "My Mac", code)).body.kind).toBe("name-taken");
-    expect((await add(new TestAuthenticator(panel), "My phone", code)).body.status).toBe("ok");
+  test("says that a passkey's name is taken", async () => {
+    const { cookie } = await openedWithPasskey();
+    expect((await add(new TestAuthenticator(panel), cookie)).body.kind).toBe("name-taken");
+    const phone = await add(new TestAuthenticator(panel), cookie, "My phone");
+    expect(phone.body.status).toBe("ok");
   });
 
-  test("keeps the last passkey, and lets a second take the first one off", async () => {
-    const { act, cookie } = await opened();
-    expect((await act({ act: "remove-passkey", name: "My Mac" })).kind).toBe("not-allowed");
-    const other = cookieOf(await add(new TestAuthenticator(panel), "My phone"));
-    const removed = await send("/panel/act", { act: "remove-passkey", name: "My Mac" }, other);
-    expect(removed.body.status).toBe("ok");
-    expect((await call("/panel/state", { headers: cookie })).status).toBe(401);
+  test("lets one passkey take another off, and a code opens it again after the last", async () => {
+    const { cookie } = await openedWithPasskey();
+    const remove = (name: string, by: Record<string, string>) =>
+      send("/panel/act", { act: "remove-passkey", name }, by);
+    const phone = new TestAuthenticator(panel);
+    await add(phone, cookie, "My phone");
+    const other = cookieOf(await use(phone));
+    expect((await remove("My Mac", other)).body.status).toBe("ok");
+    expect((await stateOf(cookie)).status).toBe(401);
+    expect((await remove("My phone", other)).body.status).toBe("ok");
+    expect((await stateOf(other)).status).toBe(401);
+    expect(mails.at(-1)?.text).toContain("A passkey was taken off");
+    expect((await enter()).body.status).toBe("ok");
   });
 
   test("says how the server is, and what went wrong without naming anybody", async () => {
@@ -347,17 +586,16 @@ describe("the panel", () => {
       }),
     });
     await new Promise((resolve) => setTimeout(resolve, 30));
-    const said = await state();
-    expect(said.backedUpAt).toBe(START);
-    expect(said.problems).toEqual([
+    const seen = await state();
+    expect(seen.backedUpAt).toBe(START);
+    expect(seen.problems).toEqual([
       { at: START, what: "A code could not be mailed. The mail server answered 550." },
     ]);
-    expect(said.met).toEqual([{ what: "mail-failed", count: 1, lastAt: START }]);
-    expect(said.server.memory.total).toBeGreaterThan(said.server.memory.used);
-    expect(said.server.disk.total).toBeGreaterThan(0);
-    expect(said.use).toMatchObject({ sockets: 0, mostSockets: 100, computers: 0, connections: 0 });
-    now += 25 * HOUR;
-    expect(admin("panel-code").code).toBe(0);
+    expect(seen.met).toEqual([{ what: "mail-failed", count: 1, lastAt: START }]);
+    expect(seen.server.memory.total).toBeGreaterThan(seen.server.memory.used);
+    expect(seen.day.points).toEqual([{ at: START, carriedBytes: 0, computers: 0, connections: 0 }]);
+    expect(seen.server.disk.total).toBeGreaterThan(0);
+    expect(seen.use).toMatchObject({ sockets: 0, mostSockets: 100, computers: 0, connections: 0 });
   });
 });
 

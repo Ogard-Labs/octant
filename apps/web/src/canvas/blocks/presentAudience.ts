@@ -1,3 +1,4 @@
+import { mirrorWindowStyles } from "../../shell/mirrorWindowStyles";
 import { installCanvasLookFontsFrom, watchCanvasLookFaces } from "../canvasLookFonts";
 import { installCanvasLookDeclaredFacesFrom } from "../useCanvasLookFaces";
 
@@ -7,8 +8,8 @@ import { installCanvasLookDeclaredFacesFrom } from "../useCanvasLookFaces";
  * presenter keeps the notes, the next slide, and the clock. It loads nothing:
  * it is `about:blank`, given this page's stylesheets and theme, kept in step
  * while it is open (a stylesheet loaded later, a theme or Reduce motion
- * changed in the app), and the desktop app opens no other window from a page
- * and places this one on the display the app is not on.
+ * changed in the app), and the desktop app places this one on the display
+ * the app is not on.
  */
 export const PRESENT_AUDIENCE_WINDOW = "octant-present-audience";
 
@@ -81,49 +82,16 @@ export function mirrorPresentStyles(
   page: Document,
   title: string,
 ): { readonly stop: () => void } {
-  const copyStyles = () => {
-    page.head.replaceChildren(
-      ...Array.from(source.querySelectorAll('link[rel="stylesheet"], style'), (node) =>
-        page.importNode(node, true),
-      ),
-    );
-    page.title = title;
-  };
-  const copyRoot = () => {
-    const from = source.documentElement;
-    const to = page.documentElement;
-    for (const attribute of Array.from(to.attributes)) {
-      if (!from.hasAttribute(attribute.name)) to.removeAttribute(attribute.name);
-    }
-    for (const attribute of Array.from(from.attributes)) {
-      if (to.getAttribute(attribute.name) !== attribute.value) {
-        to.setAttribute(attribute.name, attribute.value);
-      }
-    }
-  };
+  const stopStyles = mirrorWindowStyles(source, page, title);
   const copyFonts = () => {
     installCanvasLookFontsFrom(source, page);
     installCanvasLookDeclaredFacesFrom(source, page);
   };
-  copyStyles();
-  copyRoot();
   copyFonts();
   const stopFonts = watchCanvasLookFaces(source, copyFonts);
-  if (typeof MutationObserver === "undefined") return { stop: stopFonts };
-  const observer = new MutationObserver((records) => {
-    if (records.some((record) => record.target === source.documentElement)) copyRoot();
-    if (records.some((record) => record.target !== source.documentElement)) copyStyles();
-  });
-  observer.observe(source.documentElement, { attributes: true });
-  observer.observe(source.head, {
-    childList: true,
-    subtree: true,
-    characterData: true,
-    attributes: true,
-  });
   return {
     stop: () => {
-      observer.disconnect();
+      stopStyles();
       stopFonts();
     },
   };

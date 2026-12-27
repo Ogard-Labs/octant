@@ -487,7 +487,8 @@ describe("InboxView triage", () => {
     expect(screen.getByText("Requests unavailable")).toBeVisible();
     expect(screen.queryByText(decision.text)).toBeNull();
     expect(screen.queryByRole("button", { name: decision.threadTitle })).toBeNull();
-    expect(screen.getByRole("tab", { name: /Needs you/ })).toHaveTextContent("0");
+    // A count of zero is not drawn.
+    expect(screen.getByRole("tab", { name: "Needs you" })).toBeVisible();
 
     const waiting = [{ ...host, title: "Current title", threadId: decision.threadId }];
     rerender(
@@ -495,7 +496,7 @@ describe("InboxView triage", () => {
     );
     expect(screen.queryByText(decision.threadTitle)).toBeNull();
     expect(screen.getByRole("tab", { name: /Needs you/ })).toHaveTextContent("1");
-    await user.click(screen.getByRole("button", { name: "Current title" }));
+    await user.click(screen.getByRole("button", { name: /^Current title/ }));
     expect(paired.onOpen).toHaveBeenCalledExactlyOnceWith("lab", decision.threadId);
   });
 
@@ -506,7 +507,7 @@ describe("InboxView triage", () => {
     );
     expect(screen.getByText("Could not load decisions")).toBeVisible();
     expect(screen.queryByText(decision.text)).not.toBeInTheDocument();
-    expect(screen.queryByText("Nothing needs an answer")).not.toBeInTheDocument();
+    expect(screen.queryByText("Nothing needs you")).not.toBeInTheDocument();
     rerender(<InboxView {...props} decisionAccess={decisionsFixture({ truncated: true })} />);
     expect(screen.getByRole("alert")).toHaveTextContent("More decisions are waiting");
     expect(screen.getByText(decision.text)).toBeVisible();
@@ -969,7 +970,7 @@ describe("InboxView page", () => {
 
   it("says it once, in the card, when nothing waits on the person", () => {
     render(<InboxView attentionItems={[]} onOpenThread={vi.fn()} />);
-    expect(screen.getAllByText("Nothing needs an answer")).toHaveLength(1);
+    expect(screen.getAllByText("Nothing needs you")).toHaveLength(1);
     expect(screen.getByText("Threads that need an answer or an approval show here.")).toBeVisible();
     expect(document.querySelector(".surface-header__detail")).toBeNull();
   });
@@ -1162,7 +1163,9 @@ describe("InboxView page", () => {
     const user = userEvent.setup();
     screen.getByRole("button", { name: "Account menu, Ada" }).focus();
     await user.keyboard("{Enter}");
-    await user.click(await screen.findByRole("menuitem", { name: "Claude Max, 5h 60% left" }));
+    const row = await screen.findByRole("menuitem", { name: "Usage" });
+    expect(row).toHaveAccessibleDescription(/60% left/);
+    await user.click(row);
     expect(onOpenSettings).toHaveBeenCalledWith({ section: "usage" });
     expect(list).toHaveBeenCalledTimes(1);
   });

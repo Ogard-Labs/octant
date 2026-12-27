@@ -3,10 +3,7 @@ import type {
   HomeWidgetSeries,
   HomeWidgetView,
 } from "@octant/contracts/home-widgets";
-import {
-  PULL_REQUEST_PRESENTATION,
-  type StatusPresentation,
-} from "@octant/theme/status-presentation";
+import { PULL_REQUEST_PRESENTATION } from "@octant/theme/status-presentation";
 import {
   Fragment,
   useId,
@@ -25,7 +22,7 @@ import {
 import { pullRequestLabel } from "../../code/pullRequestListView";
 import { absoluteTimeFormatter } from "../../lib/relativeTime";
 import { useMinuteTick } from "../../polling/useMinuteTick";
-import { ProjectMark } from "../../projects/ProjectMark";
+import { ProjectMark, ProjectNamed } from "../../projects/ProjectMark";
 import { ProviderGlyph } from "../../providers/ProviderGlyph";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantDialog } from "../../ui/base/OctantDialog";
@@ -48,7 +45,6 @@ import {
   type IconComponent,
 } from "../../ui/icons";
 import { StatusGlyph } from "../../ui/StatusGlyph";
-import { StatusMark } from "../../ui/StatusMark";
 import { homeListMetaLine, type HomeListFact } from "../homeListModel";
 import { HomeRowsSkeleton } from "../HomeRowsSkeleton";
 import { HomeSectionEnd, HomeSectionGrip, type HomeSectionArrange } from "./HomeSectionArrange";
@@ -103,8 +99,6 @@ export interface HomeSectionProps {
   readonly name: string;
   /** Nothing can fill the section again, so Customize offers to remove it rather than hide it. */
   readonly gone?: boolean;
-  /** The state every row in the section is in, for the sections that are one: its mark leads the heading. */
-  readonly state?: StatusPresentation | undefined;
   /** The piece the widget draws and, for figures and a chart, which facts. */
   readonly view?: HomeWidgetView | undefined;
   /** A read-only body (a pinned Canvas block) drawn in place of the standard piece when ready. */
@@ -237,7 +231,6 @@ export function HomeSection(props: HomeSectionProps) {
     >
       <header className="home-section__head">
         {arrange === undefined ? null : <HomeSectionGrip arrange={arrange} name={spokenName} />}
-        {props.state === undefined ? null : <StatusMark state={props.state} still />}
         <h2 aria-labelledby={nameId} className="home-section__name" title={props.name}>
           {arrange !== undefined || seeAll === undefined ? (
             label
@@ -255,12 +248,12 @@ export function HomeSection(props: HomeSectionProps) {
             </OctantButton>
           )}
         </h2>
+        {props.headEnd}
         {count === undefined ? null : (
           <span className="oct-meta home-section__count" id={`${nameId}-count`}>
             {count}
           </span>
         )}
-        {props.headEnd}
         {arrange === undefined ? null : (
           <HomeSectionEnd arrange={arrange} gone={props.gone === true} name={spokenName} />
         )}
@@ -272,9 +265,7 @@ export function HomeSection(props: HomeSectionProps) {
   );
 }
 
-function HomeSectionBody(
-  props: Omit<HomeSectionProps, "state"> & { readonly state: HomeSectionState },
-) {
+function HomeSectionBody(props: HomeSectionProps & { readonly state: HomeSectionState }) {
   const { reading, state, today, view } = props;
   if (state === "loading") return <HomeRowsSkeleton rows={props.loadingRows ?? 2} />;
   if (state !== "ready") {
@@ -401,13 +392,12 @@ function HomeMeter(props: { readonly meter: HomeMeterFigure }) {
         <span className="home-meter__caption" title={meter.caption}>
           {meter.caption}
         </span>
-        {meter.level === "near" ? (
-          <OctantStatusChip className="home-meter__standing" tone="neutral">
-            {meter.standing}
-          </OctantStatusChip>
-        ) : (
-          <span className="home-meter__standing">{meter.standing}</span>
+        {meter.note === undefined ? null : (
+          <span className="home-meter__note" id={noteId} title={meter.note}>
+            {meter.note}
+          </span>
         )}
+        <span className="home-meter__standing">{meter.standing}</span>
       </span>
       <span className="home-meter__track">
         <span className="home-meter__fill" style={{ width: `${String(percent)}%` }} />
@@ -419,11 +409,6 @@ function HomeMeter(props: { readonly meter: HomeMeterFigure }) {
           />
         )}
       </span>
-      {meter.note === undefined ? null : (
-        <span className="oct-meta home-meter__note" id={noteId}>
-          {meter.note}
-        </span>
-      )}
     </div>
   );
 }
@@ -606,6 +591,9 @@ function HomeListPiece(props: { readonly rows: ReadonlyArray<HomeRow>; readonly 
 /** One row in its list item, with a pull request's right-click menu where it is one. */
 function HomeListRow(props: { readonly row: HomeRow; readonly settled: boolean }) {
   const { row, settled } = props;
+  // A row that offers something to press takes a second line for what it is
+  // about; one that only opens says it all on one.
+  const twoLines = row.custom !== undefined || row.controls !== undefined;
   const face =
     row.custom === undefined ? (
       <HomeRowFace row={row} />
@@ -614,6 +602,8 @@ function HomeListRow(props: { readonly row: HomeRow; readonly settled: boolean }
     );
   const facts = {
     className: "home-section__row",
+    "data-lines": twoLines ? "two" : "one",
+    ...(row.quietControls === true ? { "data-quiet": "" } : {}),
     "data-row-id": row.id,
     ...(settled ? { "data-settled": "" } : {}),
   };
@@ -691,6 +681,47 @@ function rowMeta(row: HomeRow): ReactNode {
   );
 }
 
+/**
+ * A one-line row's facts, at its end: where it is, which gives way first, then
+ * the number and the age that place it.
+ */
+function lineFacts(row: HomeRow): ReactNode {
+  const facts = row.meta.filter((fact) => fact !== "");
+  const reference = facts.find((fact) => typeof fact !== "string");
+  const words = facts.filter((fact) => typeof fact === "string");
+  // The age is the last fact of a row that has its moment.
+  const age = row.at === undefined ? undefined : words.at(-1);
+  const lead = age === undefined ? words : words.slice(0, -1);
+  // A row led by its state names its Project with its mark, as every list does.
+  const { project } = row;
+  const named = project !== undefined && row.glyph !== "thread" && lead[0] === project.name;
+  const rest = homeListMetaLine(named ? lead.slice(1) : lead);
+  return (
+    <>
+      {rest === "" ? null : <span className="home-section__row-where">{rest}</span>}
+      {named ? (
+        <span className="home-section__row-project">
+          <ProjectNamed name={project.name} projectId={project.id} />
+        </span>
+      ) : null}
+      {reference === undefined ? null : (
+        <span className="home-section__row-number">
+          {reference.prefix === undefined ? null : `${reference.prefix} `}
+          {reference.reference}
+        </span>
+      )}
+      {age === undefined ? null : (
+        <span
+          className="home-section__row-when"
+          data-after={reference === undefined ? undefined : ""}
+        >
+          {age}
+        </span>
+      )}
+    </>
+  );
+}
+
 /** Facts joined by a middle dot, a number in the ink of what it names. */
 function factLine(facts: ReadonlyArray<HomeListFact>): ReactNode {
   if (facts.every((fact) => typeof fact === "string")) return homeListMetaLine(facts);
@@ -744,20 +775,17 @@ function HomeRowFace(props: { readonly row: HomeRow }) {
       {isKindGlyph(row.glyph) ? kindGlyph(row.glyph) : <StatusGlyph glyph={row.glyph} size={16} />}
     </span>
   );
-  // A row of a Project is found by its Project's mark, and the state's glyph
-  // stands beside the facts it is one of. A thread's own glyph says nothing
-  // its title does not, so there it is left out.
+  // A row is led by the state it is in. A thread at rest has none to say, so
+  // its Project's mark stands there.
   const mark =
-    row.project === undefined ? (
+    row.project === undefined || row.glyph !== "thread" ? (
       glyph
     ) : (
-      <span
-        className="home-section__row-mark"
-        {...(row.glyph === "thread" ? { "aria-label": glyphLabel, role: "img" } : {})}
-      >
-        <ProjectMark name={row.project.name} projectId={row.project.id} size={20} />
+      <span aria-label={glyphLabel} className="home-section__row-mark" role="img">
+        <ProjectMark name={row.project.name} projectId={row.project.id} size={16} />
       </span>
     );
+  const twoLines = row.controls !== undefined;
   const face = (
     <>
       {mark}
@@ -771,8 +799,7 @@ function HomeRowFace(props: { readonly row: HomeRow }) {
             ? {}
             : { title: absoluteTimeFormatter.format(new Date(row.at)) })}
         >
-          {row.project === undefined || row.glyph === "thread" ? null : glyph}
-          {rowMeta(row)}
+          {twoLines ? rowMeta(row) : lineFacts(row)}
         </span>
       </span>
     </>

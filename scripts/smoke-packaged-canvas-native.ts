@@ -75,6 +75,17 @@ export function showsPublicShareKind(rows: ReadonlyArray<{ readonly text: string
   return publicShareKind.test(payloadLines(rows));
 }
 
+// The card's shield stands before its question, and Vision reads the mark as a
+// bullet on the same row ("• Export to Public link" on the hosted runner).
+export function showsCardQuestion(
+  rows: ReadonlyArray<{ readonly text: string }>,
+  question: string,
+): boolean {
+  return (
+    rows.filter(({ text }) => text.trim().replace(/^[^\p{L}\p{N}]+/u, "") === question).length === 1
+  );
+}
+
 export function showsOwnedSharePayload(rows: ReadonlyArray<{ readonly text: string }>): boolean {
   // The sidebar repeats the title. Require the entire JSON field in consecutive rows.
   const fields = payloadLines(rows);
@@ -85,11 +96,12 @@ export function showsOwnedSharePayload(rows: ReadonlyArray<{ readonly text: stri
 }
 
 // OCR reads the trigger's em dash as a hyphen at the 13px interface size
-// ("sharehtml.org - Ready" on the hosted runner).
+// ("sharehtml.org - Ready" on the hosted runner), and can drop a space beside it
+// ("sharehtml.org —Ready").
 export function readyShareTrigger(
   rows: ReadonlyArray<{ readonly text: string }>,
 ): string | undefined {
-  return rows.find((row) => /^sharehtml\.org [—-] Ready$/.test(row.text))?.text;
+  return rows.find((row) => /^sharehtml\.org ?[—-] ?Ready$/.test(row.text))?.text;
 }
 
 // Vision can merge the two slashes in the selected Settings field. Match a
@@ -816,7 +828,7 @@ const timer = setInterval(() => {
       const card = await observeUntil(
         stage,
         (snapshot) =>
-          snapshot.texts.filter((row) => row.text.trim() === heading).length === 1 &&
+          showsCardQuestion(snapshot.texts, heading) &&
           hasOwnedCardAccount(snapshot) &&
           hasText(snapshot, "Canvas page") &&
           hasText(snapshot, "Anyone with the link can open it"),

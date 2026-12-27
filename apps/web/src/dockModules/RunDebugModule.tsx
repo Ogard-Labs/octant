@@ -70,7 +70,13 @@ export default function RunDebugModule(props: RunDebugModuleProps) {
       onOpenFile={props.onOpenFile}
       {...(props.onOpenSettings === undefined
         ? {}
-        : { onOpenExtensions: () => props.onOpenSettings?.({ section: "skills" }) })}
+        : {
+            onOpenAdapterSettings: () =>
+              props.onOpenSettings?.({
+                section: "editor",
+                setting: "code-toolchains-debug-adapters" as never,
+              }),
+          })}
       threadId={threadId}
     />
   );

@@ -173,16 +173,18 @@ describe("ProjectMemoryInspector", () => {
     });
 
     expect(
-      screen.getByText(
-        "Written by an agent in a Code thread · 00000000-0000-4000-8000-000000000930. Approved by Local user · 00000000-0000-4000-8000-000000000919",
-      ),
-    ).toBeVisible();
+      screen.getByText(/, written by an agent in a Code thread, approved by you on/),
+    ).toHaveAttribute(
+      "title",
+      "Written by an agent in a Code thread · 00000000-0000-4000-8000-000000000930. Approved by Local user · 00000000-0000-4000-8000-000000000919",
+    );
     expect(
-      screen.getByText(
-        "Written by an agent in a Work thread. Approved by Local user · 00000000-0000-4000-8000-000000000919",
-      ),
-    ).toBeVisible();
-    expect(screen.queryByText(/Original author/)).not.toBeInTheDocument();
+      screen.getByText(/, written by an agent in a Work thread, approved by you on/),
+    ).toHaveAttribute(
+      "title",
+      "Written by an agent in a Work thread. Approved by Local user · 00000000-0000-4000-8000-000000000919",
+    );
+    expect(screen.queryByText(/added by/)).not.toBeInTheDocument();
   });
 
   it("says nobody was asked about an entry or a retraction an agent made without a confirmation", () => {
@@ -215,16 +217,17 @@ describe("ProjectMemoryInspector", () => {
     });
 
     expect(
-      screen.getByText(
-        "Written by an agent in a Code thread · 00000000-0000-4000-8000-000000000930. Nobody was asked",
-      ),
-    ).toBeVisible();
+      screen.getByText(/, written by an agent in a Code thread without asking on/),
+    ).toHaveAttribute(
+      "title",
+      "Written by an agent in a Code thread · 00000000-0000-4000-8000-000000000930. Nobody was asked",
+    );
     expect(
       screen.getByText(
         "Retracted by an agent in a Code thread · 00000000-0000-4000-8000-000000000930. Nobody was asked",
       ),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/Approved by/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/approved by/i)).not.toBeInTheDocument();
   });
 
   it("embeds in Project Overview without a heading or close control of its own", () => {
@@ -250,11 +253,13 @@ describe("ProjectMemoryInspector", () => {
     expect(screen.getByText("Preference changed.")).toBeVisible();
     expect(screen.getByText("Transfer provenance")).toBeVisible();
     expect(
-      screen.getAllByText(/Original author: Local user · 00000000-0000-4000-8000-000000000919/),
+      screen.getAllByTitle("Original author: Local user · 00000000-0000-4000-8000-000000000919"),
     ).toHaveLength(2);
-    expect(
-      screen.getByText(/Original author: System · 00000000-0000-4000-8000-000000000917/),
-    ).toBeVisible();
+    // The row says who in words; the id is in its tooltip.
+    expect(screen.getByText(/added by Octant on/)).toHaveAttribute(
+      "title",
+      "Original author: System · 00000000-0000-4000-8000-000000000917",
+    );
     expect(screen.getByText("Transfer actor").nextElementSibling).toHaveTextContent(
       "Local user · 00000000-0000-4000-8000-000000000918",
     );
@@ -283,7 +288,7 @@ describe("ProjectMemoryInspector", () => {
     ).toBeInTheDocument();
     const updatedAt = screen
       .getByText("Use explicit Project memory.")
-      .closest("article")
+      .closest("li")
       ?.querySelector("time");
     expect(updatedAt).toHaveAttribute("datetime", "2026-07-14T08:00:00.000Z");
     expect(updatedAt).toHaveTextContent(

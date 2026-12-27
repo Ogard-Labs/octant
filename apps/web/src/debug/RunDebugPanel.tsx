@@ -17,6 +17,7 @@ import type {
 import type { ExtensionComponentQualifiedId } from "@octant/contracts/extensions";
 import { Bug, Play, Plug, Plus, RotateCw } from "../ui/icons";
 import { InfoTip } from "../shell/PaneBar";
+import { ToolPart } from "../surface/ToolParts";
 import { useDockBarControls } from "../shell/dockBarControls";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { CheckoutUnreadable } from "../code/CheckoutUnreadable";
@@ -86,8 +87,8 @@ export interface RunDebugPanelProps {
   readonly checkoutId: CodeCheckoutId;
   /** Opens a checkout file as a Code file tab: the ordinary file-open path. */
   readonly onOpenFile?: (path: CodeRelativePath) => void;
-  /** Opens Settings › Skills & Extensions, where a debug adapter is added and switched on. */
-  readonly onOpenExtensions?: () => void;
+  /** Opens Settings › Editor & terminal, where a debug adapter is added and switched on. */
+  readonly onOpenAdapterSettings?: () => void;
   readonly store?: CodeDebugWindowState;
   readonly pollMs?: { readonly running?: number; readonly stopped?: number };
 }
@@ -406,6 +407,19 @@ export function RunDebugPanel(props: RunDebugPanelProps) {
         ]
       : [],
   );
+  const breakpoints =
+    !localOnly &&
+    (listing.kind === "listed" ||
+      (listing.kind === "refused" && listing.reason === "plan-read-only")) ? (
+      <BreakpointConfigurationList
+        state={thread}
+        pending={validation.pending}
+        {...(onOpenFile === undefined ? {} : { onOpen: showLocation })}
+        onRemove={(path, line) => store.removeBreakpoint(key, path, line)}
+        onRecheck={validation.refresh}
+        onReaccept={validation.reaccept}
+      />
+    ) : null;
   return (
     <section aria-label="Run and debug" className="run-debug">
       {hosted !== undefined ? (
@@ -430,18 +444,6 @@ export function RunDebugPanel(props: RunDebugPanelProps) {
         </header>
       )}
       <div className="run-debug__content">
-        {!localOnly &&
-        (listing.kind === "listed" ||
-          (listing.kind === "refused" && listing.reason === "plan-read-only")) ? (
-          <BreakpointConfigurationList
-            state={thread}
-            pending={validation.pending}
-            {...(onOpenFile === undefined ? {} : { onOpen: showLocation })}
-            onRemove={(path, line) => store.removeBreakpoint(key, path, line)}
-            onRecheck={validation.refresh}
-            onReaccept={validation.reaccept}
-          />
-        ) : null}
         {localOnly ? (
           <div className="run-debug__body">
             <Refusal text={LOCAL_ONLY_TEXT} title="Debugging stays on this computer" />
@@ -449,6 +451,7 @@ export function RunDebugPanel(props: RunDebugPanelProps) {
         ) : session !== undefined ? (
           <DebugSessionView
             {...(session.attached === true ? { attached: true } : {})}
+            breakpoints={breakpoints}
             checkoutId={checkoutId}
             client={client}
             key={String(session.sessionId)}
@@ -506,9 +509,9 @@ export function RunDebugPanel(props: RunDebugPanelProps) {
                   setEditing({ kind: "confirm", configuration, unusedFields })
                 }
                 onStart={(configuration) => void start(configuration)}
-                {...(props.onOpenExtensions === undefined
+                {...(props.onOpenAdapterSettings === undefined
                   ? {}
-                  : { onOpenExtensions: props.onOpenExtensions })}
+                  : { onOpenAdapterSettings: props.onOpenAdapterSettings })}
                 onRefresh={() => {
                   void refresh();
                   validation.refresh();
@@ -568,6 +571,7 @@ export function RunDebugPanel(props: RunDebugPanelProps) {
                   : { unusedFields: editing.unusedFields })}
               />
             )}
+            {editing.kind === "none" ? breakpoints : null}
           </div>
         )}
       </div>
@@ -602,18 +606,15 @@ function Configurations(props: {
   ) => void;
   readonly onWrite: (adapter: string | undefined) => void;
   readonly onRefresh: () => void;
-  readonly onOpenExtensions?: () => void;
+  readonly onOpenAdapterSettings?: () => void;
 }) {
-  const confirmedId = useId();
-  const attachId = useId();
-  const proposedId = useId();
   const { listing } = props;
   const heading = useFocusWhenShown<HTMLHeadingElement>(
     props.focusHeading && listing.kind === "listed",
   );
   switch (listing.kind) {
     case "loading":
-      return <p className="run-debug__empty">Reading this thread's debug configurations…</p>;
+      return <p className="tool-part__empty">Reading this thread's debug configurations…</p>;
     case "unreachable":
       return <Refusal text="This computer could not be reached." title={toolCannotOpen("debug")} />;
     case "refused":
@@ -643,25 +644,25 @@ function Configurations(props: {
     return (
       <OctantEmpty
         action={
-          props.onOpenExtensions === undefined ? (
+          props.onOpenAdapterSettings === undefined ? (
             <OctantButton onClick={props.onRefresh} type="button" variant="outline">
               <RotateCw aria-hidden="true" size={16} />
               Check again
             </OctantButton>
           ) : (
-            <OctantButton onClick={props.onOpenExtensions} type="button" variant="outline">
+            <OctantButton onClick={props.onOpenAdapterSettings} type="button" variant="outline">
               <Plug aria-hidden="true" size={16} />
-              Open Skills & Extensions
+              Open Editor & terminal
             </OctantButton>
           )
         }
         className="shell-state outline-0"
         icon={<Bug aria-hidden="true" size={16} />}
         message={
-          props.onOpenExtensions === undefined ? (
-            "Switch one on in Skills & Extensions, then check again."
+          props.onOpenAdapterSettings === undefined ? (
+            "Add or switch one on in Editor & terminal, then check again."
           ) : (
-            <>Switch one on in Skills & Extensions, then {checkAgain}.</>
+            <>Add or switch one on in Editor & terminal, then {checkAgain}.</>
           )
         }
         role="status"
@@ -671,12 +672,9 @@ function Configurations(props: {
   }
   return (
     <>
-      <section aria-labelledby={confirmedId} className="run-debug__section">
-        <div className="run-debug__section-head">
-          <span className="run-debug__heading-line">
-            <h3 className="run-debug__heading" id={confirmedId} ref={heading} tabIndex={-1}>
-              Configurations
-            </h3>
+      <ToolPart
+        actions={
+          <>
             {launchFile.status === "absent" ? null : (
               // The launch file's promise is said once, here, rather than as a
               // line under its list that reads the same on every visit.
@@ -688,21 +686,24 @@ function Configurations(props: {
                 }
               />
             )}
-          </span>
-          <OctantButton
-            onClick={() =>
-              props.onWrite(adapters[0] === undefined ? undefined : String(adapters[0].adapter))
-            }
-            size="xs"
-            type="button"
-            variant="ghost"
-          >
-            <Plus aria-hidden="true" size={16} />
-            New
-          </OctantButton>
-        </div>
+            <OctantButton
+              onClick={() =>
+                props.onWrite(adapters[0] === undefined ? undefined : String(adapters[0].adapter))
+              }
+              size="sm"
+              type="button"
+              variant="ghost"
+            >
+              <Plus aria-hidden="true" size={16} />
+              New
+            </OctantButton>
+          </>
+        }
+        headingRef={heading}
+        label="Configurations"
+      >
         {approved.length === 0 ? (
-          <p className="run-debug__empty">
+          <p className="tool-part__empty">
             {launchFile.status === "absent"
               ? "No configuration is confirmed here yet. Write a new one."
               : canStartUnconfirmed
@@ -710,9 +711,9 @@ function Configurations(props: {
                 : "No configuration is confirmed here yet. Confirm one from the repository below, or write a new one."}
           </p>
         ) : (
-          <ul className="run-debug__list">
+          <ul className="tool-rows">
             {approved.map((entry) => (
-              <li className="run-debug__row" key={String(entry.configurationDigest)}>
+              <li className="tool-row run-debug__row" key={String(entry.configurationDigest)}>
                 <div className="run-debug__row-text">
                   <span className="run-debug__row-name">{entry.configuration.name}</span>
                   <span className="run-debug__row-meta">
@@ -737,53 +738,49 @@ function Configurations(props: {
             ))}
           </ul>
         )}
-      </section>
-      <section aria-labelledby={attachId} className="run-debug__section">
-        <div className="run-debug__section-head">
-          <h3 className="run-debug__heading" id={attachId}>
-            Attach to running process
-          </h3>
+      </ToolPart>
+      <ToolPart
+        actions={
           <OctantButton
             disabled={!canAttach || props.pending !== undefined}
             focusableWhenDisabled
             onClick={() => props.onAttach(attachAdapters)}
-            size="xs"
+            size="sm"
             type="button"
             variant="ghost"
           >
             <Plug aria-hidden="true" size={16} />
             Attach
           </OctantButton>
-        </div>
+        }
+        label="Attach to running process"
+      >
         {canAttach ? (
-          <p className="run-debug__empty">
+          <p className="tool-part__empty">
             Attach to your own running process in this checkout by PID or loopback port.
           </p>
         ) : (
-          <p className="run-debug__empty">
+          <p className="tool-part__empty">
             {attachAdapters.length === 0
               ? "No installed debug adapter supports attaching to a running process."
               : "Switch this thread to Full access to attach to a running process."}
           </p>
         )}
-      </section>
+      </ToolPart>
       {launchFile.status === "absent" ? null : (
-        <section aria-labelledby={proposedId} className="run-debug__section">
-          <h3 className="run-debug__heading" id={proposedId}>
-            From .vscode/launch.json
-          </h3>
+        <ToolPart label="From .vscode/launch.json">
           {launchFile.status === "unreadable" ? (
-            <p className="run-debug__empty">
+            <p className="tool-part__empty">
               Octant could not read .vscode/launch.json: it is not valid JSON with comments, is too
               large, or lists no configurations.
             </p>
           ) : launchFile.proposals.length === 0 ? (
-            <p className="run-debug__empty">.vscode/launch.json lists no configurations.</p>
+            <p className="tool-part__empty">.vscode/launch.json lists no configurations.</p>
           ) : (
-            <ul className="run-debug__list">
+            <ul className="tool-rows">
               {launchFile.proposals.map((proposal, index) =>
                 proposal.status === "proposed" ? (
-                  <li className="run-debug__row" key={`proposal-${index}`}>
+                  <li className="tool-row run-debug__row" key={`proposal-${index}`}>
                     <div className="run-debug__row-text">
                       <span className="run-debug__row-name">{proposal.configuration.name}</span>
                       <span className="run-debug__row-meta">
@@ -826,7 +823,7 @@ function Configurations(props: {
                   </li>
                 ) : (
                   <li
-                    className="run-debug__row run-debug__row--unmappable"
+                    className="tool-row run-debug__row run-debug__row--unmappable"
                     key={`proposal-${index}`}
                   >
                     <div className="run-debug__row-text">
@@ -841,9 +838,9 @@ function Configurations(props: {
             </ul>
           )}
           {launchFile.status === "read" && launchFile.truncated ? (
-            <p className="run-debug__empty">Only the first 64 entries are shown.</p>
+            <p className="tool-part__empty">Only the first 64 entries are shown.</p>
           ) : null}
-        </section>
+        </ToolPart>
       )}
     </>
   );

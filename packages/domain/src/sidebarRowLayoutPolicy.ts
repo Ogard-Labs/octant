@@ -2,6 +2,7 @@ import {
   DEFAULT_SIDEBAR_ROW_LAYOUTS,
   DEFAULT_SIDEBAR_ROW_PROPERTIES,
   MAX_SIDEBAR_ROW_ITEMS_PER_LINE,
+  PROJECT_FIRST_ACTIVITY_ROW_LAYOUT,
   SIDEBAR_ROW_LINE_KEYS,
   type SidebarRowFieldId,
   type SidebarRowHeightMode,
@@ -122,12 +123,9 @@ const COMPACT_SIDEBAR_ROW_LAYOUTS: Readonly<Record<SidebarRowLayoutView, Sidebar
 const DETAILED_SIDEBAR_ROW_LAYOUTS: Readonly<Record<SidebarRowLayoutView, SidebarRowLayout>> = {
   projects: {
     lines: {
-      top: [
-        { kind: "field", field: "title", display: "one-line" },
-        { kind: "spacer" },
-        { kind: "field", field: "time-and-status", display: "with-label" },
-      ],
+      top: [{ kind: "field", field: "title", display: "one-line" }],
       middle: [
+        { kind: "field", field: "time-and-status", display: "with-label" },
         { kind: "field", field: "branch", display: "icon-and-name" },
         { kind: "field", field: "pull-request", display: "with-checks" },
         { kind: "field", field: "linked-issues" },
@@ -145,12 +143,9 @@ const DETAILED_SIDEBAR_ROW_LAYOUTS: Readonly<Record<SidebarRowLayoutView, Sideba
   },
   activity: {
     lines: {
-      top: [
-        { kind: "field", field: "title", display: "one-line" },
-        { kind: "spacer" },
-        { kind: "field", field: "time-and-status", display: "with-label" },
-      ],
+      top: [{ kind: "field", field: "title", display: "one-line" }],
       middle: [
+        { kind: "field", field: "time-and-status", display: "with-label" },
         { kind: "field", field: "project-icon" },
         { kind: "field", field: "project-name" },
         { kind: "field", field: "branch", display: "icon-and-name" },
@@ -167,6 +162,87 @@ const DETAILED_SIDEBAR_ROW_LAYOUTS: Readonly<Record<SidebarRowLayoutView, Sideba
     },
     rowHeight: "fit",
   },
+};
+
+/** The title's line as the built-in rows drew it until 2026-12-27, ending in the state or the time. */
+const STATE_BESIDE_TITLE: SidebarRowLayout["lines"]["top"] = [
+  { kind: "field", field: "title", display: "one-line" },
+  { kind: "spacer" },
+  { kind: "field", field: "time-and-status", display: "with-label" },
+];
+
+/** A built-in row as it was while its state stood beside the title. */
+function withStateBesideTitle(layout: SidebarRowLayout): SidebarRowLayout {
+  return {
+    ...layout,
+    lines: {
+      ...layout.lines,
+      top: STATE_BESIDE_TITLE,
+      middle: layout.lines.middle.filter(
+        (item) => item.kind === "spacer" || item.field !== "time-and-status",
+      ),
+    },
+  };
+}
+
+/** The Project tree's default row on 2026-12-26, whose issues stood before its pull request. */
+const ISSUES_FIRST_PROJECTS_ROW: SidebarRowLayout = {
+  lines: {
+    top: STATE_BESIDE_TITLE,
+    middle: [
+      { kind: "field", field: "environment", display: "icon-and-name" },
+      { kind: "field", field: "running-terminals" },
+      { kind: "field", field: "running-subagents" },
+      { kind: "field", field: "linked-issues" },
+      { kind: "field", field: "pull-request", display: "icon-and-number" },
+      { kind: "field", field: "branch", display: "icon-and-name" },
+      { kind: "spacer" },
+      { kind: "field", field: "provider" },
+    ],
+    bottom: [],
+  },
+  rowHeight: "fit",
+};
+
+/** The list's default row on 2026-12-26, whose linked work stood after the spacer. */
+const LINKED_WORK_AT_END_ACTIVITY_ROW: SidebarRowLayout = {
+  lines: {
+    top: STATE_BESIDE_TITLE,
+    middle: [
+      { kind: "field", field: "project-icon" },
+      { kind: "field", field: "project-name" },
+      { kind: "field", field: "environment", display: "icon-and-name" },
+      { kind: "field", field: "running-subagents" },
+      { kind: "spacer" },
+      { kind: "field", field: "pull-request", display: "icon-and-number" },
+      { kind: "field", field: "linked-issues" },
+      { kind: "field", field: "provider" },
+    ],
+    bottom: [],
+  },
+  rowHeight: "fit",
+};
+
+/**
+ * Rows that were built in once. Settings hold a full copy of the row, so a copy
+ * that still says one of these is the preset that was saved, not an
+ * arrangement a person made, and it follows the preset.
+ */
+const SUPERSEDED_SIDEBAR_ROWS: Readonly<
+  Record<
+    SidebarRowLayoutView,
+    ReadonlyArray<{ readonly row: SidebarRowLayout; readonly preset: SidebarRowLayoutPresetId }>
+  >
+> = {
+  projects: [
+    { row: ISSUES_FIRST_PROJECTS_ROW, preset: "default" },
+    { row: withStateBesideTitle(DETAILED_SIDEBAR_ROW_LAYOUTS.projects), preset: "detailed" },
+  ],
+  activity: [
+    { row: PROJECT_FIRST_ACTIVITY_ROW_LAYOUT, preset: "default" },
+    { row: LINKED_WORK_AT_END_ACTIVITY_ROW, preset: "default" },
+    { row: withStateBesideTitle(DETAILED_SIDEBAR_ROW_LAYOUTS.activity), preset: "detailed" },
+  ],
 };
 
 /** Returns a curated starting layout for one view. */
@@ -392,10 +468,10 @@ function deriveViewLayoutFromLegacy(
       extras.push(defaultSidebarRowSlotItem("linked-issues"));
     }
     // Beside the computer, before what the line carries.
-    const computer = bottom.findIndex(
+    const computer = middle.findIndex(
       (item) => item.kind === "field" && item.field === "environment",
     );
-    bottom.splice(computer + 1, 0, ...extras);
+    middle.splice(computer + 1, 0, ...extras);
   }
 
   top = [...collapseLineSpacers(top)];
@@ -408,6 +484,23 @@ function deriveViewLayoutFromLegacy(
 }
 
 /**
+ * A saved row, or the preset that replaced it when it is a copy of an earlier
+ * built-in one, with the provider's mark as the person left it.
+ */
+function currentSidebarRow(view: SidebarRowLayoutView, saved: SidebarRowLayout): SidebarRowLayout {
+  const withProvider = toggleProviderInLayout(saved, true);
+  const superseded = SUPERSEDED_SIDEBAR_ROWS[view].find(({ row }) =>
+    isPresetRow(withProvider, row),
+  );
+  return superseded === undefined
+    ? saved
+    : toggleProviderInLayout(
+        sidebarRowLayoutPreset(view, superseded.preset),
+        sidebarRowLayoutHasField(saved, "provider"),
+      );
+}
+
+/**
  * Resolves the effective row layouts from shell settings. When a host has not
  * saved `sidebarRowLayouts` yet, legacy `sidebarRowProperties` and
  * `showThreadProviderIcons` project losslessly onto the slot model.
@@ -417,7 +510,14 @@ export function resolveSidebarRowLayouts(input: {
   readonly sidebarRowProperties: SidebarRowProperties;
   readonly showThreadProviderIcons: boolean;
 }): SidebarRowLayouts {
-  if (input.sidebarRowLayouts !== undefined) return input.sidebarRowLayouts;
+  if (input.sidebarRowLayouts !== undefined) {
+    const projects = currentSidebarRow("projects", input.sidebarRowLayouts.projects);
+    const activity = currentSidebarRow("activity", input.sidebarRowLayouts.activity);
+    return projects === input.sidebarRowLayouts.projects &&
+      activity === input.sidebarRowLayouts.activity
+      ? input.sidebarRowLayouts
+      : { projects, activity };
+  }
   return {
     projects: deriveViewLayoutFromLegacy(
       "projects",

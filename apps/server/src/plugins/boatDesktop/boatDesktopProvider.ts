@@ -56,7 +56,7 @@ import {
   type DesktopInputResult,
   type DesktopOwnedResource,
   type DesktopProvider,
-} from "@octant/plugin-api/desktop-provider";
+} from "@octant/plugin-host/ports/desktop-provider";
 
 export const BOAT_DESKTOP_PROVIDER_ID = decodeDesktopProviderId("boat");
 /** Only Boat.dev's published API host is declared and reachable. */

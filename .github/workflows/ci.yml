@@ -729,7 +729,11 @@ jobs:
           curl --fail --silent -H 'Host: panel.localhost' http://127.0.0.1:4120/ | grep -q '<title>Octant Connect panel</title>'
           test "$(curl --silent -o /dev/null -w '%{http_code}' -H 'Host: panel.localhost' http://127.0.0.1:4120/panel/state)" = 401
           test "$(curl --silent --insecure --connect-to "::127.0.0.1:$port" -o /dev/null -w '%{http_code}' https://connect.localhost/panel/state)" = 404
-          $compose exec -T connect octant-connect panel-code
+          # Without mail its code is in the log, and that code opens it once.
+          panel() { curl --fail --silent --show-error -H 'Host: panel.localhost' -H 'Origin: https://panel.localhost' -H 'Content-Type: application/json' "http://127.0.0.1:4120/panel/$1" -d "$2"; }
+          asked="$(panel code/send '{}' | jq -er 'select(.sentTo == "log") | .askedId')"
+          code="$($compose logs --no-color --no-log-prefix connect | sed -n 's/.*code for the panel: \([0-9]* [0-9]*\)\..*/\1/p' | tail -1)"
+          panel code/use "$(jq -cn --arg askedId "$asked" --arg code "$code" '{askedId: $askedId, code: $code}')" | grep -q '"status":"ok"'
       - name: Hold one address to its share of connections
         run: sudo apps/connect/firewall/test.sh
       - if: failure()

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useActionShortcut } from "../keybindings/useActionShortcut";
 import type { SidebarThreadRowState } from "../projects/SidebarThreadRowContent";
-import { isApplePlatform } from "../platform";
 import { OctantKbd } from "../ui/base/OctantKbd";
 import { OctantListboxInput, useOctantListbox } from "../ui/base/OctantListbox";
 import { Search, X } from "../ui/icons";
@@ -324,7 +323,7 @@ export function SidebarSearchField(props: {
         onKeyDown={onKeyDown}
         // Off the Mac the key hint reads "Ctrl+Shift+K", which ran into "Search
         // threads" at the sidebar's default width; the field's name stays whole.
-        placeholder={isApplePlatform() ? "Search threads" : "Search"}
+        placeholder="Search"
         ref={inputRef}
         spellCheck={false}
         unstyled

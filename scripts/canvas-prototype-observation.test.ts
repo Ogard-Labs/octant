@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { observeCanvasPage } from "./canvas-prototype-observation";
+import { observeCanvasPage, waitForPageStart } from "./canvas-prototype-observation";
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -21,7 +21,7 @@ it.each(["heartbeat", "paint"])(
     const result = observeCanvasPage(page, 9000).then(done);
     if (first === "heartbeat") page.bridge.push({ type: "heartbeat" });
     else page.frames.count++;
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(25_000);
     expect(done).not.toHaveBeenCalled();
 
     if (first === "heartbeat") page.frames.count++;
@@ -39,7 +39,7 @@ it.each(["heartbeat", "paint", "both"])("times out when missing %s", async (miss
   if (missing === "paint") page.bridge.push({ type: "heartbeat" });
   if (missing === "heartbeat") page.frames.count++;
   const result = observeCanvasPage(page, 9000);
-  await vi.advanceTimersByTimeAsync(15_000);
+  await vi.advanceTimersByTimeAsync(30_000);
   await expect(result).resolves.toBe("startup-timeout");
   expect(vi.getTimerCount()).toBe(0);
 });
@@ -56,3 +56,19 @@ it.each(["startup", "observation"])("fails if the page closes during %s", async 
   await vi.runAllTimersAsync();
   await expect(result).resolves.toBe("closed");
 });
+
+it.each(["pointer", "control"])(
+  "waits for the %s heartbeat without requiring a frame",
+  async (mode) => {
+    const page = recording();
+    const done = vi.fn();
+    const read = mode === "pointer" ? () => page.bridge : async () => page.bridge;
+    const result = waitForPageStart(read).then(done);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(done).not.toHaveBeenCalled();
+    page.bridge.push({ type: "heartbeat" });
+    await vi.advanceTimersByTimeAsync(50);
+    expect(done).toHaveBeenCalledWith("ready");
+    await result;
+  },
+);

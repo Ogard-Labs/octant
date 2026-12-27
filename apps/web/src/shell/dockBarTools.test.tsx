@@ -67,7 +67,7 @@ describe.each(placements)("a converted tool placed %s", (placement) => {
         view="list"
       />,
     );
-    expect(document.querySelector(".agent-hierarchy__header")).toBeNull();
+    expect(screen.queryByRole("group", { name: "View" })).toBeNull();
     expect(screen.getByRole("heading", { name: "Agents" })).toHaveClass("visually-hidden");
     const choice = items().find((item) => item.kind === "choice");
     expect(choice).toMatchObject({ label: "View", value: "list" });
@@ -176,7 +176,7 @@ describe("a converted tool placed where nothing hosts it", () => {
         view="list"
       />,
     );
-    expect(screen.getByRole("heading", { name: "Agents" })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "View" })).toBeInTheDocument();
     render(<OpeningSideChat />);
     expect(screen.getByText("Side Chat about Fix the build")).toBeInTheDocument();
   });

@@ -22,7 +22,7 @@
   block-size: min(var(--octant-dialog-height), 100dvh - 48px);
   padding: 0;
   overflow-y: auto;
-  background: var(--oct-bg);
+  background: var(--octant-float);
 }
 
 /* Show a single set of steps and actions while adding an account. */
@@ -58,7 +58,7 @@
     margin-block-start: calc(-1 * var(--oct-space-4));
     margin-inline-start: var(--setup-rail-width);
     border-block-end: 1px solid var(--oct-hairline);
-    background: linear-gradient(transparent, var(--oct-bg));
+    background: linear-gradient(transparent, var(--octant-float));
     pointer-events: none;
   }
 }
@@ -75,7 +75,7 @@
     block-size: var(--oct-space-4);
     margin-block-end: calc(-1 * var(--oct-space-4));
     margin-inline-start: var(--setup-rail-width);
-    background: linear-gradient(var(--oct-bg), transparent);
+    background: linear-gradient(var(--octant-float), transparent);
     pointer-events: none;
   }
 }
@@ -88,7 +88,10 @@
   flex-direction: column;
   gap: var(--oct-space-8);
   padding: var(--oct-space-8) var(--oct-space-3) 0;
-  background: var(--oct-settings-card-fill);
+  /* The one place Octant introduces itself, so its own colour stands here: it
+     rises from the foot, behind the lines, and is gone before the steps. */
+  background:
+    linear-gradient(to top, var(--oct-accent-tint), transparent 60%), var(--oct-settings-card-fill);
   border-inline-end: 1px solid var(--oct-hairline);
   overflow-x: hidden;
   overflow-y: auto;
@@ -104,8 +107,19 @@
   color: var(--oct-fg);
 }
 
-.first-run__title > svg {
+/* The mark as the app's icon wears it, on Octant's colour. */
+.first-run__mark {
+  display: inline-grid;
   flex: none;
+  place-items: center;
+  inline-size: 40px;
+  block-size: 40px;
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-accent);
+  color: var(--oct-accent-on);
+}
+
+.first-run__mark > svg {
   fill: currentColor;
 }
 
@@ -130,8 +144,8 @@
   justify-content: flex-start;
   gap: var(--oct-space-3);
   inline-size: 100%;
-  block-size: 3rem;
-  padding-inline: var(--oct-space-3);
+  block-size: 40px;
+  padding-inline: var(--oct-space-2);
 }
 
 .first-run__rail-marker {
@@ -139,10 +153,10 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  inline-size: 1.5rem;
-  block-size: 1.5rem;
-  border: 1px solid var(--oct-hairline-strong);
+  inline-size: 24px;
+  block-size: 24px;
   border-radius: var(--oct-radius-pill);
+  background: var(--oct-fill-4);
   color: var(--oct-fg-2);
   font-size: var(--oct-text-xs);
   font-variant-numeric: tabular-nums;
@@ -150,9 +164,8 @@
 }
 
 .first-run__rail-step[data-progress="current"] .first-run__rail-marker {
-  border-color: var(--oct-fg);
-  background: var(--oct-fg);
-  color: var(--oct-bg);
+  background: var(--oct-accent);
+  color: var(--oct-accent-on);
 }
 
 .first-run__rail-title {
@@ -169,8 +182,8 @@
   inline-size: calc(100% + 2 * var(--oct-space-3));
   max-inline-size: none;
   margin-inline: calc(-1 * var(--oct-space-3));
-  color: var(--oct-fg-2);
-  opacity: 0.2;
+  color: var(--oct-accent-fg);
+  opacity: 0.45;
   min-height: 0;
   pointer-events: none;
 }
@@ -227,9 +240,15 @@
     letter-spacing: normal;
   }
 
-  .first-run__title > svg {
-    width: 20px;
-    height: 20px;
+  .first-run__mark {
+    inline-size: 24px;
+    block-size: 24px;
+    border-radius: var(--oct-radius-sm);
+  }
+
+  .first-run__mark > svg {
+    width: 16px;
+    height: 16px;
   }
 
   .first-run__welcome {
@@ -389,7 +408,7 @@
 }
 
 .first-run__summary[data-overall="ready"] .first-run__summary-icon {
-  color: var(--oct-provider-ready, var(--octant-success-text));
+  color: var(--octant-success-text);
 }
 
 .first-run__summary[data-overall="action-required"] .first-run__summary-icon {
@@ -748,7 +767,10 @@ button.first-run__fact-action {
   overflow-wrap: anywhere;
 }
 
+/* The dialog's answers, a step taller than the buttons inside a step. */
 .first-run__actions {
+  --octant-button-h: round(2.286rem, 2px);
+  --octant-button-inset: var(--oct-space-3);
   flex: none;
   padding-block: var(--oct-space-4) var(--oct-space-5);
 }
@@ -814,8 +836,9 @@ button.first-run__fact-action {
   min-width: 0;
 }
 
-/* A row reads from its leading edge, with the radio's own mark before it,
-   separated by the card's inset hairlines rather than harsh per-row boxes. */
+/* A row reads from its leading edge, with the level's own icon before it and a
+   check at the end of the one chosen, separated by the card's inset hairlines
+   rather than harsh per-row boxes. */
 .first-run__mode {
   display: flex;
   align-items: flex-start;
@@ -824,6 +847,7 @@ button.first-run__fact-action {
   inline-size: 100%;
   height: auto;
   min-height: 52px;
+  font-size: var(--oct-text-sm);
   padding: var(--oct-space-3) var(--oct-space-4);
   border: 0;
   border-radius: 0;
@@ -836,17 +860,23 @@ button.first-run__fact-action {
   background-color: var(--oct-elev-subtle);
 }
 
-.first-run__mode-mark {
+/* The icon and the check stand on the name's line. */
+.first-run__mode-icon,
+.first-run__mode-check {
   flex: none;
-  inline-size: 14px;
-  block-size: 14px;
-  margin-block-start: 2px;
-  border: 1.5px solid var(--octant-border-strong);
-  border-radius: var(--oct-radius-pill);
+  margin-block-start: calc((1lh - var(--oct-icon-md)) / 2);
 }
 
-.first-run__mode[aria-checked="true"] .first-run__mode-mark {
-  border: 4px solid var(--octant-text-primary);
+.first-run__mode-icon {
+  color: var(--oct-muted);
+}
+
+.first-run__mode[data-mode="full-access"] .first-run__mode-icon {
+  color: var(--oct-danger-fg);
+}
+
+.first-run__mode-check {
+  margin-inline-start: auto;
 }
 
 .first-run__mode:disabled {

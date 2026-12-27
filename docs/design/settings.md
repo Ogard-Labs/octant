@@ -60,8 +60,9 @@ mark says so, and a form that keeps showing what it saved marks itself with
 
 **Width.** How much room Settings has depends on the sidebar, the side panel
 and a split, so every rule here follows Settings' own width, never the
-window's. The list is 16em wide, at least 224px, and the page's text stands in
-a column of at most 760px, centred in what is left. Below 920px the two take
+window's. The list is about 17em wide, at least 236px, and the page's text stands in
+a column of at most 760px, or 880px where Settings is 1480px wide or more, centred
+in what is left. Below 920px the two take
 turns: the list is Settings' index, with its name where a page's title stands
 and rows 36px tall, and a page replaces it with **Back to Settings** before its
 title. Settings then opens on its index until a page has been used in this
@@ -80,20 +81,43 @@ result or opening a setting directly clears the search, so the destination is
 visible, and focus goes to the row, or to the page's title where a page was
 picked. Usage keeps its own full-window view.
 
-A page of four sections or more that runs past its window has the **On this
-page** row: every section link in page order, wrapping onto a second line where
-the rows' controls end; it never scrolls sideways and hides no link behind a
-menu. A page whose sections are all in view has no row. The pages that can
-reach four sections keep the row's one line from the first paint, so neither a
-section that mounts late nor a taller window moves what stands under it, and
-every other page has no slot for one. The lines are balanced, so the last link
-never sits alone under a full line. It marks the current section as the page
-scrolls, and a link opens any folded section before scrolling to it.
+A page of four sections or more that runs past its window has **On this
+page**: a quiet list of its sections in the empty margin beside the column,
+in page order, drawn only where Settings is at least 1480px wide. It marks the
+section in view as the page scrolls, and a link opens any folded section before
+scrolling to it. In a narrower Settings the margin is not there and neither is
+the list: the search and the page's tabs do its work, and a row of links under
+the title took two lines from every long page. It stands outside the column, so
+nothing it does moves the page.
+
+The search is a row of the list until it is used: its glyph and words stand on
+the rows' own edges and it takes a quiet fill under the pointer, while it has
+focus, with the shared focus edge, and while it holds words.
 
 ## Groups and pages
 
-Long page names wrap in the list. Appearance opens with
-a live workspace preview at the current interface and reading sizes. New
+Long page names wrap in the list. **Appearance** opens on **Theme**: three
+picture cards, Dark, Light and System, each a small window (the rail, the
+sidebar, the page and a composer) in the colours that theme's own preset paints,
+System parted between the two on a slant and saying which it follows now. A
+theme chosen by eye was three words in a tray. **Accent** shows six swatches and
+keeps any other selected swatch visible. **Theme accent** shows and restores the
+preset's own colour. **All colors** reveals the full palette. Custom seed
+swatches retain hex readouts and one-click Reset.
+**Transparency** is one row of three words, Off, Sidebar and Window, whose
+sentence says what shows through now; three drawn cards took a third of the page
+to say the same.
+The background follows the window's glass. Its section opens on
+one row of picture tiles, each a still of what it gives, drawn by that
+background's own renderer: **None**, **Pictures**, **Your photo**, **Pixels**,
+**ASCII** and **Flowing**, since a choice made by eye was a list of words. **None** gives the plain page and keeps every other choice,
+and picking a tile again brings back what it last drew
+([Application ground](application-ground.md)). What tunes the chosen one stands in
+one **Adjust** fold under the tiles, and a renderer loads when its tile is first
+drawn.
+Under the tiles stands the live workspace preview, at the current interface and
+reading sizes: what it shows is what the choices above and below it make, and at
+the top of the page it stood between a person and every setting there. New
 interfaces start at 14px. Keep saved sizes, weights, density and font choices,
 including a saved 13px size. Editor, terminal and transcript sizes stay independent. The preview shows
 project rows, conversation text, a request, the composer and an inspector with
@@ -105,26 +129,11 @@ or as the glass would tint them. Beyond which screen it shows (**Start screen** 
 chosen background with the renderer the window uses, faded toward the foot and calm behind the question and
 the composer as the workspace draws it, so what is seen is what the
 workspace gets; Light, Dark and Glass switches for the preview alone stood beside
-the real ones and answered to neither. The
-small cards that choose Transparency draw the same two tones, see-through where
-the choice would be. Reduced transparency and increased contrast keep
+the real ones and answered to neither. Reduced transparency and increased contrast keep
 the sample opaque. At preview widths up to 680px or 48em, whichever is wider, start with
 the conversation so the saved controls are in reach. **Full preview** expands
 the sample without saving a preference. **Compact preview** folds it back.
-**Theme** offers System, Light and Dark in one segmented control.
-**Accent** shows six swatches and keeps any other selected swatch visible.
-**Theme accent** shows and restores the preset's own colour. **All colors** reveals
-the full palette. Custom seed swatches retain hex readouts and one-click Reset.
-The fonts are set on Settings › Text alone, so one choice has one place; no row
-here points there, since the two pages stand beside each other in the list.
-The background is part of the look, and follows the window's glass. Its section opens on
-one row of picture tiles, each a still of what it gives, drawn by that
-background's own renderer: **None**, **Pictures**, **Your photo**, **Pixels**,
-**ASCII** and **Flowing**, since a choice made by eye was a list of words. **None** gives the plain page and keeps every other choice,
-and picking a tile again brings back what it last drew
-([Application ground](application-ground.md)). What tunes the chosen one stands in
-one **Adjust** fold under the tiles, and a renderer loads when its tile is first
-drawn. Sidebar's
+The fonts are set on the Text tab alone, so one choice has one place. Sidebar's
 Thread rows editor is the sidebar dialog's editor drawn on the page, part for
 part and word for word: the view tabs, the preview with Sample and Your
 threads, the layout line with Compact/Default/Detailed and + Spacer, the four
@@ -138,24 +147,46 @@ The preview shares the sidebar row, typography and density. Its rows keep their
 natural height and scroll when they need more room. The height choices use
 plain labels with this preview. A disabled suggestion switch names the setting
 that enables it in the same row, including for keyboard and touch users.
-The list names each group of pages with a quiet label and
-draws no hairline between groups. When it is taller than its column, it
+The list holds fifteen pages in four groups, parted by a gap and nothing else:
+fifteen rows are read at a glance, and a label over each group made the list a
+third longer. A screen reader hears each group's name. When the list is taller than its column, it
 fades over 24px at the bottom edge while more lies below, and at the top edge
 once scrolled, so a page cut off at its foot reads as a list that scrolls
 rather than as the last page (maintainer request, 2026-11-29); a list that fits
-draws no fade. There are seven groups, each one question a
-person brings to Settings, holding twenty-nine pages in this order (maintainer
-decision, 2026-12-23):
+draws no fade. The groups and pages, in order:
 
-| Group         | Pages, in order                                                                     | The question it answers                                                     |
-| ------------- | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| General       | General · Notifications                                                             | Who you are, app-wide defaults, and what Octant tells you                   |
-| Look          | Appearance · Text · Sidebar · Keybindings                                           | How it looks and is driven                                                  |
-| Models        | Providers & Models · Navigator & background tasks · Voice, images & video · Usage   | Which provider or model answers each job, and what it costs                 |
-| Threads       | Threads · Instructions · Orchestration · Compaction · Worktrees · Editor & terminal | How a thread starts, runs, splits its work, ends and shows its files        |
-| Tools         | Skills & Extensions · Integrations · Browser · Computer use                         | What a running agent may use                                                |
-| Safety        | Permissions · Limits · Secret stores · Memory                                       | What an agent may touch, reach and remember, and how far it runs unattended |
-| This computer | Computers & devices · This computer · Data & storage · Diagnostics · Experimental   | Which computers it talks to, what it stores, and which features to try      |
+| Group     | Pages, in order                                             | The question it answers                                       |
+| --------- | ----------------------------------------------------------- | ------------------------------------------------------------- |
+| Octant    | General · Appearance · Notifications · Keybindings          | Who you are, how it looks, what it tells you and its keys     |
+| Threads   | Models · Threads · Agents & limits · Code & worktrees       | Which model answers, and how a thread starts, runs and ends   |
+| Tools     | Skills & connectors · Browser & apps · Permissions · Memory | What a running agent may use, reach and remember              |
+| Computers | Computers & devices · This computer · Usage                 | Which computers it talks to, what it stores and what it costs |
+
+A page read in one part has that part's name. A page of several has a name of its
+own and shows its parts as tabs under its title, each with the name, the link and
+the search results it had as a page of the list:
+
+| Page                | Its tabs, in order                                                        |
+| ------------------- | ------------------------------------------------------------------------- |
+| General             | General · Experimental                                                    |
+| Appearance          | Appearance · Text · Sidebar                                               |
+| Models              | Providers & Models · Navigator & background tasks · Voice, images & video |
+| Threads             | Threads · Instructions · Compaction                                       |
+| Agents & limits     | Orchestration · Limits                                                    |
+| Code & worktrees    | Worktrees · Editor & terminal                                             |
+| Skills & connectors | MCP & Connectors · Skills · Integrations                                  |
+| Browser & apps      | Browser · Computer use                                                    |
+| Permissions         | Permissions · Secret stores                                               |
+| This computer       | This computer · Data & storage · Diagnostics                              |
+
+The list was thirty rows under seven labels, longer than most windows and
+read from the top each time. Tabs and not one long scroll, because the rule below
+still holds for each: words elsewhere that point to "Settings › Limits" name the
+tab, and the search says the whole way there ("Agents & limits › Limits").
+Below, "page" means what one tab shows. **Computers & devices** has tabs of its
+own (Devices, Connections, Sync & activity), since its parts share one list
+([below](#computers--devices)). The line that says where the page's settings
+apply, when they apply in more than one place, stands at the page's foot.
 
 A page holds the settings of one question. No page holds more than thirty
 settings, and a page of one to three is
@@ -187,9 +218,9 @@ something, and a row whose control is not ready takes focus itself.
 
 - **General** holds your identity, app updates, the background service's own
   switches, what the quit shortcut asks, and the default folder.
-- **Appearance** holds the colour scheme, the window's glass, accessibility,
-  theme import and export, and the background: its tiles, its Adjust fold and
-  where it shows.
+- **Appearance** holds the theme, the window's glass, the background (its
+  tiles, the live preview, its Adjust fold and where it shows), accessibility,
+  and theme import and export.
 - **Text** holds Typography (the interface, code and terminal fonts) and
   Reading (transcript text size and width).
 - **Sidebar** holds the sidebar's width, destinations, headings and rows, and
@@ -282,9 +313,12 @@ simulator and emulator tools Octant ships, each named for what it is (**iOS
 Simulator stream**, **Android emulator stream**), and **Check device tools**. An
 update row's answer ("Up to date", each tool's state) reads under the row's name
 and only its check stands at its end.
-**Integrations** draws one section per service an enabled plugin contributes,
-GitHub, then GitLab, then Linear, and web search last (the data policy, then the
-backends), since a service is what a person comes here to connect. A service is headed by its own mark and name. Its row says
+**Integrations** opens with plain built-in switches (GitHub, GitLab, Git branch
+delivery, second-model pull-request reviewer, and pull-request review guide) so
+turning GitHub or GitLab off keeps its switch visible to turn back on. Below
+them it draws one section per enabled integration (GitHub, then GitLab, then
+Linear), and web search last (the data policy, then the backends), since a
+service is what a person comes here to connect. A service is headed by its own mark and name. Its row says
 whose account Octant reads, with the connection's state word (Connected in green,
 Not connected plain, a failed read in red); it offers one
 main action (**Connect** while nothing is connected) and **Manage**. Manage
@@ -355,8 +389,8 @@ Pause new work, and **Keep the computer awake while agents work** — `Always`
 by default, `While on power`, or `Never`, one row whose one line is a quiet counts-only status
 that reports held, idle, or unavailable and never shows thread titles (live on
 the desktop app, and as of the last load in a window with no desktop app), with
-what it prevents behind its More, since the explanation, the state and More
-stacked to four lines beside one select; **Load readings** is one row whose sentence is the figures, cores, memory and CPU, with the last reading and why new work waits behind its More, because four lines of figures read as a block among one-sentence rows; **Save** is held until a limit differs from the saved one, and how many agents may run at once is on Limits), ahead of the background service (see below); General had
+what it prevents behind its details mark, since the explanation, the state and More
+stacked to four lines beside one select; **Load readings** is one row whose sentence is the figures, cores, memory and CPU, with the last reading and why new work waits behind its details mark, because four lines of figures read as a block among one-sentence rows; **Save** is held until a limit differs from the saved one, and how many agents may run at once is on Limits), ahead of the background service (see below); General had
 opened on those ten rows, before who the person is. General opens on Your identity (the profile, whose Name, Email and Avatar color are rows like every other, the label on the left and the control at the end, because labels above two half-width fields were a third form style), then **Hide account emails and usernames** (off by default, kept on this device only): when it is on, every place this window draws an account email, username or signed-in name shows a placeholder of similar width instead of the value. Click the placeholder, or press Enter or Space, to reveal it; it hides again when that control loses focus, including when its popover closes. The real value is not in the page, its title or its accessible name while it is masked, so copying and a screen reader cannot read it. Stored accounts, what agents see, and other computers stay as they are. The profile editor's own fields stay editable so a name or address can still be typed. The account face draws the person glyph instead of initials while names are hidden; a photo they imported is left. **Your instructions** (a
 multi-line field with its count, limit, a likely-secret warning, and Save,
 read-only where the window cannot change it) and Orchestration, the same field
@@ -394,7 +428,7 @@ changing those choices. Tools off conversations never offer suggestions.
 In reply works with every provider. Prefer provider allows a supported provider to
 make an extra request on the same account. A short note on the row tells
 the person about possible plan or API usage before they choose, even while
-Off. The selector announces this note and **More** explains the extra request.
+Off. The selector announces this note and the row's details mark explains the extra request.
 See [prediction sources](native-harness.md#next-message-predictions) for
 eligibility and fallback. The [composer](thread-view.md) accepts a suggestion
 with Tab or Right Arrow and hides all choices with Escape. Alt or Option with
@@ -461,7 +495,7 @@ that backups made before it still hold the history. With no Project or thread
 chosen it is held, and the row says to choose one.
 What it deletes and keeps, in words ("thread history", "the usage totals") and
 never the store's own ids, waits in the group's **What a purge removes**
-fold under it, since in view it ran to five lines and as the row's More its
+fold under it, since in view it ran to five lines and as the row's details its
 chevron sat indented. A retention window applies when it is chosen, as every other select on
 the page does; a separate Set button under the select pushed the row's sentence
 down. The select shows the window saved for the chosen scope, so the choice in
@@ -694,7 +728,7 @@ images holds transcription (one Transcribe with menu: Off, Apple Speech on
 this Mac where the host can run it, each endpoint's transcription model,
 Other model…, a select at the row's end whose one sentence says what the choice
 does now, since stacked under its sentence it read as a second row style; what
-the row is for and how to name a model wait behind More, since all three ran
+the row is for and how to name a model wait behind the details mark, since all three ran
 to three lines beside the select, and its list lines up with the select's end;
 Apple Speech says whether its model is on this Mac, with a
 Download model button beside the select that fetches it on request), the dictation Language and Your
@@ -723,9 +757,9 @@ endpoint's row says who is signed in, its detail page offers sign out and
 sign in again, and its configuration fixes the base URL and asks for no key. The
 instances, commands, and credentials are the same on every page. A setting lives
 on the page of the thing it changes, and a moved setting keeps answering links
-to its old page. Look holds Appearance (theme, window glass, accessibility and
+to its old page. Appearance holds the look (theme, window glass, accessibility and
 the background), Text (typography, and Reading: transcript text size and width)
-and a separate Sidebar page (layout, plan usage at the icon rail's foot,
+and Sidebar (layout, plan usage at the icon rail's foot,
 destinations, listed in the three places they can have, **Shown**, **Under
 More** (**In the account menu** while the More row is off) and **Hidden**, so
 the page reads as the sidebar will; each row has a handle to drag it by, within
@@ -738,7 +772,7 @@ Headings in the thread list, on by default, sidebar background, and Thread rows:
 list at a time (List, Project tree, the sidebar's own names for its two arrangements), drawn as the sidebar's dialog
 draws it, with the live preview above the layout at a sidebar's width and
 Copy from the other list and Reset at its foot). A page says once what its settings apply to, and only where that differs from
-row to row: one line under the title names what most of them apply to and then
+row to row: one line at the page's foot names what most of them apply to and then
 the exceptions ("Applies to this app, except Default folder, which applies to
 this computer."), the first two and a count when there are more than three; a
 section whose rows all differ is named once by its heading ("except Agents and
@@ -752,17 +786,21 @@ whose closed row names the picture in use, and
 the dials that tune it stand in its Adjust fold. A picture's tile
 takes the room its still and its name need; hover, focus and the picture in
 use are drawn on the still and the name, never as a ground behind the tile.
-The ASCII field's pattern, characters, density and speed sit in that fold. Importing a theme file whose photo is not on this computer leaves the photo out and says so in one quiet line under the import buttons, whose two lines are kept from the first paint, so nothing moves when it fills in. A Pixels ground showing another scene drops the dead photo quietly, since it draws no photo.
+The ASCII field's pattern, characters, density and speed sit in that fold. The starter set menu gains a "From plugins" group, each entry named with its plugin, while installed, trusted and enabled plugins offer grounds; a pick is copied and saved once. Importing a theme file whose photo is not on this computer leaves the photo out and says so in one quiet line under the import buttons, whose two lines are kept from the first paint, so nothing moves when it fills in. A Pixels ground showing another scene drops the dead photo quietly, since it draws no photo.
 Rows in Settings are `SettingRow`; rows everywhere else are `surface-row`. Both
 draw the same hairline. A row has a sentence only when its label and control do
-not already say it, and never one that restates them. **More** (`more`) is for a
-whole further fact with a consequence, never for one clause that belongs in the
-sentence or nowhere: a More on nearly every row gave none of them weight. It says what it holds instead
-(`moreLabel`) where that has a name a person looks for, and a default is named beside a value
-control (`defaultValue`, `atDefault`) rather than in the sentence
-([Design system: Settings page](../../DESIGN.md)). A safety condition, an
-assurance or a cost is never dropped to make a sentence short: its first
-sentence stays on the row and the rest moves behind More.
+not already say it, and never one that restates them. The sentence fits
+one line beside its control at the column's ordinary width, about 70 characters, and a
+section's note fits two lines (maintainer decision, 2026-12-27): most rows ran to two
+and three lines, and a page of twelve settings read as an essay. **Details**
+(`more`) is for a whole further fact with a consequence, never for one clause that
+belongs in the sentence or nowhere. It waits behind one quiet mark, the 16px info
+glyph at the end of the sentence, named "More about" the row for assistive technology;
+as a chevron and the word More it stood on every other row and read before the setting
+did. A default is named beside a value control (`defaultValue`, `atDefault`) rather
+than in the sentence ([Design system: Settings page](../../DESIGN.md)). A safety
+condition, an assurance or a cost is never dropped to make a sentence short: its first
+sentence stays on the row and the rest moves behind the details mark.
 
 **Settings › Limits** opens on one row that says whether anything was changed:
 "All limits are at their defaults", or "3 changed" with **Show changed**, which
@@ -829,8 +867,8 @@ conversation that has read outside content waits for your card. Below Full
 access a suggested one starts paused, or waits for your card under Strict.",
 and the switch
 **Confirm automations an agent repeats in its own thread**, off, whose
-description reads "An agent that sets up a repeating automation in its own thread waits for you to confirm its card." and whose More reads "Off, such an automation is created at once at the level of the turn that set it up. Plan never creates
-one, and under Strict it always waits for your card." Each change is the
+description reads "Off, it starts at once with that turn's access, except under Strict." Plan never creates
+one, and under Strict it always waits for the card. Each change is the
 ordinary journaled settings replacement a local window or a device the host's
 own person paired makes; the server reads each value where it applies.
 
@@ -843,6 +881,14 @@ error instead of retaining another integration's account controls.
 One page says which computers and devices this one knows, how others reach it,
 and what goes on between them (maintainer decision, 2026-12-23: Remote access,
 Octant Connect and Sync each had a list of computers of its own).
+
+The page is read in three tabs of its own, each a question. **Devices** is the
+list and what adds to it; **Connections** is how others reach this computer;
+**Sync & activity** is what goes on between them. As one page it ran to sixteen
+sections, with the links between them in three rows over the list. Every tab
+keeps what was typed or read on it, a link to a setting opens the tab that holds
+it, and what waits for an answer (a paused remote access, a device to accept)
+stands under the tabs whichever is open.
 
 **Your computers and devices** opens the page and holds one row for each:
 devices paired with this computer, computers this app is paired with, those on
@@ -867,13 +913,13 @@ sharing a name stay two rows. With nothing to show the list is the one line
 is off nothing can read its devices, and the line says that instead of calling
 the list empty.
 
-Below the list come, in this order: the set-up guide, **Pair a device**,
-**Other computers**, **Your servers** and **Projects on your servers**, then how
-others reach this computer (**Remote listener**, **Octant Connect**, **Public
-entrance**, **Public links**), then **Connections** and the hub, **Sync**, where
-new work runs, **Access activity**, **Phones receiving notifications** and
-**Agent access**. What waits for an answer (a paused remote access, a device to
-accept, a device that paired unseen) stands above or first in the list.
+Below the list, still on Devices, come the set-up guide, **Pair a device**,
+**Other computers**, **Your servers** and **Projects on your servers**.
+Connections holds **Remote listener**, **Octant Connect**, **Public entrance**,
+**Public links**, the map of **Connections** and the hub. Sync & activity holds
+**Sync**, where new work runs, **Access activity**, **Phones receiving
+notifications** and **Agent access**. A device that paired unseen stands first
+in the list.
 
 The guide, **What do you want to do remotely?**, is there until a device or a
 computer is paired or listed, and whenever a link names it. **Public entrance**
@@ -883,7 +929,7 @@ A paired browser sees the computers it is connected to and the servers, with a
 line on each part that only a window on the computer itself can set up. A
 window Octant manages says once that the Octant app sets these up.
 
-**Connections** in Settings › Computers & devices lists each computer's direct
+**Connections**, the section of that name on the Connections tab, lists each computer's direct
 pairing separately from any background access between computers. Review
 each direction, Project scope, expiry and thread moves before saving. A
 saved link can be revoked here without reconnecting to the other computer.
@@ -976,7 +1022,7 @@ holds. The steps stood open as a page of text, with the checks' buttons and
 add form, the code field with **Pair** beside it at the row's end, and a code
 the desktop app refuses is said in red under the field until it is edited (a
 red card under the group sat apart from the field it was about); making a code from a terminal (`octant pair`) waits
-behind the row's More, since a command in the row's sentence read as running
+behind the row's details mark, since a command in the row's sentence read as running
 text. **Find computers on Tailscale** is the row under it, with **Find
 computers** at its end reading "Looking…" while it runs; what it found follows
 as rows in the same group, each a name over "Found on Tailscale" and its
@@ -988,7 +1034,9 @@ full width of the row below the instructions. The comparison code appears
 there while approval is pending.
 
 A row's action is the Settings secondary button and a destructive one the
-destructive button; the solid one is kept for **Approve** where a request waits
+destructive button, whose label rests in the reading ink and turns to the danger ink
+under the pointer, on focus and while its question is open (a red word on every row
+read before the names did; a destructive group of its own keeps the ink at rest); the solid one is kept for **Approve** where a request waits
 and for **Enable listener…** while the listener is off, so the page never shows
 two. The listener's Hostname, Port and Certificate (and the two PEM fields for
 your own certificate) are rows of one group with their fields at the trailing
@@ -1032,7 +1080,7 @@ one already filled in.
 A paired computer has no route to choose. The app takes a direct address while one
 answers, and otherwise [Octant Connect](octant-connect.md#reaching-a-computer-when-away)
 or the computer's public entrance. While a connection is carried the row adds
-**Through a relay**.
+**Through Octant Connect** or **Through its public entrance**.
 
 **Hub settings** remain available to existing members in Settings › Computers & devices. Pair each new computer directly. Keep pending approvals, removal and
 exit controls available until the group is gone. A browser can open the
@@ -1275,8 +1323,7 @@ older hosts cannot replay settings they do not understand.
 
 **Search.** The search field is always shown at the top of the list, under
 the "Settings" heading, with its shortcut (Cmd/Ctrl+F) at its trailing edge
-until something is typed. The search hint, navigation group labels and
-enabled, unselected choices use secondary ink so they remain legible beside
+until something is typed. The search hint and enabled, unselected choices use secondary ink so they remain legible beside
 selected controls. Every typed word must match the start of a word in
 a row's name, keywords, or page, in any order; filler words ("my", "the")
 are ignored, and everyday words map to the rows' own (dark mode → colour
@@ -1285,12 +1332,12 @@ leaves this machine, connector → MCP). Results rank a row named by the query
 above one that only lists it as a keyword, mark each matched word whole in
 weight rather than a fill (marking only the typed letters split a word in two
 weights), and name the page a row is on ("in Sync", its matched word marked
-too, so a row found by its page shows why). A page whose own name holds the
+too, so a row found by its page shows why; a tab is named with its page, "in
+Agents & limits › Limits"). A page whose own name holds the
 query ("browser", "diagnos") is the first result, with no note beside it (a
 **Page** tag beside "in X" on every other row read as a second kind of note),
 and its rows lead their tier; the list shows exactly the pages the results
-name, in its own order (moving the page's group first put This computer
-above Safety). A query nothing matches keeps the field and draws one grey line,
+name, in its own order, and one with a single matching tab opens on that tab. A query nothing matches keeps the field and draws one grey line,
 **No settings match.**, with a **Clear search** link, like every empty list in
 Settings. When a page's name answers the
 query, a result that matches only in its hidden keywords is dropped, since a
@@ -1686,7 +1733,7 @@ environment variables the person adds to that provider's fixed list under
 Strict (maintainer decision, 2026-11-25).
 Its description says that outside Strict a provider already gets the person's
 environment, that under Strict it gets a short fixed list, and that a variable
-named here, such as GH_TOKEN, joins that list for one provider. The add row's More
+named here, such as GH_TOKEN, joins that list for one provider. The add row's details mark
 says that a provider terminal also runs the shell's startup files, which may set
 credentials again. Outside Strict the list is not read. The empty line reads
 "None added." The list is empty by
@@ -1778,30 +1825,27 @@ controls sit above kit sections (overview, token totals, provider limits,
 breakdown), each a heading, its hairline and its rows on the page's ground,
 and the Settings header is the only title.
 
-## Extension, skill, and Usage cards
-
-**Package downloads** in Settings › Skills & Extensions controls this host's
-provider downloads, provider version checks and pinned Connector packages.
-The [outbound disclosure](host-protocol.md#local-first-traffic-inventory)
-uses the same label. Keep the stored `marketplaceFetchesEnabled` value and
-`marketplace-fetches` setting ID so existing preferences and links still work.
-Library search and skill discovery stay local with the switch in either state.
+## MCP & Connectors, Skills, and Usage cards
 
 Usage totals stand on the page's ground inside Settings, in the kit's flat
 section. Provider create forms and artifact cards use the flat card recipe; in
-Settings the extension and skill collections are plain rows between hairlines,
-and the Library and Installed views share a segmented control on the first
-section's label line, like the Usage tabs. A Library row names
-its item at the row label's 14px medium weight (15px semibold was the heaviest text
-in Settings), names its category only where it differs from the fold it sits in
-(under Featured it names its source, as the category folds do, since the picks
-are mostly Popular and the word stood on nearly every row), and says **High authority** in words only on an item that has it, the level of the
-others kept for assistive technology: dots with one "High" read as an unexplained
-rating. A search or filter that leaves nothing is the section's empty row, **No
-tools match.** with **Clear search** (**Clear filters** while a filter is set),
-as every no-match in Settings says it; a 480px card with an icon, a title, a
-sentence and an outlined button was a look of its own. Network details' lines
-are short paragraphs, not an indented list without marks.
+Settings, **MCP & Connectors** and **Skills** are separate pages in the Tools
+group. **MCP & Connectors** switches cleanly between **Connectors** (curated
+catalog and Cloud documents), **MCP servers** (connected servers, manual setup,
+1-click import from other agent tools on this computer, and a link to
+remembered tool approvals), and **Claude and Codex** (each account's own tools)
+using the same segmented control as Usage. **Skills** renders discovered
+`SKILL.md` skills directly above **Skill folders** without sub-tabs or a
+Marketplace view. A connector row names its item at the row label's 14px medium
+weight (15px semibold was the heaviest text in Settings), names its category
+only where it differs from the fold it sits in (under Featured it names its
+source, as the category folds do, since the picks are mostly Popular and the
+word stood on nearly every row), and says **High authority** in words only on
+an item that has it, the level of the others kept for assistive technology:
+dots with one "High" read as an unexplained rating. A search or filter that
+leaves nothing is the section's empty row, **No tools match.** with **Clear
+search** (**Clear filters** while a filter is set), as every no-match in
+Settings says it.
 
 ## Permissions
 
@@ -1842,7 +1886,7 @@ fold row whose closed line counts them ("11 protected"); open, each group (SSH
 private keys, cloud credentials, and so on) is a row whose sentence names at
 most two of the paths it covers on this host and counts the rest ("+3 more"),
 with the whole list, one path a line, and the channel that replaces them behind
-its More, and a secondary **Remove** button. A path is one unit: the sentence
+its details mark, and a secondary **Remove** button. A path is one unit: the sentence
 breaks only between paths, and a path too long for the line is cut in the
 middle with the whole path in its tooltip, because every path wrapped at its
 spaces made the fold a wall of four- and five-line rows. A path outside

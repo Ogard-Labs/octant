@@ -45,7 +45,7 @@ import {
   pinConnectorAppHosts,
   type CanvasPrototypeRoute,
 } from "../apps/desktop/src/canvasPrototypeProtocol";
-import { observeCanvasPage, sleep } from "./canvas-prototype-observation";
+import { observeCanvasPage, sleep, waitForPageStart } from "./canvas-prototype-observation";
 
 const mode = process.env.OCTANT_PROBE_MODE ?? "";
 const appBlock =
@@ -253,6 +253,7 @@ async function pointerRun(): Promise<never> {
     scaleFactor: 2,
   });
   if (opened.status !== "open") finish({ mode, prepared, opened });
+  await waitForPageStart(() => recorded.bridge);
   await sleep(4000);
   const taken = () =>
     recorded.bridge
@@ -428,10 +429,11 @@ async function uncontainedRun(): Promise<ReadonlyArray<BridgeRecord>> {
     addEventListener("message", (event) => { if (event.source === frame.contentWindow) window.__bridge.push(event.data); });
     document.body.append(frame);
     0`);
+  const heard = async () =>
+    (await window.webContents.executeJavaScript("window.__bridge")) as ReadonlyArray<BridgeRecord>;
+  await waitForPageStart(heard);
   await sleep(watchMs);
-  return (await window.webContents.executeJavaScript(
-    "window.__bridge",
-  )) as ReadonlyArray<BridgeRecord>;
+  return await heard();
 }
 
 app.whenReady().then(async () => {

@@ -12,7 +12,7 @@ import type {
   MediaToolHostPort,
   MediaTranscriptionHostPort,
   MediaTranscriptionOutcome,
-} from "@octant/plugin-api/media-tools";
+} from "@octant/plugin-host/ports/media-tools";
 import {
   TRANSCRIBE_MEDIA_TOOL_PLUGIN,
   TRANSCRIBE_TOOL_NAME,

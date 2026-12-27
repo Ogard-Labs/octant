@@ -34,9 +34,21 @@ export const bot24: IconDrawing = {
   box: 24,
   line: "M12 2.75v4M5.25 7.25h13.5a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2H5.25a2 2 0 0 1-2-2v-8.5a2 2 0 0 1 2-2ZM.75 12v3M23.25 12v3M8.75 12v3M15.25 12v3",
 };
+// Navigator: a solid head with a ball on its antenna, so it stands apart from
+// an agent's outlined one. Whole pixels throughout.
+export const navigatorBot16: IconDrawing = {
+  box: 16,
+  evenOdd: true,
+  fill: "M8 0a2 2 0 0 1 1 3.73V5h2.5A2.5 2.5 0 0 1 14 7.5V8h1a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1h-1v.5a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 2 12.5V12H1a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1h1v-.5A2.5 2.5 0 0 1 4.5 5H7V3.73A2 2 0 0 1 8 0ZM4 9v2a1 1 0 0 0 2 0V9a1 1 0 0 0-2 0ZM10 9v2a1 1 0 0 0 2 0V9a1 1 0 0 0-2 0Z",
+};
 export const braces16: IconDrawing = {
   box: 16,
   line: "M6.25 2.25H5.5a1.75 1.75 0 0 0-1.75 1.75v2.25A1.75 1.75 0 0 1 2 8a1.75 1.75 0 0 1 1.75 1.75V12a1.75 1.75 0 0 0 1.75 1.75h.75M9.75 2.25h.75a1.75 1.75 0 0 1 1.75 1.75v2.25A1.75 1.75 0 0 0 14 8a1.75 1.75 0 0 0-1.75 1.75V12a1.75 1.75 0 0 1-1.75 1.75h-.75",
+};
+// Two pages standing side by side.
+export const columnsTwo16: IconDrawing = {
+  box: 16,
+  line: "M2.75 1.75h2.5a1 1 0 0 1 1 1v10.5a1 1 0 0 1-1 1h-2.5a1 1 0 0 1-1-1V2.75a1 1 0 0 1 1-1ZM10.75 1.75h2.5a1 1 0 0 1 1 1v10.5a1 1 0 0 1-1 1h-2.5a1 1 0 0 1-1-1V2.75a1 1 0 0 1 1-1Z",
 };
 export const chevronsUpDown16: IconDrawing = {
   box: 16,
@@ -98,6 +110,11 @@ export const loader16: IconDrawing = { box: 16, line: "M8 1.75A6.25 6.25 0 1 1 1
 export const mic16: IconDrawing = {
   box: 16,
   line: "M8 1.25A2.25 2.25 0 0 1 10.25 3.5v4a2.25 2.25 0 0 1-4.5 0v-4A2.25 2.25 0 0 1 8 1.25ZM3.25 7.5a4.75 4.75 0 0 0 9.5 0M8 12.25v2.5",
+};
+// A keyboard: the family has only the prompt a terminal shows.
+export const keyboard16: IconDrawing = {
+  box: 16,
+  line: "M2.75 3.25h10.5a1.5 1.5 0 0 1 1.5 1.5v6.5a1.5 1.5 0 0 1-1.5 1.5H2.75a1.5 1.5 0 0 1-1.5-1.5v-6.5a1.5 1.5 0 0 1 1.5-1.5ZM4.75 6.75h.01M8 6.75h.01M11.25 6.75h.01M5.75 9.75h4.5",
 };
 export const move16: IconDrawing = {
   box: 16,

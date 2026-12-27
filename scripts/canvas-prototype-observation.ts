@@ -1,31 +1,43 @@
 export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+// A busy CI Mac can take longer to start a page than the nine-second watch.
+const START_MS = 30_000;
+type Bridge = ReadonlyArray<{ readonly type?: string }>;
+type PageStart = "ready" | "startup-timeout" | "closed";
 export type CanvasObservation = "observed" | "startup-timeout" | "closed";
 
-interface Recording {
-  readonly bridge: ReadonlyArray<{ readonly type?: string }>;
+interface Surface {
   readonly frames: { readonly count: number };
   readonly closed: boolean;
 }
 
-// An accepted open only queues work in the host. A frame can precede the page
-// script and a heartbeat can precede paint. Give the page its full watch period
-// once both have happened, within the parent probe's 60-second deadline.
-export async function observeCanvasPage(
-  recording: Recording,
-  watchMs: number,
-): Promise<CanvasObservation> {
-  const deadline = performance.now() + 15_000;
+// The pointer and control probes wait for a heartbeat. Containment also
+// requires a frame. The two signals can arrive in either order and share
+// one deadline so a slow start cannot consume the observation period.
+export async function waitForPageStart(
+  bridge: () => Bridge | Promise<Bridge>,
+  surface?: Surface,
+): Promise<PageStart> {
+  const deadline = performance.now() + START_MS;
   while (performance.now() < deadline) {
-    if (recording.closed) return "closed";
+    if (surface?.closed) return "closed";
     if (
-      recording.frames.count > 0 &&
-      recording.bridge.some((message) => message.type === "heartbeat")
+      (surface === undefined || surface.frames.count > 0) &&
+      (await bridge()).some((message) => message.type === "heartbeat")
     ) {
-      await sleep(watchMs);
-      return recording.closed ? "closed" : "observed";
+      return "ready";
     }
     await sleep(50);
   }
   return "startup-timeout";
+}
+
+export async function observeCanvasPage(
+  recording: Surface & { readonly bridge: Bridge },
+  watchMs: number,
+): Promise<CanvasObservation> {
+  const start = await waitForPageStart(() => recording.bridge, recording);
+  if (start !== "ready") return start;
+  await sleep(watchMs);
+  return recording.closed ? "closed" : "observed";
 }

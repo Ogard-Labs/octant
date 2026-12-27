@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   publicLinkMenuLabel,
   readyShareTrigger,
+  showsCardQuestion,
   showsFixtureCanvasTab,
   showsOwnedSharePayload,
   showsPublicShareKind,
@@ -86,7 +87,7 @@ describe("the packaged Canvas tab", () => {
 });
 
 describe("the packaged export panel", () => {
-  it.each(["sharehtml.org — Ready", "sharehtml.org - Ready"])(
+  it.each(["sharehtml.org — Ready", "sharehtml.org - Ready", "sharehtml.org —Ready"])(
     "finds the trigger read as %s",
     (text) => {
       expect(readyShareTrigger([{ text: "Destination" }, { text }])).toBe(text);
@@ -149,5 +150,24 @@ describe("packaged Canvas approval card", () => {
     expect(showsOwnedSharePayload(card(title))).toBe(false);
     expect(showsOwnedSharePayload(card(kind))).toBe(false);
     expect(showsOwnedSharePayload(card(kind, '"title": "Monthly signups brief",'))).toBe(false);
+  });
+});
+
+describe("packaged Canvas approval card", () => {
+  const question = "Export to Public link";
+
+  it.each(["Export to Public link", "• Export to Public link", " ® Export to Public link"])(
+    "finds the question beside its shield in %j",
+    (text) => {
+      expect(showsCardQuestion([{ text: "Export" }, { text }], question)).toBe(true);
+    },
+  );
+
+  it("refuses a longer row, another destination and a question shown twice", () => {
+    expect(showsCardQuestion([{ text: "Export to Public link failed" }], question)).toBe(false);
+    expect(showsCardQuestion([{ text: "• Export to Notion" }], question)).toBe(false);
+    expect(showsCardQuestion([{ text: question }, { text: `• ${question}` }], question)).toBe(
+      false,
+    );
   });
 });

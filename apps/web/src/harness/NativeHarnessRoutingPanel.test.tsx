@@ -1009,7 +1009,7 @@ describe("NativeHarnessRoutingPanel helpers of threads you start", () => {
     expect(row).toHaveAttribute("data-setting-id", "helpers-of-started-threads");
     expect(within(row).getByRole("combobox", { name })).toHaveTextContent("Thread's model");
     expect(row).toHaveTextContent(
-      "An agent runs on its thread's model unless you choose model roles, and a model tagged in a message always wins.",
+      "Agents use the thread's model or model roles, and a model tagged in a message wins.",
     );
     // The default is named beside the select only once the choice differs.
     expect(within(row).getByText("Default Thread's model")).toHaveAttribute(
@@ -1163,9 +1163,7 @@ describe("NativeHarnessRoutingPanel choosing agent models per thread", () => {
     const row = await screen.findByRole("group", { name: `${name} setting` });
     expect(row).toHaveAttribute("data-setting-id", "agent-models-per-thread");
     expect(within(row).getByRole("switch", { name })).not.toBeChecked();
-    expect(row).toHaveTextContent(
-      "Adds an Agents row to the model picker of a thread you start, where you choose the model its agents run on.",
-    );
+    expect(row).toHaveTextContent("Adds an Agents row to a new thread's model picker.");
     const helpers = screen.getByRole("group", { name: "Agents in threads you start setting" });
     expect(helpers.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
   });

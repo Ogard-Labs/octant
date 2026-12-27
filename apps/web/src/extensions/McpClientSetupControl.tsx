@@ -168,7 +168,7 @@ function McpClientSetupDialog(
   // form must not say that none is.
   const linkFirst =
     secretStores === undefined && props.setup.secretStoreAvailable
-      ? "A client secret is chosen in Settings › Skills & Extensions on that computer's own window."
+      ? "A client secret is chosen in Settings › MCP & Connectors on that computer's own window."
       : undefined;
   const submit = async (event: FormEvent) => {
     event.preventDefault();

@@ -40,6 +40,7 @@ import {
 import { ROUTINE_HOST_SCOPE_ID } from "../routineHostScope";
 import type { ExtensionPackageStore } from "./extensionPackageStore";
 import { composeSelectedExtensionCapabilities } from "./extensionAddressingService";
+import type { SkillDirectoryContext } from "./skillDiscoveryService";
 
 export interface ExtensionMaterialLoaderPort {
   load(input: {
@@ -119,6 +120,12 @@ export function createStoredExtensionMaterialLoader(
       readonly componentId: string;
       readonly scope: ExtensionEffectiveSnapshot["scope"];
     }) => ReadonlyArray<ProviderToolDefinition>;
+    /**
+     * Host-internal skill package directory lookup. Appended to skill
+     * instructions in Work and Code turns so agents can read sibling
+     * `references/`, `scripts/`, and `assets/` files; never included in Chat.
+     */
+    readonly skillDirectoryContext?: (skillId: string) => SkillDirectoryContext | undefined;
   } = {},
 ): ExtensionMaterialLoaderPort {
   return {
@@ -132,7 +139,15 @@ export function createStoredExtensionMaterialLoader(
         if (record?.instructions === undefined || record.effectiveState.kind !== "effective") {
           throw new Error("Standalone skill instructions are unavailable.");
         }
-        return { context: { kind: "skill-instructions", text: record.instructions }, tools: [] };
+        const dirContext =
+          effectiveSnapshot.scope.mode === "work" || effectiveSnapshot.scope.mode === "code"
+            ? options.skillDirectoryContext?.(skillId)
+            : undefined;
+        const text =
+          dirContext === undefined
+            ? record.instructions
+            : formatSkillInstructionsWithDirectory(record.instructions, dirContext);
+        return { context: { kind: "skill-instructions", text }, tools: [] };
       }
       if (source.kind !== "plugin-package") {
         throw new Error("Extension material source is unavailable.");
@@ -174,6 +189,19 @@ export function createStoredExtensionMaterialLoader(
       return { context: { kind: "skill-instructions", text }, tools: [] };
     },
   };
+}
+
+function formatSkillInstructionsWithDirectory(
+  instructions: string,
+  context: SkillDirectoryContext,
+): string {
+  const lines = [`Skill directory: ${context.directory}`];
+  if (context.companionDirectories.length > 0) {
+    lines.push(
+      `Companion directories: ${context.companionDirectories.map((name) => `${name}/`).join(", ")}`,
+    );
+  }
+  return `${instructions.trimEnd()}\n\n---\n${lines.join("\n")}`;
 }
 
 /**

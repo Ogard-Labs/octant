@@ -156,7 +156,8 @@ describe("SideChatWorkspaceTab", () => {
         threadMentionClient={mentionClientStub()}
       />,
     );
-    expect(await screen.findByText(/Ask about this thread: its conversation/)).toBeVisible();
+    expect(await screen.findByText("Ask about this thread")).toBeVisible();
+    expect(screen.getByText(/It can read the conversation, folder, files/)).toBeVisible();
     empty.unmount();
 
     const started = chatClientStub({
@@ -202,7 +203,7 @@ describe("SideChatWorkspaceTab", () => {
     // Only once the thread's own message is on screen is the view loaded; the
     // notice was absent before that for a different reason.
     await screen.findByText("What changed?");
-    expect(screen.queryByText(/Ask about this thread/)).toBeNull();
+    expect(screen.queryByText(/Ask about this thread|It can read/)).toBeNull();
   });
 
   it("renders the sidecar without it appearing in any ordinary Chat listing", async () => {

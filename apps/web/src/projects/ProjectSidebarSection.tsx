@@ -63,7 +63,7 @@ import { ProjectMark } from "./ProjectMark";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantContextMenu } from "../ui/base/OctantContextMenu";
-import { RAIL_PROJECT_LIMIT } from "../shell/SidebarRail";
+import { RAIL_FULL_REASON, RAIL_PROJECT_LIMIT } from "../shell/SidebarRail";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantField, OctantFieldLabel } from "../ui/base/OctantField";
@@ -90,7 +90,6 @@ import {
   ALL_CODE_PROJECTS_VIEW_ID,
   ALL_CODE_PROJECTS_VIEW_NAME,
   DEFAULT_CODE_PROJECT_VIEW_COLOR,
-  DEFAULT_CODE_PROJECT_VIEW_ICON,
   SHARED_VIEW_PREFIX,
   withSharedProjectViews,
   type SharedProjectViews,
@@ -158,7 +157,11 @@ import {
   SIDEBAR_THREAD_STATUS_ORDER,
   tallySidebarProjectStatus,
 } from "@octant/domain/sidebar-thread-status-policy";
-import { THREAD_STATUS_PRESENTATION, type StatusTone } from "@octant/theme/status-presentation";
+import {
+  ASK_PRESENTATION,
+  THREAD_STATUS_PRESENTATION,
+  type StatusTone,
+} from "@octant/theme/status-presentation";
 import {
   groupThreadsByProject,
   nestFollowUpThreads,
@@ -183,6 +186,7 @@ import {
   sidebarRowShowsComputer,
   sidebarThreadRowLabel,
   similarTitles,
+  type SidebarThreadRowState,
 } from "./SidebarThreadRowContent";
 import { threadRowMenuIsEmpty, type ThreadRowActions } from "./ThreadRowMenu";
 import {
@@ -286,9 +290,25 @@ const PROJECT_VIEW_FILTER_KIT: ProjectViewFilterKit = {
 /** The state headings wear their state's ink on a dot; the other headings are grey. */
 const GROUP_TONE: Readonly<Record<string, StatusTone>> = {
   [NEEDS_YOU_GROUP_ID]: THREAD_STATUS_PRESENTATION.attention.tone,
-  [WORKING_GROUP_ID]: THREAD_STATUS_PRESENTATION.working.tone,
   [FINISHED_GROUP_ID]: THREAD_STATUS_PRESENTATION.unread.tone,
 };
+
+/**
+ * What a row says of its state under a heading that already says it. A finished
+ * row leaves the word and its mark to the heading and keeps its age; one that
+ * needs the person says what it asks for instead. The spoken name says it all.
+ */
+function stateUnderHeading(
+  state: SidebarThreadRowState | undefined,
+  heading: string | undefined,
+  asks: "approval" | "user-input" | undefined,
+): SidebarThreadRowState | undefined {
+  if (state?.status === "unread" && heading === FINISHED_GROUP_ID) return undefined;
+  if (state?.status === "attention" && heading === NEEDS_YOU_GROUP_ID) {
+    return { ...state, word: ASK_PRESENTATION[asks ?? "approval"].label };
+  }
+  return state;
+}
 
 /** Thread rows a Project or the Chats group shows before folding behind Show more. */
 const SIDEBAR_THREAD_LIMIT = 8;
@@ -326,9 +346,6 @@ function CodeProjectViewGlyph(props: {
  * read as data loss.
  */
 const FILTERED_THREADS_EMPTY_MESSAGE = "No threads match. Nothing was deleted. Clear the filters.";
-
-/** Why Pin to rail is disabled once the rail holds as many Projects as it draws. */
-const RAIL_FULL_REASON = `The rail holds ${RAIL_PROJECT_LIMIT} Projects`;
 
 const PROJECT_SORT_ITEMS: ReadonlyArray<OctantMenuItem> = [
   {
@@ -462,8 +479,8 @@ export interface ProjectSidebarSectionProps {
   }>;
   /**
    * Whether the list groups its rows under state headings (Settings ›
-   * Sidebar), which it does until the person turns them off. Off, it is one
-   * run of rows under its pins.
+   * Sidebar). Off, as it is until the person turns them on, it is one run of
+   * rows under its pins.
    */
   readonly statusHeadings?: boolean;
   /** The groups that stand under this list, and what their folds are kept under. */
@@ -783,7 +800,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     viewGrouping === "project"
       ? []
       : groupProjectsForView(projectRows, viewGrouping, props.projectViewEnvironments);
-  const statusHeadings = props.statusHeadings !== false;
+  const statusHeadings = props.statusHeadings === true;
   const activity = useMemo(() => {
     if (arrangement === "projects") return { groups: [], working: [] };
     const projects = visibleProjects.map((project) => ({
@@ -897,13 +914,6 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     projectViewState !== undefined &&
     listedActiveProjects.length > 0;
   const hasCustomProjectViews = projectViewsAvailable && projectViewState.views.length > 0;
-  const showingProjectsSection =
-    !(nestThreads && activityView) &&
-    (viewGrouping === "project" || listedActiveProjects.length === 0);
-  const projectsSectionVisible =
-    !showFilteredThreadsEmpty &&
-    showingProjectsSection &&
-    !(ordinary.length === 0 && hideEmptyProjects);
   const showArchivedProjects =
     (currentFilters === undefined || currentFilters.lifecycle === "active") &&
     listedArchivedProjects.length > 0;
@@ -931,15 +941,8 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
   function renderProjectGroup(
     label: string,
     projects: ReadonlyArray<ProjectSummary>,
-    options: { readonly allowAdd?: boolean } = {},
+    options: { readonly allowAdd?: boolean; readonly headed?: boolean } = {},
   ): React.ReactNode {
-    const inlineFilterMenu =
-      options.allowAdd === true &&
-      projectViewsAvailable &&
-      !hasCustomProjectViews &&
-      projectsSectionVisible
-        ? projectViewFilterMenu
-        : undefined;
     return (
       <ProjectGroup
         key={label}
@@ -975,7 +978,8 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
           ? { onAddProject: props.onAddProject }
           : {})}
         {...(options.allowAdd === true && listTools === null ? { foldAll } : {})}
-        {...(inlineFilterMenu === undefined ? {} : { filterMenu: inlineFilterMenu })}
+        // The row of views above the tree is its heading.
+        headed={options.headed !== false || !projectViewsAvailable}
         {...(options.allowAdd === true && !projectViewsAvailable
           ? { onSortChange: setProjectSort }
           : {})}
@@ -1055,14 +1059,12 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
     onSelectThread === undefined
       ? []
       : [snoozedShelf, settledShelf].filter((shelf) => shelf.threads.length > 0);
-  // Under its state headings the list is one run from Pinned to Settled.
-  // Without them the running and put-away threads keep the foot.
-  const footLabels =
-    listsThreads && !(arrangement === "status" && statusHeadings)
-      ? [...(activity.working.length > 0 ? [workingShelf] : []), ...shelves].map(
-          (group) => group.label,
-        )
-      : [];
+  // The running and put-away threads keep the foot in every arrangement. The
+  // tree lists the running ones under their Projects.
+  const footLabels = [
+    ...(listsThreads && activity.working.length > 0 ? [workingShelf] : []),
+    ...shelves,
+  ].map((group) => group.label);
   const showFoot = onSelectThread !== undefined && footLabels.length > 0;
   const foldableIds = foldersView
     ? // Each folder keeps a fold of its own, with the folder.
@@ -1251,12 +1253,13 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
         }
         state={projectViewState}
         {...(showListSwitch ? { arrangement, onArrangementChange: showArrangement } : {})}
+        {...(props.onAddProject === undefined ? {} : { onAddProject: props.onAddProject })}
         foldAll={foldAll}
         rangeOpen={filterRangeOpen}
         onRangeOpenChange={setFilterRangeOpen}
       />
     </div>
-  ) : projectViewsAvailable && !projectsSectionVisible ? (
+  ) : projectViewsAvailable ? (
     <div className="project-nav__toolbar project-nav__quiet-head">
       {/* The archived list says so in its heading, not only in the filter's
           dot, and the way back is one click beside it. */}
@@ -1286,19 +1289,7 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
         ) : null}
         {foldAll}
         {projectViewFilterMenu}
-        {props.onAddProject === undefined ? null : (
-          <OctantButton
-            aria-label="Add Project"
-            className="project-section__add"
-            onClick={props.onAddProject}
-            size="icon-sm"
-            title="Add Project"
-            type="button"
-            variant="ghost"
-          >
-            <Plus aria-hidden="true" size={16} />
-          </OctantButton>
-        )}
+        {props.onAddProject === undefined ? null : <AddProjectButton onAdd={props.onAddProject} />}
       </div>
     </div>
   ) : showListSwitch && !projectViewsAvailable ? (
@@ -1330,13 +1321,9 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
               }}
             >
               <div className="project-nav__list">
-                {/* Views sort and filter Projects; with none yet the row only said
-              "All Projects" over a heading that said "Projects" again. The
-              Projects/Activity switch shares the row so the list's two
-              questions, which Projects and which arrangement, sit together.
-              The row stands in the same place in every arrangement: when the
-              Project tree moved it into its heading, pressing the switch threw
-              the switch itself 62px left and 20px down from under the pointer. */}
+                {/* The list's name or its saved views, and its tools. The row stands
+                    in the same place in every arrangement, so the menu that changes
+                    the arrangement never leaves the pointer. */}
                 {listTools === null ? null : <SidebarHeadScope>{listTools}</SidebarHeadScope>}
                 {showPinSlot ? <SidebarRowDropSlot label="Pinned" zone="pinned" /> : null}
                 <OctantDialogPresence>
@@ -1613,9 +1600,10 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
                       produces no sections. A filtered catalog can still have Projects. */}
                     {viewGrouping === "project" || listedActiveProjects.length === 0
                       ? [
-                          renderProjectGroup("Pinned", pinned),
+                          renderProjectGroup("Pinned", pinned, { headed: false }),
                           renderProjectGroup("Projects", ordinary, {
                             allowAdd: true,
+                            headed: false,
                           }),
                         ]
                       : groupedViewProjects.map((group) =>
@@ -1701,13 +1689,12 @@ function ProjectSidebarList(props: ProjectSidebarSectionProps) {
                 ) : null}
               </div>
               {showFoot ? (
-                // With no state headings above, running, snoozed and settled
-                // threads sit at the foot of the list, in that order, where they
-                // stay in sight however far the rows above scroll, and do not
-                // move those rows as their turns start and end. Each thread is
-                // listed once: here, or above.
+                // Running, snoozed and settled threads sit at the foot of the
+                // list, in that order, where they stay in sight however far the
+                // rows above scroll, and do not move those rows as their turns
+                // start and end. Each thread is listed once: here, or above.
                 <div aria-label={footLabels.join(", ")} className="sidebar-live-dock" role="group">
-                  {activity.working.length === 0 ? null : (
+                  {!listsThreads || activity.working.length === 0 ? null : (
                     <SidebarRowLayoutContext.Provider
                       value={feedRowLayout ?? resolvedRowLayouts.activity}
                     >
@@ -1761,6 +1748,22 @@ function projectThreadListId(projectId: ProjectId): string {
   return `project-threads-${String(projectId)}`;
 }
 
+function AddProjectButton(props: { readonly onAdd: () => void }) {
+  return (
+    <OctantButton
+      aria-label="Add Project"
+      className="project-section__add"
+      onClick={props.onAdd}
+      size="icon-sm"
+      title="Add Project"
+      type="button"
+      variant="ghost"
+    >
+      <Plus aria-hidden="true" size={16} />
+    </OctantButton>
+  );
+}
+
 function ProjectGroup(props: {
   /** Every visible Project, across sections, for telling same-named ones apart. */
   readonly allProjects: ReadonlyArray<ProjectSummary>;
@@ -1777,9 +1780,10 @@ function ProjectGroup(props: {
   readonly onOpenContextHealth?: (projectId: ProjectId, opener: HTMLElement) => void;
   readonly hideWhenEmpty?: boolean;
   readonly label: string;
-  /** The list's own tools, where this heading carries them: every fold at once, and the filters. */
+  /** False keeps the heading for a screen reader only, under a row that already names the list. */
+  readonly headed: boolean;
+  /** Folds or opens every group at once, where this heading carries it. */
   readonly foldAll?: ReactNode;
-  readonly filterMenu?: ReactNode;
   readonly onAddProject?: () => void;
   readonly onArchive: (projectId: ProjectId) => void;
   readonly onColorChange?: (projectId: ProjectId, color: ProjectColor | null) => void;
@@ -1810,44 +1814,36 @@ function ProjectGroup(props: {
   }
   return (
     <section aria-label={props.label} className="project-section">
-      <div className="project-section__header sidebar-section">
-        <h2>{props.label}</h2>
-        {(props.foldAll ?? null) === null &&
-        props.filterMenu === undefined &&
-        props.onAddProject === undefined &&
-        (props.onSortChange === undefined || props.sort === undefined) ? null : (
-          <div className="project-section__header-actions">
-            {props.foldAll}
-            {props.filterMenu}
-            {props.onSortChange === undefined || props.sort === undefined ? null : (
-              <OctantMenu
-                items={PROJECT_SORT_ITEMS}
-                onValueChange={(value) => {
-                  if (value === "manual" || value === "updated" || value === "name") {
-                    props.onSortChange?.(value);
-                  }
-                }}
-                trigger={<Ellipsis aria-hidden="true" size={16} />}
-                triggerLabel="Project organization"
-                value={props.sort}
-              />
-            )}
-            {props.onAddProject === undefined ? null : (
-              <OctantButton
-                aria-label="Add Project"
-                className="project-section__add"
-                onClick={props.onAddProject}
-                size="icon-sm"
-                title="Add Project"
-                type="button"
-                variant="ghost"
-              >
-                <Plus aria-hidden="true" size={16} />
-              </OctantButton>
-            )}
-          </div>
-        )}
-      </div>
+      {props.headed ? (
+        <div className="project-section__header sidebar-section">
+          <h2>{props.label}</h2>
+          {(props.foldAll ?? null) === null &&
+          props.onAddProject === undefined &&
+          (props.onSortChange === undefined || props.sort === undefined) ? null : (
+            <div className="project-section__header-actions">
+              {props.foldAll}
+              {props.onSortChange === undefined || props.sort === undefined ? null : (
+                <OctantMenu
+                  items={PROJECT_SORT_ITEMS}
+                  onValueChange={(value) => {
+                    if (value === "manual" || value === "updated" || value === "name") {
+                      props.onSortChange?.(value);
+                    }
+                  }}
+                  trigger={<Ellipsis aria-hidden="true" size={16} />}
+                  triggerLabel="Project organization"
+                  value={props.sort}
+                />
+              )}
+              {props.onAddProject === undefined ? null : (
+                <AddProjectButton onAdd={props.onAddProject} />
+              )}
+            </div>
+          )}
+        </div>
+      ) : (
+        <h2 className="sr-only">{props.label}</h2>
+      )}
       {props.projects.length === 0 ? (
         <p className="project-nav__empty" role="status">
           No Projects yet.
@@ -2288,7 +2284,7 @@ function ActivityThreadList(props: {
               // by a drag aimed at a pane that ended over the list, or by one
               // dropped back where it started.
               {...(group.id === PINNED_GROUP_ID ? { inPinnedGroup: true } : {})}
-              {...(group.id === FINISHED_GROUP_ID ? { underFinished: true } : {})}
+              {...(group.unheaded === true ? {} : { headedBy: group.id })}
               actions={commands}
               isOpen={openThreadSet?.has(projectThreadRowKey(thread)) === true}
               key={projectThreadRowKey(thread)}
@@ -2309,7 +2305,7 @@ function ActivityThreadList(props: {
             foldedMarks={
               // A state heading says what is in it. Pinned and Earlier hold
               // threads in any state, so they say it as a folded Project does.
-              GROUP_TONE[group.id] === undefined ? (
+              GROUP_TONE[group.id] === undefined && group.id !== WORKING_GROUP_ID ? (
                 <ProjectStatusMarks threads={group.threads} />
               ) : null
             }
@@ -2371,8 +2367,8 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
   /** Another thread in the list starts with the same two words. */
   readonly similarTitle?: boolean;
   readonly thread: SidebarActivityThread;
-  /** The row stands under the Finished heading, which says the word for it. */
-  readonly underFinished?: boolean;
+  /** The heading the row stands under, which says a state for every row below it. */
+  readonly headedBy?: string;
 }) {
   const shows = useSidebarRowProperties();
   const layout = useSidebarRowLayout();
@@ -2452,12 +2448,7 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
         now,
       })
     : NO_THREAD_ROW_STATE;
-  // Under the Finished heading a finished row leaves the word and its mark to
-  // the heading and keeps its age. Its spoken name still says it.
-  const shownState =
-    props.underFinished === true && rowState.state?.status === "unread"
-      ? undefined
-      : rowState.state;
+  const shownState = stateUnderHeading(rowState.state, props.headedBy, props.thread.awaitingKind);
   const workingLine = useWorkingRowLine(
     props.thread,
     showsLiveStep && rowState.state?.status === "working",
@@ -2647,6 +2638,7 @@ function CodeProjectViewSwitcher(props: {
   readonly onArrangementChange?: (arrangement: SidebarThreadArrangement) => void;
   /** Folds or opens every group of the list at once. */
   readonly foldAll: ReactNode;
+  readonly onAddProject?: () => void;
   /** Whether the custom activity range dialog is open; held by the sidebar. */
   readonly rangeOpen: boolean;
   readonly onRangeOpenChange: (open: boolean) => void;
@@ -2655,7 +2647,8 @@ function CodeProjectViewSwitcher(props: {
   const allProjectsView = {
     id: ALL_CODE_PROJECTS_VIEW_ID,
     name: ALL_CODE_PROJECTS_VIEW_NAME,
-    icon: DEFAULT_CODE_PROJECT_VIEW_ICON,
+    // Every Project at once, not one folder.
+    icon: "layers",
     color: DEFAULT_CODE_PROJECT_VIEW_COLOR,
   } as const;
   const options: ReadonlyArray<Pick<CodeProjectView, "id" | "name" | "icon" | "color">> = [
@@ -2664,20 +2657,6 @@ function CodeProjectViewSwitcher(props: {
   ];
   const active =
     options.find((option) => option.id === props.state.activeViewId) ?? allProjectsView;
-  const newViewButton = (
-    <OctantTooltip label="New project view">
-      <OctantButton
-        aria-label="New project view"
-        className="code-project-views__new"
-        onClick={props.onCreate}
-        size="icon"
-        type="button"
-        variant="bare"
-      >
-        <Plus aria-hidden="true" size={16} />
-      </OctantButton>
-    </OctantTooltip>
-  );
   const contextItemsFor = (
     view: Pick<CodeProjectView, "id" | "name">,
   ): ReadonlyArray<OctantMenuItem> => [
@@ -2712,7 +2691,6 @@ function CodeProjectViewSwitcher(props: {
               view={option}
             />
           ))}
-          {newViewButton}
         </div>
       ) : (
         <div className="code-project-views__row">
@@ -2774,6 +2752,7 @@ function CodeProjectViewSwitcher(props: {
         filters={props.filters}
         onChange={props.onFiltersChange}
         onCreateView={props.onCreate}
+        {...(props.onAddProject === undefined ? {} : { onAddProject: props.onAddProject })}
         presentation={props.presentation}
         {...(props.onPresentationChange === undefined
           ? {}
@@ -2790,8 +2769,9 @@ function CodeProjectViewSwitcher(props: {
 }
 
 /**
- * One project view in the rail: click to switch to it, right-click to ask about
- * it.
+ * One saved view in the row above the list: click to switch to it, right-click
+ * to ask about it. The one the list shows says its name; the others are their
+ * icon alone, and their tooltip names them.
  *
  * The count and the two edits used to sit pinned under the rail, describing
  * whichever view happened to be active. There they read as a permanent part of
@@ -2839,6 +2819,9 @@ function CodeProjectViewChip(props: {
           variant="bare"
         >
           <CodeProjectViewGlyph color={props.view.color} icon={props.view.icon} />
+          {props.selected ? (
+            <span className="code-project-views__name">{props.view.name}</span>
+          ) : null}
         </OctantButton>
       </OctantTooltip>
     </OctantContextMenu>
@@ -2851,6 +2834,7 @@ function ProjectViewFilterMenu(props: {
   readonly filters: ProjectViewFilters;
   readonly onChange: (filters: ProjectViewFilters) => void;
   readonly onCreateView?: () => void;
+  readonly onAddProject?: () => void;
   readonly presentation: ProjectViewSwitcherPresentation;
   readonly onPresentationChange?: (presentation: ProjectViewSwitcherPresentation) => void;
   readonly coordinatorFilter?: CoordinatorFilter | undefined;
@@ -2921,6 +2905,7 @@ function ProjectViewFilterMenu(props: {
                 kit={PROJECT_VIEW_FILTER_KIT}
                 onChange={props.onChange}
                 {...(props.onCreateView === undefined ? {} : { onCreateView: props.onCreateView })}
+                {...(props.onAddProject === undefined ? {} : { onAddProject: props.onAddProject })}
                 onRangeOpen={() => setRangeOpen(true)}
                 presentation={props.presentation}
                 {...(props.onCustomizeRows === undefined

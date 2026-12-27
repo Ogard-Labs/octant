@@ -1,9 +1,45 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { resolveRailPins, savedRailPins, SidebarRail } from "./SidebarRail";
+import { railProjectStates, resolveRailPins, savedRailPins, SidebarRail } from "./SidebarRail";
+
+describe("railProjectStates", () => {
+  it("gives each Project the state that needs a person most", () => {
+    const states = railProjectStates([
+      { projectId: "a", state: "asks" },
+      { projectId: "a", state: "working" },
+      { projectId: "b", state: "working" },
+      { projectId: "b", state: "done" },
+      { projectId: "c", state: "working" },
+      { projectId: "d", state: undefined },
+      { state: "asks" },
+    ]);
+    expect([...states]).toEqual([
+      ["a", "asks"],
+      ["b", "done"],
+      ["c", "working"],
+    ]);
+  });
+});
 
 describe("SidebarRail", () => {
+  it("marks a Project whose thread asks and says so beside its name", () => {
+    const project = { id: "p1", active: false, onOpen: vi.fn() };
+    render(
+      <SidebarRail
+        destinations={[]}
+        onOpenSettings={vi.fn()}
+        projects={[
+          { ...project, name: "octant", state: "asks" },
+          { ...project, id: "p2", name: "guide" },
+        ]}
+      />,
+    );
+    const asks = screen.getByRole("button", { name: "octant, a thread asks you" });
+    expect(asks.querySelector("[data-state]")).toHaveAttribute("data-state", "asks");
+    expect(screen.getByRole("button", { name: "guide" }).querySelector("[data-state]")).toBeNull();
+  });
+
   it("names each icon beside the rail when the pointer rests on it", async () => {
     const user = userEvent.setup();
     render(

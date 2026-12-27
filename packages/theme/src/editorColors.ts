@@ -16,7 +16,9 @@ export interface EditorColorProjection {
   readonly foreground: string;
   readonly mutedForeground: string;
   readonly selection: string;
-  readonly lineHighlightBorder: string;
+  /** The line the caret stands on: a fill over the whole line, with no edge. */
+  readonly lineHighlight: string;
+  readonly lineHighlightEdge: string;
   readonly widgetBackground: string;
   readonly widgetBorder: string;
   readonly indentGuide: string;
@@ -64,7 +66,8 @@ export function resolveEditorColorProjection(
     background: role("workspace"),
     ...ink,
     selection: role("selection"),
-    lineHighlightBorder: role("border"),
+    lineHighlight: `${role("control")}80`,
+    lineHighlightEdge: `${role("control")}00`,
     widgetBackground: role("floating"),
     widgetBorder: role("border"),
     indentGuide: role("border"),

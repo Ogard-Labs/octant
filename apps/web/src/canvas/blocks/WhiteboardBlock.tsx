@@ -30,6 +30,7 @@ import {
   type PointerEvent,
 } from "react";
 import { OctantButton } from "../../ui/base/OctantButton";
+import { OctantCollapsible } from "../../ui/base/OctantCollapsible";
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
 import { Plus } from "../../ui/icons";
 import type { CanvasCommentAgentSendResult } from "../canvasCommentAgentTurn";
@@ -348,7 +349,7 @@ function ItemShape(props: { readonly placed: WhiteboardPlacedItem }) {
       <rect
         className="canvas-whiteboard__note"
         height={box.height}
-        rx={4}
+        rx={6}
         width={box.width}
         x={box.x}
         y={box.y}
@@ -985,8 +986,7 @@ export function WhiteboardBlock(props: {
           {message ?? editRuntime?.errorMessage}
         </p>
       )}
-      <details className="canvas-whiteboard__outline">
-        <summary>Board as a list</summary>
+      <OctantCollapsible className="canvas-whiteboard__outline" summary="Board as a list">
         {outline.groups.map((group) => (
           <section key={group.sectionId ?? "loose"}>
             <h4>{group.label ?? "Elsewhere on the board"}</h4>
@@ -1007,7 +1007,7 @@ export function WhiteboardBlock(props: {
             </ul>
           </section>
         )}
-      </details>
+      </OctantCollapsible>
     </div>
   );
 }

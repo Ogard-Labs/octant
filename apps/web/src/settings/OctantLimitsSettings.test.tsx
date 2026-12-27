@@ -125,9 +125,7 @@ describe("Octant's own limits in Settings", () => {
       agentRoutinesStartActiveAtFullAccess: false,
     });
     expect(
-      screen.getByText(
-        "Off, one an agent suggests waits for you to turn it on, while one you asked for starts enabled.",
-      ),
+      screen.getByText("Off, one an agent suggests waits for you to turn it on."),
     ).toBeInTheDocument();
   });
 
@@ -145,9 +143,7 @@ describe("Octant's own limits in Settings", () => {
     });
     expect(toggle).not.toBeChecked();
     expect(
-      screen.getByText(
-        "Off, it is created at once with the access of the turn that set it up, except under Strict, where it waits for you.",
-      ),
+      screen.getByText("Off, it starts at once with that turn's access, except under Strict."),
     ).toBeInTheDocument();
     await userEvent.setup().click(toggle);
     expect(onSettingsChange).toHaveBeenLastCalledWith({ agentInThreadRoutinesWaitForCard: true });

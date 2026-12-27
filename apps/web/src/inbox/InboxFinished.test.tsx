@@ -40,13 +40,14 @@ describe("the Inbox's finished threads", () => {
     expect(within(list).getByText("Fix the parser")).toBeVisible();
     expect(within(list).getByText("Quarterly brief")).toBeVisible();
     expect(screen.queryByText("Asks a question")).toBeNull();
-    expect(screen.getByRole("tab", { name: /Needs you/ })).toHaveTextContent("0");
+    // Nothing asks, so no heading stands over an empty part.
+    expect(screen.queryByRole("tab", { name: /Needs you/ })).toBeNull();
     expect(screen.queryByText(/waiting on you/)).toBeNull();
     // The heading names the group and why its threads are there, as the Board's lane does.
     expect(within(list).getByRole("heading", { name: "Finished" })).toBeVisible();
     expect(within(list).getByText("Not settled yet")).toBeVisible();
-    // It wears the state's own mark; the rows under it do not repeat it.
-    expect(list.querySelectorAll('.status-mark[data-tone="positive"]')).toHaveLength(1);
+    // The heading says it once; the rows under it do not repeat it.
+    expect(list.querySelectorAll('.status-mark[data-tone="positive"]')).toHaveLength(0);
   });
 
   it("gives a thread the age its sidebar row and Board card give it", async () => {
@@ -56,10 +57,11 @@ describe("the Inbox's finished threads", () => {
     expect(within(list).getByText("2w")).toBeVisible();
   });
 
-  it("says nothing needs an answer and how many finished threads there are to look at", async () => {
+  it("says under the title that nothing needs the person while finished threads are listed", async () => {
     inbox(finished([code("01", "Fix the parser")]), { onStartThread: vi.fn() });
-    const status = await screen.findByText("1 finished thread to look at.");
-    expect(status.closest('[role="status"]')).toHaveTextContent("Nothing needs an answer");
+    // Before the finished threads are read the page is empty and says so itself.
+    await screen.findByRole("region", { name: "Finished (1)" });
+    expect(screen.getByText("Nothing needs you")).toHaveClass("surface-header__detail");
     // The list below is the next step, so the page offers no other one.
     expect(screen.queryByRole("button", { name: "Start a thread" })).toBeNull();
   });
@@ -101,7 +103,6 @@ describe("the Inbox's finished threads", () => {
 
     await screen.findByRole("region", { name: "Finished (1)" });
     expect(screen.queryByText("Fix the parser")).toBeNull();
-    expect(screen.getByText("1 finished thread to look at.")).toBeVisible();
     await waitFor(() =>
       expect(screen.getByRole("button", { name: /^Quarterly brief/ })).toHaveFocus(),
     );

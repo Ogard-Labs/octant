@@ -1,39 +1,8 @@
 import type { SettingsSectionId } from "@octant/contracts";
-import {
-  Activity,
-  Bell,
-  Box,
-  BotSparkle,
-  ChevronsDownUp,
-  ChartNoAxesColumn,
-  Database,
-  FileText,
-  FlaskConical,
-  Gauge,
-  Keyboard,
-  Link,
-  MessagesSquare,
-  MousePointerClick,
-  Mic,
-  Monitor,
-  Network,
-  PanelLeft,
-  Palette,
-  SlidersHorizontal,
-  KeyRound,
-  ShieldCheck,
-  Terminal,
-  Type,
-  Worktree,
-  type IconComponent,
-  AppWindow,
-  Cpu,
-  NotebookPen,
-  Devices,
-} from "../ui/icons";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import type { octantSettingsNavigation } from "../settings/octantSettingsNavigation";
+import { SETTINGS_PAGE_GROUPS, settingsPageOf } from "../settings/settingsPages";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantTabs, OctantTabsList, OctantTabsTab } from "../ui/base/OctantTabs";
 
 export type { SettingsSectionId } from "@octant/contracts";
 
@@ -43,99 +12,26 @@ export interface SettingsNavigationItem {
 }
 
 export interface SettingsNavigationProps {
+  /** The sections this window can show; a page is listed while one of its parts is among them. */
   readonly sections: ReadonlyArray<SettingsNavigationItem>;
   readonly activeSection: SettingsSectionId;
   readonly onSelect: (sectionId: SettingsSectionId) => void;
 }
 
-/* Seven groups, each one question a person brings to Settings. General is who
-   you are and what Octant tells you; Look is how it looks and is driven;
-   Models is which provider and model does each job and what it costs; Threads
-   is how threads start, run, compact and end, and what they open; Tools is
-   what a running agent may use; Safety is what an agent may touch, reach and
-   remember, and how far it runs unattended; This computer is the machine
-   itself, what it stores and the other machines it talks to. */
-const SETTINGS_GROUPS = [
-  "General",
-  "Look",
-  "Models",
-  "Threads",
-  "Tools",
-  "Safety",
-  "This computer",
-] as const;
-
-interface SettingsPagePlace {
-  readonly group: (typeof SETTINGS_GROUPS)[number];
-  readonly icon: IconComponent;
-}
-
-/* A group lists its pages in the order they are written here, whatever order
-   the registry supplies them in. Every page Settings has is placed; a page
-   folded into another has no row, so it has no place either. */
-const SETTINGS_PAGE_PLACES = {
-  general: { group: "General", icon: SlidersHorizontal },
-  notifications: { group: "General", icon: Bell },
-  appearance: { group: "Look", icon: Palette },
-  text: { group: "Look", icon: Type },
-  sidebar: { group: "Look", icon: PanelLeft },
-  keybindings: { group: "Look", icon: Keyboard },
-  providers: { group: "Models", icon: Cpu },
-  navigator: { group: "Models", icon: BotSparkle },
-  voice: { group: "Models", icon: Mic },
-  usage: { group: "Models", icon: ChartNoAxesColumn },
-  code: { group: "Threads", icon: MessagesSquare },
-  "chat-work": { group: "Threads", icon: FileText },
-  orchestration: { group: "Threads", icon: Network },
-  compaction: { group: "Threads", icon: ChevronsDownUp },
-  worktrees: { group: "Threads", icon: Worktree },
-  editor: { group: "Threads", icon: Terminal },
-  skills: { group: "Tools", icon: Box },
-  integrations: { group: "Tools", icon: Link },
-  browser: { group: "Tools", icon: AppWindow },
-  "computer-use": { group: "Tools", icon: MousePointerClick },
-  permissions: { group: "Safety", icon: ShieldCheck },
-  limits: { group: "Safety", icon: Gauge },
-  "secret-stores": { group: "Safety", icon: KeyRound },
-  memory: { group: "Safety", icon: NotebookPen },
-  "remote-access": { group: "This computer", icon: Devices },
-  host: { group: "This computer", icon: Monitor },
-  data: { group: "This computer", icon: Database },
-  diagnostics: { group: "This computer", icon: Activity },
-  experimental: { group: "This computer", icon: FlaskConical },
-} satisfies Record<keyof typeof octantSettingsNavigation, SettingsPagePlace>;
-
-const placeOf: Readonly<Partial<Record<SettingsSectionId, SettingsPagePlace>>> =
-  SETTINGS_PAGE_PLACES;
-
-const SETTINGS_PAGE_ICONS: ReadonlyMap<string, IconComponent> = new Map(
-  Object.entries(SETTINGS_PAGE_PLACES).map(([id, place]) => [id, place.icon]),
-);
-
-/** The icon a Settings page carries in the list, so the command palette shows the same one. */
-export function settingsPageIcon(id: string): IconComponent | undefined {
-  return SETTINGS_PAGE_ICONS.get(id);
-}
-
-const SETTINGS_PAGE_ORDER = new Map(
-  Object.keys(SETTINGS_PAGE_PLACES).map((id, index) => [id, index]),
-);
-
 /**
- * Persistent Settings section navigator.
+ * Persistent Settings page navigator.
  *
- * Renders one button per available section. Selecting a button switches the
- * active section through `onSelect` (route state, not anchor scrolling) and
- * the active section is marked with `aria-current` so screen readers and
- * styling can identify it.
+ * Renders one button per page and marks the open one with `aria-current`.
+ * Selecting a page opens its first part (route state, not anchor scrolling);
+ * the parts are tabs on the page itself.
  *
  * The list is one Tab stop: Up, Down, Home and End move between its rows, so
- * the page after it is one press of Tab away and not thirty.
+ * the page after it is one press of Tab away and not fifteen.
  */
 export function SettingsNavigation({ sections, activeSection, onSelect }: SettingsNavigationProps) {
   const navigation = useRef<HTMLElement>(null);
-  const [reached, setReached] = useState<SettingsSectionId>();
-  // A section at the end of the list (Usage, opened from the account menu)
+  const [reached, setReached] = useState<string>();
+  // A page at the end of the list (Usage, opened from the account menu)
   // otherwise opens with its highlighted row below the fold, leaving the
   // nearest visible row to read as the current page.
   useEffect(() => {
@@ -143,20 +39,23 @@ export function SettingsNavigation({ sections, activeSection, onSelect }: Settin
       ?.querySelector<HTMLElement>('[aria-current="page"]')
       ?.scrollIntoView?.({ block: "nearest" });
   }, [activeSection]);
-  if (sections.length === 0) return null;
   // A search filters the list but never reorders it: the list stays the map
-  // a person knows, and the results lead with the page the query names.
-  const groups = SETTINGS_GROUPS.map((group) => ({
-    group,
-    groupedSections: sections
-      .filter((section) => placeOf[section.id]?.group === group)
-      .toSorted(
-        (left, right) =>
-          (SETTINGS_PAGE_ORDER.get(left.id) ?? 0) - (SETTINGS_PAGE_ORDER.get(right.id) ?? 0),
-      ),
-  }));
-  const listed = groups.flatMap(({ groupedSections }) => groupedSections.map(({ id }) => id));
-  const tabStop = [reached, activeSection].find((id) => id !== undefined && listed.includes(id));
+  // a person knows, and the results lead with the page the query names. A page
+  // left with one matching part opens on that part.
+  const shown = new Set<string>(sections.map(({ id }) => id));
+  const groups = SETTINGS_PAGE_GROUPS.map(({ label, pages }) => ({
+    label,
+    rows: pages.flatMap((page) => {
+      const first = page.parts.find((part) => shown.has(part));
+      return first === undefined ? [] : [{ page, first }];
+    }),
+  })).filter(({ rows }) => rows.length > 0);
+  if (groups.length === 0) return null;
+  const listed = groups.flatMap(({ rows }) => rows.map(({ page }) => page.label));
+  const activePage = settingsPageOf(activeSection)?.label;
+  const tabStop =
+    [reached, activePage].find((label) => label !== undefined && listed.includes(label)) ??
+    listed[0];
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
     const rows = [...event.currentTarget.querySelectorAll<HTMLElement>(".setnav-item")];
@@ -182,37 +81,51 @@ export function SettingsNavigation({ sections, activeSection, onSelect }: Settin
       onKeyDown={onKeyDown}
       ref={navigation}
     >
-      {groups.map(({ group, groupedSections }) => {
-        if (groupedSections.length === 0) return null;
-        return (
-          <div className="settings-navigation__group" key={group}>
-            <p className="oct-nav-group setnav-section">{group}</p>
-            <ul>
-              {groupedSections.map((section) => {
-                const isActive = section.id === activeSection;
-                const Icon = placeOf[section.id]?.icon;
-                if (Icon === undefined) return null;
-                return (
-                  <li key={section.id}>
-                    <OctantButton
-                      aria-current={isActive ? "page" : undefined}
-                      className="oct-nav-name setnav-item justify-start rounded-lg"
-                      onClick={() => onSelect(section.id)}
-                      onFocus={() => setReached(section.id)}
-                      tabIndex={section.id === (tabStop ?? listed[0]) ? 0 : -1}
-                      type="button"
-                      variant="bare"
-                    >
-                      <Icon aria-hidden="true" className="icon" size={16} />
-                      <span>{section.label}</span>
-                    </OctantButton>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        );
-      })}
+      {groups.map(({ label, rows }) => (
+        <ul aria-label={label} className="settings-navigation__group" key={label}>
+          {rows.map(({ page, first }) => (
+            <li key={page.label}>
+              <OctantButton
+                aria-current={page.label === activePage ? "page" : undefined}
+                className="oct-nav-name setnav-item justify-start rounded-lg"
+                onClick={() => onSelect(first)}
+                onFocus={() => setReached(page.label)}
+                tabIndex={page.label === tabStop ? 0 : -1}
+                type="button"
+                variant="bare"
+              >
+                <page.icon aria-hidden="true" className="icon" size={16} />
+                <span>{page.label}</span>
+              </OctantButton>
+            </li>
+          ))}
+        </ul>
+      ))}
     </nav>
+  );
+}
+
+/** The parts of the open page, as tabs under its title. A page of one part has none. */
+export function SettingsPageParts({ sections, activeSection, onSelect }: SettingsNavigationProps) {
+  const page = settingsPageOf(activeSection);
+  const parts =
+    page?.parts.flatMap((part) => sections.find((section) => section.id === part) ?? []) ?? [];
+  if (page === undefined || parts.length < 2) return null;
+  return (
+    <OctantTabs
+      onValueChange={(value) => {
+        const part = parts.find(({ id }) => id === value);
+        if (part !== undefined) onSelect(part.id);
+      }}
+      value={activeSection}
+    >
+      <OctantTabsList aria-label={`Parts of ${page.label}`} className="settings-view__parts">
+        {parts.map((part) => (
+          <OctantTabsTab key={part.id} value={part.id}>
+            {part.label}
+          </OctantTabsTab>
+        ))}
+      </OctantTabsList>
+    </OctantTabs>
   );
 }

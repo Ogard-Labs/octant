@@ -278,7 +278,7 @@
   width: 104px;
   height: 72px;
   overflow: hidden;
-  border: 1px solid color-mix(in oklab, var(--oct-fg) 8%, transparent);
+  border: 1px solid color-mix(in oklab, var(--oct-wash-ink) 8%, transparent);
   border-radius: var(--oct-radius-inset);
   background: var(--octant-workspace, var(--oct-surface));
   mask-image: linear-gradient(to bottom, var(--oct-fg) 70%, transparent);
@@ -351,7 +351,7 @@ figure.canvas-preview-shot .canvas-preview-shot__page * {
   max-height: 240px;
   aspect-ratio: 16 / 9;
   overflow: hidden;
-  border: 1px solid color-mix(in oklab, var(--oct-fg) 8%, transparent);
+  border: 1px solid color-mix(in oklab, var(--oct-wash-ink) 8%, transparent);
   border-radius: var(--oct-radius-inset);
   background: var(--octant-workspace, var(--oct-surface));
   mask-image: linear-gradient(to bottom, var(--oct-fg) 80%, transparent);
@@ -390,7 +390,7 @@ figure.canvas-preview-shot .canvas-preview-shot__page * {
   height: 4px;
   overflow: hidden;
   border-radius: var(--oct-radius-pill);
-  background: color-mix(in oklab, var(--oct-fg) 10%, transparent);
+  background: color-mix(in oklab, var(--oct-wash-ink) 10%, transparent);
 }
 
 .canvas-ref__progress-fill {
@@ -413,9 +413,9 @@ figure.canvas-preview-shot .canvas-preview-shot__page * {
   place-items: center;
   width: 32px;
   height: 32px;
-  border: 1px solid color-mix(in oklab, var(--oct-fg) 7%, transparent);
+  border: 1px solid color-mix(in oklab, var(--oct-wash-ink) 7%, transparent);
   border-radius: var(--oct-radius-inset);
-  background: color-mix(in oklab, var(--oct-fg) 4%, transparent);
+  background: color-mix(in oklab, var(--oct-wash-ink) 4%, transparent);
   color: var(--oct-muted);
 }
 

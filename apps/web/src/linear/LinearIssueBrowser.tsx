@@ -34,6 +34,7 @@ import { failureMessage } from "../lib/failureMessage";
 import { relativeTimeLabel } from "../lib/relativeTime";
 import { Markdown } from "../markdown/Markdown";
 import { linearAccountDisplayLabel, readyLinearAccounts } from "./linearIssuesReadAvailable";
+import { FilterMenu, FilterMenuGroup } from "../surface/FilterMenu";
 import { SurfaceHead, SurfaceHeader } from "../surface/SurfaceHeader";
 import { WorkList, WorkListRow, type WorkListState } from "../surface/WorkList";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -291,12 +292,15 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
     );
   };
 
-  const clearFilters = () => {
-    setSearch("");
+  const resetFilters = () => {
     setTeamId(ALL);
     setStateId(ALL);
     setAssigneeId(ALL);
     setProjectId(ALL);
+  };
+  const clearFilters = () => {
+    setSearch("");
+    resetFilters();
   };
 
   const page =
@@ -358,10 +362,7 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
                       className="linear-issue-browser__workspace"
                       onValueChange={(nextRef) => {
                         setAccountRef(nextRef);
-                        setTeamId(ALL);
-                        setStateId(ALL);
-                        setAssigneeId(ALL);
-                        setProjectId(ALL);
+                        resetFilters();
                       }}
                       options={readyAccounts.map((entry) => ({
                         id: entry.accountRef,
@@ -378,11 +379,6 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
           />
         </SurfaceHead>
         <div className="pr-page__list">
-          <div className="pr-page__list-sub">
-            <span className="oct-meta pr-page__list-count">
-              {page === undefined ? "" : issueCountCopy(page.rows.length)}
-            </span>
-          </div>
           <div aria-label="Issue controls" className="surface-toolbar" role="group">
             <label className="surface-toolbar__search code-project-pull-requests__search github-issue-browser__search">
               <Search aria-hidden="true" size={16} />
@@ -408,36 +404,43 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
                 </OctantButton>
               )}
             </label>
+            <FilterMenu
+              count={[teamId, stateId, assigneeId, projectId].filter((id) => id !== ALL).length}
+              onReset={resetFilters}
+            >
+              <FilterMenuGroup<string>
+                label="Team"
+                onChange={setTeamId}
+                options={withAll("All teams", filters?.teams)}
+                value={teamId}
+              />
+              <FilterMenuGroup<string>
+                label="State"
+                onChange={setStateId}
+                options={withAll("Any state", filters?.states)}
+                separated
+                value={stateId}
+              />
+              <FilterMenuGroup<string>
+                label="Assignee"
+                onChange={setAssigneeId}
+                options={withAll("Anyone", filters?.assignees)}
+                separated
+                value={assigneeId}
+              />
+              <FilterMenuGroup<string>
+                label="Project"
+                onChange={setProjectId}
+                options={withAll("All projects", filters?.projects)}
+                separated
+                value={projectId}
+              />
+            </FilterMenu>
           </div>
-          <div aria-label="Filter issues" className="linear-issue-browser__filters" role="group">
-            <FilterSelect
-              allLabel="All teams"
-              ariaLabel="Team"
-              onChange={setTeamId}
-              options={filters?.teams}
-              value={teamId}
-            />
-            <FilterSelect
-              allLabel="Any state"
-              ariaLabel="State"
-              onChange={setStateId}
-              options={filters?.states}
-              value={stateId}
-            />
-            <FilterSelect
-              allLabel="Anyone"
-              ariaLabel="Assignee"
-              onChange={setAssigneeId}
-              options={filters?.assignees}
-              value={assigneeId}
-            />
-            <FilterSelect
-              allLabel="All projects"
-              ariaLabel="Project"
-              onChange={setProjectId}
-              options={filters?.projects}
-              value={projectId}
-            />
+          <div className="pr-page__list-line">
+            <span className="oct-meta pr-page__list-count">
+              {page === undefined ? "" : issueCountCopy(page.rows.length)}
+            </span>
           </div>
           <div className="github-issue-browser__list-body">
             {list.status === "loading" ? (
@@ -475,10 +478,9 @@ export function LinearIssueBrowser(props: LinearIssueBrowserProps) {
                   <li key={row.id}>
                     <WorkListRow
                       author={row.assignee ?? "Unassigned"}
-                      // The state's name as a quiet chip on the meta line: the
-                      // glyph alone carries its colour, where a purple check
-                      // beside a green chip gave Done two.
-                      extras={<OctantStatusChip tone="neutral">{row.state.name}</OctantStatusChip>}
+                      // Linear names its own states, so the row says the name in
+                      // the line's ink; the glyph alone carries its colour.
+                      extras={<span className="work-list__meta-text">{row.state.name}</span>}
                       id={row.id}
                       onSelect={(id) => void openIssue(id)}
                       reference={row.identifier}
@@ -611,7 +613,9 @@ function linearStateGlyph(state: LinearIssueRow["state"]): WorkListState {
       : state.type === "backlog" || state.type === "triage"
         ? CircleDashed
         : Circle;
-  return { label: state.name, tone: forge === "open" ? "open" : "unknown", Icon };
+  // Only what somebody has started is green. Work that waits in a list keeps the
+  // quiet ink, so a backlog is not a column of green marks.
+  return { label: state.name, tone: state.type === "started" ? "open" : "unknown", Icon };
 }
 
 function IssueDetail(props: {
@@ -671,7 +675,7 @@ function IssueDetail(props: {
             </p>
           ) : null}
           <section aria-label="Comments" className="github-issue-browser__comments-section">
-            <h2 className="oct-nav-group">
+            <h2>
               Comments <span className="oct-meta">{detail.comments.length}</span>
             </h2>
             {detail.comments.length === 0 ? (
@@ -708,25 +712,15 @@ function commentAge(createdAt: string): string {
   return Number.isFinite(Date.parse(createdAt)) ? relativeTimeLabel(createdAt) : "";
 }
 
-function FilterSelect(props: {
-  readonly ariaLabel: string;
-  /** What the filter reads while it narrows nothing, so it names what it filters. */
-  readonly allLabel: string;
-  readonly value: string;
-  readonly options: ReadonlyArray<LinearIssueFilterOption> | undefined;
-  readonly onChange: (value: string) => void;
-}) {
-  return (
-    <OctantSelectField
-      aria-label={props.ariaLabel}
-      className="linear-issue-browser__filter"
-      onValueChange={props.onChange}
-      options={[{ id: ALL, label: props.allLabel }, ...(props.options ?? [])]}
-      placeholder={props.allLabel}
-      value={props.value}
-      variant="bare"
-    />
-  );
+/** A filter's choices, led by the one that narrows nothing. */
+function withAll(
+  label: string,
+  options: ReadonlyArray<LinearIssueFilterOption> | undefined,
+): ReadonlyArray<{ readonly value: string; readonly label: string }> {
+  return [
+    { value: ALL, label },
+    ...(options ?? []).map((option) => ({ value: option.id, label: option.label })),
+  ];
 }
 
 function buildQuery(

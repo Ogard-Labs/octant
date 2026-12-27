@@ -8,7 +8,6 @@ import {
   AskAnswer,
   AskCardError,
   AskCardHead,
-  AskCardQuestion,
   useAskPlace,
   type AskKind,
 } from "../ui/base/OctantApprovalCard";
@@ -16,7 +15,7 @@ import { OctantIconButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 import { chooseByNumber } from "../ui/base/radioGroupKeys";
-import { OptionKey } from "./OptionKey";
+import { OptionCheck, OptionMark } from "./OptionKey";
 
 export interface ProviderQuestionCardProps {
   readonly draftIdentity?: QuestionnaireDraftIdentity | undefined;
@@ -143,8 +142,10 @@ function SingleQuestionCard(props: ProviderQuestionCardProps) {
       onKeyDown={chooseByNumber}
       ref={root}
     >
-      <AskCardHead kind={kind} meta={props.meta} place={place} />
-      <AskCardQuestion
+      <AskCardHead
+        kind={kind}
+        meta={props.meta}
+        place={place}
         question={props.prompt}
         questionId={questionId}
         {...(count > 1 ? { reason: `Question ${String(index)} of ${String(count)}` } : {})}
@@ -165,14 +166,14 @@ function SingleQuestionCard(props: ProviderQuestionCardProps) {
               value={option.label}
               variant="bare"
             >
-              <span aria-hidden="true" className="questionnaire__mark" />
+              <OptionMark index={index} />
               <span className="questionnaire__option-text">
                 <span className="provider-question-card__option-label">{option.label}</span>
                 {option.description === undefined ? null : (
                   <span className="questionnaire__option-description">{option.description}</span>
                 )}
               </span>
-              <OptionKey index={index} />
+              <OptionCheck />
             </OctantRadioGroupItem>
           ))}
           <OctantRadioGroupItem
@@ -181,9 +182,9 @@ function SingleQuestionCard(props: ProviderQuestionCardProps) {
             value={CUSTOM}
             variant="bare"
           >
-            <span aria-hidden="true" className="questionnaire__mark" />
+            <OptionMark index={props.options.length} />
             <span className="questionnaire__option-text">Type your own answer</span>
-            <OptionKey index={props.options.length} />
+            <OptionCheck />
           </OctantRadioGroupItem>
           {!custom ? null : (
             <div className="provider-question-card__written">

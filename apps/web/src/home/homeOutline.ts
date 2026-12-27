@@ -61,6 +61,7 @@ export function homeOutline(
   const shown = homeSectionsOf(homeChoicesOf(sources)).filter(({ column }) => column === "main");
   return {
     counts,
+    displayName: sources.settings?.userProfile.displayName,
     requests,
     sections: shown.flatMap(({ id }) => {
       const rows =

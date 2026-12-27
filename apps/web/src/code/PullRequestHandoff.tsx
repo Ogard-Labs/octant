@@ -180,7 +180,6 @@ function ReadyMerge({
       {methods && (
         <OctantConfirmDialog
           confirmLabel={`Merge ${pullRequestReference(row)}`}
-          destructive
           details={
             <div className="grid gap-1">
               {evidence && (
@@ -202,8 +201,8 @@ function ReadyMerge({
           pending={busy}
           title={`Merge ${ref}?`}
         >
-          Octant will check that commit <code>{headSha}</code> still meets the repository’s merge
-          requirements.
+          Octant checks once more that <code title={headSha}>{headSha.slice(0, 7)}</code> meets the
+          repository’s merge requirements.
         </OctantConfirmDialog>
       )}
     </>

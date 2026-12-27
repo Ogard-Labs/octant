@@ -46,9 +46,6 @@
 .ask-stack .questionnaire > .ask-card__body {
   display: contents;
 }
-.ask-stack .questionnaire__heading {
-  margin: var(--oct-space-2) var(--oct-space-4) 0;
-}
 .ask-stack .questionnaire__body {
   min-height: 3lh;
   margin: var(--oct-space-3) var(--oct-space-4) 0;

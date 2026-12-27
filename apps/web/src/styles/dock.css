@@ -164,6 +164,133 @@
   margin: var(--oct-space-2) var(--oct-space-2) var(--oct-space-3) 0;
 }
 
+/* Environment beside a tool: the facts in one line, quiet as the page's other
+   second lines, on the title's own inset, with the pane's line under it. */
+.environment-line {
+  --environment-line-h: 36px;
+
+  container: environment-line / inline-size;
+  display: flex;
+  min-width: 0;
+  height: var(--environment-line-h);
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--oct-space-3);
+  padding: 0 var(--oct-space-5);
+  color: var(--oct-muted);
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--octant-pane-line, var(--oct-hairline));
+  border-radius: 0;
+  font-family: var(--oct-font-display);
+  font-size: var(--oct-type-row-label);
+  font-weight: var(--oct-weight-regular);
+  text-align: start;
+  pointer-events: auto;
+}
+
+.environment-line:is(:hover, :active, [aria-expanded="true"]) {
+  color: var(--oct-fg);
+  background: transparent;
+}
+
+.environment-line:focus-visible {
+  outline-offset: -2px;
+}
+
+.environment-line > svg {
+  flex: none;
+}
+
+/* Its name is for assistive technology once the facts are in. */
+.environment-line__name:has(+ .environment-line__facts:not(:empty)) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.environment-line__facts {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--oct-space-4);
+}
+
+.environment-line__fact {
+  display: inline-flex;
+  min-width: 0;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--oct-icon-gap);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.environment-line__fact > svg {
+  flex: none;
+}
+
+/* A branch can be long: it gives way, and the figures after it do not. */
+.environment-line__fact:is([data-fact="branch"], [data-fact="folder"], [data-fact="computer"]) {
+  flex-shrink: 1;
+}
+
+.environment-line__value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.environment-line__fact[data-fact="plan"] {
+  --composer-context-meter-ink: var(--oct-muted);
+
+  margin-inline-start: auto;
+}
+
+.environment-line__fact[data-tone="held"] {
+  --composer-context-meter-ink: var(--octant-warning-text);
+
+  color: var(--octant-warning-text);
+}
+
+/* A narrow pane keeps the branch and what waits on it. */
+@container environment-line (width < 560px) {
+  .environment-line__fact[data-fact="computer"] {
+    display: none;
+  }
+}
+
+@container environment-line (width < 440px) {
+  .environment-line__fact[data-fact="push"] {
+    display: none;
+  }
+}
+
+/* The line's card: over the thread, under the line, at the pane's trailing
+   edge, and no lower than what stands at the thread's foot. */
+.workspace-pane__environment > .floating-environment[data-placement="line"] {
+  position: absolute;
+  z-index: var(--oct-z-overlay);
+  top: calc(var(--oct-pane-header-h) + 36px + var(--oct-space-1));
+  right: var(--oct-space-2);
+  max-width: calc(100% - 2 * var(--oct-space-2));
+  max-height: max(
+    240px,
+    calc(
+      100% - var(--oct-pane-header-h) - 36px - var(--oct-space-1) -
+        var(--octant-side-sheet-clearance, 0px)
+    )
+  );
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
+  background: var(--octant-float);
+  box-shadow: var(--oct-shadow-float);
+}
+
 html[data-octant-increased-contrast="true"] .floating-environment {
   outline-color: var(--octant-border-strong);
 }
@@ -248,7 +375,9 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 
 /* The card's last row: what a person can add, then Pin and Close, the X on
    the edge every row's last button ends on. */
-.floating-environment[data-placement="column"]:not([data-pinned="true"])
+.floating-environment:is([data-placement="column"], [data-placement="line"]):not(
+    [data-pinned="true"]
+  )
   > .floating-environment__body {
   padding-bottom: 0;
 }
@@ -464,29 +593,14 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   padding: var(--oct-space-3);
 }
 
-/* A thread's artifacts are rows at their own height, each its name and when
-   it was last written. The grid's rows stretched to fill the panel, so two
-   artifacts stood as two tall blank tiles around a button that said "Open"
-   and the whole name, cut by the panel's edge when it floats. */
-.dock-canvas-tool:has(> .dock-canvas-tool__list) {
-  align-content: start;
-}
-
-.dock-canvas-tool__list {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-  gap: var(--oct-space-1);
-  padding: 0 var(--oct-space-2);
-  margin: 0;
-  list-style: none;
-}
-
+/* A thread's artifacts outside a Project: a row each, its name and when it was
+   last written. */
 .dock-canvas-tool__open {
   justify-content: space-between;
   gap: var(--oct-space-3);
-  width: 100%;
+  width: calc(100% + 2 * var(--oct-space-2));
   min-width: 0;
+  margin-inline: calc(-1 * var(--oct-space-2));
 }
 
 .dock-canvas-tool__open-title {
@@ -698,11 +812,11 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   }
 }
 
-/* The notice is body copy about what the tool cannot do; a header row holds
-   the title alone, so the notice reads under it at the body's inset. */
-.right-utility-dock__tool .side-chat__notice {
-  margin: 0;
-  padding: var(--oct-space-2) var(--oct-space-3) 0;
+/* Before the first message the conversation says what it is, so the row that
+   names it, and its thread menu with nothing to act on, wait for one. */
+.right-utility-dock__tool .side-chat:has(.chat-transcript__empty) .side-chat__header,
+.right-utility-dock__tool .side-chat:has(.chat-transcript__empty) .chat-workspace__header {
+  display: none;
 }
 
 /* Hosted, the header is one row at the bar's height, insets and hairline: it
@@ -983,40 +1097,145 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   gap: var(--oct-space-1);
 }
 
-/* Empty side panel launcher: centred vertically and horizontally so opening an
-   empty panel invites choosing a tool directly without duplicating the floating
-   Environment card. */
+/* The side panel with no tool open: the tools that fit the thread as tiles,
+   the thread's pull requests, and the other tools behind one row. The column
+   hangs from a fixed distance under the bar, so nothing in it moves when a
+   late count arrives or the other tools unfold below. */
 .right-utility-dock__content:has(> .side-panel-empty) {
   overflow-y: auto;
 }
 
 .side-panel-empty {
   display: flex;
-  min-height: 100%;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
-  padding: var(--oct-space-6) var(--oct-space-4);
+  padding: clamp(var(--oct-space-5), 12vh, 128px) var(--oct-space-5) var(--oct-space-5);
+  container: side-panel-empty / inline-size;
 }
 
 .side-panel-empty__menu {
   display: flex;
-  width: min(100%, 248px);
+  width: min(100%, 440px);
   flex-direction: column;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-5);
 }
 
 .side-panel-empty__title {
-  margin: 0 0 var(--oct-space-1);
+  margin: 0;
   color: var(--oct-fg-strong);
-  font-size: var(--oct-text-detail);
+  font-size: var(--oct-text-base);
   font-weight: var(--oct-weight-medium);
-  text-align: center;
 }
 
-.side-panel-empty__list {
+.side-panel-empty__tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--oct-space-2);
+}
+
+@container side-panel-empty (max-width: 359px) {
+  .side-panel-empty__tiles {
+    grid-template-columns: 1fr;
+  }
+}
+
+.side-panel-empty__tile {
+  width: 100%;
+  height: auto;
+  min-height: 56px;
+  justify-content: flex-start;
+  gap: var(--oct-space-3);
+  padding: var(--oct-space-2) var(--oct-space-3) var(--oct-space-2) var(--oct-space-2);
+  border: 0;
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-surface);
+}
+
+.side-panel-empty__tile:hover:not(:disabled) {
+  background: var(--oct-wash-hover);
+}
+
+.side-panel-empty__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: var(--oct-muted);
+}
+
+.side-panel-empty__tile .side-panel-empty__icon {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--oct-radius-sm);
+  background: var(--octant-control);
+}
+
+.side-panel-empty__tile:hover:not(:disabled) .side-panel-empty__icon,
+.side-panel-empty__tile:focus-visible:not(:disabled) .side-panel-empty__icon,
+.side-panel-empty__item:hover:not(:disabled) .side-panel-empty__icon,
+.side-panel-empty__item:focus-visible:not(:disabled) .side-panel-empty__icon {
+  color: var(--oct-fg-strong);
+}
+
+.side-panel-empty__words {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: baseline;
+  gap: var(--oct-space-2);
+}
+
+.side-panel-empty__tile .side-panel-empty__words {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  text-align: start;
+  line-height: var(--oct-leading-body);
+}
+
+.side-panel-empty__label {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* What is going on in the tool now: under a tile's name, at a row's end. */
+.side-panel-empty__state {
+  flex: none;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-regular);
+  font-variant-numeric: tabular-nums;
+}
+
+/* On its own line the state starts one: "Running", where a row's end reads "running". */
+.side-panel-empty__tile .side-panel-empty__state::first-letter {
+  text-transform: uppercase;
+}
+
+.side-panel-empty__group,
+.side-panel-empty__rest {
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.side-panel-empty__rest[hidden] {
+  display: none;
+}
+
+.side-panel-empty__rows {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px var(--oct-space-2);
+}
+
+@container side-panel-empty (max-width: 359px) {
+  .side-panel-empty__rows {
+    grid-template-columns: 1fr;
+  }
 }
 
 .side-panel-empty__item {
@@ -1027,42 +1246,18 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   padding: 0 var(--oct-space-2);
 }
 
-.side-panel-empty__item > svg:not([data-forge-state]) {
+.side-panel-empty__more > svg {
   color: var(--oct-muted);
+  transition: transform var(--oct-motion-fast) var(--oct-ease-standard);
 }
 
-.side-panel-empty__item:hover:not(:disabled) > svg:not([data-forge-state]),
-.side-panel-empty__item:focus-visible:not(:disabled) > svg:not([data-forge-state]) {
-  color: var(--oct-fg-strong);
-}
-
-.side-panel-empty__label {
-  min-width: 0;
-  flex: 1 1 auto;
-  overflow: hidden;
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* What is going on in the tool now, before its letter: the quiet meta words
-   every list ends its rows with. */
-.side-panel-empty__state {
-  flex: none;
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-  font-variant-numeric: tabular-nums;
-}
-
-.side-panel-empty__divider {
-  height: 1px;
-  margin: var(--oct-space-1) var(--oct-space-2);
-  background: var(--oct-hairline);
+.side-panel-empty__more[aria-expanded="true"] > svg {
+  transform: rotate(90deg);
 }
 
 .side-panel-empty__section-label {
   margin: 0;
-  padding: 0 var(--oct-space-2);
+  padding: var(--oct-space-1) var(--oct-space-2);
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-medium);
@@ -1099,6 +1294,18 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 .dock-tiles__surface {
   position: relative;
   min-height: 100%;
+}
+
+/* Two of the Browser's pages: their one toolbar stands over them, and they
+   share the rest of the height. */
+.dock-tiles[data-pages="true"] {
+  display: flex;
+  flex-direction: column;
+}
+
+.dock-tiles[data-pages="true"] > .dock-tiles__surface {
+  min-height: 0;
+  flex: 1 1 0;
 }
 
 /* Every tile is a child of this one element, placed by percentages from its
@@ -1764,7 +1971,7 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 .settings-loading__columns {
   display: grid;
   height: 100%;
-  grid-template-columns: max(224px, 16rem) minmax(0, 1fr);
+  grid-template-columns: max(236px, 16.875rem) minmax(0, 1fr);
 }
 
 .settings-loading__rail,
@@ -1777,7 +1984,7 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 }
 
 .settings-loading__rail {
-  padding: var(--oct-space-4) var(--oct-space-5);
+  padding: var(--oct-space-4);
   border-inline-end: 1px solid var(--octant-pane-line, var(--octant-border-soft));
 }
 
@@ -1835,13 +2042,13 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   }
 }
 
-/* One inset for every dialog. The recipe's own padding is a rem step, which
-   the interface size scaled down to 13px at the default and left a confirm's
-   words closer to the edge than the corner radius. `:where()` keeps this at
-   zero specificity, so a dialog that draws to its edges (the palette, a
-   player, a sheet with its own head and foot) still says so with one class. */
+/* One inset for every dialog: the corner's own radius, so words never stand
+   closer to an edge than the corner does. `:where()` keeps this at zero
+   specificity, so a dialog that draws to its edges (the palette, a player, a
+   sheet with its own head and foot) still says so with one class. */
 :where(.octant-dialog__popup) {
-  padding: var(--oct-space-4);
+  padding: var(--oct-dialog-inset);
+  container-type: scroll-state;
 }
 
 /* One title, one row of answers. Each dialog family had drawn its own: titles
@@ -1886,13 +2093,63 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   gap: var(--oct-space-3);
 }
 
-/* The quiet answer first, the answer that acts last, at the trailing edge. */
+/* The quiet answer first, the answer that acts last, at the trailing edge, one
+   step taller than a control in a page's row: these are what a dialog is for. */
 .octant-dialog__actions {
+  --octant-button-h: round(2.286rem, 2px);
+  --octant-button-inset: var(--oct-space-3);
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
   gap: var(--oct-space-2);
   margin-top: var(--octant-dialog-part-margin, var(--oct-space-4));
+}
+
+/* A dialog longer than the window scrolls behind its answers, which keep the
+   foot of the dialog on its own ground and reach its edges, so Cancel and the
+   answer that acts are in view however far a person has scrolled. The popup is
+   the scroller, so its scroll state says when a hairline and a fade are due; a
+   dialog that fits draws neither. */
+.octant-dialog__actions:where(
+  .octant-dialog__popup > :last-child,
+  .octant-dialog__popup > form:last-child > :last-child
+) {
+  position: sticky;
+  z-index: 1;
+  bottom: calc(-1 * var(--oct-dialog-inset));
+  margin: calc(var(--octant-dialog-part-margin, var(--oct-space-4)) - var(--oct-space-3))
+    calc(-1 * var(--oct-dialog-inset)) calc(-1 * var(--oct-dialog-inset));
+  padding: var(--oct-space-3) var(--oct-dialog-inset) var(--oct-dialog-inset);
+}
+@container scroll-state(scrollable: y) {
+  .octant-dialog__actions:where(
+    .octant-dialog__popup > :last-child,
+    .octant-dialog__popup > form:last-child > :last-child
+  ) {
+    /* The dialog's own edge is drawn inside it, so the ground stops 1px short
+       and turns the same corner. */
+    border: 1px solid transparent;
+    border-block-start: 0;
+    border-end-start-radius: var(--oct-radius-lg);
+    border-end-end-radius: var(--oct-radius-lg);
+    background: var(--octant-float) padding-box;
+    box-shadow: 0 -1px var(--oct-hairline);
+  }
+}
+@container scroll-state(scrollable: bottom) {
+  .octant-dialog__actions:where(
+    .octant-dialog__popup > :last-child,
+    .octant-dialog__popup > form:last-child > :last-child
+  )::before {
+    position: absolute;
+    inset-inline: 0;
+    bottom: 100%;
+    height: var(--oct-space-6);
+    background: linear-gradient(to bottom, transparent, var(--octant-float));
+    content: "";
+    pointer-events: none;
+  }
 }
 
 .octant-confirmation__description {
@@ -1958,35 +2215,26 @@ html[data-octant-increased-contrast="true"] .octant-dialog__popup {
   cursor: row-resize;
 }
 
-/* The dock's content box clips, so the list scrolls inside its own body: sized
-   to its rows, fourteen artifacts ran past the dock's foot and could not be
-   reached. The bar is the one controls row a tool alone keeps. */
+/* The dock's content box clips, so the list scrolls inside the tool: sized to
+   its rows, fourteen artifacts ran past the dock's foot. */
 .dock-artifacts {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  min-width: 0;
-  min-height: 0;
   height: 100%;
-}
-
-.dock-artifacts__bar {
-  display: flex;
-  height: var(--oct-pane-header-h);
-  align-items: center;
-  justify-content: flex-end;
-  padding: 0 var(--oct-space-2);
-  box-shadow: inset 0 -1px 0 var(--octant-pane-line, var(--octant-border-soft));
-}
-
-.dock-artifacts__body {
-  min-height: 0;
   overflow: auto;
-  padding: var(--oct-space-2);
+}
+
+.dock-artifacts__grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+}
+/* A panel is one card wide, so a full picture would push the next one out of
+   sight. */
+.dock-artifacts__grid .artifact-card__preview {
+  aspect-ratio: 2 / 1;
 }
 
 .dock-artifacts__note {
-  margin: var(--oct-space-2) 0 0;
-  color: var(--octant-text-muted);
+  margin: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
 }
 
 /* The Review and Files heads inside a dock tile stand 28px tall in 12px type,

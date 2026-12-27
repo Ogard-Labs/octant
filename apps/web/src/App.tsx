@@ -38,6 +38,8 @@ import {
   workspaceDockTabId,
 } from "./dockModules/workspaceDockTab";
 import { useMenuBarThread } from "./shell/useMenuBarThread";
+import { botStatus } from "./bots/botStatus";
+import { MenuBarNavigator, useNavigatorWindow } from "./navigator/MenuBarNavigator";
 import {
   MODEL_CHOICE_CHANGED,
   holdBackLinkedModel,
@@ -100,6 +102,7 @@ import {
 } from "@octant/client-runtime/work-thread-client";
 import { threadPaneActions } from "./app/threadPaneActions";
 import { useNewThreadDraftSession } from "./app/useNewThreadDraftSession";
+import { useRailPins } from "./app/useRailPins";
 import { readerPresentation, useWorkspaceReaders } from "./app/useWorkspaceReaders";
 import { useWorkSettings } from "./work/useWorkSettings";
 import { draftWorkMode } from "./work/draftWorkAccess";
@@ -676,7 +679,10 @@ import {
   resizeUtilityTabSplit,
   retainAvailableUtilityTabs,
   selectUtilityTabState,
+  shownPagePair,
   shownUtilityTabIds,
+  showPageAlone,
+  showPagesSideBySide,
   showUtilityTabAlone,
   showUtilityTabBeside,
   threadUtilityDockState,
@@ -1939,7 +1945,10 @@ function LaunchedShell(
       : document.querySelector<HTMLElement>('[data-rail-item="navigator"]')
     )?.focus();
   }, [navigatorOpen]);
-  const navigatorActivity = useNavigatorActivity(navigatorOpen);
+  const navigatorWindow = useNavigatorWindow();
+  const navigatorActivity = useNavigatorActivity(
+    navigatorOpen || navigatorWindow.panel !== undefined,
+  );
   const [addAgentInvokedByThread, setAddAgentInvokedByThread] = useState(() => new Set<string>());
   // Retain the destination across dock remounts until Back or another request.
   const [requestedAgentView, setRequestedAgentView] = useState<{
@@ -2025,8 +2034,8 @@ function LaunchedShell(
   // from the page it was hidden to make room for.
   const railPresentation = (presentedShellSettings ?? controller.settings)
     ?.sidebarCollapsedPresentation;
-  const sidebarRail =
-    !sidebarIsDrawer && !isNarrow && sidebarCollapsed && railPresentation !== "hidden";
+  const railAvailable = !sidebarIsDrawer && !isNarrow && railPresentation !== "hidden";
+  const sidebarRail = railAvailable && sidebarCollapsed;
   // Beside the open sidebar the rail takes the destinations and counts, so
   // the sidebar is left to threads and Projects.
   const sidebarRailBeside =
@@ -4304,6 +4313,12 @@ function LaunchedShell(
     serverUrl: props.launch.serverUrl,
     windowCapability: props.projectWindowCapability,
   });
+  const railPins = useRailPins({
+    settings: controller.settings,
+    allProjects: projectController.allProjects,
+    projectStatus: projectController.status,
+    save: (sidebarPinnedProjects) => controller.updateSettings({ sidebarPinnedProjects }),
+  });
   // ReaderPagesContainer unmounts whenever a thread takes the workspace. Keep
   // exactly one lazy Issues reader here, only for the current window authority.
   const issueProject = projectController.allProjects.find(
@@ -5454,7 +5469,10 @@ function LaunchedShell(
       (tab) =>
         dockShownTabIds.includes(tab.id) && resolveDockSurface(tab.surface).kind === "surface",
     );
-    const dockTileColumns = isNarrow || displayedDockState.split === undefined ? 1 : 2;
+    const dockTileColumns =
+      isNarrow || (displayedDockState.split ?? shownPagePair(displayedDockState)) === undefined
+        ? 1
+        : 2;
     const bottomPanelSurfaceIds = new Set(renderedBottomPanelState.tabs.map((tab) => tab.surface));
     const launchableDockSurfaces = RIGHT_UTILITY_DOCK_SURFACES.filter(
       (surface) =>
@@ -6737,12 +6755,14 @@ function LaunchedShell(
     }
   }
   /**
-   * A split asks for width the way a Browser or Terminal does: it clears the
-   * person's own sizing so the panel widens, and a drag afterwards holds as
-   * before.
+   * A split asks for width the way a Browser or Terminal does, and so do two
+   * of the Browser's pages: it clears the person's own sizing so the panel
+   * widens, and a drag afterwards holds as before.
    */
   function widenDockForSplit(next: ThreadUtilityDockState) {
-    if (next.split !== undefined && displayedDockState.split === undefined) {
+    const two = (state: ThreadUtilityDockState) =>
+      (state.split ?? shownPagePair(state)) !== undefined;
+    if (two(next) && !two(displayedDockState)) {
       setDockWidthChosen(false);
     }
   }
@@ -6759,6 +6779,12 @@ function LaunchedShell(
   function showDockTabAlone(tabId: string) {
     noteTerminalShown(tabId);
     changeDockTiles((state) => showUtilityTabAlone(state, tabId));
+  }
+  function showDockPagesSideBySide(besideId: string | undefined) {
+    const change = (state: ThreadUtilityDockState) =>
+      besideId === undefined ? showPageAlone(state) : showPagesSideBySide(state, besideId);
+    widenDockForSplit(change(displayedDockState));
+    changeDockTiles(change);
   }
   function moveDockTab(tabId: string, neighbourId: string, after: boolean) {
     changeDockTiles((state) => moveBarEntry(state, tabId, neighbourId, after));
@@ -8191,13 +8217,76 @@ function LaunchedShell(
       work: wakeWorkThreadIfDue,
     },
   });
+  function expandMenuBarNavigator() {
+    navigatorWindow.close();
+    void props.hostBridge?.showMenuBarWindow?.();
+    if (document.documentElement.dataset["octantDialogOpen"] !== undefined) return;
+    closeOpenMenus();
+    setSidebarDrawerOpen(false);
+    setUsageOpen(false);
+    openNavigatorHere();
+  }
   useMenuBarThread({
     bridge: props.hostBridge,
     ready: controller.status === "ready",
-    open: openThreadId === undefined ? undefined : { mode: activeMode, threadId: openThreadId },
+    navigatorStatus: navigatorAvailable ? botStatus(navigatorRail.activity) : "unsupported",
+    open: readsWait ? undefined : replyDetailThread,
+    recents: {
+      focused: hostWindowActive,
+      threads: workingNowThreads,
+      projectNames: workingNowProjectNames,
+    },
+    loading: {
+      chat:
+        chatSearchEnabled &&
+        (chatController.status === "loading" || chatController.status === "disconnected"),
+      code: codeController.status === "loading" || codeController.status === "disconnected",
+      work: workSearchEnabled && workNavigation.status === "loading",
+    },
     onSelect: (target) => {
-      if (controller.status !== "ready") return;
-      if (target.mode === "chat") selectChatThread(target.threadId);
+      // A native menu pick counts as a launch choice even though no pointer
+      // or key event reached this window. A later list must not open Home over it.
+      launchDecided.current = true;
+      if ("destination" in target) {
+        if (target.destination === "quick-navigator" || target.destination === "navigator") {
+          if (
+            target.destination === "quick-navigator" &&
+            document.documentElement.dataset["octantDialogOpen"] === undefined &&
+            navigatorWindow.open()
+          )
+            return;
+          expandMenuBarNavigator();
+          return;
+        }
+        // As with the app's Settings shortcut, a dialog keeps the keyboard.
+        if (document.documentElement.dataset["octantDialogOpen"] !== undefined) return;
+        if (target.destination === "providers") {
+          void openSettings({ section: "providers" });
+          return;
+        }
+        closeOpenMenus();
+        setSidebarDrawerOpen(false);
+        if (target.destination === "search-threads") {
+          openThreadSearch();
+          return;
+        }
+      }
+      if ("threadId" in target) {
+        const listed =
+          target.mode === "chat"
+            ? chatController.status === "ready" &&
+              chatController.navigation.some((thread) => thread.threadId === target.threadId)
+            : windowListsThread(target.mode, target.threadId);
+        if (!listed) {
+          setWindowNotice(couldNot("open the thread", "This window no longer lists that thread."));
+          return;
+        }
+      }
+      // Zen and Usage cover both a thread and the Inbox.
+      if (zen.active) zen.exitZen();
+      setUsageOpen(false);
+      if ("destination" in target) openInbox();
+      else if (target.mode === "chat") selectChatThread(target.threadId);
       else if (target.mode === "work") selectWorkThread(target.threadId);
       else selectCodeThread(target.threadId);
     },
@@ -8441,6 +8530,7 @@ function LaunchedShell(
       selectCodeThread,
       selectDockTab,
       moveDockTab,
+      showDockPagesSideBySide,
       showDockTabAlone,
       showDockTabBeside,
       resizeDockSplit,
@@ -10075,7 +10165,11 @@ function LaunchedShell(
     // The draft carries its Project itself. Opening the Project first put its
     // overview on screen for a frame before the draft replaced it, which read
     // as an old page flashing past every time a task was started from a row.
-    closeWorkspaceReaders();
+    if (options?.coordinator || options?.startFrom || options?.prompt !== undefined) {
+      closeWorkspaceReaders();
+    } else {
+      showNewThreadPage(mode);
+    }
     // A draft opened from one of this computer's Projects (its row, New
     // coordinator, a just-created Project) is aimed at this computer. With a
     // paired computer left selected in the picker, the draft showed that
@@ -10141,6 +10235,31 @@ function LaunchedShell(
     });
   }
 
+  /**
+   * The page a new draft opens on: Home, whose composer holds this same draft.
+   * The draft keeps the start screen of its own pane where Home would hide the
+   * pane beside it, has no thread to list under its composer yet, or belongs
+   * to a paired computer.
+   */
+  function showNewThreadPage(mode: OctantMode) {
+    const alone = controller.workspace?.layouts[mode].kind === "pane";
+    const listed =
+      chatController.navigation.length +
+        codeController.navigation.length +
+        workNavigation.navigation.length >
+      0;
+    const here = String(createHostId) === String(LOCAL_HOST_ID);
+    if (!here || (!homeOpen && !(alone && listed))) {
+      closeWorkspaceReaders();
+      return;
+    }
+    // Over Home already the composer is in view and only needs the keyboard.
+    if (homeOpen) {
+      document.querySelector<HTMLElement>('.home-composer [role="textbox"]')?.focus();
+    }
+    openHome();
+  }
+
   // Global entry points share one picker. A restored draft keeps its original
   // kind, Project and access. Choosing a folder routes by that folder's binding.
   function startNewThreadDraft(mode: OctantMode, coordinator = false) {
@@ -10149,7 +10268,8 @@ function LaunchedShell(
       newThreadDraftHasContent(newTaskDrafts, mode) &&
       (mode !== "code" || asksForCoordinator === hasCoordinatorDraft)
     ) {
-      closeWorkspaceReaders();
+      if (asksForCoordinator) closeWorkspaceReaders();
+      else showNewThreadPage(mode);
       void controller.openDraftThread(mode, draftProjectSelection[mode]);
       return;
     }
@@ -10195,7 +10315,7 @@ function LaunchedShell(
     }
     const projectId = draftProjectSelection[mode];
     void afterDraftKept(resetNewTaskDraft(mode), () => {
-      closeWorkspaceReaders();
+      showNewThreadPage(mode);
       setDraftStartFrom(undefined);
       setDraftError(undefined);
       setDraftPendingMessage(undefined);
@@ -10265,7 +10385,7 @@ function LaunchedShell(
       return;
     }
     void afterDraftKept(resetNewTaskDraft(mode, undefined, "keep", takeIn), () => {
-      closeWorkspaceReaders();
+      showNewThreadPage(mode);
       if (takeIn || mode === "code") aimDraftAtThisComputer();
       else setDraftStartFrom(undefined);
       setDraftError(undefined);
@@ -12567,6 +12687,7 @@ function LaunchedShell(
     onNewCoordinator: startNewCoordinator,
     onNewThread: startNewThread,
     onOpenSearch: openThreadSearch,
+    onSearchMessages: searchEveryThread,
     onOpenSettings: () => void openSettings(),
     ...(desktopWindow ? { onTroubleshoot: () => setTroubleshooting(true) } : {}),
     onToggleSidebar: () =>
@@ -12884,6 +13005,7 @@ function LaunchedShell(
       onChooseNavigatorModel={chooseNavigatorModel}
       onOpenThread={openCommandThread}
       serverUrl={props.launch.serverUrl}
+      theme={themeController.draft}
       windowCapability={props.projectWindowCapability}
       workspace={controller.workspace}
       zen={zen}
@@ -12916,6 +13038,7 @@ function LaunchedShell(
           windowControls={
             <WindowControlsContainer
               actions={actions}
+              needsYou={presentedSidebarCollapsed && !sidebarRail && inboxCount > 0}
               presentedSidebarCollapsed={presentedSidebarCollapsed}
               setSidebarCollapsed={setSidebarCollapsedPersistent}
               sidePanelOpen={dockColumnOpen}
@@ -13008,6 +13131,7 @@ function LaunchedShell(
                     ? {}
                     : { projectErrorMessage: projectController.errorMessage })}
                   projectStatus={projectController.status}
+                  railPins={railPins}
                   resolvedSidebarBackground={resolvedSidebarBackground}
                   setEnvironmentSelection={setEnvironmentSelection}
                   setSidebarFilterQuery={setSidebarFilterQuery}
@@ -13151,6 +13275,7 @@ function LaunchedShell(
                               ? {}
                               : { automationCatalogSource })}
                             availabilityByProject={projectController.availabilityByProject}
+                            {...(railAvailable ? { railPins } : {})}
                             boundCodeProjectId={controller.boundCodeProjectId}
                             clients={launchedClients}
                             threadBoardOpen={threadBoardOpen}
@@ -13742,6 +13867,19 @@ function LaunchedShell(
             announcementSequence={controller.announcementSequence}
             projectAnnouncement={projectController.announcement}
             projectAnnouncementSequence={projectController.announcementSequence}
+          />
+          <MenuBarNavigator
+            window={navigatorWindow}
+            controller={navigatorAssistant}
+            {...(navigatorConversation ? { conversation: navigatorConversation } : {})}
+            asks={navigatorAsks}
+            onActivity={navigatorActivity.noteQuickChat}
+            onExpand={expandMenuBarNavigator}
+            onOpenSettings={(target) => {
+              navigatorWindow.close();
+              void props.hostBridge?.showMenuBarWindow?.();
+              openNavigatorSettings(target);
+            }}
           />
         </ShellFrame>
       </AddRepositoryToComputerContext.Provider>

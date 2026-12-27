@@ -85,6 +85,10 @@ by Project. Give each decision a thread icon and a prominent thread title
 above its question, even when another card is open. Keep the same label on
 suggestions and paired requests. A Project heading applies to the whole group,
 so the active card need not repeat it. Keep the full title available on hover.
+The panel stands beside its own thread, so its cards name neither the thread nor
+the Project, and open with how long they have waited. Its first line counts what
+waits ("2 waiting for you", "Nothing waits for you"), so its open cards need no
+heading of their own, while Suggested and Later keep theirs.
 
 On the active card show the question and numbered choices together.
 Mark the recommendation without selecting it. **Summary** expands
@@ -121,6 +125,17 @@ At most three distinct questions come from one reply. This can miss a
 question or include one already answered. A suggestion carries no answer
 handle, approval, fabricated recommendation or execution authority. It
 never pauses work. Use the source thread to reply.
+
+**Answered**, under the panel's cards, is what this thread has asked and the
+person has said: the question in the quiet ink, the answer under it in the
+reading ink, and when, newest first, eight at a time. A set of questions is one
+row for each. A permission reads "Allowed once", "Allowed for this session" or
+"Denied". A secret says that Octant did not keep it. A call Shield decided, and
+one that lapsed, is not the person's answer and is left out. The list reads the
+records the host keeps with the thread: an Octant harness session's questions
+and permissions, and a Chat reply's questions. A Work or Code thread on another
+provider keeps no such record beyond its transcript, so its panel has no
+Answered part. Inbox never shows it.
 
 **Later** holds deferred questions, decisions and suggestions. Choosing a
 time from **Snooze** moves the card there without sending an answer.

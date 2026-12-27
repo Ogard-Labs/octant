@@ -42,8 +42,8 @@ describe("the card every ask is drawn on", () => {
     expect(at("~/Repos/octant")).toBeLessThan(at("Deny"));
     const answers = within(card).getAllByRole("button");
     expect(answers.map((button) => [button.textContent, button.dataset.variant])).toEqual([
-      ["Deny", "outline"],
-      ["Remember for this Project", "outline"],
+      ["Deny", "ghost"],
+      ["Remember for this Project", "secondary"],
       ["Allow once", "solid"],
     ]);
   });

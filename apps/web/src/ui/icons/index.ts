@@ -50,7 +50,6 @@ import {
   code16,
   codeSquare16,
   codescan16,
-  commandPalette16,
   comment16,
   commentDiscussion16,
   compose16,
@@ -124,7 +123,6 @@ import {
   minimize16,
   mortarBoard16,
   noEntry16,
-  northStar16,
   note16,
   package16,
   paintbrush16,
@@ -198,6 +196,7 @@ import {
   bot24,
   braces16,
   chevronsUpDown16,
+  columnsTwo16,
   circlePause12,
   circlePause16,
   compass16,
@@ -209,10 +208,12 @@ import {
   frame16,
   images16,
   images24,
+  keyboard16,
   listTree16,
   loader16,
   mic16,
   move16,
+  navigatorBot16,
   panelBottom16,
   panelLeft16,
   panelLeftOpen16,
@@ -264,7 +265,7 @@ export const BellRing = /* @__PURE__ */ makeIcon("bell-ring", { 16: bellFill16 }
 export const BookOpen = /* @__PURE__ */ makeIcon("book-open", { 16: book16 });
 export const Bookmark = /* @__PURE__ */ makeIcon("bookmark", { 16: bookmark16, 24: bookmark24 });
 export const Bot = /* @__PURE__ */ makeIcon("bot", { 12: bot16, 16: bot16, 24: bot24 });
-export const BotSparkle = /* @__PURE__ */ makeIcon("bot-sparkle", { 16: northStar16 });
+export const BotSparkle = /* @__PURE__ */ makeIcon("bot-sparkle", { 16: navigatorBot16 });
 export const Box = /* @__PURE__ */ makeIcon("box", { 16: package16 });
 export const Braces = /* @__PURE__ */ makeIcon("braces", { 16: braces16 });
 export const Brain = /* @__PURE__ */ makeIcon("brain", { 16: lightBulb16 });
@@ -314,6 +315,7 @@ export const CloudOff = /* @__PURE__ */ makeIcon("cloud-off", { 16: cloudOffline
 export const Code = /* @__PURE__ */ makeIcon("code", { 16: code16 });
 export const CodeJs = /* @__PURE__ */ makeIcon("code-js", { 16: codeSquare16 });
 export const CodeTs = /* @__PURE__ */ makeIcon("code-ts", { 16: fileCode16 });
+export const ColumnsTwo = /* @__PURE__ */ makeIcon("columns-two", { 16: columnsTwo16 });
 export const Compass = /* @__PURE__ */ makeIcon("compass", { 16: compass16 });
 export const Copy = /* @__PURE__ */ makeIcon("copy", { 16: copy16 });
 export const CornerUpLeft = /* @__PURE__ */ makeIcon("corner-up-left", { 16: reply16 });
@@ -378,7 +380,7 @@ export const Issue = /* @__PURE__ */ makeIcon("issue", {
   24: issueOpened24,
 });
 export const KeyRound = /* @__PURE__ */ makeIcon("key-round", { 12: key16, 16: key16 });
-export const Keyboard = /* @__PURE__ */ makeIcon("keyboard", { 16: commandPalette16 });
+export const Keyboard = /* @__PURE__ */ makeIcon("keyboard", { 16: keyboard16 });
 export const Layers = /* @__PURE__ */ makeIcon("layers", { 16: stack16, 24: stack24 });
 export const LayoutGrid = /* @__PURE__ */ makeIcon("layout-grid", { 16: apps16 });
 export const LayoutTemplate = /* @__PURE__ */ makeIcon("layout-template", {

@@ -9,7 +9,6 @@ import {
 } from "@octant/contracts/theme";
 import { threadRestUndoStore } from "../app/threadRestUndoStore";
 import { ThemeAppearanceEditor } from "./ThemeAppearanceEditor";
-import { glassCoat, glassGround } from "./ThemeSettingsProvider";
 import type { ThemeController } from "./useThemeController";
 
 function controller(): ThemeController {
@@ -33,7 +32,7 @@ function controller(): ThemeController {
 
 /** The blocks each page's half of the theme editor draws. */
 const BLOCKS_BY_PART = [
-  ["look", ["Color scheme", "Accessibility", "Import or export theme"]],
+  ["look", ["Theme", "Accessibility", "Import or export theme"]],
   ["text", ["Typography"]],
 ] as const;
 
@@ -49,7 +48,7 @@ describe("ThemeAppearanceEditor", () => {
     }
   });
 
-  it("keeps a depth saved before Flat became the default, in the choice and in the preview", async () => {
+  it("keeps a depth saved before Flat became the default", async () => {
     for (const [depth, label] of [
       ["subtle", "Subtle"],
       ["raised", "Raised"],
@@ -64,10 +63,6 @@ describe("ThemeAppearanceEditor", () => {
       );
       const group = within(screen.getByRole("group", { name: "Depth" }));
       expect(group.getByRole("button", { name: label })).toHaveAttribute("aria-pressed", "true");
-      expect(screen.getByRole("group", { name: "Sample workspace" })).toHaveAttribute(
-        "data-octant-depth",
-        depth,
-      );
       expect(theme.applyPatch).not.toHaveBeenCalled();
       fireEvent.click(group.getByRole("button", { name: "Flat" }));
       expect(theme.applyPatch).toHaveBeenLastCalledWith({ depth: "flat" });
@@ -149,117 +144,6 @@ describe("ThemeAppearanceEditor", () => {
     expect(theme.applyPatch).toHaveBeenCalledWith({ style: "default", semanticOverrides: [] });
   });
 
-  it("draws the window as the saved choices leave it, without painting the window itself", async () => {
-    const user = userEvent.setup();
-    const theme = controller();
-    const draft = { ...DEFAULT_THEME_SETTINGS, mode: "light" as const, glassTint: 83 };
-    const rootPaint = document.documentElement.style.cssText;
-    const { rerender } = render(
-      <ThemeAppearanceEditor part="look" controller={{ ...theme, draft }} />,
-    );
-    const preview = within(screen.getByRole("group", { name: "Appearance preview" }));
-    const sample = preview.getByRole("group", { name: "Sample workspace" });
-    const expand = preview.getByRole("button", { name: "Full preview" });
-    expect(expand).toHaveAttribute("aria-expanded", "false");
-    await user.click(expand);
-    expect(expand).toHaveAttribute("aria-expanded", "true");
-    // The window's two grounds, as each scheme paints them, and flat as the
-    // window is by default.
-    const grounds = () =>
-      ["workspace-base", "workspace", "sidebar"].map((role) =>
-        sample.style.getPropertyValue(`--octant-${role}`),
-      );
-    expect(grounds()).toEqual(["#ffffff", "#ffffff", "#f0f1f4"]);
-    expect(sample).toHaveAttribute("data-octant-depth", "flat");
-    expect(sample).toHaveAttribute("data-glass", "off");
-    await user.click(preview.getByRole("button", { name: "Thread" }));
-    for (const text of ["Environment", "Files", "Run device tests?"]) {
-      expect(preview.getByText(text)).toBeVisible();
-    }
-    // The composer is drawn as it stands: the field, then its strip's own parts
-    // in the strip's order.
-    const strip = () => {
-      const groups = preview.getByText("Ask first").closest("div")?.parentElement?.children ?? [];
-      return [...groups]
-        .flatMap((group) => [...group.children])
-        .map((part) => part.getAttribute("aria-label") ?? part.lastElementChild?.textContent);
-    };
-    expect(preview.getByText("Reply…")).toBeVisible();
-    expect(strip()).toEqual(["main", "Claude Opus", "High", "Ask first", "Context 32%"]);
-    await user.click(preview.getByRole("button", { name: "Start screen" }));
-    expect(preview.getByText("Ask anything…")).toBeVisible();
-    expect(strip()).toEqual(["Octant", "main", "Claude Opus", "High", "Ask first"]);
-    await user.click(preview.getByRole("button", { name: "Thread" }));
-    // It follows the page's own choices, so it has no scheme, glass or tint of
-    // its own to answer to.
-    for (const name of ["Light", "Dark", "Glass", "Opaque"]) {
-      expect(preview.queryByRole("button", { name })).not.toBeInTheDocument();
-    }
-    expect(preview.queryByRole("slider")).not.toBeInTheDocument();
-    rerender(
-      <ThemeAppearanceEditor
-        part="look"
-        controller={{ ...theme, draft: { ...draft, mode: "dark" } }}
-        glass="window"
-      />,
-    );
-    expect(grounds()).toEqual(["#141519", "#141519", "#0e0f12"]);
-    expect(sample).toHaveAttribute("data-glass", "window");
-    // One density for both grounds, the same the window is painted at.
-    expect(sample.style.getPropertyValue("--preview-ground")).toBe(
-      `${glassGround("dark", glassCoat("dark", 83).subtle)}%`,
-    );
-    await user.click(preview.getByRole("button", { name: "Compact preview" }));
-    expect(expand).toHaveAttribute("aria-expanded", "false");
-    expect(document.documentElement.style.cssText).toBe(rootPaint);
-    expect(theme.applyPatch).not.toHaveBeenCalled();
-  });
-
-  it("keeps the preview opaque when transparency is reduced or contrast is raised", () => {
-    const theme = controller();
-    for (const kept of [{ reducedTransparency: true }, { increasedContrast: true }]) {
-      const { unmount } = render(
-        <ThemeAppearanceEditor
-          part="look"
-          controller={{ ...theme, draft: { ...DEFAULT_THEME_SETTINGS, ...kept } }}
-          glass="window"
-        />,
-      );
-      expect(screen.getByRole("group", { name: "Sample workspace" })).toHaveAttribute(
-        "data-glass",
-        "off",
-      );
-      unmount();
-    }
-  });
-
-  it("opens the preview on the start screen when that is where the background shows", async () => {
-    const user = userEvent.setup();
-    const theme = controller();
-    render(
-      <ThemeAppearanceEditor
-        part="look"
-        controller={{
-          ...theme,
-          draft: {
-            ...DEFAULT_THEME_SETTINGS,
-            appBackground: { ...DEFAULT_THEME_SETTINGS.appBackground, scope: "welcome" },
-          },
-        }}
-      />,
-    );
-    const sample = screen.getByRole("group", { name: "Sample workspace" });
-    const screens = within(screen.getByRole("group", { name: "Preview screen" }));
-    expect(screens.getByRole("button", { name: "Start screen" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    expect(sample.querySelector(".app-backdrop")).not.toBeNull();
-    // A thread has no ground behind it with this choice, and the preview says so.
-    await user.click(screens.getByRole("button", { name: "Thread" }));
-    expect(sample.querySelector(".app-backdrop")).toBeNull();
-  });
-
   it("opens Custom Light with validated seeds and keeps the palette on a refused edit", async () => {
     const user = userEvent.setup();
     const theme = controller();
@@ -288,29 +172,27 @@ describe("ThemeAppearanceEditor", () => {
     expect(screen.getByLabelText("Light ink color")).toHaveValue("#16181d");
   });
 
-  it("previews a project and conversation in the current mode and keeps mode switching on the keyboard", async () => {
+  it("draws each theme as the window its preset paints, and keeps the choice on the keyboard", async () => {
     const user = userEvent.setup();
     const theme = controller();
-    const draft = { ...DEFAULT_THEME_SETTINGS, mode: "light" as const };
-    const { rerender } = render(
-      <ThemeAppearanceEditor part="look" controller={{ ...theme, draft }} />,
-    );
-    const preview = within(screen.getByRole("group", { name: "Appearance preview" }));
-    const sample = preview.getByRole("group", { name: "Sample workspace" });
-    expect(sample.style.colorScheme).toBe("light");
-    await user.click(preview.getByRole("button", { name: "Thread" }));
-    expect(preview.getByText("Octant")).toBeVisible();
-    expect(preview.getByText(/The tests passed/)).toBeVisible();
-    screen.getByRole("radio", { name: "Light" }).focus();
+    const draft = { ...DEFAULT_THEME_SETTINGS, mode: "dark" as const };
+    render(<ThemeAppearanceEditor part="look" controller={{ ...theme, draft }} />);
+    const tiles = within(screen.getByRole("radiogroup", { name: "Theme mode" }));
+    const painted = (name: string) =>
+      [
+        ...tiles
+          .getByRole("radio", { name })
+          .querySelectorAll<HTMLElement>(".settings-theme-tile__window"),
+      ].map((each) => each.style.getPropertyValue("--swatch-page"));
+    expect(painted("Dark")).toEqual(["#141519"]);
+    expect(painted("Light")).toEqual(["#ffffff"]);
+    // System is both, parted.
+    expect(painted("System")).toEqual(["#141519", "#ffffff"]);
+    expect(tiles.getByRole("radio", { name: "Dark" })).toBeChecked();
+
+    tiles.getByRole("radio", { name: "Dark" }).focus();
     await user.keyboard("{ArrowRight}");
-    expect(theme.applyPatch).toHaveBeenCalledWith({ mode: "dark" });
-    rerender(
-      <ThemeAppearanceEditor
-        part="look"
-        controller={{ ...theme, draft: { ...draft, mode: "dark" } }}
-      />,
-    );
-    expect(sample.style.colorScheme).toBe("dark");
+    expect(theme.applyPatch).toHaveBeenCalledWith({ mode: "light" });
   });
 
   it("keeps the current accent available when the full palette is folded away", async () => {
@@ -405,7 +287,7 @@ describe("ThemeAppearanceEditor", () => {
     for (const [part, names] of BLOCKS_BY_PART) {
       const { unmount } = render(<ThemeAppearanceEditor part={part} controller={controller()} />);
       for (const name of names) {
-        const block = screen.getByText(name).closest(".settings-card-section");
+        const block = screen.getByRole("heading", { name }).closest(".settings-card-section");
         expect(block, name).not.toBeNull();
         // The label is the block's own first child, and everything it labels sits
         // in the one group below it.
@@ -420,8 +302,9 @@ describe("ThemeAppearanceEditor", () => {
     for (const [part, names] of BLOCKS_BY_PART) {
       const { unmount } = render(<ThemeAppearanceEditor part={part} controller={controller()} />);
       const others = BLOCKS_BY_PART.filter(([other]) => other !== part).flatMap(([, n]) => n);
-      for (const name of names) expect(screen.getByText(name), name).toBeVisible();
-      for (const name of others) expect(screen.queryByText(name), name).not.toBeInTheDocument();
+      for (const name of names) expect(screen.getByRole("heading", { name }), name).toBeVisible();
+      for (const name of others)
+        expect(screen.queryByRole("heading", { name }), name).not.toBeInTheDocument();
       unmount();
     }
   });
@@ -452,7 +335,7 @@ describe("ThemeAppearanceEditor", () => {
     for (const [part, names] of BLOCKS_BY_PART) {
       const { unmount } = render(<ThemeAppearanceEditor part={part} controller={controller()} />);
       for (const name of names) {
-        expect(screen.getByText(name).closest(".settings-card-section")).toHaveClass(
+        expect(screen.getByRole("heading", { name }).closest(".settings-card-section")).toHaveClass(
           "settings-card-section--open",
         );
       }

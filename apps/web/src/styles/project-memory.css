@@ -20,13 +20,13 @@
 .project-overview__memory {
   min-width: 0;
   min-height: 0;
-  margin-top: 28px;
 }
 
+/* The page scrolls, not the list in it. */
 .project-overview__memory .project-memory-inspector {
+  overflow: visible;
   height: auto;
   min-height: 0;
-  max-height: min(70vh, 560px);
   background: transparent;
   border-left: 0;
   box-shadow: none;
@@ -167,77 +167,20 @@
   }
 }
 
-.memory-section {
-  display: grid;
-  gap: var(--oct-space-2);
-  padding-top: var(--oct-space-3);
-}
-
-.memory-section + .memory-section {
-  margin-top: var(--oct-space-3);
-  border-top: 1px solid var(--octant-border);
-}
-
-.memory-section > header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.memory-section h3 {
-  margin: 0;
-  color: var(--octant-text-muted);
-  font-size: var(--oct-text-xs);
-  font-weight: var(--oct-weight-medium);
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-.memory-section > header > span {
-  color: var(--octant-text-muted);
-  font-size: var(--oct-text-xs);
-  font-variant-numeric: tabular-nums;
-}
-
-.memory-section__empty {
-  margin: 0;
-  padding: var(--oct-space-3) 0;
-  color: var(--octant-text-muted);
-  font-size: var(--oct-text-xs);
-}
-
-.memory-row {
-  padding: var(--oct-space-3) 0 var(--oct-space-2);
-  border-bottom: 1px solid var(--octant-border);
-}
-
-.memory-row__meta {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-  color: var(--octant-text-muted);
-  font-size: var(--oct-text-xs);
-}
-
-.memory-row__meta span:first-child {
-  color: var(--octant-text-secondary);
-  font-weight: var(--oct-weight-medium);
-}
-
-.memory-row__meta time {
-  margin-left: auto;
-  font-variant-numeric: tabular-nums;
-}
-
 .memory-row__content {
-  margin: var(--oct-space-2) 0 0;
-  color: var(--octant-text-primary);
-  font-size: var(--oct-text-xs);
-  line-height: 1.48;
-  overflow-wrap: anywhere;
+  display: block;
+  font-weight: var(--oct-weight-regular);
 }
 
-.memory-row__source,
+.memory-row > .page-row {
+  padding-block: var(--oct-space-2);
+}
+
+/* What a replaced or moved entry carries stands under its line. */
+.memory-row > :not(.page-row) {
+  padding-block-end: var(--oct-space-3);
+}
+
 .memory-row__audit-note {
   margin: var(--oct-space-1) 0 0;
   color: var(--octant-text-muted);
@@ -295,22 +238,6 @@
 
 .memory-row__audit-note p {
   margin: 2px 0;
-}
-
-.memory-row__actions {
-  display: flex;
-  gap: 12px;
-  margin-top: 8px;
-}
-
-.memory-row__actions button {
-  color: var(--octant-text-muted);
-  cursor: default;
-  font-size: var(--oct-text-xs);
-}
-
-.memory-row__actions button:hover {
-  color: var(--octant-text-primary);
 }
 
 .memory-entry-dialog__original {

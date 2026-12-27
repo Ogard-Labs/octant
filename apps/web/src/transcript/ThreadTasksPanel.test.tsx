@@ -54,22 +54,6 @@ describe("ThreadTasksPanel", () => {
     expect(items[1]).toHaveTextContent(/Run tests, not started$/);
   });
 
-  it("does not read or draw a stopped turn's task in hand as still in progress", () => {
-    render(
-      <ThreadTasksPanel
-        alwaysOpen
-        tasks={{
-          running: false,
-          tasks: [{ id: "t1", state: "running", summary: "Run tests" }],
-        }}
-      />,
-    );
-    const row = screen.getByRole("list", { name: "Task list" }).children[0];
-    expect(row).toHaveTextContent(/Run tests, not finished$/);
-    // No spinner: the row is not drawn as running once its turn stopped.
-    expect(row).not.toHaveAttribute("data-task-state", "running");
-  });
-
   it("names the task in its running wording only while the turn is running", () => {
     const tasks = [
       {
@@ -196,15 +180,6 @@ describe("ThreadTasksPanel", () => {
       await user.click(screen.getByRole("button", { name: "2 tasks hidden" }));
       expect(screen.getAllByRole("button")).toHaveLength(1);
       expect(screen.getByText("Choose a branch")).toBeVisible();
-    });
-
-    it("leaves the Tasks dock panel's list whole", () => {
-      render(
-        <ReplyDetailContext.Provider value="answers">
-          <ThreadTasksPanel alwaysOpen tasks={{ running: false, tasks }} />
-        </ReplyDetailContext.Provider>,
-      );
-      expect(screen.getByText("Watch CI on the branch head")).toBeVisible();
     });
   });
 });

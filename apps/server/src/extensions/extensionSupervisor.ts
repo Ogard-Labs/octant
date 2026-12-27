@@ -58,8 +58,27 @@ export type ExtensionProcessSandbox =
   | ExtensionSeatbeltSandbox
   | ExtensionWindowsAppContainerSandbox
   | ExtensionBubblewrapSandbox
+  | ExtensionTrustedHostStdioSandbox
   | ScriptedWorkflowWorkerProcessSandbox;
 
+/**
+ * A hand-added stdio MCP server running outside Strict. Preserves supervisor
+ * lifecycle, receipts, process-group reaping, and a clean toolchain
+ * environment while allowing local launchers (`npx`, `bunx`, `uvx`, `#!` scripts)
+ * and optional explicit outbound network access. Never used under Strict.
+ */
+export interface ExtensionTrustedHostStdioSandbox {
+  readonly kind: "trusted-host-stdio";
+  readonly scope: {
+    readonly hostId: string;
+    readonly mode: "chat" | "work" | "code";
+    readonly projectId: string | null;
+    readonly threadId: string | null;
+    readonly providerFamily: string;
+  };
+  readonly allowNetwork: boolean;
+  readonly hostPath: string;
+}
 export interface ExtensionWindowsAppContainerSandbox {
   readonly kind: "windows-appcontainer";
   readonly scope: {
@@ -90,10 +109,10 @@ export const SCRIPTED_WORKFLOW_WORKER_ARGS: ReadonlyArray<string> = ["--max-old-
  */
 export interface ScriptedWorkflowWorkerProcessSandbox {
   readonly kind: "scripted-workflow-worker";
+  readonly runtime: "electron-node";
   readonly instanceId: string;
   readonly packageRoot: string;
   readonly temporaryDirectory: string;
-  readonly runtime: "electron-node";
   readonly workerEntryPoint: string;
 }
 
@@ -596,9 +615,12 @@ export class ExtensionSupervisor implements ExtensionSupervisorPort {
         input.blockReason ?? "Extension component is not effective.",
       );
     }
-    const allowsWindowsPaths = input.sandbox?.kind === "windows-appcontainer";
     const isAbsoluteLaunchPath = (path: string) =>
-      allowsWindowsPaths ? /^[A-Za-z]:[\\/]/u.test(path) : isAbsolute(path);
+      input.sandbox?.kind === "windows-appcontainer"
+        ? /^[A-Za-z]:[\\/]/u.test(path)
+        : input.sandbox?.kind === "trusted-host-stdio"
+          ? isAbsolute(path) || /^[A-Za-z]:[\\/]/u.test(path)
+          : isAbsolute(path);
     if (
       !isAbsoluteLaunchPath(input.entryPoint) ||
       !isAbsoluteLaunchPath(input.command) ||

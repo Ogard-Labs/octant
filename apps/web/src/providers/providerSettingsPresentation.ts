@@ -14,6 +14,7 @@ import {
 } from "@octant/contracts";
 import { isAcpAgentInstance } from "@octant/domain";
 import { thisComputerName } from "../platform";
+import { interfaceLocale } from "../theme/interfaceLocale";
 
 export const capabilityLabels: ReadonlyArray<
   readonly [
@@ -133,7 +134,7 @@ export function ownReviewerLabel(
   return "None. Octant Shield reviews at Auto.";
 }
 
-export const probeTimestampFormatter = new Intl.DateTimeFormat(undefined, {
+export const probeTimestampFormatter = new Intl.DateTimeFormat(interfaceLocale, {
   dateStyle: "medium",
   timeStyle: "short",
 });

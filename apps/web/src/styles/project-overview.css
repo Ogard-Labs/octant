@@ -1,18 +1,13 @@
-/* The Project page: a header, then the Project's threads and its settings in a
-   main column, with a side column for where the Project lives. The main column
-   is the surface grammar (surface.css): a section label over a hairline, then
-   rows that each end on one. The one card is the Repository card in the side
-   column (12px radius, 2% ink, a hairline). Until 2026-12-08 the thread list,
-   Context and Access and limits were cards too, beside a planner card as tall
-   as the list, and five boxes competed on one page (maintainer request).
+/* The Project page: a header, then three tabs. The first holds the Project's
+   threads, with where it lives in a card beside them; the others hold what
+   agents remember and the Project's own settings, as one column of rows. Rows
+   are the surface grammar (surface.css): a section label over a hairline, then
+   rows that each end on one. The one card is the Repository card: with the
+   thread list, Context and limits in cards too, five boxes competed on one
+   page.
 
    Every rule is scoped to the page (`[data-project-type]`), so the thread
-   Overview and the Chat Project keep the older layout this file overrides.
-   The page is one grid at every width: one column in the order the sections
-   are read, and two columns when the page itself is wide enough. Placement is
-   explicit so the short side cards never stretch to the height of the list.
-   Spacing is margins, not a row gap, because an empty row would still carry
-   its gap. */
+   Overview keeps the older layout this file overrides. */
 
 .projects-workspace--detail-only {
   container: project-page / inline-size;
@@ -22,79 +17,68 @@
   /* The card fill, one step lighter than the ground in light and dark alike:
      a mix toward the page's own ground stood darker than the pane in dark. */
   --project-overview-card-fill: var(--octant-card);
-  --project-overview-side: 344px;
-  --project-overview-gap: var(--oct-space-6);
+  --project-overview-side: 304px;
 
   display: grid;
-  max-width: 1120px;
+  max-width: clamp(var(--oct-surface-measure), 58%, var(--oct-surface-measure-wide));
   grid-template-columns: minmax(0, 1fr);
   grid-auto-rows: auto;
   align-content: start;
   gap: 0;
 }
 
-/* The wrappers the components still render add no box: their children are the
-   grid's items. */
 .project-overview[data-project-type]
-  :is(.project-overview__primary, .project-overview__inspectors, .code-project-overview) {
-  display: contents;
-}
-
-/* One column: the order a person reads in. */
-.project-overview[data-project-type] > .project-overview__warning {
-  order: -3;
-}
-.project-overview[data-project-type] > .project-overview__toolbar {
-  order: -2;
-}
-.project-overview[data-project-type] > .folder-picker {
-  order: 0;
-}
-.project-overview[data-project-type]
-  :is(.project-overview__primary > :not(.code-project-overview), .code-project-overview__sessions) {
-  order: 1;
-}
-.project-overview[data-project-type] .code-project-overview__quick-start {
-  order: 2;
-}
-.project-overview[data-project-type] .project-overview__group:first-child {
-  order: 3;
-}
-.project-overview[data-project-type] .project-overview__group:not(:first-child) {
-  order: 4;
-}
-/* In one column the Repository card follows the title: where the Project
-   lives is read before its threads and settings, not found under twenty
-   setting rows at the page's end. */
-.project-overview[data-project-type] .project-overview__repo {
-  order: 0;
-}
-
-.project-overview[data-project-type]
-  :is(
-    .project-overview__warning,
-    .project-overview__toolbar,
-    .folder-picker,
-    .project-overview__primary > *,
-    .code-project-overview__sessions,
-    .code-project-overview__quick-start,
-    .project-overview__group,
-    .project-overview__repo
-  ) {
+  > :is(.project-overview__warning, .project-overview__toolbar, .folder-picker) {
   min-width: 0;
-  margin-block-end: var(--project-overview-gap);
-  align-self: start;
+  margin-block-end: var(--oct-space-4);
+  text-align: start;
 }
 
-/* A list ends on its last row's hairline, so the next label needs more room
-   above it than a card's edge did. */
-.project-overview[data-project-type]
-  :is(.code-project-overview__sessions, .project-overview__threads, .project-overview__group) {
-  margin-block-end: var(--oct-space-8);
+/* The tabs' first word stands on the text's edge, as in Settings. */
+.project-overview__parts {
+  max-width: 100%;
+  margin-inline-start: calc(-1 * var(--oct-space-2));
 }
 
-.project-overview[data-project-type] > .project-overview__warning {
-  text-align: left;
+.project-overview__tabs > [hidden] {
+  display: none;
+}
+
+.project-overview__threads-part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--oct-space-6);
+  margin-block-start: var(--oct-space-4);
+}
+
+.project-overview__waiting {
+  grid-column: 1 / -1;
+}
+
+.project-overview__waiting-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-2);
+}
+
+/* Rows are as wide as the header over them: narrower, New thread stood 200px
+   past the end of every line it heads. */
+.project-overview__rows-part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--oct-space-8);
+  margin-block-start: var(--oct-space-4);
+}
+
+/* Wide enough, the Repository card stands beside the list. */
+@container project-page (min-width: 880px) {
+  .project-overview[data-project-type]:not([data-project-type="chat"])
+    .project-overview__threads-part {
+    grid-template-columns: minmax(0, 1fr) var(--project-overview-side);
+  }
 }
 
 /* ---- header ---------------------------------------------------------- */
@@ -104,11 +88,15 @@
    name's middle (measured 2026-12-07). The line is the title's leading and the
    name field's border. */
 .project-overview[data-project-type] {
-  --project-overview-title-line: calc(var(--oct-text-xl) * 1.2 + 2px);
+  --project-overview-title-line: calc(var(--oct-text-2xl) * 1.2 + 2px);
 }
 
 .project-overview[data-project-type] > .project-overview__toolbar {
   align-items: start;
+}
+
+.project-overview[data-project-type]:not([data-project-type="chat"]) .project-overview__title {
+  font-size: var(--oct-text-2xl);
 }
 
 /* The mark stands where a destination's Back glyph does, on the content's
@@ -460,8 +448,7 @@
   :is(
     .code-project-overview__threads > li:last-child,
     .project-overview-inspector:last-child,
-    .project-memory-inspector__toolbar,
-    .memory-section + .memory-section
+    .project-memory-inspector__toolbar
   ) {
   border-block: 0;
 }
@@ -532,6 +519,19 @@
 
 .project-overview[data-project-type] .project-overview__threads .sidebar-navigation__thread-row {
   margin-inline: calc(-1 * var(--oct-space-3));
+}
+
+/* The tab says Threads already, so the list is headed by what it holds: how
+   many there are and how many wait. */
+.project-overview__threads-part
+  :is(.code-project-overview__section-header, .project-overview__threads-header)
+  > h2:not(:only-child) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* ---- threads --------------------------------------------------------- */
@@ -827,9 +827,8 @@
   gap: 2px;
 }
 
-/* A row's name sits under its section's 15px/600 heading (Context, More
-   settings), so it is a size smaller at 500 (14px/500 at the default text
-   size): a 600 Memory at the heading's size read as heavy as the Context over
+/* A row's name sits under its section's 15px/600 heading, so it is a size smaller at 500 (14px/500 at the default text
+   size): a 600 name at the heading's size read as heavy as the heading over
    it. The headings in what it opens (Active memory) are a size smaller again. */
 .project-overview[data-project-type] .project-overview-inspector__label {
   color: var(--oct-fg);
@@ -854,36 +853,6 @@
   .project-overview-inspector__toggle:hover
   > .project-overview-inspector__chevron {
   color: var(--oct-fg-2);
-}
-
-/* ---- two columns -------------------------------------------------------- */
-
-/* Wide enough, the Repository card floats in the right-hand column and
-   everything else keeps a margin that clears it. The two share no rows this
-   way: Context follows the list whatever the card's height, and the short card
-   never stretches to the list's. */
-@container project-page (min-width: 880px) {
-  .projects-workspace--detail-only
-    > .project-overview[data-project-type]:not([data-project-type="chat"]) {
-    display: flow-root;
-  }
-
-  .project-overview[data-project-type]:not([data-project-type="chat"])
-    :is(
-      .project-overview__primary > :not(.code-project-overview),
-      .code-project-overview__sessions,
-      .code-project-overview__quick-start,
-      .project-overview__group
-    ) {
-    margin-inline-end: calc(var(--project-overview-side) + var(--oct-space-6));
-  }
-
-  .project-overview[data-project-type]:not([data-project-type="chat"]) .project-overview__repo {
-    float: right;
-    clear: right;
-    width: var(--project-overview-side);
-    margin-block-end: var(--oct-space-4);
-  }
 }
 
 /* A Work Project's overview and its promotion are one block of the page. */
@@ -911,6 +880,7 @@
 .project-overview[data-project-type]
   .project-overview__memory
   :is(.project-memory-inspector__toolbar, .project-memory-scroll) {
+  overflow: visible;
   padding-inline: 0;
 }
 

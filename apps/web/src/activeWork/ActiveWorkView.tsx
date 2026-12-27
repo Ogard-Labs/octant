@@ -10,7 +10,7 @@ import { WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
 import { LOCAL_HOST_ID } from "@octant/contracts/host";
 import { useContext, useMemo, useState } from "react";
 import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
-import { ProjectMark, ProjectNamed } from "../projects/ProjectMark";
+import { ProjectNamed } from "../projects/ProjectMark";
 import { ListedThreadActivityContext, threadRowShortAge } from "../projects/threadRowShortAge";
 import { revealRows } from "../threadBoard/revealRows";
 import {
@@ -18,7 +18,7 @@ import {
   threadBoardGroupNote,
   threadBoardReasonBesideGroup,
 } from "../threadBoard/threadBoardGrouping";
-import { ThreadGroupHeading } from "../threadBoard/ThreadGroupHeading";
+import { PageSection } from "../surface/PageSection";
 import { SettleThread, type SettleListed } from "../threadBoard/SettleThread";
 import { StatusMark } from "../ui/StatusMark";
 import { Bot } from "../ui/icons";
@@ -168,17 +168,13 @@ function ActiveWorkSection(props: {
   const label = threadBoardGroupLabel(props.group);
   const shown = all ? props.rows : props.rows.slice(0, SECTION_ROWS);
   return (
-    <section aria-label={`${label} (${String(props.rows.length)})`}>
-      <header className="active-work__head">
-        <ThreadGroupHeading
-          count={props.rows.length}
-          group={props.group}
-          label={label}
-          note={threadBoardGroupNote(props.group)}
-          running={props.rows.some(({ row }) => row.board.reason === "executing")}
-        />
-      </header>
-      <ul className="active-work__rows">
+    <PageSection
+      ariaLabel={`${label} (${String(props.rows.length)})`}
+      count={props.rows.length}
+      label={label}
+      note={threadBoardGroupNote(props.group)}
+    >
+      <ul className="page-list">
         {shown.map(({ host, row, at }) => {
           const onOpen = props.canOpen(host, row) ? () => props.onOpen(host, row) : undefined;
           const item = (
@@ -191,7 +187,7 @@ function ActiveWorkSection(props: {
           return (
             <li key={`${host.hostId}:${row.mode}:${row.threadId}:${row.runId ?? ""}`}>
               {props.settleListed === undefined || !settleable || row.mode === "chat" ? (
-                item
+                <div className="page-row">{item}</div>
               ) : (
                 <SettleThread
                   onListChanged={props.onSettled}
@@ -200,7 +196,7 @@ function ActiveWorkSection(props: {
                   title={row.title ?? "Thread"}
                 >
                   {(settle) => (
-                    <div className="active-work__finished">
+                    <div className="page-row">
                       {item}
                       {settle}
                     </div>
@@ -220,7 +216,7 @@ function ActiveWorkSection(props: {
           {`Show all ${String(props.rows.length)}`}
         </OctantButton>
       )}
-    </section>
+    </PageSection>
   );
 }
 
@@ -264,35 +260,38 @@ export function ActiveWorkRowItem(props: {
     props.onOpen === undefined ? `Open it on ${host.name}` : undefined,
   ].filter((fact) => fact !== undefined);
   const project = row.projectName === undefined ? [] : [row.projectName];
+  const age = (
+    <time
+      className={props.marked === true ? undefined : "page-row__age"}
+      dateTime={at}
+      title={absoluteTimeFormatter.format(new Date(at))}
+    >
+      {threadRowShortAge(at, props.now)}
+    </time>
+  );
+  const reason = threadBoardReasonBesideGroup(row.board.reason);
+  if (props.marked !== true) return listRow();
   const body = (
     <>
-      {props.marked === true ? (
-        <StatusMark
-          state={WORK_GROUP_PRESENTATION[threadBoardGroup(row.board)]}
-          still={row.board.reason !== "executing"}
-        />
-      ) : (
-        <ProjectMark name={row.projectName ?? ""} projectId={row.projectId} size={16} />
-      )}
+      <StatusMark
+        state={WORK_GROUP_PRESENTATION[threadBoardGroup(row.board)]}
+        still={row.board.reason !== "executing"}
+      />
       <span className="active-work__title">{row.title ?? "Agent"}</span>
-      <span className="active-work__reason oct-meta">
-        {threadBoardReasonBesideGroup(row.board.reason)}
-      </span>
+      <span className="active-work__reason oct-meta">{reason}</span>
       <span className="active-work__facts oct-meta">
         <span className="active-work__facts-text">
-          {props.marked === true && row.projectName !== undefined ? (
+          {row.projectName !== undefined ? (
             <>
               {place.map((fact) => `${fact} · `).join("")}
               <ProjectNamed name={row.projectName} projectId={row.projectId} />
               {details.map((fact) => ` · ${fact}`).join("")}
             </>
           ) : (
-            [...place, ...project, ...details].join(" · ")
+            [...place, ...details].join(" · ")
           )}
         </span>
-        <time dateTime={at} title={absoluteTimeFormatter.format(new Date(at))}>
-          {threadRowShortAge(at, props.now)}
-        </time>
+        {age}
       </span>
     </>
   );
@@ -309,6 +308,33 @@ export function ActiveWorkRowItem(props: {
       {body}
     </OctantButton>
   );
+
+  /** The overview's row: the page list's own, with the place and branch under the title. */
+  function listRow() {
+    const facts = [...place, ...details];
+    const words = (
+      <>
+        <span className="page-row__title">
+          {row.title ?? "Agent"}
+          {facts.length === 0 ? null : <span className="oct-meta">{facts.join(" · ")}</span>}
+        </span>
+        {reason === undefined ? null : <span className="page-row__meta">{reason}</span>}
+        {row.projectName === undefined ? null : (
+          <span className="page-row__meta page-row__meta--project">
+            <ProjectNamed name={row.projectName} projectId={row.projectId} />
+          </span>
+        )}
+        {age}
+      </>
+    );
+    return props.onOpen === undefined ? (
+      <div className="page-row__open">{words}</div>
+    ) : (
+      <OctantButton className="page-row__open" onClick={props.onOpen} type="button" variant="bare">
+        {words}
+      </OctantButton>
+    );
+  }
 }
 
 /** `#7` beside the repository the row already names, `owner/name#7` for another. */

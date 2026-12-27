@@ -355,6 +355,33 @@ describe("CommandPalette", () => {
     expect(screen.getByRole("contentinfo")).toHaveTextContent("↑↓Move");
   });
 
+  it("ends every search on the same words in every message, and hands them to the full search", async () => {
+    const user = userEvent.setup();
+    const searchMessages = vi.fn();
+    harness([
+      ...hostCommands(),
+      {
+        id: "thread:search",
+        title: "Search threads",
+        group: "Threads",
+        action: { kind: "run", run: vi.fn(), search: searchMessages },
+      },
+    ]);
+    await openPalette(user);
+    expect(screen.queryByRole("option", { name: /Search messages/ })).toBeNull();
+
+    await user.keyboard("open");
+    expect(screen.getAllByRole("option").at(-1)).toHaveTextContent("Search messages for “open”");
+    // The best match still answers Enter; with no match the search is the answer.
+    expect(screen.getByRole("option", { name: /Open Settings/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await user.clear(screen.getByRole("combobox"));
+    await user.keyboard("zzzz{Enter}");
+    expect(searchMessages).toHaveBeenCalledExactlyOnceWith("zzzz");
+  });
+
   it("writes what a command does on the row's second line, leaving the end to its keys", async () => {
     const user = userEvent.setup();
     harness([

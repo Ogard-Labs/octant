@@ -1,3 +1,4 @@
+import { CodeToolchainSettings } from "./codeToolchain";
 import { ConversationInputPolicy } from "./conversationInputs";
 import {
   GuidString,
@@ -992,6 +993,11 @@ export const CodeSettings = Schema.Struct({
    */
   bundledLanguageServer: Schema.optional(Schema.Boolean),
   /**
+   * Host-owner language server and debug adapter presets and custom binaries
+   * configured in Settings › Editor & terminal.
+   */
+  codeToolchains: Schema.optional(CodeToolchainSettings),
+  /**
    * Whether new threads start in Auto: the default posture with the
    * provider's own reviewer answering. First run asks; absent reads as off,
    * which is what a store persisted before the question existed did.
@@ -1501,6 +1507,8 @@ export const CodeCommand = Schema.Union([
     allowDefaultFolderThreads: RetiredDefaultFolderThreadsSwitch,
     defaultDiffLayout: Schema.optional(CodeDiffLayout),
     bundledLanguageServer: Schema.optional(Schema.Boolean),
+    /** Absent keeps the stored choice; a present value replaces it. */
+    codeToolchains: Schema.optional(CodeToolchainSettings),
     defaultAutoApprove: Schema.optional(Schema.Boolean),
     /** Absent keeps the stored choice. */
     defaultFullAccessSandbox: Schema.optional(Schema.Boolean),

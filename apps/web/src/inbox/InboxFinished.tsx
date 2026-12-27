@@ -20,7 +20,7 @@ import {
   threadBoardGroupLabel,
   threadBoardGroupNote,
 } from "../threadBoard/threadBoardGrouping";
-import { ThreadGroupHeading } from "../threadBoard/ThreadGroupHeading";
+import { PageSection } from "../surface/PageSection";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 
@@ -90,11 +90,6 @@ export function useInboxFinishedThreads(
   };
 }
 
-/** "8 finished threads to look at." */
-export function inboxFinishedSentence(count: number): string {
-  return `${String(count)} finished ${count === 1 ? "thread" : "threads"} to look at.`;
-}
-
 /**
  * The finished threads under what needs an answer. Its own list with its own
  * count: a finished thread asks nothing, so neither the Inbox's count nor the
@@ -119,17 +114,13 @@ export function InboxFinishedSection(props: {
   const count = finished.threads.length;
   const shown = all ? finished.threads : finished.threads.slice(0, FINISHED_ROWS);
   return (
-    <section aria-label={`Finished (${String(count)})`} className="inbox-finished">
-      <header className="inbox-finished__head">
-        <ThreadGroupHeading
-          count={count}
-          group="finished"
-          label={threadBoardGroupLabel("finished")}
-          note={threadBoardGroupNote("finished")}
-          running={false}
-        />
-      </header>
-      <ul className="surface-list">
+    <PageSection
+      ariaLabel={`Finished (${String(count)})`}
+      count={count}
+      label={threadBoardGroupLabel("finished")}
+      note={threadBoardGroupNote("finished")}
+    >
+      <ul className="page-list">
         {shown.map((entry) => (
           <FinishedRow
             entry={entry}
@@ -152,7 +143,7 @@ export function InboxFinishedSection(props: {
           {`Show all ${String(count)}`}
         </OctantButton>
       )}
-    </section>
+    </PageSection>
   );
 }
 
@@ -180,22 +171,25 @@ function FinishedRow(props: {
       projectId: String(card.projectId),
     });
   const row = (
-    <OctantButton className="inbox-view__row" onClick={open} type="button" variant="bare">
-      <span className="surface-row__copy">
-        <span className="oct-row-label">{card.title}</span>
-        <span className="oct-meta">
-          {props.projectName === undefined ? null : (
-            <ProjectNamed name={props.projectName} projectId={String(card.projectId)} />
-          )}
-          {props.projectName === undefined || age === undefined ? null : " · "}
-          {age}
+    <OctantButton className="page-row__open" onClick={open} type="button" variant="bare">
+      <span className="page-row__title">{card.title}</span>
+      {props.projectName === undefined ? null : (
+        <span className="page-row__meta page-row__meta--project">
+          <ProjectNamed name={props.projectName} projectId={String(card.projectId)} />
         </span>
-      </span>
+      )}
+      {age === undefined ? null : <span className="page-row__age">{age}</span>}
     </OctantButton>
   );
-  if (props.settleListed === undefined) return <li className="surface-row inbox-row">{row}</li>;
+  if (props.settleListed === undefined) {
+    return (
+      <li>
+        <div className="page-row">{row}</div>
+      </li>
+    );
+  }
   return (
-    <li className="surface-row inbox-row inbox-finished__item">
+    <li>
       <SettleThread
         onListChanged={props.reread}
         onOpenThread={open}
@@ -203,7 +197,7 @@ function FinishedRow(props: {
         title={card.title}
       >
         {(settle) => (
-          <div className="inbox-finished__row">
+          <div className="page-row">
             {row}
             {settle}
           </div>

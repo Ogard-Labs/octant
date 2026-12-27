@@ -1,6 +1,7 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import VitalsModule from "./VitalsModule";
+import type { HostResourceSnapshot } from "@octant/contracts/host-resources";
+import VitalsModule, { VitalsView } from "./VitalsModule";
 import { ServerCodeProjectsContext } from "../projects/serverProjectEntries";
 
 const snapshot = (overrides: Record<string, unknown> = {}) => ({
@@ -16,7 +17,10 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("shows this host's load and draws no Energy row when it has no battery", async () => {
+const readings = (container: HTMLElement) =>
+  [...container.querySelectorAll(".vitals__label")].map((label) => label.textContent);
+
+it("shows this host's load and draws no Battery reading when it has no battery", async () => {
   const fetchMock = vi.fn(async (_input: RequestInfo | URL) =>
     Response.json(snapshot({ gpu: { percent: 42 } })),
   );
@@ -24,27 +28,53 @@ it("shows this host's load and draws no Energy row when it has no battery", asyn
   const { container } = render(
     <VitalsModule serverUrl="http://127.0.0.1:4000" subject={{ mode: "code", threadId: "t" }} />,
   );
-  await waitFor(() => expect(screen.getByText("CPU · 8 cores")).toBeVisible());
-  expect(screen.getByText("54%")).toBeVisible();
+  await waitFor(() => expect(screen.getByText("54%")).toBeVisible());
+  expect(screen.getByText("This computer")).toBeVisible();
+  expect(screen.getByText("8 cores")).toBeVisible();
+  expect(screen.getByText("42%")).toBeVisible();
+  expect(screen.getByText("12.1 GB")).toBeVisible();
+  expect(screen.getByText("of 16 GB")).toBeVisible();
+  expect(screen.getByText("3.9 GB free")).toBeVisible();
   // One sample is a figure, not a line: no chart yet, and the rates the host
-  // measures from the second sample on stand in their rows with a dash.
+  // measures from the second sample on stand in their cells with a dash.
   expect(container.querySelector(".vitals__chart")).toBeNull();
-  const rows = [...container.querySelectorAll(".vitals__head > :first-child")].map(
-    (label) => label.textContent,
-  );
-  expect(rows).toEqual(["CPU · 8 cores", "Memory", "Network", "Disk I/O", "GPU"]);
-  expect(screen.getAllByText("—")).toHaveLength(2);
-  expect(screen.getByText("GPU")).toBeVisible();
-  // Every measure with a maximum draws its bar, not only disk space.
-  for (const name of ["CPU in use", "Memory in use", "GPU in use"]) {
-    expect(screen.getByRole("meter", { name })).toBeVisible();
-  }
-  expect(screen.queryByText("Energy")).toBeNull();
+  expect(readings(container)).toEqual(["CPU", "GPU", "Memory", "Network", "Disk activity"]);
+  expect(screen.getAllByText("—")).toHaveLength(4);
+  expect(screen.getByRole("meter", { name: "Memory in use" })).toBeVisible();
   expect(screen.queryByText("No battery")).toBeNull();
   expect(screen.getByText("Updated just now")).toBeVisible();
   expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
     "http://127.0.0.1:4000/api/host/resources?detail=vitals",
   );
+});
+
+it("draws the last minutes on a named scale from the second sample on", () => {
+  const at = (minutes: number) => new Date(Date.UTC(2026, 10, 9, 12, minutes)).toISOString();
+  const { container } = render(
+    <VitalsView
+      history={[
+        snapshot({ cpuPercent: 20, sampledAt: at(0) }),
+        snapshot({
+          network: { inBytesPerSecond: 2_400_000, outBytesPerSecond: 300_000 },
+          sampledAt: at(2),
+        }),
+        snapshot({
+          network: { inBytesPerSecond: 1_000_000, outBytesPerSecond: 200_000 },
+          sampledAt: at(4),
+        }),
+      ].map((sample) => sample as unknown as HostResourceSnapshot)}
+      labelled
+      machine="This server"
+      waitingTitle="Reading this server"
+    />,
+  );
+  expect(screen.getByRole("img", { name: "CPU in use, 54%" })).toBeVisible();
+  expect(screen.getByRole("img", { name: "Network: Down 1 MB/s, Up 200 KB/s" })).toBeVisible();
+  // The rates share one scale, topped by a round figure above the highest reading.
+  expect(screen.getByText("5 MB/s")).toBeVisible();
+  expect(screen.getAllByText("4 min ago")).toHaveLength(2);
+  // Without a reading there is no line, and nothing is drawn as zero.
+  expect(container.querySelectorAll(".vitals__chart")).toHaveLength(2);
 });
 
 it("shows the battery level and charging state when the host has a battery", async () => {
@@ -55,8 +85,9 @@ it("shows the battery level and charging state when the host has a battery", asy
   render(
     <VitalsModule serverUrl="http://127.0.0.1:4000" subject={{ mode: "code", threadId: "t" }} />,
   );
-  await waitFor(() => expect(screen.getByText("Energy")).toBeVisible());
-  expect(screen.getByText("81% · charging")).toBeVisible();
+  await waitFor(() => expect(screen.getByText("Battery")).toBeVisible());
+  expect(screen.getByText("81%")).toBeVisible();
+  expect(screen.getByText("charging")).toBeVisible();
 });
 
 it("says in words when memory is nearly full, and never says it of a full battery", async () => {
@@ -74,7 +105,7 @@ it("says in words when memory is nearly full, and never says it of a full batter
   render(
     <VitalsModule serverUrl="http://127.0.0.1:4000" subject={{ mode: "code", threadId: "t" }} />,
   );
-  await waitFor(() => expect(screen.getByText(/· nearly full$/)).toBeVisible());
+  await waitFor(() => expect(screen.getByText("800 MB free · nearly full")).toBeVisible());
   expect(screen.getAllByText(/nearly full/)).toHaveLength(1);
   expect(screen.getByText("100%")).toBeVisible();
 });

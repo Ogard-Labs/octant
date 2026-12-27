@@ -27,6 +27,7 @@ import { Fragment, type ReactNode } from "react";
 import { useAgentThreadName } from "../agentAccess/agentThreadAttribution";
 import { ProviderGlyph, hasProviderLogo } from "../providers/ProviderGlyph";
 import { StatusGlyph } from "../ui/StatusGlyph";
+import { StatusMark } from "../ui/StatusMark";
 import type { ThreadCheckoutChip, ThreadProviderIdentity } from "../shell/navigationModel";
 
 type ThreadRowPullRequest = ThreadBoardPullRequestSummaries["items"][number];
@@ -96,11 +97,12 @@ function subagentCountWords(count: number): string {
 
 /**
  * A name on a quiet line keeps a floor of about four characters and its
- * ellipsis when the line is short of room. A name that fits that floor whole,
- * or a chip drawn as its glyph alone, asks for none, so it leaves no gap.
+ * ellipsis when the line is short of room, and a Project's of about eight. A
+ * name that fits its floor whole, or a chip drawn as its glyph alone, asks for
+ * none, so it leaves no gap.
  */
-function nameFloor(name: string | undefined): { readonly "data-floor"?: "none" } {
-  return name === undefined || [...name].length <= 5 ? { "data-floor": "none" } : {};
+function nameFloor(name: string | undefined, letters = 5): { readonly "data-floor"?: "none" } {
+  return name === undefined || [...name].length <= letters ? { "data-floor": "none" } : {};
 }
 
 /** The longest branch a row writes out before it folds the middle away. */
@@ -126,9 +128,9 @@ export function middleTruncate(label: string, limit: number = BRANCH_CHARACTERS)
  */
 export interface SidebarThreadRowState {
   readonly status: SidebarThreadStatus;
-  /** The state in words, such as "Working 14m" or "Permission", for the tooltip. */
+  /** The state in words, such as "Working 14m" or "Needs you: permission", for the tooltip. */
   readonly text: string;
-  /** The word the row draws, such as "Working", "Input" or "Finished". */
+  /** The word the row draws, such as "Working", "Needs you" or "Finished". */
   readonly word: string;
   /** What the state counts, such as "14m"; absent when there is none to say. */
   readonly age?: string | undefined;
@@ -216,6 +218,28 @@ const LINE_CLASS_BY_KEY: Readonly<Record<SidebarRowLineKey, string>> = {
 function holdsOnlyProvider(items: ReadonlyArray<SidebarRowSlotItem>): boolean {
   const fields = items.filter((item) => item.kind === "field");
   return fields.length === 1 && fields[0]?.field === "provider";
+}
+
+/**
+ * Whether a quiet line opens with the labelled state. The state then leads the
+ * line and its time closes it, so the times of a list stand under each other.
+ */
+function opensWithState(items: ReadonlyArray<SidebarRowSlotItem>): boolean {
+  const lead = items[0];
+  return (
+    lead?.kind === "field" &&
+    lead.field === "time-and-status" &&
+    lead.display === "with-label" &&
+    !holdsTitle(items)
+  );
+}
+
+/** Whether a line the state leads has only the time and the provider's mark to say. */
+function holdsOnlyTime(items: ReadonlyArray<SidebarRowSlotItem>): boolean {
+  return items.every(
+    (item) =>
+      item.kind === "spacer" || item.field === "time-and-status" || item.field === "provider",
+  );
 }
 
 function holdsTitle(items: ReadonlyArray<SidebarRowSlotItem>): boolean {
@@ -389,62 +413,6 @@ function fitTitleWords(title: HTMLSpanElement | null) {
   };
 }
 
-/** Measure the full inline combination even while the mark and
- * word are below, so a resize back to the wider layout cannot oscillate. */
-function fitThreadStatus(copy: HTMLSpanElement | null) {
-  if (copy === null || typeof ResizeObserver === "undefined") return;
-  const title = copy.querySelector<HTMLElement>(".sidebar-navigation__thread-title");
-  const word = copy.querySelector<HTMLElement>(".sidebar-navigation__thread-state-word");
-  const top = title?.parentElement;
-  const state = word?.parentElement;
-  if (!title || !word || !top || !state) return;
-  const wake = top.querySelector<HTMLElement>(".sidebar-navigation__thread-when[data-wake]");
-  const provider = top.querySelector<HTMLElement>(
-    "[data-wake] + .sidebar-navigation__thread-provider",
-  );
-  const observer = new ResizeObserver(() => {
-    const age = state.querySelector<HTMLElement>(".sidebar-navigation__thread-state-time");
-    const titleWidth =
-      title.children.length === 0
-        ? title.scrollWidth
-        : [...title.children].reduce((width, part) => width + part.scrollWidth, 0);
-    const wordWidth = word.offsetWidth;
-    const stateWidth =
-      wordWidth +
-      (age ? age.offsetWidth + Number.parseFloat(getComputedStyle(state).columnGap) : 0);
-    const gap = Number.parseFloat(getComputedStyle(top).columnGap);
-    const providerWidth = provider?.offsetWidth ?? 0;
-    const providerSpace =
-      provider && providerWidth > 0
-        ? providerWidth + gap + Number.parseFloat(getComputedStyle(provider).marginInlineStart)
-        : 0;
-    const required =
-      titleWidth + stateWidth + 2 * gap + (wake ? wake.offsetWidth + gap : 0) + providerSpace;
-    const crowded = required > top.clientWidth;
-    // A folded mark can return to its own line, but never over the wake time.
-    const providerBelow =
-      crowded &&
-      providerWidth > 0 &&
-      wake !== null &&
-      wordWidth + providerWidth + 2 * gap + wake.offsetWidth <= top.clientWidth;
-    copy.toggleAttribute("data-status-below", crowded);
-    copy.toggleAttribute("data-provider-below", providerBelow);
-    if (crowded) copy.style.setProperty("--thread-state-width", `${wordWidth}px`);
-  });
-  observer.observe(top);
-  observer.observe(title);
-  observer.observe(word);
-  observer.observe(state);
-  if (wake) observer.observe(wake);
-  if (provider) observer.observe(provider);
-  return () => {
-    observer.disconnect();
-    copy.removeAttribute("data-status-below");
-    copy.removeAttribute("data-provider-below");
-    copy.style.removeProperty("--thread-state-width");
-  };
-}
-
 /**
  * What a sidebar thread row shows, shared by the Project tree and the list.
  * When `layout` is supplied, items render on their configured
@@ -516,37 +484,34 @@ export function SidebarThreadRowContent(props: {
   const subagentCount = props.runningSubagentCount ?? 0;
   const pullRequestMark =
     props.pullRequest === undefined ? undefined : pullRequestStateMark(props.pullRequest.state);
-  const stateGlyph =
-    props.state === undefined ? null : <StatusGlyph glyph={props.state.glyph} size={16} />;
+  const stateMark = props.state === undefined ? null : <StatusMark state={props.state} />;
 
   // A layout's time-and-status field can name the state itself, with its mark.
   // Otherwise the state is a word at the end of the second line, and the field
-  // draws the time alone. Named, the state keeps the time the row would show in
-  // that field: how long a turn has run ("Working 4m"), how long the thread has
-  // waited on the person ("Permission 3m", "Waiting 5m"), how long ago a turn
-  // finished ("Finished 12m"), or how long until a limit resets ("Limited 2h").
-  // The caller hands that time in as `age` (`threadRowTime`), and nothing for a
-  // snooze that ended. Only Finished once carried it, and a Permission or Working
-  // row showed no time while a row with no state showed its age. A snoozed
-  // row's time counts to when it wakes, which "Finished 3h" would misread as three
-  // hours since the turn, so that time keeps its own place and "Wakes" tooltip.
-  const renderLabelledState = (): ReactNode => {
+  // draws the time alone. The state's own time (how long the turn has run, how
+  // long until the limit resets) is the one the caller hands in as `age`
+  // (`threadRowTime`). Leading a quiet line the state is its mark and its word,
+  // and the time closes that line. Beside the title there is room for one of
+  // the two: an ask and a finished turn say their word, a running turn keeps
+  // its mark and its time, and the rest is in the tooltip and accessible name.
+  // A snoozed row's time counts to when it wakes, so it keeps its own place.
+  const renderLabelledState = (leads: boolean): ReactNode => {
     if (props.state === undefined) return null;
     const wakes = props.age?.wakes === true;
-    // Keep wake times separate. Requests and completed turns keep their age
-    // in the accessible name without competing with the project for space.
     const { status } = props.state;
-    const shortLabel =
-      props.layout?.activityFeed && (status === "attention" || status === "unread");
-    const time = wakes || shortLabel ? undefined : props.age?.label;
+    const running = status === "working";
+    const wordAlone = status === "attention" || status === "unread";
+    const time =
+      wakes || wordAlone ? undefined : (props.age?.label ?? (running ? "now" : undefined));
     return (
       <>
         <span
           className="sidebar-navigation__thread-state"
+          data-leads={leads ? "true" : undefined}
           title={
-            time === undefined
+            time === undefined || props.age === undefined
               ? props.state.text
-              : `${props.state.status === "attention" ? props.state.text : props.state.word} ${time}`
+              : `${props.state.word} ${time}`
           }
         >
           <span
@@ -555,17 +520,17 @@ export function SidebarThreadRowContent(props: {
             data-glyph={props.state.glyph}
             data-tone={props.state.tone}
           >
-            {stateGlyph}
-            <span>{props.state.word}</span>
+            {stateMark}
+            {running && !leads ? null : <span>{props.state.word}</span>}
           </span>
-          {time === undefined ? null : (
+          {leads || time === undefined ? null : (
             <>
               {" "}
               <span className="sidebar-navigation__thread-state-time">{time}</span>
             </>
           )}
         </span>
-        {wakes ? whenNode : null}
+        {wakes && !leads ? whenNode : null}
       </>
     );
   };
@@ -592,7 +557,7 @@ export function SidebarThreadRowContent(props: {
         data-tone={props.state.tone}
         title={props.state.text}
       >
-        {stateGlyph}
+        {stateMark}
         {props.state.word}
       </span>
     );
@@ -842,7 +807,11 @@ export function SidebarThreadRowContent(props: {
       }
     };
 
-    const renderSlotItem = (item: SidebarRowSlotItem, key: string): ReactNode => {
+    const renderSlotItem = (
+      item: SidebarRowSlotItem,
+      key: string,
+      leadsWithState: boolean,
+    ): ReactNode => {
       if (item.kind === "spacer") {
         return <span aria-hidden="true" className="sidebar-navigation__thread-spacer" key={key} />;
       }
@@ -868,7 +837,9 @@ export function SidebarThreadRowContent(props: {
         case "time-and-status":
           return (
             <Fragment key={key}>
-              {(item.display === "with-label" ? renderLabelledState() : null) ?? whenNode}
+              {leadsWithState
+                ? renderLabelledState(true)
+                : ((item.display === "with-label" ? renderLabelledState(false) : null) ?? whenNode)}
             </Fragment>
           );
         case "project-icon":
@@ -890,7 +861,7 @@ export function SidebarThreadRowContent(props: {
               className="sidebar-navigation__thread-project"
               key={key}
               title={props.projectName}
-              {...nameFloor(props.projectName)}
+              {...nameFloor(props.projectName, 8)}
             >
               <span className="sidebar-navigation__thread-project-label">{props.projectName}</span>
             </span>
@@ -1012,6 +983,16 @@ export function SidebarThreadRowContent(props: {
             ? "bottom"
             : undefined;
     const foldProviderOntoTop = foldProviderFrom === "middle";
+    // Nor is one the state leads opened for the time alone: a thread that says
+    // nothing about where it lives is one line: its title, and at its end its
+    // state's mark and its time. The word stays in the tooltip and the name, so
+    // the title keeps the width.
+    const foldTimeOntoTop =
+      layout.rowHeight === "fit" &&
+      opensWithState(layout.lines.middle) &&
+      prunedMiddle.length > 0 &&
+      holdsOnlyTime(prunedMiddle) &&
+      holdsTitle(prunedTop);
     // The state's word ends the second line only where that line is drawn
     // without it, and the first otherwise. It never opens or keeps a line, so
     // a thread that starts or stops being in a state does not change its row's
@@ -1028,21 +1009,6 @@ export function SidebarThreadRowContent(props: {
     // a line, so rested or urgent work is never silently invisible.
     const pinnedStatusOnTop = !showsTimeAndStatus && whenNode !== null;
 
-    const canMoveStatus =
-      props.state !== undefined &&
-      labelsState &&
-      !props.workerCounts &&
-      prunedTop.length === 3 &&
-      prunedTop[0]?.kind === "field" &&
-      prunedTop[0].field === "title" &&
-      prunedTop[0].display === "one-line" &&
-      prunedTop[1]?.kind === "spacer" &&
-      prunedTop[2]?.kind === "field" &&
-      prunedTop[2].field === "time-and-status" &&
-      ((prunedMiddle.length > 0 && !foldProviderOntoTop) ||
-        (props.age?.wakes === true && layout.rowHeight === "fit")) &&
-      prunedBottom.length === 0;
-
     const resolvedLines: ReadonlyArray<{
       readonly key: SidebarRowLineKey;
       readonly configured: ReadonlyArray<SidebarRowSlotItem>;
@@ -1052,7 +1018,7 @@ export function SidebarThreadRowContent(props: {
       {
         key: "middle",
         configured: layout.lines.middle,
-        items: foldProviderOntoTop ? [] : prunedMiddle,
+        items: foldProviderOntoTop || foldTimeOntoTop ? [] : prunedMiddle,
       },
       {
         key: "bottom",
@@ -1066,9 +1032,6 @@ export function SidebarThreadRowContent(props: {
         className="sidebar-navigation__thread-copy"
         data-custom-layout="true"
         data-row-height={layout.rowHeight}
-        // Reconnect the size observer when a folded mark arrives or leaves.
-        key={canMoveStatus && foldProviderOntoTop ? "folded" : "standard"}
-        ref={canMoveStatus ? fitThreadStatus : undefined}
       >
         {resolvedLines.map(({ key, configured, items }) => {
           const hasConfiguredFields = configured.some((item) => item.kind === "field");
@@ -1092,6 +1055,32 @@ export function SidebarThreadRowContent(props: {
               item.kind === "field" && item.field === "title",
           );
           const hasSpacer = items.some((item) => item.kind === "spacer");
+          if (opensWithState(configured)) {
+            // What stands after the line's last spacer, and the time, close the
+            // line outside the run of chips, so neither leaves it with them.
+            const closes = items.findLastIndex((item) => item.kind === "spacer");
+            const run = closes === -1 ? items : items.slice(0, closes);
+            const end = closes === -1 ? [] : items.slice(closes + 1);
+            return (
+              <span
+                aria-hidden={isEmpty ? true : undefined}
+                className="sidebar-navigation__thread-line sidebar-navigation__thread-led"
+                data-empty={isEmpty ? "true" : undefined}
+                data-line={key}
+                key={key}
+              >
+                <span className={LINE_CLASS_BY_KEY[key]}>
+                  {run.map((item, index) => renderSlotItem(item, `${key}-${String(index)}`, true))}
+                </span>
+                <span className="sidebar-navigation__thread-end">
+                  {end.map((item, index) =>
+                    renderSlotItem(item, `${key}-end-${String(index)}`, true),
+                  )}
+                  {whenNode}
+                </span>
+              </span>
+            );
+          }
           return (
             <span
               aria-hidden={isEmpty ? true : undefined}
@@ -1102,7 +1091,21 @@ export function SidebarThreadRowContent(props: {
               data-title-lines={titleItem?.display}
               key={key}
             >
-              {items.map((item, index) => renderSlotItem(item, `${key}-${String(index)}`))}
+              {items.map((item, index) => renderSlotItem(item, `${key}-${String(index)}`, false))}
+              {key === "top" && foldTimeOntoTop ? (
+                <span className="sidebar-navigation__thread-end">
+                  {props.state === undefined ? (
+                    drawsProvider ? (
+                      provider
+                    ) : null
+                  ) : (
+                    <span className="sidebar-navigation__thread-state" title={props.state.text}>
+                      {stateMark}
+                    </span>
+                  )}
+                  {whenNode}
+                </span>
+              ) : null}
               {hasPinnedStatus ? (
                 <span className="sidebar-navigation__thread-pinned-status">{whenNode}</span>
               ) : null}
@@ -1149,7 +1152,7 @@ export function SidebarThreadRowContent(props: {
             <span
               className="sidebar-navigation__thread-project"
               title={props.projectName}
-              {...nameFloor(props.projectName)}
+              {...nameFloor(props.projectName, 8)}
             >
               <ProjectMark
                 name={props.projectName}

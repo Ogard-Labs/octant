@@ -1663,6 +1663,26 @@ describe("Code routes", () => {
       200,
     );
     expect(execute).toHaveBeenCalledTimes(2);
+
+    // Paired devices, hub-introduced devices, and agent-access sessions cannot configure local Code toolchains.
+    for (const principal of [
+      paired,
+      { ...paired, admittedBy: "hub-roster" },
+      { ...paired, origin: AGENT_ACCESS_ORIGIN },
+    ] as const) {
+      const response = await route(
+        from({ codeToolchains: { disabledPresetIds: ["pyright"] } }, principal),
+      );
+      expect(response?.status).toBe(403);
+      expect(await response?.json()).toMatchObject({
+        message:
+          "Code language servers and debug adapters are configured from a window on this computer.",
+      });
+    }
+    expect(
+      (await route(send({ codeToolchains: { disabledPresetIds: ["pyright"] } })))?.status,
+    ).toBe(200);
+    expect(execute).toHaveBeenCalledTimes(3);
   });
 
   it("refuses a paired device turning on Claude artifacts for a thread, and lets it choose Canvas", async () => {

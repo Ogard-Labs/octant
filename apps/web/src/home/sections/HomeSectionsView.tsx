@@ -9,8 +9,6 @@ import {
 import type { HomeSectionColumn, HomeSections } from "@octant/contracts/shell";
 import { DEFAULT_HOME_ACTIVITY } from "@octant/domain/activity-range-policy";
 import { octantHomeWidgets, type HomeWidget } from "@octant/plugin-host/octant-home-widgets";
-import type { StatusPresentation } from "@octant/theme/status-presentation";
-import { WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
 import {
   Fragment,
   useEffect,
@@ -83,13 +81,6 @@ export interface HomeArranging {
   /** Where the activity counts come from, offered in their section's menu where the host reads them. */
   readonly activitySource?: HomeActivitySourceChoice | undefined;
 }
-
-/** The mark of the sections whose rows are all in one state, from the shared table. */
-const SECTION_STATES: { readonly [Read in HomeWidgetRead]?: StatusPresentation } = {
-  "waiting-requests": WORK_GROUP_PRESENTATION["needs-you"],
-  "working-threads": WORK_GROUP_PRESENTATION.working,
-  "finished-threads": WORK_GROUP_PRESENTATION.finished,
-};
 
 /** The reads that say whether anything waits, runs or has finished. */
 const WORK_READS = ["waiting-requests", "working-threads", "finished-threads"] as const;
@@ -369,7 +360,6 @@ export function HomeSectionsView(props: HomeSectionsProps) {
               name={name}
               reading={reading}
               seeAll={homeReadSeeAll(read, props.sources, () => setWholeList({ read, name }))}
-              state={octants ? SECTION_STATES[read] : undefined}
               today={today}
               {...(input.view === undefined ? {} : { view: input.view })}
             />

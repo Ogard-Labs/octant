@@ -12,6 +12,8 @@ import { useMemo, useState } from "react";
 import { OctantFormDialog } from "../ui/base/OctantFormDialog";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { formatBytes } from "../ui/formatBytes";
+import { CanvasDownloadNotes } from "./CanvasDownloadNotes";
+import { CanvasSlidePreview } from "./CanvasSlidePreview";
 
 export interface CanvasPowerPointDownload {
   readonly versionId: CanvasVersionId;
@@ -69,41 +71,45 @@ export function CanvasPowerPointDownloadDialog(props: {
       }}
       details={
         <div className="canvas-export__form">
-          <label className="canvas-export__field">
-            <span>Deck</span>
-            <OctantSelectField
-              aria-label="Deck"
-              value={String(index)}
-              options={decks.map((item, position) => ({
-                id: String(position),
-                label: `${decks.length > 1 ? `${String(position + 1)}. ` : ""}${canvasDeckExportText(item.title)}`,
-              }))}
-              onValueChange={(value) => setIndex(Number(value))}
-            />
-          </label>
+          {/* One deck is no choice: the file's own line names it. */}
+          {decks.length > 1 ? (
+            <label className="canvas-export__field">
+              <span>Deck</span>
+              <OctantSelectField
+                aria-label="Deck"
+                value={String(index)}
+                options={decks.map((item, position) => ({
+                  id: String(position),
+                  label: `${String(position + 1)}. ${canvasDeckExportText(item.title)}`,
+                }))}
+                onValueChange={(value) => setIndex(Number(value))}
+              />
+            </label>
+          ) : null}
           {preview.kind === "ready" ? (
             <>
-              <p className="canvas-export__note" role="status">
-                {preview.fileName} · {formatBytes(preview.byteLength)} · {preview.slideCount}{" "}
-                editable slides
-              </p>
-              <pre
+              <div
                 key={index}
-                className="canvas-export__payload wrap-anywhere"
+                className="canvas-export__pages"
                 aria-label="PowerPoint preview"
                 role="region"
                 tabIndex={0}
               >
-                {preview.text}
-              </pre>
-              <p className="canvas-export__note">
-                Text and tables stay editable. Detected paths and secrets appear as [redacted].
-                Speaker notes, animations, discarded directions and other blocks stay in Octant.
+                <CanvasSlidePreview paint={preview.paint} slides={preview.slides} />
+              </div>
+              <p className="canvas-export__file" role="status">
+                {preview.fileName} · {formatBytes(preview.byteLength)} · {preview.slides.length}{" "}
+                editable slides
               </p>
-              <p className="canvas-export__note">
-                Layout and fonts may differ. To keep the layout, open version {sequence} and choose
-                Print / Save PDF from More Canvas actions.
-              </p>
+              <CanvasDownloadNotes
+                more={[
+                  "Detected paths and secrets appear as [redacted].",
+                  "Speaker notes, animations, discarded directions and other blocks stay in Octant.",
+                  `Layout and fonts may differ in PowerPoint. To keep the layout, open version ${String(sequence)} and choose Print / Save PDF from More Canvas actions.`,
+                ]}
+              >
+                Text and tables stay editable.
+              </CanvasDownloadNotes>
             </>
           ) : (
             <p className="canvas-export__note" role="status">

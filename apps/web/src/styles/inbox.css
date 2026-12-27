@@ -12,13 +12,17 @@
 .inbox-page__toolbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  min-height: 34px;
   gap: var(--oct-space-1);
-  padding-bottom: var(--oct-space-4);
-  border-bottom: 1px solid var(--oct-hairline);
+  border-bottom: 1px solid var(--oct-hairline-strong);
+}
+
+.inbox-page__toolbar:has([role="tab"] + [role="tab"]) {
+  padding-bottom: var(--oct-space-2);
 }
 
 .inbox-page__toolbar [role="tablist"] {
+  flex: 1 1 auto;
   min-width: 0;
   height: auto;
   flex-wrap: wrap;
@@ -32,11 +36,15 @@
 }
 
 /* With no other source the one tab is the list's heading, not a control to
-   pick: it drops the tab's fill and hover, and keeps its role and count. */
+   pick: it reads as a page section's (page-list.css), its count at the end. */
 .inbox-page__toolbar [role="tablist"] > [role="tab"]:only-child {
+  flex: 1 1 auto;
+  justify-content: space-between;
   padding-inline: 0;
   background: transparent;
-  color: var(--oct-fg);
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-strong);
   pointer-events: none;
 }
 
@@ -64,17 +72,20 @@
   border-bottom: 1px solid var(--oct-border-faint);
 }
 
-/* A row's fill reaches 8px past the content on both sides, so its words start
-   on the page's left edge, under the title and the tabs, and its controls end
-   on the right one. */
+/* What stands under the heading starts on its words; a row's wash reaches past
+   them (page-list.css). */
 .inbox-card__body {
   display: grid;
   min-width: 0;
-  margin-inline: calc(-1 * var(--oct-space-2));
+  container: page-list / inline-size;
 }
 
-.inbox-card__body > :is(.decisions-view, .callout) {
-  margin-inline: var(--oct-space-2);
+.inbox-card__body > :is(.page-section, .decisions-view) {
+  margin-block-start: var(--oct-space-8);
+}
+
+.inbox-card__body > :is(.page-section, .decisions-view):first-child {
+  margin-block-start: var(--oct-space-6);
 }
 
 /* The filters are quiet chips: no track behind them, the chosen one takes the
@@ -97,7 +108,7 @@
 
 .inbox-card__note {
   margin: 0;
-  padding: var(--oct-space-1) var(--oct-space-2);
+  padding-block: var(--oct-space-3) var(--oct-space-1);
 }
 
 /* "Open Linear" reads as a link in its sentence: the sentence's size and line,
@@ -116,50 +127,34 @@
   border-radius: var(--oct-radius-sm);
 }
 
-/* Rows are divided by a hairline as wide as their words, and the row under the
-   pointer takes the quiet fill with the row radius. A row that holds its own
-   controls (a decision) is padded here; a plain row pads its link or button so
-   the whole row opens. */
+/* The rows are the list pages' own (page-list.css). One that holds its own
+   controls (a decision) keeps room above and under them. */
 .inbox-card .inbox-row {
-  position: relative;
   display: block;
-  padding: 0;
-  border-bottom: 0;
-  border-radius: var(--oct-radius-sm);
-}
-
-.inbox-card .inbox-row + .inbox-row:not([data-open])::before {
-  content: "";
-  position: absolute;
-  inset: 0 var(--oct-space-2) auto;
-  border-top: 1px solid var(--oct-border-faint);
+  padding-block: 0;
 }
 
 /* The open question is one bounded card: its words, its choices and Reply under
    them, within reach of each other however wide the page is. */
 .inbox-card .inbox-row.inbox-row[data-open] {
-  max-width: 680px;
-  margin: var(--oct-space-2);
-  padding: var(--oct-space-3) var(--oct-space-4);
-  border-radius: var(--oct-radius-md);
+  margin: var(--oct-space-3) var(--oct-space-3) var(--oct-space-2);
+  padding: var(--oct-space-4);
+  border-radius: var(--oct-radius-lg);
   background: var(--octant-card-surface);
   outline: 1px solid var(--oct-hairline);
   outline-offset: -1px;
 }
 
-.inbox-card .inbox-row[data-open] + .inbox-row::before {
+.inbox-card .inbox-row[data-open] + .inbox-row::before,
+.inbox-card .page-list > .inbox-row[data-open]::after {
   content: none;
 }
 
-.inbox-card .inbox-row:has(> :not(.inbox-view__row)) {
-  padding: var(--oct-space-2);
+.inbox-card .inbox-row:has(> :not(.inbox-view__row, .page-row)) {
+  padding-block: var(--oct-space-3);
 }
 
-.inbox-card .inbox-row:has(> .inbox-view__row):hover,
-.inbox-card .inbox-row:has(.inbox-view__row:focus-visible) {
-  background: var(--oct-wash-hover);
-}
-.inbox-card .inbox-row:has(> .inbox-view__row:active) {
+.inbox-card .inbox-row:has(.inbox-view__row:active) {
   background: var(--oct-wash-pressed);
 }
 
@@ -170,7 +165,7 @@
   width: 100%;
   height: auto;
   min-height: 0;
-  padding: var(--oct-space-2);
+  padding: var(--oct-space-2) 0;
   border: 0;
   border-radius: var(--oct-radius-sm);
   background: none;
@@ -212,59 +207,8 @@
   display: flex;
   align-items: center;
   gap: var(--oct-space-2);
-  margin: var(--oct-space-2) 0 var(--oct-space-1);
-  padding: 0 var(--oct-space-2);
+  margin: var(--oct-space-4) 0 var(--oct-space-1);
   font: inherit;
-}
-
-/* What the thread asks: the state's mark on the words' line. */
-.inbox-view__reason {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-icon-gap);
-}
-
-/* The finished threads under what needs an answer: a list of its own, headed
-   as its Board lane is. A row opens its thread; Settle stands beside it. */
-.inbox-finished {
-  margin-top: var(--oct-space-4);
-}
-
-.inbox-finished__head {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-  padding: 0 var(--oct-space-2) var(--oct-space-1);
-}
-
-.inbox-finished__head > h2 {
-  margin: 0;
-}
-
-.inbox-card .inbox-row.inbox-finished__item {
-  padding: 0;
-}
-
-.inbox-finished__row {
-  display: flex;
-  align-items: center;
-  gap: var(--oct-space-2);
-  padding-inline-end: var(--oct-space-2);
-  border-radius: var(--oct-radius-sm);
-}
-
-.inbox-finished__row > .inbox-view__row {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.inbox-finished__row:hover {
-  background: var(--oct-wash-hover);
-}
-
-/* The Inbox is where a finished thread is dealt with, so its action shows. */
-.inbox-finished__row > .settle-thread {
-  opacity: 1;
 }
 
 /* An assigned-work row is the Issues and Pull requests row (work-list.css):
@@ -280,7 +224,7 @@
     "state unseen title number"
     "state . meta meta";
   column-gap: var(--oct-space-2);
-  padding: var(--oct-space-2);
+  padding: var(--oct-space-2) 0;
   color: inherit;
   text-decoration: none;
 }

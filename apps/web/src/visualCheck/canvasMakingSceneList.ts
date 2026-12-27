@@ -26,8 +26,9 @@ export const CANVAS_MAKING_SCENES: ReadonlyArray<SceneMeta> = [
   { id: "artifacts-gallery", narrow: true },
   { id: "artifacts-templates", waitFor: ".canvas-start-from .picture-tile" },
   // What each editable download shows before it is made: a workbook of two
-  // sheets, the one of them CSV keeps, and a deck.
+  // sheets, the one of them CSV keeps, a deck and a document.
   { id: "canvas-save-excel", narrow: true },
   { id: "canvas-save-csv" },
   { id: "canvas-save-powerpoint", narrow: true },
+  { id: "canvas-save-word" },
 ];

@@ -30,7 +30,7 @@
 }
 
 .workflow-definitions {
-  --surface-table-columns: minmax(0, 1fr) 12rem 6rem 16rem;
+  --surface-table-columns: minmax(0, 1fr) 12rem 6rem 11rem;
   gap: 0;
 }
 
@@ -43,18 +43,25 @@
   margin-block-end: 0;
 }
 
+/* The next step's button, then the menu with the rest. The menu's place is
+   kept on a row without one, so the buttons end on one line. */
 .workflow-definitions__actions {
   display: inline-flex;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-1);
+  align-items: center;
   justify-content: flex-end;
 }
 
+.workflow-definitions__no-menu {
+  flex: none;
+  inline-size: 28px;
+}
+
+/* A run reads down the page, so it keeps a reading width: across a wide pane a
+   step's name and its time stood too far apart to belong together. */
 .workflow-detail {
-  padding: var(--oct-space-4);
-  border-radius: var(--oct-radius-md);
-  background: var(--octant-card);
-  outline: 1px solid var(--oct-hairline);
-  outline-offset: -1px;
+  gap: var(--oct-space-5);
+  max-inline-size: 760px;
 }
 
 .workflow-detail__header,
@@ -67,23 +74,28 @@
   gap: var(--oct-space-2);
 }
 
-/* The run's name, and its state beside it. */
+/* The run's name, its state beside it, and Stop run at the end. */
 .workflow-detail__title {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--oct-space-1) var(--oct-space-4);
 }
 
 .workflow-detail__title > h2 {
   min-width: 0;
   margin: 0;
+  color: var(--oct-fg-strong);
   font-size: var(--oct-text-lg);
-  font-weight: var(--oct-weight-medium);
+  font-weight: var(--oct-weight-strong);
+  line-height: var(--oct-line-snug);
   overflow-wrap: anywhere;
 }
 
-/* The state's first line stands on the title's. */
+.workflow-detail__head-stop {
+  margin-inline-start: auto;
+}
+
 .workflow-detail__title > .surface-table__state {
   flex: none;
   max-width: 100%;
@@ -161,13 +173,23 @@
   list-style: none;
 }
 
+/* The steps stand on one line down their marks, so a run reads as a way
+   walked: what is done over what goes on now. */
 .workflow-steps__item {
+  position: relative;
   padding-block: var(--oct-space-2);
-  border-bottom: 1px solid var(--oct-border-faint);
 }
 
-.workflow-steps__item:last-child {
-  border-bottom: 0;
+.workflow-steps__item:not(:last-child)::before {
+  position: absolute;
+  inset-block: calc(var(--oct-space-2) + 28px) calc(-1 * var(--oct-space-2) - 4px);
+  inset-inline-start: 7.5px;
+  border-inline-start: 1px solid var(--oct-hairline-strong);
+  content: "";
+}
+
+.workflow-steps__item > :not(.workflow-steps__line) {
+  margin-inline-start: calc(16px + var(--oct-space-3));
 }
 
 .workflow-steps__line {
@@ -183,13 +205,29 @@
   min-width: 0;
 }
 
+.workflow-steps__state,
 .workflow-steps__duration {
   flex: none;
+  color: var(--oct-meta);
+}
+
+/* One width, so the states before it start their column together. */
+.workflow-steps__duration {
+  min-inline-size: 3.5rem;
   text-align: end;
 }
 
 .workflow-steps__toggle[aria-expanded="true"] > svg {
   transform: rotate(90deg);
+}
+
+.workflow-detail__part {
+  margin: 0 0 var(--oct-space-1);
+  padding-block-end: var(--oct-space-2);
+  border-bottom: 1px solid var(--oct-hairline-strong);
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-strong);
 }
 
 .workflow-detail__details > summary {

@@ -34,6 +34,7 @@ import {
 import {
   REMOTE_RELAY_ADDRESS_PATH,
   relayAddressFromResponse,
+  relayNamedFetch,
   relayRoutesFor,
 } from "@octant/client-runtime/paired-host-relay";
 import type { ConnectOpening } from "@octant/client-runtime/connect-tunnel";
@@ -56,6 +57,7 @@ import {
   type HostConnectionFailure,
   type HostRouteFailure,
 } from "@octant/client-runtime/host-connection-diagnosis";
+import { hostRelayOf, type HostRelay } from "@octant/client-runtime/host-connection-failure";
 import {
   REMOTE_ROUTES_PATH,
   dialledOriginOf,
@@ -413,6 +415,7 @@ export type PairedComputerAnswer =
       readonly body: Uint8Array;
       readonly browserStreamId?: string;
       readonly relayed?: true;
+      readonly relay?: HostRelay;
       /** The computer's other origin that answered, when it was not the one asked. */
       readonly dialledOrigin?: string;
     }
@@ -543,7 +546,7 @@ export async function requestPairedComputer(input: {
               "open" in route && signIn !== undefined
                 ? connections.to(origin, JSON.stringify([hostId, relayTrust]), signIn)
                 : undefined;
-            fetches.push(relayedFetchFor(origin, relayTrust, route, kept));
+            fetches.push(relayNamedFetch(route, relayedFetchFor(origin, relayTrust, route, kept)));
           }
           return fetches;
         };
@@ -600,6 +603,7 @@ export async function requestPairedComputer(input: {
   // The key it changed from opened the connections there are.
   if (pathname === "/api/remote/auth/rotate-key") input.pins.connections.forget(origin);
   const relayed = carriedByRelay(response);
+  const relay = hostRelayOf(response);
   const eventBatch =
     path.split("?", 1)[0]?.endsWith("/events") === true ||
     path.startsWith("/api/work/turns/stream/");
@@ -666,6 +670,7 @@ export async function requestPairedComputer(input: {
           ),
         }),
     ...(relayed ? { relayed: true as const } : {}),
+    ...(relay === undefined ? {} : { relay }),
     ...(dialled === undefined || dialled === origin ? {} : { dialledOrigin: dialled }),
   };
 }

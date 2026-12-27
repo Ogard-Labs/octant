@@ -683,9 +683,9 @@ describe("ThreadComposer", () => {
     const queue = screen.getByRole("region", { name: "Message queue" });
     expect(surface).toContainElement(screen.getByRole("textbox", { name: "Message" }));
     expect(surface).not.toContainElement(queue);
-    // The queue is a row of the frame itself, above the pill.
-    expect(queue.parentElement).toHaveClass("composer-frame");
-    expect(queue.nextElementSibling).toBe(container.querySelector(".composer-notices"));
+    // The queue shares the frame's one row of pills with the agents and tasks.
+    expect(queue.parentElement).toHaveClass("composer-pills");
+    expect(queue.parentElement?.parentElement).toHaveClass("composer-frame");
     expect(
       queue.compareDocumentPosition(surface as Element) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).not.toBe(0);

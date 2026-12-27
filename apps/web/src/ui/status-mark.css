@@ -9,7 +9,7 @@
 }
 
 .status-mark[data-tone="held"] {
-  color: var(--octant-warning-text);
+  color: var(--oct-held-mark);
 }
 
 .status-mark[data-tone="progress"] {
@@ -21,5 +21,21 @@
 }
 
 .status-mark[data-tone="negative"] {
+  color: var(--oct-danger-fg);
+}
+
+/* A state in its mark and its word. */
+.state-word {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.state-word[data-tone="held"] {
+  color: var(--octant-warning-text);
+}
+
+.state-word[data-tone="negative"] {
   color: var(--oct-danger-fg);
 }

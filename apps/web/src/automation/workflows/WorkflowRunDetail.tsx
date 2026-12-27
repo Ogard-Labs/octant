@@ -174,9 +174,11 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
   const canStop = answers.length < admits.length;
   const primaryButton = answers[0];
   const onlyStop = canStop && primaryButton === undefined;
-  const orderedButtons: ReadonlyArray<ScriptedWorkflowRouteButton> = canStop
-    ? [...answers, "cancel"]
-    : answers;
+  // A run that only goes on, or waits for its question below, has Stop run at
+  // the head's end; alone under the facts it read as a line of text.
+  const stopInHead = onlyStop && pause === undefined;
+  const orderedButtons: ReadonlyArray<ScriptedWorkflowRouteButton> =
+    canStop && !stopInHead ? [...answers, "cancel"] : answers;
 
   const press = async (button: ScriptedWorkflowRouteButton): Promise<void> => {
     setConfirming(undefined);
@@ -191,6 +193,18 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
         <div className="workflow-detail__title">
           <h2>{title}</h2>
           <StateCell note={explained ? undefined : stateNote} state={state} />
+          {stopInHead ? (
+            <OctantButton
+              className="workflow-detail__head-stop"
+              disabled={pending}
+              onClick={() => setConfirming("cancel")}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              {workflowButtonLabel("cancel", pause)}
+            </OctantButton>
+          ) : null}
         </div>
         <p className="oct-meta workflow-detail__facts">
           {facts.map((fact) => `${fact} · `).join("")}
@@ -229,9 +243,9 @@ export function WorkflowRunDetail(props: WorkflowRunDetailProps) {
         <WorkflowPause onlyStop={onlyStop} onOpenLimits={props.onOpenLimits} pause={pause} />
       )}
 
-      {admits.length === 0 && notice === undefined ? null : (
+      {orderedButtons.length === 0 && notice === undefined ? null : (
         <div className="workflow-detail__answers">
-          {admits.length === 0 ? null : (
+          {orderedButtons.length === 0 ? null : (
             <div aria-label="Run actions" className="workflow-detail__buttons" role="group">
               {orderedButtons.map((button) => (
                 <OctantButton
@@ -359,7 +373,7 @@ function WorkflowPause(props: {
 function WorkflowConsole({ log }: { readonly log: ReadonlyArray<string> }) {
   return (
     <section aria-label="Console" className="workflow-detail__log">
-      <h3 className="oct-section-label">Console</h3>
+      <h3 className="workflow-detail__part">Console</h3>
       {log.length === 0 ? (
         <p className="oct-meta">Nothing printed since Octant last started.</p>
       ) : (
@@ -396,7 +410,7 @@ function WorkflowStepList(props: WorkflowRunDetailProps) {
   };
   return (
     <section aria-label="Steps" className="workflow-detail__steps">
-      <h3 className="oct-section-label">Steps</h3>
+      <h3 className="workflow-detail__part">Steps</h3>
       <ol className="workflow-steps">
         {props.answer.steps.items.map((step) => {
           const duration = workflowStepDuration(step, props.answer.run, props.now);
@@ -404,9 +418,10 @@ function WorkflowStepList(props: WorkflowRunDetailProps) {
           const state = workflowStepState(step, props.answer.run, props.threadsAwaitingPerson);
           const position =
             step.outcome === undefined ? POSITION_WORDS[step.agent?.position ?? ""] : undefined;
+          // Every row is a step; only another kind is worth a word.
           const facts = [
-            step.kind,
-            position ?? state.label,
+            ...(position === undefined ? [] : [position]),
+            ...(step.kind === "step" ? [] : [step.kind]),
             ...(step.attempts > 1 ? [`attempt ${String(step.attempts)}`] : []),
           ];
           const expanded = open.has(step.seq);
@@ -417,8 +432,11 @@ function WorkflowStepList(props: WorkflowRunDetailProps) {
                 <StatusMark state={state} />
                 <span className="workflow-steps__text">
                   <span className="oct-row-label surface-table__label">{step.name}</span>
-                  <span className="oct-meta">{facts.join(" · ")}</span>
+                  {facts.length === 0 ? null : <span className="oct-meta">{facts.join(", ")}</span>}
                 </span>
+                {position === undefined ? (
+                  <span className="workflow-steps__state">{state.label}</span>
+                ) : null}
                 {thread === undefined ? null : (
                   <OctantButton
                     onClick={() =>

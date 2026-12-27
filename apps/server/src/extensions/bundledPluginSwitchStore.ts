@@ -12,22 +12,17 @@ import {
   BUNDLED_PLUGIN_SWITCH_EVENT_NAMES,
   decodeBundledPluginSwitched,
 } from "@octant/contracts/extension-events";
-import type {
-  ExtensionActivationState,
-  ExtensionPackageManifest,
-  ExtensionPackageState,
-} from "@octant/contracts/extensions";
-import { resolveExtensionActivation } from "@octant/plugin-host/activation";
+import type { BundledFeatureSwitchState } from "@octant/contracts/extension-rpc";
+import { decodeExtensionComponentId } from "@octant/contracts/extensions";
 import {
-  switchableFirstPartyPlugins,
-  switchableFirstPartyPlugin,
+  switchableFirstPartyFeature,
+  switchableFirstPartyFeatures,
 } from "@octant/plugin-host/first-party-plugins";
 import { Schema } from "effect";
 import {
   readBundledPluginSwitch,
   readBundledPluginSwitches,
   UNSWITCHED_BUNDLED_PLUGIN,
-  type BundledPluginSwitch,
 } from "../persistence/bundledPluginSwitchProjection";
 import type { Journal } from "../persistence/journal";
 import { ConcurrencyConflict } from "../persistence/journalErrors";
@@ -75,20 +70,25 @@ export class BundledPluginSwitchStore {
     this.#actor = decodeActor(options.actor);
   }
 
-  /** Whether this extension id names a plugin built into Octant with a switch. */
+  /** Whether this extension id names a built-in Octant feature with a switch. */
   holds(extensionId: string): boolean {
-    return switchableFirstPartyPlugin(extensionId) !== undefined;
+    return switchableFirstPartyFeature(extensionId) !== undefined;
   }
 
-  /** One installed, trusted package row per switchable bundled plugin. */
-  packageStates(): ReadonlyArray<ExtensionPackageState> {
+  /** One plain switch state per switchable built-in Octant feature, read in one query. */
+  featureSwitches(): ReadonlyArray<BundledFeatureSwitchState> {
     const switches = readBundledPluginSwitches(this.#connection);
-    return switchableFirstPartyPlugins().map((manifest) =>
-      bundledPackageState(
-        manifest,
-        switches.get(String(manifest.extensionId)) ?? UNSWITCHED_BUNDLED_PLUGIN,
-      ),
-    );
+    return switchableFirstPartyFeatures().map((feature) => {
+      const switched = switches.get(String(feature.extensionId)) ?? UNSWITCHED_BUNDLED_PLUGIN;
+      return {
+        extensionId: feature.extensionId,
+        slug: feature.slug,
+        displayName: feature.displayName,
+        componentId: decodeExtensionComponentId(feature.componentId),
+        desired: switched.desired,
+        stateVersion: decodeAggregateVersion(switched.stateVersion),
+      };
+    });
   }
 
   /**
@@ -139,52 +139,4 @@ export class BundledPluginSwitchStore {
     }
     return { status: "recorded" };
   }
-}
-
-function bundledPackageState(
-  manifest: ExtensionPackageManifest,
-  switched: BundledPluginSwitch,
-): ExtensionPackageState {
-  // The code ships with the app and its source is reviewed, so the only fact
-  // a person changes is the plugin switch; each component follows it.
-  const activation: ExtensionActivationState = {
-    installed: true,
-    trusted: true,
-    pluginDesired: switched.desired,
-    componentDesired: true,
-    compatible: true,
-    policyAllowed: true,
-    quarantined: false,
-    draining: false,
-    broken: false,
-    unavailable: false,
-    interrupted: false,
-    waiting: false,
-  };
-  const effectiveState = resolveExtensionActivation({
-    ...activation,
-    hostAllowed: true,
-    modeAllowed: true,
-    projectAllowed: true,
-    threadAllowed: true,
-    catalogCurrent: true,
-  });
-  return {
-    extensionId: manifest.extensionId,
-    packageId: manifest.packageId,
-    slug: manifest.slug,
-    displayName: manifest.displayName,
-    stateVersion: decodeAggregateVersion(switched.stateVersion),
-    version: manifest.version,
-    digest: manifest.digest,
-    source: manifest.source,
-    compatibility: manifest.compatibility,
-    activation,
-    components: manifest.components.map((component) => ({
-      component,
-      activation,
-      effectiveState,
-    })),
-    diagnostics: [],
-  };
 }

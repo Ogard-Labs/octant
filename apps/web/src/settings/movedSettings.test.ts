@@ -647,4 +647,15 @@ describe("a link the app itself writes", () => {
     );
     expect(lost).toEqual([]);
   });
+
+  // The page was split and its old name led nowhere, in the window's words and
+  // in the host's. Only the list that still finds the page by that name has it.
+  it("sends nobody to Skills & Extensions, which is two pages now", () => {
+    const naming = [source, resolve(source, "../../server/src")].flatMap((root) =>
+      readdirSync(root, { encoding: "utf8", recursive: true })
+        .filter((path) => /\.tsx?$/.test(path) && !/test/.test(path))
+        .filter((path) => readFileSync(join(root, path), "utf8").includes("Skills & Extensions")),
+    );
+    expect(naming).toEqual([join("settings", "octantSettingsNavigation.ts")]);
+  });
 });

@@ -81,6 +81,11 @@ import {
 } from "../ui/base/OctantCard";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
+import { ThreadSubagentOpenContext, ThreadSubagentsContext } from "../agents/threadSubagents";
+import { ComposerWorkPills } from "../composer/ComposerWorkPills";
+import type { ThreadTaskProgress } from "../transcript/ThreadTasksPanel";
+import { usePublishThreadTaskList } from "../transcript/threadTaskLists";
+import { SUBAGENT_RESULT_ENTRY, SUBAGENT_TRAY_ENTRIES, subagentsRead } from "./fixtures";
 import { ThreadMessageQueue } from "../messageQueue/ThreadMessageQueue";
 import type { ThreadMessageQueue as QueueState } from "../messageQueue/useThreadMessageQueue";
 import { AssistantMessageBody } from "../transcript/AssistantMessageBody";
@@ -579,6 +584,78 @@ function MessageQueueScene() {
   );
 }
 
+const PILL_TASKS: ThreadTaskProgress = {
+  running: true,
+  tasks: (
+    [
+      ["completed", "Find every place that draws a total"],
+      ["completed", "Round once in total.ts"],
+      ["completed", "Check the invoice email"],
+      ["running", "Check the invoice PDF"],
+      ["pending", "Open a pull request"],
+    ] as const
+  ).map(([state, summary], index) => ({ id: String(index), state, summary })),
+};
+
+const QUEUED_MESSAGES: QueueState = {
+  ...HELD_QUEUE,
+  snapshot: decodeThreadMessageQueueSnapshot({
+    scope: { mode: "code", threadId: SURFACE_IDS.thread },
+    version: 4,
+    paused: false,
+    items: ["Then open a pull request.", "And tell me what you left out."].map((prompt, index) => ({
+      messageId: `33333333-3333-4333-8333-33333333334${String(index)}`,
+      status: "queued",
+      revision: 0,
+      createdAt: beforeNow(30 - index * 10),
+      payload: { mode: "code", prompt },
+    })),
+  }),
+};
+
+/** A thread at work: its agents, its task list and its queue as pills over the composer. */
+function ComposerPillsScene() {
+  usePublishThreadTaskList(SURFACE_IDS.thread, PILL_TASKS);
+  return (
+    <section aria-label="Code thread" className="code-thread-workspace">
+      <div className="code-thread-workspace__conversation transcript-scroll">
+        <div className="code-thread-workspace__transcript thread-column">
+          <UserTurn at={beforeNow(180)} text="Round the total the same way everywhere." />
+        </div>
+      </div>
+      <ThreadSubagentsContext
+        value={subagentsRead([...SUBAGENT_TRAY_ENTRIES, SUBAGENT_RESULT_ENTRY])}
+      >
+        <ThreadSubagentOpenContext value={noop}>
+          <ThreadComposer
+            className="thread-composer code-thread-workspace__composer thread-column"
+            input={
+              <ComposerInput
+                aria-label="Follow-up message"
+                className="composer-input"
+                onChange={noop}
+                placeholder="Reply…"
+                value=""
+              />
+            }
+            notices={[]}
+            queue={
+              <>
+                <ComposerWorkPills threadId={SURFACE_IDS.thread} working />
+                <ThreadMessageQueue interrupted={false} queue={QUEUED_MESSAGES} />
+              </>
+            }
+            row={{
+              actions: { kind: "send", send: { ariaLabel: "Send", disabled: true } },
+              access: <PermissionModePicker autoSupported onChange={noop} value="ask-first" />,
+            }}
+          />
+        </ThreadSubagentOpenContext>
+      </ThreadSubagentsContext>
+    </section>
+  );
+}
+
 const CI_PROJECT = CODE_PROJECT.id;
 
 /** Two open pull requests with failing checks, one of them failing twice. */
@@ -1015,6 +1092,7 @@ export function BusyHome() {
       <HomePage
         counts={{ needYou: 1, working: 2, finished: 3 }}
         customization={{ order: [], visibility: [] }}
+        displayName="Grace"
         onCustomizationChange={noop}
         sources={homeSources()}
       />
@@ -1092,6 +1170,7 @@ export function QuietHome() {
       <HomePage
         counts={{ needYou: 0, working: 0, finished: 0 }}
         customization={{ order: [], visibility: [] }}
+        displayName="Grace"
         onCustomizationChange={noop}
         sources={homeEmptySources()}
       />
@@ -1136,6 +1215,7 @@ function HomeOutlineScene() {
     <div className="visual-check__pane">
       <SurfaceLoading
         counts={{ needYou: 1, working: 2, finished: 3 }}
+        displayName="Grace"
         requests={1}
         sections={[
           { id: "needs-you", rows: 1 },
@@ -1411,6 +1491,7 @@ function ReviewScene() {
         client={reviewClient()}
         diff={REVIEW_PROJECTION}
         executionPolicy="full-access"
+        onCommit={noop}
         onOpenFile={noop}
       />
     </ToolPane>
@@ -2142,7 +2223,9 @@ function GitlabMergeTrainScene() {
 function BrowserScene() {
   return (
     <ToolPane label="Browser">
-      <BrowserWorkspace client={browserClient()} tab={BROWSER_TAB} />
+      <div className="right-utility-dock__tool">
+        <BrowserWorkspace client={browserClient()} tab={BROWSER_TAB} />
+      </div>
     </ToolPane>
   );
 }
@@ -2176,6 +2259,7 @@ const ONE_BROWSER_PAGE: BrowserPages = {
   onNew: noop,
   keyboardInRow: { current: false },
   keyboardInAddress: { current: false },
+  keyboardInSideBySide: { current: false },
 };
 
 function BrowserNewPageScene() {
@@ -2297,6 +2381,8 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
   { id: "code-transcript", render: () => <CodeTranscriptScene /> },
   { id: "code-transcript-end", render: () => <CodeTranscriptScene /> },
   { id: "message-queue", render: () => <MessageQueueScene /> },
+  { id: "composer-pills", render: () => <ComposerPillsScene /> },
+  { id: "composer-pills-agents", render: () => <ComposerPillsScene /> },
   {
     id: "reading-references",
     render: () => <ReadingReferencesScene />,

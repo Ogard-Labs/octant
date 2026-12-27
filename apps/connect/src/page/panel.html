@@ -2,121 +2,309 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
     <title>Octant Connect panel</title>
-    <link rel="stylesheet" href="/page.css" />
+    <link rel="preload" href="/fonts/geist.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="/panel.css" />
     <script type="module" src="/panel.js"></script>
   </head>
   <body>
-    <main>
-      <header>
-        <h1>Octant Connect</h1>
-        <p id="who"></p>
-        <button id="leave" type="button" hidden>Sign out</button>
-      </header>
-      <p id="notice" role="status" aria-live="polite"></p>
+    <svg hidden>
+      <symbol id="i-mark" viewBox="0 0 100 100">
+        <g transform="matrix(1.0461 -0.0134 -0.1278 1.0067 50 50)">
+          <path
+            id="blade"
+            d="M -2.272 -20.936 L 37.062 -21.118 A .975 .975 0 0 0 37.697 -22.831 L 15.328 -42.222 A .975 .975 0 0 0 13.952 -42.123 L -3.014 -22.551 A .975 .975 0 0 0 -2.272 -20.936 Z"
+          />
+          <use href="#blade" transform="rotate(45)" />
+          <use href="#blade" transform="rotate(90)" />
+          <use href="#blade" transform="rotate(135)" />
+          <use href="#blade" transform="rotate(180)" />
+          <use href="#blade" transform="rotate(225)" />
+          <use href="#blade" transform="rotate(270)" />
+          <use href="#blade" transform="rotate(315)" />
+        </g>
+      </symbol>
+      <symbol id="i-look" viewBox="0 0 16 16">
+        <circle cx="8" cy="8" r="6.25" />
+        <path d="M8 4.75v3.75M8 11v.25" />
+      </symbol>
+      <symbol id="i-find" viewBox="0 0 16 16">
+        <circle cx="7" cy="7" r="4.25" />
+        <path d="m10.25 10.25 3 3" />
+      </symbol>
+      <symbol id="i-key" viewBox="0 0 16 16">
+        <circle cx="5.25" cy="10.75" r="2.75" />
+        <path d="m7.25 8.75 5.5-5.5M10.5 5.5l2 2" />
+      </symbol>
+      <symbol id="i-app" viewBox="0 0 16 16">
+        <rect x="4.25" y="1.75" width="7.5" height="12.5" rx="1.75" />
+        <path d="M7.25 11.75h1.5" />
+      </symbol>
+      <symbol id="i-overview" viewBox="0 0 16 16">
+        <path d="M2.25 13.75h11.5M4 11V8.25M8 11V3.75M12 11V6" />
+      </symbol>
+      <symbol id="i-people" viewBox="0 0 16 16">
+        <circle cx="6" cy="5.25" r="2.5" />
+        <path d="M1.75 13.25c0-2.3 1.9-3.75 4.25-3.75s4.25 1.45 4.25 3.75" />
+        <path d="M10.5 2.95a2.5 2.5 0 0 1 0 4.6M12.25 9.85c1.25.55 2 1.7 2 3.4" />
+      </symbol>
+      <symbol id="i-security" viewBox="0 0 16 16">
+        <path d="M8 1.75 13 3.5v4c0 3.1-2.05 5.55-5 6.75-2.95-1.2-5-3.65-5-6.75v-4Z" />
+        <path d="m5.9 7.9 1.5 1.5 2.7-2.9" />
+      </symbol>
+      <symbol id="i-leave" viewBox="0 0 16 16">
+        <path d="M6.25 2.75h-2.5a1 1 0 0 0-1 1v8.5a1 1 0 0 0 1 1h2.5M10 5l3 3-3 3M13 8H6.25" />
+      </symbol>
+    </svg>
+    <canvas id="ground" aria-hidden="true"></canvas>
+    <header id="bar">
+      <a id="home" href="#overview">
+        <svg aria-hidden="true"><use href="#i-mark" /></svg>
+        Octant <span>Connect</span>
+      </a>
+      <nav id="views" aria-label="Panel" hidden>
+        <a href="#overview">
+          <svg class="icon" aria-hidden="true"><use href="#i-overview" /></svg><span>Overview</span>
+        </a>
+        <a href="#people">
+          <svg class="icon" aria-hidden="true"><use href="#i-people" /></svg><span>People</span>
+          <b id="waiting-many" hidden></b>
+        </a>
+        <a href="#security">
+          <svg class="icon" aria-hidden="true"><use href="#i-security" /></svg><span>Security</span>
+        </a>
+      </nav>
+      <p id="health" hidden>
+        <i></i>
+        <span><b id="host"></b><small id="health-says"></small></span>
+      </p>
+      <button id="leave" class="plain" type="button" hidden>
+        <svg class="icon" aria-hidden="true"><use href="#i-leave" /></svg>Sign out
+      </button>
+    </header>
 
-      <section id="ask" hidden>
-        <button id="enter" type="button">Use a passkey</button>
-        <details>
-          <summary>Add a passkey</summary>
-          <p>
-            Run <code>octant-connect panel-code</code> on the server. The code works once, for ten
-            minutes.
-          </p>
-          <form id="join">
-            <label>Code <input id="code" autocomplete="off" required maxlength="64" /></label>
-            <label>
-              Name for this passkey
-              <input id="name" autocomplete="off" required maxlength="40" placeholder="My Mac" />
-            </label>
-            <button type="submit">Add passkey</button>
-          </form>
-        </details>
+    <main>
+      <section id="ask" aria-labelledby="ask-title" hidden>
+        <div class="card">
+          <svg class="emblem" aria-hidden="true"><use href="#i-mark" /></svg>
+          <h1 id="ask-title">Open the panel</h1>
+          <div id="by-passkey" hidden>
+            <button id="enter" class="first" type="button">Use a passkey</button>
+            <p id="lost" class="quiet" hidden>
+              Lost it? Run <code>octant-connect panel-reset</code> on the server. A code opens the
+              panel again after that.
+            </p>
+          </div>
+          <div id="by-code" hidden>
+            <p id="where" class="quiet"></p>
+            <form id="open" hidden>
+              <label>
+                Code
+                <input
+                  id="code"
+                  class="digits"
+                  autocomplete="one-time-code"
+                  inputmode="numeric"
+                  required
+                  maxlength="64"
+                />
+              </label>
+              <label id="app-asked" hidden>
+                Code from your authenticator app
+                <input
+                  id="app-code"
+                  class="digits"
+                  autocomplete="off"
+                  inputmode="numeric"
+                  maxlength="16"
+                />
+              </label>
+              <button class="first" type="submit">Open the panel</button>
+            </form>
+            <button id="send" class="first" type="button"></button>
+          </div>
+          <p id="notice" role="status" aria-live="polite"></p>
+        </div>
       </section>
 
       <div id="panel" hidden>
-        <section aria-label="Now">
-          <dl id="now"></dl>
-        </section>
+        <section id="overview" class="view" aria-labelledby="overview-title" tabindex="-1">
+          <h1 id="overview-title"></h1>
+          <ul id="needs" class="card" hidden></ul>
 
-        <section id="waits" aria-labelledby="waits-title" hidden>
-          <h2 id="waits-title">Waiting to be let in</h2>
-          <ul id="waiting"></ul>
-        </section>
+          <dl id="now" class="card"></dl>
 
-        <section aria-labelledby="sign-up-title">
-          <h2 id="sign-up-title">Sign-up</h2>
-          <form id="sign-up">
-            <fieldset>
-              <legend>Who may sign up</legend>
-              <label class="choice">
-                <input type="radio" name="mode" value="closed" />
-                <span>Closed<small>Only addresses you add may sign in.</small></span>
-              </label>
-              <label class="choice">
-                <input type="radio" name="mode" value="waiting" />
-                <span>Waiting list<small>New addresses wait until you let them in.</small></span>
-              </label>
-              <label class="choice">
-                <input type="radio" name="mode" value="open" />
-                <span>Open<small>Anyone with an email address may sign in.</small></span>
-              </label>
-            </fieldset>
-            <div class="numbers">
-              <label>
-                New people a day
-                <input id="per-day" type="number" min="1" max="100000" required />
-              </label>
-              <label>
-                People in all
-                <input id="most-people" type="number" min="1" max="100000" required />
-              </label>
-              <button type="submit">Save</button>
+          <section id="day" class="card" aria-labelledby="day-title">
+            <div class="head">
+              <div>
+                <h2 id="day-title">Last 24 hours</h2>
+                <p id="day-sum" class="quiet"></p>
+              </div>
+              <form id="day-form">
+                <fieldset class="choices">
+                  <legend>What to show</legend>
+                  <label
+                    ><input type="radio" name="shown" value="carriedBytes" checked />Traffic</label
+                  >
+                  <label><input type="radio" name="shown" value="computers" />Computers</label>
+                  <label><input type="radio" name="shown" value="connections" />Connections</label>
+                </fieldset>
+              </form>
             </div>
-          </form>
+            <div id="chart"></div>
+            <details>
+              <summary>Show as a table</summary>
+              <div class="wide"><table id="day-table"></table></div>
+            </details>
+          </section>
+
+          <div class="pair">
+            <section class="card" aria-labelledby="server-title">
+              <h2 id="server-title">Server</h2>
+              <div id="meters"></div>
+              <dl id="facts"></dl>
+            </section>
+            <section class="card" aria-labelledby="met-title">
+              <h2 id="met-title">Limits and problems</h2>
+              <p class="quiet">In the last day.</p>
+              <ul id="met" class="rows"></ul>
+            </section>
+          </div>
+
+          <section id="busy" class="card" aria-labelledby="busy-title">
+            <h2 id="busy-title">Most active accounts</h2>
+            <div class="wide"><table id="busiest"></table></div>
+          </section>
         </section>
 
-        <section aria-labelledby="people-title">
-          <h2 id="people-title">People</h2>
-          <form id="add">
-            <label>
-              Find or add an email address
-              <input id="email" type="email" autocomplete="off" maxlength="320" />
-            </label>
-            <button type="submit">Add</button>
-          </form>
-          <ul id="people"></ul>
-          <p id="more" hidden>There are more. Type part of an address to find one.</p>
-          <details id="kept-out" hidden>
-            <summary>Blocked</summary>
-            <ul id="blocked"></ul>
-          </details>
+        <section id="people" class="view" aria-labelledby="people-title" tabindex="-1">
+          <h1 id="people-title">People</h1>
+          <p id="people-sum" class="lead"></p>
+          <section id="waits" class="card" aria-labelledby="waits-title" hidden>
+            <h2 id="waits-title">Waiting to be let in</h2>
+            <ul id="waiting" class="rows"></ul>
+          </section>
+          <div class="pair wide-first">
+            <section class="card" aria-labelledby="may-title">
+              <h2 id="may-title">Who may sign in</h2>
+              <form id="add">
+                <label>
+                  <span class="unseen">Find or add an email address</span>
+                  <svg class="icon" aria-hidden="true"><use href="#i-find" /></svg>
+                  <input
+                    id="email"
+                    type="email"
+                    autocomplete="off"
+                    maxlength="320"
+                    placeholder="Find or add an address"
+                  />
+                </label>
+                <button type="submit">Add</button>
+              </form>
+              <ul id="found" class="rows"></ul>
+              <p id="more" class="quiet" hidden>
+                There are more. Type part of an address to find one.
+              </p>
+              <details id="kept-out" hidden>
+                <summary>Blocked</summary>
+                <ul id="blocked" class="rows"></ul>
+              </details>
+            </section>
+            <section class="card" aria-labelledby="sign-up-title">
+              <h2 id="sign-up-title">Sign-up</h2>
+              <form id="sign-up">
+                <fieldset>
+                  <legend>Who may sign up</legend>
+                  <label class="choice">
+                    <input type="radio" name="mode" value="closed" />
+                    <span>Closed<small>Only addresses you add may sign in.</small></span>
+                  </label>
+                  <label class="choice">
+                    <input type="radio" name="mode" value="waiting" />
+                    <span
+                      >Waiting list<small>New addresses wait until you let them in.</small></span
+                    >
+                  </label>
+                  <label class="choice">
+                    <input type="radio" name="mode" value="open" />
+                    <span>Open<small>Anyone with an email address may sign in.</small></span>
+                  </label>
+                </fieldset>
+                <div class="numbers">
+                  <label>
+                    New people a day
+                    <input id="per-day" type="number" min="1" max="100000" required />
+                  </label>
+                  <label>
+                    People in all
+                    <input id="most-people" type="number" min="1" max="100000" required />
+                  </label>
+                </div>
+                <button type="submit">Save</button>
+              </form>
+            </section>
+          </div>
         </section>
 
-        <section aria-labelledby="busy-title">
-          <h2 id="busy-title">Most active accounts</h2>
-          <div class="wide"><table id="busiest"></table></div>
-        </section>
-
-        <section aria-labelledby="met-title">
-          <h2 id="met-title">Limits and problems in the last day</h2>
-          <ul id="met"></ul>
-        </section>
-
-        <section aria-labelledby="log-title">
-          <h2 id="log-title">What was done here</h2>
-          <ul id="log"></ul>
-        </section>
-
-        <section aria-labelledby="keys-title">
-          <h2 id="keys-title">Passkeys that open this panel</h2>
-          <ul id="passkeys"></ul>
+        <section id="security" class="view" aria-labelledby="security-title" tabindex="-1">
+          <h1 id="security-title">Security</h1>
+          <p id="opens" class="lead"></p>
+          <div class="pair">
+            <section class="card" aria-labelledby="keys-title">
+              <h2 id="keys-title">What opens this panel</h2>
+              <ul id="keys" class="rows"></ul>
+              <form id="join">
+                <label>
+                  Name for a new passkey
+                  <input
+                    id="name"
+                    autocomplete="off"
+                    required
+                    maxlength="40"
+                    placeholder="My Mac"
+                  />
+                </label>
+                <button type="submit">Add a passkey</button>
+              </form>
+              <button id="app-add" type="button">Add an authenticator app</button>
+              <form id="app" hidden>
+                <div id="app-qr"></div>
+                <div>
+                  <p>
+                    Scan this with your authenticator app, or
+                    <a id="app-link">open it on this device</a>. You can also type this key there:
+                  </p>
+                  <p><code id="app-key"></code></p>
+                  <label>
+                    The six digits it shows
+                    <input
+                      id="app-first"
+                      class="digits"
+                      autocomplete="off"
+                      inputmode="numeric"
+                      required
+                      maxlength="16"
+                    />
+                  </label>
+                  <div class="acts">
+                    <button id="app-cancel" class="plain" type="button">Cancel</button>
+                    <button class="first" type="submit">Turn it on</button>
+                  </div>
+                </div>
+              </form>
+            </section>
+            <section class="card" aria-labelledby="log-title">
+              <h2 id="log-title">What was done here</h2>
+              <ul id="log" class="rows"></ul>
+            </section>
+          </div>
         </section>
       </div>
       <noscript><p>This page needs JavaScript.</p></noscript>
     </main>
+    <p id="toast" role="status" aria-live="polite"></p>
 
     <dialog id="sure" aria-labelledby="sure-title">
       <h2 id="sure-title"></h2>

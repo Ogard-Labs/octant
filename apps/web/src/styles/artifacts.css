@@ -19,7 +19,6 @@
 .artifact-starts {
   display: grid;
   gap: var(--oct-space-1);
-  max-width: 54rem;
   padding-top: var(--oct-space-2);
 }
 
@@ -37,7 +36,7 @@
 }
 
 .artifact-starts > .picture-tiles {
-  grid-template-columns: repeat(auto-fill, minmax(max(9rem, 30%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(max(12rem, 30%), 1fr));
   padding-top: var(--oct-space-4);
 }
 
@@ -55,14 +54,12 @@
   color: var(--miniature-hue);
 }
 
-.dock-artifacts__bar {
-  gap: var(--oct-space-1);
-}
-
 .artifact-library__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
-  gap: var(--oct-space-3);
+  /* Three across the page: the picture is what a person looks for, and at five
+     across it was the size of a stamp. */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+  gap: var(--oct-space-4);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -252,20 +249,10 @@
 /* The dock's list keeps those name-first columns at every width. Its rows carry
    no Export or Versions controls, so the page's wider tiers would only reserve
    empty columns: a dock resized to 500px left the name about 69px. */
-.artifact-table--dock .artifact-table__head,
 .artifact-table--dock .artifact-table-row {
   --surface-table-columns: minmax(0, 1fr) auto;
 }
 
-/* A dock tool has 8px of padding and no title to line up with, so the rows'
-   wash ends at that padding instead of running past the panel's edge. */
-.artifact-table--dock > :is(.surface-table__head, .surface-table__rows) {
-  margin-inline: 0;
-}
-
-.artifact-table--dock .artifact-table__head > :nth-child(2),
-.artifact-table--dock .artifact-table__head > :nth-child(3),
-.artifact-table--dock .artifact-table__head > :nth-child(4),
 .artifact-table--dock .artifact-table-row__tags,
 .artifact-table--dock .artifact-table-row__share,
 .artifact-table--dock .artifact-table-row__edited {
@@ -435,7 +422,7 @@
 .artifact-card--canvas {
   position: relative;
   overflow: hidden;
-  border-radius: var(--oct-radius-md);
+  border-radius: var(--oct-radius-lg);
   background: var(--oct-surface);
   outline: 1px solid var(--oct-border);
   outline-offset: -1px;
@@ -454,7 +441,7 @@
 }
 
 .artifact-card--canvas > .artifact-tags {
-  margin: calc(var(--oct-space-1) * -1) var(--oct-space-2) var(--oct-space-2);
+  margin: calc(var(--oct-space-2) * -1) var(--oct-space-4) var(--oct-space-4);
 }
 
 .artifact-card--canvas .artifact-tags__chip {
@@ -498,15 +485,16 @@
 }
 
 /* A preview is the artifact's own page, usually white. In dark it is dimmed so
-   a white page is never the brightest thing on the page: at 0.72 pure white is
-   184 of 255 against the card title's 226. It fills the card's top edge to edge
+   a white page is never the brightest thing on the page: at 0.86 pure white is
+   219 of 255 against the card title's 226. Darker than that, paper read as a
+   muddy grey card. It fills the card's top edge to edge
    as it does in light: set in an inset well it read as a second frame only the
    dark theme had. Its drawing keeps its own colours, only dimmed, so a photo
    still reads as a photo. Dark is every theme that is not light, as the
    stylesheet's dark variant reads it: keyed to the dark attribute alone, the
    dimming never ran where the window follows the system. */
 html:not([data-octant-theme-mode="light"]) .artifact-card__preview-svg {
-  filter: brightness(0.72);
+  filter: brightness(0.86);
 }
 
 /* The 4px scale: 0.625rem drew a 9px inset, beside a 12px grid gap. */
@@ -514,20 +502,18 @@ html:not([data-octant-theme-mode="light"]) .artifact-card__preview-svg {
   display: flex;
   flex-direction: column;
   gap: var(--oct-space-1);
-  padding: 0 var(--oct-space-2) var(--oct-space-2);
+  padding: var(--oct-space-1) var(--oct-space-4) var(--oct-space-4);
 }
 
 /* Two lines before the cut: one cut "Cart prototype (phone …" where the
-   card had room for the rest. Both lines are kept on every card, so the
-   meta lines under a one-line title sit level with those under a two-line
-   title in the same row. */
+   card had room for the rest. */
 .artifact-card__title {
   display: -webkit-box;
-  min-height: 2lh;
   overflow: hidden;
-  color: var(--oct-fg);
-  font-size: var(--oct-text-base);
-  font-weight: var(--oct-weight-medium);
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-strong);
+  line-height: var(--oct-line-snug);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
@@ -546,9 +532,7 @@ html:not([data-octant-theme-mode="light"]) .artifact-card__preview-svg {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 0 0.5rem;
-  margin-top: 0.2rem;
+  gap: 0 var(--oct-space-3);
 }
 
 .artifact-card__footer > * {

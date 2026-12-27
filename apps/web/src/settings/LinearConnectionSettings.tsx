@@ -817,7 +817,7 @@ export function LinearConnectionSettings({
       ) : null}
 
       <SettingsSection
-        description="A personal API key is stored in the same secret store on this computer as OAuth tokens, and is verified against Linear before being added as an account."
+        description="Kept in this computer's secret store, and checked with Linear before it is added."
         title="API key"
       >
         {unusedPersonalKey ? (
@@ -1244,7 +1244,7 @@ function SingleAccountLinearSettings(props: SingleAccountProps) {
       ) : null}
 
       <SettingsSection
-        description="A personal API key is stored in the same secret store on this computer as OAuth tokens, and is never used as an OAuth fallback."
+        description="Kept in this computer's secret store, and never used as an OAuth fallback."
         title="API key"
       >
         <div className="linear-settings__controls">
@@ -1337,7 +1337,7 @@ function SingleAccountLinearSettings(props: SingleAccountProps) {
         <SettingsSection tone="danger" title="Disconnect Linear">
           <div className="setgroup">
             <SettingRow
-              description="Removes Octant's Linear sign-in from this computer; your Linear workspace is untouched."
+              description="Removes the sign-in from this computer; your Linear workspace is untouched."
               focused={props.focusedId === "linear-disconnect"}
               label="Disconnect Linear"
               scope="host"

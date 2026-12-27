@@ -116,6 +116,11 @@ const LISTED: ReadonlyArray<ListedTheme> = MOBILE_THEME_PRESETS.map((preset) => 
     : { id, label: preset.displayName, description: preset.description };
 });
 
+/** The name a theme goes by where the person picks it. */
+export function themeName(id: MobileThemePresetId): string | undefined {
+  return LISTED.find((theme) => theme.id === id)?.label;
+}
+
 function inOrder(ids: ReadonlyArray<MobileThemePresetId>): ReadonlyArray<ListedTheme> {
   return ids.flatMap((id) => LISTED.filter((theme) => theme.id === id));
 }

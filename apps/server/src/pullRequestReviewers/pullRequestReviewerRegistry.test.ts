@@ -17,7 +17,7 @@ import {
   decodePullRequestReviewRequest,
   decodePullRequestReviewerId,
   type PullRequestReviewHostPort,
-} from "@octant/plugin-api/pull-request-reviewer";
+} from "@octant/plugin-host/ports/pull-request-reviewer";
 import { fakePullRequestReviewer } from "./fakePullRequestReviewer.test-support";
 import { PullRequestReviewerRegistry } from "./pullRequestReviewerRegistry";
 

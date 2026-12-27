@@ -48,29 +48,12 @@
   }
 }
 
+/* A soft ground in the accent, so the piece of the interface on it reads as a
+   picture and not as more of the card. */
 .guided-tour__picture {
   position: relative;
   border-radius: var(--oct-radius-md);
-  background-color: color-mix(in oklab, var(--oct-fg) 4%, transparent);
-  /* The illustration band is a faint dotted grid under a soft glow of the
-     accent, about two fifths of the card's height. */
-  background-image:
-    radial-gradient(
-      ellipse 70% 80% at 50% 0%,
-      color-mix(in oklab, var(--oct-accent) 22%, transparent),
-      transparent 75%
-    ),
-    radial-gradient(
-      circle at center,
-      color-mix(in oklab, var(--oct-fg) 16%, transparent) 1px,
-      transparent 1.5px
-    );
-  background-size:
-    100% 100%,
-    14px 14px;
-  background-position:
-    0 0,
-    7px 7px;
+  background-color: color-mix(in oklab, var(--oct-accent) 14%, var(--octant-float));
   overflow: hidden;
 }
 
@@ -81,49 +64,100 @@
 }
 
 /* The picture's parts: one set of fills so every step is drawn in the same
-   hand, all from ink and accent so both schemes and every theme work. */
-.guided-tour__picture-art .gt-line {
-  fill: var(--octant-float);
-  stroke: color-mix(in oklab, var(--oct-fg) 22%, transparent);
-  stroke-width: 1;
+   hand, all from the theme's own roles so both schemes and every theme work. */
+.guided-tour__picture-art .gt-card {
+  fill: var(--octant-workspace-base);
+  stroke: var(--oct-border);
 }
 
-.guided-tour__picture-art .gt-fill.gt-soft {
-  fill: color-mix(in oklab, var(--oct-fg) 8%, transparent);
-}
-
-.guided-tour__picture-art .gt-fill.gt-soft-2 {
-  fill: color-mix(in oklab, var(--oct-fg) 14%, transparent);
-}
-
-.guided-tour__picture-art .gt-fill.gt-strong {
-  fill: var(--oct-accent);
-}
-
-.guided-tour__picture-art .gt-fill.gt-accent {
-  fill: var(--oct-accent);
-}
-
-.guided-tour__picture-art .gt-fill.gt-accent-soft {
-  fill: color-mix(in oklab, var(--oct-accent) 24%, transparent);
-  stroke: var(--oct-accent);
-  stroke-width: 1;
+.guided-tour__picture-art .gt-divider {
+  fill: none;
+  stroke: var(--oct-border);
 }
 
 .guided-tour__picture-art .gt-text {
-  fill: color-mix(in oklab, var(--oct-fg) 60%, transparent);
+  fill: var(--oct-fg);
+  font-size: var(--oct-text-xs);
 }
 
-.guided-tour__picture-art .gt-text.gt-faint {
-  fill: color-mix(in oklab, var(--oct-fg) 30%, transparent);
+.guided-tour__picture-art .gt-text--request {
+  font-size: var(--oct-text-detail);
 }
 
-.guided-tour__picture-art .gt-text.gt-accent {
+.guided-tour__picture-art .gt-name {
+  font-weight: var(--oct-weight-medium);
+}
+
+.guided-tour__picture-art .gt-quiet {
+  fill: var(--oct-muted);
+}
+
+.guided-tour__picture-art .gt-icon {
+  color: var(--oct-muted);
+}
+
+.guided-tour__picture-art .gt-icon--on {
+  color: var(--oct-fg);
+}
+
+.guided-tour__picture-art .gt-line {
+  fill: color-mix(in oklab, var(--oct-fg) 24%, transparent);
+}
+
+.guided-tour__picture-art .gt-bubble,
+.guided-tour__picture-art .gt-selected {
+  fill: var(--octant-control);
+}
+
+.guided-tour__picture-art .gt-accent,
+.guided-tour__picture-art .gt-mark {
   fill: var(--oct-accent);
 }
 
-.guided-tour__picture-art .gt-on-strong {
-  fill: var(--oct-accent-on);
+/* A second Project, in another colour the theme has. */
+.guided-tour__picture-art .gt-mark--other {
+  fill: var(--octant-success-text);
+}
+
+.guided-tour__picture-art .gt-on-accent {
+  color: var(--oct-accent-on);
+}
+
+.guided-tour__picture-art .gt-working {
+  fill: none;
+  stroke: var(--oct-in-progress);
+  stroke-linecap: round;
+  stroke-width: 1.5;
+}
+
+.guided-tour__picture-art .gt-added {
+  fill: var(--octant-success-surface);
+}
+
+.guided-tour__picture-art .gt-added-line {
+  fill: var(--octant-success-text);
+}
+
+.guided-tour__picture-art .gt-removed {
+  fill: var(--oct-danger-soft);
+}
+
+.guided-tour__picture-art .gt-removed-line {
+  fill: var(--octant-danger-text);
+}
+
+/* A light page and a dark one, whichever the window wears. */
+.guided-tour__picture-art .gt-swatch-light,
+.guided-tour__picture-art .gt-swatch-dark {
+  stroke: var(--oct-border);
+}
+
+.guided-tour__picture-art .gt-swatch-light {
+  fill: white;
+}
+
+.guided-tour__picture-art .gt-swatch-dark {
+  fill: black;
 }
 
 /* While the window is not in front the accent steps back to the control
@@ -174,7 +208,7 @@ html[data-octant-window-inactive="true"] .guided-tour__picture-art {
 .guided-tour__actions {
   display: flex;
   justify-content: flex-end;
-  gap: var(--oct-space-1);
+  gap: var(--oct-space-2);
   padding-inline: var(--oct-space-1);
 }
 

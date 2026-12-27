@@ -295,51 +295,46 @@ export default function CoordinatorModelRoutingDialog(props: CoordinatorModelRou
             groups={props.groups}
             hostId={props.hostId}
             {...(props.readiness === undefined ? {} : { readiness: props.readiness })}
+            {...(chosen
+              ? {}
+              : { source: inForce?.source === "project" ? "From the Project" : "From Settings" })}
             headAction={
-              <span className="coordinator-model-routing__whose">
-                {/* Whose list the role shows, beside the choice that decides it. */}
-                {chosen ? null : (
-                  <span className="model-role__source">
-                    {inForce?.source === "project" ? "From the Project" : "From Settings"}
-                  </span>
-                )}
-                {readOnly ? null : (
-                  <OctantSelectField
-                    aria-label={`${role.label} for this coordinator`}
-                    className="coordinator-model-routing__choice"
-                    disabled={locked}
-                    onValueChange={(value) => {
-                      if (value === CHOOSE && !chosen) {
-                        // It starts from the list in force, the Project's or Settings'.
-                        if (inForce === undefined) setChoosing(new Set([...choosing, id]));
-                        else {
-                          void save(
-                            coordinatorChoicesWithRole(
-                              latest.current.choices,
-                              id,
-                              coordinatorModelRoleChoiceOf(inForce.slot),
-                            ),
-                          );
-                        }
-                      } else if (value === USE_PROJECT && chosen) {
-                        setChoosing(notChoosing(id));
-                        setRefusal(undefined);
-                        if (own !== undefined) {
-                          void save(
-                            coordinatorChoicesWithRole(latest.current.choices, id, undefined),
-                          );
-                        }
+              readOnly ? null : (
+                <OctantSelectField
+                  aria-label={`${role.label} for this coordinator`}
+                  className="coordinator-model-routing__choice"
+                  disabled={locked}
+                  onValueChange={(value) => {
+                    if (value === CHOOSE && !chosen) {
+                      // It starts from the list in force, the Project's or Settings'.
+                      if (inForce === undefined) setChoosing(new Set([...choosing, id]));
+                      else {
+                        void save(
+                          coordinatorChoicesWithRole(
+                            latest.current.choices,
+                            id,
+                            coordinatorModelRoleChoiceOf(inForce.slot),
+                          ),
+                        );
                       }
-                    }}
-                    options={[
-                      { id: USE_PROJECT, label: "Use the Project's" },
-                      { id: CHOOSE, label: "Choose for this coordinator" },
-                    ]}
-                    popupAlign="end"
-                    value={chosen ? CHOOSE : USE_PROJECT}
-                  />
-                )}
-              </span>
+                    } else if (value === USE_PROJECT && chosen) {
+                      setChoosing(notChoosing(id));
+                      setRefusal(undefined);
+                      if (own !== undefined) {
+                        void save(
+                          coordinatorChoicesWithRole(latest.current.choices, id, undefined),
+                        );
+                      }
+                    }
+                  }}
+                  options={[
+                    { id: USE_PROJECT, label: "Use the Project's" },
+                    { id: CHOOSE, label: "Choose for this coordinator" },
+                  ]}
+                  popupAlign="end"
+                  value={chosen ? CHOOSE : USE_PROJECT}
+                />
+              )
             }
             onChange={(next) => {
               void save(

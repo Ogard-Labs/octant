@@ -83,8 +83,8 @@ export function LimitsSettingsPage(props: {
             accessibleLabel="Changed limits"
             description={
               changed.length === 0
-                ? "A limit you change on this page is counted here, with the number Octant starts with beside it."
-                : "Each has the number Octant starts with beside it."
+                ? "A limit you change is counted here, beside its default."
+                : "Each stands beside its default."
             }
             label={summaryOf(changed.length, agents)}
             scope="host"
@@ -215,7 +215,7 @@ function AgentsAndSpending(props: {
         )}
         {props.spending ? (
           <LimitLine
-            description="A ceiling on tokens, turns, run time or money belongs to one thread or one Project; there is none for the whole computer."
+            description="Belongs to one thread or Project, never to the whole computer."
             focusedSetting={props.focusedSetting}
             id="limits-spend-ceiling"
             label="Spend ceiling"

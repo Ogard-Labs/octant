@@ -19,8 +19,9 @@
 .pr-page__frame {
   display: grid;
   /* 384px: at the old 320px a title was cut after about 25 characters. One
-     width for every state, so choosing a row moves nothing. */
-  grid-template-columns: 384px minmax(0, 1fr);
+     width for every state, so choosing a row moves nothing. A wide window
+     gives the list its share, and most titles then stand on one line. */
+  grid-template-columns: clamp(384px, 26%, 560px) minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   height: 100%;
   min-height: 0;
@@ -33,7 +34,8 @@
 }
 
 .pr-page__frame > .surface__head > .surface__inner {
-  width: calc(100% - var(--oct-surface-gutter) - var(--oct-space-4));
+  width: auto;
+  margin: 0 var(--oct-space-4) 0 var(--oct-surface-gutter);
 }
 
 .pr-page[data-detail="off"] .pr-page__frame {
@@ -82,39 +84,30 @@
   flex-shrink: 0;
 }
 
-.pr-page__list-header {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--oct-space-2);
-}
-
 .pr-page__list > .code-project-pull-requests {
   gap: var(--oct-space-2);
 }
 
-/* Keep the count and Repository together while both fit under the title. */
-.pr-page__list-sub {
+/* Under the search: the states to narrow by, and how many the list holds at
+   the line's end. */
+.pr-page__list-line {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: var(--oct-space-2);
-  min-height: var(--oct-rail-button-h);
+  min-height: 24px;
 }
 
 .pr-page__list-count {
   min-width: 0;
-  margin-inline-end: auto;
+  flex: 1 1 0;
   overflow: hidden;
+  text-align: end;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* Filter and Sort end the count row. */
-.pr-page__list-tools {
-  display: flex;
-  flex: none;
-  align-items: center;
+.pr-page__list-count:first-child {
+  text-align: start;
 }
 
 .pr-page__list-actions {
@@ -261,31 +254,53 @@
 .pr-page__sign-in {
   display: grid;
   min-width: 0;
-  gap: var(--oct-space-2);
-  padding: var(--oct-space-3);
-  border-radius: var(--oct-radius-md);
-  background: var(--oct-wash-hover);
+  gap: var(--oct-space-1);
+  margin-block: var(--oct-space-2);
+  padding: var(--oct-space-3) var(--oct-space-4) var(--oct-space-4);
+  border-radius: var(--oct-radius-lg);
+  background: var(--oct-surface);
   color: var(--oct-fg);
   font-size: var(--oct-text-detail);
   overflow-wrap: anywhere;
 }
 
-.pr-page__sign-in code {
+.pr-page__sign-in-head {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-3);
+}
+
+.pr-page__sign-in-name {
+  min-width: 0;
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-sm);
+  font-weight: var(--oct-weight-strong);
+}
+
+.pr-page__sign-in-line {
+  color: var(--oct-muted);
+}
+
+/* The command to run, in a well of its own with its copy button at the end. */
+.pr-page__sign-in-command {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-2);
+  margin-top: var(--oct-space-2);
+  padding: var(--oct-space-1) var(--oct-space-1) var(--oct-space-1) var(--oct-space-3);
+  border-radius: var(--oct-radius-md);
+  background: var(--octant-control);
+}
+
+.pr-page__sign-in-command > code {
+  min-width: 0;
   font-family: var(--oct-font-mono);
   font-size: var(--oct-text-xs);
   user-select: all;
-}
-
-.pr-page__sign-in-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--oct-space-2);
-}
-
-.pr-page__sign-in-host {
-  font-size: var(--oct-type-meta);
-  font-weight: var(--oct-weight-medium);
 }
 
 /* ── Detail region ─────────────────────────────────────────────────── */

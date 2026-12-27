@@ -1,6 +1,7 @@
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { AGENT_PLUGINS_MCP_SCHEMA } from "@octant/plugin-host/agent-plugins";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   calculateExtensionPackageDigest,
@@ -468,6 +469,136 @@ describe("host-private immutable extension package store", () => {
           `${target.version}--${target.digest.slice("sha256:".length)}`,
           "content",
         ),
+      }),
+    ).resolves.toBe(false);
+  });
+
+  it("authorizes trusted-host-stdio executables resolved from host PATH only when declared in verified mcp.json", async () => {
+    const mcpBody = JSON.stringify({
+      $schema: AGENT_PLUGINS_MCP_SCHEMA,
+      mcpServers: {
+        Server: { type: "stdio", command: "uvx", args: ["example-mcp"], env: {} },
+      },
+    });
+    const entries: ReadonlyArray<ExtensionArchiveEntry> = [
+      {
+        path: "mcp.json",
+        kind: "file",
+        content: new TextEncoder().encode(mcpBody),
+        executable: false,
+      },
+    ];
+    const manifest = {
+      manifestVersion: 1,
+      extensionId,
+      packageId,
+      slug: "trusted-stdio-fixture",
+      displayName: "Trusted stdio fixture",
+      version: "1.0.0",
+      digest: `sha256:${"0".repeat(64)}`,
+      source: { kind: "user-added", sourceRef: "local-folder:trusted-stdio-fixture" },
+      provenance: {
+        canonicalUrl: "https://example.com/trusted-stdio-fixture",
+        publisher: "Example Publisher",
+        reviewed: false,
+      },
+      license: { kind: "spdx", identifier: "MIT" },
+      compatibility: {
+        platforms: ["macos", "linux", "windows"],
+        modes: ["code"],
+        providerFamilies: [],
+      },
+      declaredCapabilities: ["mcp"],
+      components: [
+        {
+          id: "mcp-server",
+          kind: "mcp-server",
+          displayName: "Server",
+          declaredCapabilities: ["mcp"],
+          configurationReference: "mcp.json",
+        },
+      ],
+    };
+    manifest.digest = calculateExtensionPackageDigest(manifest, entries);
+    const inspected = inspectExtensionPackage({
+      format: "directory",
+      archiveBytes: 256,
+      manifest,
+      entries,
+      expectedDigest: manifest.digest as never,
+      appVersion: "1.0.0",
+      platform: "darwin",
+    });
+
+    const { store, dataDirectory } = await setup();
+    const target = await store.promote(await store.stage(inspected));
+    const contentRoot = join(
+      dataDirectory,
+      "extensions",
+      "versions",
+      target.extensionId,
+      target.packageId,
+      `${target.version}--${target.digest.slice("sha256:".length)}`,
+      "content",
+    );
+    const userBin = "/home/person/.local/bin";
+    const trustedSandbox = {
+      kind: "trusted-host-stdio" as const,
+      scope: {
+        hostId: "local",
+        mode: "code" as const,
+        projectId: null,
+        threadId: null,
+        providerFamily: "codex",
+      },
+      allowNetwork: false,
+      hostPath: `${userBin}:/usr/bin`,
+    };
+
+    // Authorized when resolved from declared hostPath and matching verified mcp.json command.
+    await expect(
+      store.authorizeRuntimeLaunch({
+        ...target,
+        componentId: "mcp-server",
+        entryPoint: join(contentRoot, "mcp.json"),
+        command: `${userBin}/uvx`,
+        cwd: contentRoot,
+        sandbox: trustedSandbox,
+      }),
+    ).resolves.toBe(true);
+
+    // Rejected without trusted-host-stdio sandbox (Strict / confined launches cannot use user PATH).
+    await expect(
+      store.authorizeRuntimeLaunch({
+        ...target,
+        componentId: "mcp-server",
+        entryPoint: join(contentRoot, "mcp.json"),
+        command: `${userBin}/uvx`,
+        cwd: contentRoot,
+      }),
+    ).resolves.toBe(false);
+
+    // Rejected when basename does not match verified mcp.json command.
+    await expect(
+      store.authorizeRuntimeLaunch({
+        ...target,
+        componentId: "mcp-server",
+        entryPoint: join(contentRoot, "mcp.json"),
+        command: `${userBin}/sh`,
+        cwd: contentRoot,
+        sandbox: trustedSandbox,
+      }),
+    ).resolves.toBe(false);
+
+    // Rejected when directory is not in hostPath or approved host directories.
+    await expect(
+      store.authorizeRuntimeLaunch({
+        ...target,
+        componentId: "mcp-server",
+        entryPoint: join(contentRoot, "mcp.json"),
+        command: "/tmp/unlisted/uvx",
+        cwd: contentRoot,
+        sandbox: trustedSandbox,
       }),
     ).resolves.toBe(false);
   });

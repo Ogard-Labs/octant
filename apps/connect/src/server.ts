@@ -8,6 +8,7 @@ import { clientAddress, networkKey, NetworkLimits, type Clock } from "./limits.t
 import { sendSmtpMail, type SendMail } from "./mail.ts";
 import { handlePages } from "./pages.ts";
 import { Panel } from "./panel.ts";
+import { Pulse } from "./pulse.ts";
 import { handlePasskeys, PASSKEY_BUCKETS } from "./passkeys.ts";
 import { Proofs } from "./proofs.ts";
 import { SignInProvider } from "./provider.ts";
@@ -25,6 +26,8 @@ const SWEEP_MS = 60_000;
 export interface ConnectServiceDependencies {
   readonly clock?: Clock;
   readonly sendMail?: SendMail;
+  /** Writes one line to the service's own output. */
+  readonly say?: (line: string) => void;
   readonly fetch?: (input: string, init?: RequestInit) => Promise<Response>;
   readonly beatMs?: number;
   readonly relayLimits?: Partial<RelayLimits & CarrierLimits>;
@@ -41,8 +44,8 @@ export class ConnectStartRefused extends Error {}
 
 /**
  * Starts the service. Nothing is logged per request; the only lines it writes
- * are where it listens and, without any address, that a mail or a provider
- * failed.
+ * are where it listens, a code for the panel that was not mailed and, without
+ * any address, that a mail or a provider failed.
  */
 export function startConnectService(
   config: ConnectConfig,
@@ -67,6 +70,7 @@ export function startConnectService(
   const theAddress = () => address ?? "";
   const proofs = new Proofs(clock, theAddress);
   const tally = new Tally(clock);
+  const pulse = new Pulse(clock);
   const relay = new ConnectRelay({
     store,
     proofs,
@@ -74,6 +78,7 @@ export function startConnectService(
     carrier: { ...carrierLimits(config.accountMegabits), ...dependencies.relayLimits },
     limits: { known: config.maxSockets, ...dependencies.relayLimits },
     tally,
+    changes: (load) => pulse.beat(load),
     ...(dependencies.beatMs === undefined ? {} : { beatMs: dependencies.beatMs }),
   });
   const circles = new Circles({
@@ -167,9 +172,12 @@ export function startConnectService(
           dataDir: config.dataDir,
           store,
           signIn,
+          mails: sendMail !== undefined,
           relay,
           tally,
+          pulse,
           clock,
+          say: dependencies.say ?? console.log,
         });
   const panelServer =
     panelConfig === undefined || panel === undefined
@@ -200,6 +208,7 @@ export function startConnectService(
     store.admissions.sweep();
     relay.touch();
     relay.sweep();
+    pulse.beat(relay.use());
   }, SWEEP_MS);
 
   return {

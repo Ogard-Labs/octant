@@ -10,6 +10,7 @@ import { OctantInput } from "../ui/base/OctantInput";
 import { ArrowLeft, Calendar, Clock, X } from "../ui/icons";
 import { useTimestampFormat } from "../theme/ThemeSettingsProvider";
 import { timestampFormatHour12 } from "../theme/timestampFormat";
+import { interfaceLocale } from "../theme/interfaceLocale";
 import "../styles/thread-snooze.css";
 
 export function SnoozeChoices(props: {
@@ -175,7 +176,7 @@ function CustomSnoozeTime(props: {
   const summary =
     value.until === undefined
       ? value.error
-      : new Date(value.until).toLocaleString(undefined, {
+      : new Date(value.until).toLocaleString(interfaceLocale, {
           weekday: "long",
           day: "numeric",
           month: "short",

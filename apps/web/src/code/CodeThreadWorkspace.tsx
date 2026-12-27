@@ -87,7 +87,10 @@ import {
   strictKeptSentence,
   type PickerGroup,
 } from "@octant/domain";
-import { ASK_PRESENTATION, THREAD_STATUS_PRESENTATION } from "@octant/theme/status-presentation";
+import {
+  NEEDS_YOU_PRESENTATION,
+  THREAD_STATUS_PRESENTATION,
+} from "@octant/theme/status-presentation";
 import { ChevronDown, X } from "../ui/icons";
 import { StatusMark } from "../ui/StatusMark";
 import { OctantMenu } from "../ui/base/OctantMenu";
@@ -112,6 +115,7 @@ import {
   type ReactNode,
 } from "react";
 import { ThreadComposer } from "../composer/ThreadComposer";
+import { ComposerWorkPills } from "../composer/ComposerWorkPills";
 import { ThreadInfo } from "../composer/ThreadInfo";
 import { draftWithNote } from "../threadNotes/ThreadNotes";
 import { useDelayedForceStop } from "../composer/useDelayedForceStop";
@@ -1293,6 +1297,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                 {
                   activity: turnActivity.get(String(message.operationId)),
                   running: message.status === "incomplete",
+                  startedAt: message.startedAt,
                 },
               ],
         ),
@@ -1497,7 +1502,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   // A turn the host parked itself (a rate limit, an unconfirmed checkout, a
   // lost session) is waiting on nothing the person can click.
   const waitingState =
-    openAsk === undefined ? THREAD_STATUS_PRESENTATION.waiting : ASK_PRESENTATION[openAsk];
+    openAsk === undefined ? THREAD_STATUS_PRESENTATION.waiting : NEEDS_YOU_PRESENTATION[openAsk];
   const heldOn = busy ? openAsk : undefined;
   const queueFollowUp =
     busy ||
@@ -3115,7 +3120,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                         ? waitingState
                         : THREAD_STATUS_PRESENTATION.waiting
                       : message.status === "incomplete" && heldOn !== undefined
-                        ? ASK_PRESENTATION[heldOn]
+                        ? NEEDS_YOU_PRESENTATION[heldOn]
                         : undefined;
                   const workedFor =
                     message.role === "assistant" &&
@@ -3231,10 +3236,6 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                                     message.role === "assistant" &&
                                     !hostDelivered &&
                                     message.text.trim().length > 0,
-                                  canCopyMarkdown:
-                                    message.role === "assistant" &&
-                                    message.status === "completed" &&
-                                    message.text.trim().length > 0,
                                   canCheckpoint:
                                     !serverCheckout &&
                                     message.sourceThreadId === undefined &&
@@ -3295,8 +3296,6 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                                 messageId: message.id,
                                 anchorId: message.id,
                               });
-                            } else if (value === "copy-markdown") {
-                              void copyText(message.text);
                             } else if (value === "copy-references") {
                               void copyText(message.text);
                             }
@@ -3994,6 +3993,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
               : { pendingHandoff: { entry: pendingSwitch, providerGroups } })}
             queue={
               <>
+                <ComposerWorkPills threadId={String(props.threadId)} working={busy} />
                 <ThreadBackgroundWork
                   threadId={props.threadId}
                   {...(unifiedWaitsClient === undefined
@@ -4767,7 +4767,6 @@ function codeTurnActions(input: {
   readonly canRewind: boolean;
   readonly canMergeBack: boolean;
   readonly merging: boolean;
-  readonly canCopyMarkdown: boolean;
   readonly canTeach: boolean;
   readonly canCheckpoint: boolean;
   readonly canReviewSince: boolean;
@@ -4796,9 +4795,6 @@ function codeTurnActions(input: {
     });
   }
   if (input.canTeach) actions.push({ label: "Teach the repo", value: "teach-repo" });
-  if (input.canCopyMarkdown) {
-    actions.push({ label: "Copy as Markdown", value: "copy-markdown" });
-  }
   if (input.canCheckpoint) {
     if (input.marked) {
       actions.push({
@@ -4830,7 +4826,12 @@ function codeTurnActions(input: {
       ...(input.restoring ? { disabled: true } : {}),
     });
   }
-  actions.push({ label: "Copy message", value: "copy-references" });
+  // The message is Markdown already, so one row copies it.
+  actions.push({
+    label: "Copy message",
+    value: "copy-references",
+    ...(actions.length === 0 ? {} : { startsGroup: true }),
+  });
   return actions;
 }
 

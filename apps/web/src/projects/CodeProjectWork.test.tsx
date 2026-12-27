@@ -293,13 +293,12 @@ describe("the Project report", () => {
     ).toBeVisible();
   });
 
-  it("says how workers start and are reviewed on the closed Project brief and starts a coordinator", async () => {
+  it("says how workers start and are reviewed on the closed Project brief, and offers no second coordinator", async () => {
     const { props } = await projectReportFixture();
     vi.mocked(props.client.execute).mockResolvedValue({
       kind: "project-report-page",
       reports: [],
     });
-    const onNewCoordinator = vi.fn();
     const onOpenSettings = vi.fn();
     render(
       <CodeProjectWork
@@ -309,14 +308,12 @@ describe("the Project report", () => {
           autoReviewLabel: "On",
           onOpenSettings,
         }}
-        onNewCoordinator={onNewCoordinator}
         reportCount={0}
         reportSequence={0}
         threads={[]}
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "New coordinator" }));
-    expect(onNewCoordinator).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "New coordinator" })).toBeNull();
     expect(screen.getByText("Project brief")).toBeVisible();
     expect(
       screen.getByText("Starting workers: Start without asking · Automatic worker review: On"),

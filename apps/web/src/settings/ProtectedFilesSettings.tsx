@@ -38,7 +38,7 @@ type ProtectedFilesChange = {
 
 /** What the section says the guard is, in the person's words. */
 export const PROTECTED_FILES_FACT =
-  "Below Full access, agents cannot read or change these files. At Full access agents can read them, except that Octant's own tools still refuse provider sign-ins, and secret values are redacted from what Octant records. Use your SSH agent, the system's Git credential helper, and the keys you link in Octant instead.";
+  "Below Full access, agents cannot read or change these files. At Full access they can read them, except provider sign-ins through Octant's own tools. Secret values are redacted from what Octant records.";
 
 const CHANNEL_HINT: Record<BuiltInProtectedFiles["channel"], string> = {
   "ssh-agent": "Use SSH through your SSH agent.",

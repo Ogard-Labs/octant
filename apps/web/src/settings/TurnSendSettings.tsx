@@ -19,7 +19,7 @@ export function TurnSendSettings(props: { readonly focused: boolean }) {
   const other = sendKeys.hintsFor("\n").other;
   return (
     <SettingRow
-      description={`Steer offers your message to the running turn where its model can take it${other === undefined ? "" : `, and ${other} does the other for one message`}.`}
+      description={`Steer reaches the running turn if its model allows${other === undefined ? "" : `, and ${other} does the other`}.`}
       focused={props.focused}
       label="While a turn runs"
       scope="app"

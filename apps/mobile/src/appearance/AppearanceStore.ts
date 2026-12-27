@@ -75,7 +75,19 @@ export interface AppearanceLook {
   readonly accentStyle: AccentStylePreference;
 }
 
-export interface AppearancePreferences {
+export const READING_SPEEDS = [0.75, 1, 1.25, 1.5, 2] as const;
+export type ReadingSpeed = (typeof READING_SPEEDS)[number];
+
+/** How the app behaves on this device; each is absent until the person changes it. */
+export interface GeneralPreferences {
+  /** The screen stays on while a thread the person has open is working. */
+  readonly keepScreenOn?: boolean;
+  readonly vibrationOff?: boolean;
+  /** How fast a reply is read aloud; absent is the voice's own pace. */
+  readonly readingSpeed?: ReadingSpeed;
+}
+
+export interface AppearancePreferences extends GeneralPreferences {
   readonly navigation?: NavigationPreferences;
   readonly hiddenActivity?: ReadonlyArray<ActivitySection>;
   readonly threadArrangement: MobileThreadArrangement;
@@ -337,6 +349,7 @@ export function parseAppearancePreferences(raw: string | null): AppearancePrefer
     const hiddenActivity = Array.isArray(hidden)
       ? activitySections.filter((key) => hidden.includes(key))
       : [];
+    const readingSpeed = READING_SPEEDS.find((speed) => speed === record.readingSpeed);
     const navigation = parseNavigation(record.navigation);
     const customThemes = parseCustomThemes(record.customThemes);
     const activeCustomThemeId =
@@ -347,6 +360,9 @@ export function parseAppearancePreferences(raw: string | null): AppearancePrefer
     const base = {
       ...(navigation ? { navigation } : {}),
       ...(hiddenActivity.length ? { hiddenActivity } : {}),
+      ...(record.keepScreenOn === true ? { keepScreenOn: true } : {}),
+      ...(record.vibrationOff === true ? { vibrationOff: true } : {}),
+      ...(readingSpeed === undefined || readingSpeed === 1 ? {} : { readingSpeed }),
       threadArrangement,
       threadDensity,
       effect: parseEffect(record.effect),
@@ -386,6 +402,7 @@ export interface AppearanceStore {
     sections: ReadonlyArray<ActivitySection>,
   ) => Promise<AppearancePreferences>;
   readonly setThreadDensity: (density: ThreadDensity) => Promise<AppearancePreferences>;
+  readonly setGeneral: (choice: GeneralPreferences) => Promise<AppearancePreferences>;
   readonly load: () => Promise<AppearancePreferences>;
   readonly save: (prefs: AppearancePreferences) => Promise<void>;
   readonly saveCustomImage: (dataUri: string) => Promise<AppearancePreferences>;
@@ -455,6 +472,9 @@ export function createAppearanceStore(
       threadArrangement: prefs.threadArrangement,
       threadDensity: prefs.threadDensity,
       hiddenActivity: prefs.hiddenActivity,
+      keepScreenOn: prefs.keepScreenOn,
+      vibrationOff: prefs.vibrationOff,
+      readingSpeed: prefs.readingSpeed,
       picture: prefs.picture,
       effect: prefs.effect,
       colorSchemePreference: prefs.colorSchemePreference,
@@ -529,6 +549,7 @@ export function createAppearanceStore(
       update((current) => ({ ...current, threadArrangement })),
     setHiddenActivity: (hiddenActivity) => update((current) => ({ ...current, hiddenActivity })),
     setThreadDensity: (threadDensity) => update((current) => ({ ...current, threadDensity })),
+    setGeneral: (choice) => update((current) => ({ ...current, ...choice })),
     setThemeSource: (source) =>
       update(({ themeSource: _old, ...current }) =>
         source === undefined ? current : { ...current, themeSource: source },

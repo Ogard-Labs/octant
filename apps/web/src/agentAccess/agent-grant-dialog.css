@@ -20,8 +20,8 @@
    scroller, and a row scrolled under the title meets a line, not the words. */
 .settings-form-dialog:has(.agent-grant-form) .settings-form-dialog__fields {
   min-height: 0;
-  margin-inline: calc(-1 * var(--oct-space-4));
-  padding: var(--oct-space-3) var(--oct-space-4);
+  margin-inline: calc(-1 * var(--oct-dialog-inset));
+  padding: var(--oct-space-3) var(--oct-dialog-inset);
   overflow-y: auto;
   overscroll-behavior: contain;
   border-block: 1px solid var(--oct-hairline);

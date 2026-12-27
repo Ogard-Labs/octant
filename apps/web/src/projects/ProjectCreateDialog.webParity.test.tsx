@@ -100,14 +100,14 @@ describe("ProjectCreateDialog web folder parity", () => {
     expect(screen.queryByLabelText("Project name")).toBeNull();
   });
 
-  it("draws the Chat Project confirm in solid ink and the cancel outlined", () => {
+  it("draws the Chat Project confirm in the accent and the cancel outlined", () => {
     render(
       <ProjectCreateDialog mode="chat" onClose={vi.fn()} onCreate={vi.fn()} onCreated={vi.fn()} />,
     );
 
     const confirm = screen.getByRole("button", { name: "Add Project" });
     expect(confirm).toHaveAttribute("data-variant", "default");
-    expect(confirm.className).toContain("bg-(--oct-fg-strong)");
+    expect(confirm.className).toContain("bg-primary");
     expect(confirm.className).not.toContain("project-button");
     const cancel = screen.getByRole("button", { name: "Cancel" });
     expect(cancel).toHaveAttribute("data-variant", "outline");

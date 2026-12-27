@@ -20,6 +20,8 @@ import {
   pullRequestStackPlaces,
 } from "@octant/domain/pull-request-stack-policy";
 import {
+  Check,
+  Copy,
   GitPullRequest,
   Eye,
   GitPullRequestDraft,
@@ -885,6 +887,28 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
       />
     );
   });
+  // Search, then Filter and Sort, on the one toolbar row every list page has.
+  const listTools =
+    ready && !firstLoad ? (
+      <>
+        <FilterMenu
+          filters={filters}
+          onChange={chooseFilters}
+          onClearRepositories={() => chooseRepositories([])}
+          repositoryCount={repositories.length}
+          hasViewerLogin={hasViewerLogin}
+        />
+        <WorkListSortMenu
+          grouped={grouped}
+          label="Sort pull requests"
+          word="Sort"
+          onGroupedChange={chooseGrouped}
+          onValueChange={chooseSort}
+          options={PULL_REQUEST_SORT_OPTIONS}
+          value={sort}
+        />
+      </>
+    ) : null;
   const body = (
     <div
       className="code-project-pull-requests"
@@ -906,37 +930,50 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
           )}
         </div>
       ) : (
-        <div className="surface-toolbar">{searchField}</div>
-      )}
-      {ready && !dock && scopedRows.length > 0 ? (
-        <div aria-label="Narrow by status" className="pr-page__chips" role="group">
-          {PULL_REQUEST_STATE_OPTIONS.map((option) => {
-            const count = filterPullRequests(
-              searched,
-              { ...filters, state: option.value },
-              props.viewerLogin,
-              props.projectLogins,
-            ).length;
-            return (
-              <OctantButton
-                variant="bare"
-                aria-pressed={filters.state === option.value}
-                className="pr-page__chip"
-                key={option.value}
-                onClick={() => chooseFilters({ ...filters, state: option.value })}
-                type="button"
-              >
-                {option.value === "any"
-                  ? "All"
-                  : option.value === "draft"
-                    ? "Drafts"
-                    : option.label}
-                <span className="pr-page__chip-count">{count}</span>
-              </OctantButton>
-            );
-          })}
+        <div className="surface-toolbar">
+          {searchField}
+          {listTools}
         </div>
-      ) : null}
+      )}
+      {!ready ||
+      firstLoad ||
+      dock ||
+      (scopedRows.length === 0 && countCopy === undefined) ? null : (
+        <div className="pr-page__list-line">
+          {scopedRows.length === 0 ? null : (
+            <div aria-label="Narrow by status" className="pr-page__chips" role="group">
+              {PULL_REQUEST_STATE_OPTIONS.map((option) => {
+                const count = filterPullRequests(
+                  searched,
+                  { ...filters, state: option.value },
+                  props.viewerLogin,
+                  props.projectLogins,
+                ).length;
+                return (
+                  <OctantButton
+                    variant="bare"
+                    aria-pressed={filters.state === option.value}
+                    className="pr-page__chip"
+                    key={option.value}
+                    onClick={() => chooseFilters({ ...filters, state: option.value })}
+                    type="button"
+                  >
+                    {option.value === "any"
+                      ? "All"
+                      : option.value === "draft"
+                        ? "Drafts"
+                        : option.label}
+                    <span className="pr-page__chip-count">{count}</span>
+                  </OctantButton>
+                );
+              })}
+            </div>
+          )}
+          {countCopy === undefined ? null : (
+            <span className="oct-meta pr-page__list-count">{countCopy}</span>
+          )}
+        </div>
+      )}
 
       {workspace.status === "loading" ? (
         <>
@@ -1328,34 +1365,18 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
 
   if (dock) return body;
 
-  // Beside the title, what concerns the whole page: Saved views in words and
-  // the repositories' settings behind "…". Filter and Sort shape the list, so
-  // they end the list's count row in words, as the Inbox writes its Filter and
-  // Issues its Sort; four bare icons read as one unlabelled cluster.
-  const listTools =
-    ready && !firstLoad ? (
-      <div className="pr-page__list-tools">
-        <FilterMenu
-          filters={filters}
-          onChange={chooseFilters}
-          onClearRepositories={() => chooseRepositories([])}
-          repositoryCount={repositories.length}
-          hasViewerLogin={hasViewerLogin}
-        />
-        <WorkListSortMenu
-          grouped={grouped}
-          label="Sort pull requests"
-          word="Sort"
-          onGroupedChange={chooseGrouped}
-          onValueChange={chooseSort}
-          options={PULL_REQUEST_SORT_OPTIONS}
-          value={sort}
-        />
-      </div>
-    ) : null;
+  // Beside the title, what concerns the whole page: which repositories, Saved
+  // views in words and the repositories' settings behind "…".
   const listActions =
     ready && !firstLoad ? (
       <>
+        {repositoriesSpanned < 2 && repositories.length === 0 ? null : (
+          <WorkListRepositoryMenu
+            onChange={chooseRepositories}
+            options={repositoryChoices}
+            selected={repositories}
+          />
+        )}
         <SavedPullRequestViewsMenu
           onDelete={(id) => changeSavedViews(savedViews.filter((entry) => entry.id !== id))}
           onOpen={openSavedView}
@@ -1441,26 +1462,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
             title="Pull requests"
           />
         </SurfaceHead>
-        <div className="pr-page__list">
-          {ready && !firstLoad ? (
-            <div className="pr-page__list-header">
-              <div className="pr-page__list-sub">
-                {countCopy === undefined ? null : (
-                  <span className="oct-meta pr-page__list-count">{countCopy}</span>
-                )}
-                {repositoriesSpanned < 2 && repositories.length === 0 ? null : (
-                  <WorkListRepositoryMenu
-                    onChange={chooseRepositories}
-                    options={repositoryChoices}
-                    selected={repositories}
-                  />
-                )}
-                {listTools}
-              </div>
-            </div>
-          ) : null}
-          {body}
-        </div>
+        <div className="pr-page__list">{body}</div>
         {withDetail ? (
           <div className="pr-page__detail">
             {selectedRow === undefined ? (
@@ -2321,12 +2323,22 @@ function PullRequestSignIn(props: {
       setCopy("failed");
     }
   }
+  const name = props.label ?? `GitHub access on ${props.host}`;
   return (
-    <section
-      className="pr-page__sign-in"
-      aria-label={props.label ?? `GitHub access on ${props.host}`}
-    >
-      <div role="status">
+    <section className="pr-page__sign-in" aria-label={name}>
+      <div className="pr-page__sign-in-head">
+        <strong className="pr-page__sign-in-name">{name}</strong>
+        <OctantButton
+          disabled={props.busy}
+          onClick={props.onRetry}
+          size="sm"
+          type="button"
+          variant="outline"
+        >
+          {props.busy ? "Retrying…" : "Retry"}
+        </OctantButton>
+      </div>
+      <div className="pr-page__sign-in-line" role="status">
         {props.line ??
           (props.host === "github.com"
             ? "Check the GitHub CLI connection to github.com. Sign in if needed, then retry."
@@ -2338,29 +2350,22 @@ function PullRequestSignIn(props: {
           ? null
           : ` Retry after ${formatUpdatedAt(props.freshness.retryAfter)}.`}
       </div>
-      {command === undefined ? null : <code>{command}</code>}
-      <div className="pr-page__sign-in-actions">
-        {command === undefined ? null : (
-          <OctantButton
+      {command === undefined ? null : (
+        <div className="pr-page__sign-in-command">
+          <code>{command}</code>
+          <OctantIconButton
+            label={copy === "copied" ? "Copied" : "Copy command"}
             onClick={() => void copyCommand()}
-            size="sm"
             type="button"
-            variant="outline"
           >
-            {copy === "copied" ? "Copied" : "Copy command"}
-          </OctantButton>
-        )}
-        <OctantButton
-          disabled={props.busy}
-          onClick={props.onRetry}
-          size="sm"
-          type="button"
-          variant="secondary"
-        >
-          {props.busy ? "Retrying…" : "Retry"}
-        </OctantButton>
-        <strong className="pr-page__sign-in-host">{props.host}</strong>
-      </div>
+            {copy === "copied" ? (
+              <Check aria-hidden="true" size={16} />
+            ) : (
+              <Copy aria-hidden="true" size={16} />
+            )}
+          </OctantIconButton>
+        </div>
+      )}
       {copy === "failed" ? (
         <OctantAlert layout="row" tone="warning">
           Could not copy. Select the command above to copy it manually.

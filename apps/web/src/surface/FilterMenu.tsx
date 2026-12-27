@@ -33,7 +33,7 @@ export function FilterMenu(props: {
     <OctantMenuRoot>
       <OctantMenuTrigger
         aria-label={props.count === 0 ? label : `${label}, ${String(props.count)} active`}
-        className={octantButtonClassName({ variant: "ghost", size: "default" })}
+        className={octantButtonClassName({ variant: "outline", size: "default" })}
       >
         <Filter aria-hidden="true" size={16} />
         {label}

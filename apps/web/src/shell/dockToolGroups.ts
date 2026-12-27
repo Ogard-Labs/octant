@@ -1,23 +1,14 @@
 import type { RightUtilityDockSurfaceId } from "./rightUtilityDockModel";
 
-/**
- * `columns` is how the overview lays the group's tiles out: the thread's own
- * tools are the ones most often reached for and get two wide tiles a row, the
- * rest fit as many narrow tiles as the dock is wide.
- */
-type DockToolColumns = "two" | "fit";
-
 const TOOL_GROUPS: ReadonlyArray<{
   readonly label: string;
-  readonly columns: DockToolColumns;
   readonly ids: ReadonlyArray<RightUtilityDockSurfaceId>;
 }> = [
-  // The one grouping both the empty side panel's list and Add tool use: the
-  // common tools (and Navigator) first, then More tools and Devices. The two
-  // grouped the same tools differently until 2026-12-18.
+  // The one grouping both the empty side panel and Add tool use: the common
+  // tools (and Navigator) first, then More tools and Devices. The two grouped
+  // the same tools differently until 2026-12-18.
   {
     label: "Core tools",
-    columns: "two",
     ids: [
       "browser",
       "terminal",
@@ -31,7 +22,6 @@ const TOOL_GROUPS: ReadonlyArray<{
   },
   {
     label: "More tools",
-    columns: "fit",
     ids: [
       "environment",
       "tasks",
@@ -45,7 +35,7 @@ const TOOL_GROUPS: ReadonlyArray<{
       "document",
     ],
   },
-  { label: "Devices", columns: "fit", ids: ["ios-simulator", "android-emulator", "desktop"] },
+  { label: "Devices", ids: ["ios-simulator", "android-emulator", "desktop"] },
 ];
 
 /**
@@ -59,7 +49,6 @@ export function groupDockTools<T extends { readonly id: RightUtilityDockSurfaceI
   stripOrder: ReadonlyArray<RightUtilityDockSurfaceId> = [],
 ): ReadonlyArray<{
   readonly label: string;
-  readonly columns: DockToolColumns;
   readonly surfaces: ReadonlyArray<T>;
 }> {
   const byId = new Map<RightUtilityDockSurfaceId, ReadonlyArray<T>>();
@@ -72,7 +61,6 @@ export function groupDockTools<T extends { readonly id: RightUtilityDockSurfaceI
   const extra = surfaces.filter((surface) => !grouped.has(surface.id) && !onStrip.has(surface.id));
   return TOOL_GROUPS.map((group, index) => ({
     label: group.label,
-    columns: group.columns,
     surfaces: [
       ...(index === 0 ? inStrip.flatMap((id) => byId.get(id) ?? []) : []),
       ...group.ids.filter((id) => !onStrip.has(id)).flatMap((id) => byId.get(id) ?? []),

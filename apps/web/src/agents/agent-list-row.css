@@ -1,0 +1,86 @@
+/* One agent in a list: its state, its name, the model and the time on one
+   line, and what it is doing under the name. The wash stands 8px outside the
+   words, so the words keep the edge of the head above them. */
+.agent-list-row {
+  position: relative;
+  min-width: 0;
+}
+.agent-list-row__open {
+  display: grid;
+  width: calc(100% + 2 * var(--oct-space-2));
+  height: auto;
+  min-width: 0;
+  grid-template-columns: 16px minmax(0, 1fr) auto auto;
+  align-items: center;
+  justify-content: stretch;
+  gap: 1px var(--oct-space-2);
+  margin-inline: calc(-1 * var(--oct-space-2));
+  padding: var(--oct-space-2);
+  border-radius: var(--oct-radius-sm);
+  font-weight: var(--oct-weight-regular);
+  text-align: start;
+  white-space: normal;
+}
+button.agent-list-row__open:hover {
+  background: var(--oct-wash-hover);
+}
+.agent-list-row__name {
+  overflow: hidden;
+  color: var(--oct-fg-strong);
+  font-size: var(--oct-text-detail);
+  font-weight: var(--oct-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-list-row__model,
+.agent-list-row__time,
+.agent-list-row__latest {
+  color: var(--oct-meta);
+  font-size: var(--oct-text-xs);
+}
+.agent-list-row__model {
+  overflow: hidden;
+  max-width: 14ch;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-list-row__time {
+  min-width: 5ch;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+.agent-list-row__latest {
+  overflow: hidden;
+  grid-column: 2 / -1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.agent-list-row__latest[data-tone="held"] {
+  color: var(--octant-warning-text);
+}
+.agent-list-row__latest > strong {
+  margin-inline-end: var(--oct-space-2);
+  color: var(--oct-fg);
+  font-weight: var(--oct-weight-medium);
+}
+/* Stop takes the time's place while the row is pointed at or holds focus. */
+.agent-list-row__stop {
+  position: absolute;
+  top: 2px;
+  right: calc(-1 * var(--oct-space-1));
+  opacity: 0;
+}
+.agent-list-row:is(:hover, :focus-within) > .agent-list-row__stop {
+  opacity: 1;
+}
+.agent-list-row:has(> .agent-list-row__stop):is(:hover, :focus-within) .agent-list-row__time {
+  opacity: 0;
+}
+@media (hover: none) {
+  .agent-list-row__stop {
+    opacity: 1;
+  }
+  .agent-list-row:has(> .agent-list-row__stop) .agent-list-row__time {
+    opacity: 0;
+  }
+}

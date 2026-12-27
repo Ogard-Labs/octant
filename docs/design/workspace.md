@@ -220,7 +220,7 @@ half a window is not where a thread starts. Every other open keeps the rule
 under [Panes and content navigation](#panes-and-content-navigation): it
 replaces one pane.
 
-**New thread** is one control in the open sidebar: the compose button in its head,
+**New thread** is one control in the open sidebar: the compose button at the end of its head,
 whose tooltip names the `new-thread` key. The list holds no row for it: a row under
 the button said the same thing with the same icon (maintainer, 2026-12-03). The command palette
 (`command-palette`, Mod+K by default; thread search keeps its own key,
@@ -255,10 +255,14 @@ to the directory. Neither view adds a second sidebar. Other destinations
 replace the directory while preserving the underlying Project selection.
 
 **Pinning Projects to the rail.** A Project can be pinned to the icon rail from
-its row menu in the sidebar (Pin to rail, then Unpin from rail) or unpinned from
-the context menu of its tile (the context-menu key or Shift+F10 opens it from the
-keyboard). A pinned Project is a tile after Projects and More, under the rail's last
-divider, in the order it was pinned, in the rail beside the sidebar and in the
+its row menu in the sidebar or its card on the Projects page (Pin to rail, then
+Unpin from rail), or unpinned from the context menu of its tile (the context-menu
+key or Shift+F10 opens it from the keyboard). The card's pin stands beside the
+card's own button, so pressing it leaves the page open. It shows with the pointer
+or the keyboard on the card, and always on a touch screen. It is absent where the
+rail would draw no tile: an archived Project, a Project of a mode that is off, and
+a window without the rail. A pinned Project is a tile after Projects and More,
+under the rail's last divider, in the order it was pinned, in the rail beside the sidebar and in the
 collapsed rail, where it stands at the same height; it shows the Project's icon or its initial, is named in the
 label beside the rail, and is current while that Project is the open one.
 A pinned Code Project always opens its conversation and preserves the remembered
@@ -267,7 +271,7 @@ collapsed rail the automatic list follows them and fills
 what is left of six Project tiles without repeating a pinned one; the rail draws no more
 than six pinned tiles, so a long list of pins never pushes the account face out
 of the window; once six Projects are pinned, Pin to rail in another
-Project's menu is disabled with the reason "The rail holds 6 Projects" and
+Project's menu or on its card is held back with the reason "The rail holds 6 Projects" and
 Unpin from rail stays available, and pins saved beyond six are kept, and the Projects page still lists every Project. Pins
 are the shell setting `sidebarPinnedProjects`, a list of Project ids saved the
 way the sidebar destinations are; a store saved before pins decodes to none, and
@@ -358,12 +362,10 @@ starts 24px under the header (16px at 680px and under) and scrolls under it;
 it pads itself on the page gutter every destination uses, and its pane's panel
 adds nothing. The
 page's own header sits on the page: the Project's [mark](#project-mark) at 20px (the colour picker), standing on the
-content's left edge, with the name, the editable title, 30px in after it; and one quiet line under
-it, the kind ("Code Project"). The page has no Back: it is a pane's tab, and
+content's left edge, with the name, the editable title at the page title's size, 30px in after it. The page has no Back: it is a pane's tab, and
 the pane header's **Conversation** switch is the way back. The folder is said
 once, in the Repository (Folders) card, in the ordinary face, cut in the middle
-with the whole path in its tooltip. The mark and the actions stand on the name's line, not
-midway down the name and the line under it. The one primary action is **New thread** in the
+with the whole path in its tooltip. The mark and the actions stand on the name's line. The one primary action is **New thread** in the
 neutral solid paint. Its other page actions (Add memory, Add folder…) are
 the outline button, the page's one look for an action below the primary. While the page is the active surface, the Project's saved
 actions stand before it, as in a thread's header (see
@@ -372,27 +374,33 @@ reachable outside a thread; **Relink folder** and **Archive Project** (Archive o
 Chat Project) wait in a **More Project actions** menu at its right, and
 Archive keeps its confirmation. When the Project's folder is unavailable,
 **Choose new root** stays beside New thread, because it is then the remedy.
-At 880px of page width and up the page has two columns: the main column holds
-Threads, then Context, then Instructions, then More settings, and a 320px
-side column holds the Repository card (Folders on a Work Project). Below that
-it is one column in the order Repository, Threads, Context, Instructions, More
-settings: at the end of a one-column page the card that says where the Project
-lives fell under twenty setting rows. The card floats
-beside the main column rather than sharing rows with it, so it never stretches
-to the list's height and Context follows Threads whatever the card's height.
-The things people use most come first and stand open when the page opens:
-**Memory** under Context, and the Project's instructions under their own
-**Instructions** heading, a peer of Context rather than a row inside it. A row's open panel stands under it on the
+Under the header the page has three tabs, each as wide as the header, in the page's one
+column ([One column](../../DESIGN.md#page-shell)):
+
+- **Threads**, where the page opens: the Project's threads, with the Repository
+  card (Folders on a Work Project) beside them, 304px wide, at 880px of page
+  width and up and under them below that. The tab names the list, so the list
+  is headed by what it holds ("3 threads · 1 needs you").
+- **Memory & instructions** (one word where only one of them is there): what
+  agents remember, the Project's instructions, and the switch that lets agents
+  write memory without asking.
+- **Settings**: every other choice, folded, in named parts: **Agents and
+  models**, **Access and limits**, **Tools and checks**, **Issues and pull
+  requests** and **Design**. A part with nothing in it is not drawn.
+
+Every tab stays mounted, so what is typed on one is there on the way back;
+another Project opens on Threads again. The rows of the last two tabs are at
+most 760px wide. As twenty folded rows under the threads, the settings gave a
+reader nothing to start from and put the page's end four screens down.
+Every section heading is one style, the page section heading (15px/600 in the
+page's ink). A row's name (Design system) is 14px/500 under it, so a row
+never reads as heavy as its section. A row's open panel stands under it on the
 page, on the column's edges, with no box of its own, and says nothing the row
-already says: Memory's panel has no Memory heading. Every other setting row (design system,
-Linear, brand kit, canvases, provider access, actions, hooks, models, spend
-and the rest) follows folded under **More settings**. Every section heading
-(Threads, Context, Instructions, More settings and the Repository card's
-title) is one style, the page section heading (15px/600 in the page's ink): a
-lighter More settings and a grey Repository made three heading styles on one
-page. A row's name (Memory, Design system) is 14px/500 under it, so a row
-never reads as heavy as its section, and the headings its panel holds (Active
-memory, Audit history) are 13px/500 under that. Before a Project has any
+already says. A memory is a [page row](../../DESIGN.md#page-shell): its words,
+then its kind, who added it and when in one quiet line ("Decision, added by
+you on Aug 17, 2026"), with Replace, Retract and Transfer under the pointer or
+the keyboard. The ids an audit needs are in that line's tooltip and in the
+folds of a transfer or a retraction, never among the words. Before a Project has any
 memory its panel is one sentence, "Facts and decisions agents should remember
 about this Project.", and **Add memory**: the kind filter comes with the first
 entry and Audit history with the first change, since headings over nothing
@@ -413,22 +421,20 @@ the New thread Project list uses (home as `~`; a long path as its first
 folder, an ellipsis and the folder's own name), with the whole path in the
 tooltip and read out in full: written whole, a build folder took two lines of
 the 320px card, and the folder's own name still tells two folders apart.
-The main column has no cards. A section is its label (Threads, Context,
-Instructions, More settings; the section label, in the page's ink, so a heading never reads
-lighter than the rows under it) over a hairline, then rows that each end on a
+A section is its label over a hairline, then rows that each end on a
 hairline, set straight on the page: text stands on the column's edge, so the
 labels, the thread titles and the setting rows share one left edge and the
-ages and the chevrons one right edge. Until 2026-12-08 every section was a
-card, so a Code Project's page was five boxes in two columns (maintainer
-request). The Repository card is the page's one card, in the Settings family:
+ages and the chevrons one right edge. The Repository card is the page's one
+card, in the Settings family:
 a 12px radius, a 2% ink fill, a hairline, its title the section label. A Code
-Project's **Coordinator and workers** row comes first under More settings.
+Project's **Coordinator and workers** row comes first under Settings.
 It holds **Board survey**, **Starting workers**, **Automatic worker review**
 and **Show workers**. The
 survey heading ends in a refresh control. The row names the designated
 coordinator and says it always proposes. Hosts without board surveys show
 **Workers** with just the three worker settings. A proposal waits on the person's decision, so while one waits
-the line says how many do and the row stands open without a press. A refused
+the line says how many do, the row stands open without a press, and the
+Threads tab says so over the list, with **Review** that opens Settings. A refused
 choice of the three says so in place of that part's
 one-line description, so the panel neither grows nor keeps a blank line for
 it. Until 2026-12-08 they were one card in the side column, as tall as
@@ -821,8 +827,9 @@ Overview until switched). Its pane header keeps **Workers** beside
 routing…**). In a narrow pane Workers drops its word and keeps its icon and
 count, so the Project's name stays; narrower still, the switch offers only the
 view that is not open, and the Workers panel lies over the conversation. On
-Code it shows **New coordinator**, worker activity, pending decisions, the Project's reports, and a folded
-**Project brief**. The brief's
+Code it shows worker activity, pending decisions, the Project's reports, and a folded
+**Project brief**. It offers no **New coordinator**, because this conversation is the
+Project's one dedicated coordinator (maintainer decision, 2026-12-27). The brief's
 closed line says how workers start and whether they are reviewed on their own;
 opening it loads the model roles in use by name, the Project's and the
 orchestration instructions, and the Project's memory, with **Edit in
@@ -909,8 +916,8 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   workers. A person's pick of a coordinator that stops being offered stops
   filtering.
 - **New coordinator.** In Code, **New thread** always starts or resumes an
-  ordinary draft. **New coordinator** has its own button beside it in the open
-  sidebar. With the sidebar hidden, use the window control’s chevron.
+  ordinary draft. **New coordinator** has its own button beside it, in the
+  sidebar's head and, with the sidebar hidden, among the window's controls.
   The palette and `Mod+Alt+C` also open the picker. Choose or add a Code Project. Escape
   cancels the coordinator picker. A Project’s own **New coordinator** menu
   item skips the picker. Each route opens the Code draft under a "New coordinator" heading and makes the
@@ -1112,26 +1119,26 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
 The sidebar speaks about what a thread is doing now with one vocabulary, in
 descending strength: `working` (Working), `attention` (Needs you),
 `limited` (Limited), `failed` (Failed), `woke` (Snooze ended), `unread`
-(Finished), and `waiting` (Waiting). A row draws each as a word and its mark at the end of its
-first line, in the state's colour, with the time after it, and says it nowhere
-else on the row (maintainer decisions, 2026-12-04 and 2026-12-07; until then the
-word ended the second line and the time the first): Working
-with a spinner, Permission with a shield or Input with a question mark for
-Needs you (maintainer decision, 2026-12-23; a wait on the person is not a failure, so the alert mark is kept for
+(Finished), and `waiting` (Waiting). A row draws each as its mark and its word, which
+open its second line, with the time at that line's end, and says it nowhere
+else on the row (maintainer decisions, 2026-12-04 and 2026-12-27): Working
+with a spinner, Needs you with a shield for a permission or a question mark for a
+question (a wait on the person is not a failure, so the alert mark is kept for
 Limited), Limited, Failed with a crossed circle, Finished with a check mark,
-Waiting and Snooze ended. The time after the word is the age since the turn started,
+Waiting and Snooze ended. The time is the age since the turn started,
 since the thread last moved, or until a limit resets, and for Finished and Failed
-the plain age; with no state the line ends in the age alone. A pin, a rename
+the plain age, as it is with no state. A pin, a rename
 and a snooze move none of these ages
 ([Thread visibility and completion](#thread-visibility-and-completion)). The longer words stay in the tooltip and the row's accessible name, which
 says, for a wait on the person, Needs you: permission or
 Needs you: input. A turn that ended unread is Finished wherever it is said:
 on its row, in the row's tooltip and accessible name, in its hover card and on
-its Project's page, each with the row's check mark in the row's ink, and in the
+its Project's page, and in the
 status heading and the filter that keep such threads (maintainer decision,
 2026-12-20). Under the **Finished** heading the heading says it for its rows:
 a row there draws neither the word nor its mark and keeps its age, and its
-accessible name still says Finished. The heading and the filter said Ready for review until then, a
+accessible name still says Finished. Under **Needs you** a row says the kind of
+request, Permission or Input, in place of the state. The heading and the filter said Ready for review until then, a
 forge's word for a pull request that left draft, so one thread read Finished
 on its row and Ready for review over it. The stored ids (`ready-for-review`
 for the heading's fold, `unread` in a saved filter) keep their names.
@@ -1160,7 +1167,8 @@ Home's heading opens the Inbox, which lists every one.
 <a id="settling-a-finished-thread"></a>**A finished thread is settled where it
 is listed** (maintainer decision, 2026-12-24). Its Board card, its Inbox row and
 its [Active work](#active-work) row carry **Settle** wherever the sidebar offers
-it for that thread: the same command, refusal and Undo, and never on a thread
+it for that thread, in the time's place while the pointer or the focus is on the
+row: the same command, refusal and Undo, and never on a thread
 that has since started or asks something, a coordinator's worker, or one on a
 paired computer. Once the host accepts, the row leaves the list and its count,
 and the focus goes to the next row, or to the heading when none is left.
@@ -1175,7 +1183,7 @@ side task started before side tasks ran as agents). The host projects the
 earliest start of those waits as the thread's `waitingSince`, never while a
 turn runs or waits on the person, and never for a settled or archived thread,
 and the row draws a fading-clock mark and the word Waiting, with "6m" at the end
-of its first line after the word (its tooltip "Waiting 6m"), as Working gives its elapsed
+of the line (the state's tooltip says "Waiting 6m"), as Working gives its elapsed
 time. It ranks last because a watch or wake-up stays on after it wakes the
 thread: ranked higher, every turn it started would hide behind "Waiting" and
 drop out of a view saved for Finished, so the row says Finished until the
@@ -1963,11 +1971,20 @@ account is numbered and its own name is revealed on the line under it.
 Changing the active pane, binding or grant retires the previous view. Cloud
 documents stay out of Canvas, artifacts and replicas.
 
-For Google Docs and Slides, show the opened paragraph number or shape ID
-with its text. Explain that page or slide layout and formatting are omitted.
-Keep the opened text in place while another address is typed. Only **Open
-selection** or Enter in the address field requests that selection. In the
-read-only text field, Ctrl+Home and Ctrl+End reach the start and end of
+A Google Doc or Slides file opens as its own text, to read: every paragraph in
+order with its title, headings and list marks, or each slide's texts under the
+slide's number. Say that layout, pictures and formatting are omitted. The text
+comes with the selection from the same provider read, to the person's window
+only and never to an agent, and requests nothing more. Pressing a passage (or
+**Edit** at its end, one Tab stop that the arrows move through) opens it as the
+selection and puts its editor where it stood, with **Save**, **Save a copy…**
+and **Cancel**. The page keeps its place, and the other passages wait while an
+edit is unfinished. A passage holding a picture or a suggestion is read here and
+never opened, since a text edit would lose it. A text of more than 2,000
+passages or 262,144 characters is not sent. Then show the opened paragraph
+number or shape ID with its text, and keep the opened text in place while
+another address is typed. Only **Open selection** or Enter in the address field
+requests that selection. In the read-only text field, Ctrl+Home and Ctrl+End reach the start and end of
 the selection without moving focus.
 
 For OneDrive files and mail attachments, show the byte count and read-only
@@ -1993,6 +2010,11 @@ and line breaks. Require the exact row and column counts of one bounded A1
 rectangle (up to 4,096 cells). If the shape is uncertain, explain the limit
 and show the available text without assigning addresses. Show formulas as
 entered. Never calculate them or follow links.
+
+The range's address, that it is read only and that formulas are not calculated
+stand on one line over the table, which runs from edge to edge of the pane.
+A range edited as text keeps its columns: the mono face, one set of tab stops
+and no wrapping.
 
 Use the [workbook controls](workspace-presentation.md#content-tabs)
 for keyboard navigation and reading the full selected value. Keep the table
@@ -2519,8 +2541,8 @@ one **File actions** menu there, with Monaco's own shortcuts unchanged. Open in
 main area is the only way to open a file as a workspace Code file tab, which
 draws the same actions at the end of the path's row. The file's name is its
 tab's; the pane names it once more only in the quiet path (a title row of its
-own drew "package.json" three times). The editor boxes its current line only
-while it has the keyboard; an editor just opened boxed line 1. Markdown
+own drew "package.json" three times). The editor fills its current line, with no
+edge, only while it has the keyboard; an editor just opened marked line 1. Markdown
 (`.md`, `.markdown`), HTML (`.html`, `.htm`), and SVG (`.svg`) files offer an
 inline **Preview / Source** toggle in the Files viewer: HTML renders inside a
 strictly sandboxed `<iframe sandbox="">` (no scripts, same-origin, forms,
@@ -2551,6 +2573,7 @@ file ends in **M** (modified) or **A** (added) from the host's Git observation.
 The row's accessible name includes the full relative path and the change in
 words. Keyboard focus or hover reveals both in a tooltip without moving the
 tree, selecting the file or opening it. The incomplete-tree note is one muted line.
+The tree shows depth by its inset alone and draws no guide lines.
 
 In a Code checkout, select lines or point at one and choose **Which turn wrote
 this?** in the editor. The popover gives the recorded turn's time, provider,
@@ -3047,10 +3070,16 @@ a cited file outside it.
 
 ## New thread and Home
 
-The desktop has two starting points. [Start screen](start-screen.md)
+The desktop has one starting point: Home, with the composer at its top (maintainer
+decision, 2026-12-26; New thread and Home were two pages with one composer between
+them). [Start screen](start-screen.md)
 specifies each widget's rows, wording and reads.
 
-- **New thread** holds the question, composer, a row of suggestions
+- **New thread** opens Home with the draft in its composer, or puts the keyboard
+  there when Home is showing. A draft keeps a start screen of its own in its pane
+  beside another pane, on a paired computer, for a coordinator, for work a row or an
+  issue hands over and while the host has no thread. That screen holds the question,
+  composer, a row of suggestions
   and a foot line ("2 threads need you · 3 working · Home"). No list, card,
   tile or activity panel stands on it. The column starts a fixed distance below
   the stage's top, so nothing under it can move it, and while the composer loads
@@ -3101,10 +3130,10 @@ specifies each widget's rows, wording and reads.
   prompt link and Copy prompt link with Project and model sit in every
   composer's + menu, and Copy prompt link beside Copy message on a sent message.
 - **Home** is a page of its own over the workspace, like the Inbox: the rail's
-  Home, the sidebar's head, Mod+Shift+H, the palette and the foot line open it,
+  Home, New thread, the sidebar's head, Mod+Shift+H, the palette and a start screen's
+  foot line open it,
   and the window's Back returns to the workspace. Chat, Work and Code open the
-  same page. It opens on the New thread composer, with the draft that screen
-  holds. Needs you, Working, Finished since you looked and Recent work use the enabled
+  same page. Its composer holds the same draft as the start screen in the pane. Needs you, Working, Finished since you looked and Recent work use the enabled
   conversations this window may read, independent of the open pane and saved
   view. Match a thread by its kind and id on its own computer. A request on
   another computer opens there. See [Home](start-screen.md#home).
@@ -3114,7 +3143,7 @@ specifies each widget's rows, wording and reads.
   while the thread lists still load keeps what they are using.
 - **The page's order.** The composer, then Needs you, Working and Finished since
   you looked ([what Finished means](#what-finished-means)), each only while it
-  has rows, with pull requests under them and the plan's limits
+  has rows, with the plan's limits, the person's pull requests
   and the week's numbers in the side column. Nothing is shown at zero or as a
   dash (maintainer decision, 2026-12-23). A window with nothing waiting, working
   or finished shows the title, the composer and the drawn ground.
@@ -3136,7 +3165,7 @@ specifies each widget's rows, wording and reads.
 - **Customize Home** arranges the page in place: every section stands where it
   will be, with a grip to drag it or move it from its menu, in or between the
   main and side columns, Hide, and Add a widget, which opens the widget gallery
-  at the top-right of the stage. Each change is stored at once in
+  as a dialog. Each change is stored at once in
   the `homeCards` shell setting's `sections`; Reset brings back Octant's order. A
   board saved in the older tile shape is read as an order of sections that keeps
   every widget it held.
@@ -3317,10 +3346,11 @@ each page (maintainer request, 2026-11-29).
 The Inbox opens on **Needs you** on the shared list measure; a question and its choices keep their own reading
 measure inside it. It holds requests alone. The threads that came to an end
 stand under it in a list of their own, [Finished](#inbox-finished). With nothing
-to answer the list says "Nothing needs an answer", which claims no more than it
-knows: when finished threads stand below, the line adds how many ("8 finished
-threads to look at."), and with neither it is a page with nothing on it, the
-`OctantEmpty` line centred under the tabs, with **Start a thread**. With no
+to answer and finished threads listed, the line under the title says "Nothing needs
+you" and the page opens on Finished: a heading with a 0 over an empty part came first
+(maintainer decision, 2026-12-27). A count of 0 is not drawn on a tab. With neither it
+is a page with nothing on it, the `OctantEmpty` line centred under the tabs, with
+**Start a thread**. With no
 other source connected, Needs you is the list's heading rather than a tab to
 pick (no fill, no hover), and the filter is a named **Filter** button.
 While anything waits, the title is followed by today's date and how much of it
@@ -3338,9 +3368,8 @@ item seen. A source that is loading, empty or unavailable reports its own
 state inside its tab. Refresh keeps the last rows in place.
 Linear issue icons and identifiers use the workflow type for colour, with
 completed and cancelled issues distinct and unknown types neutral. The
-workspace's own state name stays visible, in the quiet chip the Linear page
-draws, so a state has one colour, its glyph's: a purple check beside a green
-Done chip gave it two.
+workspace's own state name stays visible in a quiet ink, so a state has one
+colour, its glyph's: a purple check beside a green Done chip gave it two.
 
 **Needs you** carries the count of what asks something. Its filter control reveals All,
 Urgent, Decide, Stuck and Finished with counts. They apply only to Needs you. All
@@ -3936,7 +3965,7 @@ Code start of a computer its own person paired directly (a desktop window showin
 a browser paired to it). From a paired computer the clones run there, with that computer's `gh`
 accounts, folders and queue, and the Projects are that computer's own.
 
-For an existing Code Project, **More settings → GitHub login** offers
+For an existing Code Project, **Settings → GitHub login** on the Project's page offers
 [logins with repository access](pull-requests.md). The saved login applies to
 pull requests, agent tools and eligible new local sessions and terminals.
 The picker respects **Hide account identities**. A signed-out choice stays
@@ -4199,13 +4228,13 @@ the latest turns says those rows cover only the turns still listed. There is no 
 Project overviews retain loaded content during same-Project refreshes
 on the same client connection. Changing Project or client clears retained
 content; disconnect and authorization failures remain explicit unavailable
-states. Project memory lives on every mode's Project Overview. Navigator is one host-owned conversation. By default it opens as a primary thread in the main workspace stage at every window width, using the full centered reading column of a thread while leaving the sidebar and icon rail in place (maintainer decision, 2026-12-07). On the icon rail, Home leads the places at the top while Navigator (and future pinned bots) sit anchored in the lower rail directly above the usage rings and account control, separated by a hairline rule. Navigator opens from its lower-rail icon, the account menu, the command palette's Open Navigator, or its chord; the rail icon, the chord, or Close return to the active thread underneath without changing the active Project or thread. In addition, Navigator can be added as a tab inside any thread's side dock (directly from the [Add tool menu](workspace-presentation.md#side-panel-tabs)), automatically binding that thread as Navigator's context chip (`pageThread`) so Navigator receives the thread's context without leaving it. The account menu shows the Navigator row in every window that has a Navigator, before a model is chosen too: Navigator then says "Choose a model for Navigator" on one line with the model chooser at its end and saves the choice as its default model, and it never picks a model itself. The chooser there is an outline button, without the provider's 7px mark: the model's name already says whose it is. In the workspace every state stands in the one centred column the conversation has, at the Transcript width: what is waiting first, then the setup line, a notice or the thread. It
+states. Project memory lives on every mode's Project Overview. Navigator is one host-owned conversation. By default it opens as a primary thread in the main workspace stage at every window width, using the full centered reading column of a thread while leaving the sidebar and icon rail in place (maintainer decision, 2026-12-07). On the icon rail, Home leads the places at the top while Navigator (and future pinned bots) sit anchored in the lower rail directly above the usage rings and account control, separated by a hairline rule. Navigator opens from its lower-rail icon, the account menu, the command palette's Open Navigator, or its chord; the rail icon, the chord, or Close return to the active thread underneath without changing the active Project or thread. In addition, Navigator can be added as a tab inside any thread's side dock (directly from the [Add tool menu](workspace-presentation.md#side-panel-tabs)), automatically binding that thread as Navigator's context chip (`pageThread`) so Navigator receives the thread's context without leaving it. The account menu shows the Navigator row in every window that has a Navigator, before a model is chosen too: Navigator then says "Choose a model for Navigator" on one line with the model chooser at its end and saves the choice as its default model, and it never picks a model itself. The chooser there is an outline button, without the provider's 7px mark: the model's name already says whose it is. In the workspace that line is a card at the foot of the view, where the composer stands once there is a model. Every state stands in the one centred column the conversation has, at the Transcript width: what is waiting first, then a notice or the thread, and the setup card or the composer last. It
 shows the conversation with the Chat thread workspace, so a reply
 streams, renders as markdown, shows its tool activity and can be stopped.
 Opening Navigator is what creates the conversation, if the host has none, and
 puts it on the configured model; the composer names that model and offers no
 other, and **Change model** opens the setting. Navigator is one surface: its
-head holds its face (a robot with a small star on a round tile), its name and
+head holds its face (its solid robot head on a round tile), its name and
 three icon controls (read replies aloud, Change model, Close), the thread runs
 to its edges on the head's inset, and the caret starts in the composer. Closed, the main workspace surface only hides: its conversation keeps following a reply still on its
 way, and it opens again where it was, the draft in its composer included.
@@ -4213,10 +4242,14 @@ The thread menu is not offered, because
 Navigator's conversation is not one to file, move or hand off. Beside its name
 (under it in Zen)
 the head says which model the host has it on, and "Replying…" while a reply is
-on its way. Above the conversation in the main workspace Navigator shows what needs the person and what is
-working on every computer the window reaches inside a grouped hairline card, in the Board's words: one
+on its way. Before anything is said, the main workspace shows what goes on at every computer the window
+reaches as a page's own parts, **Needs you**, **Working** and **Finished**, each a list of
+threads that open where they are, with **Show all** at the first, which opens the Agents page.
+With none of them it says "Nothing is running and nothing waits for you": an empty view with a
+composer at its foot told a person nothing (maintainer request, 2026-12-26). Once the conversation
+has begun the same facts are one card above it: a
 line that counts them ("2 need you · 1 working"), up to four asking threads that each open their thread,
-and **Show all**, which opens the Agents page. It shows nothing when nothing
+and **Show all**. The card shows nothing when nothing
 asks and nothing works. Its counts are Active work's own. These are the facts the window already reads for
 the Agents page, drawn by the window (maintainer request, 2026-11-30:
 Navigator should be useful in the main window and be the baseline for a bot).
@@ -4974,17 +5007,54 @@ menu bar: they are not notifications, and a stop is not in them.
 
 ## Desktop menu bar
 
-The menu bar is the closed-window fleet roster; the Inbox is the in-window list.
-It prioritizes Open Octant, New task, and three compact sections: **Needs you**,
-**Working**, and **Finished since you looked**, at most six rows each. Empty
-sections disappear. A row names the thread title, its mode, and its Project,
-and choosing it opens and focuses that thread in the main window, opening the
-window first when none is open. Local host contains status, browser access,
-applicable lifecycle controls, and redacted diagnostics; Quit Octant retains
-the existing active-work confirmation. The text beside the glyph is `!` while
-the host itself needs attention (provider readiness, a lost host), otherwise the
-count of threads that need the person. The status line and the diagnostics say
-why in plain words ("A provider needs setup (Settings › Providers)", "A provider
+The native menu bar keeps working with every window closed. A host problem
+comes first, then **Needs you** and **Open Inbox** while any thread needs
+an answer. **Bots**, **Open Octant**, **New thread…** and **Search threads…** precede
+**Working** and **Finished since you looked**. Each group shows its count
+and at most six rows. Empty groups disappear. Rows name the thread, mode and
+Project. A wait says **Permission** for an approval or **Input** for a question,
+decision or service offer when the host supplies the kind. Waiting and working
+rows show the short age of the oldest request or current turn when known.
+Choosing a row opens the thread, opening the window first if necessary. An
+offer stays with the window that raised it. Only the thread can answer it.
+
+**Bots** offers Navigator, the host's lead bot, while the host is running
+and supports it. A workspace can report the same status as the rail in
+words (needs you, replying, new reply or reply failed). Without a workspace
+there is no status to show. A bot's status adds nothing to the thread count.
+An identity reservation alone never supplies a conversation.
+
+On macOS choosing Navigator opens a compact text chat under the menu-bar
+icon. The local workspace opens in the background if necessary. Only that
+workspace, following a menu pick, can draw this named blank panel. The panel
+cannot navigate, redirect or open windows. It has no host credentials.
+The workspace opens Navigator on the host's configured model, shows the
+latest exchange with the same display masking and sends ordinary Chat turns
+without attaching the current page. The usual composer send key applies.
+By default Enter sends, Shift+Enter inserts a line
+break, and Escape or losing focus closes the panel. Its separate draft stays
+in the workspace until the host accepts the message or the workspace closes.
+**Open in Octant** opens the same conversation, where the person can answer
+cards and use the full composer. Model setup goes to Navigator settings.
+Other desktop systems and a refused panel open the full conversation directly.
+
+When all three groups are empty and the host is running, **Recent threads**
+offers up to two shortcuts from the last focused local window. Visits in that
+window come first. Its newest listed activity fills any remaining places.
+Only currently listed active threads in enabled modes and active Projects
+qualify, including unfiled Chat. The shell keeps these display hints in memory
+across window closure and drops them when the host changes. A shortcut still
+opens through the window's ordinary authorized navigation. Search opens the
+thread finder with the query focused.
+
+On macOS the aperture stands alone at rest. A steady dot means work is
+underway, a number takes its place for the count of threads needing the
+person, and `!` takes precedence for host trouble. Hovering gives counts
+without titles. A host warning names the problem at the top of the menu
+and offers Provider Settings for a provider problem or redacted diagnostics
+otherwise. Local host keeps status, browser access, applicable lifecycle
+controls and diagnostics. Quit Octant retains active-work confirmation.
+The status line and diagnostics describe the cause ("A provider needs setup (Settings › Providers)", "A provider
 stopped during a task", "The host did not answer"), from a category the host's
 health answer carries; that answer is unauthenticated, so it never names a
 provider. A provider whose check is still running raises nothing.
@@ -4994,7 +5064,7 @@ every window closed. The shell registers its own local-window authority for the
 menu bar with the desktop bridge secret it already holds, replaces it when the
 host instance changes, and revokes it when the menu bar goes; it reads exactly
 what any local window could. It polls `GET /api/fleet-activity` with the host
-probe (every 2 s while a window is visible, 10 s otherwise). Every row names its
+probe (every 5 s while a window is visible, 15 s otherwise). Every activity row names its
 `activitySource`:
 
 - **Needs you** is the pending-requests read
@@ -5013,8 +5083,8 @@ probe (every 2 s while a window is visible, 10 s otherwise). Every row names its
   open, whether or not that window is open now; a window bound to no Project
   adds none. A Chat thread's own approval is listed for any local window. Each parent is one needs-you
   row whose `activitySource` is `session`, and like every fleet row it carries
-  the thread title, mode, Project name, state, and time, never the request
-  text, the child's task, or its role. A thread that is both waiting and
+  the thread title, mode, Project name, state, time and optional wait kind,
+  never the request text, the child's task, or its role. A thread that is both waiting and
   running is listed once, as needs you.
 - **Working** is each mode's own navigation run state, the journaled fold the
   sidebar and board already use, so it is `journal`.
@@ -5030,14 +5100,20 @@ probe (every 2 s while a window is visible, 10 s otherwise). Every row names its
   toward the menu-bar number, and its row reads "seen in terminal". No current
   producer emits it: Octant does not scrape a PTY or screen for agent state.
 
-Each row's tooltip names its source ("read from the journal", "read from the
+Each activity row's tooltip names its source ("read from the journal", "read from the
 live session"). The menu bar raises no notifications; banners and the dock badge
 stay with the renderer's attention signals. The dock badge counts the threads
-that need the person (as the Inbox does), never a finished turn. Windows report only which thread
-they show, which clears that thread's done row and tells the shell the window
-can open a thread it is asked for. The read is answered to a local window or
-a paired device, like pending requests (maintainer decision, 2026-11-12; not built
-yet: today both are local-window only). Titles never enter the public health response or redacted
+that need the person (as the Inbox does), never a finished turn. A window
+reports which thread it shows, clearing that thread's finished row and
+signalling that the window can open a requested thread or destination.
+The last focused window also supplies the mode, thread ID, title and optional
+Project name for its two shortcuts. It can refresh labels and remove rows
+while in the background. Both the preload and shell bound these labels.
+Native display masking applies before shortening them.
+
+[Fleet activity](approvals.md#pending-requests-and-turn-decisions) answers
+a local window or a device the host's own person paired. Titles never enter
+the public health response or redacted
 diagnostics. Separately managed hosts retain their existing lifecycle
 restrictions. Nothing here writes provider MCP or hook configuration.
 
