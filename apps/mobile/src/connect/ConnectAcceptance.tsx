@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import type {
   ConnectComputerHere,
@@ -11,7 +11,14 @@ import type { MobileHostRegistration } from "../hosts/HostRegistry";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { Text } from "../ui/Text";
 import { messageTime } from "../ui/turnTime";
-import { CONNECT_STEPS, ConnectStep, StepButton, StepLinks } from "./ConnectStep";
+import {
+  ConnectStep,
+  StepButton,
+  StepLinks,
+  StepNote,
+  connectProgress,
+  type ConnectProgress,
+} from "./ConnectStep";
 import { askSignOutHere, signOutHere } from "./signOutHere";
 import { refusalWords, useStep } from "./useStep";
 import { t, tShared } from "../language/translate";
@@ -26,6 +33,7 @@ export function ConnectAcceptance(props: {
   const { connect, signedIn } = props;
   const { standing } = signedIn;
   const { busy, problem, run } = useStep();
+  const progress = connectProgress("accepted", signedIn.address);
   const signOut = {
     label: t("Sign out"),
     onPress: () => askSignOutHere(connect, signedIn),
@@ -37,7 +45,7 @@ export function ConnectAcceptance(props: {
       return (
         <ConnectStep
           body={t`Your list of computers is another one now. Say yes only if you typed ${code} on one of your computers.`}
-          step={CONNECT_STEPS}
+          progress={progress}
           testID="mobile-connect-confirm"
           title={t("Did you just accept this phone again?")}
         >
@@ -72,7 +80,7 @@ export function ConnectAcceptance(props: {
           body={t(
             "Octant stopped showing new ones. Try again when you are at your computer. If it happens again, ask whoever runs your Octant Connect to look at that server.",
           )}
-          step={CONNECT_STEPS}
+          progress={progress}
           testID="mobile-connect-stopped"
           title={t("The code kept changing")}
         >
@@ -92,6 +100,7 @@ export function ConnectAcceptance(props: {
           connect={connect}
           email={signedIn.email}
           left={standing.left === true}
+          progress={progress}
           signOut={signOut}
         />
       );
@@ -99,7 +108,7 @@ export function ConnectAcceptance(props: {
       return (
         <ConnectStep
           body={t`${connectAddressName(signedIn.address)} is older than this app, so it cannot bring your computers here. Update it where it runs.`}
-          step={CONNECT_STEPS}
+          progress={progress}
           testID="mobile-connect-older"
           title={t("Update Octant Connect")}
         >
@@ -109,19 +118,19 @@ export function ConnectAcceptance(props: {
     default: {
       const code = standing.kind === "waiting" ? standing.code : undefined;
       return code === undefined ? (
-        <NoAnswerYet asked={standing.kind === "waiting"} signOut={signOut} />
+        <NoAnswerYet asked={standing.kind === "waiting"} progress={progress} signOut={signOut} />
       ) : (
         <ConnectStep
           body={t(
             "Octant on a computer you already use asks for this code. Type it there. You do this once.",
           )}
-          step={CONNECT_STEPS}
+          progress={progress}
           testID="mobile-connect-waiting"
           title={t("Accept this phone")}
         >
           <AcceptCode code={code} />
           <Waiting words={t("Waiting for you to type it…")} />
-          <Quiet
+          <StepNote
             words={[
               t(
                 "Give this code to nobody. Nothing asks? Open Settings › Computers & devices on that computer.",
@@ -145,9 +154,10 @@ const NO_ANSWER_MS = 10_000;
 function NoAnswerYet(props: {
   /** Connect took the request; until then it is not the computers that have not answered. */
   readonly asked: boolean;
+  readonly progress: ConnectProgress;
   readonly signOut: Link;
 }) {
-  const { asked } = props;
+  const { asked, progress } = props;
   const [late, setLate] = useState(false);
   useEffect(() => {
     if (!asked) return;
@@ -168,7 +178,7 @@ function NoAnswerYet(props: {
               "Octant on a computer you already use asks for this phone's code. Type it there. You do this once.",
             )
       }
-      step={CONNECT_STEPS}
+      progress={progress}
       testID="mobile-connect-waiting"
       title={late ? t("Turn on one of your computers") : t("Accept this phone")}
     >
@@ -192,9 +202,10 @@ function NoComputer(props: {
   readonly email: string;
   /** There was a computer on the list, and the last one signed out. */
   readonly left: boolean;
+  readonly progress: ConnectProgress;
   readonly signOut: Link;
 }) {
-  const { connect, left } = props;
+  const { connect, left, progress } = props;
   const [signedIn, setSignedIn] = useState<string>();
   useEffect(() => {
     let live = true;
@@ -231,7 +242,7 @@ function NoComputer(props: {
             waiting: t("Waiting for the new version…"),
           };
   return (
-    <ConnectStep body={body} step={CONNECT_STEPS} testID="mobile-connect-no-computer" title={title}>
+    <ConnectStep body={body} progress={progress} testID="mobile-connect-no-computer" title={title}>
       <Waiting words={waiting} />
       <StepLinks links={[props.signOut]} />
     </ConnectStep>
@@ -288,18 +299,6 @@ function Waiting(props: { readonly words: string }) {
   );
 }
 
-/** What is said beside the code, below what the person came for. */
-function Quiet(props: { readonly words: string }) {
-  const { colors } = useTheme();
-  return (
-    <Text
-      style={{ color: colors.textTertiary, fontSize: typography.detail.fontSize, lineHeight: 19 }}
-    >
-      {tShared(props.words)}
-    </Text>
-  );
-}
-
 function Problem(props: { readonly words: string | undefined }) {
   const { colors } = useTheme();
   if (props.words === undefined) return null;
@@ -319,17 +318,17 @@ const ARRIVING: Readonly<Record<ConnectComputerHere["here"], string>> = {
 };
 
 /**
- * Where being accepted leads: the computers as they come, what the phone may
- * tell the person about them, and the way into the app. It says who accepted
- * the phone, since a phone follows its first list without asking.
+ * Where being accepted leads: the computers as they come, and the way on. It
+ * says who accepted the phone, since a phone follows its first list without
+ * asking.
  */
 export function ConnectArrival(props: {
   readonly connect: Pick<ConnectDevice, "signOut">;
   readonly signedIn: SignedIn;
   readonly computers: Pick<ConnectComputers, "current" | "subscribe">;
   readonly hosts: ReadonlyArray<MobileHostRegistration>;
-  /** The offer to turn notifications on, where this phone can have them. */
-  readonly notifications?: ReactNode;
+  /** Whether a question still stands between this page and the threads. */
+  readonly asksMore: boolean;
   readonly onDone: () => void;
 }) {
   const { connect, signedIn } = props;
@@ -349,7 +348,7 @@ export function ConnectArrival(props: {
     <View testID="mobile-connect-arrival">
       <ConnectStep
         body={t`${accepted}Your computers connect by themselves. A computer you sign in later comes here too.`}
-        step={CONNECT_STEPS}
+        progress={connectProgress("accepted", signedIn.address)}
         title={arrived ? t("Your computers are here") : t("This phone is accepted")}
       />
       <ListSection>
@@ -374,7 +373,6 @@ export function ConnectArrival(props: {
           ))
         )}
       </ListSection>
-      {props.notifications}
       <View
         style={{
           alignSelf: "center",
@@ -384,7 +382,7 @@ export function ConnectArrival(props: {
         }}
       >
         <StepButton
-          label={t("Start using Octant")}
+          label={props.asksMore ? t("Continue") : t("Start using Octant")}
           onPress={props.onDone}
           testID="mobile-connect-done"
         />

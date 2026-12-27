@@ -36,6 +36,14 @@ import {
 } from "./connectHub.test-support";
 import { connectHostOf, ConnectHostStore } from "./useConnectHost";
 
+// The address Octant comes with is not set yet; a test that needs one says so.
+const octant = vi.hoisted(() => ({ address: undefined as string | undefined }));
+vi.mock("@octant/domain/public-octant-connect", () => ({
+  get PUBLIC_OCTANT_CONNECT() {
+    return octant.address;
+  },
+}));
+
 const PROFILE = decodeUserProfile({ accent: "indigo", avatar: { kind: "initials" } });
 const REQUEST = "22222222-2222-4222-8222-222222222222";
 const STUDIO = "44444444-4444-4444-8444-444444444444";
@@ -45,7 +53,10 @@ const PASSKEY = "88888888-8888-4888-8888-888888888888";
 const NOW = Date.parse("2026-12-22T12:00:00.000Z");
 const minutesAgo = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => {
+  localStorage.clear();
+  octant.address = undefined;
+});
 afterEach(() => void vi.useRealTimers());
 
 const NONE_PAIRED = () => undefined;
@@ -225,6 +236,51 @@ describe("Octant Connect on Settings › Computers & devices", () => {
     expect(operations).not.toContain("connect-account");
     expect(screen.queryByRole("group", { name: "Account" })).toBeNull();
     expect(screen.queryByRole("switch")).toBeNull();
+  });
+
+  it("goes straight to the email address at the service Octant comes with, or to another server", async () => {
+    octant.address = "https://connect.octant.example";
+    const { commands, hub, operations } = connectHub({
+      status: connectStatus(),
+      answer: (command) => ({
+        status: "ok",
+        connect: connectStatus(
+          command.kind === "ask-email-code"
+            ? { signIn: waiting({ kind: "email", email: command.email, delivery: "mail" }) }
+            : {},
+        ),
+      }),
+    });
+    show({ hub });
+    await userEvent.type(await screen.findByLabelText("Email address"), "ada@example.com");
+    expect(screen.queryByRole("textbox", { name: "Address" })).toBeNull();
+    expect(screen.getByText("connect.octant.example mails you an eight-digit code.")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Use a passkey" })).toBeEnabled();
+    expect(screen.queryByText(/A service you run yourself/)).toBeNull();
+    expect(operations.filter((operation) => operation !== "connect-status")).toEqual([]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Use another server" }));
+    expect(
+      screen.getByText(/Phone notifications still go through connect.octant.example/),
+    ).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Use connect.octant.example" }));
+    await userEvent.click(screen.getByRole("button", { name: "Send code" }));
+    expect(await screen.findByText(/If ada@example.com may sign in/)).toBeVisible();
+    expect(commands).toEqual([
+      { kind: "ask-email-code", address: octant.address, email: "ada@example.com" },
+    ]);
+  });
+
+  it("starts a sign-in that ended at another server from that server", async () => {
+    octant.address = "https://connect.octant.example";
+    const { hub } = connectHub({
+      status: connectStatus({ signedIn: signedInAs({ contact: "ended" }) }),
+    });
+    show({ hub });
+    expect(await screen.findByRole("textbox", { name: "Address" })).toHaveValue(
+      "octant.example.com",
+    );
+    expect(screen.queryByLabelText("Email address")).toBeNull();
   });
 
   it("says why an address is not usable, and asks for a name alone", async () => {

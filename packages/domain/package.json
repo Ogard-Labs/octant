@@ -243,6 +243,7 @@
     "./repository-bootstrap-policy": "./src/repositoryBootstrapPolicy.ts",
     "./fleet-update-policy": "./src/fleetUpdatePolicy.ts",
     "./octant-connect-policy": "./src/octantConnectPolicy.ts",
+    "./public-octant-connect": "./src/publicOctantConnect.ts",
     "./phone-notification-service-policy": "./src/phoneNotificationServicePolicy.ts",
     "./octant-connect-circle": "./src/octantConnectCircle.ts",
     "./connect-library-forms": "./src/connectLibraryForms.ts",

@@ -12,6 +12,7 @@ import {
   workflowTriggerOrigin,
 } from "../scriptedWorkflows/scriptedWorkflowTriggerStart";
 import { defaultThreadFinishWaitExpiry } from "@octant/domain";
+import { PUBLIC_OCTANT_CONNECT } from "@octant/domain/public-octant-connect";
 import {
   AutomationBindingReceipt,
   decodeAutomationThreadFinishedTrigger,
@@ -179,7 +180,6 @@ import {
   createPushReceivingDevicesSlot,
   createPushSenderRouteHandler,
 } from "../push/pushSenderRoutes";
-import { BUILT_IN_NOTIFICATION_SERVICE } from "../push/builtInNotificationService";
 import { PhoneNotificationServiceClient } from "../push/phoneNotificationServiceClient";
 import { DIRECT_PUSH_CREDENTIAL_REFS, PushSenderService } from "../push/pushSenderService";
 import { createRoutedPushDeliveryTransport } from "../push/routedPushDeliveryTransport";
@@ -496,7 +496,7 @@ export function wireAutomation(deps: AutomationDependencies) {
       }
     },
     onCredentialChanged: () => heldSecretValues.invalidate(),
-    builtInService: BUILT_IN_NOTIFICATION_SERVICE,
+    builtInService: PUBLIC_OCTANT_CONNECT,
     servicePlatforms: (address) => notificationService.platforms(address),
   });
   void pushSenderService.refreshCredentialPresence().catch(() => undefined);

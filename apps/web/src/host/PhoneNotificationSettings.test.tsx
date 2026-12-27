@@ -187,6 +187,35 @@ describe("PhoneNotificationSettings", () => {
     );
   });
 
+  it("leaves nothing to choose with the service Octant comes with, and keeps the other ways under Advanced", async () => {
+    const status = (change: object) => ({
+      status: 200,
+      body: { pushSender: { ...throughService, ...change } },
+    });
+    const { hub } = makeHub({
+      "push-sender-status": status({ service: throughService.builtInService }),
+    });
+    const { container, unmount } = render(<PhoneNotificationSettings hub={hub} />);
+    expect(
+      await screen.findByText(/They go through octant.example, which can't read the text/),
+    ).toBeVisible();
+    const fold = () => container.querySelector("details.setfold") as HTMLDetailsElement;
+    expect(fold().open).toBe(false);
+    expect(fold().querySelector("summary")?.textContent).toBe("Advanced");
+    expect(fold()).toContainElement(
+      screen.getByRole("combobox", { name: "Send through", hidden: true }),
+    );
+    expect(fold().textContent).toContain("reach only an app you built and signed yourself");
+    unmount();
+
+    const own = makeHub({ "push-sender-status": status({ route: "own-key" }) });
+    const again = render(<PhoneNotificationSettings hub={own.hub} />);
+    expect(await screen.findByText("Sent with your own keys")).toBeVisible();
+    const folded = again.container.querySelector("details.setfold");
+    expect(folded).toContainElement(screen.getByText("Apple push key"));
+    expect(screen.queryByText(/They go through/)).toBeNull();
+  });
+
   it("offers no service of Octant's where it comes with none, and the server the person is signed in to", async () => {
     const user = userEvent.setup();
     const responses: Parameters<typeof makeHub>[0] = {

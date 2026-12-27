@@ -81,6 +81,8 @@ export function createNativeNotificationPermissionPort(
   native: OctantPushNativeModule | null,
   options: {
     readonly platform: "ios" | "android";
+    /** Absent, it can: only an iPhone from before the system had the cipher cannot. */
+    readonly opensSealedText?: boolean;
     /**
      * Android 13 and later ask at run time before the setting can be on; the
      * platform's own prompt runs here, then the module reads the setting.
@@ -130,6 +132,7 @@ export function createNativeNotificationPermissionPort(
     ...(available ? {} : { unavailableReason: unavailableReason() }),
     liveStatusSupported,
     liveStatusStartSupported,
+    opensSealedText: options.opensSealedText !== false,
     platform: options.platform,
     async getStatus() {
       if (native === null || !available) return "undetermined";

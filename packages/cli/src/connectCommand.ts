@@ -20,6 +20,7 @@ import {
   type ConnectThreadGroup,
 } from "@octant/contracts";
 import { connectAddressFromTyped } from "@octant/domain";
+import { PUBLIC_OCTANT_CONNECT } from "@octant/domain/public-octant-connect";
 import { Schema } from "effect";
 import { failureMessage, type OpenedLocalControlSession } from "./localControl";
 
@@ -59,13 +60,14 @@ export function resolveConnectCliCommand(
   switch (action) {
     case "sign-in": {
       const { email, provider } = flags;
-      if (target === undefined || !only("email", "provider")) return undefined;
+      const address = target ?? PUBLIC_OCTANT_CONNECT;
+      if (address === undefined || !only("email", "provider")) return undefined;
       if (email !== undefined && typeof email !== "string") return undefined;
       if (provider !== undefined && provider !== true) return undefined;
       if (email !== undefined && provider === true) return undefined;
       return {
         action,
-        address: target,
+        address,
         provider: provider === true,
         ...(email === undefined ? {} : { email }),
       };
@@ -110,6 +112,10 @@ export function resolveConnectCliCommand(
       return undefined;
   }
 }
+
+/** How the address is written in help: left out, it is the service Octant comes with. */
+export const connectSignInUsage = (): string =>
+  PUBLIC_OCTANT_CONNECT === undefined ? "connect sign-in <address>" : "connect sign-in [<address>]";
 
 const LOOK_AGAIN_MS = 2_000;
 
@@ -586,7 +592,7 @@ const SERVICE_OLDER =
 function statusText(status: ConnectHostStatus, commandName: string): string {
   const { asking, notDone, reachable, remoteAccess, signedIn, standing } = status;
   if (signedIn === undefined) {
-    return `Not signed in to Octant Connect. Sign in with \`${commandName} connect sign-in <address>\`.`;
+    return `Not signed in to Octant Connect. Sign in with \`${commandName} ${connectSignInUsage()}\`.`;
   }
   const lines = [
     `Octant Connect    ${signedIn.address}`,

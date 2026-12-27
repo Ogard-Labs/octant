@@ -1657,12 +1657,13 @@ draft with the selected text, if any. Only sending the draft starts a run.
 the computer itself; a paired browser and the managed Nightly do not show it. It
 is one row, **Octant Connect**, that says what it is for and ends in **Set up**.
 Opened, the group comes into view and asks for the address of the service the
-person runs, then for a sign-in, then shows the code this computer is accepted
+person runs, unless [Octant comes with
+one](octant-connect.md#the-address-octant-comes-with), then for a sign-in, then shows the code this computer is accepted
 by, unless it is the first. Once it is in, the same switches as in Settings
 follow: reach it through Connect, which is on, and sync the profile. They wait
 for that because the service shows nothing of the account to a computer that
-nobody has accepted. Nothing is contacted before the person continues from the
-address, and until it is opened it says nothing about signing in. The rules are
+nobody has accepted. Nothing is contacted before the person presses a button
+there, and until it is opened it says nothing about signing in. The rules are
 in [Octant Connect](octant-connect.md#where-it-appears).
 
 **Optional setup** groups the remaining choices in a flat list, last. Each

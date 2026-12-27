@@ -10,8 +10,9 @@ service](canvas-public-links.md) is deployed beside it.
 and what a paired device may do; Connect changes neither.
 
 Ogard Labs will run one public Connect (maintainer decision, 2026-12-27). It
-does not run yet, so Octant has no built-in address for one. Everything in
-Octant works without it, and anyone can run their own. See [Hosted Connect feasibility](#hosted-connect-feasibility)
+does not run yet, so Octant has no built-in address for one. [The address Octant
+comes with](#the-address-octant-comes-with) says what changes once it has.
+Everything in Octant works without it, and anyone can run their own. See [Hosted Connect feasibility](#hosted-connect-feasibility)
 for the proposed alternative. Keeping a person's artifacts on Connect, locked so
 that the service cannot read them, is designed and not built. The [Connect
 artifact library](connect-artifact-library.md) owns that.
@@ -273,9 +274,9 @@ page a link can lead to, so nobody can be sent one. While the address is a
 number, or nobody has added a passkey, it says why it cannot sign anyone in.
 
 _Rationale, in the browser at the Connect address:_ an app can use a passkey by
-itself only for an address built into it. Everyone runs Connect at an address of
-their own, so none can be built in. In the system browser the address the page
-has is enough, and the browser gives the passkey to no other.
+itself only for an address built into it. Anyone can run Connect at an address of
+their own, and those cannot be built in. In the system browser the address the
+page has is enough, and the browser gives the passkey to no other.
 
 _Rationale, a passkey does not replace accepting (maintainer decision,
 2026-12-23):_ every new device is accepted on a computer already in use, however
@@ -347,6 +348,32 @@ out and let anyone in. That still opens no computer, but it is enough to ruin th
 service for everyone on it. An address the internet cannot reach leaves nobody to
 try. Somebody on the private network who also reads the mail gets in while a code
 alone opens it, so the panel says so until a passkey or an app is added.
+
+### The address Octant comes with
+
+The phone, the desktop window, the command line and the computer read one shared
+address, `PUBLIC_OCTANT_CONNECT`. It is undefined until the public Connect runs.
+Octant then asks for an address to sign in at, sends notifications through no
+service unless its person chose one, and contacts nobody by itself.
+
+Once it is set:
+
+- **Signing in starts at the email address.** Nobody is asked where their Connect
+  is. The page names the service that will mail the code, and offers a passkey.
+  Nothing is contacted before the person presses a button there.
+- **Use another server** leads to the address step, and stays chosen when the app
+  locks on the way. A sign-in that ended starts again at the server it was made
+  with, whichever that was.
+- **A person with a server of their own still gets notifications through the
+  public one,** because only its keys can send to the published app. The address
+  step says so in one line.
+- **A computer that nobody set up otherwise sends phone notifications through
+  it.** That needs no sign-in, and signing in turns no notifications on.
+
+_Hard line protected:_ nothing about a phone or a thread goes to a notification
+service before the person turned notifications on for that computer on that phone.
+Until then the computer may only ask the service what it can send. This holds for
+the lock screen card too, which is otherwise on without being asked for.
 
 ## Accept once
 
@@ -903,6 +930,10 @@ service a computer sends through is chosen on that computer
 apart from where it signs in. One Connect can carry the connections and another
 send the notifications.
 
+- **Nothing before Turn on.** A phone gives its token to a service only through
+  its own computers, and those pass on nothing about it until its person has
+  turned notifications on. A lock screen card the phone shows by itself while
+  Octant is open stays on the phone until then.
 - **No account.** A computer does not sign in to it, and a request names no
   computer or account. It holds the phone's push token, which the phone gave to
   its own computers and which is all that lets anyone send to it. Pairing with a
@@ -1173,9 +1204,10 @@ own clock.
   other devices**, in a window on that computer. It stands in view rather than
   among the folds of Optional setup, because on a second computer it is what
   brings the others there. Leaving it is the way to skip it. **Set up** opens
-  it: it asks for the address, then for a sign-in, then shows the code this
-  computer is accepted by. Once it is in, reach is on and the profile is
-  offered. Nothing is contacted before the person continues from the address.
+  it: it asks for the address where [Octant comes with
+  none](#the-address-octant-comes-with), then for a sign-in, then shows the code
+  this computer is accepted by. Once it is in, reach is on and the profile is
+  offered. Nothing is contacted before the person presses a button in it.
 - **Any desktop window** asks for a new device's code, and whether the person
   started the list over, on whatever page is open. It adds the person's
   computers to its list by itself.
@@ -1189,8 +1221,10 @@ own clock.
   app or with `octant connect`.
 - **The phone** offers it on its first screen beside pairing with a code, first
   under Add computer, and in Settings. It asks one thing on each page, shows the
-  code it is accepted by, and ends on the person's computers, which of them
-  accepted it, and an offer to turn notifications on for them. From then on it
+  code it is accepted by, and ends on the person's computers and which of them
+  accepted it. Then comes the [question about
+  notifications](mobile-maturity.md#the-question-about-notifications), the same
+  as after pairing with a code. From then on it
   lists the computers, each with a way to take it off the phone. The phone's key
   and a sign-in that waits are in protected storage, because the app locks while
   the person reads their mail or is in the browser; it opens again where it was.
@@ -1198,8 +1232,10 @@ own clock.
   return. Opening the keyboard leaves a step's question in view.
   Accepting others, signing a computer out, ways to sign in, profile and
   thread settings sync and signing out everywhere are on a computer.
-- **A computer without a window** uses `octant connect`: `sign-in <address>`
-  with `--email <address>` or `--provider`, `accept [<code>]`, `decline`,
+- **A computer without a window** uses `octant connect`: `sign-in <address>`,
+  where the address can be left out once [Octant comes with
+  one](#the-address-octant-comes-with), with `--email <address>` or
+  `--provider`, `accept [<code>]`, `decline`,
   `start-over`, `put-back`, `status`, `reach on|off` and `sign-out`. The code
   from the mail is typed there. `sign-in` then shows this computer's own code
   and waits until another computer accepts it. On a computer that is in,

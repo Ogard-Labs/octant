@@ -1157,10 +1157,8 @@ its acceptance.
   preferences. Preferences are per device and per kind: approval needed,
   waiting, failed, completed, opt-in "Show thread names" (off by default), and
   "New devices" (on by default).
-- Pairing ends with an optional notifications step for that computer: it offers
-  to turn notifications on, or says plainly what is missing (off on the
-  computer, no Apple or Google key stored, or its service does not answer). The step is skipped where the
-  build has no push, and Continue skips it.
+- Pairing with a code and signing in both end on [the question about
+  notifications](#the-question-about-notifications).
 - Turning notifications off for a computer clears delivered alerts and
   blocks new ones locally. If the paired computer cannot confirm removal,
   the phone retries for that pairing on reconnect. See
@@ -1686,6 +1684,25 @@ Operator procedure for a single trusted host profile:
    Keep both files in place and verify `pilotRequired: true`. Obtain
    fresh approval before widening the audience or restarting delivery.
 
+#### The question about notifications
+
+Bringing a computer to the phone, by a code or by signing in, ends on one page:
+**Turn on notifications?**, with **Turn on notifications** and **Not now**. It
+names the computers it is about, the service that carries them where there is one,
+and where to change it later. One tap answers for every computer that just came
+here, and the system's own permission prompt comes only after that tap.
+
+- It is asked only where a yes will work: the build has push, the computer can
+  send to this phone, and an iPhone has not refused Octant before. Otherwise the
+  person goes straight on. What is missing stands in Settings › Notifications.
+- **Not now** is remembered on the phone. No computer that comes later asks again,
+  until the person has turned notifications on for one themselves. A computer they
+  turned notifications off for is not asked about either.
+- A refusal in the system's prompt counts as Not now. The page then says where
+  the phone's own setting is, and leads on.
+- A computer that could not be told keeps the question up with the reason, for the
+  computers that are left.
+
 #### Phone rules
 
 - The phone offers to turn notifications on for a computer only while its build
@@ -1724,10 +1741,17 @@ Operator procedure for a single trusted host profile:
   out of its backups: on iOS in the Keychain under the status App Group, readable
   after the first unlock so that the extension can open an alert on a locked
   phone, on Android wrapped by a Keystore key. It opens the text of
-  notifications and nothing else, and goes with the computer. What no key opens
-  shows the placeholder. An iPhone before iOS 17 cannot open one and gives no key.
+  notifications and nothing else, and goes with the computer. Android keeps a
+  removed computer's key for four weeks, which is as long as Google holds a
+  message: an encrypted alert does not say who it is from, and the key lets the
+  phone recognise a late one and drop it. What no key opens shows the
+  placeholder. An iPhone before iOS 17 cannot open one and gives no key, and its
+  notification settings say that it shows only that there is an update.
 - **What the phone says.** A computer that sends through a service is shown with
-  the service's host, and that it cannot read the text.
+  the service's host, and that it cannot read the text. Until notifications are
+  on for that computer, an iPhone says that live status starts only while Octant
+  is open. An Android phone, whose live status comes through the service alone,
+  shows no switch for it.
 - **Android direct FCM receiver.** `OctantMessagingService` validates the
   data-only v2 fields, opened first when they are encrypted, with the same rules (`DirectNotification.kt`), drops
   messages from forgotten hosts silently, and posts the notification under
@@ -2134,7 +2158,7 @@ its T2, T7, and T9 residuals are closed by Phase C.
 |-|
 | P1 | Apple, Google, or a forwarding hub read what a thread is about | By default notifications carry only closed status words, counts, IDs, and computer label (no prompts, transcripts, diffs, paths, tool input, or private addresses); thread/project/automation names are opt-in per phone ("Show thread names", off by default); every free-text field is checked on the host (and re-checked on a forwarding hub) against secret patterns and exact held host secrets, failing closed to a generic placeholder when the check cannot run |
 | P2 | Lock-screen bystander reads thread detail | Default text is closed status word and computer label; thread/project/automation names opt-in per phone; host-side secret check + display text stripping as guards |
-| P3 | Revoked or lost phone keeps receiving | Destination deleted with the device on the host (after a best-effort Live Activity `end` push), and the card the host started ended on its broadcast channel, which is then deleted at Apple once that card can be on no phone, both retried until taken; a computer that was out of reach when the phone removed it may still start a card, which the phone ends the moment the app runs because it follows that computer no longer; phone clears delivered notifications, ends Live Activities / ongoing notifications, drops widget rows (the Agent Activity rows and, when the Usage widget is on, that computer's usage rows), and marks the computer forgotten so the iOS extension hides late alerts behind a generic placeholder and Android drops them, or shows the placeholder for one that was encrypted, since the key that opened it is deleted |
+| P3 | Revoked or lost phone keeps receiving | Destination deleted with the device on the host (after a best-effort Live Activity `end` push), and the card the host started ended on its broadcast channel, which is then deleted at Apple once that card can be on no phone, both retried until taken; a computer that was out of reach when the phone removed it may still start a card, which the phone ends the moment the app runs because it follows that computer no longer; phone clears delivered notifications, ends Live Activities / ongoing notifications, drops widget rows (the Agent Activity rows and, when the Usage widget is on, that computer's usage rows), and marks the computer forgotten so the iOS extension hides late alerts behind a generic placeholder and Android drops them, an encrypted one too, since the key that tells who it is from is kept for four weeks |
 | P4 | Leaked platform token used to spam or phish a phone | APNs and FCM require the app's own Apple `.p8` or Firebase service-account credential to send; a [phone notification service](octant-connect.md#phone-notifications), which sends for whoever has a token, takes no readable alert, limits each phone, and can be made to show the fixed placeholder or a card with short words until the token changes; notifications, Live Activities, widgets, and quick actions carry no mutating actions; per-device alert budgets (6/min for approval-needed and waiting, 6/min for everything else, 12/min together) and per-activity live-status limits (priority 10 max 12/hr, priority 5 max every 30s, a start by push at most once a minute and six an hour) bound bursts; a broadcast channel id sends nothing without the same Apple key |
 | P5 | Notification, Live Activity, widget, or quick action used to approve or act without the vault | None of these surfaces carries any approve, deny, send, or mutating action; tapping opens the thread, Snooze picker, Activity dashboard, Inbox, Usage page, or New thread composer behind the ordinary biometric/passcode vault and authenticated session gate |
 | P7 | Photo reveals location or device identity to providers | Host strips image metadata for every paired-device upload; phone requests no location |

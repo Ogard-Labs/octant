@@ -330,6 +330,7 @@ export * from "./hubProvisionPolicy";
 export * from "./hubSignInPolicy";
 export * from "./hubPublicPolicy";
 export * from "./octantConnectPolicy";
+export * from "./publicOctantConnect";
 export * from "./phoneNotificationServicePolicy";
 export * from "./octantConnectCircle";
 export * from "./connectLibraryForms";

@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
+import { PUBLIC_OCTANT_CONNECT } from "@octant/domain/public-octant-connect";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { Icon } from "../ui/Icon";
@@ -22,7 +23,11 @@ export function StartChoices(props: {
     <View style={{ gap: space.sm }}>
       {props.onConnect === undefined ? null : (
         <Choice
-          body={MOBILE_COPY.startConnectBody}
+          body={
+            PUBLIC_OCTANT_CONNECT === undefined
+              ? MOBILE_COPY.startConnectBody
+              : MOBILE_COPY.startConnectHereBody
+          }
           icon="cloud-outline"
           onPress={props.onConnect}
           testID={props.testIDs.connect}

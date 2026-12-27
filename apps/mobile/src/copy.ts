@@ -362,6 +362,10 @@ export const MOBILE_COPY = {
   startConnectBody: t(
     "All your computers at once, at home and away. It needs an Octant Connect of your own, or of someone you trust.",
   ),
+  /** Where Octant comes with an address, so there is a service for everyone. */
+  startConnectHereBody: t(
+    "All your computers at once, at home and away. Sign in with your email address.",
+  ),
   startPair: t("Pair with a code"),
   startPairBody: t(
     "One computer, with no account. Scan the code in Octant › Settings › Computers & devices on it.",
@@ -419,7 +423,7 @@ export const MOBILE_COPY = {
   connectSignIn: t("Sign in to Octant Connect"),
   connectNotAccepted: t("This phone is not accepted yet"),
   connectBesidePairing: t(
-    "Sign in once to your own Octant Connect, and all your computers are here, at home and away. Pairing one with a code needs no account.",
+    "Sign in once to Octant Connect, and all your computers are here, at home and away. Pairing one with a code needs no account.",
   ),
   settingsReconnect: t("Reconnect"),
   settingsConnectionEnded: t("The last session ran out"),

@@ -38,13 +38,18 @@ export interface MobileNotificationPermissionPort {
    */
   readonly getTextKey?: (hostId: string, deviceId: string) => Promise<string | undefined>;
   /**
+   * False where this phone cannot open an alert's encrypted words (iOS 16), so
+   * one that came through a notification service says only that there is news.
+   */
+  readonly opensSealedText?: boolean;
+  /**
    * Clears a computer from this phone's forgotten-host list when the person
    * turns notifications on for it again.
    */
   readonly allowHost?: (hostId: string) => Promise<void>;
   /**
    * Removes the notifications, Live Activity, and widget rows this phone shows
-   * for one computer, deletes the key it sealed alerts to, and marks it
+   * for one computer, lets go of the key it sealed alerts to, and marks it
    * forgotten so late alerts from it are hidden or dropped. Runs when the
    * computer is removed, revoked, signed out of, or notifications are turned
    * off.

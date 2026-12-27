@@ -33,6 +33,7 @@ import {
   formatEnableRefusal,
   hostDeliveryBlock,
 } from "./enablePhoneNotifications";
+import { notificationServiceWords } from "./notificationServiceWords";
 import type { PushRegistrationBook } from "./pushRegistrationBook";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { radii, useTheme } from "../../design-system";
@@ -506,6 +507,10 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
     hostStatus?.status === "ready" && hostStatus.push.status === "available"
       ? hostStatus.push.service
       : undefined;
+  // A service hears nothing about a phone, its live status neither, before the
+  // person turns on notifications. An Android phone's comes only that way.
+  const waitsForTurnOn = service !== undefined && registered === undefined;
+  const liveStatusHere = !waitsForTurnOn || props.permission.platform === "ios";
   const checking =
     props.transport !== undefined && (hostStatus === undefined || permission === undefined);
   return (
@@ -528,7 +533,7 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
           </Text>
           {service === undefined ? null : (
             <Text style={styles.help} testID="mobile-push-service">
-              {t`Sent through ${new URL(service).host}. It can't read the text.`}
+              {notificationServiceWords(service, props.permission)}
               {threadTitles ? t(" On the lock screen card it can read thread names.") : null}
             </Text>
           )}
@@ -586,33 +591,41 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
       )}
       {props.transport === undefined ? null : (
         <View style={styles.group}>
-          <View style={styles.row} testID="mobile-push-live-status">
-            <View style={styles.rowText}>
-              <Text style={styles.rowLabel}>{t("Live status")}</Text>
-              <Text style={styles.help}>
-                {props.permission.platform === "ios"
-                  ? t("Show active agents on the Lock Screen and Dynamic Island while a turn runs.")
-                  : t(
-                      "Show an ongoing notification (Live Update on Android 16+) while agents work.",
-                    )}
-                {props.permission.platform !== "ios" || !liveStatusOn
-                  ? null
-                  : liveStatusStart === "starts"
-                    ? t(" This computer starts it, with Octant open or closed.")
-                    : hostDeliveryBlock(hostStatus, "ios") === undefined
-                      ? t(" It starts while Octant is open.")
-                      : t(
-                          " It starts while Octant is open. This computer cannot update it after you leave.",
-                        )}
-              </Text>
+          {liveStatusHere ? (
+            <View style={styles.row} testID="mobile-push-live-status">
+              <View style={styles.rowText}>
+                <Text style={styles.rowLabel}>{t("Live status")}</Text>
+                <Text style={styles.help}>
+                  {props.permission.platform === "ios"
+                    ? t(
+                        "Show active agents on the Lock Screen and Dynamic Island while a turn runs.",
+                      )
+                    : t(
+                        "Show an ongoing notification (Live Update on Android 16+) while agents work.",
+                      )}
+                  {props.permission.platform !== "ios" || !liveStatusOn
+                    ? null
+                    : liveStatusStart === "starts"
+                      ? t(" This computer starts it, with Octant open or closed.")
+                      : waitsForTurnOn
+                        ? t(
+                            " It starts while Octant is open. Turn on notifications to follow it after you leave.",
+                          )
+                        : hostDeliveryBlock(hostStatus, "ios") === undefined
+                          ? t(" It starts while Octant is open.")
+                          : t(
+                              " It starts while Octant is open. This computer cannot update it after you leave.",
+                            )}
+                </Text>
+              </View>
+              <ThemeSwitch
+                accessibilityLabel={t("Live status")}
+                disabled={busy}
+                onValueChange={(value) => void toggleLiveStatus(value)}
+                value={liveStatusOn}
+              />
             </View>
-            <ThemeSwitch
-              accessibilityLabel={t("Live status")}
-              disabled={busy}
-              onValueChange={(value) => void toggleLiveStatus(value)}
-              value={liveStatusOn}
-            />
-          </View>
+          ) : null}
           <View style={styles.row} testID="mobile-push-thread-titles">
             <View style={styles.rowText}>
               <Text style={styles.rowLabel}>{t("Show thread names")}</Text>

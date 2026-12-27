@@ -7,13 +7,25 @@ import {
   connectCodeWords,
   connectRefusalWords,
 } from "@octant/client-runtime/connect-words";
-import type { ConnectAbout, ConnectHostSignIn } from "@octant/contracts/octant-connect";
+import type {
+  ConnectAbout,
+  ConnectAddress,
+  ConnectHostSignIn,
+} from "@octant/contracts/octant-connect";
 import { decodeUserEmailAddress } from "@octant/contracts/user-profile";
 import {
   connectAddressFromTyped,
   readConnectTypedCode,
 } from "@octant/domain/octant-connect-policy";
-import { ConnectStep, StepButton, StepField, StepLinks } from "./ConnectStep";
+import { PUBLIC_OCTANT_CONNECT } from "@octant/domain/public-octant-connect";
+import {
+  ConnectStep,
+  StepButton,
+  StepField,
+  StepLinks,
+  StepNote,
+  connectProgress,
+} from "./ConnectStep";
 import { openConnectTrip } from "./connectTrip";
 import { keepSignInDraft, signInDraft } from "./signInDraft";
 import { refusalWords, useStep } from "./useStep";
@@ -34,9 +46,10 @@ export type PhoneSignIn = Pick<
 
 /**
  * Signing this phone in: the address, who the person is, then the code or the
- * browser. Nothing is contacted before Continue. The code page names the address
- * its code is for, since a code printed for another one can never work, and
- * leads back to change it.
+ * browser. The address is asked for only where Octant comes with none, or the
+ * person wants a server of their own. Nothing is contacted before they press a
+ * button. The code page names the address its code is for, since a code printed
+ * for another one can never work, and leads back to change it.
  */
 export function ConnectSignIn(props: {
   readonly connect: PhoneSignIn;
@@ -50,14 +63,19 @@ export function ConnectSignIn(props: {
   const [kept] = useState(() => signInDraft(connect));
   const [about, setAbout] = useState<ConnectAbout | undefined>(kept?.about);
   // A sign-in that ended starts from what it was made with, so the person need not find it again.
+  const started = signIn?.address ?? signedIn?.address;
+  const [ownServer, setOwnServer] = useState(
+    () => kept?.ownServer ?? (started !== undefined && started !== PUBLIC_OCTANT_CONNECT),
+  );
+  const here = ownServer ? undefined : PUBLIC_OCTANT_CONNECT;
   const [address, setAddress] = useState(
-    () => kept?.address ?? connectAddressName(signIn?.address ?? signedIn?.address ?? ""),
+    () => kept?.address ?? (here === undefined ? connectAddressName(started ?? "") : ""),
   );
   const [email, setEmail] = useState<string>(
     () =>
       kept?.email ?? (signIn?.via.kind === "email" ? signIn.via.email : (signedIn?.email ?? "")),
   );
-  useEffect(() => keepSignInDraft(connect, { address, about, email }));
+  useEffect(() => keepSignInDraft(connect, { address, about, email, ownServer }));
   // Asking again makes the code before it useless, which its mail does not say.
   const [renewed, setRenewed] = useState(false);
 
@@ -89,32 +107,39 @@ export function ConnectSignIn(props: {
     failed === undefined
       ? undefined
       : tShared(connectCodeRefusalWords(failed.refusal, failed.signIn));
-  if (about === undefined) {
+  const note =
+    refused !== undefined || signedIn === undefined || about !== undefined
+      ? refused
+      : t`This phone's sign-in to ${connectAddressName(signedIn.address)} has ended. Sign in again.`;
+  const service = about?.address ?? here;
+  if (service === undefined) {
     return (
       <AddressStep
         address={address}
         connect={connect}
-        note={
-          refused !== undefined || signedIn === undefined
-            ? refused
-            : t`This phone's sign-in to ${connectAddressName(signedIn.address)} has ended. Sign in again.`
-        }
+        note={note}
         onAddress={setAddress}
         onFound={setAbout}
         onPairInstead={props.onPairInstead}
+        onUseOctants={() => setOwnServer(false)}
       />
     );
   }
   return (
     <PersonStep
       about={about}
+      address={service}
       connect={connect}
       email={email}
-      note={refused}
+      note={note}
       offersProvider={props.offersProvider}
       onAsk={() => setRenewed(false)}
-      onChangeAddress={() => setAbout(undefined)}
+      onChangeAddress={() => {
+        setAbout(undefined);
+        setOwnServer(true);
+      }}
       onEmail={setEmail}
+      onFound={setAbout}
     />
   );
 }
@@ -126,14 +151,16 @@ function AddressStep(props: {
   readonly onAddress: (address: string) => void;
   readonly onFound: (about: ConnectAbout) => void;
   readonly onPairInstead: (() => void) | undefined;
+  /** Back to the service Octant comes with. */
+  readonly onUseOctants: () => void;
 }) {
   const { address, connect } = props;
   const { busy, problem, run, setProblem } = useStep();
   return (
     <ConnectStep
-      body={t("Your own, or that of someone you trust. Ogard Labs runs none.")}
+      body={t("Your own, or that of someone you trust.")}
       note={tShared(props.note)}
-      step={1}
+      progress={connectProgress("address", undefined)}
       title={t("Where is your Octant Connect?")}
     >
       <StepField
@@ -163,16 +190,35 @@ function AddressStep(props: {
         testID="mobile-connect-address"
         value={address}
       />
-      {props.onPairInstead === undefined ? null : (
-        <StepLinks
-          links={[
-            {
-              label: t("I have none. Pair with a code"),
-              onPress: props.onPairInstead,
-              testID: "mobile-connect-pair-instead",
-            },
-          ]}
-        />
+      {PUBLIC_OCTANT_CONNECT === undefined ? (
+        props.onPairInstead === undefined ? null : (
+          <StepLinks
+            links={[
+              {
+                label: t("I have none. Pair with a code"),
+                onPress: props.onPairInstead,
+                testID: "mobile-connect-pair-instead",
+              },
+            ]}
+          />
+        )
+      ) : (
+        <>
+          <StepNote
+            testID="mobile-connect-own-notifications"
+            words={t`Notifications still come through ${connectAddressName(PUBLIC_OCTANT_CONNECT)}, since only it can send to this app.`}
+          />
+          <StepLinks
+            disabled={busy}
+            links={[
+              {
+                label: t`Use ${connectAddressName(PUBLIC_OCTANT_CONNECT)}`,
+                onPress: props.onUseOctants,
+                testID: "mobile-connect-use-octants",
+              },
+            ]}
+          />
+        </>
       )}
     </ConnectStep>
   );
@@ -180,47 +226,65 @@ function AddressStep(props: {
 
 function PersonStep(props: {
   readonly connect: PhoneSignIn;
-  readonly about: ConnectAbout;
+  readonly address: ConnectAddress;
+  /** What the service said of itself; absent until the one Octant comes with is first asked. */
+  readonly about: ConnectAbout | undefined;
   readonly email: string;
   readonly note: string | undefined;
   readonly offersProvider: boolean;
   readonly onAsk: () => void;
   readonly onChangeAddress: () => void;
   readonly onEmail: (email: string) => void;
+  readonly onFound: (about: ConnectAbout) => void;
 }) {
-  const { about, connect, email } = props;
+  const { about, address, connect, email } = props;
   const { busy, problem, run, setProblem } = useStep();
-  const provider = props.offersProvider ? about.provider : undefined;
-  const name = connectAddressName(about.address);
-  const [passkey, setPasskey] = useState(false);
+  const provider = props.offersProvider ? about?.provider : undefined;
+  const name = connectAddressName(address);
+  // The service Octant comes with has passkeys, and is asked nothing just to say so.
+  const [passkey, setPasskey] = useState(about === undefined);
+  const known = about !== undefined;
   useEffect(() => {
+    if (!known) return;
     let live = true;
-    void connect.offersPasskey(about.address).then((offers) => {
+    void connect.offersPasskey(address).then((offers) => {
       if (live) setPasskey(offers);
     });
     return () => {
       live = false;
     };
-  }, [about.address, connect]);
+  }, [address, connect, known]);
+  /** Asks the service first what it is, where this is the first the person wants of it. */
+  const withService = async (
+    ask: (service: ConnectAbout) => Promise<string | undefined>,
+  ): Promise<string | undefined> => {
+    if (about !== undefined) return await ask(about);
+    const found = await connect.look(address);
+    if (found.status === "refused") return tShared(connectRefusalWords(found.kind));
+    props.onFound(found.value);
+    return await ask(found.value);
+  };
   const goToBrowser = (ask: PhoneSignIn["askPasskey"]) => () =>
-    void run(async () => {
-      const refusal = refusalWords(await ask(about));
-      if (refusal === undefined) void openConnectTrip((await connect.status()).signIn, connect);
-      return refusal;
-    });
+    void run(() =>
+      withService(async (service) => {
+        const refusal = refusalWords(await ask(service));
+        if (refusal === undefined) void openConnectTrip((await connect.status()).signIn, connect);
+        return refusal;
+      }),
+    );
   return (
     <ConnectStep
       body={
-        about.email
+        about?.email !== false
           ? t`${name} mails you an eight-digit code.`
           : t`${name} sends no mail. You print a code where it runs, for this address.`
       }
       note={tShared(props.note)}
-      step={2}
+      progress={connectProgress("person", address)}
       title={t("What is your email address?")}
     >
       <StepField
-        action={about.email ? t("Send code") : t("Continue")}
+        action={about?.email !== false ? t("Send code") : t("Continue")}
         busy={busy}
         input={{
           autoComplete: "email",
@@ -244,7 +308,9 @@ function PersonStep(props: {
               return t("That is not an email address.");
             }
             props.onAsk();
-            return refusalWords(await connect.askEmailCode(about, asked));
+            return await withService(async (service) =>
+              refusalWords(await connect.askEmailCode(service, asked)),
+            );
           })
         }
         problem={problem}
@@ -273,7 +339,7 @@ function PersonStep(props: {
         disabled={busy}
         links={[
           {
-            label: t("Use another Octant Connect"),
+            label: t("Use another server"),
             onPress: props.onChangeAddress,
             testID: "mobile-connect-change-address",
           },
@@ -290,7 +356,7 @@ function TripStep(props: { readonly connect: PhoneSignIn; readonly signIn: Conne
   return (
     <ConnectStep
       body={tShared(connectCodeWords(signIn))}
-      step={3}
+      progress={connectProgress("code", signIn.address)}
       testID="mobile-connect-trip"
       title={t("Finish in your browser")}
     >
@@ -349,7 +415,7 @@ function CodeStep(props: {
       note={
         props.renewed && mailed ? t("A new code was asked for. Only the newest works.") : undefined
       }
-      step={3}
+      progress={connectProgress("code", signIn.address)}
       title={mailed ? t("Type the code from the mail") : t("Enter the code")}
     >
       <StepField

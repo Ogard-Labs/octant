@@ -11,7 +11,7 @@ import {
 import { isConnectAddress } from "@octant/contracts/octant-connect";
 import { failureMessage } from "../lib/failureMessage";
 import { DeviceRow, DeviceRows } from "../remote/DeviceRows";
-import { SettingRow, SettingsSection, SettingsState } from "../settings/primitives";
+import { SettingRow, SettingsFold, SettingsSection, SettingsState } from "../settings/primitives";
 import { SettingsFormDialog } from "../settings/SettingsFormDialog";
 import type { HubAdministrationBridge, HubAdministrationOperation } from "../shell/hostBridge";
 import { OctantAlert } from "../ui/base/OctantAlert";
@@ -51,6 +51,9 @@ const ROUTE_COPY = {
   },
 } as const;
 
+const ONLY_YOUR_APP =
+  "Another server or your own keys reach only an app you built and signed yourself.";
+
 /** The published app's own Bundle ID, which Apple takes as the topic of every notification. */
 const APP_BUNDLE_ID = "app.octant.mobile";
 
@@ -70,7 +73,8 @@ interface PushSenderView {
   readonly route: keyof typeof ROUTE_COPY;
   /** The address of the service in use, unless it is the one Octant comes with. */
   readonly otherService: string | undefined;
-  readonly hasBuiltInService: boolean;
+  /** The address of the service Octant comes with; absent when it comes with none. */
+  readonly builtInService: string | undefined;
   readonly development: boolean;
   readonly ios: boolean;
   readonly android: boolean;
@@ -171,7 +175,7 @@ function readPushSenderStatus(body: unknown): PushSenderView | undefined {
     // A host from before there was a choice sends with its own keys.
     route: field(pushSender, "route") === "service" ? "service" : "own-key",
     otherService: typeof service === "string" && service !== builtIn ? service : undefined,
-    hasBuiltInService: typeof builtIn === "string",
+    builtInService: typeof builtIn === "string" ? builtIn : undefined,
     development: environment === "development",
     ios: ios === "stored",
     android: android === "stored",
@@ -441,12 +445,163 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
       </div>
     );
   } else {
+    // The service Octant comes with holds the published app's keys, so nobody
+    // with that app has a choice to make here.
+    const usesBuiltIn =
+      status.builtInService !== undefined &&
+      status.route === "service" &&
+      status.otherService === undefined;
+    const waysOut = (
+      <>
+        <SettingRow
+          description={
+            status.builtInService === undefined
+              ? ROUTE_COPY[status.route].fact
+              : `${ROUTE_COPY[status.route].fact} ${ONLY_YOUR_APP}`
+          }
+          more={ROUTE_COPY[status.route].more}
+          label="Send through"
+          scope="host"
+          settingId="host-push-route"
+        >
+          <span className="host-settings__controls" data-inline="true">
+            {status.otherService === undefined ? null : (
+              <OctantButton
+                disabled={busy}
+                onClick={() => void openAddressForm(status.otherService)}
+                size="sm"
+                variant="secondary"
+              >
+                Change address…
+              </OctantButton>
+            )}
+            <OctantSelectField
+              aria-label="Send through"
+              disabled={busy}
+              onValueChange={(next) => {
+                if (next === "address") void openAddressForm(undefined);
+                else void setRoute({ route: next === "own-key" ? "own-key" : "service" });
+              }}
+              options={[
+                ...(status.builtInService !== undefined
+                  ? [{ id: "built-in", label: "Octant's service" }]
+                  : []),
+                {
+                  id: "address",
+                  label:
+                    status.otherService === undefined
+                      ? "Octant Connect server…"
+                      : new URL(status.otherService).host,
+                },
+                { id: "own-key", label: "Your own keys" },
+              ]}
+              popupAlign="end"
+              triggerRef={routeOpener}
+              value={
+                status.route === "own-key"
+                  ? "own-key"
+                  : status.otherService === undefined
+                    ? "built-in"
+                    : "address"
+              }
+            />
+          </span>
+        </SettingRow>
+        {status.route === "service" ? null : (
+          <>
+            <SettingRow
+              description="For a build installed straight from Xcode, not from TestFlight or the App Store."
+              label="Development build"
+              scope="host"
+              settingId="host-push-development"
+            >
+              <OctantSwitch
+                checked={status.development}
+                disabled={busy}
+                label="Development build"
+                onCheckedChange={(development) => void setDevelopment(development)}
+              />
+            </SettingRow>
+            <SettingRow
+              description={`${status.ios ? "Stored" : "Not stored"}: the .p8 key from your Apple Developer account.`}
+              label="Apple push key"
+              scope="host"
+              settingId="host-push-apple"
+            >
+              <span className="host-settings__controls">
+                {status.ios ? (
+                  <OctantButton
+                    disabled={busy}
+                    onClick={() => void removeCredential("ios")}
+                    size="sm"
+                    variant="secondary"
+                  >
+                    Remove
+                  </OctantButton>
+                ) : null}
+                <OctantButton
+                  disabled={busy}
+                  onClick={() => {
+                    setProblem(undefined);
+                    setOpenForm("ios");
+                  }}
+                  ref={appleOpener}
+                  size="sm"
+                  variant="secondary"
+                >
+                  {status.ios ? "Replace key…" : "Add key…"}
+                </OctantButton>
+              </span>
+            </SettingRow>
+            <SettingRow
+              description={`${status.android ? "Stored" : "Not stored"}: the service-account JSON file from your Firebase project.`}
+              label="Google service account"
+              scope="host"
+              settingId="host-push-google"
+            >
+              <span className="host-settings__controls">
+                {status.android ? (
+                  <OctantButton
+                    disabled={busy}
+                    onClick={() => void removeCredential("android")}
+                    size="sm"
+                    variant="secondary"
+                  >
+                    Remove
+                  </OctantButton>
+                ) : null}
+                <OctantButton
+                  disabled={busy}
+                  onClick={() => {
+                    setProblem(undefined);
+                    setOpenForm("android");
+                  }}
+                  ref={googleOpener}
+                  size="sm"
+                  variant="secondary"
+                >
+                  {status.android ? "Replace account…" : "Add account…"}
+                </OctantButton>
+              </span>
+            </SettingRow>
+          </>
+        )}
+      </>
+    );
     body = (
       <>
         <div className="setgroup">
           <SettingRow
-            description={PHONE_NOTIFICATIONS_FACT}
-            more={PHONE_NOTIFICATIONS_MORE}
+            description={
+              usesBuiltIn
+                ? `${PHONE_NOTIFICATIONS_FACT} They go through ${new URL(status.builtInService).host}, which can't read the text.`
+                : PHONE_NOTIFICATIONS_FACT
+            }
+            more={
+              usesBuiltIn
+                ? `${PHONE_NOTIFICATIONS_MORE} ${ROUTE_COPY.service.more}`
+                : PHONE_NOTIFICATIONS_MORE
+            }
             focused={focusedSetting === "host-phone-notifications"}
             label="Send to paired phones"
             scope="host"
@@ -459,134 +614,19 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
               onCheckedChange={(enabled) => void setEnabled(enabled)}
             />
           </SettingRow>
-          <SettingRow
-            description={ROUTE_COPY[status.route].fact}
-            more={ROUTE_COPY[status.route].more}
-            label="Send through"
-            scope="host"
-            settingId="host-push-route"
-          >
-            <span className="host-settings__controls" data-inline="true">
-              {status.otherService === undefined ? null : (
-                <OctantButton
-                  disabled={busy}
-                  onClick={() => void openAddressForm(status.otherService)}
-                  size="sm"
-                  variant="secondary"
-                >
-                  Change address…
-                </OctantButton>
-              )}
-              <OctantSelectField
-                aria-label="Send through"
-                disabled={busy}
-                onValueChange={(next) => {
-                  if (next === "address") void openAddressForm(undefined);
-                  else void setRoute({ route: next === "own-key" ? "own-key" : "service" });
-                }}
-                options={[
-                  ...(status.hasBuiltInService
-                    ? [{ id: "built-in", label: "Octant's service" }]
-                    : []),
-                  {
-                    id: "address",
-                    label:
-                      status.otherService === undefined
-                        ? "Octant Connect server…"
-                        : new URL(status.otherService).host,
-                  },
-                  { id: "own-key", label: "Your own keys" },
-                ]}
-                popupAlign="end"
-                triggerRef={routeOpener}
-                value={
-                  status.route === "own-key"
-                    ? "own-key"
-                    : status.otherService === undefined
-                      ? "built-in"
-                      : "address"
-                }
-              />
-            </span>
-          </SettingRow>
-          {status.route === "service" ? null : (
-            <>
-              <SettingRow
-                description="For a build installed straight from Xcode, not from TestFlight or the App Store."
-                label="Development build"
-                scope="host"
-                settingId="host-push-development"
-              >
-                <OctantSwitch
-                  checked={status.development}
-                  disabled={busy}
-                  label="Development build"
-                  onCheckedChange={(development) => void setDevelopment(development)}
-                />
-              </SettingRow>
-              <SettingRow
-                description={`${status.ios ? "Stored" : "Not stored"}: the .p8 key from your Apple Developer account.`}
-                label="Apple push key"
-                scope="host"
-                settingId="host-push-apple"
-              >
-                <span className="host-settings__controls">
-                  {status.ios ? (
-                    <OctantButton
-                      disabled={busy}
-                      onClick={() => void removeCredential("ios")}
-                      size="sm"
-                      variant="secondary"
-                    >
-                      Remove
-                    </OctantButton>
-                  ) : null}
-                  <OctantButton
-                    disabled={busy}
-                    onClick={() => {
-                      setProblem(undefined);
-                      setOpenForm("ios");
-                    }}
-                    ref={appleOpener}
-                    size="sm"
-                    variant="secondary"
-                  >
-                    {status.ios ? "Replace key…" : "Add key…"}
-                  </OctantButton>
-                </span>
-              </SettingRow>
-              <SettingRow
-                description={`${status.android ? "Stored" : "Not stored"}: the service-account JSON file from your Firebase project.`}
-                label="Google service account"
-                scope="host"
-                settingId="host-push-google"
-              >
-                <span className="host-settings__controls">
-                  {status.android ? (
-                    <OctantButton
-                      disabled={busy}
-                      onClick={() => void removeCredential("android")}
-                      size="sm"
-                      variant="secondary"
-                    >
-                      Remove
-                    </OctantButton>
-                  ) : null}
-                  <OctantButton
-                    disabled={busy}
-                    onClick={() => {
-                      setProblem(undefined);
-                      setOpenForm("android");
-                    }}
-                    ref={googleOpener}
-                    size="sm"
-                    variant="secondary"
-                  >
-                    {status.android ? "Replace account…" : "Add account…"}
-                  </OctantButton>
-                </span>
-              </SettingRow>
-            </>
+          {status.builtInService === undefined ? (
+            waysOut
+          ) : (
+            <SettingsFold
+              title="Advanced"
+              {...(status.route === "own-key"
+                ? { state: "Sent with your own keys" }
+                : status.otherService === undefined
+                  ? {}
+                  : { state: `Sent through ${new URL(status.otherService).host}` })}
+            >
+              {waysOut}
+            </SettingsFold>
           )}
           {pushSenderRow}
           {/* Who receives them is the group's last row in the shared notice,

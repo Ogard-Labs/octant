@@ -1,6 +1,7 @@
 import { connectAddressName } from "@octant/client-runtime/connect-words";
 import type { ShellSettings } from "@octant/contracts/shell";
 import type { UserProfile } from "@octant/contracts/user-profile";
+import { PUBLIC_OCTANT_CONNECT } from "@octant/domain/public-octant-connect";
 import { useEffect, useRef, useState } from "react";
 import { useConnectAcceptDialog } from "../connect/ConnectAcceptDialog";
 import { ConnectComputerChoices } from "../connect/ConnectComputerChoices";
@@ -64,7 +65,11 @@ export function FirstRunConnect(props: FirstRunConnectProps) {
           <p className="setrow-hint">
             Sign in once and accept this computer, and your computers and phone reach each other at
             home and away.
-            {open ? null : " It needs an Octant Connect of your own, or of someone you trust."}
+            {open
+              ? null
+              : PUBLIC_OCTANT_CONNECT === undefined
+                ? " It needs an Octant Connect of your own, or of someone you trust."
+                : " All it takes is your email address."}
           </p>
           {open ? null : (
             <div className="setrow-control">
