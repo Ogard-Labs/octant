@@ -16,6 +16,7 @@ import { ImagePreviewModal } from "../ui/ImagePreviewModal";
 import { presentNativeFilePreview } from "../ui/octantNativeUi";
 import { transcriptTarget } from "../ui/transcriptLayout";
 import { imageDataUriFromBytes, writeFilePreviewCache } from "./filePreviewCache";
+import { t, tShared } from "../language/translate";
 
 export interface ThreadImageArtifactsProps {
   readonly threadKind: ImageJobThreadKind;
@@ -128,11 +129,11 @@ export function ThreadImageArtifacts(props: ThreadImageArtifactsProps) {
   return (
     <View style={styles.wrap} testID="mobile-thread-image-artifacts">
       {artifacts.map((artifact) => {
-        const label = formatScreenshotSafeLabel(artifact.label, 64) || "Generated image";
+        const label = formatScreenshotSafeLabel(artifact.label, 64) || t("Generated image");
         const busy = loadingId === artifact.attachmentId;
         return (
           <Pressable
-            accessibilityLabel={`Preview image: ${label}`}
+            accessibilityLabel={t`Preview image: ${label}`}
             accessibilityRole="button"
             disabled={busy}
             key={`${artifact.jobId}:${artifact.attachmentId}`}
@@ -152,7 +153,7 @@ export function ThreadImageArtifacts(props: ThreadImageArtifactsProps) {
           </Pressable>
         );
       })}
-      {error !== undefined ? <Text style={styles.error}>{error}</Text> : null}
+      {error !== undefined ? <Text style={styles.error}>{tShared(error)}</Text> : null}
       <ImagePreviewModal
         onClose={() => setOpened(undefined)}
         onOpenNativeViewer={() => void openInSystemViewer()}

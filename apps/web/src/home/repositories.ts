@@ -11,7 +11,7 @@ import {
   DEFAULT_GITHUB_REPOSITORY_PAGE_SIZE,
   loadGithubRepositories,
 } from "../code/githubRepositoriesReadAhead";
-import { describeGithubRemediation } from "../github/githubRemediation";
+import { describeGithubRemediation } from "@octant/client-runtime/github-remediation";
 
 const DEFAULT_GITHUB_HOST = "github.com";
 

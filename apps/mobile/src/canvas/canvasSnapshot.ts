@@ -11,6 +11,7 @@ import {
   whiteboardOutline,
   type WhiteboardPictureWords,
 } from "@octant/domain";
+import { tShared } from "../language/translate";
 
 const STATUS_MARK: Readonly<Record<CanvasPlanTaskStatus, string>> = {
   todo: "[ ]",
@@ -83,7 +84,7 @@ function formatBlock(
       const lines = [
         `### ${block.title} (Deck · ${entries.length} ${entries.length === 1 ? "slide" : "slides"})`,
         ...entries.map((entry, index) => {
-          const name = canvasDeckSlideTitle(entry, index + 1);
+          const name = tShared(canvasDeckSlideTitle(entry, index + 1));
           const takeaway = entry.slide.takeaway;
           return `${String(index + 1)}. ${name}${takeaway === undefined ? "" : ` — ${takeaway}`}`;
         }),

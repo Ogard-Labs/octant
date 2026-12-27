@@ -1,6 +1,7 @@
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { needsInboxAttention, rowsToReview } from "./inboxWorkPresentation";
 import { activeThreadState } from "./threadRowState";
+import { t } from "../language/translate";
 
 export type MobileInboxFilter = "all" | "urgent" | "decide" | "stuck" | "finished" | "failed";
 
@@ -12,14 +13,14 @@ export const MOBILE_INBOX_FILTERS: ReadonlyArray<{
 }> = [
   {
     id: "all",
-    label: "All",
-    empty: "Threads that need an answer, an approval or a look show up here.",
+    label: t("All"),
+    empty: t("Threads that need an answer, an approval or a look show up here."),
   },
-  { id: "urgent", label: "Urgent", empty: "Nothing urgent." },
-  { id: "decide", label: "Decide", empty: "No decisions waiting." },
-  { id: "stuck", label: "Stuck", empty: "Nothing stuck." },
-  { id: "finished", label: "Finished", empty: "No finished turns waiting." },
-  { id: "failed", label: "Failed", empty: "No failed turns." },
+  { id: "urgent", label: t("Urgent"), empty: t("Nothing urgent.") },
+  { id: "decide", label: t("Decide"), empty: t("No decisions waiting.") },
+  { id: "stuck", label: t("Stuck"), empty: t("Nothing stuck.") },
+  { id: "finished", label: t("Finished"), empty: t("No finished turns waiting.") },
+  { id: "failed", label: t("Failed"), empty: t("No failed turns.") },
 ];
 
 /** Stuck is every wait that is not a decision, as on the desktop. */
@@ -92,6 +93,13 @@ function waitingRank(row: MobileInboxRow, now: Date): number | undefined {
   }
 }
 
+type ThreadPlace = Pick<MobileInboxRow, "hostId" | "mode" | "threadId">;
+
+const isPlace = (row: MobileInboxRow, place: ThreadPlace) =>
+  String(row.hostId) === String(place.hostId) &&
+  row.mode === place.mode &&
+  String(row.threadId) === String(place.threadId);
+
 /**
  * The thread after `current` among those waiting on the person, in the
  * desktop's order: approvals, then questions, then failed turns, then finished
@@ -101,26 +109,25 @@ function waitingRank(row: MobileInboxRow, now: Date): number | undefined {
  */
 export function nextThreadNeedingYou(
   rows: ReadonlyArray<MobileInboxRow>,
-  current: Pick<MobileInboxRow, "hostId" | "mode" | "threadId"> | undefined,
-  options: { readonly now?: Date; readonly reachable?: (hostId: string) => boolean } = {},
+  current: ThreadPlace | undefined,
+  options: {
+    readonly now?: Date;
+    readonly reachable?: (hostId: string) => boolean;
+    /** A thread already in sight with this one, never the next to go to. */
+    readonly except?: ThreadPlace | undefined;
+  } = {},
 ): MobileInboxRow | undefined {
   const now = options.now ?? new Date();
+  const { except } = options;
   const ranked = rows.flatMap((row) => {
+    if (except !== undefined && isPlace(row, except)) return [];
     const rank = waitingRank(row, now);
     return rank === undefined || options.reachable?.(row.hostId) === false ? [] : [{ row, rank }];
   });
   // `ranked` is already a copy; the newer non-mutating sort is missing on Hermes.
   const waiting = ranked.sort((left, right) => left.rank - right.rank).map((entry) => entry.row);
   if (waiting.length === 0) return undefined;
-  const at =
-    current === undefined
-      ? -1
-      : waiting.findIndex(
-          (row) =>
-            String(row.hostId) === String(current.hostId) &&
-            row.mode === current.mode &&
-            String(row.threadId) === String(current.threadId),
-        );
+  const at = current === undefined ? -1 : waiting.findIndex((row) => isPlace(row, current));
   const next = waiting[(at + 1) % waiting.length];
   // The open thread alone is waiting: there is no other one to go to.
   return next !== undefined && at !== -1 && waiting.length === 1 ? undefined : next;

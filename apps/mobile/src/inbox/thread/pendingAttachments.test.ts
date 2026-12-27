@@ -3,7 +3,7 @@ import type { MobileModelOption } from "@octant/client-runtime";
 import {
   modelOptionForThread,
   pendingAttachmentsReducer,
-  releasedPreviews,
+  releasedCopies,
 } from "./pendingAttachments";
 
 const photo = { id: "att-1", displayName: "photo.png" };
@@ -38,7 +38,7 @@ describe("pending attachments", () => {
     const doc = { id: "att-2", displayName: "spec.pdf", mediaType: "application/pdf" };
     const waiting = [first, doc, second];
     const after = (event: Parameters<typeof pendingAttachmentsReducer>[1]) =>
-      releasedPreviews(waiting, pendingAttachmentsReducer(waiting, event));
+      releasedCopies(waiting, pendingAttachmentsReducer(waiting, event));
 
     expect(after({ type: "staged", attachments: [photo] })).toEqual([]);
     expect(after({ type: "remove", id: doc.id })).toEqual([]);

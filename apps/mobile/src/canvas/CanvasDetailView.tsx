@@ -69,6 +69,7 @@ import { copyCanvasSnapshot } from "./canvasSnapshot";
 import { reconcileChoiceAnswersState, type ChoiceAnswersSnapshot } from "./canvasChoiceState";
 import { InlineCanvasBlock } from "./InlineCanvasBlock";
 import { InlineChoiceQuickReply } from "./InlineChoiceQuickReply";
+import { t, tShared } from "../language/translate";
 
 export interface CanvasDetailViewProps {
   readonly transport: MobileRemoteTransport;
@@ -93,10 +94,10 @@ const LINK_EXPIRY_DAYS: ReadonlyArray<number> = [1, 7, 30, 90, 365];
 const NEVER_EXPIRES = "never";
 
 const SHARE_STATUS_LABEL: Readonly<Record<CanvasPublicShareRecord["status"], string>> = {
-  active: "Active",
-  expired: "Expired",
-  revoking: "Revoking",
-  revoked: "Revoked",
+  active: t("Active"),
+  expired: t("Expired"),
+  revoking: t("Revoking"),
+  revoked: t("Revoked"),
 };
 
 function expiryChoices(defaultDays: number): ReadonlyArray<number> {
@@ -106,7 +107,7 @@ function expiryChoices(defaultDays: number): ReadonlyArray<number> {
 }
 
 function expiryLabel(days: number): string {
-  return days === 1 ? "1 day" : `${days} days`;
+  return days === 1 ? t("1 day") : t`${days} days`;
 }
 
 /**
@@ -183,7 +184,7 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
       setPublicShares(shares);
       setPublicSharesError(undefined);
     } catch {
-      setPublicSharesError("Public links could not be read from this computer.");
+      setPublicSharesError(t("Public links could not be read from this computer."));
     }
   }, [canvasId, transport]);
 
@@ -199,7 +200,7 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
       return outcome.version;
     }
     setLoadError(
-      outcome.kind === "unavailable" ? outcome.reason : "This Canvas is not available here.",
+      outcome.kind === "unavailable" ? outcome.reason : t("This Canvas is not available here."),
     );
     return undefined;
   }, [canvasId, transport]);
@@ -279,7 +280,7 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
           setNetworkAllowed(undefined);
         }
       } catch {
-        if (active) setLoadError("Could not load this Canvas from the host.");
+        if (active) setLoadError(t("Could not load this Canvas from the host."));
       } finally {
         if (active) setLoading(false);
       }
@@ -324,7 +325,7 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
       setNotice(result.message);
       return false;
     } catch {
-      setNotice("Could not save board change on the host.");
+      setNotice(t("Could not save board change on the host."));
       return false;
     } finally {
       setBoardBusy(false);
@@ -342,7 +343,7 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
       issuedAt: decodeUtcTimestamp(new Date().toISOString()),
     });
     if (decoded._tag !== "Success") {
-      setTagError("Tags use letters, numbers, and hyphens.");
+      setTagError(t("Tags use letters, numbers, and hyphens."));
       return;
     }
     setTagBusy(true);
@@ -357,7 +358,7 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
         setTagError(result.message);
       }
     } catch {
-      setTagError("Could not update tag on this computer.");
+      setTagError(t("Could not update tag on this computer."));
     } finally {
       setTagBusy(false);
     }
@@ -397,7 +398,7 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
         setPublicLinkNotice(result.message);
       }
     } catch {
-      setPublicLinkNotice("Could not prepare public link.");
+      setPublicLinkNotice(t("Could not prepare public link."));
     } finally {
       setPublicLinkBusy(false);
     }
@@ -414,7 +415,7 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
         password.length > CANVAS_EXPORT_LINK_PASSWORD_MAX_CHARS)
     ) {
       setPublicLinkNotice(
-        `A password needs at least ${CANVAS_EXPORT_LINK_PASSWORD_MIN_CHARS} characters.`,
+        t`A password needs at least ${CANVAS_EXPORT_LINK_PASSWORD_MIN_CHARS} characters.`,
       );
       return;
     }
@@ -452,7 +453,9 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
                 : outcome.receipt.remoteId
             : undefined;
         setPublicLinkNotice(
-          receiptLocation === undefined ? "Public link published." : `Published ${receiptLocation}`,
+          receiptLocation === undefined
+            ? t("Public link published.")
+            : t`Published ${receiptLocation}`,
         );
         await loadShares();
       } else if (result.kind === "unrecorded") {
@@ -462,7 +465,7 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
         setPublicLinkNotice(result.message);
       }
     } catch {
-      setPublicLinkNotice("Could not publish public link.");
+      setPublicLinkNotice(t("Could not publish public link."));
     } finally {
       setPublicLinkBusy(false);
     }
@@ -486,7 +489,7 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
       await loadShares();
     } catch {
       setConfirmingRevokeId(undefined);
-      setPublicLinkNotice("The link could not be revoked.");
+      setPublicLinkNotice(t("The link could not be revoked."));
     } finally {
       setPublicLinkBusy(false);
     }
@@ -509,14 +512,14 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
         setNetworkMessage(result.message);
       }
     } catch {
-      setNetworkMessage("Could not update Canvas network access.");
+      setNetworkMessage(t("Could not update Canvas network access."));
     } finally {
       setNetworkBusy(false);
     }
   };
 
   const title = formatScreenshotSafeLabel(
-    version?.definition.title ?? props.initialTitle ?? "Canvas",
+    version?.definition.title ?? props.initialTitle ?? t("Canvas"),
   );
   const hasRunningDesign = version !== undefined && canvasHasRunningDesign(version);
   const hasActiveShare = publicShares?.shares.some((share) => share.status === "active") === true;
@@ -548,7 +551,11 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
         <ActivityIndicator color={colors.accent} style={styles.spinner} />
       ) : loadError !== undefined || version === undefined ? (
         <ListSection>
-          <ListNote last text={loadError ?? "This Canvas is unavailable."} tone={colors.danger} />
+          <ListNote
+            last
+            text={tShared(loadError) ?? t("This Canvas is unavailable.")}
+            tone={colors.danger}
+          />
         </ListSection>
       ) : (
         <>
@@ -557,7 +564,7 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
               {title}
             </Text>
             <Text style={[styles.meta, { color: colors.textTertiary }]}>
-              Version {version.sequence}
+              {t`Version ${version.sequence}`}
             </Text>
             <View style={styles.headerActions}>
               <ToolButton
@@ -571,7 +578,7 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
                 style={[styles.notice, { color: colors.textSecondary }]}
                 testID="mobile-canvas-notice"
               >
-                {notice}
+                {tShared(notice)}
               </Text>
             )}
           </View>
@@ -661,7 +668,7 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
                     style={[styles.helperText, { color: colors.danger }]}
                     testID="mobile-canvas-network-error"
                   >
-                    {networkMessage}
+                    {tShared(networkMessage)}
                   </Text>
                 )}
               </View>
@@ -688,7 +695,7 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
                       <Text style={[styles.tagText, { color: colors.textPrimary }]}>{tag}</Text>
                       {canMutate ? (
                         <Pressable
-                          accessibilityLabel={`Remove tag ${tag}`}
+                          accessibilityLabel={t`Remove tag ${tag}`}
                           accessibilityRole="button"
                           disabled={tagBusy}
                           hitSlop={6}
@@ -734,7 +741,7 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
                   style={[styles.helperText, { color: colors.danger }]}
                   testID="mobile-canvas-tag-error"
                 >
-                  {tagError}
+                  {tShared(tagError)}
                 </Text>
               )}
             </View>
@@ -745,9 +752,9 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
             title={MOBILE_COPY.canvasPublicLinksTitle}
           >
             {publicSharesError !== undefined ? (
-              <ListNote last text={publicSharesError} tone={colors.textSecondary} />
+              <ListNote last text={tShared(publicSharesError)} tone={colors.textSecondary} />
             ) : publicShares === undefined ? (
-              <ListNote last text="Reading public links…" tone={colors.textSecondary} />
+              <ListNote last text={t("Reading public links…")} tone={colors.textSecondary} />
             ) : (
               <View style={styles.paddedSection}>
                 {publicShares.shares.length === 0 ? (
@@ -773,9 +780,9 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
                           {[
                             SHARE_STATUS_LABEL[share.status],
                             share.expiresAt === null
-                              ? "Never expires"
-                              : `Expires ${share.expiresAt.slice(0, 10)}`,
-                            share.passwordProtected ? "Password" : undefined,
+                              ? t("Never expires")
+                              : t`Expires ${share.expiresAt.slice(0, 10)}`,
+                            share.passwordProtected ? t("Password") : undefined,
                           ]
                             .filter((part) => part !== undefined)
                             .join(" · ")}
@@ -845,9 +852,9 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
                     <Text style={[styles.rowHeading, { color: colors.textStrong }]}>
                       {approvalCard.destinationLabel}
                     </Text>
-                    <Text style={[styles.helperText, { color: colors.textSecondary }]}>
-                      Review before publishing to {publicShares.serviceUrl}.
-                    </Text>
+                    <Text
+                      style={[styles.helperText, { color: colors.textSecondary }]}
+                    >{t`Review before publishing to ${publicShares.serviceUrl}.`}</Text>
                     {approvalCard.destinationLinkTerms === undefined ? null : (
                       <>
                         <View style={styles.tagRow}>
@@ -910,7 +917,7 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
                                 },
                               ]}
                             >
-                              Never
+                              {t("Never")}
                             </Text>
                           </Pressable>
                         </View>
@@ -953,7 +960,7 @@ export function CanvasDetailView(props: CanvasDetailViewProps) {
                     style={[styles.helperText, { color: colors.textSecondary }]}
                     testID="mobile-canvas-public-link-notice"
                   >
-                    {publicLinkNotice}
+                    {tShared(publicLinkNotice)}
                   </Text>
                 )}
               </View>
@@ -996,7 +1003,7 @@ function CodeExcerptCard(props: {
 
 function formatScalar(value: string | number | boolean | null): string {
   if (value === null) return "—";
-  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value === "boolean") return value ? t("Yes") : t("No");
   return String(value);
 }
 
@@ -1024,8 +1031,8 @@ function CanvasDocumentNotes(props: { readonly prose: CanvasDocumentProse | unde
   const prose = props.prose;
   if (prose === undefined || prose.footnotes.notes.length === 0) return null;
   return (
-    <View accessibilityLabel="Notes" style={styles.notes}>
-      <Text style={[styles.rowHeading, { color: colors.textStrong }]}>Notes</Text>
+    <View accessibilityLabel={t("Notes")} style={styles.notes}>
+      <Text style={[styles.rowHeading, { color: colors.textStrong }]}>{t("Notes")}</Text>
       {prose.footnotes.notes.map((note) => (
         <Text key={note.number} style={[styles.noteText, { color: colors.textPrimary }]}>
           {`${String(note.number)}. ${canvasPlainProse(note.blockId, note.text, prose)}`}
@@ -1116,9 +1123,9 @@ function CanvasBlockBody(props: CanvasBlockSummaryProps) {
           label={block.label}
           last
           onPress={() =>
-            Alert.alert("Open link?", block.href, [
-              { text: "Cancel", style: "cancel" },
-              { text: "Open", onPress: () => void Linking.openURL(block.href) },
+            Alert.alert(t("Open link?"), block.href, [
+              { text: t("Cancel"), style: "cancel" },
+              { text: t("Open"), onPress: () => void Linking.openURL(block.href) },
             ])
           }
         />
@@ -1197,7 +1204,7 @@ function CanvasBlockBody(props: CanvasBlockSummaryProps) {
   }
   if (block.kind === "timeline") {
     return (
-      <ListSection title="Timeline">
+      <ListSection title={t("Timeline")}>
         {block.items.map((item, index) => (
           <ListRow
             detail={item.detail ?? item.startAt}
@@ -1221,7 +1228,7 @@ function CanvasBlockBody(props: CanvasBlockSummaryProps) {
     return <CodeExcerptCard code={block.code} label={range} language={String(block.language)} />;
   }
   if (block.kind === "pseudocode") {
-    return <CodeExcerptCard code={block.code} label="Pseudocode" />;
+    return <CodeExcerptCard code={block.code} label={t("Pseudocode")} />;
   }
   if (block.kind === "diff") {
     return (
@@ -1272,12 +1279,12 @@ function CanvasBlockBody(props: CanvasBlockSummaryProps) {
     );
   }
   if (block.kind === "map") {
-    const headerTitle = block.title ?? "Map";
+    const headerTitle = block.title ?? t("Map");
     const coords =
       block.center === undefined
         ? undefined
         : `${block.center.lat.toFixed(4)}, ${block.center.lng.toFixed(4)}${
-            block.zoom === undefined ? "" : ` · zoom ${String(block.zoom)}`
+            block.zoom === undefined ? "" : t` · zoom ${String(block.zoom)}`
           }`;
     return (
       <ListSection title={headerTitle}>
@@ -1291,7 +1298,7 @@ function CanvasBlockBody(props: CanvasBlockSummaryProps) {
         {coords === undefined ? null : (
           <ListRow
             icon="globe-outline"
-            label="Center"
+            label={t("Center")}
             last={block.markers.length === 0 && (block.routes?.length ?? 0) === 0}
             value={coords}
           />
@@ -1310,7 +1317,7 @@ function CanvasBlockBody(props: CanvasBlockSummaryProps) {
             detail={[route.distanceLabel, route.durationLabel].filter(Boolean).join(" · ")}
             icon="arrow-forward"
             key={String(route.routeId)}
-            label={route.label ?? `Route ${String(index + 1)}`}
+            label={route.label ?? t`Route ${String(index + 1)}`}
             last={index === arr.length - 1}
           />
         ))}
@@ -1331,7 +1338,7 @@ function CanvasBlockBody(props: CanvasBlockSummaryProps) {
   }
   if (block.kind === "image") {
     return (
-      <ListSection title={block.title ?? "Image"}>
+      <ListSection title={block.title ?? t("Image")}>
         <ListRow detail={block.caption ?? block.alt} icon="image-outline" label={block.alt} last />
       </ListSection>
     );
@@ -1342,7 +1349,7 @@ function CanvasBlockBody(props: CanvasBlockSummaryProps) {
         <ListSection title={block.title}>
           {block.frames.map((frame, index) => (
             <ListRow
-              detail={block.runsScript === true ? "Interactive prototype" : "Design frame"}
+              detail={block.runsScript === true ? t("Interactive prototype") : t("Design frame")}
               icon="layers-outline"
               key={String(frame.frameId)}
               label={frame.title}
@@ -1378,7 +1385,7 @@ function CanvasBlockBody(props: CanvasBlockSummaryProps) {
   if (block.kind === "table") {
     const previewRows = block.rows.slice(0, 25);
     return (
-      <ListSection title={`Table (${String(block.rows.length)} rows)`}>
+      <ListSection title={t`Table (${String(block.rows.length)} rows)`}>
         <ListNote
           last={previewRows.length === 0}
           text={block.columns.map((col) => col.label).join(" · ")}
@@ -1387,7 +1394,7 @@ function CanvasBlockBody(props: CanvasBlockSummaryProps) {
         {previewRows.map((row, index) => {
           const cells = canvasTableRowCells(row);
           const firstCell =
-            cells[0] === undefined ? `Row ${String(index + 1)}` : formatScalar(cells[0]);
+            cells[0] === undefined ? t`Row ${String(index + 1)}` : formatScalar(cells[0]);
           const rest = cells.slice(1).map(formatScalar).join(" · ");
           return (
             <ListRow
@@ -1401,7 +1408,7 @@ function CanvasBlockBody(props: CanvasBlockSummaryProps) {
         {block.rows.length > previewRows.length ? (
           <ListNote
             last
-            text={`+${String(block.rows.length - previewRows.length)} more rows`}
+            text={t`+${String(block.rows.length - previewRows.length)} more rows`}
             tone={colors.textSecondary}
           />
         ) : null}
@@ -1410,10 +1417,10 @@ function CanvasBlockBody(props: CanvasBlockSummaryProps) {
   }
   if (block.kind === "diagram") {
     return (
-      <ListSection title="Diagram">
+      <ListSection title={t("Diagram")}>
         <ListNote
           last
-          text={`${block.nodes.length} nodes · ${block.edges.length} edges`}
+          text={t`${block.nodes.length} nodes · ${block.edges.length} edges`}
           tone={colors.textSecondary}
         />
       </ListSection>
@@ -1421,8 +1428,8 @@ function CanvasBlockBody(props: CanvasBlockSummaryProps) {
   }
   if (block.kind === "chart") {
     return (
-      <ListSection title={block.title ?? "Chart"}>
-        <ListNote last text={`Chart (${block.chartType})`} tone={colors.textSecondary} />
+      <ListSection title={block.title ?? t("Chart")}>
+        <ListNote last text={t`Chart (${block.chartType})`} tone={colors.textSecondary} />
       </ListSection>
     );
   }
@@ -1444,7 +1451,7 @@ function CanvasBlockBody(props: CanvasBlockSummaryProps) {
     <ListSection title={block.kind.replace(/-/g, " ")}>
       <ListNote
         last
-        text="Open this Canvas on desktop to inspect this block in full."
+        text={t("Open this Canvas on desktop to inspect this block in full.")}
         tone={colors.textSecondary}
       />
     </ListSection>

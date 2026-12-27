@@ -24,8 +24,9 @@ import {
   type TerminalRow,
   type TerminalSnapshot,
 } from "./terminalScreen";
+import { TERMINAL_FONT_SIZE, useTextScale } from "../ui/textSizes";
+import { t } from "../language/translate";
 
-const FONT_SIZE = 12;
 /** Measured across this many cells, so a fraction of a point per cell is not lost. */
 const SAMPLE = "MMMMMMMMMMMMMMMMMMMM";
 /**
@@ -47,8 +48,6 @@ export interface TerminalViewProps {
   readonly testID?: string;
 }
 
-type Metrics = { readonly cellWidth: number; readonly lineHeight: number };
-
 /**
  * A shell's screen in the system's own text, one row per line in the mono
  * face, coloured from the theme's terminal palette. Tapping it brings up the
@@ -63,14 +62,15 @@ export function TerminalView(props: TerminalViewProps) {
   const { palette, minimumContrastRatio } = projection;
   // An estimate for the mono face until the sample is measured, so the rows
   // draw at once; only a measured size is reported to the host.
-  const [metrics, setMetrics] = useState<Metrics>();
-  const drawn: Metrics = metrics ?? {
-    cellWidth: FONT_SIZE * 0.6,
-    lineHeight: Math.ceil(FONT_SIZE * 1.4),
-  };
+  // The size is worked out here and the text drawn as it stands, so the rows,
+  // the cursor and the size the shell is told of all come from one number.
+  const fontSize = TERMINAL_FONT_SIZE * useTextScale("terminal");
+  const lineHeight = Math.ceil(fontSize * 1.4);
+  const [measuredCell, setMeasuredCell] = useState<number>();
+  const cellWidth = measuredCell ?? fontSize * 0.6;
   // Both layouts can arrive in one batch, before either state lands, so the
   // size is worked out from the latest of each kept here.
-  const latestMetrics = useRef<Metrics | undefined>(undefined);
+  const latestCell = useRef<number | undefined>(undefined);
   const latestFrame = useRef<{ width: number; height: number } | undefined>(undefined);
   const [control, setControl] = useState(false);
   const [findOpen, setFindOpen] = useState(false);
@@ -82,11 +82,11 @@ export function TerminalView(props: TerminalViewProps) {
   const { onSize } = props;
 
   const report = () => {
-    const next = latestMetrics.current;
+    const cell = latestCell.current;
     const box = latestFrame.current;
-    if (next === undefined || box === undefined) return;
-    const columns = Math.max(2, Math.floor((box.width - space.sm * 2) / next.cellWidth));
-    const rows = Math.max(2, Math.floor((box.height - space.sm * 2) / next.lineHeight));
+    if (cell === undefined || box === undefined) return;
+    const columns = Math.max(2, Math.floor((box.width - space.sm * 2) / cell));
+    const rows = Math.max(2, Math.floor((box.height - space.sm * 2) / lineHeight));
     const key = `${String(columns)}x${String(rows)}`;
     if (key === reported.current) return;
     reported.current = key;
@@ -94,11 +94,10 @@ export function TerminalView(props: TerminalViewProps) {
   };
 
   const measured = (event: LayoutChangeEvent) => {
-    const { width, height } = event.nativeEvent.layout;
+    const { width } = event.nativeEvent.layout;
     if (width === 0) return;
-    const next = { cellWidth: width / SAMPLE.length, lineHeight: Math.ceil(height) };
-    latestMetrics.current = next;
-    setMetrics(next);
+    latestCell.current = width / SAMPLE.length;
+    setMeasuredCell(latestCell.current);
     report();
   };
   const laidOut = (event: LayoutChangeEvent) => {
@@ -128,9 +127,9 @@ export function TerminalView(props: TerminalViewProps) {
 
   const textStyle = {
     fontFamily: fonts.mono,
-    fontSize: FONT_SIZE,
+    fontSize,
     letterSpacing: 0,
-    lineHeight: drawn.lineHeight,
+    lineHeight,
   } as const;
   const rows = props.snapshot.rows;
   const cursor = props.snapshot.cursor;
@@ -164,9 +163,9 @@ export function TerminalView(props: TerminalViewProps) {
 
   const handleTapLink = (link: TerminalDetectedLink) => {
     if (link.kind === "url") {
-      Alert.alert("Open link?", link.url, [
-        { text: "Cancel", style: "cancel" },
-        { text: "Open", onPress: () => void Linking.openURL(link.url) },
+      Alert.alert(t("Open link?"), link.url, [
+        { text: t("Cancel"), style: "cancel" },
+        { text: t("Open"), onPress: () => void Linking.openURL(link.url) },
       ]);
       return;
     }
@@ -184,14 +183,14 @@ export function TerminalView(props: TerminalViewProps) {
           testID="mobile-terminal-find-bar"
         >
           <TextInput
-            accessibilityLabel="Find in terminal output"
+            accessibilityLabel={t("Find in terminal output")}
             autoCapitalize="none"
             autoCorrect={false}
             onChangeText={(next) => {
               setFindQuery(next);
               setFindMatchPos(0);
             }}
-            placeholder="Find in scrollback…"
+            placeholder={t("Find in scrollback…")}
             placeholderTextColor={palette.brightBlack}
             style={[styles.findInput, { color: palette.foreground }]}
             testID="mobile-terminal-find-input"
@@ -205,7 +204,7 @@ export function TerminalView(props: TerminalViewProps) {
               : `${String(Math.min(findMatchPos, matchedRowIndices.length - 1) + 1)}/${String(matchedRowIndices.length)}`}
           </Text>
           <Pressable
-            accessibilityLabel="Previous match"
+            accessibilityLabel={t("Previous match")}
             accessibilityRole="button"
             disabled={matchedRowIndices.length === 0}
             onPress={() => stepMatch(-1)}
@@ -215,7 +214,7 @@ export function TerminalView(props: TerminalViewProps) {
             <Text style={[styles.findButtonLabel, { color: palette.foreground }]}>↑</Text>
           </Pressable>
           <Pressable
-            accessibilityLabel="Next match"
+            accessibilityLabel={t("Next match")}
             accessibilityRole="button"
             disabled={matchedRowIndices.length === 0}
             onPress={() => stepMatch(1)}
@@ -225,7 +224,7 @@ export function TerminalView(props: TerminalViewProps) {
             <Text style={[styles.findButtonLabel, { color: palette.foreground }]}>↓</Text>
           </Pressable>
           <Pressable
-            accessibilityLabel="Close find"
+            accessibilityLabel={t("Close find")}
             accessibilityRole="button"
             onPress={() => {
               setFindOpen(false);
@@ -251,6 +250,7 @@ export function TerminalView(props: TerminalViewProps) {
       >
         <Text
           accessibilityElementsHidden
+          allowFontScaling={false}
           importantForAccessibility="no-hide-descendants"
           onLayout={measured}
           style={[textStyle, styles.sample]}
@@ -262,10 +262,12 @@ export function TerminalView(props: TerminalViewProps) {
             alignItemsAtEnd
             contentContainerStyle={styles.content}
             data={rows}
-            estimatedItemSize={drawn.lineHeight}
+            estimatedItemSize={lineHeight}
             // A row is one line of the grid; its height never changes.
-            getFixedItemSize={() => drawn.lineHeight}
+            getFixedItemSize={() => lineHeight}
             initialScrollAtEnd
+            // The list keeps the heights it has worked out, so another size is another list.
+            key={lineHeight}
             keyExtractor={(row) => String(row.id)}
             maintainScrollAtEnd
             recycleItems
@@ -273,7 +275,7 @@ export function TerminalView(props: TerminalViewProps) {
             renderItem={({ item, index }) => (
               <TerminalLine
                 activeMatch={activeMatchRowIndex === index}
-                cellWidth={drawn.cellWidth}
+                cellWidth={cellWidth}
                 cursorColumn={cursor?.row === index ? cursor.column : undefined}
                 matched={matchedRowIndices.includes(index)}
                 minimumContrast={minimumContrastRatio}
@@ -354,6 +356,7 @@ const TerminalLine = memo(
         }
       >
         <Text
+          allowFontScaling={false}
           numberOfLines={1}
           onPress={primaryLink === undefined ? undefined : () => props.onTapLink(primaryLink)}
           style={[props.textStyle, { color: palette.foreground }]}
@@ -363,6 +366,7 @@ const TerminalLine = memo(
             const runLink = run.style.link;
             return (
               <Text
+                allowFontScaling={false}
                 key={index}
                 onPress={
                   runLink === undefined
@@ -422,12 +426,12 @@ const KEYS: ReadonlyArray<{
   readonly spoken: string;
   readonly key: TerminalKey;
 }> = [
-  { label: "esc", spoken: "Escape", key: "escape" },
-  { label: "tab", spoken: "Tab", key: "tab" },
-  { label: "←", spoken: "Left", key: "left" },
-  { label: "↑", spoken: "Up", key: "up" },
-  { label: "↓", spoken: "Down", key: "down" },
-  { label: "→", spoken: "Right", key: "right" },
+  { label: "esc", spoken: t("Escape"), key: "escape" },
+  { label: "tab", spoken: t("Tab"), key: "tab" },
+  { label: "←", spoken: t("Left"), key: "left" },
+  { label: "↑", spoken: t("Up"), key: "up" },
+  { label: "↓", spoken: t("Down"), key: "down" },
+  { label: "→", spoken: t("Right"), key: "right" },
 ];
 
 const CHARACTERS = ["|", "~", "/", "-", "*", "$"] as const;
@@ -462,7 +466,7 @@ function KeyRow(props: {
         testID="mobile-terminal-key-control"
       >
         <Text style={[label, props.control ? { color: colors.primaryForeground } : null]}>
-          ctrl
+          {t("ctrl")}
         </Text>
       </Pressable>
       <Pressable
@@ -484,7 +488,7 @@ function KeyRow(props: {
         <Text style={label}>{MOBILE_COPY.projectTerminalPaste}</Text>
       </Pressable>
       <Pressable
-        accessibilityLabel="Find in terminal"
+        accessibilityLabel={t("Find in terminal")}
         accessibilityRole="togglebutton"
         accessibilityState={{ checked: props.findOpen }}
         onPress={props.onToggleFind}
@@ -492,7 +496,7 @@ function KeyRow(props: {
         testID="mobile-terminal-key-find"
       >
         <Text style={[label, props.findOpen ? { color: colors.primaryForeground } : null]}>
-          find
+          {t("find")}
         </Text>
       </Pressable>
       {KEYS.map((key) => (

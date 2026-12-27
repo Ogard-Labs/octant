@@ -805,8 +805,10 @@ describe("CodeOverview", () => {
     );
 
     expect(await screen.findByText("6 threads · 3 need you · 1 finished")).toBeVisible();
-    expect(screen.getByText("Controller foundation").closest("article")).toHaveTextContent("Input");
-    expect(screen.getByText("Second thread").closest("article")).toHaveTextContent("Permission");
+    expect(screen.getByText("Controller foundation").closest("article")).toHaveTextContent(
+      "Needs you",
+    );
+    expect(screen.getByText("Second thread").closest("article")).toHaveTextContent("Needs you");
     expect(screen.getByText("Check the plan").closest("article")).toHaveTextContent("Needs you");
     expect(screen.getByText("Ship the parser").closest("article")).toHaveTextContent("Finished");
     expect(screen.getByText("Reconnect session").closest("article")).toHaveTextContent(

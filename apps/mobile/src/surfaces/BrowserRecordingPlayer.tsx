@@ -1,5 +1,6 @@
 import { typography, useTheme } from "../../design-system";
 import { Text } from "../ui/Text";
+import { t } from "../language/translate";
 
 export interface BrowserRecordingPlayerProps {
   readonly dataUrl: string;
@@ -14,8 +15,6 @@ export function BrowserRecordingPlayer(props: BrowserRecordingPlayerProps) {
     <Text
       style={{ color: colors.textSecondary, fontSize: typography.caption.fontSize }}
       testID={props.testID}
-    >
-      Recording ready ({props.label}) — play on iOS or Android.
-    </Text>
+    >{t`Recording ready (${props.label}) — play on iOS or Android.`}</Text>
   );
 }

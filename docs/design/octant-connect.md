@@ -10,7 +10,10 @@ and what a paired device may do; Connect changes neither.
 
 Ogard Labs runs no Connect service, and Octant has no default address for one.
 Everything in Octant works without it. See [Hosted Connect feasibility](#hosted-connect-feasibility)
-for the proposed alternative.
+for the proposed alternative. Keeping a person's artifacts on Connect, locked so
+that the service cannot read them, is designed and not built. The [Connect
+artifact library](connect-artifact-library.md) owns that, and the eight digits it
+needs where [accepting](#accept-once) shows six.
 
 ## What signing in gives
 
@@ -602,8 +605,9 @@ out.
   and Connect while they do not, and [moves between them by
   itself](hub-and-spokes.md#your-own-devices-through-the-hub). No request waits
   for an address that has gone silent. A refused key, or a failure after a
-  request may have left, is never retried through Connect. The window and
-  phone say **Through a relay** while it is in use.
+  request may have left, is never retried through Connect. The window says
+  **Through Octant Connect** while it is in use and draws it on its
+  [connections map](hub-and-spokes.md), and the phone says **Through a relay**.
 - **Recovery is per computer.** When a relay cannot open, the phone can
   retry the connection with the saved pairing. The relay cannot tell the
   phone whether the computer would accept it. If the computer refuses

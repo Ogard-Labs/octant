@@ -3,6 +3,7 @@ import { StyleSheet, View } from "react-native";
 import { radii, useTheme, withAlpha } from "../../design-system";
 import { useAppearance } from "../appearance/AppearanceContext";
 import { sidebarLayout, SIDEBAR_MIN } from "./columns";
+import { t } from "../language/translate";
 
 export function useSidebarWidth(width: number, taken: number) {
   const { preferences, setNavigation } = useAppearance();
@@ -37,8 +38,8 @@ export function SidebarGrip({ sidebar }: { readonly sidebar: SidebarWidth }) {
     <View
       accessible
       accessibilityRole="adjustable"
-      accessibilityLabel="Sidebar width"
-      accessibilityHint="Drag left or right to resize the sidebar"
+      accessibilityLabel={t("Sidebar width")}
+      accessibilityHint={t("Drag left or right to resize the sidebar")}
       accessibilityValue={{ min: SIDEBAR_MIN, max: sidebar.max, now: sidebar.width }}
       aria-valuemin={SIDEBAR_MIN}
       aria-valuemax={sidebar.max}

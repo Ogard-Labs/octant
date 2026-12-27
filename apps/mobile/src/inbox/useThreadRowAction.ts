@@ -9,6 +9,7 @@ import { hapticFailure, hapticSuccess } from "../ui/haptics";
 import { useMobileThreadActions } from "./MobileThreadsContext";
 import { afterThreadChange } from "./threadChanges";
 import type { ThreadRowLocalRun } from "./threadRowActions";
+import { t } from "../language/translate";
 
 /**
  * Sends one row action to its computer, and what the computer said if it
@@ -22,6 +23,8 @@ export function useThreadRowAction(input: {
   readonly onFailed: (message: string) => void;
   /** Where a rename asks for the new title; absent where no one asks. */
   readonly onAskTitle?: (() => void) | undefined;
+  /** Where a custom snooze asks for its time; absent where no one asks. */
+  readonly onAskWakeTime?: (() => void) | undefined;
 }): {
   readonly busy: boolean;
   readonly run: (action: MobileThreadRestAction | ThreadRowLocalRun) => void;
@@ -40,6 +43,10 @@ export function useThreadRowAction(input: {
         input.onAskTitle?.();
         return;
       }
+      if (action.kind === "ask-wake-time") {
+        input.onAskWakeTime?.();
+        return;
+      }
       if (transport === undefined || busy) return;
       setBusy(true);
       setMobileThreadRest({ transport, row, action })
@@ -56,8 +63,8 @@ export function useThreadRowAction(input: {
               const verb = action.pinned ? "pinned" : "unpinned";
               showThreadNotice({
                 text: action.pinned
-                  ? "Pinned. This thread won’t settle from inactivity."
-                  : "Unpinned.",
+                  ? t("Pinned. This thread won’t settle from inactivity.")
+                  : t("Unpinned."),
                 ...(result.version === undefined
                   ? {}
                   : { undo: { verb, rows: [afterThreadChange(row, result)] } }),
@@ -65,14 +72,14 @@ export function useThreadRowAction(input: {
             } else if (action.kind === "put-away" || action.kind === "archive") {
               const verb = action.kind === "put-away" ? "settled" : "archived";
               showThreadNotice({
-                text: `Thread ${verb}`,
+                text: t`Thread ${verb}`,
                 undo: { verb, rows: [afterThreadChange(row, result)] },
               });
             }
             input.onDone(action);
           },
           () => {
-            input.onFailed("The computer didn’t confirm the change. Check the refreshed list.");
+            input.onFailed(t("The computer didn’t confirm the change. Check the refreshed list."));
             void refresh();
           },
         )

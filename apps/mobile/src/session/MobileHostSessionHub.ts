@@ -11,6 +11,7 @@ import {
   type RemoteSessionBridgeState,
 } from "@octant/client-runtime";
 import type { MobileHostRegistration } from "../hosts/HostRegistry";
+import { t } from "../language/translate";
 
 /** In memory across vault locks. Never retain a session, key material or failure payload. */
 export type MobilePairingRefusals = Map<string, "unauthorized" | "incompatible">;
@@ -270,9 +271,9 @@ export function createMobileHostSessionHub(input: {
         const supervisorStatus = slot.supervisor.status();
         const supervisorDetail =
           supervisorStatus.kind === "waiting-to-retry"
-            ? "Reconnecting to this host."
+            ? t("Reconnecting to this host.")
             : supervisorStatus.kind === "offline"
-              ? "Waiting for the network."
+              ? t("Waiting for the network.")
               : undefined;
         const detailParts: ReadonlyArray<string> = [detail, supervisorDetail].filter(
           (value): value is string => value !== undefined,

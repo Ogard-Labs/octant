@@ -955,3 +955,68 @@ it("inserts thread links and enterprise pull request URLs into a new draft witho
   expect(onChangeText).toHaveBeenLastCalledWith("https://forge.example.com/team/octant/pull/12");
   expect(onSubmit).not.toHaveBeenCalled();
 });
+
+it("names Send for what it does while a turn runs, and gives the other way by hold, action and key", async () => {
+  const onSubmit = vi.fn();
+  const onOther = vi.fn();
+  const sendChoice = {
+    label: "Send into the running turn",
+    hint: "Offered to the running turn.",
+    menuLabel: "While a turn runs",
+    other: { label: "Queue for the next turn", onSend: onOther },
+  };
+  const running = { busy: true, queues: true, onSubmit, sendChoice, value: "Shorter, please" };
+  await draw(running);
+  const send = () => host.querySelector<HTMLElement>('[data-testid="mobile-composer-send"]');
+  expect(send()?.getAttribute("aria-label")).toBe("Send into the running turn");
+  expect(all("mobile-composer-send-hint")[0]?.textContent).toBe("Offered to the running turn.");
+  await act(async () => send()?.click());
+  expect([onSubmit.mock.calls.length, onOther.mock.calls.length]).toEqual([1, 0]);
+
+  const returnKey = (keys: KeyboardEventInit) =>
+    act(async () =>
+      host
+        .querySelector("textarea")
+        ?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, ...keys })),
+    );
+  await returnKey({});
+  await returnKey({ metaKey: true });
+  await returnKey({ ctrlKey: true });
+  expect([onSubmit.mock.calls.length, onOther.mock.calls.length]).toEqual([2, 2]);
+
+  vi.useFakeTimers();
+  await act(async () => {
+    send()?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
+    await vi.advanceTimersByTimeAsync(700);
+  });
+  const other = document.querySelector<HTMLElement>(
+    '[data-testid="mobile-composer-send-menu-send-other"]',
+  );
+  expect(other?.textContent).toContain("Queue for the next turn");
+  await act(async () => other?.click());
+  expect(onOther).toHaveBeenCalledTimes(3);
+  expect(onSubmit).toHaveBeenCalledTimes(2);
+});
+
+it("sends as usual with Command-Return when a message can only go one way", async () => {
+  const onSubmit = vi.fn();
+  const commandReturn = () =>
+    act(async () =>
+      host
+        .querySelector("textarea")
+        ?.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true }),
+        ),
+    );
+  await draw({ onSubmit, value: "Fix search" });
+  await commandReturn();
+  await draw({
+    onSubmit,
+    value: "/compact",
+    busy: true,
+    queues: true,
+    sendChoice: { label: "Queue for the next turn", hint: "", menuLabel: "While a turn runs" },
+  });
+  await commandReturn();
+  expect(onSubmit).toHaveBeenCalledTimes(2);
+});

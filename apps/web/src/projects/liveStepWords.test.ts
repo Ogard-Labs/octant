@@ -37,13 +37,13 @@ describe("a working row's activity in plain words", () => {
     );
   });
 
-  it("says a web read, a plan update and any other tool in words, and a parked turn by what it waits for", () => {
+  it("says a web read, a plan update and any other tool in words, and a turn parked on the person as Needs you", () => {
     expect(liveStepWords({ kind: "tool", tool: "WebFetch" })).toBe("Reading a web page");
     expect(liveStepWords({ kind: "tool", tool: "TodoWrite" })).toBe("Updating the plan");
     expect(liveStepWords({ kind: "tool", tool: "mcp__github__create_pull_request" })).toBe(
       "Using create pull request (github)",
     );
-    expect(liveStepWords({ kind: "waiting", reason: "approval" })).toBe("Permission");
-    expect(liveStepWords({ kind: "waiting", reason: "user-input" })).toBe("Input");
+    expect(liveStepWords({ kind: "waiting", reason: "approval" })).toBe("Needs you");
+    expect(liveStepWords({ kind: "waiting", reason: "user-input" })).toBe("Needs you");
   });
 });

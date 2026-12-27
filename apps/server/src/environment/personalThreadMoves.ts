@@ -74,6 +74,12 @@ interface MoveOptions {
     timeoutMs: number,
   ) => Promise<PersonalMoveReply | undefined>;
   readonly admitsCheckpoint?: (windowId: WindowId, move: PersonalMove) => boolean;
+  /**
+   * Whether a device is still one this host's own person paired directly at
+   * Full. Read at every check, so a revoke, a lower level or a pause stops a
+   * move the device started. Absent, no device may move a thread.
+   */
+  readonly personDevice?: (deviceId: string) => boolean;
   readonly threadHandOffProvider?: ThreadHandOffProviderPort;
   readonly summaryTimeoutMs?: number;
   readonly localName?: () => string;
@@ -133,6 +139,19 @@ const supersedesCheckpoint = (previous: PersonalMove, incoming: PersonalMove) =>
     (previous.revision === incoming.revision &&
       previous.checkpoint.takenAt >= incoming.checkpoint.takenAt));
 const denied = { status: "refused" } as const;
+/**
+ * What a device may ask of one thread's move. Checkpoints, Git handovers and
+ * the files of an earlier conversation stay with a window on this host.
+ */
+const DEVICE_MOVE_COMMANDS: ReadonlySet<PersonalMoveCommand["kind"]> = new Set([
+  "inspect",
+  "preview",
+  "confirm",
+  "retry",
+  "cancel",
+]);
+export const isDeviceMoveCommand = (command: PersonalMoveCommand): boolean =>
+  DEVICE_MOVE_COMMANDS.has(command.kind);
 const refuse = (message: string): PersonalMoveResult => ({ status: "refused", message });
 const digest = (text: string) => createHash("sha256").update(text).digest("hex");
 const reviewOf = ({
@@ -1479,17 +1498,43 @@ export class PersonalThreadMoves {
     }
   }
 
+  /**
+   * Runs one move command for this host's own person: at a window here, or on
+   * a device they paired directly at Full (maintainer request, 2026-12-26). The
+   * journal names the device, never a window.
+   */
   async command(
     command: PersonalMoveCommand,
     actor: EventActor,
-    current: () => boolean,
+    admitted: () => boolean,
     windowId?: WindowId,
   ): Promise<PersonalMoveResult> {
-    const { self, send } = this.#options;
     const unavailable = refuse(
       "Check the connection, move permissions and the other computer’s provider, then try again.",
     );
-    if (!current() || actor.kind !== "local-user") return unavailable;
+    if (actor.kind === "local-user")
+      return this.#command(command, actor, admitted, windowId, unavailable);
+    const { personDevice } = this.#options;
+    if (
+      actor.kind !== "remote-device" ||
+      !personDevice ||
+      !isDeviceMoveCommand(command) ||
+      String(windowId) !== String(actor.deviceId)
+    )
+      return unavailable;
+    const current = () => admitted() && personDevice(String(actor.deviceId));
+    return this.#command(command, actor, current, windowId, unavailable);
+  }
+
+  async #command(
+    command: PersonalMoveCommand,
+    actor: EventActor,
+    current: () => boolean,
+    windowId: WindowId | undefined,
+    unavailable: PersonalMoveResult,
+  ): Promise<PersonalMoveResult> {
+    const { self, send } = this.#options;
+    if (!current()) return unavailable;
     if (command.kind === "list-checkpoints" || command.kind === "continue-checkpoint")
       return windowId
         ? this.#checkpointHome(command, actor, current, windowId).catch(() => unavailable)
@@ -2010,7 +2055,7 @@ export class PersonalThreadMoves {
           this.#durable(() =>
             this.#record(true, head, { phase: "complete", move, destinationThreadId }, actor),
           );
-          // The paired window submits a normal turn under its own authority.
+          // The paired window or device submits a normal turn under its own authority.
           // No retry, duplicate confirmation or status read may send it again.
           if (
             command.kind === "confirm" &&

@@ -4,6 +4,7 @@ import {
   type MobileSubagent,
 } from "@octant/client-runtime";
 import { RUN_STATUS_PRESENTATION } from "@octant/theme/work-presentation";
+import { t, tShared, tSpan } from "../language/translate";
 
 export type SubagentTone = "working" | "done" | "failed" | "stopped";
 
@@ -14,23 +15,23 @@ export function subagentStatus(status: string): {
 } {
   switch (status) {
     case "queued":
-      return { label: RUN_STATUS_PRESENTATION.queued.label, tone: "working" };
+      return { label: tShared(RUN_STATUS_PRESENTATION.queued.label), tone: "working" };
     case "starting":
-      return { label: RUN_STATUS_PRESENTATION.starting.label, tone: "working" };
+      return { label: tShared(RUN_STATUS_PRESENTATION.starting.label), tone: "working" };
     case "running":
-      return { label: RUN_STATUS_PRESENTATION.running.label, tone: "working" };
+      return { label: tShared(RUN_STATUS_PRESENTATION.running.label), tone: "working" };
     case "waiting":
-      return { label: RUN_STATUS_PRESENTATION.waiting.label, tone: "working" };
+      return { label: tShared(RUN_STATUS_PRESENTATION.waiting.label), tone: "working" };
     case "completed":
-      return { label: RUN_STATUS_PRESENTATION.completed.label, tone: "done" };
+      return { label: tShared(RUN_STATUS_PRESENTATION.completed.label), tone: "done" };
     case "failed":
-      return { label: RUN_STATUS_PRESENTATION.failed.label, tone: "failed" };
+      return { label: tShared(RUN_STATUS_PRESENTATION.failed.label), tone: "failed" };
     case "cancelled":
-      return { label: RUN_STATUS_PRESENTATION.cancelled.label, tone: "stopped" };
+      return { label: tShared(RUN_STATUS_PRESENTATION.cancelled.label), tone: "stopped" };
     case "interrupted":
-      return { label: RUN_STATUS_PRESENTATION.interrupted.label, tone: "failed" };
+      return { label: tShared(RUN_STATUS_PRESENTATION.interrupted.label), tone: "failed" };
     default:
-      return { label: "Unknown", tone: "stopped" };
+      return { label: t("Unknown"), tone: "stopped" };
   }
 }
 
@@ -44,10 +45,10 @@ export function subagentRunTime(subagent: MobileSubagent, now: number): string {
   const ended = mobileSubagentIsActive(subagent.status) ? now : Date.parse(subagent.updatedAt);
   const seconds = Math.max(0, Math.floor((ended - started) / 1_000));
   if (!Number.isFinite(seconds)) return "";
-  if (seconds < 60) return `${seconds}s`;
+  if (seconds < 60) return tSpan(`${seconds}s`);
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ${seconds % 60}s`;
-  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+  if (minutes < 60) return tSpan(`${minutes}m ${seconds % 60}s`);
+  return tSpan(`${Math.floor(minutes / 60)}h ${minutes % 60}m`);
 }
 
 function capitalized(value: string): string {
@@ -85,7 +86,7 @@ export function subagentTitle(subagent: MobileSubagent): string {
     .split("\n")
     .find((part) => part.trim().length > 0)
     ?.trim();
-  return line ?? "Subagent";
+  return line ?? t("Subagent");
 }
 
 /**
@@ -117,9 +118,9 @@ export function subagentsPillLabel(subagents: ReadonlyArray<MobileSubagent>): st
     else finished += 1;
   }
   return [
-    working > 0 ? `${working} working` : undefined,
-    failed > 0 ? `${failed} failed` : undefined,
-    finished > 0 ? `${finished} finished` : undefined,
+    working > 0 ? t`${working} working` : undefined,
+    failed > 0 ? t`${failed} failed` : undefined,
+    finished > 0 ? t`${finished} finished` : undefined,
   ]
     .filter((part): part is string => part !== undefined)
     .join(" · ");

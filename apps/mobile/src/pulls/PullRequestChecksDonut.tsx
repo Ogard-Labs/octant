@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { StyleSheet, View } from "react-native";
 import { radii, useTheme } from "../../design-system";
+import { t } from "../language/translate";
 
 export interface PullRequestChecksDonutProps {
   readonly passed: number;
@@ -43,7 +44,7 @@ export function PullRequestChecksDonut(props: PullRequestChecksDonutProps) {
 
   return (
     <View
-      accessibilityLabel={`${String(props.passed)} of ${String(props.total)} checks passing`}
+      accessibilityLabel={t`${String(props.passed)} of ${String(props.total)} checks passing`}
       style={styles.track}
       testID="mobile-pr-checks-donut"
     >

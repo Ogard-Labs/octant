@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
-import { StyleSheet, useWindowDimensions, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { space } from "../../design-system";
+import { useTextScale } from "../ui/textSizes";
 
 /**
  * Tiles in rows that fill the width they are given: as many as fit, all the
@@ -13,7 +14,7 @@ export function TileGrid(props: {
   readonly accessibilityLabel?: string;
   readonly testID?: string;
 }) {
-  const { fontScale } = useWindowDimensions();
+  const fontScale = useTextScale();
   const [room, setRoom] = useState(0);
   const least = props.least * Math.max(1, fontScale);
   const columns = Math.max(2, Math.floor((room + GAP) / (least + GAP)));

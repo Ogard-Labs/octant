@@ -24,6 +24,7 @@ import {
 } from "./todosPresentation";
 import { PageScroll } from "../navigation/pageScroll";
 import { ScreenBody } from "../navigation/ScreenBody";
+import { t, tShared } from "../language/translate";
 
 /** The host's change feed does not reach the phone; it reads while in front. */
 const REREAD_MS = 30_000;
@@ -226,7 +227,7 @@ export function TodosScreen(props: TodosScreenProps) {
   const row = (todo: Todo, last: boolean) => (
     <ListRow
       accessibilityLabel={
-        todo.state === "done" ? `Open ${todo.title} again` : `Tick off ${todo.title}`
+        todo.state === "done" ? t`Open ${todo.title} again` : t`Tick off ${todo.title}`
       }
       detail={mobileTodoDetail(todo, { unlinked: props.unlinked.has(String(todo.id)) })}
       icon={todo.state === "done" ? "checkmark-circle" : "ellipse-outline"}
@@ -269,7 +270,7 @@ export function TodosScreen(props: TodosScreenProps) {
             />
             {canQuickAdd ? (
               <Pressable
-                accessibilityLabel="Add to-do"
+                accessibilityLabel={t("Add to-do")}
                 accessibilityRole="button"
                 onPress={() => void add()}
                 style={({ pressed }) => [
@@ -284,7 +285,7 @@ export function TodosScreen(props: TodosScreenProps) {
           </View>
           {problem === undefined ? null : (
             <Text accessibilityRole="alert" style={styles.note}>
-              {problem}
+              {tShared(problem)}
             </Text>
           )}
           {transport === undefined ? (
@@ -322,7 +323,7 @@ export function TodosScreen(props: TodosScreenProps) {
         visible={actionTodo !== undefined}
       >
         <View style={styles.actions}>
-          {problem === undefined ? null : <Text style={styles.note}>{problem}</Text>}
+          {problem === undefined ? null : <Text style={styles.note}>{tShared(problem)}</Text>}
           <ListSection>
             <ListRow
               icon="play-outline"

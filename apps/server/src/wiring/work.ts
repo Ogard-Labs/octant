@@ -73,6 +73,7 @@ import {
   LOCAL_HOST_ID,
   personalSignInRefusals,
   type AutomationRunReference,
+  type CodeThread,
   type MessageSender,
   PLAN_APPROVED_TURN_PROMPT,
   RUNTIME_STARTED_TURN_PROMPT,
@@ -100,6 +101,8 @@ import {
   serverWorkProjectOf,
 } from "../serverProjects/serverWorkThreads";
 import { ThreadMessageQueueService } from "../messageQueue/threadMessageQueueService";
+import { threadWithActiveTurnPosture } from "../code/codeOperationRuntime";
+import { createPersonSteering } from "../messageQueue/deviceSteering";
 import { createThreadMessageQueuePort } from "../messageQueue/threadMessageQueuePorts";
 import { journalThreadMessageSteered } from "../messageQueue/threadMessageSteeredRecord";
 import { createThreadMessageQueueAuthority } from "../messageQueue/threadMessageQueueAuthority";
@@ -223,10 +226,12 @@ import {
   THREAD_MENTION_UNREADABLE_CONTEXT,
   WORK_GOAL_LOOP_CEILING,
   chatTurnRunning,
+  permissionModeOf,
   permissionModeOfWorkAccess,
   readsAsWorkCoordinator,
   workProjectNewThreadAccess,
   workThreadAccessOf,
+  workThreadAccessOfMode,
 } from "@octant/domain";
 import {
   boardRuntimeActivityFromTurnsAndSignals,
@@ -328,6 +333,7 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
     | "videoOffers"
     | "isPairedDeviceScope"
     | "isRestrictedDeviceScope"
+    | "codeActiveTurns"
     | "liveTurns"
     | "onWindowRevoked"
     | "routineProposalService"
@@ -385,6 +391,7 @@ export type WorkDependencies = Pick<ServerStart, "persistence"> & {
   Pick<ComputerUseWiring, "computerToolsFor" | "computerUseTools" | "threadDesktopDestination"> &
   Pick<
     WorkspaceWiring,
+    | "authorizeGoalLoopThread"
     | "authorizeWorkThreadForWindow"
     | "contextHarness"
     | "gitObservationPort"
@@ -492,6 +499,7 @@ export function wireWork(deps: WorkDependencies) {
     conversationInputTransfer,
     agentRunPersistence,
     agentsManagedToolsFor,
+    authorizeGoalLoopThread,
     authorizeWorkThreadForWindow,
     automationEventStore,
     browserAuthority,
@@ -534,6 +542,7 @@ export function wireWork(deps: WorkDependencies) {
     imageJobService,
     videoJobService,
     linearIssueContextService,
+    codeActiveTurns,
     liveTurns,
     managedWorktreeReceipts,
     managedWorktreeSetReceipts,
@@ -2489,6 +2498,9 @@ export function wireWork(deps: WorkDependencies) {
                   authority.generation === documentOwner.generation &&
                   !isPairedDeviceScope(input.windowId) &&
                   !isRestrictedDeviceScope(input.windowId) &&
+                  // Only a window's turn has this tool, so a turn that took
+                  // a paired device's message no longer does.
+                  !liveTurns.heldToDevice(String(input.thread.id)) &&
                   authorizeWorkThreadForWindow({
                     windowId: input.windowId,
                     threadId: String(input.thread.id),
@@ -3273,7 +3285,7 @@ export function wireWork(deps: WorkDependencies) {
     const goalLoopRoutes = createGoalLoopRouteHandler({
       service: goalLoopService,
       windowAuthorityStore,
-      authorizeThread: authorizeWorkThreadForWindow,
+      authorizeThread: authorizeGoalLoopThread,
     });
     // A goal loop schedules its own rounds, so a person's pause of the
     // thread's harness session must stop it too; it stays paused until a
@@ -3908,10 +3920,36 @@ export function wireWork(deps: WorkDependencies) {
       attachments: queueAttachments,
       steering: {
         liveTurn: (threadId) => liveTurns.answeringConnection(threadId),
-        isPersonWindow: (windowId) =>
-          !isPairedDeviceScope(windowId) && !isRoutineHostScope(windowId),
+        admit: createPersonSteering({
+          isLocalWindowLive: (windowId) => windowAuthorityStore.listWindowIds().includes(windowId),
+          isPairedDevice: isPairedDeviceScope,
+          isRestrictedDevice: isRestrictedDeviceScope,
+          levels: (scope, windowId) => {
+            if (scope.mode === "chat") return "none";
+            if (scope.mode === "work") {
+              const running = workTurnService.runningTurnAccess(String(scope.threadId));
+              const own = workThreadProjection.read(decodeWorkThreadId(scope.threadId))?.access;
+              return running === undefined || own === undefined ? undefined : { running, own };
+            }
+            const turn = codeActiveTurns.get(String(scope.threadId));
+            const thread = persistence.readCodeThread(decodeCodeThreadId(scope.threadId));
+            if (turn === undefined || thread === undefined) return undefined;
+            const levelOf = (code: CodeThread) => workThreadAccessOfMode(permissionModeOf(code));
+            return {
+              // As the turn runs: with its own window's session grant.
+              running: levelOf(
+                threadWithActiveTurnPosture(
+                  codeSessionAuthority.effectiveThread(turn.windowId, thread),
+                  codeActiveTurns,
+                ),
+              ),
+              own: levelOf(codeSessionAuthority.effectiveThread(windowId, thread)),
+            };
+          },
+          holdToDevice: (threadId) => liveTurns.holdToDevice(threadId),
+        }),
         // The turn that took the message was running when the runtime accepted it.
-        recordSteered: ({ scope, messageId, body, typedByPerson, sender }) => {
+        recordSteered: ({ scope, messageId, windowId, body, typedByPerson, sender }) => {
           const threadId = String(scope.threadId);
           const recorded = recordMessageInTurn({
             mode: scope.mode,
@@ -3919,6 +3957,15 @@ export function wireWork(deps: WorkDependencies) {
             messageId: String(messageId),
             body,
             sender,
+            // A device's message names the device, as its queue changes do.
+            ...(isPairedDeviceScope(windowId)
+              ? {
+                  actor: eventActorForPrincipal({
+                    kind: "remote-device",
+                    deviceId: String(windowId),
+                  }),
+                }
+              : {}),
           });
           // The message is its own mark: it entered a turn the person did not
           // start with it, so only its own mark makes it their typed words.

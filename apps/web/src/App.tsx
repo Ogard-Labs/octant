@@ -38,6 +38,8 @@ import {
   workspaceDockTabId,
 } from "./dockModules/workspaceDockTab";
 import { useMenuBarThread } from "./shell/useMenuBarThread";
+import { botStatus } from "./bots/botStatus";
+import { MenuBarNavigator, useNavigatorWindow } from "./navigator/MenuBarNavigator";
 import {
   MODEL_CHOICE_CHANGED,
   holdBackLinkedModel,
@@ -100,6 +102,7 @@ import {
 } from "@octant/client-runtime/work-thread-client";
 import { threadPaneActions } from "./app/threadPaneActions";
 import { useNewThreadDraftSession } from "./app/useNewThreadDraftSession";
+import { useRailPins } from "./app/useRailPins";
 import { readerPresentation, useWorkspaceReaders } from "./app/useWorkspaceReaders";
 import { useWorkSettings } from "./work/useWorkSettings";
 import { draftWorkMode } from "./work/draftWorkAccess";
@@ -446,7 +449,7 @@ import {
   resolveWorkDraftChoice,
   unresolvedDraftProjectMessage,
 } from "./shell/draftThreadResolution";
-import type { RepositoryIssueRow } from "./github/readIssuesAcrossRepositories";
+import type { RepositoryIssueRow } from "@octant/client-runtime/github-issues-across-repositories";
 import {
   activeChatThreadTabId,
   activeCodeThreadTabId,
@@ -1942,7 +1945,10 @@ function LaunchedShell(
       : document.querySelector<HTMLElement>('[data-rail-item="navigator"]')
     )?.focus();
   }, [navigatorOpen]);
-  const navigatorActivity = useNavigatorActivity(navigatorOpen);
+  const navigatorWindow = useNavigatorWindow();
+  const navigatorActivity = useNavigatorActivity(
+    navigatorOpen || navigatorWindow.panel !== undefined,
+  );
   const [addAgentInvokedByThread, setAddAgentInvokedByThread] = useState(() => new Set<string>());
   // Retain the destination across dock remounts until Back or another request.
   const [requestedAgentView, setRequestedAgentView] = useState<{
@@ -2028,8 +2034,8 @@ function LaunchedShell(
   // from the page it was hidden to make room for.
   const railPresentation = (presentedShellSettings ?? controller.settings)
     ?.sidebarCollapsedPresentation;
-  const sidebarRail =
-    !sidebarIsDrawer && !isNarrow && sidebarCollapsed && railPresentation !== "hidden";
+  const railAvailable = !sidebarIsDrawer && !isNarrow && railPresentation !== "hidden";
+  const sidebarRail = railAvailable && sidebarCollapsed;
   // Beside the open sidebar the rail takes the destinations and counts, so
   // the sidebar is left to threads and Projects.
   const sidebarRailBeside =
@@ -4306,6 +4312,12 @@ function LaunchedShell(
     ...(props.projectClient === undefined ? {} : { client: props.projectClient }),
     serverUrl: props.launch.serverUrl,
     windowCapability: props.projectWindowCapability,
+  });
+  const railPins = useRailPins({
+    settings: controller.settings,
+    allProjects: projectController.allProjects,
+    projectStatus: projectController.status,
+    save: (sidebarPinnedProjects) => controller.updateSettings({ sidebarPinnedProjects }),
   });
   // ReaderPagesContainer unmounts whenever a thread takes the workspace. Keep
   // exactly one lazy Issues reader here, only for the current window authority.
@@ -8205,13 +8217,76 @@ function LaunchedShell(
       work: wakeWorkThreadIfDue,
     },
   });
+  function expandMenuBarNavigator() {
+    navigatorWindow.close();
+    void props.hostBridge?.showMenuBarWindow?.();
+    if (document.documentElement.dataset["octantDialogOpen"] !== undefined) return;
+    closeOpenMenus();
+    setSidebarDrawerOpen(false);
+    setUsageOpen(false);
+    openNavigatorHere();
+  }
   useMenuBarThread({
     bridge: props.hostBridge,
     ready: controller.status === "ready",
-    open: openThreadId === undefined ? undefined : { mode: activeMode, threadId: openThreadId },
+    navigatorStatus: navigatorAvailable ? botStatus(navigatorRail.activity) : "unsupported",
+    open: readsWait ? undefined : replyDetailThread,
+    recents: {
+      focused: hostWindowActive,
+      threads: workingNowThreads,
+      projectNames: workingNowProjectNames,
+    },
+    loading: {
+      chat:
+        chatSearchEnabled &&
+        (chatController.status === "loading" || chatController.status === "disconnected"),
+      code: codeController.status === "loading" || codeController.status === "disconnected",
+      work: workSearchEnabled && workNavigation.status === "loading",
+    },
     onSelect: (target) => {
-      if (controller.status !== "ready") return;
-      if (target.mode === "chat") selectChatThread(target.threadId);
+      // A native menu pick counts as a launch choice even though no pointer
+      // or key event reached this window. A later list must not open Home over it.
+      launchDecided.current = true;
+      if ("destination" in target) {
+        if (target.destination === "quick-navigator" || target.destination === "navigator") {
+          if (
+            target.destination === "quick-navigator" &&
+            document.documentElement.dataset["octantDialogOpen"] === undefined &&
+            navigatorWindow.open()
+          )
+            return;
+          expandMenuBarNavigator();
+          return;
+        }
+        // As with the app's Settings shortcut, a dialog keeps the keyboard.
+        if (document.documentElement.dataset["octantDialogOpen"] !== undefined) return;
+        if (target.destination === "providers") {
+          void openSettings({ section: "providers" });
+          return;
+        }
+        closeOpenMenus();
+        setSidebarDrawerOpen(false);
+        if (target.destination === "search-threads") {
+          openThreadSearch();
+          return;
+        }
+      }
+      if ("threadId" in target) {
+        const listed =
+          target.mode === "chat"
+            ? chatController.status === "ready" &&
+              chatController.navigation.some((thread) => thread.threadId === target.threadId)
+            : windowListsThread(target.mode, target.threadId);
+        if (!listed) {
+          setWindowNotice(couldNot("open the thread", "This window no longer lists that thread."));
+          return;
+        }
+      }
+      // Zen and Usage cover both a thread and the Inbox.
+      if (zen.active) zen.exitZen();
+      setUsageOpen(false);
+      if ("destination" in target) openInbox();
+      else if (target.mode === "chat") selectChatThread(target.threadId);
       else if (target.mode === "work") selectWorkThread(target.threadId);
       else selectCodeThread(target.threadId);
     },
@@ -13054,6 +13129,7 @@ function LaunchedShell(
                     ? {}
                     : { projectErrorMessage: projectController.errorMessage })}
                   projectStatus={projectController.status}
+                  railPins={railPins}
                   resolvedSidebarBackground={resolvedSidebarBackground}
                   setEnvironmentSelection={setEnvironmentSelection}
                   setSidebarFilterQuery={setSidebarFilterQuery}
@@ -13197,6 +13273,7 @@ function LaunchedShell(
                               ? {}
                               : { automationCatalogSource })}
                             availabilityByProject={projectController.availabilityByProject}
+                            {...(railAvailable ? { railPins } : {})}
                             boundCodeProjectId={controller.boundCodeProjectId}
                             clients={launchedClients}
                             threadBoardOpen={threadBoardOpen}
@@ -13788,6 +13865,19 @@ function LaunchedShell(
             announcementSequence={controller.announcementSequence}
             projectAnnouncement={projectController.announcement}
             projectAnnouncementSequence={projectController.announcementSequence}
+          />
+          <MenuBarNavigator
+            window={navigatorWindow}
+            controller={navigatorAssistant}
+            {...(navigatorConversation ? { conversation: navigatorConversation } : {})}
+            asks={navigatorAsks}
+            onActivity={navigatorActivity.noteQuickChat}
+            onExpand={expandMenuBarNavigator}
+            onOpenSettings={(target) => {
+              navigatorWindow.close();
+              void props.hostBridge?.showMenuBarWindow?.();
+              openNavigatorSettings(target);
+            }}
           />
         </ShellFrame>
       </AddRepositoryToComputerContext.Provider>

@@ -78,11 +78,7 @@ import {
   type InboxFilter,
   type InboxWaitingItem,
 } from "./inboxModel";
-import {
-  InboxFinishedSection,
-  inboxFinishedSentence,
-  useInboxFinishedThreads,
-} from "./InboxFinished";
+import { InboxFinishedSection, useInboxFinishedThreads } from "./InboxFinished";
 import { markInboxKeySeen, useSeenInboxKeys } from "./inboxSeen";
 import type { ThreadBoardSource } from "../threadBoard/readThreadBoard";
 import type { SettleListed } from "../threadBoard/SettleThread";
@@ -130,7 +126,7 @@ export interface InboxViewProps {
 }
 
 /** The empty list's title. It claims no more than it knows: finished threads may stand below. */
-const NOTHING_ASKED = "Nothing needs an answer";
+const NOTHING_ASKED = "Nothing needs you";
 
 type GithubSection =
   | { readonly kind: "loading" }
@@ -394,6 +390,15 @@ export function InboxView(props: InboxViewProps) {
     all: requestCounts.all + pairedWaiting.length,
     stuck: requestCounts.stuck + pairedWaiting.length,
   };
+  // Read, with nothing to answer, while finished threads are listed: the page
+  // is about those, and one line under its title says that nothing asks.
+  const nothingAsked =
+    counts.all === 0 &&
+    finishedCount > 0 &&
+    filter === "all" &&
+    !loading &&
+    !unavailable &&
+    !showSections;
   const projectNames = new Map([
     ...attentionItems.flatMap((item) =>
       item.signal.projectId === undefined || item.projectName === undefined
@@ -503,7 +508,11 @@ export function InboxView(props: InboxViewProps) {
                 },
               }
             : {})}
-          {...(counts.all === 0 ? {} : { detail: inboxDateLine(counts.urgent, today.getTime()) })}
+          {...(counts.all > 0
+            ? { detail: inboxDateLine(counts.urgent, today.getTime()) }
+            : nothingAsked
+              ? { detail: NOTHING_ASKED }
+              : {})}
         />
       }
     >
@@ -514,10 +523,15 @@ export function InboxView(props: InboxViewProps) {
           if (typeof value === "string") setTab(value);
         }}
       >
-        <div className="inbox-page__toolbar">
+        {/* With no other source and nothing asked, the heading would say
+            "Needs you 0" over nothing; the line under the title says it. */}
+        <div
+          className="inbox-page__toolbar"
+          hidden={nothingAsked && !externalSectionsPresent && !filtersOpen}
+        >
           <OctantTabsList aria-label="Inbox sections">
             <OctantTabsTab value="Needs you">
-              Needs you <span className="oct-meta">{counts.all}</span>
+              Needs you {counts.all === 0 ? null : <span className="oct-meta">{counts.all}</span>}
             </OctantTabsTab>
             {loadGithub === undefined ? null : (
               <InboxSourceTab count={githubUnseenCount} label="GitHub" unseen={githubUnseen} />
@@ -580,15 +594,9 @@ export function InboxView(props: InboxViewProps) {
             </p>
           )}
           {groups.length === 0 && !showSections && !unavailable && !loading && !truncated ? (
-            finishedCount > 0 ? (
-              // The page is not empty: the finished threads stand right below.
-              filter === "all" ? (
-                <p className="page-list__empty" role="status">
-                  <span>{`${NOTHING_ASKED}.`}</span>{" "}
-                  <span>{inboxFinishedSentence(finishedCount)}</span>
-                </p>
-              ) : null
-            ) : (
+            // The page is not empty: the finished threads stand right below, and
+            // the line under the title says that nothing asks.
+            finishedCount > 0 ? null : (
               <div className="surface-page-empty">
                 <OctantEmpty
                   icon={<Inbox size={24} />}

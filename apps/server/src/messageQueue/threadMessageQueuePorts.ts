@@ -33,6 +33,7 @@ import type { CodeRouteService } from "../codeRoutes";
 import type { LiveTurnConnection } from "../liveTurn/liveTurnRegistry";
 import type { Journal } from "../persistence/journal";
 import type { PersistenceService } from "../persistence/persistenceService";
+import type { SteeringAdmission } from "./deviceSteering";
 import { queueHoldReason } from "./threadMessageQueuePort";
 import type {
   ThreadMessageQueueInspection,
@@ -110,16 +111,19 @@ export interface ThreadMessageQueuePortDependencies {
      */
     readonly liveTurn: (threadId: string) => LiveTurnConnection | undefined;
     /**
-     * Whether the scope is a person's own window at this host. A paired
-     * device's message keeps the limits of a turn the device sends itself,
-     * which a turn a window admitted does not carry, and the host's own
-     * scope speaks for no one, so neither is steered.
+     * Whether a message waiting under this scope may enter the running turn
+     * (`createPersonSteering`). Undefined leaves it for the next turn.
      */
-    readonly isPersonWindow: (windowId: WindowId) => boolean;
+    readonly admit: (
+      scope: ThreadMessageQueueScope,
+      windowId: WindowId,
+    ) => SteeringAdmission | undefined;
     /** Records the message on the running turn once the runtime took it. */
     readonly recordSteered: (input: {
       readonly scope: ThreadMessageQueueScope;
       readonly messageId: ThreadQueueMessageId;
+      /** The window or paired device the message waited under. */
+      readonly windowId: WindowId;
       readonly body: string;
       /** The person typed it, as the queue entry kept it. */
       readonly typedByPerson: boolean;
@@ -498,7 +502,6 @@ export function createThreadMessageQueuePort(
       : async ({ scope, messageId, payload, sender, windowId, asking }) => {
           // Every mode steers under the same checks (maintainer decision, 2026-12-13).
           if (scope.mode !== payload.mode) return "unavailable";
-          if (!steering.isPersonWindow(windowId)) return "unavailable";
           const text = steerableText(payload);
           if (text === undefined) return "unavailable";
           if (
@@ -519,17 +522,24 @@ export function createThreadMessageQueuePort(
             String(live.providerInstanceId) !== String(facts.thread.providerInstanceId)
           )
             return "unavailable";
+          // Last, since it may hold the running turn to a device's limits.
+          const admission = steering.admit(scope, windowId);
+          if (admission === undefined) return "unavailable";
           asking?.();
           const outcome = await Effect.runPromise(
             steerTurn({ sessionId: live.sessionId, message: text, source: "person" }).pipe(
               Effect.catch(() => Effect.succeed("unsupported" as const)),
             ),
           );
-          if (outcome !== "steered") return "refused";
+          if (outcome !== "steered") {
+            admission.declined();
+            return "refused";
+          }
           try {
             steering.recordSteered({
               scope,
               messageId,
+              windowId,
               body: text,
               typedByPerson: payload.typedByPerson === true,
               ...(sender === undefined ? {} : { sender }),

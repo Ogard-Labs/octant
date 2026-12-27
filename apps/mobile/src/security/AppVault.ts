@@ -1,4 +1,5 @@
 import type { AppLockDelaySeconds } from "./appLockDelay";
+import { t } from "../language/translate";
 
 export type DeviceAuthenticationReason = "unlock" | "approve" | "reject" | "revoke";
 
@@ -35,13 +36,13 @@ export async function unlockAppVault(
   } catch {
     return {
       status: "locked",
-      reason: "Device authentication is unavailable right now.",
+      reason: t("Device authentication is unavailable right now."),
     };
   }
   if (!hasDeviceCredential) {
     return {
       status: "locked",
-      reason: "Set a device passcode or biometric before opening Octant.",
+      reason: t("Set a device passcode or biometric before opening Octant."),
     };
   }
   if (canResumeAppVault(awayMs, delay)) return { status: "unlocked" };
@@ -49,17 +50,17 @@ export async function unlockAppVault(
   try {
     outcome = await authenticator.authenticate({
       reason: "unlock",
-      promptMessage: "Unlock Octant",
+      promptMessage: t("Unlock Octant"),
     });
   } catch {
     outcome = "unavailable";
   }
   if (outcome === "confirmed") return { status: "unlocked" };
   if (outcome === "denied") {
-    return { status: "locked", reason: "Authentication cancelled." };
+    return { status: "locked", reason: t("Authentication cancelled.") };
   }
   return {
     status: "locked",
-    reason: "Device authentication is unavailable right now.",
+    reason: t("Device authentication is unavailable right now."),
   };
 }

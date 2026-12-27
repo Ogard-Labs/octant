@@ -6,15 +6,12 @@ import { Text, TextInput } from "../ui/Text";
 import { ThemeSwitch } from "../ui/ThemeSwitch";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import {
-  browseMobileFolders,
   executeMobileGithubClone,
   listMobileGithubCloneOperations,
   listMobileGithubProfiles,
   readMobileGithubCatalogue,
-  selectMobileFolder,
 } from "@octant/client-runtime/mobile-github-clone-client";
 import {
-  LOCAL_HOST_ID,
   MAX_GITHUB_CLONE_BATCH_ITEMS,
   decodeBindingReceiptId,
   type GithubCloneBatchItem,
@@ -24,16 +21,10 @@ import {
   type GithubProfileRef,
   type GithubRepositoryRow,
 } from "@octant/contracts";
-import type {
-  FolderBrowseResult,
-  FolderCandidate,
-  FolderCandidateId,
-} from "@octant/contracts/folder-browse";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { useMobileSession } from "../session/MobileSessionContext";
-import { BottomSheet } from "../ui/BottomSheet";
 import { Icon } from "../ui/Icon";
 import { ListRow, ListSection } from "../ui/NativeChrome";
 import {
@@ -52,9 +43,12 @@ import {
   type MobileCloneRunEntry,
   type MobileDestinationFolder,
 } from "./cloneRepositoriesPresentation";
+import { FOLDER_BROWSER_COPY } from "../projects/addProjectCopy";
+import { HostFolderBrowserSheet } from "./HostFolderBrowser";
 import { FOOT_EDGES } from "../navigation/pageEdges";
 import { PageScroll } from "../navigation/pageScroll";
 import { ScreenBody } from "../navigation/ScreenBody";
+import { t, tShared } from "../language/translate";
 
 export interface CloneRepositoriesScreenProps {
   readonly initialHostId?: string | undefined;
@@ -82,15 +76,15 @@ type Step =
   | { readonly kind: "running"; readonly entries: ReadonlyArray<MobileCloneRunEntry> };
 
 const REFUSAL_MESSAGES: Readonly<Record<GithubCloneRefusalReason, string>> = {
-  unauthorized: "GitHub is not connected on this computer.",
-  "capability-unavailable": "GitHub repositories are unavailable on this computer.",
-  "stale-read": "Repository facts were stale. Refresh and try again.",
-  "non-https-git-protocol": "This profile uses SSH. Switch gh to HTTPS on the computer first.",
-  invalid: "The clone request was invalid.",
-  conflict: "Another operation already owns this repository or destination.",
-  "not-found": "That repository could not be found on GitHub.",
-  collision: "The destination already contains something else on the computer.",
-  unavailable: "Managed cloning is unavailable on this computer right now.",
+  unauthorized: t("GitHub is not connected on this computer."),
+  "capability-unavailable": t("GitHub repositories are unavailable on this computer."),
+  "stale-read": t("Repository facts were stale. Refresh and try again."),
+  "non-https-git-protocol": t("This profile uses SSH. Switch gh to HTTPS on the computer first."),
+  invalid: t("The clone request was invalid."),
+  conflict: t("Another operation already owns this repository or destination."),
+  "not-found": t("That repository could not be found on GitHub."),
+  collision: t("The destination already contains something else on the computer."),
+  unavailable: t("Managed cloning is unavailable on this computer right now."),
 };
 
 export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
@@ -254,7 +248,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
     if (result.value.status !== "ready") {
       setProfiles([]);
       setProfilesError(
-        result.value.remediation ?? "GitHub profiles are unavailable on this computer.",
+        result.value.remediation ?? t("GitHub profiles are unavailable on this computer."),
       );
       return;
     }
@@ -365,7 +359,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
         setRepos(merged);
         setProfileCursors(nextProfileCursors);
         if (merged.length === 0 && failed === readyProfiles.length) {
-          setReposError("Could not read repositories from this computer's GitHub profiles.");
+          setReposError(t("Could not read repositories from this computer's GitHub profiles."));
         }
         return;
       }
@@ -386,12 +380,12 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
       }
       if (result.value.kind === "unavailable") {
         setRepos([]);
-        setReposError(result.value.remediation ?? "GitHub repositories are unavailable.");
+        setReposError(result.value.remediation ?? t("GitHub repositories are unavailable."));
         return;
       }
       if (result.value.kind !== "repositories") {
         setRepos([]);
-        setReposError("Unexpected repository list from this computer.");
+        setReposError(t("Unexpected repository list from this computer."));
         return;
       }
       const rows = result.value.page.rows.map((row) =>
@@ -518,7 +512,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
         return current.filter((item) => item.key !== key);
       }
       if (current.length >= MAX_GITHUB_CLONE_BATCH_ITEMS) {
-        setNotice(`Select up to ${String(MAX_GITHUB_CLONE_BATCH_ITEMS)} repositories per batch.`);
+        setNotice(t`Select up to ${String(MAX_GITHUB_CLONE_BATCH_ITEMS)} repositories per batch.`);
         return current;
       }
       return [...current, { key, repository: row, folderName: row.name }];
@@ -557,7 +551,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
         targetProfile = { host: matched.host, login: matched.login };
       } else if (wantedHost !== "github.com" || readyProfiles.length > 0) {
         setLinkBusy(false);
-        setLinkError(`No ready GitHub profile is signed in for ${parsedReference.host}.`);
+        setLinkError(t`No ready GitHub profile is signed in for ${parsedReference.host}.`);
         return;
       }
     } else {
@@ -578,8 +572,8 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
     if (result.value.kind !== "repository") {
       setLinkError(
         result.value.kind === "unavailable"
-          ? (result.value.remediation ?? "That repository could not be resolved.")
-          : "That repository could not be resolved.",
+          ? (result.value.remediation ?? t("That repository could not be resolved."))
+          : t("That repository could not be resolved."),
       );
       return;
     }
@@ -602,7 +596,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
       return [...current, { key, repository: tagged, folderName: tagged.name }];
     });
     if (limitHit) {
-      setNotice(`Select up to ${String(MAX_GITHUB_CLONE_BATCH_ITEMS)} repositories per batch.`);
+      setNotice(t`Select up to ${String(MAX_GITHUB_CLONE_BATCH_ITEMS)} repositories per batch.`);
       return;
     }
     setSearchText("");
@@ -745,7 +739,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
       if (destId !== undefined) {
         const folder = destinationsById.get(destId);
         if (folder === undefined || folder.spent === true) {
-          setNotice("Please choose your destination folder again before continuing.");
+          setNotice(t("Please choose your destination folder again before continuing."));
           return;
         }
         consumedIds.add(folder.id);
@@ -786,7 +780,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
       return;
     }
     if (outcome.value.kind !== "batch") {
-      setNotice("This computer returned an unexpected clone response.");
+      setNotice(t("This computer returned an unexpected clone response."));
       setStep({ kind: "configure" });
       return;
     }
@@ -909,7 +903,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
       return;
     }
     if (outcome.value.kind !== "batch") {
-      await failPending("Unexpected answer from computer.");
+      await failPending(t("Unexpected answer from computer."));
       return;
     }
     for (const result of outcome.value.results) {
@@ -1143,7 +1137,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
         <View style={styles.centerState}>
           <Text style={styles.cardDetail}>
             {environment.kind === "mock"
-              ? "Cloning repositories onto a host is disabled in the sample workspace."
+              ? t("Cloning repositories onto a host is disabled in the sample workspace.")
               : MOBILE_COPY.cloneReposNoHost}
           </Text>
         </View>
@@ -1176,7 +1170,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
           ? {
               actions: [
                 {
-                  label: "Refresh repositories",
+                  label: t("Refresh repositories"),
                   icon: "refresh-outline" as const,
                   onPress: () => {
                     pendingRefreshRef.current = true;
@@ -1206,7 +1200,11 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
                   return (
                     <ListRow
                       accessory={host.hostId === selectedHostId ? "check" : "none"}
-                      detail={status?.kind === "ready" ? "Ready" : (status?.detail ?? "Offline")}
+                      detail={
+                        status?.kind === "ready"
+                          ? t("Ready")
+                          : (tShared(status?.detail) ?? t("Offline"))
+                      }
                       icon="desktop-outline"
                       key={host.hostId}
                       label={host.label}
@@ -1222,7 +1220,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
             {profilesLoading ? (
               <View style={styles.centerState}>
                 <ActivityIndicator color={colors.accent} />
-                <Text style={styles.cardDetail}>Reading connected Git profiles…</Text>
+                <Text style={styles.cardDetail}>{t("Reading connected Git profiles…")}</Text>
               </View>
             ) : profilesError !== undefined ? (
               <View style={styles.noticeBox}>{noticeLine(profilesError, true)}</View>
@@ -1251,9 +1249,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
                             styles.chipLabel,
                             activeProfileFilter === "__all__" ? styles.chipLabelActive : null,
                           ]}
-                        >
-                          All profiles ({String(readyProfiles.length)})
-                        </Text>
+                        >{t`All profiles (${String(readyProfiles.length)})`}</Text>
                       </Pressable>
                     ) : null}
                     {readyProfiles.map((profile) => {
@@ -1281,7 +1277,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
                 {blockedProfiles.length > 0 ? (
                   <View style={styles.noticeBox}>
                     {noticeLine(
-                      `Unavailable profiles: ${blockedProfiles
+                      t`Unavailable profiles: ${blockedProfiles
                         .map(
                           (profile) =>
                             `${mobileProfileLabel(profile)} (${profile.remediation ?? profile.state})`,
@@ -1300,7 +1296,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
                       setSearchText(text);
                       setLinkError(undefined);
                     }}
-                    placeholder="Search or paste owner/repo or URL…"
+                    placeholder={t("Search or paste owner/repo or URL…")}
                     placeholderTextColor={colors.textTertiary}
                     returnKeyType="search"
                     style={styles.searchInput}
@@ -1309,7 +1305,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
                   />
                   {searchText !== "" ? (
                     <Pressable
-                      accessibilityLabel="Clear search"
+                      accessibilityLabel={t("Clear search")}
                       accessibilityRole="button"
                       onPress={() => setSearchText("")}
                     >
@@ -1325,8 +1321,8 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
                       iconTone={colors.accent}
                       label={
                         linkBusy
-                          ? "Resolving…"
-                          : `Add ${parsedReference.owner}/${parsedReference.name}`
+                          ? t("Resolving…")
+                          : t`Add ${parsedReference.owner}/${parsedReference.name}`
                       }
                       last
                       onPress={() => void addPastedReference()}
@@ -1356,7 +1352,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
                           ownerFilter === "__all__" ? styles.chipLabelActive : null,
                         ]}
                       >
-                        All owners
+                        {t("All owners")}
                       </Text>
                     </Pressable>
                     {distinctOwners.map((owner) => {
@@ -1380,26 +1376,26 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
                 {reposLoading ? (
                   <View style={styles.centerState}>
                     <ActivityIndicator color={colors.accent} />
-                    <Text style={styles.cardDetail}>Loading repositories…</Text>
+                    <Text style={styles.cardDetail}>{t("Loading repositories…")}</Text>
                   </View>
                 ) : reposError !== undefined ? (
                   <View style={styles.noticeBox}>{noticeLine(reposError, true)}</View>
                 ) : visibleRepos.length === 0 ? (
                   <View style={styles.centerState}>
-                    <Text style={styles.cardDetail}>No repositories match.</Text>
+                    <Text style={styles.cardDetail}>{t("No repositories match.")}</Text>
                   </View>
                 ) : (
                   <ListSection
                     {...(visibleRepos.length > 1
                       ? {
                           action: {
-                            label: "Select visible",
+                            label: t("Select visible"),
                             onPress: selectAllVisible,
                             testID: "mobile-clone-select-visible",
                           },
                         }
                       : {})}
-                    title={`Repositories on ${hostLabel}`}
+                    title={t`Repositories on ${hostLabel}`}
                   >
                     {visibleRepos.map((row, index) => {
                       const key = mobileRepoKey(row);
@@ -1431,7 +1427,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
                     })}
                     {hasMoreRepos ? (
                       <ListRow
-                        label={loadingMore ? "Loading more…" : "Load more repositories"}
+                        label={loadingMore ? t("Loading more…") : t("Load more repositories")}
                         labelTone={colors.accent}
                         last
                         onPress={() => void loadMoreRepos()}
@@ -1447,16 +1443,16 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
         {step.kind === "configure" ? (
           <>
             <ListSection
-              footer={`Each repository clones into its own subfolder on ${hostLabel}.`}
-              title="Destination folder"
+              footer={t`Each repository clones into its own subfolder on ${hostLabel}.`}
+              title={t("Destination folder")}
             >
               <ListRow
                 detail={
                   defaultFolder !== undefined && defaultFolder.spent !== true
-                    ? `Selected folder on ${hostLabel}`
+                    ? t`Selected folder on ${hostLabel}`
                     : defaultNeedsRechoose
-                      ? "Previous selection was used — tap to choose again"
-                      : `Host default (Repositories/<host>/<owner>/<repo>)`
+                      ? t("Previous selection was used — tap to choose again")
+                      : t("Host default (Repositories/<host>/<owner>/<repo>)")
                 }
                 icon="folder-outline"
                 iconTone={colors.paletteBlue}
@@ -1464,8 +1460,8 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
                   defaultFolder !== undefined && defaultFolder.spent !== true
                     ? defaultFolder.displayName
                     : defaultNeedsRechoose
-                      ? "Choose folder again"
-                      : "Choose destination folder on host"
+                      ? t("Choose folder again")
+                      : t("Choose destination folder on host")
                 }
                 last={defaultDestinationId === undefined}
                 onPress={() => setFolderPickerTarget("default")}
@@ -1473,7 +1469,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
               />
               {defaultDestinationId !== undefined ? (
                 <ListRow
-                  label="Use host default folder instead"
+                  label={t("Use host default folder instead")}
                   labelTone={colors.accent}
                   last
                   onPress={() => setDefaultDestinationId(undefined)}
@@ -1481,12 +1477,12 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
               ) : null}
             </ListSection>
 
-            <ListSection title="Code Projects">
+            <ListSection title={t("Code Projects")}>
               <View style={styles.switchRow}>
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={styles.cardTitle}>Add as Code Projects</Text>
+                  <Text style={styles.cardTitle}>{t("Add as Code Projects")}</Text>
                   <Text style={styles.cardDetail}>
-                    Turn off to clone to disk only without creating Code Projects.
+                    {t("Turn off to clone to disk only without creating Code Projects.")}
                   </Text>
                 </View>
                 <ThemeSwitch
@@ -1500,7 +1496,9 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
             {collisions.size > 0 ? (
               <View style={styles.noticeBox}>
                 {noticeLine(
-                  "Two or more repositories use the same subfolder name in the same target folder.",
+                  t(
+                    "Two or more repositories use the same subfolder name in the same target folder.",
+                  ),
                 )}
                 <Pressable
                   accessibilityRole="button"
@@ -1509,7 +1507,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
                   }
                   style={styles.smallButton}
                 >
-                  <Text style={styles.smallButtonLabel}>Use owner-name</Text>
+                  <Text style={styles.smallButtonLabel}>{t("Use owner-name")}</Text>
                 </Pressable>
               </View>
             ) : null}
@@ -1529,12 +1527,12 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
                 item.destinationId !== undefined
                   ? itemDest !== undefined && itemDest.spent !== true
                     ? itemDest.displayName
-                    : "Choose folder again"
+                    : t("Choose folder again")
                   : defaultDestinationId !== undefined
                     ? defaultFolder !== undefined && defaultFolder.spent !== true
-                      ? `Default (${defaultFolder.displayName})`
-                      : "Choose folder again"
-                    : "Host default";
+                      ? t`Default (${defaultFolder.displayName})`
+                      : t("Choose folder again")
+                    : t("Host default");
               return (
                 <View
                   key={item.key}
@@ -1548,7 +1546,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
                       {item.repository.owner}/{item.repository.name}
                     </Text>
                     <Pressable
-                      accessibilityLabel={`Remove ${item.repository.owner}/${item.repository.name}`}
+                      accessibilityLabel={t`Remove ${item.repository.owner}/${item.repository.name}`}
                       accessibilityRole="button"
                       onPress={() =>
                         setQueue((current) =>
@@ -1560,7 +1558,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
                     </Pressable>
                   </View>
                   <TextInput
-                    accessibilityLabel={`Subfolder name for ${item.repository.owner}/${item.repository.name}`}
+                    accessibilityLabel={t`Subfolder name for ${item.repository.owner}/${item.repository.name}`}
                     autoCapitalize="none"
                     autoCorrect={false}
                     onChangeText={(nextName) =>
@@ -1607,7 +1605,9 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
                           }
                           style={styles.smallButton}
                         >
-                          <Text style={styles.smallButtonLabel}>Use {folder.displayName}</Text>
+                          <Text
+                            style={styles.smallButtonLabel}
+                          >{t`Use ${folder.displayName}`}</Text>
                         </Pressable>
                       ))}
                     {item.destinationId !== undefined ? (
@@ -1624,22 +1624,23 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
                         }
                         style={styles.smallButton}
                       >
-                        <Text style={styles.smallButtonLabel}>Reset</Text>
+                        <Text style={styles.smallButtonLabel}>{t("Reset")}</Text>
                       </Pressable>
                     ) : null}
                   </View>
                   {invalid ? (
                     <Text style={styles.cardDetail}>
-                      Use 1–100 letters, numbers, &quot;.&quot;, &quot;-&quot;, or &quot;_&quot;
-                      (not .git or ending in &quot;.&quot;).
+                      {t(
+                        'Use 1–100 letters, numbers, ".", "-", or "_" (not .git or ending in ".").',
+                      )}
                     </Text>
                   ) : hasCollision ? (
                     <Text style={styles.cardDetail}>
-                      Conflicts with another selected repository in the same folder.
+                      {t("Conflicts with another selected repository in the same folder.")}
                     </Text>
                   ) : itemNeedsRechoose ? (
                     <Text style={styles.cardDetail}>
-                      Choose a destination folder again before continuing.
+                      {t("Choose a destination folder again before continuing.")}
                     </Text>
                   ) : null}
                 </View>
@@ -1652,8 +1653,9 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
           <View style={styles.centerState}>
             <ActivityIndicator color={colors.accent} />
             <Text style={styles.cardDetail}>
-              Preparing {String(step.count)} {step.count === 1 ? "repository" : "repositories"} on{" "}
-              {hostLabel}…
+              {step.count === 1
+                ? t`Preparing ${String(step.count)} repository on ${hostLabel}…`
+                : t`Preparing ${String(step.count)} repositories on ${hostLabel}…`}
             </Text>
           </View>
         ) : null}
@@ -1661,11 +1663,11 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
         {step.kind === "confirm" ? (
           <>
             <View style={styles.inlineCard}>
-              <Text style={styles.cardTitle}>Clone plan on {hostLabel}</Text>
+              <Text style={styles.cardTitle}>{t`Clone plan on ${hostLabel}`}</Text>
               <Text style={styles.cardDetail}>
                 {addAsCodeProjects
-                  ? "Verified checkouts will also be added as Code Projects."
-                  : "Repositories will clone to disk only (no Code Projects)."}
+                  ? t("Verified checkouts will also be added as Code Projects.")
+                  : t("Repositories will clone to disk only (no Code Projects).")}
               </Text>
             </View>
             {step.entries.map((entry) => (
@@ -1677,9 +1679,9 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
                   <Text style={styles.cardDetail}>
                     {entry.kind === "ready"
                       ? entry.operation.mode === "attach-existing"
-                        ? "Attach existing"
-                        : "Clone"
-                      : "Skipped"}
+                        ? t("Attach existing")
+                        : t("Clone")
+                      : t("Skipped")}
                   </Text>
                 </View>
                 {entry.kind === "ready" ? (
@@ -1712,7 +1714,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
                     onPress={() => cancelRunEntry(transport, entry.operation.requestId)}
                     style={styles.smallButton}
                   >
-                    <Text style={styles.smallButtonLabel}>Cancel</Text>
+                    <Text style={styles.smallButtonLabel}>{t("Cancel")}</Text>
                   </Pressable>
                 ) : null}
               </View>
@@ -1729,9 +1731,9 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
             style={styles.primaryButton}
             testID="mobile-clone-configure-button"
           >
-            <Text style={styles.primaryButtonLabel}>
-              Configure destinations ({String(queue.length)})
-            </Text>
+            <Text
+              style={styles.primaryButtonLabel}
+            >{t`Configure destinations (${String(queue.length)})`}</Text>
           </Pressable>
         </SafeAreaView>
       ) : null}
@@ -1745,16 +1747,16 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
             style={[styles.primaryButton, !canReview ? styles.primaryButtonDisabled : null]}
             testID="mobile-clone-review-button"
           >
-            <Text style={styles.primaryButtonLabel}>
-              Review clone plan ({String(queue.length)})
-            </Text>
+            <Text
+              style={styles.primaryButtonLabel}
+            >{t`Review clone plan (${String(queue.length)})`}</Text>
           </Pressable>
           <Pressable
             accessibilityRole="button"
             onPress={() => setStep({ kind: "pick" })}
             style={styles.secondaryButton}
           >
-            <Text style={styles.secondaryButtonLabel}>Back to repositories</Text>
+            <Text style={styles.secondaryButtonLabel}>{t("Back to repositories")}</Text>
           </Pressable>
         </SafeAreaView>
       ) : null}
@@ -1774,11 +1776,9 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
             testID="mobile-clone-confirm-button"
           >
             <Text style={styles.primaryButtonLabel}>
-              Clone {String(step.entries.filter((entry) => entry.kind === "ready").length)}{" "}
               {step.entries.filter((entry) => entry.kind === "ready").length === 1
-                ? "repository"
-                : "repositories"}{" "}
-              on {hostLabel}
+                ? t`Clone ${String(step.entries.filter((entry) => entry.kind === "ready").length)} repository on ${hostLabel}`
+                : t`Clone ${String(step.entries.filter((entry) => entry.kind === "ready").length)} repositories on ${hostLabel}`}
             </Text>
           </Pressable>
           <Pressable
@@ -1786,7 +1786,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
             onPress={() => backFromConfirm(step.entries)}
             style={styles.secondaryButton}
           >
-            <Text style={styles.secondaryButtonLabel}>Back</Text>
+            <Text style={styles.secondaryButtonLabel}>{t("Back")}</Text>
           </Pressable>
         </SafeAreaView>
       ) : null}
@@ -1808,7 +1808,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
               }}
               style={styles.secondaryButton}
             >
-              <Text style={styles.secondaryButtonLabel}>Cancel remaining</Text>
+              <Text style={styles.secondaryButtonLabel}>{t("Cancel remaining")}</Text>
             </Pressable>
           ) : (
             <>
@@ -1818,7 +1818,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
                 style={styles.primaryButton}
                 testID="mobile-clone-done-button"
               >
-                <Text style={styles.primaryButtonLabel}>Done</Text>
+                <Text style={styles.primaryButtonLabel}>{t("Done")}</Text>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
@@ -1828,7 +1828,7 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
                 }}
                 style={styles.secondaryButton}
               >
-                <Text style={styles.secondaryButtonLabel}>Clone more</Text>
+                <Text style={styles.secondaryButtonLabel}>{t("Clone more")}</Text>
               </Pressable>
             </>
           )}
@@ -1837,254 +1837,16 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
 
       {transport === undefined ? null : (
         <HostFolderBrowserSheet
+          hint={FOLDER_BROWSER_COPY.cloneHint}
           hostLabel={hostLabel}
+          mode="code"
           onClose={() => setFolderPickerTarget(undefined)}
           onSelected={onFolderSelected}
+          testID="mobile-clone-folder-sheet"
           transport={transport}
           visible={folderPickerTarget !== undefined}
         />
       )}
     </ScreenBody>
-  );
-}
-
-function HostFolderBrowserSheet(props: {
-  readonly visible: boolean;
-  readonly hostLabel: string;
-  readonly transport: MobileRemoteTransport;
-  readonly onSelected: (choice: {
-    readonly receiptId: string;
-    readonly displayName: string;
-  }) => void;
-  readonly onClose: () => void;
-}) {
-  const { colors } = useTheme();
-  const [loading, setLoading] = useState(false);
-  const [selecting, setSelecting] = useState(false);
-  const [error, setError] = useState<string>();
-  const [result, setResult] = useState<FolderBrowseResult>();
-  const aliveRef = useRef(true);
-  const genRef = useRef(0);
-  const lastParentIdRef = useRef<FolderCandidateId | undefined>(undefined);
-
-  useEffect(() => {
-    aliveRef.current = true;
-    return () => {
-      aliveRef.current = false;
-    };
-  }, []);
-
-  const load = useCallback(
-    async (parentCandidateId?: FolderCandidateId) => {
-      const generation = ++genRef.current;
-      lastParentIdRef.current = parentCandidateId;
-      setLoading(true);
-      setError(undefined);
-      const outcome = await browseMobileFolders(props.transport, {
-        hostId: LOCAL_HOST_ID,
-        mode: "code",
-        ...(parentCandidateId === undefined ? {} : { parentCandidateId }),
-      });
-      if (!aliveRef.current || generation !== genRef.current) return;
-      setLoading(false);
-      if (outcome.status !== "ready") {
-        setError(outcome.message);
-        return;
-      }
-      setResult(outcome.value);
-    },
-    [props.transport],
-  );
-
-  useEffect(() => {
-    genRef.current += 1;
-    lastParentIdRef.current = undefined;
-    setResult(undefined);
-    setError(undefined);
-    setLoading(false);
-    setSelecting(false);
-    if (props.visible) void load();
-  }, [load, props.visible]);
-
-  const choose = async (candidate: FolderCandidate) => {
-    if (!candidate.isSelectable || selecting || loading) return;
-    const generation = genRef.current;
-    setSelecting(true);
-    setError(undefined);
-    const outcome = await selectMobileFolder(props.transport, {
-      hostId: LOCAL_HOST_ID,
-      mode: "code",
-      candidateId: candidate.candidateId,
-    });
-    if (!aliveRef.current || generation !== genRef.current) return;
-    setSelecting(false);
-    if (outcome.status !== "ready") {
-      setError(outcome.message);
-      return;
-    }
-    props.onSelected({
-      receiptId: outcome.value.receiptId,
-      displayName: outcome.value.displayName,
-    });
-  };
-
-  return (
-    <BottomSheet
-      dismissible={!selecting}
-      onClose={props.onClose}
-      size="full"
-      testID="mobile-clone-folder-sheet"
-      title={`Choose folder on ${props.hostLabel}`}
-      visible={props.visible}
-    >
-      <ScrollView contentContainerStyle={{ paddingBottom: space.xl }}>
-        {result !== undefined && result.breadcrumbs.length > 0 ? (
-          <ScrollView
-            contentContainerStyle={{
-              flexDirection: "row",
-              gap: space.xs,
-              paddingHorizontal: space.md,
-              paddingBottom: space.sm,
-            }}
-            horizontal
-            showsHorizontalScrollIndicator={false}
-          >
-            {result.breadcrumbs.map((crumb, index) => (
-              <Pressable
-                accessibilityRole="button"
-                disabled={crumb.candidateId === undefined || loading || selecting}
-                key={`${crumb.candidateId ?? "current"}-${String(index)}`}
-                onPress={() => {
-                  if (crumb.candidateId !== undefined) void load(crumb.candidateId);
-                }}
-                style={{
-                  paddingHorizontal: space.sm,
-                  paddingVertical: 6,
-                  borderRadius: radii.sm,
-                  backgroundColor: colors.surfaceElevatedSolid,
-                }}
-              >
-                <Text
-                  style={{
-                    color: crumb.candidateId === undefined ? colors.textPrimary : colors.accent,
-                    fontSize: typography.detail.fontSize,
-                    fontWeight: crumb.candidateId === undefined ? "600" : "500",
-                  }}
-                >
-                  {crumb.label}
-                </Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-        ) : null}
-
-        {error !== undefined ? (
-          <View style={{ paddingHorizontal: space.md, paddingBottom: space.sm, gap: space.xs }}>
-            <Text style={{ color: colors.danger, fontSize: typography.detail.fontSize }}>
-              {error}
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              disabled={loading || selecting}
-              onPress={() => void load(lastParentIdRef.current)}
-              style={{
-                alignSelf: "flex-start",
-                paddingHorizontal: space.sm,
-                paddingVertical: 6,
-                borderRadius: radii.sm,
-                borderWidth: StyleSheet.hairlineWidth,
-                borderColor: colors.hairline,
-              }}
-            >
-              <Text
-                style={{
-                  color: colors.accent,
-                  fontSize: typography.detail.fontSize,
-                  fontWeight: "500",
-                }}
-              >
-                Retry
-              </Text>
-            </Pressable>
-          </View>
-        ) : null}
-
-        {loading ? (
-          <View style={{ alignItems: "center", padding: space.lg }}>
-            <ActivityIndicator color={colors.accent} />
-          </View>
-        ) : result !== undefined && result.candidates.length === 0 ? (
-          <View style={{ alignItems: "center", padding: space.lg }}>
-            <Text style={{ color: colors.textSecondary, fontSize: typography.detail.fontSize }}>
-              No subfolders here.
-            </Text>
-          </View>
-        ) : result !== undefined ? (
-          <ListSection footer="Tap a folder to open it, or tap Select to clone repositories into it.">
-            {result.candidates.map((candidate, index) => (
-              <View
-                key={candidate.candidateId}
-                style={{
-                  flexDirection: "row",
-                  alignItems: "center",
-                  paddingHorizontal: space.md,
-                  minHeight: 48,
-                  borderBottomWidth:
-                    index === result.candidates.length - 1 ? 0 : StyleSheet.hairlineWidth,
-                  borderBottomColor: colors.hairline,
-                  gap: space.sm,
-                }}
-              >
-                <Pressable
-                  accessibilityRole="button"
-                  disabled={loading || selecting}
-                  onPress={() => void load(candidate.candidateId)}
-                  style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: space.sm }}
-                >
-                  <Icon
-                    color={colors.textSecondary}
-                    name={candidate.isGitRepository ? "git-branch-outline" : "folder-outline"}
-                    size={18}
-                  />
-                  <Text
-                    numberOfLines={1}
-                    style={{
-                      flex: 1,
-                      color: colors.textPrimary,
-                      fontSize: typography.rowLabel.fontSize,
-                    }}
-                  >
-                    {candidate.displayName}
-                  </Text>
-                </Pressable>
-                {candidate.isSelectable ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={selecting}
-                    onPress={() => void choose(candidate)}
-                    style={{
-                      paddingHorizontal: space.sm,
-                      paddingVertical: 6,
-                      borderRadius: radii.sm,
-                      backgroundColor: colors.send,
-                    }}
-                  >
-                    <Text
-                      style={{
-                        color: colors.sendLabel,
-                        fontSize: typography.detail.fontSize,
-                        fontWeight: "600",
-                      }}
-                    >
-                      Select
-                    </Text>
-                  </Pressable>
-                ) : null}
-              </View>
-            ))}
-          </ListSection>
-        ) : null}
-      </ScrollView>
-    </BottomSheet>
   );
 }

@@ -408,7 +408,7 @@
 }
 
 .first-run__summary[data-overall="ready"] .first-run__summary-icon {
-  color: var(--oct-provider-ready, var(--octant-success-text));
+  color: var(--octant-success-text);
 }
 
 .first-run__summary[data-overall="action-required"] .first-run__summary-icon {

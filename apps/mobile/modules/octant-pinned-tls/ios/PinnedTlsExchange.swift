@@ -114,11 +114,15 @@ public final class PinnedTlsExchange {
   }
 
   /// Writes another request on the open connection, whose served key already
-  /// passed. A connection that is gone takes nothing, and says so when it is read.
-  public func write(_ bytes: Data) {
+  /// passed. A connection that is gone takes nothing, and says so when it is
+  /// read, or to `completion`, which otherwise answers once the bytes are taken.
+  public func write(_ bytes: Data, completion: ((Bool) -> Void)? = nil) {
     queue.async { [self] in
-      guard isOpen, !closed else { return }
-      connection.send(content: bytes, completion: .contentProcessed { _ in })
+      guard isOpen, !closed else {
+        completion?(false)
+        return
+      }
+      connection.send(content: bytes, completion: .contentProcessed { completion?($0 == nil) })
     }
   }
 

@@ -40,12 +40,12 @@ describe("a sidebar row stopped on a usage limit", () => {
     expect(threadRowState(unread).label).toBe("Finished");
   });
 
-  it("names what a waiting thread asks for, as Needs you, in every layout", () => {
+  it("says Needs you for a waiting thread, with the kind in its glyph and tooltip", () => {
     const input = threadRowState({ ...row, activity: "attention", awaitingKind: "user-input" });
     expect(input.state).toMatchObject({
       status: "attention",
       text: "Needs you: input",
-      word: "Input",
+      word: "Needs you",
       tone: "held",
       glyph: "question",
     });
@@ -53,7 +53,7 @@ describe("a sidebar row stopped on a usage limit", () => {
       threadRowState({ ...row, activity: "attention", awaitingKind: "approval" }).state,
     ).toMatchObject({
       text: "Needs you: permission",
-      word: "Permission",
+      word: "Needs you",
       tone: "held",
       glyph: "shield",
     });

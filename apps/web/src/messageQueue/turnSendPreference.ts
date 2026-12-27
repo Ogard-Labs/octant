@@ -1,12 +1,12 @@
+import type { TurnSendPreference } from "@octant/client-runtime/thread-queue-rules";
 import { useSyncExternalStore } from "react";
 
-/**
- * What a Chat, Work or Code message sent while a turn runs does by default on this
- * client: steer that turn where its runtime steers, or wait for the next turn
- * (thread-view.md, Message queue and Stop). It is this client's own preference,
- * never the host's; the host only learns, per message, that one waits.
+export { messageTiming, type TurnSendPreference } from "@octant/client-runtime/thread-queue-rules";
+
+/*
+ * This client's own preference, never the host's; the host only learns, per
+ * message, that one waits.
  */
-export type TurnSendPreference = "steer" | "queue";
 
 const STORAGE_KEY = "octant.composer.while-turn-runs.v1";
 const listeners = new Set<() => void>();
@@ -59,12 +59,4 @@ export function useTurnSendPreference(): TurnSendPreference {
     () => readTurnSendPreference(),
     () => "steer",
   );
-}
-
-/** A message's timing: the default, or its opposite when ⌘↩ (Ctrl+↩) sent it. */
-export function messageTiming(
-  preference: TurnSendPreference,
-  opposite: boolean,
-): "next-turn" | undefined {
-  return (preference === "queue") !== opposite ? "next-turn" : undefined;
 }

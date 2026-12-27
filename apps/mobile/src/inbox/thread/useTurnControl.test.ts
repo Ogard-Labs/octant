@@ -243,4 +243,101 @@ describe("queueing behind a running turn", () => {
     expect(control.queue?.items).toEqual(held.items);
     expect(prompts).toEqual([]);
   });
+
+  it("says what became of a sent message only once the queue has shown it", async () => {
+    let held: Record<string, unknown> = snapshot;
+    const commands: Array<Record<string, unknown>> = [];
+    await render({
+      hostId: "host",
+      authenticatedFetch: async ({ method, body }) => {
+        if (method === "GET") return Response.json({ status: "ready", snapshot: held });
+        const command = JSON.parse(String(body)) as Record<string, unknown>;
+        commands.push(command);
+        const item = {
+          messageId: command.messageId,
+          status: "queued",
+          revision: 1,
+          createdAt: "2026-12-26T10:00:00.000Z",
+          payload: command.payload,
+        };
+        // The answer comes before the running turn is asked.
+        const answer = { ...snapshot, version: 2, items: [item] };
+        held = {
+          ...answer,
+          items: [
+            command.timing === undefined
+              ? { ...item, steering: true }
+              : { ...item, waitsForNextTurn: true },
+          ],
+        };
+        return Response.json({
+          status: "applied",
+          requestId: command.requestId,
+          snapshot: answer,
+        });
+      },
+    });
+    await act(async () => control.queueMessage(true));
+    expect(control.settling).toBe(commands[0]?.messageId);
+    expect(control.sentWords).toBeUndefined();
+    await act(async () => vi.advanceTimersByTimeAsync(1_100));
+    expect(control.settling).toBeUndefined();
+    expect(control.sentWords).toBe("Sending into the running turn");
+
+    held = { ...snapshot, version: 3 };
+    await act(async () => vi.advanceTimersByTimeAsync(4_100));
+    expect(control.sentWords).toBeUndefined();
+
+    await act(async () => control.queueMessage(true, "next-turn"));
+    expect(commands[1]).toMatchObject({ kind: "enqueue", timing: "next-turn" });
+    await act(async () => vi.advanceTimersByTimeAsync(1_100));
+    expect(control.sentWords).toBe("Waits for the next turn");
+  });
+
+  it("shows the queue as the computer has it when a move no longer fits, and says so", async () => {
+    const item = (id: number) => ({
+      messageId: `60000000-0000-4000-8000-00000000000${String(id)}`,
+      status: "queued",
+      revision: 1,
+      createdAt: "2026-12-26T10:00:00.000Z",
+      payload: { mode: "code", prompt: `Message ${String(id)}` },
+    });
+    const now = { ...snapshot, version: 9, items: [item(7)] };
+    await render({
+      hostId: "host",
+      authenticatedFetch: async ({ method, body }) =>
+        method === "GET"
+          ? Response.json({
+              status: "ready",
+              snapshot: { ...snapshot, items: [item(6), item(7)] },
+            })
+          : Response.json({
+              status: "conflict",
+              requestId: (JSON.parse(String(body)) as { requestId: string }).requestId,
+              snapshot: now,
+            }),
+    });
+    await act(async () => control.moveQueued(item(7).messageId, -1));
+    expect(errors.at(-1)).toContain("The queue changed.");
+    expect(control.queue?.items).toHaveLength(1);
+  });
+
+  it("gives the reason in the queue's words when the computer will not resume it", async () => {
+    await render({
+      hostId: "host",
+      authenticatedFetch: async ({ method, body }) =>
+        method === "GET"
+          ? Response.json({
+              status: "ready",
+              snapshot: { ...snapshot, paused: true, holdReason: "paused" },
+            })
+          : Response.json({
+              status: "refused",
+              requestId: (JSON.parse(String(body)) as { requestId: string }).requestId,
+              reason: "binding-changed",
+            }),
+    });
+    await act(async () => control.resumeQueue());
+    expect(errors.at(-1)).toContain("Settings changed since these were written.");
+  });
 });

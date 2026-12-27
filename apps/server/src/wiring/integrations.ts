@@ -48,6 +48,10 @@ import {
   isFirstPartyIntegrationEffective,
 } from "../github/githubIntegrationEffective";
 import { createGithubRouteHandler } from "../githubRoutes";
+import { GhPersonIssuePort } from "../github/ghPersonIssuePort";
+import { createIssueActionRouteHandler } from "../issueActionRoutes";
+import { IssueActionService } from "../issueActions/issueActionService";
+import { LinearPersonIssuePort } from "../issueActions/linearPersonIssuePort";
 import { createGitlabRouteHandler } from "../gitlabRoutes";
 import { createGitlabForgeHost } from "../forges/gitlabForgeHost";
 import type { ForgeAccountSources } from "../forges/forgeAccounts";
@@ -728,6 +732,24 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       resolveLinear: (identifier: string, signal: AbortSignal, accountRef?: string) =>
         resolveLinearIdentifier(runLinearOperation, identifier, signal, accountRef),
     };
+    // The person's own answers to an issue. The account is the one its pages are
+    // read with, so what they may do is what they were shown.
+    const issueActionRoutes = createIssueActionRouteHandler({
+      windowAuthorityStore,
+      service: new IssueActionService({
+        ports: {
+          github: new GhPersonIssuePort({
+            command: githubCommand ?? { run: () => Promise.reject(new Error("gh is missing")) },
+          }),
+          linear: new LinearPersonIssuePort(runLinearOperation),
+        },
+        githubIsConnected: () => githubCommand !== undefined && githubIntegrationIsEffective(),
+        journal: persistence.journal,
+        forgetGithubIssues: (repository) => githubCatalogueService.forgetIssues(repository),
+        uuid: randomUUID,
+        clock: () => new Date().toISOString(),
+      }),
+    });
     // The person's own command-line homes, where those tools keep sessions.
     const claudeHome = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
     const codexHome = process.env.CODEX_HOME ?? join(homedir(), ".codex");
@@ -821,6 +843,7 @@ export function wireIntegrations(deps: IntegrationsDependencies) {
       githubIssueContextService,
       githubReadToolService,
       githubRoutes,
+      issueActionRoutes,
       gitlabRoutes,
       integrationRoutes,
       credentialOperations: () => [

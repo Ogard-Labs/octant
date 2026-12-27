@@ -187,6 +187,13 @@ describe("a message written while its computer is out of reach", () => {
     expect(JSON.parse(String(keptThen))).toMatchObject({ messages: [{ id, attempted: true }] });
   });
 
+  it("waits for the next turn, since the person never saw the one running when it arrives", async () => {
+    await render("unavailable");
+    act(() => void outbox.keep(message()));
+    await render("ready");
+    expect(sent).toMatchObject([{ kind: "enqueue", messageId: id, timing: "next-turn" }]);
+  });
+
   it("is not sent once the person deleted it", async () => {
     await render("unavailable");
     act(() => void outbox.keep(message()));

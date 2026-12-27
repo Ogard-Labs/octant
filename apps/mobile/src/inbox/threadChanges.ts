@@ -4,6 +4,7 @@ import type {
   MobileThreadRestResult,
 } from "@octant/client-runtime";
 import type { SelectionRun } from "./threadRowActions";
+import { t, tShared } from "../language/translate";
 
 export interface UndoableChange {
   readonly verb: "settled" | "snoozed" | "archived" | "pinned" | "unpinned";
@@ -49,7 +50,7 @@ export async function runThreadChanges(
     } catch {
       refused.push({
         row,
-        message: "The computer didn’t confirm the change. Check the refreshed list.",
+        message: t("The computer didn’t confirm the change. Check the refreshed list."),
       });
     }
   }
@@ -57,13 +58,13 @@ export async function runThreadChanges(
 }
 
 const verbs = {
-  "put-away": "Settled",
-  reopen: "Reopened",
-  snooze: "Snoozed",
-  wake: "Woke",
-  archive: "Archived",
-  "mark-read": "Marked as read",
-  "mark-unread": "Marked as unread",
+  "put-away": t("Settled"),
+  reopen: t("Reopened"),
+  snooze: t("Snoozed"),
+  wake: t("Woke"),
+  archive: t("Archived"),
+  "mark-read": t("Marked as read"),
+  "mark-unread": t("Marked as unread"),
 };
 
 export function selectionNotice(
@@ -78,9 +79,9 @@ export function selectionNotice(
         : kind === "archive"
           ? "archived"
           : undefined;
-  const summary = `${kind === "undo" ? "Undid" : verbs[kind]} ${changed.length}`;
+  const summary = `${kind === "undo" ? t("Undid") : verbs[kind]} ${changed.length}`;
   return {
-    text: refused.length === 0 ? summary : `${summary} · ${refused.length} refused`,
+    text: refused.length === 0 ? summary : t`${tShared(summary)} · ${refused.length} refused`,
     ...(refused.length === 0 ? {} : { refused: refused.slice(0, 5) }),
     ...(verb === undefined || changed.length === 0 ? {} : { undo: { verb, rows: changed } }),
   };
@@ -101,11 +102,14 @@ export function undoThreadChanges(
     try {
       const pin = await send(afterThreadChange(row, reopened), { kind: "pin", pinned: true });
       if (pin.status === "done") return pin;
-      return { status: "refused", message: `Reopened, but could not pin. ${pin.message}` };
+      return {
+        status: "refused",
+        message: t`Reopened, but could not pin. ${tShared(pin.message)}`,
+      };
     } catch {
       return {
         status: "refused",
-        message: "Reopened, but lost connection before restoring the pin.",
+        message: t("Reopened, but lost connection before restoring the pin."),
       };
     }
   });

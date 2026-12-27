@@ -31,6 +31,7 @@ import { pressFeedback, transcriptTarget } from "../../ui/transcriptLayout";
 import { messageTime } from "../../ui/turnTime";
 import { useSenderThreads, type MessageThread } from "./senderThreads";
 import { TurnNote } from "./TurnNotes";
+import { t, tShared } from "../../language/translate";
 
 const KIND_ICONS: Readonly<Record<MessageSenderKind, MobileIconName>> = {
   thread: "chatbubbles-outline",
@@ -122,7 +123,7 @@ function Line(props: {
           </Text>
           {open || props.words === undefined ? null : (
             <Text numberOfLines={1} style={styles.words}>
-              {props.words}
+              {tShared(props.words)}
             </Text>
           )}
           {props.state === undefined ? null : (
@@ -172,7 +173,7 @@ function LineActions(props: {
           : [
               {
                 id: "copy",
-                label: "Copy",
+                label: t("Copy"),
                 icon: "copy-outline" as const,
                 onPress: async () => {
                   await Clipboard.setStringAsync(copy);
@@ -213,13 +214,13 @@ export function SenderMessage(props: {
 }) {
   const { sender } = props;
   const { place } = useSenderThreads();
-  const title = messageSenderTitle(sender, place(sender));
+  const title = messageSenderTitle(sender, place(sender), t);
   const text = messageSenderText(sender, props.prompt);
   const words = messageSenderFirstWords(sender, text);
-  const note = messageHostNote(sender, props.prompt);
+  const note = tShared(messageHostNote(sender, props.prompt));
   const time = props.at === undefined ? undefined : messageTime(props.at, new Date());
-  const meta = messageSenderMeta(sender, time);
-  const label = messageSenderLabel(sender, title, words);
+  const meta = messageSenderMeta(sender, time, t);
+  const label = messageSenderLabel(sender, title, words, t);
   return (
     <Line
       icon={KIND_ICONS[sender.kind]}
@@ -231,7 +232,7 @@ export function SenderMessage(props: {
     >
       {text === undefined || text.trim() === "" ? (
         <TurnNote>
-          {sender.textNotKept === true ? SENDER_TEXT_NOT_KEPT : MOBILE_COPY.promptMissing}
+          {sender.textNotKept === true ? tShared(SENDER_TEXT_NOT_KEPT) : MOBILE_COPY.promptMissing}
         </TurnNote>
       ) : messageSenderIsAgent(sender) ? (
         <MessageBlocks text={text} tone="assistant" />
@@ -261,11 +262,11 @@ export function SenderRun(props: {
   const { sender } = props;
   const { place } = useSenderThreads();
   const outside = messageSenderIsAgent(sender);
-  const name = MOBILE_COPY.senderRun(props.count, messageSenderTitle(sender, place(sender)));
+  const name = MOBILE_COPY.senderRun(props.count, messageSenderTitle(sender, place(sender), t));
   return (
     <Line
       icon={KIND_ICONS[sender.kind]}
-      label={outside ? `${name}, written by an agent. Outside content.` : name}
+      label={outside ? t`${name}, written by an agent. Outside content.` : name}
       name={name}
       outside={outside}
       testID={props.testID}
@@ -287,8 +288,8 @@ export function SentMessage(props: {
     kind: "thread",
     threadId: receipt.computer === undefined ? receipt.threadId : undefined,
   };
-  const title = sentMessageTitle(receipt, place(thread));
-  const state = sentMessageState(receipt);
+  const title = sentMessageTitle(receipt, place(thread), t);
+  const state = sentMessageState(receipt, t);
   const { reason, firstWords } = receipt;
   return (
     <Line

@@ -18,11 +18,12 @@ import {
 } from "./computerActivity";
 import { threadPullRequestStatus } from "./threadRowState";
 import type { VisitBriefing } from "./useAwayRecap";
+import { t, tShared } from "../language/translate";
 
 const periods = [
-  { id: "visit", label: "Since last visit" },
-  { id: "today", label: "Today" },
-  { id: "week", label: "Last 7 days" },
+  { id: "visit", label: t("Since last visit") },
+  { id: "today", label: t("Today") },
+  { id: "week", label: t("Last 7 days") },
 ] as const;
 
 export interface ActivityLinks {
@@ -84,16 +85,16 @@ export function ActivityBriefing(
       pull.mergeability !== "conflicting",
   );
   const sections = [
-    { title: "Decisions", data: asking },
-    { title: "Failed", data: hidden?.includes("failed") ? [] : failed },
-    { title: "Finished", data: hidden?.includes("finished") ? [] : finished },
+    { title: t("Decisions"), data: asking },
+    { title: t("Failed"), data: hidden?.includes("failed") ? [] : failed },
+    { title: t("Finished"), data: hidden?.includes("finished") ? [] : finished },
   ].filter((section) => section.data.length);
   const compared = [...current].filter((id) => briefing.compared.has(id)).length;
   const firstVisit = period === "visit" && !compared && !sections.length;
   const counts = [
-    asking.length === 1 ? "1 decision" : `${asking.length} decisions`,
-    !hidden?.includes("failed") && `${failed.length} failed`,
-    !hidden?.includes("finished") && `${finished.length} finished`,
+    asking.length === 1 ? t("1 decision") : t`${asking.length} decisions`,
+    !hidden?.includes("failed") && t`${failed.length} failed`,
+    !hidden?.includes("finished") && t`${finished.length} finished`,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -103,27 +104,33 @@ export function ActivityBriefing(
   const now = [
     current.size && !hidden?.includes("pullRequests")
       ? unknown && !ready.length
-        ? "PR readiness unconfirmed"
-        : `${ready.length} ${ready.length === 1 ? "PR" : "PRs"} ready to merge`
+        ? t("PR readiness unconfirmed")
+        : ready.length === 1
+          ? t`${ready.length} PR ready to merge`
+          : t`${ready.length} PRs ready to merge`
       : undefined,
-    `${offline.length} ${offline.length === 1 ? "computer" : "computers"} offline`,
+    offline.length === 1
+      ? t`${offline.length} computer offline`
+      : t`${offline.length} computers offline`,
   ]
     .filter(Boolean)
     .join(" · ");
   const summary = !current.size
-    ? "No current thread lists."
+    ? t("No current thread lists.")
     : firstVisit
-      ? "No previous visit available to compare."
+      ? t("No previous visit available to compare.")
       : counts;
   const coverage = [
     current.size < props.computerCount &&
-      `Current lists from ${current.size} of ${props.computerCount} computers.`,
+      t`Current lists from ${current.size} of ${props.computerCount} computers.`,
     period === "visit" &&
       compared < current.size &&
       !firstVisit &&
-      "Some earlier activity is unavailable.",
+      t("Some earlier activity is unavailable."),
     period !== "visit" &&
-      "Latest active thread updates only. Finished counts unread results and completions in this visit’s recap.",
+      t(
+        "Latest active thread updates only. Finished counts unread results and completions in this visit’s recap.",
+      ),
   ]
     .filter(Boolean)
     .join(" ");
@@ -135,28 +142,28 @@ export function ActivityBriefing(
   return (
     <>
       <ListSection
-        title="Briefing"
+        title={t("Briefing")}
         testID="mobile-briefing"
         footer={coverage || undefined}
         action={{
-          label: "Details",
+          label: t("Details"),
           testID: "mobile-briefing-details",
           onPress: () => setOpen(true),
         }}
       >
         <ChoicePill<BriefingPeriod>
-          title="Period"
+          title={t("Period")}
           options={periods}
           selected={period}
           onSelect={selectPeriod}
           look="setting"
           testID="mobile-briefing-period"
         />
-        <ListNote text={summary + "\nLatest · " + now} last />
+        <ListNote text={t`${tShared(summary)}\nLatest · ${now}`} last />
       </ListSection>
       <BottomSheet
         visible={open}
-        title={periods.find((p) => p.id === period)?.label ?? "Briefing"}
+        title={periods.find((p) => p.id === period)?.label ?? t("Briefing")}
         size="full"
         onClose={close}
       >
@@ -168,7 +175,7 @@ export function ActivityBriefing(
             <>
               {asking.length ? (
                 <ListRow
-                  label="Review decisions"
+                  label={t("Review decisions")}
                   testID="mobile-briefing-review"
                   onPress={() => {
                     const first = asking[0];
@@ -178,7 +185,11 @@ export function ActivityBriefing(
               ) : null}
               {!sections.length ? (
                 <ListNote
-                  text={firstVisit || !current.size ? summary : "No matching thread updates."}
+                  text={
+                    firstVisit || !current.size
+                      ? tShared(summary)
+                      : t("No matching thread updates.")
+                  }
                   last
                 />
               ) : null}
@@ -199,7 +210,7 @@ export function ActivityBriefing(
             <>
               {!hidden?.includes("pullRequests") && current.size > 0 ? (
                 <>
-                  <GroupHeading count={ready.length} label="Reported ready to merge" />
+                  <GroupHeading count={ready.length} label={t("Reported ready to merge")} />
                   {ready.map((entry, index) => (
                     <ActivityPullRow
                       key={entry.key}
@@ -215,16 +226,18 @@ export function ActivityBriefing(
                     />
                   ))}
                   <ListNote
-                    text="Counts only the first linked pull request on each active thread when the computer reports it ready."
+                    text={t(
+                      "Counts only the first linked pull request on each active thread when the computer reports it ready.",
+                    )}
                     last
                   />
                 </>
               ) : null}
-              {offline.length ? <GroupHeading label="Offline now" /> : null}
+              {offline.length ? <GroupHeading label={t("Offline now")} /> : null}
               {offline.map((id, index) => (
                 <ListRow
                   key={id}
-                  label={props.hostLabel(id) ?? "Computer offline"}
+                  label={props.hostLabel(id) ?? t("Computer offline")}
                   testID={`mobile-briefing-offline-${index}`}
                   last={index === offline.length - 1}
                   onPress={

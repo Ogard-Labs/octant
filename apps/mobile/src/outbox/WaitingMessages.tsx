@@ -2,12 +2,15 @@ import { useMemo } from "react";
 import { Alert, Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import { MOBILE_COPY } from "../copy";
-import { space, typography, useTheme } from "../../design-system";
+import { radii, space, typography, useTheme } from "../../design-system";
 import { waitingBubble } from "../inbox/thread/waitingBubble";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { Icon } from "../ui/Icon";
 import { useWhileHere } from "../ui/useWhileHere";
-import type { WaitingMessage } from "./outbox";
+import type { WaitingFile, WaitingMessage } from "./outbox";
+import type { OutboxProgress } from "./outboxStore";
+import { WAITING_FILES_COPY } from "./waitingFilesCopy";
+import { t } from "../language/translate";
 
 /** One thread’s waiting messages, in queue order, here or in the full Outbox. */
 export function WaitingMessages(props: {
@@ -17,6 +20,7 @@ export function WaitingMessages(props: {
   readonly onDelete: (message: WaitingMessage) => void;
   readonly onTryAgain: ((message: WaitingMessage) => void) | undefined;
   readonly preview?: boolean;
+  readonly progress?: OutboxProgress | undefined;
 }) {
   const { colors } = useTheme();
   const whileHere = useWhileHere();
@@ -52,13 +56,18 @@ export function WaitingMessages(props: {
   );
   return props.messages.map((message, index) => {
     const refused = message.refused !== undefined;
+    const step = props.progress?.id === message.id ? props.progress.step : undefined;
     const state = refused
-      ? `Blocked · ${formatScreenshotSafeLabel(message.refused)}`
-      : message.attempted
-        ? MOBILE_COPY.outboxMayBeSent
-        : index > 0
-          ? "Waiting for an earlier message"
-          : MOBILE_COPY.outboxWaiting;
+      ? t`Blocked · ${formatScreenshotSafeLabel(message.refused, 200)}`
+      : step !== undefined
+        ? step.kind === "start"
+          ? WAITING_FILES_COPY.starting
+          : WAITING_FILES_COPY.uploading(step.at, step.count)
+        : message.attempted
+          ? MOBILE_COPY.outboxMayBeSent
+          : index > 0
+            ? t("Waiting for an earlier message")
+            : MOBILE_COPY.outboxWaiting;
     const action = (id: string, label: string, onPress: () => void) => (
       <Pressable
         accessibilityRole="button"
@@ -72,7 +81,7 @@ export function WaitingMessages(props: {
     const remove = () => {
       if (!message.attempted) return onDelete(message);
       Alert.alert(MOBILE_COPY.outboxDeleteTitle, MOBILE_COPY.outboxDeleteSent, [
-        { text: "Cancel", style: "cancel" },
+        { text: t("Cancel"), style: "cancel" },
         {
           text: MOBILE_COPY.outboxDelete,
           style: "destructive",
@@ -110,6 +119,9 @@ export function WaitingMessages(props: {
             <Text style={styles.text}>{message.text}</Text>
           </View>
         )}
+        {message.files === undefined || message.files.length === 0 ? null : (
+          <WaitingFiles files={message.files} end={props.preview !== true} />
+        )}
         {props.unsaved ? (
           <Text
             accessibilityLiveRegion="polite"
@@ -133,4 +145,60 @@ export function WaitingMessages(props: {
       </View>
     );
   });
+}
+
+/** The files a waiting message takes along, by name; the phone's copies stay sealed. */
+function WaitingFiles(props: {
+  readonly files: ReadonlyArray<WaitingFile>;
+  readonly end: boolean;
+}) {
+  const { colors } = useTheme();
+  return (
+    <View
+      accessible
+      accessibilityLabel={`${WAITING_FILES_COPY.files(props.files.length)}: ${props.files
+        .map((file) => formatScreenshotSafeLabel(file.displayName))
+        .join(", ")}`}
+      style={{
+        flexDirection: "row",
+        flexWrap: "wrap",
+        gap: space.xs,
+        justifyContent: props.end ? "flex-end" : "flex-start",
+      }}
+    >
+      {props.files.map((file) => (
+        <View
+          key={file.id}
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 5,
+            maxWidth: 230,
+            minHeight: 28,
+            paddingHorizontal: 9,
+            borderRadius: radii.pill,
+            borderWidth: StyleSheet.hairlineWidth,
+            borderColor: colors.hairline,
+            backgroundColor: colors.control,
+          }}
+        >
+          <Icon
+            color={colors.textSecondary}
+            name={file.mediaType.startsWith("image/") ? "image-outline" : "document-outline"}
+            size={14}
+          />
+          <Text
+            numberOfLines={1}
+            style={{
+              flexShrink: 1,
+              color: colors.textSecondary,
+              fontSize: typography.meta.fontSize,
+            }}
+          >
+            {formatScreenshotSafeLabel(file.displayName)}
+          </Text>
+        </View>
+      ))}
+    </View>
+  );
 }

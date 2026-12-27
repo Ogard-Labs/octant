@@ -40,6 +40,13 @@ import {
   remoteServerPageUpstreamHeaders,
   type RemoteServerRelayHeader,
 } from "@octant/domain";
+import {
+  PAGE_STYLE,
+  REFUSAL_HEADERS,
+  refusalHtml,
+  withSignature,
+  type PageRefusal,
+} from "./remoteServerPageRelay";
 
 /** What Open hands the forwarder: the paired host and the grant it minted. */
 export interface RemoteServerPageTarget {
@@ -150,13 +157,6 @@ const CLAIM_BODY_BYTES = 256;
 const LOOPBACK_ADDRESSES = ["127.0.0.1", "::1"] as const;
 const EMPTY_BODY_DIGEST = createHash("sha256").digest("hex");
 const HANDSHAKE_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
-
-/** What the forwarder answers in place of the page: a status and a sentence for the person. */
-interface PageRefusal {
-  readonly status: number;
-  readonly message: string;
-  readonly extra?: Readonly<Record<string, string>>;
-}
 
 type PageAdmission =
   | { readonly kind: "refused"; readonly refusal: PageRefusal }
@@ -660,32 +660,6 @@ function responsePairs(headers: Headers): ReadonlyArray<RemoteServerRelayHeader>
   return pairs;
 }
 
-/**
- * Octant's signed headers replace the page's of the same name, and the proxy
- * session cookie joins the page's own cookies in one `Cookie` header.
- */
-function withSignature(
-  headers: ReadonlyArray<RemoteServerRelayHeader>,
-  signed: Readonly<Record<string, string>>,
-): ReadonlyArray<RemoteServerRelayHeader> {
-  const signedNames = new Set(Object.keys(signed).map((name) => name.toLowerCase()));
-  const merged: RemoteServerRelayHeader[] = [];
-  let pageCookies: string | undefined;
-  for (const [name, value] of headers) {
-    if (name === "cookie") pageCookies = value;
-    else if (!signedNames.has(name)) merged.push([name, value]);
-  }
-  for (const [rawName, value] of Object.entries(signed)) {
-    const name = rawName.toLowerCase();
-    merged.push([
-      name,
-      name === "cookie" && pageCookies !== undefined ? `${pageCookies}; ${value}` : value,
-    ]);
-  }
-  if (!signedNames.has("cookie") && pageCookies !== undefined) merged.push(["cookie", pageCookies]);
-  return merged;
-}
-
 function groupHeaders(
   headers: ReadonlyArray<RemoteServerRelayHeader>,
 ): ReadonlyMap<string, string | string[]> {
@@ -825,15 +799,6 @@ function accessEnded(page: ServedPage): string {
   return `This page's access to ${page.hostName} ended. Open it again from Running services.`;
 }
 
-const PAGE_STYLE =
-  "body{font:15px/1.5 -apple-system,system-ui,sans-serif;margin:0;display:grid;place-items:center;min-height:100vh;color:#1d1d1f;background:#fff}p{max-width:32rem;padding:0 16px}@media (prefers-color-scheme:dark){body{color:#f5f5f7;background:#1d1d1f}}";
-
-const REFUSAL_HEADERS = {
-  "content-type": "text/html; charset=utf-8",
-  "cache-control": "no-store",
-  "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'",
-} as const;
-
 /** A page the forwarder answers itself; it runs no script and loads nothing. */
 function refusalPage(response: ServerResponse, refusal: PageRefusal): void {
   response.writeHead(refusal.status, { ...REFUSAL_HEADERS, ...refusal.extra });
@@ -850,10 +815,6 @@ function refuseOnSocket(socket: Duplex, refusal: PageRefusal): void {
   }
   lines.push(`content-length: ${String(body.byteLength)}`, "connection: close");
   socket.end(Buffer.concat([Buffer.from(`${lines.join("\r\n")}\r\n\r\n`, "latin1"), body]));
-}
-
-function refusalHtml(message: string): string {
-  return `<!doctype html><meta charset="utf-8"><title>Octant</title><style>${PAGE_STYLE}</style><p>${escapeHtml(message)}</p>`;
 }
 
 /**
@@ -876,14 +837,6 @@ function claimPage(response: ServerResponse): void {
       `.then(r=>{if(r.ok)location.replace("/");else document.getElementById("m").textContent="Open this page again from Octant on this computer."})` +
       `.catch(()=>{document.getElementById("m").textContent="Open this page again from Octant on this computer."});</script>`,
   );
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
 }
 
 function listen(

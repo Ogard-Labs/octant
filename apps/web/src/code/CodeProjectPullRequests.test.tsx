@@ -2376,9 +2376,11 @@ describe("CodeProjectPullRequests", () => {
     expect(screen.queryByText("List active pull requests")).not.toBeInTheDocument();
   });
 
-  it("gives the list a 384px column of its own beside a reading pane", () => {
+  it("gives the list a column of its own beside a reading pane, 384px and wider where there is room", () => {
     const page = readFileSync(resolve(import.meta.dirname, "pull-request-page.css"), "utf8");
-    expect(ruleBody(page, ".pr-page__frame")).toMatch(/grid-template-columns:\s*384px\s+minmax/);
+    expect(ruleBody(page, ".pr-page__frame")).toMatch(
+      /grid-template-columns:\s*clamp\(384px, 26%, 560px\)\s+minmax/,
+    );
     expect(ruleBody(page, ".pr-page__list")).toMatch(/overflow:\s*hidden\s+auto/);
     expect(ruleBody(page, ".pr-page .work-list__list")).toMatch(/gap:\s*4px/);
     const selection = ruleBody(page, '.pr-page__watch-row[data-selected="true"]');

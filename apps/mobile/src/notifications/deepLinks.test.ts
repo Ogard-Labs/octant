@@ -68,6 +68,9 @@ describe("mobile deep links", () => {
     expect(parseMobileQuickActionDeepLink("octant://new-chat")).toBe("new-chat");
     expect(parseMobileQuickActionDeepLink("octant://inbox")).toBe("inbox");
     expect(parseMobileQuickActionDeepLink("octant://usage")).toBe("usage");
+    expect(parseMobileQuickActionDeepLink("octant://threads")).toBe("threads");
+    expect(parseMobileQuickActionDeepLink("octant://notifications")).toBe("notifications");
+    expect(parseMobileQuickActionDeepLink("octant://notifications?on=1")).toBeUndefined();
     expect(parseMobileQuickActionDeepLink("octant://usage?refresh=1")).toBeUndefined();
     expect(parseMobileQuickActionDeepLink("octant://new-chat?prompt=auto-send")).toBeUndefined();
     expect(parseMobileQuickActionDeepLink("octant://inbox/extra")).toBeUndefined();

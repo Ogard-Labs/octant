@@ -55,7 +55,6 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".statuslist .dot",
   ".filetab .dirty",
   ".chart-dot",
-  ".prov-state::before",
   ".endpoint-state__dot",
   ".thread-row-info-card__pr-checks",
   '.dock-tile__control[data-active="true"]::after',
@@ -93,18 +92,13 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   ".code-project-views__filter-dot",
   // The state a group of the sidebar's list is in, before its heading's words.
   ".sidebar-fold__dot::before",
-  // A thread's state on its row: working on Home, in the list, in search and on
-  // a Project's mark in the rail; and that a thread asks while the list is hidden.
-  ".home-section__row-dot",
-  ".sidebar-navigation__thread-live",
-  '.sidebar-search-result__state[data-status="working"]::before',
+  // A thread's state on a Project's mark in the rail; and that a thread asks
+  // while the list is hidden.
   ".sidebar-rail__state",
   '.window-controls .window-chrome__button[data-needs-you="true"]::after',
   ".code-overview__lifecycle-mark",
   ".code-debug-breakpoint::before, .code-debug-breakpoint-unresolved::before",
   ".run-debug__breakpoint-mark",
-  // A to-do's thread at work, beside its state's words.
-  ".todo-row__state[data-phase]::before",
   ".project-overview[data-project-type] .project-overview__availability-dot",
   '.pull-request-chip[data-checks="failing"]::before, .pull-request-chip[data-checks="pending"]::before',
   '.inbox-view__row[data-unseen="true"] .oct-row-label::after',

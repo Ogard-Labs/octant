@@ -7,9 +7,20 @@ import type { MobileRemoteTransport } from "@octant/client-runtime";
 import { ThemeProvider } from "../../design-system/theme";
 import { ThreadRoutinesPanel } from "./ThreadRoutinesPanel";
 
+const session = vi.hoisted(() => ({ transport: undefined as unknown }));
+vi.mock("../session/MobileSessionContext", () => ({
+  useMobileSession: () => ({ transportForHost: () => session.transport }),
+}));
+
 vi.mock("react-native", () => vi.importActual("react-native-web"));
 vi.mock("expo-blur", () => ({ BlurView: () => null }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
+vi.mock("../ui/Icon", () => ({ Icon: () => null }));
+vi.mock("../../design-system", async () => ({
+  ...(await import("../../design-system/theme")),
+  ...(await import("../../design-system/tokens")),
+  ...(await import("../../design-system/tone")),
+}));
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -102,11 +113,69 @@ describe("the Scheduled panel on the phone", () => {
     expect(text).not.toContain("paused");
   });
 
-  it("says a paused routine is paused and where to resume it, with nothing to press", async () => {
-    const text = await show([routine(true)]);
-    expect(text).toContain("Weekdays at 9:00 · paused");
-    expect(text).toContain("Resume it at a window on this computer.");
-    expect(document.querySelector("button")).toBeNull();
+  it("resumes a paused automation, pauses an enabled one, runs it now and opens it", async () => {
+    let paused = true;
+    const commands: Array<Record<string, unknown>> = [];
+    const transport: MobileRemoteTransport = {
+      hostId: "host-1",
+      authenticatedFetch: (async (request: { path: string; body?: string }) => {
+        if (request.path !== "/api/automations/commands")
+          return Response.json({ kind: "automation-list", items: [routine(paused)] });
+        const command = JSON.parse(request.body ?? "{}") as Record<string, unknown>;
+        commands.push(command);
+        paused = command.kind === "pause-automation";
+        return Response.json({
+          kind: "automation-command-failed",
+          reason: "blocked",
+          message: "The computer's own words.",
+        });
+      }) as MobileRemoteTransport["authenticatedFetch"],
+    };
+    session.transport = transport;
+    const onOpen = vi.fn();
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    roots.push(root);
+    await act(async () => {
+      root.render(
+        createElement(
+          ThemeProvider,
+          null,
+          createElement(ThreadRoutinesPanel, {
+            transport,
+            threadId: THREAD,
+            mode: "work",
+            projectId: PROJECT,
+            onOpen,
+          }),
+        ),
+      );
+    });
+    const press = async (part: string) => {
+      const button = host.querySelector<HTMLElement>(
+        `[data-testid^="mobile-thread-routine-${part}-"]`,
+      );
+      await act(async () => button?.click());
+    };
+    expect(host.textContent).toContain("Weekdays at 9:00 · paused");
+    expect(host.querySelector('[aria-label="Resume: Demo: Workspace Summary"]')).not.toBeNull();
+
+    await press("toggle");
+    // A refusal is said in the computer's own words, and the panel reads again.
+    expect(host.textContent).toContain("The computer's own words.");
+    expect(host.textContent).not.toContain("paused");
+    await press("toggle");
+    await press("run");
+    expect(commands).toMatchObject([
+      { kind: "resume-automation", automationId: routine(true).id, expectedVersion: 1 },
+      { kind: "pause-automation", automationId: routine(true).id, expectedVersion: 1 },
+      { kind: "run-now-automation", automationId: routine(true).id, expectedVersion: 1 },
+    ]);
+    expect(commands[2]?.runNowRequestId).toEqual(expect.any(String));
+
+    await press("open");
+    expect(onOpen).toHaveBeenCalledWith({ hostId: "host-1", automationId: routine(true).id });
   });
 
   it("draws nothing when the thread has no routine", async () => {

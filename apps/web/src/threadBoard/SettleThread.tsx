@@ -113,9 +113,9 @@ function SettleButton(props: {
       ref={button}
       size="sm"
       type="button"
-      variant="outline"
+      variant="secondary"
     >
-      {settling ? <OctantSpinner /> : <CircleCheck aria-hidden="true" size={16} />}
+      {settling ? <OctantSpinner /> : null}
       Settle
     </OctantButton>
   );

@@ -12,6 +12,7 @@ import { uploadStagedThreadAttachments } from "../inbox/thread/uploadThreadAttac
 import type { MobileHostHealth } from "../session/MobileHostSessionHub";
 import { evaluateShareHost } from "./shareDestinations";
 import type { ValidatedStagedAttachment } from "./shareValidation";
+import { t } from "../language/translate";
 
 export type SendSharedNewChatResult =
   | { readonly status: "sent"; readonly row: MobileInboxRow }
@@ -31,7 +32,8 @@ function titleForSharedChat(
       ? firstAttachment
       : `${firstAttachment.slice(0, 71).trimEnd()}…`;
   }
-  return MOBILE_COPY.shareNewChat;
+  // The computer keeps this title, so it stays as the computer writes its own.
+  return "New thread";
 }
 
 /**
@@ -68,7 +70,7 @@ export async function sendSharedNewChat(input: {
   }
   const trimmedPrompt = input.prompt.trim();
   if (trimmedPrompt.length === 0) {
-    return { status: "refused", message: "Add a message before sending." };
+    return { status: "refused", message: t("Add a message before sending.") };
   }
 
   try {
@@ -134,7 +136,7 @@ export async function sendSharedNewChat(input: {
       message:
         cause instanceof MobileInboxFailure
           ? cause.message
-          : "Could not send the shared items to this computer.",
+          : t("Could not send the shared items to this computer."),
     };
   }
 }

@@ -72,11 +72,19 @@ jobs:
         part: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]' || '[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]') }}
     steps:
       - uses: actions/checkout@v4
-        with:
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+        with: &visual-options
           # A pull request is checked out as the merge of its head into its
           # base. The first parent of that commit is what to compare with.
           fetch-depth: 2
           persist-credentials: false
+      - name: Retry checkout
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@v4
+        timeout-minutes: 2
+        with: *visual-options
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.5.0
@@ -194,6 +202,16 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
+        id: checkout
+        timeout-minutes: 1
+        continue-on-error: true
+        with: &paired-options
+          persist-credentials: false
+      - name: Retry checkout
+        if: steps.checkout.outcome == 'failure'
+        uses: actions/checkout@v4
+        timeout-minutes: 2
+        with: *paired-options
       - uses: actions/setup-node@v4
         with:
           node-version-file: .node-version

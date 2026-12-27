@@ -45,6 +45,7 @@ import {
   type SimulatorGesture,
   type TouchSample,
 } from "./simulatorSurfacePresentation";
+import { t, tShared } from "../language/translate";
 
 export interface AndroidEmulatorSurfacePanelProps {
   readonly transport: MobileRemoteTransport;
@@ -231,7 +232,7 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
           message:
             cause instanceof AndroidToolchainClientFailure
               ? cause.message
-              : "Android emulators could not be reached on this computer.",
+              : t("Android emulators could not be reached on this computer."),
         });
       }
     },
@@ -315,7 +316,7 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
         if (!controller.signal.aborted) {
           timedOut = true;
           controller.abort();
-          setLive({ status: "ended", message: "No frame arrived from the emulator yet." });
+          setLive({ status: "ended", message: t("No frame arrived from the emulator yet.") });
         }
       }, FIRST_PICTURE_MS);
       try {
@@ -339,11 +340,11 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
           );
         }
         if (!controller.signal.aborted && !timedOut) {
-          setLive({ status: "ended", message: "The emulator screen stream closed." });
+          setLive({ status: "ended", message: t("The emulator screen stream closed.") });
         }
       } catch {
         if (!controller.signal.aborted && !timedOut) {
-          setLive({ status: "ended", message: "The emulator screen stream stopped." });
+          setLive({ status: "ended", message: t("The emulator screen stream stopped.") });
         }
       }
     })();
@@ -415,7 +416,7 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
         const grantLiveNow = androidInputGrantIsLive(snapshot, shownId, Date.now());
         if (needsApproval && !grantLiveNow) {
           if (requestApproval === undefined) {
-            setNotice("Approve emulator input on the computer first.");
+            setNotice(t("Approve emulator input on the computer first."));
             return;
           }
           const openReq = buildRequest({ kind: "open-input" });
@@ -424,7 +425,7 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
           const opened = await client.execute(withAndroidRequestApproval(openReq, approvalId));
           if (opened.outcome !== "succeeded") {
             setNotice(
-              opened.diagnostics[0]?.message ?? "The computer did not allow emulator input.",
+              opened.diagnostics[0]?.message ?? t("The computer did not allow emulator input."),
             );
             return;
           }
@@ -433,7 +434,9 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
         }
         const evidence = await client.execute(buildRequest(payload));
         if (evidence.outcome !== "succeeded") {
-          setNotice(evidence.diagnostics[0]?.message ?? "The emulator did not accept that action.");
+          setNotice(
+            evidence.diagnostics[0]?.message ?? t("The emulator did not accept that action."),
+          );
         }
         return;
       }
@@ -443,7 +446,7 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
       let actionReq = buildRequest(payload);
       if (needsApproval) {
         if (requestApproval === undefined) {
-          setNotice("Approve this emulator action on the computer first.");
+          setNotice(t("Approve this emulator action on the computer first."));
           return;
         }
         const approvalId = await requestApproval(actionReq);
@@ -452,7 +455,9 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
       }
       const evidence = await client.execute(actionReq);
       if (evidence.outcome !== "succeeded") {
-        setNotice(evidence.diagnostics[0]?.message ?? "The emulator did not accept that action.");
+        setNotice(
+          evidence.diagnostics[0]?.message ?? t("The emulator did not accept that action."),
+        );
       } else if (payload.kind === "rotate") {
         setRotatedLandscape((prev) => !prev);
       }
@@ -460,7 +465,7 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
       setNotice(
         cause instanceof AndroidToolchainClientFailure
           ? cause.message
-          : "Could not send that action to the emulator.",
+          : t("Could not send that action to the emulator."),
       );
     } finally {
       setSending(false);
@@ -554,28 +559,28 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
     return (
       <View style={styles.wrap} testID="mobile-android-loading">
         <ActivityIndicator color={colors.accent} />
-        <Text style={styles.note}>Checking Android emulators…</Text>
+        <Text style={styles.note}>{t("Checking Android emulators…")}</Text>
       </View>
     );
   }
   if (setup.status === "failed") {
     return (
       <View style={styles.wrap} testID="mobile-android-failed">
-        <Text style={styles.note}>{setup.message}</Text>
+        <Text style={styles.note}>{tShared(setup.message)}</Text>
       </View>
     );
   }
   if (booted.length === 0) {
     return (
       <View style={styles.wrap} testID="mobile-android-empty">
-        <Text style={styles.note}>No Android emulator is running on this computer.</Text>
+        <Text style={styles.note}>{t("No Android emulator is running on this computer.")}</Text>
         <Pressable
           accessibilityRole="button"
           onPress={() => void refresh()}
           style={styles.button}
           testID="mobile-android-refresh"
         >
-          <Text style={styles.buttonLabel}>Check again</Text>
+          <Text style={styles.buttonLabel}>{t("Check again")}</Text>
         </Pressable>
       </View>
     );
@@ -628,12 +633,12 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
             onPress={() => setStreamAttempt((count) => count + 1)}
             style={styles.button}
           >
-            <Text style={styles.buttonLabel}>Reconnect screen</Text>
+            <Text style={styles.buttonLabel}>{t("Reconnect screen")}</Text>
           </Pressable>
         ) : null}
       </View>
       {access.kind === "closed" ? (
-        <Text style={styles.note}>{access.reason}</Text>
+        <Text style={styles.note}>{tShared(access.reason)}</Text>
       ) : (
         <>
           <View style={styles.controls}>
@@ -644,7 +649,7 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
               style={styles.button}
               testID="mobile-android-key-back"
             >
-              <Text style={styles.buttonLabel}>Back</Text>
+              <Text style={styles.buttonLabel}>{t("Back")}</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -653,7 +658,7 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
               style={styles.button}
               testID="mobile-android-key-home"
             >
-              <Text style={styles.buttonLabel}>Home</Text>
+              <Text style={styles.buttonLabel}>{t("Home")}</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -667,16 +672,16 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
               style={styles.button}
               testID="mobile-android-rotate"
             >
-              <Text style={styles.buttonLabel}>Rotate</Text>
+              <Text style={styles.buttonLabel}>{t("Rotate")}</Text>
             </Pressable>
           </View>
           <View style={styles.typeRow}>
             <TextInput
-              accessibilityLabel="Type into Android emulator"
+              accessibilityLabel={t("Type into Android emulator")}
               editable={!sending}
               maxLength={MAX_SIMULATOR_TEXT_LENGTH}
               onChangeText={setTyped}
-              placeholder="Type text to send…"
+              placeholder={t("Type text to send…")}
               placeholderTextColor={colors.textTertiary}
               style={styles.input}
               value={typed}
@@ -692,10 +697,10 @@ export function AndroidEmulatorSurfacePanel(props: AndroidEmulatorSurfacePanelPr
               style={styles.button}
               testID="mobile-android-send-text"
             >
-              <Text style={styles.buttonLabel}>Send</Text>
+              <Text style={styles.buttonLabel}>{t("Send")}</Text>
             </Pressable>
           </View>
-          {notice === undefined ? null : <Text style={styles.note}>{notice}</Text>}
+          {notice === undefined ? null : <Text style={styles.note}>{tShared(notice)}</Text>}
         </>
       )}
     </View>

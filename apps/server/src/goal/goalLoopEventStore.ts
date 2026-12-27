@@ -6,6 +6,7 @@ import {
   GoalLoopPauseReason,
   GoalLoopRound,
   UtcTimestamp as UtcTimestampSchema,
+  type EventActor,
   type UtcTimestamp,
 } from "@octant/contracts";
 import { Schema } from "effect";
@@ -205,6 +206,8 @@ export class GoalLoopEventStore {
     readonly aggregateId: string;
     readonly eventName: string;
     readonly payload: unknown;
+    /** Who asked for this change; without one the frame is the host's own. */
+    readonly actor?: EventActor | undefined;
   }): void {
     const committed = this.#options.journal.append({
       aggregate: { aggregateType: GOAL_LOOP_AGGREGATE_TYPE, aggregateId: input.aggregateId },
@@ -215,7 +218,7 @@ export class GoalLoopEventStore {
           eventName: input.eventName,
           eventVersion: 1,
           correlationId: this.#options.uuid(),
-          actor: this.#options.actor,
+          actor: input.actor ?? this.#options.actor,
           occurredAt: this.#options.clock(),
           payload: input.payload,
         },

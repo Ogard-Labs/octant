@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement } from "react";
+import { act, createElement, type ReactNode, type Ref } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { decodeThreadMessageQueueSnapshot } from "@octant/contracts";
@@ -12,9 +12,28 @@ import {
 import { QueuedMessages } from "./QueuedMessages";
 import { threadQueueActions } from "./queuedMessageRows";
 
-vi.mock("react-native", async () => ({
-  ...(await vi.importActual<Record<string, unknown>>("react-native-web")),
-}));
+const scroll = vi.hoisted(() => ({ toEnd: 0, sizeChanged: () => undefined as void }));
+vi.mock("react-native", async () => {
+  const web = await vi.importActual<Record<string, unknown>>("react-native-web");
+  const { createElement: element, useImperativeHandle } = await import("react");
+  return {
+    ...web,
+    // No layout here: the test says when the content changed its size.
+    ScrollView: (props: {
+      readonly children?: ReactNode;
+      readonly onContentSizeChange?: () => void;
+      readonly ref?: Ref<{ readonly scrollToEnd: () => void }>;
+    }) => {
+      useImperativeHandle(props.ref, () => ({
+        scrollToEnd: () => {
+          scroll.toEnd += 1;
+        },
+      }));
+      scroll.sizeChanged = () => props.onContentSizeChange?.();
+      return element("div", null, props.children);
+    },
+  };
+});
 vi.mock("../../../design-system", async () => ({
   ...(await vi.importActual<Record<string, unknown>>("../../../design-system/tokens")),
   ...(await vi.importActual<Record<string, unknown>>("../../../design-system/theme")),
@@ -54,11 +73,15 @@ const queueSnapshot = decodeThreadMessageQueueSnapshot({
   ],
 });
 
+const manage = { onMove: vi.fn(), onPause: vi.fn(), onResume: vi.fn() };
+
 function renderQueue(
   session: RemoteSessionStanding,
   queue = queueSnapshot,
   onEdit = vi.fn(async () => true),
   agentLabels?: ReadonlyMap<string, string>,
+  settling?: string,
+  rerender?: (render: (next: typeof queue) => void) => void,
 ) {
   const surfaces = listMobileThreadSurfaces({ mode: "work", session });
   const composerAccess = conversationComposerAccess(surfaces);
@@ -72,13 +95,14 @@ function renderQueue(
       onEdit,
       onSendNow: vi.fn(),
       onRemove: vi.fn(),
+      manage: session.actsAsHostPerson ? manage : undefined,
     },
   );
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
   roots.push(root);
-  act(() =>
+  const render = (shown: typeof queue) =>
     root.render(
       createElement(ThemeProvider, {
         preference: "light",
@@ -86,12 +110,14 @@ function renderQueue(
           actions,
           agentLabels,
           changing: false,
-          queue,
+          queue: shown,
+          settling,
           senderPlace: () => ({ thread: { title: "Budget numbers" } }),
         }),
       }),
-    ),
-  );
+    );
+  act(() => render(queue));
+  rerender?.((next) => act(() => render(next)));
   return container;
 }
 
@@ -220,5 +246,71 @@ describe("QueuedMessages", () => {
         "[data-testid='mobile-thread-queue-edit-00000000-0000-4000-8000-000000000302']",
       ),
     ).toBeNull();
+  });
+
+  const person = { actsAsHostPerson: true, accessLevel: "full" } as const;
+  const [first] = queueSnapshot.items;
+  const second = "00000000-0000-4000-8000-000000000304";
+  const twoWaiting = (held: object = {}) =>
+    decodeThreadMessageQueueSnapshot({
+      ...queueSnapshot,
+      ...held,
+      items: [first, { ...first, messageId: second }],
+    });
+  const press = (host: Element, id: string) =>
+    act(async () => host.querySelector<HTMLElement>(`[data-testid="${id}"]`)?.click());
+
+  it("does not call a message waiting before the computer has offered it to the turn", () => {
+    const queue = decodeThreadMessageQueueSnapshot({ ...queueSnapshot, items: [first] });
+    const id = String(first?.messageId);
+    expect(renderQueue(person, queue, undefined, undefined, id).textContent).toContain("Queued");
+    expect(renderQueue(person, queue).textContent).toContain("Waits for the next turn");
+  });
+
+  it("brings a message just sent into view, and leaves the list alone when one moves or goes", () => {
+    const both = twoWaiting();
+    const [one, two] = both.items;
+    if (one === undefined || two === undefined) throw new Error("two messages expected");
+    const third = { ...two, messageId: queueSnapshot.items[1]!.messageId };
+    let show: (next: typeof both) => void = () => undefined;
+    renderQueue(person, both, undefined, undefined, undefined, (render) => (show = render));
+    const change = (items: typeof both.items) => {
+      show({ ...both, items });
+      scroll.sizeChanged();
+      return scroll.toEnd;
+    };
+    scroll.toEnd = 0;
+    expect(change([one, two])).toBe(0);
+    expect(change([one, two, third])).toBe(1);
+    expect(change([one, third, two])).toBe(1);
+    expect(change([one, third])).toBe(1);
+  });
+
+  it("pauses a queue whose order matters and moves a message within it", async () => {
+    const host = renderQueue(person, twoWaiting());
+    expect(host.textContent).toContain("2 messages in queue");
+    await press(host, "mobile-thread-queue-pause");
+    expect(manage.onPause).toHaveBeenCalledOnce();
+    await press(host, `mobile-thread-queue-more-${second}`);
+    await act(async () =>
+      document
+        .querySelector<HTMLElement>(`[data-testid="mobile-thread-queue-more-${second}-list-up"]`)
+        ?.click(),
+    );
+    expect(manage.onMove).toHaveBeenCalledExactlyOnceWith(second, -1);
+  });
+
+  it("says why a queue is held and resumes it, and leaves that to the computer on another's phone", async () => {
+    const queue = twoWaiting({ paused: true, holdReason: "failed" });
+    const host = renderQueue(person, queue);
+    expect(host.textContent).toContain("The last turn failed.");
+    expect(host.textContent).not.toContain("Send now");
+    await press(host, "mobile-thread-queue-resume");
+    expect(manage.onResume).toHaveBeenCalledOnce();
+
+    const guest = renderQueue({ actsAsHostPerson: false, accessLevel: "approve-and-steer" }, queue);
+    expect(guest.textContent).toContain("Continue it on your computer.");
+    expect(guest.querySelector("[data-testid='mobile-thread-queue-resume']")).toBeNull();
+    expect(guest.querySelector("[data-testid^='mobile-thread-queue-more-']")).toBeNull();
   });
 });

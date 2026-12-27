@@ -11,6 +11,7 @@ import { useMobileSession } from "../session/MobileSessionContext";
 import { useMobileThreadActions } from "./MobileThreadsContext";
 import { useThreadCollections } from "./useThreadCollections";
 import { useFocusProfiles } from "./useFocusProfiles";
+import { t } from "../language/translate";
 
 const EMPTY: MobileThreadViews = { filters: [], hidden: { activity: [], projects: [] } };
 
@@ -98,7 +99,7 @@ export function usePairedThreadViews() {
   }, [demo, eligible, confirmed]);
   const sources = eligible.map((transport) => ({
     transport,
-    label: hosts.find((h) => h.hostId === transport.hostId)?.label ?? "Computer",
+    label: hosts.find((h) => h.hostId === transport.hostId)?.label ?? t("Computer"),
     views: byHost.get(transport.hostId),
   }));
   async function save(

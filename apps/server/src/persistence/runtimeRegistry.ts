@@ -178,6 +178,9 @@ import {
   ThreadIssueUnlinked,
   TRACKER_ISSUE_WRITE_RECORDED,
   TrackerIssueWriteRecorded,
+  ISSUE_ACTION_EVENT_NAMES,
+  IssueActionSettled,
+  IssueActionStarted,
   CodeThreadMovedToWorktree,
   CodeFileReferenceUpdated,
   CodeRuntimeWorkUpdated,
@@ -954,6 +957,8 @@ export function createPhase1RuntimeRegistries(): Phase1RuntimeRegistries {
     .register(THREAD_LINKED_ISSUE_EVENT_NAMES.linked, 1, ThreadIssueLinked)
     .register(THREAD_LINKED_ISSUE_EVENT_NAMES.unlinked, 1, ThreadIssueUnlinked)
     .register(TRACKER_ISSUE_WRITE_RECORDED, 1, TrackerIssueWriteRecorded)
+    .register(ISSUE_ACTION_EVENT_NAMES.started, 1, IssueActionStarted)
+    .register(ISSUE_ACTION_EVENT_NAMES.settled, 1, IssueActionSettled)
     .register("code.file-reference-updated@1", 1, CodeFileReferenceUpdated)
     .register("code.runtime-work-updated@1", 1, CodeRuntimeWorkUpdated)
     .register("code.review-finding-updated@1", 1, CodeReviewFindingUpdated)

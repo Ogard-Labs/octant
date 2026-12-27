@@ -4,6 +4,7 @@ import type {
 } from "@octant/contracts/browser-automation-rpc";
 import type { MobileBrowserApprovalOutcome } from "@octant/client-runtime";
 import { browserDownloadQuestion, formatBrowserDownloadSize } from "@octant/domain";
+import { t, tShared } from "../language/translate";
 
 /**
  * What the phone's Browser approval card says and offers for a prompt the host
@@ -53,13 +54,13 @@ export interface BrowserApprovalView {
 const MAX_SHOWN_SCRIPT = 8192;
 const MAX_SHOWN_ARGUMENTS = 4096;
 
-const PROFILE_WORDS = { personal: "Personal", project: "Project" } as const;
+const PROFILE_WORDS = { personal: t("Personal"), project: t("Project") } as const;
 
 function profileWords(approval: BrowserToolApproval): string {
   const profile = approval.profile;
-  if (profile === undefined) return "Private";
+  if (profile === undefined) return t("Private");
   if (profile.kind === "account") {
-    return `${approval.profileLabel ?? "Account"} (${String(profile.profileId).slice(0, 8)})`;
+    return `${approval.profileLabel ?? t("Account")} (${String(profile.profileId).slice(0, 8)})`;
   }
   return PROFILE_WORDS[profile.kind];
 }
@@ -75,7 +76,7 @@ export function browserApprovalView(
   if (view.context === undefined || view.context.length <= shownLimit) return view;
   return {
     ...view,
-    detail: `${view.detail}. This text is too long to show here in full, so it can only be cancelled from the phone`,
+    detail: t`${tShared(view.detail)}. This text is too long to show here in full, so it can only be cancelled from the phone`,
     answers: view.answers.filter((answer) => answer.id === "deny"),
   };
 }
@@ -101,84 +102,97 @@ function browserApprovalViewOf(
   // What "Always allow" reaches is said where it is offered, never elsewhere.
   const coversLater = (direction: "upload" | "download") =>
     options.actsAsHostPerson
-      ? `. Always allow also covers later ${direction}s with this site in this folder and profile`
+      ? direction === "upload"
+        ? t(". Always allow also covers later uploads with this site in this folder and profile")
+        : t(". Always allow also covers later downloads with this site in this folder and profile")
       : "";
   const always: ReadonlyArray<BrowserApprovalAnswer> = options.actsAsHostPerson
-    ? [{ id: "always", label: "Always allow", decision: { decision: "approved", remember: true } }]
+    ? [
+        {
+          id: "always",
+          label: t("Always allow"),
+          decision: { decision: "approved", remember: true },
+        },
+      ]
     : [];
 
   if (approval.secretInput !== undefined) {
     return {
       kind: "secret",
-      label: "Browser secret",
-      summary: `Let the agent fill “${approval.secretInput.label}” on ${site} once?`,
-      detail:
+      label: t("Browser secret"),
+      summary: t`Let the agent fill “${approval.secretInput.label}” on ${site} once?`,
+      detail: t(
         "Octant types the secret directly into the page field. The agent never sees the value, and this answer covers this field once",
+      ),
       site,
       profile,
       files: [],
-      answers: [deny("Cancel"), once("Fill secret")],
+      answers: [deny(t("Cancel")), once(t("Fill secret"))],
     };
   }
   if (approval.pageTool !== undefined) {
     return {
       kind: "page-tool",
-      label: "Browser page tool",
-      summary: `Let the agent call ${site}'s tool “${approval.pageTool.name}” once?`,
-      detail:
+      label: t("Browser page tool"),
+      summary: t`Let the agent call ${site}'s tool “${approval.pageTool.name}” once?`,
+      detail: t(
         "The page declared this tool itself. It may fill the page's form and submit it. This answer covers this call once",
+      ),
       site,
       profile,
       files: [],
       context: approval.pageTool.arguments,
-      answers: [deny("Cancel"), once("Call once")],
+      answers: [deny(t("Cancel")), once(t("Call once"))],
     };
   }
   if (approval.script !== undefined) {
     return {
       kind: "script",
-      label: "Browser script permission",
-      summary: `Run this script once on ${site}?`,
-      detail: `Profile: ${profile}. This script can read and change the page using its signed-in account authority. This permission covers this exact source once. Shell and file access stay unchanged.`,
+      label: t("Browser script permission"),
+      summary: t`Run this script once on ${site}?`,
+      detail: t`Profile: ${profile}. This script can read and change the page using its signed-in account authority. This permission covers this exact source once. Shell and file access stay unchanged.`,
       site,
       profile,
       files: [],
       context: approval.script.source,
-      answers: [deny("Cancel"), once("Run once")],
+      answers: [deny(t("Cancel")), once(t("Run once"))],
     };
   }
   if (approval.signIn !== undefined) {
     return {
       kind: "sign-in",
-      label: "Browser sign-in",
-      summary: `The agent asks you to sign in on ${site}`,
-      detail:
+      label: t("Browser sign-in"),
+      summary: t`The agent asks you to sign in on ${site}`,
+      detail: t(
         "When you finish signing in, press Continue. The agent waits and never sees what you type",
+      ),
       site,
       profile,
       files: [],
       ...(approval.signIn.reason === undefined ? {} : { reason: approval.signIn.reason }),
-      answers: [deny("Cancel"), once("Continue")],
+      answers: [deny(t("Cancel")), once(t("Continue"))],
     };
   }
   if (approval.download !== undefined) {
     return {
       kind: "download",
-      label: "Browser download approval",
-      summary: browserDownloadQuestion(site, {
-        name: approval.download.name,
-        sizeBytes: approval.download.sizeBytes,
-        mediaType: approval.download.mediaType,
-        ...(approval.download.source === undefined ? {} : { source: approval.download.source }),
-      }),
-      detail: `The file comes from the page and is checked first. Save once covers this file${coversLater("download")}`,
+      label: t("Browser download approval"),
+      summary: tShared(
+        browserDownloadQuestion(site, {
+          name: approval.download.name,
+          sizeBytes: approval.download.sizeBytes,
+          mediaType: approval.download.mediaType,
+          ...(approval.download.source === undefined ? {} : { source: approval.download.source }),
+        }),
+      ),
+      detail: t`The file comes from the page and is checked first. Save once covers this file${coversLater("download")}`,
       site,
       profile,
       direction: "download",
       files: [
         `${approval.download.name} (${formatBrowserDownloadSize(approval.download.sizeBytes)})`,
       ],
-      answers: [deny("Deny"), ...always, once("Save once")],
+      answers: [deny(t("Deny")), ...always, once(t("Save once"))],
     };
   }
   if (approval.upload !== undefined) {
@@ -187,62 +201,64 @@ function browserApprovalViewOf(
     );
     return {
       kind: "upload",
-      label: "Browser upload approval",
-      summary: `Let the agent upload ${files.join(", ")} to ${site}?`,
-      detail: `The files leave this computer for that site. Upload once covers these files${coversLater("upload")}`,
+      label: t("Browser upload approval"),
+      summary: t`Let the agent upload ${files.join(", ")} to ${site}?`,
+      detail: t`The files leave this computer for that site. Upload once covers these files${coversLater("upload")}`,
       site,
       profile,
       direction: "upload",
       files,
-      answers: [deny("Deny"), ...always, once("Upload once")],
+      answers: [deny(t("Deny")), ...always, once(t("Upload once"))],
     };
   }
   // A terminal's grant reaches Private pages only, so a Code thread's site ask
   // that names no profile came from a program in one of its terminals, not from
   // the thread's agent. It is never offered a profile-wide answer.
   if (approval.mode === "code" && approval.profile === undefined) {
-    const title = options.threadTitle === undefined ? "this thread" : `“${options.threadTitle}”`;
+    const title = options.threadTitle === undefined ? t("this thread") : `“${options.threadTitle}”`;
     return {
       kind: "terminal",
-      label: "Browser request from a terminal",
-      summary: `Let the terminal open ${site} in the Browser?`,
-      detail: `Asked by a program in a terminal of ${title}, not by this thread's agent`,
+      label: t("Browser request from a terminal"),
+      summary: t`Let the terminal open ${site} in the Browser?`,
+      detail: t`Asked by a program in a terminal of ${title}, not by this thread's agent`,
       site,
       profile,
       files: [],
-      answers: [deny("Deny"), ...always, once("Approve once")],
+      answers: [deny(t("Deny")), ...always, once(t("Approve once"))],
     };
   }
   const signedIn = approval.profile !== undefined;
   const extensions =
     approval.extensionCount === undefined
       ? ""
-      : `${approval.extensionCount === 1 ? "1 extension is" : `${approval.extensionCount} extensions are`} on in this profile and can read what the agent reads. `;
+      : approval.extensionCount === 1
+        ? t`1 extension is on in this profile and can read what the agent reads. `
+        : t`${approval.extensionCount} extensions are on in this profile and can read what the agent reads. `;
   return {
     kind: "site",
-    label: "Browser origin approval",
+    label: t("Browser origin approval"),
     summary: signedIn
-      ? `Let the agent use ${site} in the ${profile} profile?`
-      : `Allow Browser to open ${site}?`,
+      ? t`Let the agent use ${site} in the ${profile} profile?`
+      : t`Allow Browser to open ${site}?`,
     detail: signedIn
-      ? `This page may be signed in as you. Reading it reads your account. ${extensions}Shell and file access stay unchanged`
-      : "Shell and file access stay unchanged",
+      ? t`This page may be signed in as you. Reading it reads your account. ${extensions}Shell and file access stay unchanged`
+      : t("Shell and file access stay unchanged"),
     site,
     profile,
     files: [],
     answers: [
-      deny("Deny"),
+      deny(t("Deny")),
       ...always,
       ...(options.actsAsHostPerson && signedIn
         ? [
             {
               id: "profile" as const,
-              label: "Allow all sites in this profile",
+              label: t("Allow all sites in this profile"),
               decision: { decision: "approved" as const, rememberProfile: true },
             },
           ]
         : []),
-      once("Approve once"),
+      once(t("Approve once")),
     ],
   };
 }
@@ -253,20 +269,19 @@ export function browserApprovalNote(
   view: Pick<BrowserApprovalView, "kind" | "site">,
 ): string | undefined {
   if (outcome === "accepted") return undefined;
-  if (outcome === "refused") return "The host refused that answer. Nothing was changed.";
-  const ended = "had already been answered or ended";
+  if (outcome === "refused") return t("The host refused that answer. Nothing was changed.");
   switch (view.kind) {
     case "upload":
-      return `The agent's upload to ${view.site} ${ended}, so nothing was sent.`;
+      return t`The agent's upload to ${view.site} had already been answered or ended, so nothing was sent.`;
     case "download":
-      return `The agent's download from ${view.site} ${ended}, so nothing was saved.`;
+      return t`The agent's download from ${view.site} had already been answered or ended, so nothing was saved.`;
     case "sign-in":
-      return `The agent's sign-in request for ${view.site} ${ended}.`;
+      return t`The agent's sign-in request for ${view.site} had already been answered or ended.`;
     case "secret":
-      return `The agent's request to fill a secret on ${view.site} ${ended}, so nothing was typed.`;
+      return t`The agent's request to fill a secret on ${view.site} had already been answered or ended, so nothing was typed.`;
     case "terminal":
-      return `The terminal's request to open ${view.site} ${ended}, so nothing was let through.`;
+      return t`The terminal's request to open ${view.site} had already been answered or ended, so nothing was let through.`;
     default:
-      return `The request for ${view.site} ${ended}.`;
+      return t`The request for ${view.site} had already been answered or ended.`;
   }
 }

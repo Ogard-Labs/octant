@@ -1458,9 +1458,8 @@ describe("CodeThreadBoard", () => {
     expect(cardFor("Reporting thread").querySelector(".board-card-facts")).not.toHaveTextContent(
       "Running the migration tests",
     );
-    expect(cardFor("Silent thread").querySelector(".board-card-live")).toHaveTextContent(
-      "Working\u2026",
-    );
+    // The column says it works; a line that only repeated it is not drawn.
+    expect(cardFor("Silent thread").querySelector(".board-card-live")).toBeNull();
     expect(cardFor("Waiting thread").querySelector(".board-card-live")).toBeNull();
     expect(cardFor("Waiting thread")).toHaveTextContent("Paused on a review");
   });

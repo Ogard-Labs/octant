@@ -16,6 +16,7 @@ import type { MobileNotificationPermissionPort } from "./notificationPermissionP
 import {
   followsLiveStatus,
   hostSendsLiveStatus,
+  liveStatusByDefault,
   type HostLiveStatusPreference,
   type LiveStatusPreferencesStore,
 } from "./liveStatusPreferences";
@@ -29,6 +30,16 @@ interface SyncedRegistration {
   readonly startToken: string | undefined;
   readonly threadTitles: boolean;
 }
+
+/**
+ * What each computer last told this phone, for the widget's rows while it is
+ * out of reach. Kept for the run of the app: a lock removes every screen, and
+ * opening Octant again must not empty the widget until a computer answers.
+ */
+const lastHeard = new Map<
+  string,
+  { readonly readAt: number; readonly views: MobileThreadViews | undefined }
+>();
 
 /** How long a refused or unanswered request waits before it is made again. */
 const RETRY_AFTER_MS = 30_000;
@@ -72,9 +83,9 @@ function withoutKey<V>(map: ReadonlyMap<string, V>, key: string): ReadonlyMap<st
  * per-computer "Live status" / "Show thread names" choices.
  *
  * Live status is followed for a computer when the person turned it on, and,
- * while they have made no choice, wherever the computer can send to this
- * phone and the phone may show it: an Android phone shows its ongoing
- * notification only with Octant's notifications allowed.
+ * while they have made no choice, wherever the phone may show it: an iPhone
+ * for every computer, and an Android phone for those that can send to it,
+ * with Octant's notifications allowed.
  *
  * An iPhone that a computer can start the Live Activity on hands that computer
  * its start token and then draws no card of its own for it: the computer
@@ -95,6 +106,8 @@ function withoutKey<V>(map: ReadonlyMap<string, V>, key: string): ReadonlyMap<st
 export function useLiveStatusSync(input: {
   readonly collections?: ReadonlyArray<ThreadCollection>;
   readonly currentLists: ReadonlyMap<MobileRemoteTransport, number>;
+  /** False while the phone's own kept list is still being read. */
+  readonly keptListRead?: boolean;
   readonly viewsByHost?: ReadonlyMap<string, MobileThreadViews>;
   readonly enabled: boolean;
   readonly arrangement?: MobileThreadArrangement;
@@ -133,6 +146,7 @@ export function useLiveStatusSync(input: {
   // follow all active turns, just like updates delivered by the host.
   const widgetRows = input.widgetFocus?.rows ?? rows;
   const focusRestricted = input.widgetFocus?.restricted ?? false;
+  const keptListRead = input.keptListRead ?? true;
   // Undefined until the stored choices are read: a computer whose live status
   // was turned off must not be followed for the moment before that.
   const [prefList, setPrefList] = useState<ReadonlyArray<HostLiveStatusPreference>>();
@@ -154,6 +168,8 @@ export function useLiveStatusSync(input: {
 
   const sequenceRef = useRef(0);
   const activeLiveHosts = useRef(new Map<string, { readonly threadTitles: boolean }>());
+  // Computers whose card from before this opening was looked for.
+  const cardSoughtRef = useRef(new Set<string>());
   // When each computer with a card of the phone's own was first seen with
   // nothing working or waiting.
   const idleSinceRef = useRef(new Map<string, number>());
@@ -331,8 +347,11 @@ export function useLiveStatusSync(input: {
       const transport = transportForHostRef.current(hostId);
       if (transport === undefined) return;
       const pref = prefListRef.current?.find((entry) => entry.hostId === hostId);
-      const sends = permission.available ? sendsByHostRef.current.get(hostId) : false;
-      if (prefListRef.current === undefined || followsLiveStatus(pref, sends) !== true) return;
+      const sends = sendsByHostRef.current.get(hostId);
+      const byDefault = liveStatusByDefault(permission, sends);
+      if (prefListRef.current === undefined || followsLiveStatus(pref, byDefault) !== true) return;
+      // A computer that cannot send has no use for the card's token.
+      if (pref?.liveStatus === undefined && sends !== true) return;
       registerRef.current(
         hostId,
         transport,
@@ -355,11 +374,13 @@ export function useLiveStatusSync(input: {
     const activeHosts = hosts.filter((host) => !unauthorizedHosts.has(host.hostId));
     const activeHostIds = new Set(activeHosts.map((host) => host.hostId));
     const forgetSession = (hostId: string) => {
+      lastHeard.delete(hostId);
       liveTokensByHostRef.current.delete(hostId);
       lastSyncedLiveRegRef.current.delete(hostId);
       retryAtRef.current.delete(hostId);
       retryAtRef.current.delete(`status ${hostId}`);
       retryAtRef.current.delete(`clear ${hostId}`);
+      cardSoughtRef.current.delete(hostId);
       askedRef.current.delete(hostId);
       clearedRef.current.delete(hostId);
       refusedRef.current.delete(hostId);
@@ -417,8 +438,14 @@ export function useLiveStatusSync(input: {
         ? undefined
         : followsLiveStatus(
             prefByHost.get(hostId),
-            permission.available ? sendsByHost.get(hostId) : false,
+            liveStatusByDefault(permission, sendsByHost.get(hostId)),
           );
+    // With no choice made, a computer that said it cannot send is not
+    // registered with: the phone alone draws and updates its card.
+    const drawnHereOnly = (hostId: string): boolean =>
+      prefByHost.get(hostId)?.liveStatus === undefined &&
+      sendsByHost.get(hostId) === false &&
+      follows(hostId) === true;
 
     // Another computer's refresh or a preference change cannot renew a deadline.
     const currentHosts = activeHosts.flatMap((host) => {
@@ -499,6 +526,7 @@ export function useLiveStatusSync(input: {
     for (const host of activeHosts) {
       const transport = transportForHost(host.hostId);
       if (follows(host.hostId) !== true || transport === undefined) continue;
+      if (drawnHereOnly(host.hostId)) continue;
       if ((retryAtRef.current.get(host.hostId) ?? 0) > nowMs) continue;
       const hostId = host.hostId;
       const threadTitles = prefByHost.get(hostId)?.threadTitles === true;
@@ -574,26 +602,52 @@ export function useLiveStatusSync(input: {
       }
     }
 
-    const snapshot = buildMobileWidgetSnapshot({
-      arrangement,
-      viewsByHost,
-      collections,
-      hosts: currentHosts,
-      rows: widgetRows,
-      projectName,
-      threadTitlesForHost: (hostId) => prefByHost.get(hostId)?.threadTitles === true,
-      nowMs,
+    // A computer out of reach keeps its rows in the widget, under the deadline
+    // of its last answer. After a restart only the kept list is known, and its
+    // last movement stands in for that answer.
+    const widgetViews = new Map<string, MobileThreadViews>();
+    const widgetHosts = activeHosts.flatMap((host) => {
+      const { hostId } = host;
+      const current = currentHosts.find((entry) => entry.hostId === hostId);
+      const heard = lastHeard.get(hostId);
+      const views = viewsByHost?.get(hostId) ?? (current ? undefined : heard?.views);
+      if (views !== undefined) widgetViews.set(hostId, views);
+      if (current !== undefined) {
+        lastHeard.set(hostId, { readAt: current.readAt, views });
+        return [current];
+      }
+      const moved = widgetRows
+        .filter((row) => row.hostId === hostId)
+        .map((row) => Date.parse(row.freshness))
+        .filter(Number.isFinite);
+      return moved.length === 0
+        ? []
+        : [{ ...host, readAt: heard?.readAt ?? Math.min(Math.max(...moved), nowMs) }];
     });
-    const comparable = JSON.stringify({
-      focusRestricted,
-      arrangement,
-      hosts: snapshot.hosts,
-      collections: snapshot.collections,
-      filters: snapshot.filters,
-    });
-    if (comparable !== lastWidgetJson.current) {
-      lastWidgetJson.current = comparable;
-      void permission.writeWidgetSnapshot?.(JSON.stringify({ ...snapshot, focusRestricted }));
+    // Until the choices and the kept list are read, the widget's own copy says
+    // more than anything written here would.
+    if (prefList !== undefined && keptListRead) {
+      const snapshot = buildMobileWidgetSnapshot({
+        arrangement,
+        viewsByHost: widgetViews,
+        collections,
+        hosts: widgetHosts,
+        rows: widgetRows,
+        projectName,
+        threadTitlesForHost: (hostId) => prefByHost.get(hostId)?.threadTitles === true,
+        nowMs,
+      });
+      const comparable = JSON.stringify({
+        focusRestricted,
+        arrangement,
+        hosts: snapshot.hosts,
+        collections: snapshot.collections,
+        filters: snapshot.filters,
+      });
+      if (comparable !== lastWidgetJson.current) {
+        lastWidgetJson.current = comparable;
+        void permission.writeWidgetSnapshot?.(JSON.stringify({ ...snapshot, focusRestricted }));
+      }
     }
 
     // Update or end per-computer Live Activities / Android ongoing notifications.
@@ -601,18 +655,19 @@ export function useLiveStatusSync(input: {
     for (const host of activeHosts) {
       const followed = follows(host.hostId);
       if (followed === undefined) continue;
-      if (!followed) {
+      const hereOnly = drawnHereOnly(host.hostId);
+      if (!followed || hereOnly) {
         liveTokensByHostRef.current.delete(host.hostId);
         lastSyncedLiveRegRef.current.delete(host.hostId);
         refusedRef.current.delete(host.hostId);
         liveStatusStarts.set(host.hostId, undefined);
-        if (activeLiveHosts.current.has(host.hostId)) {
+        if (!followed && activeLiveHosts.current.has(host.hostId)) {
           activeLiveHosts.current.delete(host.hostId);
           void permission.endLiveStatus?.(host.hostId);
         }
-        // A computer this phone does not follow is told so once per
-        // connection: a registration it kept from earlier would otherwise go
-        // on starting cards with Octant closed.
+        // A computer this phone does not follow, or draws the card for
+        // alone, is told so once per connection: a registration it kept from
+        // earlier would otherwise go on starting cards with Octant closed.
         const transport = transportForHost(host.hostId);
         if (
           transport !== undefined &&
@@ -626,14 +681,17 @@ export function useLiveStatusSync(input: {
             retryAtRef.current.set(`clear ${hostId}`, Date.now() + RETRY_AFTER_MS);
           });
         }
-        continue;
+        if (!followed) continue;
+      } else {
+        clearedRef.current.delete(host.hostId);
       }
-      clearedRef.current.delete(host.hostId);
 
       const pref = prefByHost.get(host.hostId);
       const threadTitles = pref?.threadTitles === true;
       const delivery = deliveryByHost.get(host.hostId);
-      if (permission.platform === "ios" && startToken.token !== undefined) {
+      if (hereOnly) {
+        // No other card can show beside the phone's own.
+      } else if (permission.platform === "ios" && startToken.token !== undefined) {
         // The computer starts this phone's card, or has yet to say whether it
         // does. Either way the phone draws none: two would show side by side.
         if (delivery === undefined || delivery === "starts") {
@@ -667,16 +725,24 @@ export function useLiveStatusSync(input: {
 
       const hostId = host.hostId;
       if (hasActiveTurn) {
+        cardSoughtRef.current.add(hostId);
         idleSinceRef.current.delete(hostId);
       } else {
         // A card starts for work that is running or waiting, never for a
-        // finished or failed run alone.
-        if (!activeLiveHosts.current.has(hostId)) continue;
+        // finished or failed run alone. One the phone drew before it locked or
+        // restarted may still show that work, so it is brought up to date
+        // once, and its quiet time counts from when the work last moved.
+        if (!activeLiveHosts.current.has(hostId)) {
+          if (cardSoughtRef.current.has(hostId)) continue;
+          const moved = Math.max(...payload.rows.map((row) => Date.parse(row.updatedAt)));
+          idleSinceRef.current.set(hostId, Number.isFinite(moved) ? Math.min(moved, nowMs) : nowMs);
+        }
         // It goes when nothing is left to show, and once nothing has been
         // working or waiting for as long as the computer allows.
         const idleSince = idleSinceRef.current.get(hostId) ?? nowMs;
         idleSinceRef.current.set(hostId, idleSince);
         const idleEndAt = idleSince + LIVE_STATUS_LIMITS.idleEndAfterMs;
+        cardSoughtRef.current.add(hostId);
         if (payload.rows.length === 0 || nowMs >= idleEndAt) {
           activeLiveHosts.current.delete(hostId);
           void permission.endLiveStatus?.(hostId);
@@ -725,6 +791,7 @@ export function useLiveStatusSync(input: {
     rows,
     widgetRows,
     focusRestricted,
+    keptListRead,
     transportForHost,
     sendsByHost,
     deliveryByHost,

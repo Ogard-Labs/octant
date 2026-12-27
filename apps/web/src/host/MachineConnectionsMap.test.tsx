@@ -12,7 +12,7 @@ import { createHostFederationTransports } from "@octant/client-runtime/host-fede
 import { createInMemoryDeviceKeyStore } from "@octant/client-runtime/remote-pairing-client";
 import { decodeComputerLinkCommand } from "@octant/contracts";
 import { decodeHostId } from "@octant/contracts/host";
-import type { MachineConnectionMapInput } from "@octant/domain";
+import type { MachineConnectionMapInput, MachineRoutesInput } from "@octant/domain";
 import type { HubAdministrationBridge, HubAdministrationOperation } from "../shell/hostBridge";
 import { MoveLinkReview } from "./MoveLinkReview";
 import { chooseSelectFieldOption } from "../test/chooseSelectFieldOption.test-support";
@@ -755,6 +755,7 @@ describe("MachineConnectionsMap", () => {
     try {
       await waitFor(() => expect(transports.remoteTransportFor(hostId)).toBeDefined());
       const disconnect = { name: "Disconnect from Studio in this window" };
+      await user.click(await screen.findByRole("button", { name: "Show details of Studio" }));
       await user.click(await screen.findByRole("button", disconnect));
       await act(() => lifecycle.sync());
       expect(transports.remoteTransportFor(hostId)).toBeUndefined();
@@ -864,13 +865,18 @@ describe("MachineConnectionsMap", () => {
     expect(within(diagram).getByLabelText("Mac mini map node")).toHaveTextContent(
       "Listener · Tailscale",
     );
-    expect(within(diagram).getByLabelText("Office Mac map node")).toHaveTextContent(
-      "Paired by you · LAN",
-    );
-    expect(within(diagram).getByLabelText("Office Mac map node")).toHaveTextContent("Connected");
-    expect(within(diagram).getByLabelText("Studio map node")).toHaveTextContent(
-      "Introduced by the hub · Tailscale",
-    );
+    const office = within(diagram).getByLabelText("Office Mac map node");
+    expect(office).toHaveTextContent("Connected over LAN");
+    expect(office).not.toHaveTextContent("Paired by you");
+    fireEvent.click(within(office).getByRole("button", { name: "Show details of Office Mac" }));
+    expect(office).toHaveTextContent("Paired by you");
+    expect(office).toHaveTextContent("https://192.168.1.40:8443");
+    fireEvent.click(within(office).getByRole("button", { name: "Hide details of Office Mac" }));
+    expect(office).not.toHaveTextContent("Paired by you");
+    const studio = within(diagram).getByLabelText("Studio map node");
+    expect(studio).toHaveTextContent("Connected over Tailscale");
+    fireEvent.click(within(studio).getByRole("button", { name: "Show details of Studio" }));
+    expect(studio).toHaveTextContent("Introduced by the hub");
     expect(within(diagram).getByLabelText("Mini PC map node")).toHaveTextContent(
       "Waiting for that computer to confirm you",
     );
@@ -883,7 +889,68 @@ describe("MachineConnectionsMap", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "List" }));
     const list = screen.getByRole("list", { name: "Connections list" });
+    expect(list).toHaveTextContent("Paired by you · LAN · Connected");
     expect(list).toHaveTextContent("Both in the hub (from roster; not a measured connection)");
+  });
+
+  it("draws one stop for each path, with a line to every computer it leads to", () => {
+    const routes = {
+      origins: ["https://192.168.1.40:8443", "https://100.101.102.105:8443"],
+      connect: "standby",
+    } as const;
+    const computer = (hostId: string, displayName: string, way: MachineRoutesInput) => ({
+      hostId,
+      displayName,
+      origin: "https://192.168.1.40:8443",
+      state: "ready" as const,
+      routes: { ...routes, ...way },
+    });
+    const { container } = render(
+      <MachineConnectionsMap
+        fixture={{
+          local: { hostId: "local", displayName: "Laptop", role: "standalone" },
+          registry: [
+            computer("away", "Away Mac", { relay: "connect" }),
+            computer("home", "Home Mac", { activeOrigin: "https://192.168.1.40:8443" }),
+          ],
+          roster: [],
+        }}
+      />,
+    );
+    const stops = screen.getByRole("list", { name: "Paths to your computers" });
+    expect(
+      within(stops)
+        .getAllByRole("listitem")
+        .map((stop) => stop.textContent),
+    ).toEqual(["LAN", "Tailscale", "Octant Connect"]);
+    const lines = (kind: string) =>
+      [...container.querySelectorAll<SVGPathElement>(`path[data-line="${kind}"]`)]
+        .map(({ dataset }) =>
+          [dataset.path, dataset.computer, dataset.state].filter(Boolean).join(" "),
+        )
+        .toSorted();
+    expect(lines("trunk")).toEqual(["connect in-use", "lan in-use", "tailscale standby"]);
+    expect(lines("branch")).toEqual([
+      "connect away in-use",
+      "connect home standby",
+      "lan away offline",
+      "lan home in-use",
+      "tailscale away offline",
+      "tailscale home standby",
+    ]);
+    const away = screen.getByLabelText("Away Mac map node");
+    expect(away).toHaveTextContent("Connected through Octant Connect");
+    fireEvent.click(within(away).getByRole("button", { name: "Show details of Away Mac" }));
+    expect(
+      within(screen.getByRole("list", { name: "Paths to Away Mac" }))
+        .getAllByRole("listitem")
+        .map((way) => way.textContent),
+    ).toEqual(["LANOffline", "TailscaleOffline", "Octant ConnectIn use"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
+    expect(screen.getByRole("list", { name: "Connections list" })).toHaveTextContent(
+      "Paired by you · LAN · Connected · Standby: Tailscale, Octant Connect",
+    );
   });
 
   it("starts direct pairing when dragging this computer onto a hub-introduced member", async () => {

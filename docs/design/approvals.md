@@ -2148,6 +2148,12 @@ is granted in place of what was taken away.
   needs you; fleet activity contains neither the offer nor its answer.
   The read takes a local window or a device the host's own person paired.
   Only local reads include the extra waits from persisted local windows.
+  A local menu bar requesting the offer-window media type with
+  `x-octant-fleet-wait-kind: 1` also gets the oldest wait’s `waitKind`
+  (`permission` for approvals, `input` for questions, decisions and service
+  offers). Its source and time describe the same wait. The field is absent
+  for working rows and older clients. An offer's window still owns its
+  navigation even when the same thread has an older wait.
   The [desktop menu bar](workspace.md#desktop-menu-bar) is its reader.
 - **Active work read.** `GET /api/active-work` returns this host's work that is
   not Done, at most 200 rows, waiting first, with a `truncated` flag. It adds no

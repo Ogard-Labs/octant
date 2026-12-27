@@ -232,7 +232,7 @@ export function PairedMergeUnlockSwitch(props: {
   return (
     <div className="setgroup">
       <SettingRow
-        description="Require a fresh unlock on an owner device above before a paired phone or browser merges a pull request."
+        description="Asks for a fresh unlock on an owner device before a paired device merges."
         more="A phone or browser paired with this computer then merges a pull request only after a fresh unlock on one of the owner devices above. A merge from this window needs none. Off by default."
         label="Owner unlock before a phone or browser merges"
         scope="host"
@@ -262,7 +262,7 @@ export function OwnerApprovalAnswerUnlockSwitch(props: {
   return (
     <div className="setgroup">
       <SettingRow
-        description="Ask an owner device for a fresh unlock before every Allow once or Deny it answers here."
+        description="An owner device unlocks again before each Allow once or Deny it answers here."
         more="Without it, an owner device can answer a waiting file or Shell approval here after one unlock, good for five minutes. Off by default."
         label="Owner unlock for each approval answer"
         scope="host"
@@ -370,7 +370,7 @@ export function NewMemberChecks(props: {
     <div className="settings-panel__stack">
       <div className="setgroup">
         <SettingRow
-          description="A member the hub adds later stays status-only here until you confirm it in this window or on an owner device."
+          description="A member added later only sees status until you confirm it."
           more="Off by default."
           label="Confirm new members"
           scope="host"

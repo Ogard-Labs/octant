@@ -20,6 +20,7 @@ import { systemSymbol } from "../ui/symbols";
 import { typography, useTheme } from "../../design-system";
 import { useRunsUnderBar } from "./pageScroll";
 import { BAR_TEXT_SCALE, OnWorkbenchStage } from "./stageBar";
+import { t } from "../language/translate";
 
 // What Back and the bar's margins take from its one line, and what each item at
 // the trailing edge takes with its share of the space around it. A title that
@@ -352,8 +353,10 @@ export function ScreenHeader(props: {
             : {
                 headerTitle: () => titles,
               }),
+      // Named even when there is none: options merge, so a page that takes
+      // another's place, such as the first run's, kept its search button.
       ...(search === undefined
-        ? {}
+        ? ({ headerSearchBarOptions: undefined } as object)
         : {
             headerSearchBarOptions: {
               placeholder: search.placeholder,
@@ -395,7 +398,7 @@ export function ScreenHeader(props: {
         unstable_headerRightItems: () => [
           {
             type: "button",
-            label: "Done",
+            label: t("Done"),
             identifier: "mobile-selection-done",
             onPress: () => handlers.current.selection?.end(),
           },

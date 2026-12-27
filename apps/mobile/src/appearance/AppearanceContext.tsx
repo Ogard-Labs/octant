@@ -23,6 +23,7 @@ import {
 import { createExpoSecureStringStorage } from "../hosts/expoSecureStorage";
 import { ThemeEditorSlot, type ThemeEditor } from "./themeEditor";
 import { allowVibration } from "../ui/haptics";
+import { TextSizesContext, type TextSizes } from "../ui/textSizes";
 import { removeManagedWallpaperFile, wallpaperFileExists } from "./wallpaperFile";
 import {
   createAppearanceStore,
@@ -299,6 +300,12 @@ export function AppearanceProvider(props: {
     ],
   );
 
+  const { interfaceTextSize = 1, codeTextSize = 1, terminalTextSize = 1 } = preferences;
+  const textSizes = useMemo<TextSizes>(
+    () => ({ interface: interfaceTextSize, code: codeTextSize, terminal: terminalTextSize }),
+    [codeTextSize, interfaceTextSize, terminalTextSize],
+  );
+
   return (
     <AppearanceContext.Provider value={value}>
       <ThemeEditorSlot.Provider value={themeEditor}>
@@ -311,7 +318,7 @@ export function AppearanceProvider(props: {
           surfaceStyle={preferences.surfaceStyle}
           themePresetId={preferences.themePresetId ?? "system"}
         >
-          {props.children}
+          <TextSizesContext.Provider value={textSizes}>{props.children}</TextSizesContext.Provider>
         </ThemeProvider>
       </ThemeEditorSlot.Provider>
     </AppearanceContext.Provider>

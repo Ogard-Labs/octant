@@ -2,11 +2,12 @@ import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthe
 import { beginMobileHighRiskPrompt } from "../security/mobileAuthPromptState";
 import { createExpoSecureStringStorage } from "./expoSecureStorage";
 import { createPhoneUnlockKey, type PhoneUnlockKey, type UnlockKeyVault } from "./ownerUnlockKey";
+import { t } from "../language/translate";
 
 const PRIVATE_KEY_NAME = "octant.owner-unlock.private.v1";
 const PUBLIC_KEY_NAME = "octant.owner-unlock.public.v1";
 const KEYCHAIN_SERVICE = "octant.owner-unlock";
-const AUTHENTICATION_PROMPT = "Unlock this action on your computer";
+const AUTHENTICATION_PROMPT = t("Unlock this action on your computer");
 
 /**
  * The private key goes into expo-secure-store with `requireAuthentication`, so

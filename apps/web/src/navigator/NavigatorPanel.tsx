@@ -3,6 +3,11 @@ import type { ThreadMentionClient } from "@octant/client-runtime";
 import { NavigatorProposalPrompt, type NavigatorProposalClient } from "./NavigatorProposalPrompt";
 import { NavigatorFollowing, type NavigatorFollowingClients } from "./NavigatorFollowing";
 import { NavigatorStartContext } from "./navigatorStart";
+import {
+  NavigatorQuickChat,
+  NavigatorQuickConversation,
+  type NavigatorQuickChatOptions,
+} from "./NavigatorQuickChat";
 import type { ChatClient } from "@octant/client-runtime/chat-client";
 import type {
   NavigatorAssistantModelRef,
@@ -77,6 +82,8 @@ export interface NavigatorPanelProps {
    * - `default`: Zen or standalone sheet presentation.
    */
   readonly variant?: "default" | "workspace" | "dock";
+  /** The menu bar has a separate draft in the same host-owned conversation. */
+  readonly quickChat?: NavigatorQuickChatOptions;
   /** The shared Navigator reader. Both fronts are handed the same controller. */
   readonly controller: NavigatorAssistantController;
   /**
@@ -183,7 +190,10 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
   // on the old model under a head naming the new one.
   const [openedFor, setOpenedFor] = useState<string | undefined>(undefined);
   useEffect(() => {
-    if (configuredKey === undefined) return;
+    if (configuredKey === undefined) {
+      setOpenedFor(undefined);
+      return;
+    }
     let current = true;
     void openNow.current().then(() => {
       if (current) setOpenedFor(configuredKey);
@@ -230,6 +240,54 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
   const chooseModel = props.onChooseModel;
   const canChooseHere =
     chooseModel !== undefined && conversation !== undefined && conversation.modelGroups.length > 0;
+
+  // Each view waits for its own open. The shared busy flag can belong to
+  // another view opening the same model while this one is awaiting a send.
+  const conversationView =
+    state.kind !== "ready" ? null : conversation === undefined ? (
+      <p className="navigator-panel__notice" role="status">
+        This window cannot show Navigator's conversation.
+      </p>
+    ) : props.opening === true ||
+      state.snapshot.threadId === null ||
+      openedFor !== configuredKey ? (
+      <p className="navigator-panel__notice" role="status">
+        Opening Navigator…
+      </p>
+    ) : (
+      <NavigatorConversation
+        clients={conversation}
+        quickChat={props.quickChat}
+        narrow={variant !== "workspace"}
+        onActivity={reportActivity}
+        onBegun={setBegun}
+        takeFocus={props.takeFocus === true}
+        onTurnSettled={turnSettled}
+        {...(props.pageThread === undefined ? {} : { pageThread: props.pageThread })}
+        threadId={state.snapshot.threadId}
+      />
+    );
+
+  if (props.quickChat !== undefined) {
+    return (
+      <NavigatorQuickChat
+        model={model}
+        replying={answering}
+        onExpand={props.quickChat.onExpand}
+        onClose={props.onClose}
+        onOpenSettings={() =>
+          props.onOpenSettings(
+            navigatorSettingsTarget(
+              state.kind === "unconfigured" ? state.settingsTarget : undefined,
+            ),
+          )
+        }
+        state={state}
+      >
+        {conversationView}
+      </NavigatorQuickChat>
+    );
+  }
 
   // The dock tile already wraps this view in <section aria-label="Navigator">,
   // so the dock variant renders a plain container to avoid nested duplicate
@@ -410,29 +468,7 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
         </OctantAlert>
       ) : null}
 
-      {state.kind !== "ready" ? null : conversation === undefined ? (
-        <p className="navigator-panel__notice" role="status">
-          This window cannot show Navigator's conversation.
-        </p>
-      ) : props.opening === true ||
-        state.snapshot.threadId === null ||
-        navigator.busy ||
-        openedFor !== configuredKey ? (
-        <p className="navigator-panel__notice" role="status">
-          Opening Navigator…
-        </p>
-      ) : (
-        <NavigatorConversation
-          clients={conversation}
-          narrow={variant !== "workspace"}
-          onActivity={reportActivity}
-          onBegun={setBegun}
-          takeFocus={props.takeFocus === true}
-          onTurnSettled={turnSettled}
-          {...(props.pageThread === undefined ? {} : { pageThread: props.pageThread })}
-          threadId={state.snapshot.threadId}
-        />
-      )}
+      {conversationView}
     </Container>
   );
 }
@@ -444,6 +480,7 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
  * one Navigator conversation whatever the window behind it has open.
  */
 function NavigatorConversation(props: {
+  readonly quickChat: NavigatorQuickChatOptions | undefined;
   readonly clients: NavigatorConversationClients;
   readonly narrow: boolean;
   readonly onActivity: (activity: NavigatorConversationActivity | undefined) => void;
@@ -500,6 +537,17 @@ function NavigatorConversation(props: {
   // to another part of the window (a Zen card being typed in) is left alone.
   const frame = useRef<HTMLDivElement>(null);
   const loaded = view !== undefined;
+
+  if (props.quickChat !== undefined) {
+    return (
+      <NavigatorQuickConversation
+        chat={props.quickChat}
+        controller={controller}
+        running={running}
+        failed={failed}
+      />
+    );
+  }
 
   if (controller.status === "disconnected" && view === undefined) {
     return (

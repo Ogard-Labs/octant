@@ -40,6 +40,7 @@ import type { ProviderCliInstallOutcome } from "../providers/providerCliInstallR
 import { thisComputerName, useHostPlatform } from "../platform";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import { SettingsStateWord, type SettingsStateTone } from "../settings/primitives";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import type {
   FirstRunDiscoveryNotice,
@@ -50,18 +51,18 @@ import type {
   FirstRunReadinessSummary,
 } from "./firstRunReadinessModel";
 
-function providerStateTone(state: FirstRunProviderState): "ok" | "warn" | "danger" | undefined {
+function providerStateTone(state: FirstRunProviderState): SettingsStateTone {
   if (state === "ready") return "ok";
-  if (state === "unreachable" || state === "incompatible") return "danger";
+  if (state === "unreachable" || state === "incompatible") return "failed";
   if (
     state === "degraded" ||
     state === "no-models" ||
     state === "authentication-required" ||
     state === "credential-unavailable"
   ) {
-    return "warn";
+    return "attention";
   }
-  return undefined;
+  return "off";
 }
 
 // The host owns authentication and credential repair. The button opens the
@@ -233,7 +234,7 @@ function FirstRunProviderRow(props: FirstRunProviderRowProps) {
 
   const id = account?.instanceId;
   const instance: ProviderInstance | undefined = setup?.instances.find((entry) => entry.id === id);
-  const tone = account === undefined ? undefined : providerStateTone(account.state);
+  const tone = account === undefined ? "off" : providerStateTone(account.state);
   const off = account?.state === "disabled";
   const canManage =
     setup !== undefined && instance?.enabled === true && row.installation !== "not-installed";
@@ -372,9 +373,7 @@ function FirstRunProviderRow(props: FirstRunProviderRowProps) {
         ) : null}
       </span>
       <p className="setrow-hint">
-        <span className="prov-state" {...(tone === undefined ? {} : { "data-tone": tone })}>
-          {row.label}
-        </span>
+        <SettingsStateWord tone={tone}>{row.label}</SettingsStateWord>
         {update && !expanded && !signsIn ? <span> · Update available</span> : null}
         {installable === undefined ? null : (
           <>

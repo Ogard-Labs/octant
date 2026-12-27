@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "NSFaceIDUsageDescription": "Octant använder Face ID eller enhetens lösenkod för att låsa upp appen och bekräfta åtgärder med hög risk.",
+    "NSLocalNetworkUsageDescription": "Octant ansluter till datorer som du har parkopplat på ditt lokala nätverk.",
+    "NSCameraUsageDescription": "Octant använder kameran för att skanna QR-koden som en annan dator visar vid parkoppling och för att ta en bild som du bifogar i en tråd.",
+    "NSPhotoLibraryUsageDescription": "Octant använder bildbiblioteket för att bifoga en bild du väljer i en tråd och för att välja en lokal bakgrund i appen.",
+    "NSMicrophoneUsageDescription": "Octant använder mikrofonen bara medan du spelar in ett meddelande som du dikterar. Den parkopplade datorn gör om det till text och inspelningen sparas inte.",
+    "New thread": "Ny tråd",
+    "Inbox": "Inkorg"
+  }
+}

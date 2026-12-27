@@ -43,7 +43,7 @@ export function ProviderRuntimeSettings(props: {
       <SettingsSection title="Provider channels">
         <div className="setgroup">
           <SettingRow
-            description="Usage metrics, error reports and feedback uploads, from the next turn and never under Strict."
+            description="Usage metrics, error reports and feedback, from the next turn, never under Strict."
             focused={focusedSetting === settingId("provider-own-telemetry")}
             label="Let providers send their own telemetry"
             scope="host"
@@ -56,7 +56,7 @@ export function ProviderRuntimeSettings(props: {
             />
           </SettingRow>
           <SettingRow
-            description="Seldom needed, since Octant updates provider CLIs itself; applies from the next turn and never under Strict."
+            description="Seldom needed, and applies from the next turn but never under Strict."
             focused={focusedSetting === settingId("provider-self-update")}
             label="Let providers update themselves"
             scope="host"

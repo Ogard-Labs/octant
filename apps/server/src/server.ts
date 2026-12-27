@@ -666,6 +666,7 @@ export function startOctantServer(
       linkedIssues,
       linearRoutineEventSources,
       githubRoutes,
+      issueActionRoutes,
       gitlabRoutes,
       integrationRoutes,
       credentialOperations,
@@ -776,6 +777,7 @@ export function startOctantServer(
     });
     const threadFolderStatusReaderSlot: { current?: ThreadFolderStatusReader } = {};
     const {
+      authorizeGoalLoopThread,
       authorizeWorkThreadForWindow,
       codeBoardPlanProgressSource,
       contextHarness,
@@ -2184,6 +2186,7 @@ export function startOctantServer(
       runningWorkTurns,
       agentRunPersistence,
       agentsManagedToolsFor,
+      authorizeGoalLoopThread,
       authorizeWorkThreadForWindow,
       automationEventStore,
       browserAuthority,
@@ -2220,6 +2223,7 @@ export function startOctantServer(
       videoJobService,
       linearIssueContextService,
       terminalSessionImports,
+      codeActiveTurns,
       liveTurns,
       managedWorktreeReceipts,
       managedWorktreeSetReceipts,
@@ -3992,6 +3996,7 @@ export function startOctantServer(
       followUpSuggestionRoutes,
       githubCloneRoutes,
       githubRoutes,
+      issueActionRoutes,
       gitlabRoutes,
       goalLoopRoutes,
       goalRoutes,
@@ -4088,6 +4093,7 @@ export function startOctantServer(
       personQuitRoutes,
       supportBundleRoutes,
       threadMoveRequestRoutes,
+      threadVisitorLinkRoutes,
       connectHostRoutes,
       hubAdministrationRoutes,
       newDeviceAlertRoutes,
@@ -4429,6 +4435,7 @@ export function startOctantServer(
                 handle: accessActivityRoutes,
               },
               { segments: ["thread-move-requests"], handle: threadMoveRequestRoutes },
+              { segments: ["thread-visitor-links"], handle: threadVisitorLinkRoutes },
               { segments: ["desktop", "providers"], handle: providerCredentialRoutes },
               { segments: ["secret-stores"], handle: secretStoresRoutes },
               {

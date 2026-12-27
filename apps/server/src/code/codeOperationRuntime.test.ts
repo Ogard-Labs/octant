@@ -929,6 +929,44 @@ describe("CodeOperationRuntime", () => {
     fixture.close();
   });
 
+  it("asks for a new branch by its exact name and says the changes come along", async () => {
+    let storeUuid = 0;
+    const approvalStore = new CodeOperationApprovalStore({
+      uuid: () => `10000000-0000-4000-8000-${(++storeUuid).toString().padStart(12, "0")}` as never,
+      now: () => Date.parse(now),
+    });
+    const fixture = runtimeFixture({ approvalValidator: false, approvalStore });
+    const command = {
+      kind: "create-git-branch" as const,
+      threadId,
+      checkoutId,
+      operationId: operationId(23),
+      gitOperationId: operationId(24) as never,
+      branch: "feature/from-phone",
+      expectedStateToken: "e".repeat(64),
+    };
+    const challenge = await fixture.runtime.prepareApproval(
+      windowId,
+      decodeCodeOperationApprovalRequest({ effect: { kind: "operation", command } }),
+    );
+    expect(challenge?.message).toBe("Make a new branch in this checkout?");
+    expect(challenge?.detail).toContain("New branch: feature/from-phone");
+    expect(challenge?.detail).toContain("Uncommitted changes come along as they are.");
+    const receipt = await fixture.runtime.confirmApproval(windowId, {
+      challengeId: challenge!.challengeId,
+    });
+    const answers = (branch: string) =>
+      approvalStore.validate({
+        windowId,
+        effect: { kind: "operation", command: { ...command, branch } } as never,
+        contextDigest: challenge!.contextDigest,
+        approvalId: receipt!.approvalId,
+      });
+    await expect(answers("main")).resolves.toBe(false);
+    await expect(answers("feature/from-phone")).resolves.toBe(true);
+    fixture.close();
+  });
+
   it("keeps the Git checkout separate from the provider folder and stops on folder revocation", async () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const connection = providerConnection(queue);

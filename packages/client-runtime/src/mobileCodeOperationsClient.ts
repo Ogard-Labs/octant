@@ -12,6 +12,7 @@ import {
   type ThreadRoutineReceipt,
   type CodeOperationCommand,
   type ComputerUseDestinationSelection,
+  type SideChatDraftReturnReference,
   CodeOperationResult,
   type CodePullRequestReview,
   CodeThread,
@@ -220,6 +221,10 @@ export async function executeMobileCodeOperation(
         "incompatible",
         "This computer cannot read a single file's diff.",
       );
+    }
+    // A computer from before the operation cannot read the command, and says 400.
+    if (response.status === 400 && command.kind === "create-git-branch") {
+      throw new MobileInboxFailure("incompatible", "This computer cannot make a branch.");
     }
     throw new MobileInboxFailure(
       response.status === 403 ? "rejected" : "unavailable",
@@ -973,6 +978,8 @@ export async function sendMobileCodeTurn(input: {
   readonly attachmentIds?: ReadonlyArray<string>;
   /** Relative `@file` paths picked in the composer; the host classifies and reads them. */
   readonly fileMentionPaths?: ReadonlyArray<string>;
+  /** Side Chat replies in this draft; the host checks each again before it sends. */
+  readonly sideChatReturns?: ReadonlyArray<SideChatDraftReturnReference>;
   /** Explicitly starts a fresh provider session after an external tool catalog change. */
   readonly toolCatalogHandoff?: boolean;
   /** Explicit per-turn computer-use destination (e.g. a ready disposable desktop lease). */
@@ -1019,6 +1026,9 @@ export async function sendMobileCodeTurn(input: {
     ...(input.fileMentionPaths === undefined || input.fileMentionPaths.length === 0
       ? {}
       : { fileMentionPaths: [...input.fileMentionPaths] }),
+    ...(input.sideChatReturns === undefined || input.sideChatReturns.length === 0
+      ? {}
+      : { sideChatReturns: [...input.sideChatReturns] }),
     ...(input.toolCatalogHandoff === true ? { toolCatalogHandoff: true } : {}),
     ...(input.computerUseDestination === undefined
       ? {}
@@ -1028,6 +1038,193 @@ export async function sendMobileCodeTurn(input: {
     throw new MobileInboxFailure("unavailable", "The host did not start the Code turn.");
   }
   return started;
+}
+
+/** The branch a checkout stands on and where the phone would push it. */
+export interface MobilePushTarget {
+  readonly branch: string;
+  readonly remote: string;
+  readonly headOid: string;
+  readonly stateToken: string;
+}
+
+export type MobilePushTargetRead =
+  | { readonly status: "ready"; readonly value: MobilePushTarget }
+  | { readonly status: "no-branch" }
+  | { readonly status: "no-remote" }
+  | { readonly status: "failed"; readonly message?: string };
+
+/** Where a push from this observation goes: the branch, to its own name on its remote. */
+export function mobilePushTarget(
+  observed: Extract<CodeOperationResult, { readonly kind: "git-observed" }>,
+  thread: Pick<CodeThread, "deliveryTarget">,
+): MobilePushTargetRead {
+  if (observed.head.kind !== "branch") return { status: "no-branch" };
+  const names = observed.remotes.map((remote) => String(remote.name));
+  const delivery = thread.deliveryTarget.remoteName;
+  const remote =
+    observed.upstream?.remote ??
+    (delivery !== undefined && names.includes(delivery) ? delivery : names[0]);
+  if (remote === undefined) return { status: "no-remote" };
+  return {
+    status: "ready",
+    value: {
+      branch: observed.head.name,
+      remote,
+      headOid: observed.head.oid,
+      stateToken: observed.stateToken,
+    },
+  };
+}
+
+async function readMobilePushTarget(
+  transport: MobileRemoteTransport,
+  thread: CodeThread,
+): Promise<MobilePushTargetRead> {
+  const observed = await executeMobileCodeOperation(
+    transport,
+    decodeCodeOperationCommand({
+      kind: "observe-git",
+      operationId: newOperationId(),
+      gitOperationId: newOperationId(),
+      threadId: thread.id,
+      checkoutId: thread.checkoutId,
+      maxDiffBytes: 1,
+    }),
+  );
+  if (observed.kind === "operation-failed")
+    return { status: "failed", message: observed.failure.message };
+  return observed.kind === "git-observed"
+    ? mobilePushTarget(observed, thread)
+    : { status: "failed" };
+}
+
+export type MobilePushOutcome =
+  | { readonly status: "pushed"; readonly branch: string; readonly remote: string }
+  | {
+      readonly status: "refused";
+      /**
+       * `branch-moved`: the checkout stands on another branch than the one the
+       * person was shown. `unconfirmed`: the push started and nobody can say
+       * whether it arrived.
+       */
+      readonly reason:
+        | "read-only"
+        | "approval-unavailable"
+        | "cancelled"
+        | "no-branch"
+        | "no-remote"
+        | "branch-moved"
+        | "changed"
+        | "unconfirmed"
+        | "failed";
+      /** The host's or Git's own words, where it gave some. */
+      readonly detail?: string;
+    };
+
+/**
+ * Pushes the branch a Code thread's checkout stands on to its own name on its
+ * remote. It never forces. `shownBranch` is the branch the person's button
+ * named: a checkout that has moved since is refused rather than pushed unseen.
+ */
+export async function pushMobileCodeBranch(input: {
+  readonly transport: MobileRemoteTransport;
+  readonly thread: CodeThread;
+  readonly shownBranch?: string;
+  readonly confirmOperation?: (command: CodeOperationCommand) => Promise<string | undefined>;
+}): Promise<MobilePushOutcome> {
+  if (input.thread.executionPolicy === "plan") return { status: "refused", reason: "read-only" };
+  const asks = decidesCodeEffectsByApproval(input.thread.executionPolicy);
+  if (asks && input.confirmOperation === undefined)
+    return { status: "refused", reason: "approval-unavailable" };
+  let sent = false;
+  try {
+    const target = await readMobilePushTarget(input.transport, input.thread);
+    if (target.status === "failed")
+      return {
+        status: "refused",
+        reason: "failed",
+        ...(target.message === undefined ? {} : { detail: target.message }),
+      };
+    if (target.status !== "ready") return { status: "refused", reason: target.status };
+    const { branch, remote, headOid, stateToken } = target.value;
+    if (input.shownBranch !== undefined && input.shownBranch !== branch)
+      return { status: "refused", reason: "branch-moved" };
+    const ref = `refs/heads/${branch}`;
+    const command = {
+      kind: "push-git",
+      operationId: newOperationId(),
+      gitOperationId: newOperationId(),
+      threadId: input.thread.id,
+      checkoutId: input.thread.checkoutId,
+      remote,
+      localRef: ref,
+      remoteRef: ref,
+      expectedHeadOid: headOid,
+      expectedStateToken: stateToken,
+      confirmation: { remote, refspec: `${ref}:${ref}` },
+      authorization: { kind: "full-access" },
+    };
+    const shown = decodeCodeOperationCommand(command);
+    const approvalId = asks ? await input.confirmOperation?.(shown) : undefined;
+    if (asks && approvalId === undefined) return { status: "refused", reason: "cancelled" };
+    const push =
+      approvalId === undefined
+        ? shown
+        : decodeCodeOperationCommand({
+            ...command,
+            authorization: { kind: "approved", approvalId },
+          });
+    sent = true;
+    const result = await executeMobileCodeOperation(input.transport, push);
+    if (result.kind === "operation-failed")
+      return { status: "refused", reason: "failed", detail: result.failure.message };
+    if (result.kind !== "git-mutation-state" || result.mutation !== "push")
+      return { status: "refused", reason: "failed" };
+    if (result.state === "completed") return { status: "pushed", branch, remote };
+    const detail = result.detail === undefined ? {} : { detail: result.detail };
+    if (result.unconfirmed === true) return { status: "refused", reason: "unconfirmed", ...detail };
+    if (result.reason === "invalid-remote") return { status: "refused", reason: "no-remote" };
+    return {
+      status: "refused",
+      reason:
+        result.reason === "stale-state" || result.reason === "unconfirmed-target"
+          ? "changed"
+          : "failed",
+      ...detail,
+    };
+  } catch (cause) {
+    // A request that never got an answer may still have run on the computer.
+    if (sent && !(cause instanceof MobileInboxFailure && cause.category === "rejected"))
+      return { status: "refused", reason: "unconfirmed" };
+    return {
+      status: "refused",
+      reason: "failed",
+      ...(cause instanceof MobileInboxFailure ? { detail: cause.message } : {}),
+    };
+  }
+}
+
+function pushBeforeOpenMessage(
+  outcome: Extract<MobilePushOutcome, { readonly status: "refused" }>,
+): string {
+  switch (outcome.reason) {
+    case "cancelled":
+      return "Push was cancelled; no pull request was opened.";
+    case "no-branch":
+      return "The checkout is not on a branch that can be pushed.";
+    case "no-remote":
+      return "No repository remote is configured for this branch.";
+    case "branch-moved":
+    case "changed":
+      return "The checkout changed while pushing. Try again.";
+    case "unconfirmed":
+      return "The push may have reached the remote, but nothing confirmed it. No pull request was opened.";
+    case "read-only":
+    case "approval-unavailable":
+    case "failed":
+      return outcome.detail ?? "The branch could not be pushed before opening the pull request.";
+  }
 }
 
 export type MobileCreatePullRequestOutcome =
@@ -1072,67 +1269,19 @@ export async function createMobilePullRequest(input: {
     };
   }
   try {
+    // The checkout may stand on another branch than the thread was made for,
+    // after a switch or a commit on a new branch. The pull request is for the
+    // branch the work is on.
+    let branch: string | undefined;
     if (input.pushBeforeOpen === true) {
-      const observed = await executeMobileCodeOperation(
-        input.transport,
-        decodeCodeOperationCommand({
-          kind: "observe-git",
-          operationId: newOperationId(),
-          gitOperationId: newOperationId(),
-          threadId: input.thread.id,
-          checkoutId: input.thread.checkoutId,
-          maxDiffBytes: 1,
-        }),
-      );
-      if (observed.kind === "operation-failed") {
-        return { status: "refused", message: observed.failure.message };
+      const pushed = await pushMobileCodeBranch(input);
+      if (pushed.status !== "pushed") {
+        return { status: "refused", message: pushBeforeOpenMessage(pushed) };
       }
-      if (observed.kind !== "git-observed" || observed.head.kind !== "branch") {
-        return {
-          status: "refused",
-          message: "The checkout is not on a branch that can be pushed.",
-        };
-      }
-      const remote = input.thread.deliveryTarget.remoteName;
-      const branch = observed.head.name;
-      const pushBase = decodeCodeOperationCommand({
-        kind: "push-git",
-        operationId: newOperationId(),
-        gitOperationId: newOperationId(),
-        threadId: input.thread.id,
-        checkoutId: input.thread.checkoutId,
-        remote,
-        localRef: branch,
-        remoteRef: branch,
-        expectedHeadOid: observed.head.oid,
-        expectedStateToken: observed.stateToken,
-        confirmation: { remote, refspec: `${branch}:${branch}` },
-        authorization: { kind: "full-access" },
-      });
-      const pushApprovalId = asks ? await input.confirmOperation?.(pushBase) : undefined;
-      if (asks && pushApprovalId === undefined) {
-        return { status: "refused", message: "Push was cancelled; no pull request was opened." };
-      }
-      const pushed = await executeMobileCodeOperation(
-        input.transport,
-        decodeCodeOperationCommand({
-          ...pushBase,
-          authorization:
-            pushApprovalId === undefined
-              ? { kind: "full-access" }
-              : { kind: "approved", approvalId: pushApprovalId as CodeApprovalId },
-        }),
-      );
-      if (pushed.kind === "operation-failed") {
-        return { status: "refused", message: pushed.failure.message };
-      }
-      if (pushed.kind === "git-mutation-state" && pushed.state !== "completed") {
-        return {
-          status: "refused",
-          message:
-            pushed.detail ?? "The branch could not be pushed before opening the pull request.",
-        };
-      }
+      branch = pushed.branch;
+    } else {
+      const target = await readMobilePushTarget(input.transport, input.thread);
+      branch = target.status === "ready" ? target.value.branch : undefined;
     }
 
     const trimmedBase = input.baseBranch?.trim();
@@ -1145,6 +1294,11 @@ export async function createMobilePullRequest(input: {
       body: input.body,
       ...(input.draft === true ? { draft: true } : {}),
       ...(trimmedBase !== undefined && trimmedBase.length > 0 ? { baseBranch: trimmedBase } : {}),
+      ...(branch === undefined ||
+      branch === input.thread.deliveryTarget.branchIntent ||
+      branch === (trimmedBase || input.thread.deliveryTarget.proposedBaseBranch)
+        ? {}
+        : { headBranch: branch }),
       authorization: { kind: "full-access" },
     });
     const createApprovalId = asks ? await input.confirmOperation?.(createBase) : undefined;

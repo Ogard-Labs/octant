@@ -15,24 +15,27 @@ import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { OctantToggleGroup, OctantToggleGroupItem } from "../ui/base/OctantToggleGroup";
 import {
-  AUTOMATION_FOLLOW_THREAD_OPTION,
-  AUTOMATION_RUN_LEVEL_OPTIONS,
   automationAuthoritySummary,
   automationModeLabel,
   buildAutomationDraft,
-  type AutomationAuthorityProfileOption,
-  type AutomationRunLevelChoice,
   type AutomationEditorCatalog,
-  type AutomationExecutionProfileOption,
-  type AutomationProjectOption,
-} from "./automationCenterModel";
-import type { RoutineRequestDraft } from "./routineRequestDraft";
+  type AutomationRunLevelChoice,
+} from "@octant/domain/automation-center-model";
+import {
+  automationAuthorityProfileChoices,
+  automationExecutionProfileChoices,
+  automationProjectChoices,
+  automationRunLevelChoices,
+  automationStoredRunLevel,
+} from "@octant/domain/automation-editor-form";
+import { threadWaitPhrase } from "@octant/domain/routine-presentation";
+import type { RoutineRequestDraft } from "@octant/domain/routine-request-draft";
 import {
   initialRoutineScheduleState,
-  RoutineScheduleFields,
-  routineScheduleFormValue,
+  routineTriggerToSave,
   type RoutineScheduleFormState,
-} from "./RoutineScheduleFields";
+} from "@octant/domain/routine-schedule-form";
+import { RoutineScheduleFields } from "./RoutineScheduleFields";
 
 /**
  * Create/edit form for one Automation definition. Every choice is an exact
@@ -66,36 +69,6 @@ export interface AutomationDefinitionEditorProps {
 
 const SERVER_FILE_TRIGGER_NOTE =
   "A file automation watches a folder on this computer, so a Project on a server offers no file trigger.";
-
-export { localInputFromUtcInstant, utcInstantFromLocalInput } from "./RoutineScheduleFields";
-
-function executionProfileEligible(
-  option: AutomationExecutionProfileOption,
-  hostId: string,
-  mode: AutomationMode,
-  projectId: string,
-): boolean {
-  return (
-    String(option.receipt.hostId) === hostId &&
-    option.receipt.mode === mode &&
-    (projectId === "" || String(option.receipt.projectId) === projectId)
-  );
-}
-
-function authorityProfileEligible(
-  option: AutomationAuthorityProfileOption,
-  mode: AutomationMode,
-): boolean {
-  const { effective } = option.receipt;
-  // Every Work turn holds the shell and Git, so a Work routine runs only under
-  // a profile that grants them; one without them would never run. A Chat
-  // routine keeps Chat's authority, so a profile that grants a folder, a
-  // shell, or Git is not one it can take, and a Code routine needs the folder.
-  if (mode === "chat") {
-    return !(effective.filesystem || effective.shell || effective.git || effective.subagents);
-  }
-  return effective.filesystem && (mode !== "work" || (effective.shell && effective.git));
-}
 
 export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProps) {
   const { catalog, initial } = props;
@@ -174,7 +147,7 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
   // Absent until the person picks one, so a routine moved into a thread
   // follows that thread's level and one moved out asks first.
   const [runLevel, setRunLevel] = useState<AutomationRunLevelChoice | undefined>(
-    initial?.projectLevel === "opted-in" ? "project" : initial?.runLevel,
+    initial === undefined ? undefined : automationStoredRunLevel(initial),
   );
   const [issues, setIssues] = useState<readonly string[]>([]);
   const [serverMessage, setServerMessage] = useState<string | undefined>(undefined);
@@ -185,67 +158,18 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
     nameRef.current?.focus();
   }, []);
 
-  const projectOptions = useMemo(() => {
-    const matching = catalog.projects.filter((project) => project.mode === mode);
-    if (
-      initial !== undefined &&
-      initial.mode === mode &&
-      !matching.some((project) => String(project.projectId) === String(initial.projectId))
-    ) {
-      const fromDefinition: AutomationProjectOption = {
-        projectId: initial.projectId,
-        name: "Current Project",
-        mode: initial.mode,
-        projectVersion: initial.projectVersion,
-        binding: initial.binding,
-      };
-      return [fromDefinition, ...matching];
-    }
-    return matching;
-  }, [catalog.projects, initial, mode]);
-
-  const executionOptions = useMemo(() => {
-    const eligible = catalog.executionProfiles.filter((option) =>
-      executionProfileEligible(option, hostId, mode, projectId),
-    );
-    if (
-      initial !== undefined &&
-      executionProfileEligible(
-        { label: "", receipt: initial.executionProfile },
-        hostId,
-        mode,
-        projectId,
-      ) &&
-      !eligible.some(
-        (option) => String(option.receipt.profileId) === String(initial.executionProfile.profileId),
-      )
-    ) {
-      return [
-        { label: "Current execution profile", receipt: initial.executionProfile },
-        ...eligible,
-      ];
-    }
-    return eligible;
-  }, [catalog.executionProfiles, hostId, initial, mode, projectId]);
-
-  const authorityOptions = useMemo(() => {
-    const eligible = catalog.authorityProfiles.filter((option) =>
-      authorityProfileEligible(option, mode),
-    );
-    if (
-      initial !== undefined &&
-      authorityProfileEligible({ label: "", receipt: initial.authorityProfile }, mode) &&
-      !eligible.some(
-        (option) => String(option.receipt.profileId) === String(initial.authorityProfile.profileId),
-      )
-    ) {
-      return [
-        { label: "Current authority profile", receipt: initial.authorityProfile },
-        ...eligible,
-      ];
-    }
-    return eligible;
-  }, [catalog.authorityProfiles, initial, mode]);
+  const projectOptions = useMemo(
+    () => automationProjectChoices(catalog, initial, mode),
+    [catalog, initial, mode],
+  );
+  const executionOptions = useMemo(
+    () => automationExecutionProfileChoices(catalog, initial, { hostId, mode, projectId }),
+    [catalog, hostId, initial, mode, projectId],
+  );
+  const authorityOptions = useMemo(
+    () => automationAuthorityProfileChoices(catalog, initial, mode),
+    [catalog, initial, mode],
+  );
 
   const selectedProject = projectOptions.find((project) => String(project.projectId) === projectId);
   const onServer = selectedProject?.serverLocation !== undefined;
@@ -276,19 +200,10 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
   const threadOptions = (catalog.threads ?? []).filter(
     (thread) => thread.mode === mode && thread.projectId === projectId,
   );
-  // A run in a thread takes either a mode of its own or its thread's; its
-  // Project's mode never reaches it, so a stored one reads as the thread's.
-  const runLevelOptions = inThread
-    ? [
-        AUTOMATION_FOLLOW_THREAD_OPTION,
-        ...AUTOMATION_RUN_LEVEL_OPTIONS.filter((option) => option.id !== "project"),
-      ]
-    : AUTOMATION_RUN_LEVEL_OPTIONS;
-  const runLevelDefault: AutomationRunLevelChoice = inThread ? "thread" : "ask-first";
-  const runLevelShown =
-    runLevel !== undefined && runLevelOptions.some((option) => option.id === runLevel)
-      ? runLevel
-      : runLevelDefault;
+  const { options: runLevelOptions, shown: runLevelShown } = automationRunLevelChoices(
+    targetPolicy,
+    runLevel,
+  );
 
   async function submit() {
     setServerMessage(undefined);
@@ -304,7 +219,7 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
       project: selectedProject,
       executionProfile: selectedExecution?.receipt,
       authorityProfile: selectedAuthority?.receipt,
-      trigger: routineScheduleFormValue(trigger),
+      trigger: routineTriggerToSave(initial?.trigger, trigger),
       missedRunPolicy,
       runConfirmed,
       runLevel: runLevelShown,
@@ -522,16 +437,23 @@ export function AutomationDefinitionEditor(props: AutomationDefinitionEditorProp
         ) : null}
       </div>
 
-      <RoutineScheduleFields
-        fileMode={mode === "code" ? "code" : "work"}
-        allowIntegrationEvents={mode === "work" || mode === "code"}
-        eventSources={catalog.eventSources ?? []}
-        allowFileArrivals={(mode === "work" || mode === "code") && !onServer}
-        missedRunPolicy={missedRunPolicy}
-        onMissedRunPolicyChange={setMissedRunPolicy}
-        onTriggerChange={setTrigger}
-        trigger={trigger}
-      />
+      {initial?.trigger.kind === "thread-finished" ? (
+        <p className="automation-editor__note">
+          Runs once when the watched thread {threadWaitPhrase(initial.trigger.condition)}. What it
+          waits for can&apos;t be changed. To wait for something else, set up a new wait.
+        </p>
+      ) : (
+        <RoutineScheduleFields
+          fileMode={mode === "code" ? "code" : "work"}
+          allowIntegrationEvents={mode === "work" || mode === "code"}
+          eventSources={catalog.eventSources ?? []}
+          allowFileArrivals={(mode === "work" || mode === "code") && !onServer}
+          missedRunPolicy={missedRunPolicy}
+          onMissedRunPolicyChange={setMissedRunPolicy}
+          onTriggerChange={setTrigger}
+          trigger={trigger}
+        />
+      )}
       {onServer ? <p className="automation-editor__note">{SERVER_FILE_TRIGGER_NOTE}</p> : null}
 
       <div className="automation-editor__field">

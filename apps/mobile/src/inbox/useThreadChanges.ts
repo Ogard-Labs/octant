@@ -14,6 +14,7 @@ import { useMobileThreadActions } from "./MobileThreadsContext";
 import { threadRowKey } from "./threadArrangement";
 import { runThreadChanges, selectionNotice } from "./threadChanges";
 import type { SelectionRun } from "./threadRowActions";
+import { t } from "../language/translate";
 
 export function useSendThreadChange() {
   const { health } = useMobileSession();
@@ -25,9 +26,9 @@ export function useSendThreadChange() {
     ): Promise<MobileThreadRestResult> => {
       const transport = transportFor(row.hostId);
       if (transport === undefined)
-        return { status: "refused", message: "This computer is not connected." };
+        return { status: "refused", message: t("This computer is not connected.") };
       if (lastStanding(row.hostId)?.accessLevel === "read-only" || row.toolsOff)
-        return { status: "refused", message: "This device cannot change this thread." };
+        return { status: "refused", message: t("This device cannot change this thread.") };
       const gate = presentStaleHostSecurity(
         health.find((entry) => entry.hostId === row.hostId)?.kind ?? "idle",
       );
@@ -39,7 +40,7 @@ export function useSendThreadChange() {
       if (action.kind === "pin" || (action.kind === "reopen" && action.undoesSettle === true)) {
         return {
           status: "refused",
-          message: "The computer didn’t confirm the thread version. Check the refreshed list.",
+          message: t("The computer didn’t confirm the thread version. Check the refreshed list."),
         };
       }
       // Only an Undo can lack a version. A host that omitted it from the reply
@@ -55,7 +56,7 @@ export function useSendThreadChange() {
       ) {
         return {
           status: "refused",
-          message: "The thread changed. Refresh the list and try again.",
+          message: t("The thread changed. Refresh the list and try again."),
         };
       }
       return setMobileThreadRest({ transport, row: current, action });

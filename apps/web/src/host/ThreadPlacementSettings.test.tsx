@@ -109,7 +109,7 @@ it("learns availability locally from visible connection checks without making st
   view.rerender(<Settings />);
   expect(resources.read).not.toHaveBeenCalled();
   expect(transport).not.toHaveBeenCalled();
-  expect(screen.getByText(/observed on this device/)).toBeInTheDocument();
+  expect(screen.getByText(/this device can usually reach/)).toBeInTheDocument();
   expect(screen.queryByText(/100% recent availability/)).not.toBeInTheDocument();
   await pass();
   expect(resources.read).toHaveBeenCalledOnce();

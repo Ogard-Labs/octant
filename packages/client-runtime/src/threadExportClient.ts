@@ -12,6 +12,7 @@ import {
 } from "@octant/contracts";
 import { CanvasCreateResult } from "@octant/contracts/canvas-cards";
 import { bindFetchPort } from "./bindFetchPort";
+import type { MobileRemoteTransport } from "./mobileInboxClient";
 
 export interface ThreadExportClientOptions {
   readonly baseUrl: string;
@@ -36,6 +37,7 @@ export class ThreadExportClientError extends Error {
 }
 
 const EXPORT_TIMEOUT_MS = 30_000;
+const SNAPSHOT_PATH = "/api/threads/share-snapshot";
 const EXPORT_PATH: typeof THREAD_EXPORT_PATH = "/api/threads/export";
 
 export function createThreadExportClient(options: ThreadExportClientOptions): ThreadExportClient {
@@ -73,7 +75,7 @@ export function createThreadExportClient(options: ThreadExportClientOptions): Th
   };
   return {
     async shareSnapshot(request) {
-      const body = await post("/api/threads/share-snapshot", "Thread snapshot", request);
+      const body = await post(SNAPSHOT_PATH, "Thread snapshot", request);
       return decodeHostAnswer(CanvasCreateResult)(body);
     },
     async exportThread(request) {
@@ -108,4 +110,26 @@ export function createThreadExportClient(options: ThreadExportClientOptions): Th
       }
     },
   };
+}
+
+/**
+ * The private Canvas copy of a thread, asked for by a phone its host's person
+ * paired. `update-host` is a host without the copy; a thrown error is a reply
+ * that never came, after which the copy may already stand among the Canvases.
+ */
+export async function shareMobileThreadSnapshot(
+  transport: MobileRemoteTransport,
+  request: ThreadExportRequest,
+): Promise<CanvasCreateResult | "update-host" | "not-allowed"> {
+  const response = await transport.authenticatedFetch({
+    method: "POST",
+    path: SNAPSHOT_PATH,
+    body: JSON.stringify(request),
+    contentType: "application/json",
+  });
+  if (response.status === 404) return "update-host";
+  if (response.status === 401 || response.status === 403) return "not-allowed";
+  if (!response.ok)
+    throw new ThreadExportClientError(`Thread snapshot failed with status ${response.status}.`);
+  return decodeHostAnswer(CanvasCreateResult)(await response.json());
 }

@@ -13,6 +13,7 @@ import {
   REMOTE_TRANSCRIPTION_MAX_AUDIO_BYTES,
   REMOTE_TRANSCRIPTION_MAX_CLIP_MS,
 } from "@octant/domain";
+import { quietReadAloud } from "./expoReadAloudPlayer";
 import {
   createUnavailableVoiceRecorderPort,
   type MobileVoiceRecorderPort,
@@ -58,7 +59,13 @@ export function useExpoVoiceRecorder(): MobileVoiceRecorderPort {
         const permission = await requestRecordingPermissionsAsync();
         if (!permission.granted) return { status: "denied" };
         try {
-          await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+          await quietReadAloud();
+          await setAudioModeAsync({
+            allowsRecording: true,
+            playsInSilentMode: true,
+            // The microphone never runs behind another app or a locked screen.
+            shouldPlayInBackground: false,
+          });
           await recorder.prepareToRecordAsync();
           // The controller stops the clip at the same bound; this keeps the
           // cap if the JavaScript timer is late.

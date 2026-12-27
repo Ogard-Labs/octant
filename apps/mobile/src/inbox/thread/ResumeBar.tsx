@@ -6,6 +6,7 @@ import { ToolButton } from "../../ui/ToolButton";
 import type { MobileIconName } from "../../ui/symbols";
 import { MOBILE_COPY } from "../../copy";
 import { radii, space, typography, useTheme } from "../../../design-system";
+import { tShared } from "../../language/translate";
 
 export interface NoticeAction {
   readonly label: string;
@@ -75,7 +76,7 @@ export function ResumeBar(
         <Text style={styles.label}>{props.label}</Text>
         {props.detail === undefined ? null : (
           <Text style={styles.detail} testID={props.detailTestID}>
-            {props.detail}
+            {tShared(props.detail)}
           </Text>
         )}
       </View>

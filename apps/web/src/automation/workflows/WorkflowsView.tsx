@@ -37,7 +37,7 @@ import {
   OctantTabsTab,
 } from "../../ui/base/OctantTabs";
 import { ArrowLeft, Network, Search } from "../../ui/icons";
-import type { AutomationThreadTarget } from "../automationCenterModel";
+import type { AutomationThreadTarget } from "@octant/domain/automation-center-model";
 import {
   useWorkflowsController,
   type WorkflowsCommandDraft,

@@ -26,6 +26,7 @@ import {
   type OwnerComputer,
 } from "./ownerFlow";
 import type { PhoneUnlockKey } from "./ownerUnlockKey";
+import { t, tShared } from "../language/translate";
 
 export interface OwnerAlertsPanelProps {
   readonly guestHubStore: GuestHubStore;
@@ -36,15 +37,15 @@ export interface OwnerAlertsPanelProps {
 }
 
 const ACTION_LABEL: Readonly<Record<OwnerAlertAction, string>> = {
-  confirm: "Confirm",
-  remove: "Remove",
-  dismiss: "Dismiss",
+  confirm: t("Confirm"),
+  remove: t("Remove"),
+  dismiss: t("Dismiss"),
 };
 
 const ACTION_DONE: Readonly<Record<OwnerAlertAction, string>> = {
-  confirm: "Confirmed. The member can now act on that computer.",
-  remove: "Removed from that computer. Check the hub too.",
-  dismiss: "Dismissed.",
+  confirm: t("Confirmed. The member can now act on that computer."),
+  remove: t("Removed from that computer. Check the hub too."),
+  dismiss: t("Dismissed."),
 };
 
 /**
@@ -87,7 +88,7 @@ export function OwnerAlertsPanel(props: OwnerAlertsPanelProps) {
       setReading(nextReading);
     } catch {
       if (operation !== generation.current) return;
-      setNotice({ tone: "problem", message: "Couldn't read the alerts. Try again." });
+      setNotice({ tone: "problem", message: t("Couldn't read the alerts. Try again.") });
     } finally {
       if (operation === generation.current) setBusy(false);
     }
@@ -109,7 +110,7 @@ export function OwnerAlertsPanel(props: OwnerAlertsPanelProps) {
       const result = await runOwnerAlertAction(spoke, row, action);
       setNotice(ownerActionNotice(result, ACTION_DONE[action]));
     } catch {
-      setNotice({ tone: "problem", message: "Nothing changed. Try again." });
+      setNotice({ tone: "problem", message: t("Nothing changed. Try again.") });
     } finally {
       setBusy(false);
     }
@@ -168,23 +169,24 @@ export function OwnerAlertsPanel(props: OwnerAlertsPanelProps) {
       (reading?.rows.length ?? 0) > 0 ||
       (reading?.unanswered.length ?? 0) > 0 ? (
         <>
-          <Text style={styles.title}>Owner alerts</Text>
+          <Text style={styles.title}>{t("Owner alerts")}</Text>
           <Text style={styles.help}>
-            A computer raises an alert when a newer roster adds a member. If you did not add it, tap
-            Remove, then check the hub. Every action asks for your unlock first.
+            {t(
+              "A computer raises an alert when a newer roster adds a member. If you did not add it, tap Remove, then check the hub. Every action asks for your unlock first.",
+            )}
           </Text>
           {busy ? <ActivityIndicator color={colors.accent} /> : null}
           {notice === undefined ? null : (
             <Text style={notice.tone === "problem" ? styles.problem : styles.body}>
-              {notice.message}
+              {tShared(notice.message)}
             </Text>
           )}
           {reading?.unanswered.length ? (
-            <Text style={styles.help}>No answer from {reading.unanswered.join(", ")}.</Text>
+            <Text style={styles.help}>{t`No answer from ${reading.unanswered.join(", ")}.`}</Text>
           ) : null}
           {reading !== undefined && reading.rows.length === 0 && !busy ? (
             <Text style={styles.body} testID="mobile-owner-alerts-empty">
-              No new members to look at.
+              {t("No new members to look at.")}
             </Text>
           ) : null}
           {reading?.rows.map((row) => (
@@ -193,9 +195,7 @@ export function OwnerAlertsPanel(props: OwnerAlertsPanelProps) {
               style={styles.box}
               testID="mobile-owner-alert"
             >
-              <Text style={styles.boxTitle}>
-                {row.member.name} joined {row.spoke.name}
-              </Text>
+              <Text style={styles.boxTitle}>{t`${row.member.name} joined ${row.spoke.name}`}</Text>
               <Text style={styles.mono} selectable>
                 {row.member.identityKeyFingerprint}
               </Text>
@@ -220,7 +220,7 @@ export function OwnerAlertsPanel(props: OwnerAlertsPanelProps) {
         </>
       ) : notice === undefined ? null : (
         <Text style={notice.tone === "problem" ? styles.problem : styles.body}>
-          {notice.message}
+          {tShared(notice.message)}
         </Text>
       )}
     </View>

@@ -304,3 +304,9 @@ it("gives a page on the workbench's stage its whole bar on an iPad, where no tab
   // Back and the bar's margins, and nothing else.
   expect(titleWidth(native.options)).toBe(744 - 112);
 });
+
+it("clears the search button of the page it takes over from, since options merge", async () => {
+  const options = await render({ title: "Octant", place: true });
+  expect(Object.keys(options)).toContain("headerSearchBarOptions");
+  expect(options.headerSearchBarOptions).toBeUndefined();
+});

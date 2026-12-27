@@ -18,16 +18,17 @@ import { Text } from "../ui/Text";
 import { ToolButton } from "../ui/ToolButton";
 import { AskCard, AskCardHead, AskWell } from "./AskCard";
 import { OutsideContentNote } from "./OutsideContentNote";
+import { t, tShared } from "../language/translate";
 
 export type HarnessDecision = "approve" | "approve-always" | "deny";
 
 /** Which child asks, on what, and where it works. */
 export function harnessSourceLine(source: NativeHarnessInteractionSource): string {
   return [
-    `Child ${String(source.runId).slice(0, 8)}`,
+    t`Child ${String(source.runId).slice(0, 8)}`,
     source.providerName ?? String(source.providerInstanceId),
     String(source.modelId),
-    source.targetFolder ?? "No folder reported",
+    source.targetFolder ?? t("No folder reported"),
   ].join(" · ");
 }
 
@@ -79,12 +80,12 @@ export function NativeHarnessApprovalCard(props: {
     <AskCard testID="mobile-native-harness-approval">
       <AskCardHead kind="permission" label={MOBILE_COPY.approvalRequested} />
       <Text style={[mobileTypography.rowLabel, { color: colors.textStrong }]}>
-        {nativeHarnessApprovalQuestion(approval)}
+        {tShared(nativeHarnessApprovalQuestion(approval))}
       </Text>
       {approval.source === undefined ? null : (
         <Text style={caption}>{harnessSourceLine(approval.source)}</Text>
       )}
-      <Text style={caption}>{nativeHarnessApprovalReason(approval)}</Text>
+      <Text style={caption}>{tShared(nativeHarnessApprovalReason(approval))}</Text>
       <AskWell copyable value={nativeHarnessApprovalCall(approval)} />
       {approval.detail === undefined ? null : (
         <AskWell testID="mobile-native-harness-approval-detail" value={approval.detail} />
@@ -98,10 +99,10 @@ export function NativeHarnessApprovalCard(props: {
       {listed === undefined ? null : (
         <Text style={caption}>
           {listed.length === 0
-            ? "This command can reach no host: this thread and its Project allow none."
+            ? t("This command can reach no host: this thread and its Project allow none.")
             : props.watchingOnly
-              ? "Hosts offered for this command."
-              : "This command can reach only the hosts you select, and only while it runs."}
+              ? t("Hosts offered for this command.")
+              : t("This command can reach only the hosts you select, and only while it runs.")}
         </Text>
       )}
       {listed === undefined || listed.length === 0 ? null : (
@@ -146,7 +147,7 @@ export function NativeHarnessApprovalCard(props: {
       ) : null}
       {note === undefined ? null : (
         <Text accessibilityLiveRegion="polite" style={caption}>
-          {note}
+          {tShared(note)}
         </Text>
       )}
     </AskCard>
@@ -171,7 +172,7 @@ export function NativeHarnessLostApprovalCard(props: {
     <AskCard testID="mobile-native-harness-approval-lost">
       <AskCardHead kind="permission" label={MOBILE_COPY.approvalLost} />
       <Text style={[mobileTypography.rowLabel, { color: colors.textStrong }]}>
-        {nativeHarnessApprovalQuestion(props.approval)}
+        {tShared(nativeHarnessApprovalQuestion(props.approval))}
       </Text>
       <Text style={caption}>{MOBILE_COPY.approvalLostDetail}</Text>
       <AskWell copyable value={nativeHarnessApprovalCall(props.approval)} />
@@ -188,7 +189,7 @@ export function NativeHarnessLostApprovalCard(props: {
       )}
       {props.note === undefined ? null : (
         <Text accessibilityLiveRegion="polite" style={caption}>
-          {props.note}
+          {tShared(props.note)}
         </Text>
       )}
     </AskCard>

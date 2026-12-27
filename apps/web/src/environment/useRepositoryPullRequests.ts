@@ -1,7 +1,7 @@
 import type { GithubClient } from "@octant/client-runtime/github-client";
 import type { GithubCatalogueReadResponse, GithubPullRequestRow } from "@octant/contracts";
 import { useEffect, useState } from "react";
-import { describeGithubRemediation } from "../github/githubRemediation";
+import { describeGithubRemediation } from "@octant/client-runtime/github-remediation";
 
 export interface RepositoryRef {
   readonly owner: string;

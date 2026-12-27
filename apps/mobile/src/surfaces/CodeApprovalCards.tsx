@@ -25,6 +25,7 @@ import { AskCard, AskCardHead, AskWell } from "./AskCard";
 import { AskSlot } from "./AskSlot";
 import { readThreadPendingRequests } from "./threadPendingRequests";
 import { THREAD_ASKS_INTERVAL_MS, useThreadAsks } from "./useThreadAsks";
+import { t, tShared } from "../language/translate";
 
 /** A Code thread provider approval the phone can answer in its thread. */
 export type ThreadPendingCodeApproval = Extract<
@@ -66,7 +67,7 @@ function codeApprovalRefusal(result: CodeOperationResult): string | undefined {
   if (result.kind !== "provider-turn-state") return undefined;
   if (result.failure !== undefined) return result.failure.message;
   return result.state === "failed"
-    ? "The answer was not delivered. The turn changed since it asked."
+    ? t("The answer was not delivered. The turn changed since it asked.")
     : undefined;
 }
 
@@ -266,12 +267,12 @@ function CodeApprovalCard(props: {
 
   const title = isLevelChange
     ? linkedPlan !== undefined
-      ? "Approve plan and access level"
-      : "Change access level"
-    : "Approval needed";
+      ? t("Approve plan and access level")
+      : t("Change access level")
+    : t("Approval needed");
   const wellBody =
     isLevelChange && linkedPlan !== undefined
-      ? `${props.request.text}\n\nPlan: ${linkedPlan.title}\n${linkedPlan.steps
+      ? t`${props.request.text}\n\nPlan: ${linkedPlan.title}\n${linkedPlan.steps
           .map((step, index) => `${String(index + 1)}. ${step.title}`)
           .join("\n")}`
       : props.request.text;
@@ -282,12 +283,12 @@ function CodeApprovalCard(props: {
       <AskWell copyable value={wellBody} />
       {props.request.browserOrigin === undefined ? null : (
         <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
-          Site: {props.request.browserOrigin}
+          {t`Site: ${props.request.browserOrigin}`}
         </Text>
       )}
       {canAlwaysAllow ? (
         <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
-          Always allow remembers this choice for this Project.
+          {t("Always allow remembers this choice for this Project.")}
         </Text>
       ) : null}
       {props.watchingOnly ? null : (
@@ -296,7 +297,9 @@ function CodeApprovalCard(props: {
           persistentGrant={sessionAnswer === "only"}
           // An app-managed ask may be remembered for the Project; a provider
           // runtime's ask may be kept for its session. No ask offers both.
-          allowSessionLabel={canAlwaysAllow ? "Always allow" : MOBILE_COPY.approvalAllowForSession}
+          allowSessionLabel={
+            canAlwaysAllow ? t("Always allow") : MOBILE_COPY.approvalAllowForSession
+          }
           busy={busy}
           // Where the agent offers only a session answer, that is the allow.
           onAllow={() => void decide("approved", sessionAnswer === "only" ? "session" : "once")}
@@ -310,8 +313,8 @@ function CodeApprovalCard(props: {
             ? {
                 denyReasonLabel:
                   props.request.approves === "level-change"
-                    ? "Request changes"
-                    : "Decline with a reason",
+                    ? t("Request changes")
+                    : t("Decline with a reason"),
                 onDenyWithReason: (reason: string) => void decide("denied", "once", reason),
               }
             : {})}
@@ -323,7 +326,7 @@ function CodeApprovalCard(props: {
           style={[mobileTypography.caption, { color: colors.textSecondary }]}
           testID="mobile-code-approval-note"
         >
-          {note}
+          {tShared(note)}
         </Text>
       )}
     </AskCard>

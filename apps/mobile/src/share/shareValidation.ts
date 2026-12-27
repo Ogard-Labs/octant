@@ -11,6 +11,7 @@ import {
   SHARE_MAX_TOTAL_BYTES,
   utf8Bytes,
 } from "./shareManifest";
+import { t } from "../language/translate";
 
 export type CleanableImageMediaType = "image/jpeg" | "image/png" | "image/webp" | "image/gif";
 
@@ -132,14 +133,15 @@ export type StagedFileClassification =
     };
 
 export const SHARE_REFUSAL_MESSAGES = {
-  empty: "The shared file is empty.",
-  tooLarge: "The shared file is larger than 10 MB.",
-  uncleanableImage:
+  empty: t("The shared file is empty."),
+  tooLarge: t("The shared file is larger than 10 MB."),
+  uncleanableImage: t(
     "Octant cannot remove metadata from this image format, so it cannot be attached.",
-  tooManyItems: `You can share at most ${SHARE_MAX_ITEMS} items at once.`,
-  totalTooLarge: "Shared items together are larger than 40 MB.",
-  expired: "The shared items expired after a day and were removed.",
-  invalidStaging: "The shared items were incomplete or invalid and were removed.",
+  ),
+  tooManyItems: t`You can share at most ${SHARE_MAX_ITEMS} items at once.`,
+  totalTooLarge: t("Shared items together are larger than 40 MB."),
+  expired: t("The shared items expired after a day and were removed."),
+  invalidStaging: t("The shared items were incomplete or invalid and were removed."),
 } as const;
 
 export function classifyStagedFile(input: {

@@ -4,10 +4,10 @@ import type {
   ScriptedWorkflowRouteRunSummary,
   ScriptedWorkflowRouteStepSummary,
 } from "@octant/contracts/scripted-workflow-routes";
-import { ASK_PRESENTATION, type StatusPresentation } from "@octant/theme/status-presentation";
+import type { StatusPresentation } from "@octant/theme/status-presentation";
 import { RUN_STATUS_PRESENTATION, WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
 import { elapsedLabel } from "../../lib/relativeTime";
-import { formatAutomationInstant } from "../automationCenterModel";
+import { formatAutomationInstant } from "@octant/domain/automation-center-model";
 
 export function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -279,7 +279,7 @@ function waitingRunState(
     case "command":
       return { state: RUN_STATUS_PRESENTATION.running, note: "on a command" };
     case "question":
-      return { state: ASK_PRESENTATION["user-input"] };
+      return { state: NEEDS_YOU };
     case "evidence":
       return waits(
         waiting.since === undefined

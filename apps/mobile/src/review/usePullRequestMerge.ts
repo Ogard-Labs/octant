@@ -28,6 +28,7 @@ import { createExpoPhoneUnlockKey } from "../hosts/expoOwnerUnlockPorts";
 import { phoneOwnerMergeUnlock } from "../hosts/ownerFlow";
 import { mobilePinnedListenerTransport } from "../runtime/mobilePinnedListenerTransport";
 import { useMobileSession } from "../session/MobileSessionContext";
+import { t, tShared } from "../language/translate";
 
 export type PullRequestMergeStep =
   | { readonly kind: "reading" }
@@ -125,7 +126,9 @@ export function usePullRequestMerge(input: {
         ) {
           setStep(undefined);
           setNotice(
-            "The merge request changed or is no longer ready. Refresh and review it before merging.",
+            t(
+              "The merge request changed or is no longer ready. Refresh and review it before merging.",
+            ),
           );
           return;
         }
@@ -145,7 +148,9 @@ export function usePullRequestMerge(input: {
       const state = await loadMobilePullRequestMergeState(transport, target);
       if (!state.mergeable) {
         setStep(undefined);
-        setNotice("Not ready to merge here: the pull request must be open, fresh, and mergeable.");
+        setNotice(
+          t("Not ready to merge here: the pull request must be open, fresh, and mergeable."),
+        );
         return;
       }
       setStep({
@@ -159,8 +164,8 @@ export function usePullRequestMerge(input: {
       setStep(undefined);
       setNotice(
         gitlab
-          ? "Could not read the merge request. Try again."
-          : "Could not read the pull request from the host. Try again.",
+          ? t("Could not read the merge request. Try again.")
+          : t("Could not read the pull request from the host. Try again."),
       );
     }
   }
@@ -194,7 +199,7 @@ export function usePullRequestMerge(input: {
       const reviewed = reviewMobileStack(views, method);
       if (reviewed.status === "blocked") {
         setStep(undefined);
-        setNotice(`This stack cannot merge now: ${reviewed.reason}`);
+        setNotice(t`This stack cannot merge now: ${tShared(reviewed.reason)}`);
         return;
       }
       if (
@@ -205,7 +210,7 @@ export function usePullRequestMerge(input: {
           reviewed.destination !== reviewedDetail?.baseBranch)
       ) {
         setStep(undefined);
-        setNotice("The bottom merge request changed. Refresh and review it before merging.");
+        setNotice(t("The bottom merge request changed. Refresh and review it before merging."));
         return;
       }
       const skipNotice = testSkipNotice(
@@ -223,7 +228,7 @@ export function usePullRequestMerge(input: {
       });
     } catch {
       setStep(undefined);
-      setNotice("The stack could not be read from the host. Try again.");
+      setNotice(t("The stack could not be read from the host. Try again."));
     }
   }
 
@@ -260,7 +265,7 @@ export function usePullRequestMerge(input: {
         )
           input.onQueued?.();
       } catch {
-        setNotice("The host did not answer. Check each layer before merging again.");
+        setNotice(t("The host did not answer. Check each layer before merging again."));
       } finally {
         setStep(undefined);
       }
@@ -297,7 +302,7 @@ export function usePullRequestMerge(input: {
         }
       }
     } catch {
-      setNotice("The host did not answer. Check the current state before trying again.");
+      setNotice(t("The host did not answer. Check the current state before trying again."));
     } finally {
       setStep(undefined);
     }
@@ -312,7 +317,7 @@ export function usePullRequestMerge(input: {
       if (outcome.status === "applied")
         onMergeWhenReady?.(outcome.view.mergeWhenReady.status === "on");
     } catch {
-      setNotice("The host did not answer. Merge when ready may still be on.");
+      setNotice(t("The host did not answer. Merge when ready may still be on."));
     } finally {
       setStep(undefined);
     }

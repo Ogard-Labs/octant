@@ -103,7 +103,7 @@ export default function HubDeviceRelaySection(props: {
 
   return (
     <SettingsSection
-      description="Let your own paired phone and computers reach this computer through the public entrance when away from home."
+      description="Lets your paired devices reach this computer through the public entrance."
       title="Device relay"
     >
       {!props.hubOn || view.hub === undefined ? null : (

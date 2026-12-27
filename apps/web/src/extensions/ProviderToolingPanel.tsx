@@ -208,7 +208,7 @@ export function ProviderToolingPanel(props: ProviderToolingPanelProps) {
     return (
       <>
         <SettingsSection
-          description="Adding tools to Claude Code and Codex changes the files those programs keep on this computer, so it is done from the Octant window on this computer."
+          description="Adding tools changes the files Claude Code and Codex keep on this computer."
           title="Claude and Codex"
         >
           <SettingsState kind="empty">

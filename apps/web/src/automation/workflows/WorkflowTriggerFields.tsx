@@ -18,13 +18,13 @@ import { OctantAlert } from "../../ui/base/OctantAlert";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantSelectField } from "../../ui/base/OctantSelect";
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
-import { automationTriggerSummary } from "../automationCenterModel";
+import { automationTriggerSummary } from "@octant/domain/automation-center-model";
 import {
   initialRoutineScheduleState,
-  RoutineScheduleFields,
   routineScheduleFormValue,
   type RoutineScheduleFormState,
-} from "../RoutineScheduleFields";
+} from "@octant/domain/routine-schedule-form";
+import { RoutineScheduleFields } from "../RoutineScheduleFields";
 import type { WorkflowCommandOutcome } from "./workflowLoads";
 
 type Choice = ScriptedWorkflowTriggerChoices[number];

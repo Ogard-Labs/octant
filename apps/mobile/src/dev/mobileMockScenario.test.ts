@@ -4,24 +4,51 @@ import {
   decodeCodeBoardView,
   decodeCodeBootstrap,
   decodeProviderRegistrySnapshot,
+  decodeThreadExportRequest,
   decodeWorkThreadBootstrap,
+  LOCAL_HOST_ID,
 } from "@octant/contracts";
+import type { FolderCandidateId } from "@octant/contracts/folder-browse";
+import {
+  browseMobileFolders,
+  selectMobileFolder,
+} from "@octant/client-runtime/mobile-github-clone-client";
+import { addMobileProject } from "@octant/client-runtime/mobile-project-client";
+import { usageHistoryReadState } from "@octant/domain/usage-history-presentation";
+import {
+  decodePersonalMoveResult,
+  PERSONAL_MOVE_COMMAND_PATH,
+} from "@octant/contracts/thread-move-requests";
+import { shareMobileThreadSnapshot } from "@octant/client-runtime/thread-export-client";
+import { createMobileThreadVisitorLinksClient } from "@octant/client-runtime/thread-visitor-links-client";
 import {
   changeMobileChatProvider,
+  createLocalUsageHistoryClient,
   createMobileChatWithFirstTurn,
   createMobileCodeFromPrompt,
+  createMobileProductFetch,
   createMobileWorkFromPrompt,
+  executeMobileGoalLoopCommand,
+  executeMobileThreadGoalCommand,
   dismissMobileWorkQuestion,
   fetchMobileCodeProjects,
   fetchMobileWorkProjects,
   listAllHostsMobileInbox,
+  listMobileCanvasPublicShares,
   listMobilePullRequests,
   listMobileWorkRequests,
+  loadMobileCanvas,
   loadMobileChatThread,
   loadMobileCodeConversation,
   mobileChatMessages,
+  MOBILE_PRODUCT_BASE_URL,
   mobileUsageAccounts,
+  openMobileSideChat,
+  prepareMobileSideChatReply,
+  readMobileGoalLoop,
   readMobileProviderUsageLimits,
+  readUsageHistoryToEnd,
+  readMobileThreadGoal,
   resolveMobileWorkApproval,
   restoreArchivedMobileThread,
   setMobileThreadRest,
@@ -29,6 +56,7 @@ import {
   sendMobileChatTurn,
   sendMobileCodeTurn,
 } from "@octant/client-runtime";
+import { WORK_GOAL_LOOP_CEILING } from "@octant/domain";
 import {
   createMobileMockScenario,
   resolveMobileMockScenario,
@@ -50,6 +78,70 @@ describe("mobile mock scenarios", () => {
       hits: expect.arrayContaining([
         expect.objectContaining({ mode: "code", turnId: "82000000-0000-4000-8000-000000000001" }),
       ]),
+    });
+  });
+
+  it("lets a goal be paused, refuses a change it missed, and runs a loop over it", async () => {
+    const transport = createMobileMockScenario("full").transports[0]!;
+    const threadId = "50000000-0000-4000-8000-000000000001";
+    const read = await readMobileThreadGoal(transport, threadId);
+    const goal = read.status === "ready" ? read.projection.goal : null;
+    if (goal === null) throw new Error("The sample Work thread has no goal.");
+    const pause = {
+      kind: "pause-thread-goal",
+      threadId: goal.threadId,
+      expectedVersion: goal.version,
+      goalId: goal.id,
+    } as const;
+    expect(await executeMobileThreadGoalCommand(transport, pause)).toMatchObject({
+      status: "updated",
+      projection: { goal: { status: "paused" } },
+    });
+    expect(await executeMobileThreadGoalCommand(transport, pause)).toMatchObject({
+      status: "refused",
+      stale: true,
+    });
+    const started = await executeMobileGoalLoopCommand(transport, {
+      kind: "start-goal-loop",
+      threadId: goal.threadId,
+      expectedVersion: 0 as never,
+      loopId: "00000000-0000-4000-8000-000000000009" as never,
+      goalId: goal.id,
+      ceiling: WORK_GOAL_LOOP_CEILING,
+      trigger: { kind: "continuous" },
+    });
+    expect(started).toMatchObject({ status: "updated", loop: { status: "running" } });
+    expect(await readMobileGoalLoop(transport, threadId)).toMatchObject({
+      projection: { loop: { status: "running", version: 1 } },
+    });
+  });
+
+  it("opens one Side Chat for a thread, lists it nowhere, and prepares its reply", async () => {
+    const transport = createMobileMockScenario("full").transports[0]!;
+    const sourceThreadId = "50000000-0000-4000-8000-000000000001";
+    const opened = await openMobileSideChat(transport, sourceThreadId);
+    if (opened.status !== "opened") throw new Error("The sample opened no Side Chat.");
+    expect(await openMobileSideChat(transport, sourceThreadId)).toEqual(opened);
+    const sidecarThreadId = String(opened.sidecar.sidecarThreadId);
+    const inbox = await listAllHostsMobileInbox([transport]);
+    expect(JSON.stringify(inbox)).not.toContain(sidecarThreadId);
+
+    const view = await loadMobileChatThread(transport, sidecarThreadId);
+    await sendMobileChatTurn({
+      transport,
+      threadId: sidecarThreadId,
+      expectedVersion: view.thread.version,
+      prompt: "Which hotel is missing?",
+    });
+    const reply = mobileChatMessages(await loadMobileChatThread(transport, sidecarThreadId)).find(
+      (message) => message.targets?.reply !== undefined,
+    )?.targets?.reply;
+    if (reply === undefined) throw new Error("The sample gave no reply to use.");
+    expect(
+      await prepareMobileSideChatReply(transport, { sidecarThreadId, sourceThreadId, ...reply }),
+    ).toMatchObject({
+      status: "prepared",
+      prepared: { text: expect.stringContaining("Which hotel is missing?") },
     });
   });
 
@@ -466,6 +558,74 @@ describe("the sample workspace a store reviewer browses", () => {
     }
   });
 
+  it("reads a sample usage history as a computer does: the last reading, an import, then the period", async () => {
+    const transport = createMobileMockScenario("full").transports[0]!;
+    const states: string[] = [];
+    let tokens = 0;
+    await readUsageHistoryToEnd({
+      client: createLocalUsageHistoryClient({
+        baseUrl: MOBILE_PRODUCT_BASE_URL,
+        fetch: createMobileProductFetch(transport),
+        windowCapability: "",
+      }),
+      range: "30d",
+      timeZone: "Europe/Oslo",
+      signal: new AbortController().signal,
+      onReading: (reading) => {
+        states.push(usageHistoryReadState(reading));
+        tokens = reading.data?.totals.totalTokens ?? 0;
+        if (reading.data === undefined) return;
+        expect(reading.data.days.length).toBeGreaterThan(10);
+      },
+      pause: async () => undefined,
+    });
+    expect(states[0]).toBe("reading");
+    expect(states[1]).toBe("reading-over-last");
+    expect(states.at(-1)).toBe("incomplete");
+    expect(tokens).toBeGreaterThan(0);
+  });
+
+  it("adds a Project from a sample folder and knows one that is there already", async () => {
+    const transport = createMobileMockScenario("full").transports[0]!;
+    const browse = async (parentCandidateId?: FolderCandidateId, search?: string) => {
+      const listed = await browseMobileFolders(transport, {
+        hostId: LOCAL_HOST_ID,
+        mode: "code",
+        ...(parentCandidateId === undefined ? {} : { parentCandidateId }),
+        ...(search === undefined ? {} : { search }),
+      });
+      if (listed.status !== "ready") throw new Error(listed.message);
+      return listed.value;
+    };
+    const home = await browse();
+    const projects = home.candidates.find((entry) => entry.displayName === "Projects");
+    expect((await browse(projects?.candidateId, "field")).candidates).toHaveLength(1);
+    const inside = await browse(projects?.candidateId);
+    expect(inside.breadcrumbs.map((crumb) => crumb.label)).toEqual(["Home", "Projects"]);
+    const add = async (name: string) => {
+      const folder = inside.candidates.find((entry) => entry.displayName === name);
+      if (folder === undefined) throw new Error("No such sample folder.");
+      const chosen = await selectMobileFolder(transport, {
+        hostId: LOCAL_HOST_ID,
+        mode: "code",
+        candidateId: folder.candidateId,
+      });
+      if (chosen.status !== "ready") throw new Error(chosen.message);
+      return addMobileProject(transport, {
+        kind: "code",
+        name,
+        receiptId: chosen.value.receiptId,
+        initializeGit: true,
+      });
+    };
+    expect(await add("octant")).toMatchObject({ status: "already-added", name: "Octant" });
+    expect(await add("field-notes")).toMatchObject({ status: "created", name: "field-notes" });
+    expect(await add("field-notes")).toMatchObject({ status: "already-added" });
+    expect((await fetchMobileCodeProjects(transport)).map((project) => project.name)).toContain(
+      "field-notes",
+    );
+  });
+
   it("lists a thread waiting on the person in the Inbox, and only the sample changes when it is answered", async () => {
     const scenario = createMobileMockScenario("full");
     const transport = scenario.transports[0]!;
@@ -559,5 +719,46 @@ describe("the sample workspace a store reviewer browses", () => {
     for (const word of [/mock/i, /listener/i, /host-authoritative/i, /\bhost\b/i]) {
       expect(text).not.toMatch(word);
     }
+  });
+});
+
+describe("moving and sharing in the offline demo", () => {
+  it("answers every step with what a real computer may say", async () => {
+    const transport = createMobileMockScenario("full").transports[0]!;
+    const travel = "22222222-2222-4222-8222-222222222222";
+    const threads = [
+      "40000000-0000-4000-8000-000000000001",
+      "50000000-0000-4000-8000-000000000001",
+      "60000000-0000-4000-8000-000000000001",
+    ];
+    for (const threadId of threads) {
+      const statuses: string[] = [];
+      for (const command of [
+        { kind: "inspect", threadId },
+        { kind: "preview", threadId, destination: travel },
+        { kind: "confirm", threadId, destination: travel, review: "7".repeat(64) },
+        { kind: "retry", threadId },
+      ] as const) {
+        const response = await transport.authenticatedFetch({
+          method: "POST",
+          path: PERSONAL_MOVE_COMMAND_PATH,
+          body: JSON.stringify(command),
+        });
+        statuses.push(decodePersonalMoveResult(await response.json()).status);
+      }
+      expect(statuses).toEqual(["available", "preview", "pending", "complete"]);
+    }
+    const thread = { mode: "chat", threadId: threads[0]! } as const;
+    const links = createMobileThreadVisitorLinksClient(transport);
+    const shared = await links.share({ ...thread, lifetimeMs: 3_600_000 });
+    if (typeof shared === "string" || shared.status !== "shared") throw new Error("not shared");
+    expect(await links.read(thread)).toMatchObject({ links: [{ linkId: shared.linkId }] });
+    expect(await links.stop({ ...thread, linkId: shared.linkId })).toEqual({ status: "stopped" });
+
+    const copy = await shareMobileThreadSnapshot(transport, decodeThreadExportRequest(thread));
+    if (typeof copy === "string" || copy.kind !== "accepted") throw new Error("not copied");
+    const canvasId = String(copy.card.canvasId);
+    expect(await loadMobileCanvas(transport, canvasId)).toMatchObject({ kind: "ready" });
+    expect(await listMobileCanvasPublicShares(transport, canvasId)).toMatchObject({ shares: [] });
   });
 });

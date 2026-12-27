@@ -62,23 +62,32 @@ export class HostTransportFailed extends TypeError {
   }
 }
 
-const CARRIED_BY_RELAY = new WeakSet<object>();
+/** What carries a connection to a computer that no direct address reaches. */
+export type HostRelay = "connect" | "entrance";
+
+const CARRIED_BY_RELAY = new WeakMap<object, HostRelay | undefined>();
 
 /**
- * Marks a response, or a failure, that came through the hub's relay, so a
- * diagnosis of what follows names the relay route rather than a direct one
- * whose dial had in fact failed.
+ * Marks a response, or a failure, that came through a relay, so a diagnosis
+ * of what follows names the relay route rather than a direct one whose dial
+ * had in fact failed. A later mark that does not know which relay it was
+ * leaves the name an earlier one gave.
  */
-export function markCarriedByRelay<T extends object>(value: T): T {
-  CARRIED_BY_RELAY.add(value);
+export function markCarriedByRelay<T extends object>(value: T, relay?: HostRelay): T {
+  CARRIED_BY_RELAY.set(value, relay ?? CARRIED_BY_RELAY.get(value));
   return value;
+}
+
+/** Which relay carried it, where that was said; undefined also for what came directly. */
+export function hostRelayOf(value: unknown): HostRelay | undefined {
+  return typeof value === "object" && value !== null ? CARRIED_BY_RELAY.get(value) : undefined;
 }
 
 export function carriedByRelay(value: unknown): boolean {
   return typeof value === "object" && value !== null && CARRIED_BY_RELAY.has(value);
 }
 
-/** Whether a failure, or any error it was caused by, came through the hub's relay. */
+/** Whether a failure, or any error it was caused by, came through a relay. */
 export function chainCarriedByRelay(error: unknown): boolean {
   const seen: Array<unknown> = [];
   let current: unknown = error;

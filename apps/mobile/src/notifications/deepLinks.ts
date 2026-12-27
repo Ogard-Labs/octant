@@ -45,6 +45,8 @@ export interface MobileComputersDeepLinkTarget {
 export type MobileQuickActionTarget =
   | "new-chat"
   | "inbox"
+  | "threads"
+  | "notifications"
   | "usage"
   | "projects"
   | "activity"
@@ -283,7 +285,13 @@ export function parseMobileQuickActionDeepLink(url: string): MobileQuickActionTa
   const segments = octantLinkSegments(url)?.segments;
   if (segments === undefined || segments.length !== 1) return undefined;
   const target = segments[0];
-  return target === "new-chat" || target === "inbox" || target === "usage" ? target : undefined;
+  return target === "new-chat" ||
+    target === "inbox" ||
+    target === "threads" ||
+    target === "notifications" ||
+    target === "usage"
+    ? target
+    : undefined;
 }
 
 export const MOBILE_SHARE_DEEP_LINK = "octant://share";

@@ -11,6 +11,18 @@ import {
 } from "../usage/railUsageReading";
 import { EnvironmentRow } from "./EnvironmentGroup";
 
+/** The reading the window already holds of the account the thread runs on. */
+export function useThreadPlanReading(providerInstanceId: ProviderInstanceId | undefined) {
+  const { snapshot, now } = usePlanUsageReading();
+  if (providerInstanceId === undefined || snapshot === undefined) return undefined;
+  const account = String(providerInstanceId);
+  const reading = railUsageReadings(
+    snapshot.entries.filter((entry) => String(entry.providerInstanceId) === account),
+    now,
+  )[0];
+  return reading === undefined ? undefined : { reading, now };
+}
+
 /**
  * What is left of the plan the thread's own account runs on: its shortest and
  * its longest window, never more. It draws the reading the window already
@@ -21,15 +33,10 @@ import { EnvironmentRow } from "./EnvironmentGroup";
 export function EnvironmentPlanRows(props: {
   readonly providerInstanceId: ProviderInstanceId | undefined;
 }) {
-  const { snapshot, now } = usePlanUsageReading();
+  const plan = useThreadPlanReading(props.providerInstanceId);
   const { openUsage } = useComposerContextMeterScope();
-  if (props.providerInstanceId === undefined || snapshot === undefined) return null;
-  const account = String(props.providerInstanceId);
-  const reading = railUsageReadings(
-    snapshot.entries.filter((entry) => String(entry.providerInstanceId) === account),
-    now,
-  )[0];
-  if (reading === undefined) return null;
+  if (plan === undefined) return null;
+  const { reading, now } = plan;
   const age = readingAgePhrase(reading.observedAt, now);
   return [reading.inner, reading.outer].map((window) => {
     if (window === undefined) return null;

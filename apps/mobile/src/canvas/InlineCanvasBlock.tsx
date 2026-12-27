@@ -17,6 +17,7 @@ import { Icon } from "../ui/Icon";
 import { Text } from "../ui/Text";
 import { InlineCanvasPage } from "./InlineCanvasPage";
 import { resolveInlineCanvasPageUrl } from "./inlineCanvasPageUrl";
+import { t, tShared } from "../language/translate";
 
 type StoppedVisual =
   | { readonly kind: "idle" }
@@ -102,7 +103,7 @@ export function InlineCanvasBlock(props: {
     loadAbortRef.current?.abort();
     stops.current.delete(visualKey);
     if (origin === undefined) {
-      stop("Connect to this computer to view this visual.");
+      stop(t("Connect to this computer to view this visual."));
       return;
     }
     const controller = new AbortController();
@@ -123,7 +124,7 @@ export function InlineCanvasBlock(props: {
       if (outcome.kind === "ready") {
         const src = resolveInlineCanvasPageUrl(origin, outcome.page);
         if (src === undefined) {
-          stop("The host returned an unexpected visual path.");
+          stop(t("The host returned an unexpected visual path."));
           return;
         }
         if (Platform.OS !== "web") {
@@ -145,11 +146,11 @@ export function InlineCanvasBlock(props: {
       }
       stop(
         outcome.kind === "unauthorized"
-          ? "This session cannot run interactive visuals on this computer."
+          ? t("This session cannot run interactive visuals on this computer.")
           : outcome.reason,
       );
     } catch {
-      if (!controller.signal.aborted) stop("Could not load this visual from the computer.");
+      if (!controller.signal.aborted) stop(t("Could not load this visual from the computer."));
     }
   }, [block.blockId, canvasId, origin, stop, stops, transport, versionId, visualKey]);
 
@@ -165,17 +166,17 @@ export function InlineCanvasBlock(props: {
   const canStop = state.kind === "ready" || (chromeless === true && state.kind === "loading");
   const runLabel = chromeless
     ? state.kind === "unavailable"
-      ? "Run again"
-      : "Run"
+      ? t("Run again")
+      : t("Run")
     : block.runsScript === true
-      ? "Run preview"
-      : "Preview";
-  const label = canStop ? "Stop" : runLabel;
+      ? t("Run preview")
+      : t("Preview");
+  const label = canStop ? t("Stop") : runLabel;
   const controls = (
     <View style={[styles.bar, chromeless && styles.footer]}>
       {chromeless ? (
         state.kind === "ready" ? (
-          <Text style={[styles.note, { color: colors.textSecondary }]}>Running</Text>
+          <Text style={[styles.note, { color: colors.textSecondary }]}>{t("Running")}</Text>
         ) : null
       ) : (
         <Text numberOfLines={1} style={[styles.title, { color: colors.textSecondary }]}>
@@ -226,7 +227,7 @@ export function InlineCanvasBlock(props: {
           title={block.title}
         />
       ) : state.kind === "unavailable" ? (
-        <Text style={[styles.note, { color: colors.textSecondary }]}>{state.reason}</Text>
+        <Text style={[styles.note, { color: colors.textSecondary }]}>{tShared(state.reason)}</Text>
       ) : null}
       {chromeless ? controls : null}
     </View>

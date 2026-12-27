@@ -36,8 +36,7 @@
 
 .connections-map__canvas {
   min-width: 0;
-  overflow: auto;
-  max-height: 36rem;
+  overflow-x: auto;
   padding: var(--oct-space-3);
   /* The map is a Settings group: the group ground and hairline, not a white
      card among the grey groups. */
@@ -50,18 +49,81 @@
 /* In the section's group the map is drawn on the group's own ground: a second
    card inside the first read as a box in a box. */
 .settings-view .connections-map.settings-panel__body > .connections-map__canvas {
-  padding: 0;
+  padding: var(--oct-space-2) 0;
   background: none;
   border: 0;
   border-radius: 0;
 }
 
+/* This computer, the paths out of it, and the computers they lead to. */
 .connections-map__nodes {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  column-gap: calc(2 * var(--oct-space-6));
-  row-gap: var(--oct-space-3);
+  position: relative;
+  grid-template-columns: minmax(0, 11rem) max-content minmax(15rem, 1fr);
+  column-gap: calc(var(--oct-space-6) + var(--oct-space-4));
   align-items: center;
+}
+
+.connections-map__lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.connections-map__lines path {
+  fill: none;
+  stroke: color-mix(in oklab, var(--oct-muted) 60%, transparent);
+  stroke-width: 1;
+  transition: opacity var(--oct-motion-fast) var(--oct-ease-motion);
+}
+
+.connections-map__lines path[data-state="offline"] {
+  stroke-dasharray: 3 4;
+}
+
+.connections-map__lines path[data-state="in-use"] {
+  stroke: var(--oct-success-fg);
+  stroke-width: 2;
+}
+
+.connections-map__lines path[data-dim="true"] {
+  opacity: 0.25;
+}
+
+.connections-map__stops {
+  display: flex;
+  position: relative;
+  flex-direction: column;
+  align-self: stretch;
+  justify-content: space-evenly;
+  gap: var(--oct-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.connections-map__stop {
+  display: grid;
+  justify-items: center;
+  padding: var(--oct-space-1) var(--oct-space-3);
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
+  background: var(--oct-surface);
+  border: 1px solid var(--oct-hairline-strong);
+  border-radius: var(--oct-radius-sm);
+}
+
+.connections-map__stop[data-state="in-use"] {
+  color: var(--oct-fg);
+  border-color: var(--oct-success-fg);
+}
+
+.connections-map__stop[data-state="offline"] {
+  border-style: dashed;
 }
 
 .connections-map__node {
@@ -69,91 +131,107 @@
   min-width: 0;
   position: relative;
   gap: var(--oct-space-1);
-  padding: var(--oct-space-3);
-  background: var(--oct-surface-warm);
+  padding: var(--oct-space-2) var(--oct-space-3);
+  background: var(--oct-surface);
   border: 1px solid var(--oct-border);
   border-radius: var(--oct-radius-sm);
   cursor: grab;
   overflow-wrap: anywhere;
 }
 
-.connections-map__node--local {
-  position: sticky;
-  top: 0;
-  bottom: 0;
-}
-
+/* Each path has a lane of its own between its stop and the computers. */
 .connections-map__peers {
   display: grid;
+  min-width: 0;
+  margin-inline-start: var(--oct-space-6);
   gap: var(--oct-space-3);
-}
-
-.connections-map__node--local:has(+ .connections-map__peers)::before {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: 100%;
-  width: calc(var(--oct-space-6) + 1px);
-  border-top: 1px solid var(--oct-muted);
-}
-
-.connections-map__node--remote::before {
-  content: "";
-  position: absolute;
-  top: 50%;
-  width: calc(var(--oct-space-6) + 1px);
-  right: 100%;
-  border-top: 1px dashed var(--oct-muted);
-}
-
-.connections-map__node--remote[data-connected="true"]::before {
-  border-top: 2px solid var(--oct-success-fg);
-}
-
-.connections-map__node--remote::after {
-  content: "";
-  position: absolute;
-  right: calc(100% + var(--oct-space-6));
-  top: calc(-1 * var(--oct-space-3) - 2px);
-  bottom: -1px;
-  border-right: 1px solid var(--oct-muted);
-}
-
-.connections-map__node--remote:first-child::after {
-  top: 50%;
-}
-
-.connections-map__node--remote:last-child::after {
-  bottom: 50%;
 }
 
 .connections-map__node-header {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: var(--oct-space-1);
+  min-height: 1.75rem;
+  gap: var(--oct-space-2);
 }
 
-@container (max-width: 38rem) {
+.connections-map__node-header > .connections-map__node-select {
+  flex: 1 1 auto;
+}
+
+.connections-map__node-state {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+/* Under the checkbox, so the words under a name start where it does. */
+.connections-map__node-state > .octant-status-dot {
+  margin-inline: 4px;
+}
+
+.connections-map__details {
+  display: grid;
+  gap: var(--oct-space-2);
+  margin-top: var(--oct-space-1);
+  padding-top: var(--oct-space-2);
+  border-top: 1px solid var(--oct-hairline);
+}
+
+.connections-map__ways {
+  display: grid;
+  gap: var(--oct-space-1);
+  margin: 0;
+  padding: 0;
+  color: var(--oct-fg);
+  font-size: var(--oct-text-xs);
+  list-style: none;
+}
+
+.connections-map__ways > li,
+.connections-map__key {
+  display: flex;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.connections-map__key {
+  color: var(--oct-muted);
+  font-size: var(--oct-text-xs);
+}
+
+.connections-map__key:last-of-type {
+  margin-inline-end: var(--oct-space-2);
+}
+
+/* The line of the map in miniature, beside the word for it. */
+.connections-map__sample {
+  flex: none;
+  width: 1.25rem;
+  border-top: 1px solid var(--oct-muted);
+}
+
+.connections-map__sample[data-state="in-use"] {
+  border-top: 2px solid var(--oct-success-fg);
+}
+
+.connections-map__sample[data-state="offline"] {
+  border-top-style: dashed;
+}
+
+/* Too narrow for lines between columns: the paths are named on each computer. */
+@container (max-width: 42rem) {
   .connections-map__nodes {
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .connections-map__node--local {
-    position: relative;
-  }
-
-  .connections-map__node--local:has(+ .connections-map__peers)::before {
-    content: none;
+    row-gap: var(--oct-space-3);
   }
 
   .connections-map__peers {
-    padding-left: calc(var(--oct-space-4) + var(--oct-space-6));
+    margin-inline-start: 0;
   }
 
-  .connections-map__node--remote:first-child::after {
-    top: calc(-1 * var(--oct-space-3) - 2px);
+  .connections-map__lines,
+  .connections-map__stops {
+    display: none;
   }
 }
 

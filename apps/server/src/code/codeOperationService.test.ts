@@ -6082,10 +6082,22 @@ describe("CodeOperationService branch switch", () => {
     input: {
       readonly runningTurn?: boolean;
       readonly remoteRoot?: boolean;
+      readonly executionPolicy?: CodeThread["executionPolicy"];
+      readonly approved?: boolean;
+      readonly checkoutObserved?: () => Promise<void>;
       readonly writers?: ReadonlyArray<CodeThread>;
     } = {},
   ) {
-    const activeThread = thread();
+    const activeThread = decodeCodeThread({
+      ...thread(),
+      ...(input.executionPolicy === undefined ? {} : { executionPolicy: input.executionPolicy }),
+    });
+    const createBranch = vi.fn(async () => ({
+      status: "applied" as const,
+      oid: "a".repeat(40),
+      branch: "feature/new",
+    }));
+    const push = vi.fn(async () => ({ status: "applied" as const }));
     const switchBranch = vi.fn(async () => ({
       status: "applied" as const,
       oid: "b".repeat(40),
@@ -6124,10 +6136,11 @@ describe("CodeOperationService branch switch", () => {
           credentialReferences: [],
         })),
       } as never,
-      approvals: { validate: vi.fn(async () => true) },
+      approvals: { validate: vi.fn(async () => input.approved !== false) },
+      ...(input.checkoutObserved === undefined ? {} : { checkoutObserved: input.checkoutObserved }),
       terminals: {} as never,
       repositoryTests: {} as never,
-      git: { observe: vi.fn(), switchBranch } as never,
+      git: { observe: vi.fn(), switchBranch, createBranch, push } as never,
       pullRequests: {} as never,
       reviewFindings: {} as never,
       turns: {
@@ -6141,7 +6154,7 @@ describe("CodeOperationService branch switch", () => {
       evidence: { put: vi.fn(), read: vi.fn(async () => "prompt") } as never,
       events: { replay, append } as never,
     });
-    return { service, switchBranch, append, replay };
+    return { service, switchBranch, createBranch, push, append, replay };
   }
 
   it("lets the person at the window switch and journals the outcome once", async () => {
@@ -6257,6 +6270,127 @@ describe("CodeOperationService branch switch", () => {
     expect(result.failure.message).toContain("Rewrite the parser");
     expect(result.failure.message).toContain("switch");
     expect(switchBranch).not.toHaveBeenCalled();
+  });
+
+  const createCommand = {
+    kind: "create-git-branch",
+    operationId: ids.operation,
+    threadId: ids.thread,
+    checkoutId: ids.checkout,
+    gitOperationId: decodeCodeOperationId("55555555-5353-4535-8535-535353535353"),
+    branch: "feature/new",
+    expectedStateToken: "f".repeat(64),
+  } as const;
+
+  it("lets the person make a branch and leaves the thread's checkout recorded on it, as a switch does", async () => {
+    const checkoutObserved = vi.fn(async () => undefined);
+    const { service, createBranch, append } = switchFixture({ checkoutObserved });
+    await expect(
+      service.execute(ids.window, createCommand, { initiator: "user" }),
+    ).resolves.toMatchObject({
+      kind: "git-mutation-state",
+      mutation: "create-branch",
+      state: "completed",
+      headBranch: "feature/new",
+    });
+    expect(createBranch).toHaveBeenCalledWith({
+      checkoutId: ids.checkout,
+      checkoutRoot: "/tmp/repo",
+      branch: "feature/new",
+      expectedStateToken: "f".repeat(64),
+      executionPolicy: "full-access",
+    });
+    expect(checkoutObserved).toHaveBeenCalledWith(ids.checkout, {
+      kind: "branch",
+      name: "feature/new",
+      oid: "a".repeat(40),
+    });
+    expect(append).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["an agent or a device that is not the person", {}, {}, "unauthorized"],
+    ["a running turn", { runningTurn: true }, { initiator: "user" }, "conflict"],
+    ["a server thread", { remoteRoot: true }, { initiator: "user" }, "unavailable"],
+    ["Plan", { executionPolicy: "plan" }, { initiator: "user" }, "unauthorized"],
+    [
+      "a thread that asks first, without its approval",
+      { executionPolicy: "approval-gated", approved: false },
+      { initiator: "user" },
+      "waiting",
+    ],
+  ] as const)("makes no branch for %s", async (_who, input, options, category) => {
+    const { service, createBranch } = switchFixture(input);
+    await expect(service.execute(ids.window, createCommand, options)).resolves.toMatchObject({
+      kind: "operation-failed",
+      failure: { category },
+    });
+    expect(createBranch).not.toHaveBeenCalled();
+  });
+
+  const pushCommand = {
+    kind: "push-git",
+    operationId: ids.operation,
+    threadId: ids.thread,
+    checkoutId: ids.checkout,
+    gitOperationId: decodeCodeOperationId("56565656-5353-4535-8535-535353535353"),
+    remote: "origin",
+    localRef: "refs/heads/feature/new",
+    remoteRef: "refs/heads/feature/new",
+    expectedHeadOid: "a".repeat(40),
+    expectedStateToken: "f".repeat(64),
+    confirmation: {
+      remote: "origin",
+      refspec: "refs/heads/feature/new:refs/heads/feature/new",
+    },
+    authorization: { kind: "full-access" },
+  } as const;
+
+  it("pushes the branch the person moved the checkout onto, held by Git to the branch it is on", async () => {
+    const { service, push } = switchFixture();
+    await expect(
+      service.execute(ids.window, pushCommand, { initiator: "user" }),
+    ).resolves.toMatchObject({ kind: "git-mutation-state", mutation: "push", state: "completed" });
+    // No other worktree is named, so Git refuses unless this checkout is on the branch.
+    expect(push).toHaveBeenCalledWith(
+      expect.objectContaining({
+        localRef: "refs/heads/feature/new",
+        expectedHeadOid: "a".repeat(40),
+        expectedStateToken: "f".repeat(64),
+      }),
+    );
+    expect(push).toHaveBeenCalledWith(
+      expect.not.objectContaining({ namedHead: expect.anything() }),
+    );
+  });
+
+  it.each([
+    ["an agent or a device that is not the person", {}, {}],
+    [
+      "a push that forces",
+      { force: { mode: "with-lease", expectedRemoteOid: "d".repeat(40) } },
+      { initiator: "user" },
+    ],
+    [
+      "another remote name than the branch's own",
+      {
+        remoteRef: "refs/heads/someone-else",
+        confirmation: {
+          remote: "origin",
+          refspec: "refs/heads/feature/new:refs/heads/someone-else",
+        },
+      },
+      { initiator: "user" },
+    ],
+  ] as const)("still refuses a branch the thread does not own for %s", async (_who, more, who) => {
+    const { service, push } = switchFixture();
+    await expect(
+      service.execute(ids.window, { ...pushCommand, ...more }, who),
+    ).resolves.toMatchObject({
+      kind: "operation-failed",
+      failure: { category: "unauthorized" },
+    });
+    expect(push).not.toHaveBeenCalled();
   });
 });
 

@@ -15,7 +15,7 @@ import {
   type ReceivedMoves,
   decodePersonalMoveResult,
   type PersonalMoveCommand,
-  type PersonalMoveResult,
+  PersonalMoveResult,
   decodeThreadMoveRequestOutcome,
   decodeThreadMoveRequestsRead,
   type ThreadMoveRequestCommand,
@@ -139,19 +139,58 @@ export async function readReceivedMoves(
   }
 }
 
-/** A personal move requires the desktop window's local authority. */
+/**
+ * A failed selection change must retire the previous preview in both the
+ * thread and shutdown reviews. A lost confirmation stays uncertain.
+ */
+const MOVE_FILES_REFUSED = {
+  status: "refused" as const,
+  message: "Couldn’t check the selected files. Review the move again.",
+};
+const retiresPreview = (command: PersonalMoveCommand) =>
+  command.kind === "preview" && command.selectedUntracked !== undefined;
+
+/** A reply the host gave to another selection than the one asked for is refused. */
+function checkedMoveReply(
+  command: PersonalMoveCommand,
+  reply: PersonalMoveResult,
+): PersonalMoveResult {
+  if (
+    reply.status === "refused" &&
+    reply.setup &&
+    (command.kind !== "preview" ||
+      command.destination !== reply.setup.destination ||
+      command.projectChoice ||
+      command.selectedUntracked)
+  )
+    return { status: "refused", message: "Check the destination and review the move again." };
+  if (command.kind === "preview" && reply.status === "preview") {
+    const requested = command.selectedUntracked ?? [];
+    const selected = reply.selectedUntracked ?? [];
+    const candidates = new Set(reply.untracked);
+    if (
+      ((candidates.size || reply.excludedUntracked) && (!reply.code || !reply.selectedUntracked)) ||
+      selected.length !== requested.length ||
+      selected.some((path, index) => requested[index] !== path || !candidates.has(path)) ||
+      (command.selectedUntracked &&
+        (command.destination !== reply.destination ||
+          command.projectChoice?.projectId !== reply.code?.project.projectId ||
+          command.projectChoice?.bindingRevisionId !== reply.code?.project.bindingRevisionId ||
+          command.projectChoice?.projectId !== reply.projectChoice?.projectId ||
+          command.projectChoice?.bindingRevisionId !== reply.projectChoice?.bindingRevisionId))
+    )
+      return MOVE_FILES_REFUSED;
+  }
+  return reply;
+}
+
+/** A window's own host, which runs the move for the person at it. */
 export async function requestPersonalMove(
   options: Required<ThreadMoveRequestClientOptions>,
   command: PersonalMoveCommand,
   signal: AbortSignal,
 ): Promise<PersonalMoveResult | undefined> {
-  // A failed selection change must retire the previous preview in both
-  // the thread and shutdown reviews. A lost confirmation stays uncertain.
-  const refused = {
-    status: "refused" as const,
-    message: "Couldn’t check the selected files. Review the move again.",
-  };
-  const unavailable = command.kind === "preview" && command.selectedUntracked ? refused : undefined;
+  const unavailable = retiresPreview(command) ? MOVE_FILES_REFUSED : undefined;
   try {
     const response = await options.fetch(new URL(PERSONAL_MOVE_COMMAND_PATH, options.baseUrl), {
       method: "POST",
@@ -164,38 +203,149 @@ export async function requestPersonalMove(
       body: JSON.stringify(command),
     });
     if (!response.ok) return unavailable;
-    const reply = decodePersonalMoveResult(await response.json());
-    if (
-      reply.status === "refused" &&
-      reply.setup &&
-      (command.kind !== "preview" ||
-        command.destination !== reply.setup.destination ||
-        command.projectChoice ||
-        command.selectedUntracked)
-    )
-      return { status: "refused", message: "Check the destination and review the move again." };
-    if (command.kind === "preview" && reply.status === "preview") {
-      const requested = command.selectedUntracked ?? [];
-      const selected = reply.selectedUntracked ?? [];
-      const candidates = new Set(reply.untracked);
-      if (
-        ((candidates.size || reply.excludedUntracked) &&
-          (!reply.code || !reply.selectedUntracked)) ||
-        selected.length !== requested.length ||
-        selected.some((path, index) => requested[index] !== path || !candidates.has(path)) ||
-        (command.selectedUntracked &&
-          (command.destination !== reply.destination ||
-            command.projectChoice?.projectId !== reply.code?.project.projectId ||
-            command.projectChoice?.bindingRevisionId !== reply.code?.project.bindingRevisionId ||
-            command.projectChoice?.projectId !== reply.projectChoice?.projectId ||
-            command.projectChoice?.bindingRevisionId !== reply.projectChoice?.bindingRevisionId))
-      )
-        return refused;
-    }
-    return reply;
+    return checkedMoveReply(command, decodePersonalMoveResult(await response.json()));
   } catch {
     return unavailable;
   }
+}
+
+/**
+ * What a thread's host said to a move command from a phone. `update-host` is
+ * a host that does not know the command yet, `not-allowed` one that does not
+ * take it from this device, and `unconfirmed` a lost or unreadable reply: the
+ * command may have been carried out, so only a new inspection settles it.
+ */
+export type MobilePersonalMoveAnswer =
+  | { readonly kind: "result"; readonly result: PersonalMoveResult }
+  | { readonly kind: "update-host" | "not-allowed" | "unconfirmed" };
+
+/** A phone the host's person paired directly at Full; the host decides. */
+export async function requestMobilePersonalMove(
+  transport: MobileRemoteTransport,
+  command: PersonalMoveCommand,
+  signal?: AbortSignal,
+): Promise<MobilePersonalMoveAnswer> {
+  const lost = (): MobilePersonalMoveAnswer =>
+    retiresPreview(command)
+      ? { kind: "result", result: MOVE_FILES_REFUSED }
+      : { kind: "unconfirmed" };
+  try {
+    const response = await transport.authenticatedFetch({
+      method: "POST",
+      path: PERSONAL_MOVE_COMMAND_PATH,
+      body: JSON.stringify(command),
+      contentType: "application/json",
+      ...(signal === undefined ? {} : { signal }),
+    });
+    if (response.status === 404) return { kind: "update-host" };
+    if (response.status === 401 || response.status === 403) return { kind: "not-allowed" };
+    if (!response.ok) return lost();
+    const reply = decodeHostAnswer(PersonalMoveResult)(await response.json());
+    return { kind: "result", result: checkedMoveReply(command, reply) };
+  } catch {
+    return lost();
+  }
+}
+
+type MovePreview = Extract<PersonalMoveResult, { status: "preview" }>;
+type MoveComplete = Extract<PersonalMoveResult, { status: "complete" }>;
+
+/** The mode a reviewed move continues in; the preview names Work and Code by their Project. */
+export const movedMode = (
+  preview: Pick<MovePreview, "code" | "work">,
+): MovedThreadReference["mode"] => (preview.code ? "code" : preview.work ? "work" : "chat");
+
+/** The one message a completed move lets its confirmer send, where the reply names exactly one. */
+export function movedFirstMessage(
+  mode: MovedThreadReference["mode"],
+  { nextChat, nextWork, nextCode }: MoveComplete,
+): MoveComplete["nextChat"] | MoveComplete["nextCode"] {
+  if ([nextChat, nextWork, nextCode].filter(Boolean).length !== 1) return undefined;
+  return mode === "code" ? nextCode : mode === "work" ? nextWork : nextChat;
+}
+
+/**
+ * Sends the person's one message to a thread that just moved, over the
+ * pairing with its new computer. False when that computer did not confirm it;
+ * the message may still have arrived, so nothing sends it again.
+ */
+export async function sendMovedMessage(input: {
+  readonly transport: () => FederatedRemoteTransport | undefined;
+  readonly preview: MovePreview;
+  readonly threadId: string;
+  readonly next: NonNullable<ReturnType<typeof movedFirstMessage>>;
+  readonly instruction: string;
+  readonly signal: AbortSignal;
+}): Promise<boolean> {
+  const { preview, threadId, next, instruction, signal } = input;
+  const { destination } = preview;
+  if (preview.code)
+    return (
+      "checkoutId" in next &&
+      submitMovedCodeMessage({
+        transport: input.transport,
+        destination,
+        threadId,
+        next,
+        instruction,
+        signal,
+      })
+    );
+  const transport = input.transport();
+  if (transport?.hostId !== destination || signal.aborted) return false;
+  const { work } = preview;
+  const response = await transport.authenticatedFetch({
+    method: "POST",
+    path: work ? "/api/work/turns" : "/api/chat/commands",
+    signal,
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(
+      work
+        ? {
+            kind: "start-work-thread-turn",
+            threadId,
+            requestId: next.submissionId,
+            turnId: next.submissionId,
+            prompt: instruction,
+            expectedFirstTurn: {
+              threadVersion: next.expectedVersion,
+              projectVersion: work.project.version,
+              providerVersion: work.project.providerVersion,
+            },
+            authority: {
+              hostId: "local",
+              projectId: work.project.projectId,
+              bindingRevisionId: work.project.bindingRevisionId,
+              workingDirectory: ".",
+              confinementPosture: "project-root-confined",
+              providerInstanceId: preview.provider,
+              modelId: preview.model,
+            },
+          }
+        : { kind: "send-chat-turn", threadId, ...next, prompt: instruction },
+    ),
+  });
+  if (!response.ok || !work) return response.ok;
+  const receipt: unknown = await response.json();
+  if (
+    !receipt ||
+    typeof receipt !== "object" ||
+    !("kind" in receipt) ||
+    receipt.kind !== "accepted" ||
+    !("turn" in receipt)
+  )
+    return false;
+  const { turn } = receipt;
+  return (
+    !!turn &&
+    typeof turn === "object" &&
+    "threadId" in turn &&
+    turn.threadId === threadId &&
+    "requestId" in turn &&
+    turn.requestId === next.submissionId &&
+    "turnId" in turn &&
+    turn.turnId === next.submissionId
+  );
 }
 
 // Staging the person's message and starting the turn are separate direct

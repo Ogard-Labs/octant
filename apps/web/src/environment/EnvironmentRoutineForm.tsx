@@ -11,13 +11,13 @@ import {
   automationTriggerIssues,
   MAX_AUTOMATION_NAME_LENGTH,
   MAX_AUTOMATION_PROMPT_LENGTH,
-} from "../automation/automationCenterModel";
+} from "@octant/domain/automation-center-model";
 import {
   initialRoutineScheduleState,
-  RoutineScheduleFields,
   routineScheduleFormValue,
   type RoutineScheduleFormState,
-} from "../automation/RoutineScheduleFields";
+} from "@octant/domain/routine-schedule-form";
+import { RoutineScheduleFields } from "../automation/RoutineScheduleFields";
 import { OctantButton } from "../ui/base/OctantButton";
 import { QuietRoutineSetting } from "../automation/QuietRoutineSetting";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";

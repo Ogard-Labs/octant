@@ -28,6 +28,7 @@ import {
 import { prepareShareForThread, sendSharedNewChat } from "./sendSharedNewChat";
 import type { PendingAttachment } from "../inbox/thread/pendingAttachments";
 import type { ValidatedStagedShare } from "./shareValidation";
+import { t, tShared } from "../language/translate";
 
 const SHARE_NEW_CHAT_SCOPE = "mobile-share-new-chat";
 
@@ -56,15 +57,17 @@ function summarizeShare(share: ValidatedStagedShare): string {
   }
   const count = share.attachments.length;
   if (count > 0) {
-    parts.push(count === 1 ? (share.attachments[0]?.displayName ?? "1 file") : `${count} files`);
+    parts.push(
+      count === 1 ? (share.attachments[0]?.displayName ?? t("1 file")) : t`${count} files`,
+    );
   }
-  return parts.join(" · ") || "Shared item";
+  return parts.join(" · ") || t("Shared item");
 }
 
 function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes < 1024) return t`${bytes} B`;
+  if (bytes < 1024 * 1024) return t`${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return t`${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 /**
@@ -272,7 +275,7 @@ export function SendToSheet(props: SendToSheetProps) {
       return;
     }
     if (destination.kind === "bot") {
-      setError("Sending to bots will be enabled once bots are available.");
+      setError(t("Sending to bots will be enabled once bots are available."));
       return;
     }
     if (destination.kind === "new-chat") {
@@ -389,12 +392,12 @@ export function SendToSheet(props: SendToSheetProps) {
 
       {share.refusal !== undefined ? (
         <Text style={styles.errorText} testID="mobile-share-refusal">
-          {share.refusal.message}
+          {tShared(share.refusal.message)}
         </Text>
       ) : null}
       {error !== undefined ? (
         <Text style={styles.errorText} testID="mobile-share-error">
-          {error}
+          {tShared(error)}
         </Text>
       ) : null}
 
@@ -408,7 +411,7 @@ export function SendToSheet(props: SendToSheetProps) {
                 hostOptions.map((host, index) => (
                   <ListRow
                     accessory={host.enabled && host.hostId === activeHostId ? "check" : "none"}
-                    detail={host.disabledReason}
+                    detail={tShared(host.disabledReason)}
                     detailTone={host.enabled ? undefined : colors.textTertiary}
                     icon="desktop-outline"
                     key={host.hostId}
@@ -443,7 +446,7 @@ export function SendToSheet(props: SendToSheetProps) {
                   />
                   {query.length > 0 ? (
                     <IconButton
-                      accessibilityLabel="Clear search"
+                      accessibilityLabel={t("Clear search")}
                       iconSize={15}
                       name="close-circle"
                       onPress={() => setQuery("")}
@@ -453,7 +456,7 @@ export function SendToSheet(props: SendToSheetProps) {
                   ) : null}
                 </View>
 
-                <ListSection title="Destination">
+                <ListSection title={t("Destination")}>
                   {destinations.length === 0 ? (
                     <ListNote last text={MOBILE_COPY.shareNoDestinations} />
                   ) : (
@@ -488,10 +491,10 @@ export function SendToSheet(props: SendToSheetProps) {
                       }
                       const detailParts = [
                         destination.mode === "chat"
-                          ? "Chat"
+                          ? t("Chat")
                           : destination.mode === "work"
-                            ? "Work"
-                            : "Code",
+                            ? t("Work")
+                            : t("Code"),
                         ...(destination.projectName === undefined
                           ? []
                           : [formatScreenshotSafeLabel(destination.projectName)]),
@@ -615,7 +618,7 @@ export function SendToSheet(props: SendToSheetProps) {
             ) : (
               <Text style={styles.sendButtonText}>
                 {activeHost === undefined
-                  ? "Send"
+                  ? t("Send")
                   : MOBILE_COPY.shareNewChatSendTo(formatScreenshotSafeLabel(activeHost.label))}
               </Text>
             )}

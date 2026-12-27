@@ -9,6 +9,7 @@ import { foldOperationFrames } from "./codeLiveTurn";
 import { waitForDelayOrWake, waitForForeground } from "./foregroundWaits";
 import { openHeldRead } from "./heldRead";
 import { paceReply } from "./replyPace";
+import { t } from "../../language/translate";
 
 /**
  * The most frames a computer without the live answer gives per read, so a read
@@ -142,7 +143,7 @@ export async function runCodeOperationFollow(input: {
         });
         if (signal.aborted || ended) return;
         if (read.gaveUp() === "background") continue;
-        if (read.gaveUp() === "silent") throw new Error("The computer went silent.");
+        if (read.gaveUp() === "silent") throw new Error(t("The computer went silent."));
         if (followed.status === "unsupported") {
           setFollowing(false);
           input.onUnsupported();

@@ -2,7 +2,8 @@
 // with its grant service and relay, serving a real dev server on this
 // machine's loopback; the client is a paired device's own pieces, the
 // connection that mints its proxy session, the proxy client that holds its
-// grants and signs, and the desktop's loopback forwarder that a page reaches.
+// grants and signs, and the forwarder that a page reaches: the desktop's, or
+// the phone's.
 // The host's listener is called in memory with synthetic transport facts, as
 // the gateway's own suites do; the page and the dev server speak real HTTP. A
 // WebSocket the host accepts is finished over a loopback socket pair the way
@@ -42,6 +43,11 @@ import {
   createRemoteServerForwarder,
   type RemoteServerForwarder,
 } from "@octant/client-runtime/remote-server-forwarder";
+import {
+  openMobileSiteForwarder,
+  type MobileSiteEnd,
+} from "@octant/client-runtime/mobile-site-forwarder";
+import { nodeLoopbackPort } from "../../../../packages/client-runtime/src/loopbackSocket.test-support";
 import type { LocalListenerHolding } from "../localServers/localListenerPort";
 import type { RemoteServerGrantTarget } from "../localServers/localServerService";
 import { Journal } from "../persistence/journal";
@@ -369,8 +375,8 @@ async function startHost(
   return { gateway, lifecycle, signing, fetch, holding };
 }
 
-/** The client computer: a paired device key, its connection and proxy client, and the forwarder. */
-async function startClient(host: Awaited<ReturnType<typeof startHost>>) {
+/** A device paired with the host: its key, its connection and its proxy client. */
+async function pairDevice(host: Awaited<ReturnType<typeof startHost>>) {
   const keys = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
   const publicDer = keys.publicKey.export({ format: "der", type: "spki" });
   const publicPem = keys.publicKey.export({ format: "pem", type: "spki" }).toString().trim();
@@ -432,6 +438,52 @@ async function startClient(host: Awaited<ReturnType<typeof startHost>>) {
     sign,
     now: () => nowMs,
   });
+  /** A proxied request as the device sends it to the host. */
+  const send = (request: {
+    readonly method: string;
+    readonly pathQuery: string;
+    readonly headers: ReadonlyArray<readonly [string, string]>;
+    readonly body: Uint8Array | undefined;
+    readonly signal: AbortSignal;
+  }) =>
+    host.fetch(`${ORIGIN}${request.pathQuery}`, {
+      method: request.method,
+      headers: request.headers.map(([name, value]): [string, string] => [name, value]),
+      ...(request.body === undefined ? {} : { body: request.body.slice() }),
+      signal: request.signal,
+    });
+  // What the listener's transport does with an accepted upgrade: answer 101
+  // for the request's key and frame the connection as the server end.
+  const upgrade = async (pathQuery: string, headers: ReadonlyArray<readonly [string, string]>) => {
+    const response = await host.fetch(`${ORIGIN}${pathQuery}`, {
+      method: "GET",
+      headers: headers.map(([name, value]): [string, string] => [name, value]),
+    });
+    const acceptance = takeWebSocketUpgrade(response);
+    if (acceptance === undefined) return { status: "answered", response } as const;
+    const key = new Map(headers).get("sec-websocket-key") ?? "";
+    const [near, far] = await socketPair();
+    const endpoint = new WebSocketEndpoint(far, "server", WEBSOCKET_RELAY_MAX_MESSAGE_BYTES);
+    endpoint.start(acceptance.open(endpoint), new Uint8Array());
+    return {
+      status: "switched",
+      headers: [
+        ["upgrade", "websocket"],
+        ["connection", "Upgrade"],
+        ["sec-websocket-accept", webSocketAcceptFor(key)],
+        ...(acceptance.protocol === undefined
+          ? []
+          : [["sec-websocket-protocol", acceptance.protocol] as const]),
+      ] as ReadonlyArray<readonly [string, string]>,
+      socket: near,
+    } as const;
+  };
+  return { deviceId, proxy, send, upgrade };
+}
+
+/** The client computer: a paired device, and the forwarder its pages reach. */
+async function startClient(host: Awaited<ReturnType<typeof startHost>>) {
+  const { deviceId, proxy, send, upgrade } = await pairDevice(host);
   const forwarder: RemoteServerForwarder = createRemoteServerForwarder({
     ports: { first: 40_000 + Math.floor(Math.random() * 20_000), count: 10 },
     addresses: ["127.0.0.1"],
@@ -439,39 +491,10 @@ async function startClient(host: Awaited<ReturnType<typeof startHost>>) {
       const signing = await proxy.signRelayRequest(request);
       return signing.status === "signed" ? signing : { status: "refused", reason: "refused" };
     },
-    sendToHost: (_target, request) =>
-      host.fetch(`${ORIGIN}${request.pathQuery}`, {
-        method: request.method,
-        headers: request.headers.map(([name, value]): [string, string] => [name, value]),
-        ...(request.body === undefined ? {} : { body: request.body }),
-        signal: request.signal,
-      }),
-    // What the listener's transport does with an accepted upgrade: answer 101
-    // for the request's key and frame the connection as the server end.
+    sendToHost: (_target, request) => send(request),
     upgradeToHost: async (_target, request) => {
-      const response = await host.fetch(`${ORIGIN}${request.pathQuery}`, {
-        method: "GET",
-        headers: request.headers.map(([name, value]): [string, string] => [name, value]),
-      });
-      const acceptance = takeWebSocketUpgrade(response);
-      if (acceptance === undefined) return { status: "answered", response };
-      const key = new Map(request.headers).get("sec-websocket-key") ?? "";
-      const [near, far] = await socketPair();
-      const endpoint = new WebSocketEndpoint(far, "server", WEBSOCKET_RELAY_MAX_MESSAGE_BYTES);
-      endpoint.start(acceptance.open(endpoint), new Uint8Array());
-      return {
-        status: "switched",
-        headers: [
-          ["upgrade", "websocket"],
-          ["connection", "Upgrade"],
-          ["sec-websocket-accept", webSocketAcceptFor(key)],
-          ...(acceptance.protocol === undefined
-            ? []
-            : [["sec-websocket-protocol", acceptance.protocol] as const]),
-        ],
-        socket: near,
-        head: new Uint8Array(),
-      };
+      const answer = await upgrade(request.pathQuery, request.headers);
+      return answer.status === "switched" ? { ...answer, head: new Uint8Array() } : answer;
     },
   });
   const started = await forwarder.start();
@@ -479,6 +502,73 @@ async function startClient(host: Awaited<ReturnType<typeof startHost>>) {
   cleanups.push(() => forwarder.stop());
   return { deviceId, proxy, forwarder, port: started.port };
 }
+
+/** The phone: a paired device showing one granted server through a port of its own. */
+async function openOnPhone(host: Awaited<ReturnType<typeof startHost>>) {
+  const { deviceId, proxy, send, upgrade } = await pairDevice(host);
+  const opening = await proxy.openGrant(threadServer(OWNED));
+  if (opening.status !== "opened") throw new Error(`refused: ${opening.reason}`);
+  const ended: MobileSiteEnd[] = [];
+  const { listen } = nodeLoopbackPort();
+  const forwarder = await openMobileSiteForwarder({
+    grant: { grantId: String(opening.grant.grantId), port: opening.grant.port },
+    listenerOrigin: ORIGIN,
+    listen,
+    sign: proxy.signRelayRequest,
+    sendToHost: send,
+    upgradeToHost: async (pathQuery, headers) => {
+      const answer = await upgrade(pathQuery, headers);
+      if (answer.status === "answered") return answer;
+      const { socket } = answer;
+      const chunks = socket.iterator({ destroyOnReturn: false });
+      return {
+        ...answer,
+        socket: {
+          read: async () => {
+            const next = await chunks.next().catch(() => undefined);
+            return next === undefined || next.done === true
+              ? undefined
+              : new Uint8Array(next.value as Buffer);
+          },
+          write: (bytes) =>
+            new Promise((resolve) => socket.write(bytes, (error) => resolve(error == null))),
+          close: () => socket.destroy(),
+        },
+      };
+    },
+    copy: {
+      notOpened: "not opened",
+      unreadable: "unreadable",
+      otherSite: "other site",
+      serviceWorker: "no worker",
+      download: "no download",
+      uploadTooLarge: "too large",
+      busy: "busy",
+      unreachable: "unreachable",
+      serverSilent: "silent",
+      ended: {
+        "server-stopped": "The server stopped.",
+        "access-ended": "Access ended.",
+        "port-closed": "Port closed.",
+      },
+    },
+    onEnded: (reason) => ended.push(reason),
+  });
+  if (forwarder === undefined) throw new Error("The phone opened no port.");
+  cleanups.push(() => forwarder.stop());
+  const entered = await fetch(forwarder.entryUrl("/about?tab=1"), { redirect: "manual" });
+  expect(entered.status).toBe(303);
+  const cookie = (entered.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+  return { deviceId, proxy, forwarder, cookie, ended };
+}
+
+const threadServer = (listenerId: string) =>
+  ({
+    surface: "local-servers",
+    threadId,
+    projectId: "88888888-8888-4888-8888-888888888888",
+    listenerId,
+  }) as unknown as RemoteServerGrantSource;
 
 function pageGet(
   port: number,
@@ -529,7 +619,8 @@ type PageSocket =
 function pageSocket(
   port: number,
   host: string,
-  access: string | undefined,
+  /** The desktop page's secret, or the headers a phone's page sends instead. */
+  access: string | Readonly<Record<string, string>> | undefined,
   path = "/hmr",
 ): Promise<PageSocket> {
   const key = newWebSocketKey();
@@ -546,7 +637,7 @@ function pageSocket(
         upgrade: "websocket",
         "sec-websocket-key": key,
         "sec-websocket-version": "13",
-        ...(access === undefined ? {} : { "x-octant-page-access": access }),
+        ...(typeof access === "string" ? { "x-octant-page-access": access } : access),
       },
     });
     request.on("response", (response) => {
@@ -853,5 +944,94 @@ describe("live reload from a dev server on another paired computer", () => {
     host.gateway.localDeviceAdministration()?.revokeDevice({ deviceId: client.deviceId });
     expect(await socket.closed).toBe(1008);
     expect((await pageGet(client.port, pageHost, access, "/")).status).toBe(403);
+  });
+});
+
+describe("opening a paired computer's dev server on the phone", () => {
+  it("shows the page to the view that opened it, and hands nothing of the phone's to the server", async () => {
+    const dev = await startDevServer();
+    const phone = await openOnPhone(await startHost(dev.port));
+
+    const page = await fetch(`${phone.forwarder.pageOrigin}/about?tab=1`, {
+      headers: { cookie: `${phone.cookie}; theme=dark` },
+    });
+    expect(page.status).toBe(200);
+    expect(await page.text()).toBe("<h1>the dev server's page</h1>");
+    expect(page.headers.get("set-cookie")).toBe("sid=1; Path=/");
+    expect(dev.seen).toHaveLength(1);
+    expect(dev.seen[0]?.url).toBe("/about?tab=1");
+    expect(dev.seen[0]?.headers.host).toBe(`localhost:${String(dev.port)}`);
+    expect(dev.seen[0]?.headers.cookie).toBe("theme=dark");
+    expect(
+      Object.keys(dev.seen[0]?.headers ?? {}).some((name) => name.startsWith("x-octant-")),
+    ).toBe(false);
+  });
+
+  it("answers another app on the phone nothing of the page, and asks the host for nothing", async () => {
+    const dev = await startDevServer();
+    const phone = await openOnPhone(await startHost(dev.port));
+    for (const cookie of [undefined, "octant-page-access=guess"]) {
+      const answer = await fetch(`${phone.forwarder.pageOrigin}/`, {
+        headers: cookie === undefined ? {} : { cookie },
+      });
+      expect(answer.status).toBe(403);
+      expect(await answer.text()).not.toContain("dev server's page");
+    }
+    expect(dev.seen).toEqual([]);
+  });
+
+  it("carries the page's live reload both ways, and only with the page's cookie", async () => {
+    const dev = await startDevServer();
+    const phone = await openOnPhone(await startHost(dev.port));
+    const { host, port } = new URL(phone.forwarder.pageOrigin);
+    const refused = await pageSocket(Number(port), host, { cookie: "octant-page-access=guess" });
+    expect(refused.status).toBe(403);
+    expect(dev.upgrades).toEqual([]);
+
+    const socket = opened(await pageSocket(Number(port), host, { cookie: phone.cookie }));
+    socket.send("reload?");
+    expect(await socket.next()).toBe("reload?");
+    phone.forwarder.stop();
+    expect(await socket.closed).toBe(1006);
+    await expect(fetch(`${phone.forwarder.pageOrigin}/`)).rejects.toThrow();
+  });
+
+  it("ends the page once the host closes the grant", async () => {
+    const dev = await startDevServer();
+    const host = await startHost(dev.port);
+    const phone = await openOnPhone(host);
+    host.holding.value = "stopped";
+    const answer = await fetch(`${phone.forwarder.pageOrigin}/`, {
+      headers: { cookie: phone.cookie },
+    });
+    expect(answer.status).toBe(410);
+    expect(await answer.text()).toContain("The server stopped.");
+    await vi.waitFor(() => expect(phone.ended).toEqual(["server-stopped"]));
+  });
+
+  it("ends the page and refuses a new one after the host revokes the phone", async () => {
+    const dev = await startDevServer();
+    const host = await startHost(dev.port);
+    const phone = await openOnPhone(host);
+    host.gateway.localDeviceAdministration()?.revokeDevice({ deviceId: phone.deviceId });
+    const answer = await fetch(`${phone.forwarder.pageOrigin}/`, {
+      headers: { cookie: phone.cookie },
+    });
+    expect(answer.status).toBe(410);
+    await vi.waitFor(() => expect(phone.ended).toEqual(["access-ended"]));
+    expect(await phone.proxy.openGrant(threadServer(OWNED))).toMatchObject({
+      status: "refused",
+      reason: "device-revoked",
+    });
+    expect(dev.seen).toEqual([]);
+  });
+
+  it("is refused a server Octant does not own", async () => {
+    const dev = await startDevServer();
+    const { proxy } = await pairDevice(await startHost(dev.port));
+    expect(await proxy.openGrant(threadServer(NOT_OWNED))).toMatchObject({
+      status: "refused",
+      reason: "not-octant-owned",
+    });
   });
 });

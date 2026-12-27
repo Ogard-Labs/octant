@@ -1,5 +1,5 @@
-import { useCallback, useMemo } from "react";
-import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { useCallback, useMemo, useState } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import { Icon } from "../ui/Icon";
 import { useFocusEffect } from "@react-navigation/native";
@@ -26,13 +26,20 @@ import { ThreadListNotices } from "./ThreadListNotices";
 import { ThreadGroup } from "./ThreadGroup";
 import { threadRowInk } from "./threadRowPresentation";
 import { PageScroll } from "../navigation/pageScroll";
+import { livePlaceListState } from "../navigation/placeListState";
+import { ADD_PROJECT_COPY } from "../projects/addProjectCopy";
+import { AddProjectSheet } from "../projects/AddProjectSheet";
+import { useProjectComputers } from "../projects/useProjectComputers";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { SkeletonRows } from "../ui/SkeletonRows";
+import { useTextScale } from "../ui/textSizes";
+import { t, tShared } from "../language/translate";
 
 export interface HomeScreenProps {
   readonly onOpenCounted: (view: CountedThreads) => void;
   readonly onOpenThreads: () => void;
   readonly onOpenTodos: () => void;
+  readonly onOpenAutomations: () => void;
   readonly onOpenSettings: () => void;
   readonly onOpenWorkspace: (hostId: string) => void;
   readonly onAddWorkspace: () => void;
@@ -63,11 +70,13 @@ export function HomeScreen(props: HomeScreenProps) {
       void refreshIfStale();
     }, [refreshIfStale]),
   );
+  const [addingProject, setAddingProject] = useState(false);
+  const projectComputers = useProjectComputers();
   const now = useMinute();
   const counts = useMemo(() => inboxStatusCounts(rows, now), [now, rows]);
   // Where a thread row's state moves under its title, three tiles side by
   // side no longer hold their labels either.
-  const stacked = useWindowDimensions().fontScale >= LARGE_TEXT;
+  const stacked = useTextScale() >= LARGE_TEXT;
   const threads = useMemo(
     () => overviewThreads(rows, { besideSidebar: embedded, limit: OVERVIEW_THREAD_LIMIT, now }),
     [embedded, now, rows],
@@ -175,7 +184,7 @@ export function HomeScreen(props: HomeScreenProps) {
         <ScreenHeader
           actions={[
             {
-              label: "Search threads",
+              label: t("Search threads"),
               icon: "search",
               onPress: props.onOpenThreads,
               testID: "mobile-home-search",
@@ -187,7 +196,13 @@ export function HomeScreen(props: HomeScreenProps) {
               testID: "mobile-home-open-todos",
             },
             {
-              label: "Settings",
+              label: MOBILE_SCREEN_TITLES.automations,
+              icon: "calendar-outline",
+              onPress: props.onOpenAutomations,
+              testID: "mobile-home-open-automations",
+            },
+            {
+              label: t("Settings"),
               icon: "settings-outline",
               onPress: props.onOpenSettings,
               testID: "mobile-home-settings",
@@ -292,7 +307,7 @@ export function HomeScreen(props: HomeScreenProps) {
                     }`;
                     return (
                       <Pressable
-                        accessibilityLabel={`${host.label}, ${detail}`}
+                        accessibilityLabel={`${host.label}, ${tShared(detail)}`}
                         accessibilityRole="button"
                         key={host.hostId}
                         onPress={() => props.onOpenWorkspace(host.hostId)}
@@ -322,7 +337,7 @@ export function HomeScreen(props: HomeScreenProps) {
                               ]}
                             />
                             <Text numberOfLines={1} style={styles.computerDetail}>
-                              {detail}
+                              {tShared(detail)}
                             </Text>
                           </View>
                         </View>
@@ -348,6 +363,24 @@ export function HomeScreen(props: HomeScreenProps) {
                       <Icon color={colors.textTertiary} name="chevron-forward" size={17} />
                     </Pressable>
                   ) : null}
+                  {projectComputers.length > 0 ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => setAddingProject(true)}
+                      style={({ pressed }) => [
+                        styles.computer,
+                        styles.computerRule,
+                        pressed ? styles.pressed : null,
+                      ]}
+                      testID="mobile-home-add-project"
+                    >
+                      <View style={styles.computerIcon}>
+                        <Icon color={colors.accent} name="folder-outline" size={18} />
+                      </View>
+                      <Text style={styles.add}>{ADD_PROJECT_COPY.addProject}</Text>
+                      <Icon color={colors.textTertiary} name="chevron-forward" size={17} />
+                    </Pressable>
+                  ) : null}
                   <Pressable
                     accessibilityRole="button"
                     onPress={props.onAddWorkspace}
@@ -365,6 +398,20 @@ export function HomeScreen(props: HomeScreenProps) {
           )}
         </View>
       </PageScroll>
+      <AddProjectSheet
+        computers={projectComputers}
+        onClose={() => setAddingProject(false)}
+        onOpen={({ hostId, projectId }) => {
+          livePlaceListState.threads.keep({
+            search: "",
+            saved: undefined,
+            collectionId: undefined,
+            project: { hostId, projectId },
+          });
+          props.onOpenThreads();
+        }}
+        visible={addingProject}
+      />
     </ScreenBody>
   );
 }

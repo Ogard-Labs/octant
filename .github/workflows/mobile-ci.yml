@@ -283,7 +283,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: octant-ios-offline-native-shard-${{ matrix.shard }}
+          # The attempt is in the name, since a repeated run keeps what the
+          # earlier one left, and a download by name may take either.
+          name: octant-ios-offline-native-shard-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
           path: ${{ runner.temp }}/octant-ios-native-acceptance
           if-no-files-found: warn
           retention-days: 1
@@ -323,7 +325,9 @@ jobs:
           cleanups_ok = True
 
           for s in expected:
-              sdir = shards_root / f"octant-ios-offline-native-shard-{s}"
+              # Only a shard that ran again has a later attempt.
+              attempts = shards_root.glob(f"octant-ios-offline-native-shard-{s}-attempt-*")
+              sdir = max(attempts, key=lambda d: int(d.name.rpartition("-")[2]), default=shards_root / "none")
               if sdir.is_dir():
                   for item in sdir.iterdir():
                       if item.name not in ("acceptance.json", "cleanup.json"):

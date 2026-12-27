@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { RefreshCw } from "../ui/icons";
@@ -22,7 +22,10 @@ interface AudioInput {
  * pseudo-devices beside the real ones; they are left out, because System
  * default already means the first and the second is a role, not a microphone.
  */
-export function MicrophonePicker() {
+export function MicrophonePicker(props: {
+  /** Lays out the control and what there is to say about it; one under the other when absent. */
+  readonly layout?: (control: ReactNode, note: ReactNode) => ReactNode;
+}) {
   const preferred = useSyncExternalStore(
     subscribeMicrophonePreference,
     readMicrophonePreference,
@@ -71,11 +74,15 @@ export function MicrophonePicker() {
     return () => media.removeEventListener?.("devicechange", onChange);
   }, [refresh, supported]);
 
-  if (!supported) {
-    return (
-      <p className="provider-settings__field-guidance">This browser cannot list microphones.</p>
-    );
-  }
+  const layout =
+    props.layout ??
+    ((control: ReactNode, note: ReactNode) => (
+      <div className="voice-settings__choice">
+        {control}
+        {note === undefined ? null : <p className="provider-settings__field-guidance">{note}</p>}
+      </div>
+    ));
+  if (!supported) return layout(null, "This browser cannot list microphones.");
 
   const missing =
     preferred !== undefined &&
@@ -90,41 +97,35 @@ export function MicrophonePicker() {
   ];
   const selected = preferred === undefined ? SYSTEM_DEFAULT : missing ? MISSING : preferred;
 
-  return (
-    <div className="voice-settings__choice">
-      <div className="voice-settings__test-controls">
-        {/* Refresh sits before the select, so the select ends on the
+  return layout(
+    <div className="voice-settings__test-controls">
+      {/* Refresh sits before the select, so the select ends on the
             controls' edge like every other select on the page. */}
-        <OctantButton
-          aria-label="Refresh microphones"
-          onClick={() => void refresh()}
-          size="icon"
-          title="Refresh microphones"
-          type="button"
-          variant="ghost"
-        >
-          <RefreshCw aria-hidden="true" size={16} />
-        </OctantButton>
-        <OctantSelectField
-          aria-label="Microphone"
-          className="settings-view__select window-no-drag"
-          onValueChange={(value) => {
-            if (value === MISSING) return;
-            writeMicrophonePreference(value === SYSTEM_DEFAULT ? undefined : value);
-          }}
-          options={options}
-          value={selected}
-        />
-      </div>
-      {missing ? (
-        <p className="provider-settings__field-guidance" role="status">
-          That microphone isn't connected, so the system default records instead.
-        </p>
-      ) : unnamed || hidden ? (
-        <p className="provider-settings__field-guidance">
-          Allow the microphone once, for example with Test microphone, to see each one by name.
-        </p>
-      ) : null}
-    </div>
+      <OctantButton
+        aria-label="Refresh microphones"
+        onClick={() => void refresh()}
+        size="icon"
+        title="Refresh microphones"
+        type="button"
+        variant="ghost"
+      >
+        <RefreshCw aria-hidden="true" size={16} />
+      </OctantButton>
+      <OctantSelectField
+        aria-label="Microphone"
+        className="settings-view__select window-no-drag"
+        onValueChange={(value) => {
+          if (value === MISSING) return;
+          writeMicrophonePreference(value === SYSTEM_DEFAULT ? undefined : value);
+        }}
+        options={options}
+        value={selected}
+      />
+    </div>,
+    missing ? (
+      <span role="status">Not connected, so the system default records instead.</span>
+    ) : unnamed || hidden ? (
+      "Allow the microphone once, as Test microphone does, to see their names."
+    ) : undefined,
   );
 }

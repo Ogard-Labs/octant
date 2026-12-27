@@ -1606,7 +1606,7 @@ export function HubSettingsSection({
         <SettingsSection title="Wake service">
           <div className="setgroup">
             <SettingRow
-              description="Wakes a computer just before one of its automations is due, if its owner allowed Wake."
+              description="Just before one of its automations is due, if its owner allowed Wake."
               more="The hub learns only a time and an id for each automation, never what it does. Off by default."
               label="Wake service"
               scope="host"
@@ -1647,7 +1647,7 @@ export function HubSettingsSection({
         <SettingsSection title="Push sender">
           <div className="setgroup">
             <SettingRow
-              description="Send your spokes' phone notifications to Apple and Google using this computer's push credentials."
+              description="Uses this computer's push credentials with Apple and Google for your spokes."
               more="A computer whose person ticked Push hands the hub its checked status notifications, and this computer re-checks them and sends them directly to Apple and Google with the push credentials set in Settings › Notifications. Off by default."
               label="Push sender"
               scope="host"
@@ -1688,7 +1688,7 @@ export function HubSettingsSection({
         <SettingsSection title="Offers">
           <div className="setgroup">
             <SettingRow
-              description="Offer your spokes configuration that each computer's own person applies or dismisses."
+              description="Each computer's own person applies or dismisses what you offer."
               more="Offer an update channel, an agent profile, a model endpoint, or an automation to computers that allow Provision. Each computer decides which offers to apply. Offers never carry keys. Off by default."
               label="Offers"
               scope="host"
@@ -1948,7 +1948,7 @@ export function HubSettingsSection({
         <SettingsSection title="Tailscale certificate">
           <div className="setgroup">
             <SettingRow
-              description="Lets a browser on your Tailscale network open this computer's web app without a warning."
+              description="A browser on your Tailscale network then opens this web app without a warning."
               more="Off by default."
               label="Use a Tailscale certificate"
               scope="host"

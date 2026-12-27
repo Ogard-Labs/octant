@@ -21,40 +21,60 @@ export interface RendererNavigationWebContentsPort {
   readonly setWindowOpenHandler: (
     handler: (details: { readonly url: string; readonly frameName?: string }) => WindowOpenDecision,
   ) => void;
-  /**
-   * Where Present's audience window goes and how its window is guarded. A
-   * window without it, such as the audience window itself, opens none.
-   */
-  readonly presentAudience?: {
+  /** Only a window that can place and guard its children may open one. */
+  readonly blankChildren?: {
     /** The audience window's frame: the display the app is not on, filled. */
-    readonly windowOptions: () => PresentAudienceWindowOptions;
+    readonly audienceWindowOptions: () => PresentAudienceWindowOptions;
+    /** Consumes the host's pending tray click for this window, if any. */
+    readonly takeNavigatorPanel?: () => NavigatorPanelWindowOptions | undefined;
     /** Calls back with each window this page opened, to guard it. */
     readonly onChildWindow: (listener: (child: RendererNavigationWebContentsPort) => void) => void;
   };
 }
 
-/** The one window a page may open: Present's audience, a blank page the app draws into. */
 export const PRESENT_AUDIENCE_WINDOW_NAME = "octant-present-audience";
+export const NAVIGATOR_PANEL_WINDOW_NAME = "octant-navigator-quick-chat";
 
-export interface PresentAudienceWindowOptions {
+interface WindowBounds {
   readonly x: number;
   readonly y: number;
   readonly width: number;
   readonly height: number;
+}
+
+const blankWindowPreferences = {
+  sandbox: true,
+  contextIsolation: true,
+  nodeIntegration: false,
+} as const;
+
+export interface PresentAudienceWindowOptions extends WindowBounds {
   readonly fullscreen: boolean;
   readonly title: string;
   readonly backgroundColor: string;
   readonly autoHideMenuBar: true;
-  readonly webPreferences: {
-    readonly sandbox: true;
-    readonly contextIsolation: true;
-    readonly nodeIntegration: false;
-  };
+  readonly webPreferences: typeof blankWindowPreferences;
+}
+
+export interface NavigatorPanelWindowOptions extends WindowBounds {
+  readonly type: "panel";
+  readonly title: string;
+  readonly show: false;
+  readonly frame: false;
+  readonly skipTaskbar: true;
+  readonly resizable: false;
+  readonly minimizable: false;
+  readonly maximizable: false;
+  readonly fullscreenable: false;
+  readonly webPreferences: typeof blankWindowPreferences;
 }
 
 export type WindowOpenDecision =
   | Readonly<{ action: "deny" }>
-  | Readonly<{ action: "allow"; overrideBrowserWindowOptions: PresentAudienceWindowOptions }>;
+  | Readonly<{
+      action: "allow";
+      overrideBrowserWindowOptions: PresentAudienceWindowOptions | NavigatorPanelWindowOptions;
+    }>;
 
 /**
  * Whether a page asks for Present's audience window: a blank page under the
@@ -120,17 +140,24 @@ export function installRendererNavigationGuards(
   // guards above unless they are installed on it. The app's `target="_blank"`
   // links are external and travel through the host's own validated
   // open-external path, and secondary windows are created by the host with
-  // these guards installed, so every popup is refused but one: Present's
-  // audience window, a blank page the renderer draws its slide into. That one
-  // is allowed only where the host can place it and guard it: its page may
-  // never navigate or redirect, and it opens no window of its own.
-  const audience = webContents.presentAudience;
-  webContents.setWindowOpenHandler((details) =>
-    audience !== undefined && isPresentAudienceRequest(details)
-      ? { action: "allow", overrideBrowserWindowOptions: audience.windowOptions() }
-      : { action: "deny" },
-  );
-  audience?.onChildWindow((child) => {
+  // these guards installed. Only the two named blank pages the app draws
+  // into may open. A malformed request never spends a pending tray click.
+  const children = webContents.blankChildren;
+  webContents.setWindowOpenHandler((details) => {
+    if (children === undefined) return { action: "deny" };
+    if (isPresentAudienceRequest(details)) {
+      return { action: "allow", overrideBrowserWindowOptions: children.audienceWindowOptions() };
+    }
+    if (
+      (details.url === "about:blank" || details.url === "") &&
+      details.frameName === NAVIGATOR_PANEL_WINDOW_NAME
+    ) {
+      const panel = children.takeNavigatorPanel?.();
+      if (panel !== undefined) return { action: "allow", overrideBrowserWindowOptions: panel };
+    }
+    return { action: "deny" };
+  });
+  children?.onChildWindow((child) => {
     const refuse = (event: { readonly preventDefault: () => void }): void => {
       event.preventDefault();
     };
@@ -140,6 +167,33 @@ export function installRendererNavigationGuards(
   });
 }
 
+/** Center under the tray icon, staying on its display even at a screen edge. */
+export function navigatorPanelWindowOptions(
+  trayBounds: WindowBounds,
+  workArea: WindowBounds,
+): NavigatorPanelWindowOptions {
+  const width = Math.min(396, workArea.width);
+  const height = Math.min(212, workArea.height);
+  const left = trayBounds.x + Math.round((trayBounds.width - width) / 2);
+  const top = trayBounds.y + trayBounds.height + 4;
+  return {
+    x: Math.min(Math.max(left, workArea.x), workArea.x + workArea.width - width),
+    y: Math.min(Math.max(top, workArea.y), workArea.y + workArea.height - height),
+    width,
+    height,
+    type: "panel",
+    title: "Navigator",
+    show: false,
+    frame: false,
+    skipTaskbar: true,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    webPreferences: blankWindowPreferences,
+  };
+}
+
 /**
  * The audience window's frame: the first display the app's window is not on,
  * filled, or a window beside the app's on the one display there is.
@@ -147,12 +201,7 @@ export function installRendererNavigationGuards(
 export function presentAudienceWindowOptions(
   displays: ReadonlyArray<{
     readonly id: number;
-    readonly bounds: {
-      readonly x: number;
-      readonly y: number;
-      readonly width: number;
-      readonly height: number;
-    };
+    readonly bounds: WindowBounds;
   }>,
   appDisplayId: number | undefined,
 ): PresentAudienceWindowOptions {
@@ -162,11 +211,7 @@ export function presentAudienceWindowOptions(
     title: "Present",
     backgroundColor: "#000000",
     autoHideMenuBar: true as const,
-    webPreferences: {
-      sandbox: true as const,
-      contextIsolation: true as const,
-      nodeIntegration: false as const,
-    },
+    webPreferences: blankWindowPreferences,
   };
   if (other !== undefined) return { ...other.bounds, fullscreen: true, ...shared };
   const bounds = own?.bounds ?? { x: 0, y: 0, width: 1280, height: 720 };

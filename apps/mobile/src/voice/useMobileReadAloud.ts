@@ -6,59 +6,107 @@ import {
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
 import { useOptionalAppearance } from "../appearance/AppearanceContext";
-import { useExpoReadAloudPlayer } from "./expoReadAloudPlayer";
-import { ReadAloud, type ReadAloudView } from "./readAloud";
+import { mobileLiveStatusPreferences } from "../notifications/liveStatusPreferences";
+import { createExpoReadAloudPlayer } from "./expoReadAloudPlayer";
+import { ReadAloud, type ReadAloudOptions, type ReadAloudView } from "./readAloud";
 import type { ReadAloudContextValue } from "./ReadAloudContext";
+import { READ_ALOUD_COPY } from "./readAloudCopy";
+import { claimReading, endParkedReading, parkReading } from "./readAloudParking";
+import type { ReadAloudPlayerPort } from "./readAloudPlayerPort";
+import { lockScreenTitle, type ReadAloudThread } from "./readAloudTitle";
+
+/** The offline demo reads without a computer or a speaker. */
+export interface ReadAloudDemo {
+  readonly player: ReadAloudPlayerPort;
+  readonly synthesize: ReadAloudOptions["synthesize"];
+}
 
 /**
  * Read aloud for one thread on one host. The host's readiness is read when the
- * host changes and whenever the app returns to the foreground. Leaving the
- * foreground or the screen, or starting to dictate, stops the reply, and
- * nothing is offered until the thread is in sight and the microphone is off;
- * a page pushed over the thread leaves it mounted, so `onScreen` follows
- * navigation focus. Only a device the host's own person paired at Full is
- * ever told it is ready, so `enabled` is a courtesy that keeps the others from
- * asking.
+ * host changes and whenever the app returns to the foreground. A reply goes on
+ * behind other apps and with the phone locked, from the audio the phone holds;
+ * the app's lock closes this screen meanwhile, and the screen that takes its
+ * place takes the reading back. Leaving the thread, a page pushed over it
+ * (`onScreen` follows navigation focus) and dictation stop it. Only a device
+ * the host's own person paired at Full is ever told it is ready, so `enabled`
+ * is a courtesy that keeps the others from asking.
  */
 export function useMobileReadAloud(input: {
   readonly transport: MobileRemoteTransport | undefined;
+  readonly thread: ReadAloudThread | undefined;
   readonly enabled: boolean;
   readonly recording: boolean;
   readonly onScreen: boolean;
+  readonly demo?: ReadAloudDemo | undefined;
 }): { readonly context: ReadAloudContextValue | undefined; readonly notice: string | undefined } {
-  const player = useExpoReadAloudPlayer();
   const [view, setView] = useState<ReadAloudView>({ kind: "hidden" });
   const [notice, setNotice] = useState<string | undefined>();
-  const transportRef = useRef(input.transport);
-  transportRef.current = input.transport;
+  const latest = useRef(input);
+  latest.current = input;
   const speed = useRef(1);
   speed.current = useOptionalAppearance()?.preferences.readingSpeed ?? 1;
 
-  const readAloud = useMemo(
-    () =>
-      new ReadAloud({
-        player,
-        speed: () => speed.current,
-        synthesize: async (text, signal) => {
-          const transport = transportRef.current;
-          if (transport === undefined) {
-            return {
-              status: "refused",
-              category: "unavailable",
-              message: "No computer is connected to read the reply aloud.",
-            };
-          }
-          return synthesizeMobileReply({ transport, text, signal });
-        },
-        onChange: (next, nextNotice) => {
-          setView(next);
-          setNotice(nextNotice);
-        },
-      }),
-    [player],
+  const options = useMemo<Omit<ReadAloudOptions, "player">>(
+    () => ({
+      speed: () => speed.current,
+      synthesize: async (text, signal) => {
+        const { demo, transport } = latest.current;
+        if (demo !== undefined) return demo.synthesize(text, signal);
+        if (transport === undefined) {
+          return {
+            status: "refused",
+            category: "unavailable",
+            message: READ_ALOUD_COPY.noComputer,
+          };
+        }
+        return synthesizeMobileReply({ transport, text, signal });
+      },
+      title: async () => {
+        const { thread, transport } = latest.current;
+        return thread === undefined
+          ? READ_ALOUD_COPY.lockScreenReply
+          : lockScreenTitle({ thread, transport, preferences: mobileLiveStatusPreferences() });
+      },
+      onChange: (next, nextNotice) => {
+        setView(next);
+        setNotice(nextNotice);
+      },
+    }),
+    [],
+  );
+  const { demo, thread } = input;
+  const [readAloud, setReadAloud] = useState(
+    () => new ReadAloud({ ...options, player: demo?.player ?? createExpoReadAloudPlayer() }),
   );
 
+  // The reading belongs to the thread, not to the screen the lock closes.
+  const owner =
+    thread === undefined ? undefined : `${thread.hostId}:${thread.mode}:${thread.threadId}`;
+  const shown = useRef(readAloud);
   useEffect(() => {
+    const claimed = owner === undefined ? undefined : claimReading(owner);
+    if (claimed !== undefined) {
+      claimed.setAway(false);
+      claimed.bind(options);
+      shown.current = claimed;
+      setReadAloud(claimed);
+    }
+    return () => {
+      const leaving = shown.current;
+      if (owner !== undefined && leaving.reading && AppState.currentState === "background") {
+        leaving.setAway(true);
+        parkReading(owner, leaving, speed.current);
+      } else {
+        void leaving.stop();
+      }
+    };
+  }, [owner, options]);
+
+  useEffect(() => {
+    if (input.demo !== undefined) {
+      readAloud.setReady(input.enabled);
+      return;
+    }
     const transport = input.transport;
     readAloud.setReady(false);
     if (transport === undefined || !input.enabled) return;
@@ -71,10 +119,8 @@ export function useMobileReadAloud(input: {
     readReadiness();
     let previous = AppState.currentState;
     const subscription = AppState.addEventListener("change", (next) => {
-      // Background playback would need an audio background mode, so the reply
-      // stops with the app's foreground.
-      if (next !== "active") void readAloud.stop();
-      else if (previous !== "active") readReadiness();
+      readAloud.setAway(next === "background");
+      if (next === "active" && previous !== "active") readReadiness();
       previous = next;
     });
     return () => {
@@ -82,7 +128,7 @@ export function useMobileReadAloud(input: {
       subscription.remove();
       readAloud.setReady(false);
     };
-  }, [readAloud, input.transport, input.enabled]);
+  }, [readAloud, input.transport, input.enabled, input.demo]);
 
   // The microphone and the speaker share one audio session, and a covered
   // thread shows no Stop.
@@ -98,10 +144,17 @@ export function useMobileReadAloud(input: {
         : {
             ...(view.kind === "idle" ? {} : { activeKey: view.messageKey }),
             state: view.kind === "idle" ? undefined : view.kind,
-            speak: (messageKey, text) => void readAloud.speak(messageKey, text),
+            speak: (messageKey, text) =>
+              void endParkedReading().then(() => readAloud.speak(messageKey, text)),
+            pause: () => readAloud.pause(),
+            resume: () => readAloud.resume(),
             stop: () => void readAloud.stop(),
           },
     [readAloud, view],
   );
-  return { context, notice };
+  const reading = view.kind !== "hidden" && view.kind !== "idle";
+  return {
+    context,
+    notice: notice ?? (demo !== undefined && reading ? READ_ALOUD_COPY.demoSilent : undefined),
+  };
 }

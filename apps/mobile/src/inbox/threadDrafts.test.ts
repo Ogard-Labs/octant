@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { acceptContinuationDraft, createThreadDrafts } from "./threadDrafts";
+import { decodeSideChatDraftReturnReference } from "@octant/contracts";
+import { acceptContinuationDraft, createThreadDrafts, messageIdentity } from "./threadDrafts";
 
 describe("what is being written in a thread", () => {
   it("is cleared by the send that took it, and not what was written since", () => {
@@ -109,4 +110,54 @@ it("remembers a change of Project without changing the words and clears it on se
   expect(restored.readProjectId("new")).toBe("notes");
   restored.sent("new", "Read");
   expect(restored.readProjectId("new")).toBeUndefined();
+});
+
+describe("Side Chat replies put into a draft", () => {
+  const id = (last: number) => `00000000-0000-4000-8000-${String(last).padStart(12, "0")}`;
+  const reply = (turn: number) =>
+    decodeSideChatDraftReturnReference({
+      sidecarThreadId: id(1),
+      sourceThreadId: id(2),
+      sourceMode: "work",
+      turnId: id(turn),
+      attemptId: id(turn + 100),
+      answerDigest: "a".repeat(64),
+    });
+
+  it("go after what was written, once each and four at most, and tell an open composer", () => {
+    const drafts = createThreadDrafts(() => 10);
+    const taken: string[] = [];
+    drafts.onPutIn((thread, text) => taken.push(`${thread}: ${text}`));
+    drafts.keep("a", "Mine");
+    expect(drafts.addSideChatReply("a", "Theirs", reply(10))).toBe("added");
+    expect(drafts.read("a")).toBe("Mine\n\nTheirs");
+    expect(taken).toEqual(["a: Mine\n\nTheirs"]);
+    expect(drafts.addSideChatReply("a", "Theirs", reply(10))).toBe("already-there");
+    for (const turn of [11, 12, 13]) drafts.addSideChatReply("a", "More", reply(turn));
+    expect(drafts.addSideChatReply("a", "Too many", reply(14))).toBe("full");
+    expect(drafts.read("a")).not.toContain("Too many");
+    expect(drafts.entries()[0]?.sideChatReturns).toHaveLength(4);
+  });
+
+  it("leave with the words, and come back with a message that was not sent", () => {
+    const drafts = createThreadDrafts(() => 10);
+    drafts.addSideChatReply("a", "Theirs", reply(10));
+    drafts.sent("a", "Theirs");
+    expect(drafts.readSideChatReturns("a")).toEqual([]);
+    drafts.keep("a", "Theirs");
+    expect(drafts.bringBackSideChatReturns("a", [reply(10)])).toBe(true);
+    expect(drafts.readSideChatReturns("a")).toEqual([reply(10)]);
+    expect(drafts.bringBackSideChatReturns("a", [reply(11), reply(12), reply(13), reply(14)])).toBe(
+      false,
+    );
+    drafts.keep("a", "");
+    expect(drafts.readSideChatReturns("a")).toEqual([]);
+  });
+
+  it("make the same words another message", () => {
+    const words = { prompt: "Go", attachmentIds: [], mentionPaths: undefined };
+    const plain = messageIdentity({ ...words, sideChatReturns: undefined });
+    expect(messageIdentity({ ...words, sideChatReturns: [] })).toBe(plain);
+    expect(messageIdentity({ ...words, sideChatReturns: [reply(10)] })).not.toBe(plain);
+  });
 });

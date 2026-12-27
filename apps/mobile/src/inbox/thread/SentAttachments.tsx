@@ -16,6 +16,7 @@ import { Text } from "../../ui/Text";
 import { ImagePreviewModal } from "../../ui/ImagePreviewModal";
 import { useWhileHere } from "../../ui/useWhileHere";
 import { attachmentHasPicture, useAttachmentPicture } from "./attachmentPictures";
+import { tShared } from "../../language/translate";
 
 /** What a thread recorded for a file sent with a message, in any mode. */
 export interface SentAttachment {
@@ -74,7 +75,8 @@ export function SentAttachments(props: {
         });
         await handleFilePreviewRead(read, {
           onImage: (shown) => whileHere(() => setPreviewImage(shown))(),
-          onError: (message) => whileHere(() => Alert.alert(attachment.displayName, message))(),
+          onError: (message) =>
+            whileHere(() => Alert.alert(attachment.displayName, tShared(message)))(),
         });
       } finally {
         openingFileRef.current = false;

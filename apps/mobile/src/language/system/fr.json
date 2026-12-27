@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "NSFaceIDUsageDescription": "Octant utilise Face ID ou le code de l’appareil pour déverrouiller l’app et confirmer les actions à haut risque.",
+    "NSLocalNetworkUsageDescription": "Octant se connecte aux ordinateurs que vous avez jumelés sur votre réseau local.",
+    "NSCameraUsageDescription": "Octant utilise l’appareil photo pour scanner le code QR de jumelage affiché par un autre ordinateur et pour prendre une photo que vous joignez à un fil.",
+    "NSPhotoLibraryUsageDescription": "Octant utilise votre photothèque pour joindre à un fil une photo que vous choisissez et pour définir un arrière-plan local dans l’app.",
+    "NSMicrophoneUsageDescription": "Octant utilise le micro uniquement pendant que vous enregistrez un message à dicter. Votre ordinateur jumelé le convertit en texte et l’enregistrement n’est pas conservé.",
+    "New thread": "Nouveau fil",
+    "Inbox": "Boîte de réception"
+  }
+}

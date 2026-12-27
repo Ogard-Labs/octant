@@ -1,5 +1,6 @@
 import "../styles/thread-goal.css";
 import type { ThreadGoalCriterion, ThreadGoalEvidenceRef } from "@octant/contracts";
+import { goalCriteriaSummary } from "@octant/domain";
 import { Check, Circle } from "../ui/icons";
 import { interfaceLocale } from "../theme/interfaceLocale";
 
@@ -14,12 +15,6 @@ const EVIDENCE_KIND_LABEL: Record<ThreadGoalEvidenceRef["kind"], string> = {
   review: "Review",
   "user-confirmation": "Confirmed by a person",
 };
-
-/** "1 of 3 met", the count a collapsed row can state without opening. */
-export function goalCriteriaSummary(criteria: ReadonlyArray<ThreadGoalCriterion>): string {
-  const met = criteria.filter((criterion) => criterion.status === "met").length;
-  return `${String(met)} of ${String(criteria.length)} met`;
-}
 
 /**
  * The goal's ledger: each acceptance criterion with how it is checked, what

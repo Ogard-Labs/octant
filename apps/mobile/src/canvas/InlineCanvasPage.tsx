@@ -1,6 +1,7 @@
 import { typography, useTheme } from "../../design-system";
 import { Text } from "../ui/Text";
 import type { InlineCanvasPageProps } from "./inlineCanvasPageUrl";
+import { t } from "../language/translate";
 
 export { resolveInlineCanvasPageUrl, type InlineCanvasPageProps } from "./inlineCanvasPageUrl";
 
@@ -15,7 +16,7 @@ export function InlineCanvasPage(props: InlineCanvasPageProps) {
       style={{ color: colors.textSecondary, fontSize: typography.caption.fontSize }}
       testID={props.testID}
     >
-      {props.title} runs in the mobile app.
+      {t`${props.title} runs in the mobile app.`}
     </Text>
   );
 }

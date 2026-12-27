@@ -69,6 +69,8 @@ import {
   SettingsEmptyRow,
   SettingsFold,
   SettingsSection,
+  SettingsStateWord,
+  type SettingsStateTone,
 } from "../settings/primitives";
 import { readableModelId } from "./providerModelLabel";
 import { ProviderUsageLimitsPanel } from "../usage/ProviderUsageLimitsPanel";
@@ -1268,10 +1270,7 @@ function ProviderRow(props: ProviderRowProps) {
         {/* One status line under the name: state, model count, maker and runtime. */}
         <span className="prov-observation">
           <span className="prov-status">
-            <span
-              className="prov-state"
-              data-tone={readinessTone(props.instance.enabled ? readiness : undefined)}
-            >
+            <SettingsStateWord tone={readinessTone(props.instance.enabled ? readiness : undefined)}>
               {!props.instance.enabled
                 ? "Off"
                 : props.updating
@@ -1279,7 +1278,7 @@ function ProviderRow(props: ProviderRowProps) {
                   : readiness === undefined
                     ? "Not checked"
                     : providerRowReadinessLabel(readiness, props.observed?.models.length ?? 0)}
-            </span>
+            </SettingsStateWord>
           </span>
           <span className="prov-models oct-meta">
             {props.observed === undefined ||
@@ -1664,7 +1663,7 @@ function ProviderRow(props: ProviderRowProps) {
                   settingId={`provider-${props.instance.id}-server`}
                   scope="host"
                   label="External server"
-                  description="To replace the server password, run octant provider key set with this account’s name."
+                  description="Replace the server password with octant provider key set and this account’s name."
                 >
                   <code>{props.instance.configuration.serverUrl}</code>
                 </SettingRow>
@@ -2482,11 +2481,11 @@ function SubscriptionRowSignIn(props: {
 
 function readinessTone(
   readiness: ProviderObservedState["readiness"] | undefined,
-): "ok" | "warn" | "danger" | "neutral" {
+): SettingsStateTone {
   if (readiness === "ready") return "ok";
-  if (readiness === "degraded" || readiness === "unauthenticated") return "warn";
-  if (readiness === "unavailable" || readiness === "incompatible") return "danger";
-  return "neutral";
+  if (readiness === "degraded" || readiness === "unauthenticated") return "attention";
+  if (readiness === "unavailable" || readiness === "incompatible") return "failed";
+  return "off";
 }
 
 /**

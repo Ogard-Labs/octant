@@ -619,52 +619,51 @@ describe("SplitWorkspace", () => {
     expect(screen.queryByText("Working")).not.toBeInTheDocument();
   });
 
-  it.each([
-    ["approval", "Permission"],
-    ["user-input", "Input"],
-  ] as const)("names the %s a thread asks for beside its title as %s", (ask, word) => {
-    const threadId = "00000000-0000-4000-8000-000000000614";
-    const layout = decodeWorkspaceLayoutNode({
-      kind: "pane",
-      nodeId: "00000000-0000-4000-8000-000000000611",
-      paneId: String(firstPaneId),
-      surface: {
-        kind: "code-overview",
-        id: "00000000-0000-4000-8000-000000000613",
-        mode: "code",
-        threadId,
-        title: "Faster issue validation",
-      },
-    });
-    const { rerender } = render(
-      <SplitWorkspace
-        {...splitCallbacks()}
-        layout={layout}
-        renderSurface={(surface) => surface.title}
-        waitingThreadAsks={new Map([[threadId, ask]])}
-      />,
-    );
+  it.each(["approval", "user-input"] as const)(
+    "says Needs you beside the title of a thread that asks for %s",
+    (ask) => {
+      const threadId = "00000000-0000-4000-8000-000000000614";
+      const layout = decodeWorkspaceLayoutNode({
+        kind: "pane",
+        nodeId: "00000000-0000-4000-8000-000000000611",
+        paneId: String(firstPaneId),
+        surface: {
+          kind: "code-overview",
+          id: "00000000-0000-4000-8000-000000000613",
+          mode: "code",
+          threadId,
+          title: "Faster issue validation",
+        },
+      });
+      const { rerender } = render(
+        <SplitWorkspace
+          {...splitCallbacks()}
+          layout={layout}
+          renderSurface={(surface) => surface.title}
+          waitingThreadAsks={new Map([[threadId, ask]])}
+        />,
+      );
 
-    const handle = screen.getByTitle("Drag to move or split");
-    const chip = within(handle).getByText(word);
-    expect(chip).toBeVisible();
-    // The word keeps the neutral ink; the tone reaches the glyph alone.
-    expect(chip).toHaveAttribute("data-tone", "held");
-    expect(screen.queryByText("Working")).not.toBeInTheDocument();
-    // The chip states the wait; it has no spinner to suggest work is going on.
-    expect(chip.querySelector("svg.octant-spinner")).toBeNull();
-    expect(chip.querySelector("svg")).not.toBeNull();
+      const handle = screen.getByTitle("Drag to move or split");
+      const chip = within(handle).getByText("Needs you");
+      expect(chip).toBeVisible();
+      expect(chip).toHaveAttribute("data-tone", "held");
+      expect(screen.queryByText("Working")).not.toBeInTheDocument();
+      // The chip states the wait; it has no spinner to suggest work is going on.
+      expect(chip.querySelector("svg.octant-spinner")).toBeNull();
+      expect(chip.querySelector("svg")).not.toBeNull();
 
-    rerender(
-      <SplitWorkspace
-        {...splitCallbacks()}
-        layout={layout}
-        renderSurface={(surface) => surface.title}
-        waitingThreadAsks={new Map()}
-      />,
-    );
-    expect(screen.queryByText(word)).not.toBeInTheDocument();
-  });
+      rerender(
+        <SplitWorkspace
+          {...splitCallbacks()}
+          layout={layout}
+          renderSurface={(surface) => surface.title}
+          waitingThreadAsks={new Map()}
+        />,
+      );
+      expect(screen.queryByText("Needs you")).not.toBeInTheDocument();
+    },
+  );
 
   it("shows a thread's new title on a pane that was opened under its old one", () => {
     const threadId = "00000000-0000-4000-8000-000000000614";
@@ -1865,7 +1864,7 @@ describe("a thread header that runs out of room", () => {
     truncated = true;
     resize();
     expect(nameFolded()).toBe(true);
-    expect(chip).toHaveTextContent("Permission");
+    expect(chip).toHaveTextContent("Needs you");
     // 80px of word is folded: the name's own room alone does not bring it back.
     Object.defineProperty(chip, "scrollWidth", { configurable: true, value: 180 });
     truncated = false;

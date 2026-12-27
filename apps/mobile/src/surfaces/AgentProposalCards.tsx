@@ -24,6 +24,7 @@ import { mobileTypography } from "../theme/tokens";
 import { OutsideContentNote } from "./OutsideContentNote";
 import { AskCard, AskCardHead } from "./AskCard";
 import { AskSlot } from "./AskSlot";
+import { spokenLabels, spokenLocale, t, tShared } from "../language/translate";
 
 export interface AgentProposalCardProps {
   readonly transport: MobileRemoteTransport;
@@ -64,7 +65,7 @@ export function MemoryProposalCard(props: AgentProposalCardProps) {
   if (pendingList.length === 0) {
     return answer.failure === undefined ? null : (
       <ProposalFailureNote
-        message={answer.failure}
+        message={tShared(answer.failure)}
         onDismiss={answer.dismissFailure}
         testID="mobile-memory-proposal-failed"
       />
@@ -74,7 +75,7 @@ export function MemoryProposalCard(props: AgentProposalCardProps) {
     <>
       {answer.failure === undefined ? null : (
         <ProposalFailureNote
-          message={answer.failure}
+          message={tShared(answer.failure)}
           onDismiss={answer.dismissFailure}
           testID="mobile-memory-proposal-failed"
         />
@@ -84,10 +85,12 @@ export function MemoryProposalCard(props: AgentProposalCardProps) {
         return (
           <ProposalFrame
             key={String(pending.proposalId)}
-            allowLabel={change.kind === "retract" ? "Retract" : "Save to memory"}
+            allowLabel={change.kind === "retract" ? t("Retract") : t("Save to memory")}
             answer={answer}
-            denyLabel="Decline"
-            detail="Every later thread in this Project starts with this memory. It is marked as written by an agent."
+            denyLabel={t("Decline")}
+            detail={t(
+              "Every later thread in this Project starts with this memory. It is marked as written by an agent.",
+            )}
             onDecide={(decision) => void answer.decide(String(pending.proposalId), decision)}
             props={props}
             stale={resource.error !== undefined}
@@ -95,10 +98,10 @@ export function MemoryProposalCard(props: AgentProposalCardProps) {
             testID="mobile-memory-proposal"
           >
             {change.kind === "supersede" ? (
-              <ProposalText>Replaces: {change.previousContent}</ProposalText>
+              <ProposalText>{t`Replaces: ${change.previousContent}`}</ProposalText>
             ) : null}
             {change.kind === "retract" ? (
-              <ProposalText>Reason: {change.reason}</ProposalText>
+              <ProposalText>{t`Reason: ${change.reason}`}</ProposalText>
             ) : null}
             <ProposalText strong>{change.content}</ProposalText>
             {pending.outsideContent === undefined ? null : (
@@ -135,7 +138,7 @@ export function RoutineProposalCard(props: AgentProposalCardProps) {
   if (pendingList.length === 0) {
     return answer.failure === undefined ? null : (
       <ProposalFailureNote
-        message={answer.failure}
+        message={tShared(answer.failure)}
         onDismiss={answer.dismissFailure}
         testID="mobile-routine-proposal-failed"
       />
@@ -145,7 +148,7 @@ export function RoutineProposalCard(props: AgentProposalCardProps) {
     <>
       {answer.failure === undefined ? null : (
         <ProposalFailureNote
-          message={answer.failure}
+          message={tShared(answer.failure)}
           onDismiss={answer.dismissFailure}
           testID="mobile-routine-proposal-failed"
         />
@@ -158,11 +161,11 @@ export function RoutineProposalCard(props: AgentProposalCardProps) {
             allowLabel={words.allowLabel}
             answer={answer}
             denyLabel={words.denyLabel}
-            detail={words.detail}
+            detail={tShared(words.detail)}
             onDecide={(decision) => void answer.decide(String(pending.proposalId), decision)}
             props={props}
             stale={resource.error !== undefined}
-            summary={words.summary}
+            summary={tShared(words.summary)}
             testID="mobile-routine-proposal"
           >
             <ProposalText strong>{pending.displayName}</ProposalText>
@@ -261,10 +264,10 @@ function ProposalFrame(props: {
       <AskCard testID={props.testID}>
         <AskCardHead kind="proposal" />
         <Text style={[mobileTypography.rowLabel, { color: colors.textStrong }]}>
-          {props.summary}
+          {tShared(props.summary)}
         </Text>
         {props.children}
-        {props.detail === undefined ? null : <Text style={caption}>{props.detail}</Text>}
+        {props.detail === undefined ? null : <Text style={caption}>{tShared(props.detail)}</Text>}
         {props.props.actsAsHostPerson ? (
           <ApprovalDecisionButtons
             allowLabel={props.allowLabel}
@@ -278,7 +281,7 @@ function ProposalFrame(props: {
         )}
         {props.stale || props.answer.note !== undefined ? (
           <Text accessibilityLiveRegion="polite" style={caption}>
-            {props.stale ? MOBILE_COPY.approvalReconnecting : props.answer.note}
+            {props.stale ? MOBILE_COPY.approvalReconnecting : tShared(props.answer.note)}
           </Text>
         ) : null}
       </AskCard>
@@ -299,7 +302,7 @@ function ProposalFailureNote(props: {
         accessibilityLiveRegion="polite"
         style={[mobileTypography.body, { color: colors.textPrimary }]}
       >
-        {props.message}
+        {tShared(props.message)}
       </Text>
       <Pressable
         accessibilityRole="button"
@@ -330,14 +333,22 @@ function ProposalText(props: { readonly children: ReactNode; readonly strong?: b
   );
 }
 
+const MEMORY_SAVE = {
+  decision: t("Save a decision to Project memory?"),
+  fact: t("Save a fact to Project memory?"),
+  preference: t("Save a preference to Project memory?"),
+  summary: t("Save a summary to Project memory?"),
+  outcome: t("Save an outcome to Project memory?"),
+} as const;
+
 function memorySummary(change: ProjectMemoryProposal["change"]): string {
   switch (change.kind) {
     case "create":
-      return `Save a ${change.memoryKind} to Project memory?`;
+      return MEMORY_SAVE[change.memoryKind];
     case "supersede":
-      return "Replace a Project memory entry?";
+      return t("Replace a Project memory entry?");
     case "retract":
-      return "Retract a Project memory entry?";
+      return t("Retract a Project memory entry?");
   }
 }
 
@@ -350,50 +361,56 @@ function routineWords(request: RoutineAgentRequest): {
 } {
   if ("kind" in request) {
     if (request.kind === "routine-finish-wait-proposal") {
-      const targetRef = `thread ${String(request.targetThreadId).slice(0, 8)}${
-        request.targetMemberId === undefined ? "" : " on another computer"
-      }`;
-      const conditionText = request.condition === "done" ? "is settled" : "finishes its turn";
+      const id = String(request.targetThreadId).slice(0, 8);
+      const targetRef =
+        request.targetMemberId === undefined
+          ? t`thread ${id}`
+          : t`thread ${id} on another computer`;
       const effectText =
         request.action === "same-thread"
           ? request.mode === "chat"
-            ? "It sends this prompt as a new turn in this thread."
-            : "It sends this prompt as a new turn in this thread, at this thread's level when it runs."
+            ? t("It sends this prompt as a new turn in this thread.")
+            : t(
+                "It sends this prompt as a new turn in this thread, at this thread's level when it runs.",
+              )
           : request.action === "run-routine"
-            ? "It runs that automation once more, at the level it already has."
-            : "It starts a new thread in this Project with this prompt, asking first.";
+            ? t("It runs that automation once more, at the level it already has.")
+            : t("It starts a new thread in this Project with this prompt, asking first.");
       return {
-        summary: `Wait for ${targetRef}? The agent asks.`,
+        summary: t`Wait for ${targetRef}? The agent asks.`,
         body: request.taskPrompt,
-        detail: `Once, when ${targetRef} ${conditionText}. ${effectText}`,
-        allowLabel: request.action === "run-routine" ? "Arm wait" : "Arm follow-up",
-        denyLabel: "Decline",
+        detail:
+          request.condition === "done"
+            ? t`Once, when ${targetRef} is settled. ${effectText}`
+            : t`Once, when ${targetRef} finishes its turn. ${effectText}`,
+        allowLabel: request.action === "run-routine" ? t("Arm wait") : t("Arm follow-up"),
+        denyLabel: t("Decline"),
       };
     }
     const followUp = request.targetPolicy === "same-thread";
     const allowLabel =
       request.change === "pause"
-        ? "Pause automation"
+        ? t("Pause automation")
         : followUp
-          ? "Cancel follow-up"
-          : "Archive automation";
+          ? t("Cancel follow-up")
+          : t("Archive automation");
     return {
-      summary: `${allowLabel}? The agent asks.`,
+      summary: t`${allowLabel}? The agent asks.`,
       body: request.reason,
       detail:
         request.change === "pause"
-          ? "It stops until you resume it in Automations."
+          ? t("It stops until you resume it in Automations.")
           : followUp
-            ? "Its scheduled turn will not be sent."
-            : "It stops for good. Its run history stays in Automations.",
+            ? t("Its scheduled turn will not be sent.")
+            : t("It stops for good. Its run history stays in Automations."),
       allowLabel,
-      denyLabel: "Keep it",
+      denyLabel: t("Keep it"),
     };
   }
   const inThisThread = request.targetPolicy === "same-thread";
   const followUp = inThisThread && request.trigger.kind === "once";
   const firstRunAt = new Date(request.firstRunAt);
-  const firstRun = firstRunAt.toLocaleString();
+  const firstRun = firstRunAt.toLocaleString(spokenLocale());
   // A weekly routine repeats in its trigger's zone, which can be a country
   // away from the phone: name it, and name the phone's zone on the first run
   // when it is another zone's clock the time is shown in.
@@ -414,28 +431,30 @@ function routineWords(request: RoutineAgentRequest): {
       : request.runLevel !== undefined
         ? `, ${accessLevelPhrase(request.runLevel)}`
         : inThisThread
-          ? ", at this thread's level when it runs"
-          : ", asking first";
+          ? t(", at this thread's level when it runs")
+          : t(", asking first");
   const playbookClause =
     request.playbookName === undefined
       ? ""
-      : ` Each run first starts the playbook ${request.playbookName}.`;
+      : t` Each run first starts the playbook ${request.playbookName}.`;
   const missedClause =
     request.missedRunPolicy === "skip"
-      ? " Missed runs are skipped."
+      ? t(" Missed runs are skipped.")
       : request.missedRunPolicy === "run-once"
-        ? " Runs once if missed while asleep."
+        ? t(" Runs once if missed while asleep.")
         : "";
   return {
-    summary: followUp ? "Schedule a follow-up here?" : "Create this automation?",
+    summary: followUp ? t("Schedule a follow-up here?") : t("Create this automation?"),
     body: request.taskPrompt,
     detail: followUp
-      ? `Once, ${firstRun}. It sends this prompt as a new turn in this thread${levelClause}.${playbookClause}${missedClause}`
+      ? t`Once, ${firstRun}. It sends this prompt as a new turn in this thread${levelClause}.${playbookClause}${missedClause}`
       : inThisThread
-        ? `${routineScheduleLabel(request.trigger)}${scheduleZone} · First run ${firstRun}${firstRunZone}. Each run is a new turn in this thread${request.sessionPolicy === "fresh-each-run" ? " on a fresh session" : ""} with this prompt${levelClause}.${playbookClause}${missedClause}`
-        : `${routineScheduleLabel(request.trigger)}${scheduleZone} · First run ${firstRun}${firstRunZone}. Each run starts a new thread in this Project with this prompt${levelClause}.${playbookClause}${missedClause}`,
-    allowLabel: followUp ? "Schedule follow-up" : "Create automation",
-    denyLabel: "Decline",
+        ? request.sessionPolicy === "fresh-each-run"
+          ? t`${routineScheduleLabel(request.trigger, spokenLabels())}${scheduleZone} · First run ${firstRun}${firstRunZone}. Each run is a new turn in this thread on a fresh session with this prompt${levelClause}.${playbookClause}${missedClause}`
+          : t`${routineScheduleLabel(request.trigger, spokenLabels())}${scheduleZone} · First run ${firstRun}${firstRunZone}. Each run is a new turn in this thread with this prompt${levelClause}.${playbookClause}${missedClause}`
+        : t`${routineScheduleLabel(request.trigger, spokenLabels())}${scheduleZone} · First run ${firstRun}${firstRunZone}. Each run starts a new thread in this Project with this prompt${levelClause}.${playbookClause}${missedClause}`,
+    allowLabel: followUp ? t("Schedule follow-up") : t("Create automation"),
+    denyLabel: t("Decline"),
   };
 }
 

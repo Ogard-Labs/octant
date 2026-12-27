@@ -119,7 +119,7 @@ export function AutomationNotificationSettings(props: AutomationNotificationSett
         <SettingRow
           // The section's introduction is the row's sentence: above the group
           // it stood loose, and "Notifications" repeated the section's title.
-          description="Status alerts when an automation needs you or finishes, never its prompts, files, credentials or access details."
+          description="When one needs you or finishes, never prompts, files, credentials or access."
           focused={props.focused === true}
           label="Send automation updates"
           scope="host"

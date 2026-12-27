@@ -1,5 +1,6 @@
 import {
   decodeThreadGoalCommand,
+  type EventActor,
   type ThreadGoal,
   type ThreadGoalCommand,
   type ThreadGoalHistoryEntry,
@@ -10,7 +11,8 @@ import { applyThreadGoalCommand, GoalPolicyRejection, type GoalAggregate } from 
 
 export interface GoalStore {
   readonly read: (threadId: string) => GoalAggregate;
-  readonly write: (threadId: string, aggregate: GoalAggregate) => void;
+  /** `actor` is who asked for the change; without one it is the Goal service's own. */
+  readonly write: (threadId: string, aggregate: GoalAggregate, actor?: EventActor) => void;
   /** A change during a check invalidates the result. Work goals have no Code sequence. */
   readonly codeFileChangeSequence: (threadId: string) => number | undefined;
 }
@@ -66,7 +68,11 @@ export class GoalService {
     return this.#store.codeFileChangeSequence(threadId);
   }
 
-  async execute(input: unknown, source: "host" | "window" = "host"): Promise<ThreadGoalUpdated> {
+  async execute(
+    input: unknown,
+    source: "host" | "window" = "host",
+    actor?: EventActor,
+  ): Promise<ThreadGoalUpdated> {
     let command: ThreadGoalCommand;
     try {
       command = decodeThreadGoalCommand(input);
@@ -87,7 +93,7 @@ export class GoalService {
       if (next.goal === null) {
         throw new GoalServiceError("failed", "Goal command produced no goal.");
       }
-      this.#store.write(command.threadId, next);
+      this.#store.write(command.threadId, next, actor);
       return { goal: next.goal, history: next.history };
     } catch (error) {
       if (error instanceof GoalServiceError) throw error;

@@ -426,14 +426,30 @@
     and removes a package, adds a server, pins a plugin, and signs in to or reconnects a server; sets up a file-arrival or event routine and lists the event sources, journaled as the device (`/api/automations`; maintainer decision, 2026-11-13); lists the files of a Work thread whose Project lives on a server, held to the device session's lifetime where a window's listing is held to its native request (`/api/work/files/listing`; maintainer decision, 2026-11-13); scans the host for installed provider commands and connects what the scan found, the provider journaled as the device (`/api/providers/discovery/scan`, `connect`; maintainer decision, 2026-11-13); reads the catalog of Projects on a server and a server's load (`/api/server-projects`, `/api/server-projects/resources`; maintainer decision, 2026-11-13), and binds, renames, and removes a server Project and changes its saved actions and Developer tools switch, in records that name the device, runs its setup check (`/api/remote-setup-check`), and opens its preview through the relay (`/api/server-project-preview`); submits, reads, and cancels provider cloud jobs, journaled as the device (`/api/provider-cloud`); scans and removes the host's worktrees and Xcode build data (`/api/code/host-worktrees`, `/api/apple/xcode-build-data`); switches a Canvas to another design system or to none (`/api/canvas/design-system-apply`); reads the local provider usage history and resets or trims the host's usage ledger, whose audit row names the device (`/api/usage/local-history`, `reset`, `retain`; maintainer decision, 2026-11-13); lists, reads, creates, and saves a Project's design systems (`/api/design-systems`; maintainer decision, 2026-11-13); reviews and enables discovered skills and reconciles the skill folders (`/api/extensions/skills`; maintainer decision, 2026-11-13); adds, changes, and removes a provider, starts a
     provider sign-in, and stores, replaces, or removes a provider key
     ([Provider credentials](credentials.md#provider-keys-and-the-credential-broker)); navigates and types in the host's agent Browser and reviews its session, upload, and download permissions, for every active Work or Code Project, since no workspace on the host is bound for a device; takes a Browser page over from the agent and hands it back (`/api/browser/contexts/take-over`, `hand-back`, `/api/browser/remote-control/`), watches a headless page live without holding it (`/api/browser/remote-control/watch`; a device below Full, a hub-introduced device, an agent grant and a caller with no session are refused `remote-control-not-person`), reads a signed-in profile's page, reads and takes captures, chooses a task profile, manages Browser profiles and extensions, and lists, runs, and deletes flows, an agent saving one on its turn; writes to a thread terminal and lists, reads, and starts a
-    thread from a terminal session; merges a pull request or a stack, acts on
+    thread from a terminal session; stages, commits and pushes in a Code
+    thread's checkout, makes a branch there and switches and pulls it
+    (`/api/code/commands`; maintainer request, 2026-12-26); merges a pull request or a stack, acts on
     a pull request, and switches Merge when ready, Auto-fix and Babysit.
+    Making, switching and pulling a branch are the person's alone: a device
+    below Full, a hub-introduced device and an agent grant are refused all
+    three. A device at Approve and steer stages, commits and pushes as an
+    agent does, so its push reaches only the thread's own branch. Staging,
+    discarding, committing, pushing and bringing a run home can wait behind
+    other work in the checkout. A dropped connection stops none of them. A device that was
+    revoked, moved to another level or paused meanwhile has nothing started:
+    the host asks again as each one starts.
     These actions include supported GitLab merge requests under the same
     [host checks](pull-requests.md#git-and-pull-requests).
     `GET /api/code/forge-accounts` returns only forge, host and login for
     review matching. A device below Full, a hub-introduced device and an
     agent grant cannot read that account list. GitLab sign-in and its
-    connection diagnostics stay local. The person also approves or
+    connection diagnostics stay local. It answers GitHub and Linear issues
+    with the accounts signed in on the host, each answer journaled as the
+    device (`/api/issues/actions`, at most 40 KiB, and the read its controls
+    choose from, `/api/issues/action-context`; both exact, `POST` only and
+    uncatalogued, so a device below Full, a hub-introduced device and an agent
+    grant are refused both; maintainer request, 2026-12-26;
+    [The person's issue answers](pull-requests.md#git-and-pull-requests)). The person also approves or
     declines a coordinator's proposed worker; reads a coordinator's playbook
     runs and its Project's playbooks, answers, withdraws and stops them,
     deletes a playbook and changes the three playbook limits, journaled as the
@@ -461,7 +477,7 @@
     only; a device below Full, a hub-introduced device and an agent grant are
     refused both); changes
     Canvas public links; asks for a compaction; sets Continue after restart;
-    reads and replaces the host's shell settings through `GET` and `POST /api/shell/settings`, a thread's Reply detail included, journaled as the device (maintainer decision, 2026-11-13; a device has no window on the host, so a window's bootstrap and workspace commands stay a window's); confirms or declines Project memory confirmation cards for its own turns (`/api/projects/memory/proposals`, `/api/projects/memory/proposals/decide`, journaled with the device actor); answers one-use credential cards for its own Code turns (`/api/credential-requests`, transient with no secret echoed back or journaled); reviews, approves, denies, and cancels saved-command credential runs for its own Code turns (`/api/secret-stores/command-bindings`, journaled with the device actor, while saving or removing bindings stays local-window only); reads a thread's active Plan (`GET /api/plans`, catalogued as `project.overview.read`, agent grants refused) and approves, withdraws, or updates a Plan's step status (`POST /api/plans/commands`, uncatalogued so Full host-person and local windows only, agent grants refused); searches pull requests and tracker issues read-only for `#` composer mentions (`POST /api/thread-mentions/trackers`, catalogued as `project.overview.read`, agent grants refused, while `/api/thread-mentions/commands` remains local-window only); reads connected hub spokes' provider plan limits on an acting hub (`GET /api/usage/hub-members`, uncatalogued so Full host-person and local windows only, agent grants refused); reads the pending requests it can answer, fleet activity, provider limits
+    reads and replaces the host's shell settings through `GET` and `POST /api/shell/settings`, a thread's Reply detail included, journaled as the device (maintainer decision, 2026-11-13; a device has no window on the host, so a window's bootstrap and workspace commands stay a window's); confirms or declines Project memory confirmation cards for its own turns (`/api/projects/memory/proposals`, `/api/projects/memory/proposals/decide`, journaled with the device actor); answers one-use credential cards for its own Code turns (`/api/credential-requests`, transient with no secret echoed back or journaled); reviews, approves, denies, and cancels saved-command credential runs for its own Code turns (`/api/secret-stores/command-bindings`, journaled with the device actor, while saving or removing bindings stays local-window only); reads a thread's active Plan (`GET /api/plans`, catalogued as `project.overview.read`, agent grants refused) and approves, withdraws, or updates a Plan's step status (`POST /api/plans/commands`, uncatalogued so Full host-person and local windows only, agent grants refused); reads and changes a thread's goal and its goal loop, and opens and answers from its Side Chat ([Goals and Side Chat from a device](#goals-and-side-chat-from-a-device)); searches pull requests and tracker issues read-only for `#` composer mentions (`POST /api/thread-mentions/trackers`, catalogued as `project.overview.read`, agent grants refused, while `/api/thread-mentions/commands` remains local-window only); reads connected hub spokes' provider plan limits on an acting hub (`GET /api/usage/hub-members`, uncatalogued so Full host-person and local windows only, agent grants refused); reads the pending requests it can answer, fleet activity, provider limits
     (and asks for a refresh), and the protected files list, which it also
     changes; controls the host (status, data map, service lifecycle, backup,
     restore guidance, memory limits, retention, purge); and lists, renames,
@@ -493,6 +509,21 @@
     accepts no caller-selected access level. It grants no actions to an agent
     or a device introduced by a hub. See [linked computers](hub-and-spokes.md)
     for the checks at the destination.
+  - <a id="goals-and-side-chat-from-a-device"></a>**Goals and Side Chat from a
+    device** (maintainer request, 2026-12-26). A device paired by the host's
+    person at Full reads and changes a thread's goal (`GET /api/goals`,
+    `POST /api/goals/commands`) and its loop (`GET /api/goal-loops`,
+    `POST /api/goal-loops/commands`), on a thread it can open whose Project
+    is active. Changes are journaled as the device. All four routes are
+    uncatalogued and check the principal themselves, reads included: a device
+    below Full, one paired by someone else, one a hub introduced and an agent
+    grant are refused. A loop still runs under the thread's own access and the
+    ceiling the person set, so starting one from a device widens nothing.
+    `POST /api/side-chats/commands` takes the same callers and exactly two
+    commands: `open-side-chat`, and `prepare-side-chat-return`, which prepares
+    a chosen reply for the source's draft and sends nothing.
+    `/api/thread-mentions/commands`, which holds the other mention commands,
+    stays a local window's.
   - **Paired setup.** A Full device acting as the host's person can start,
     cancel or finish supported CLI sign-ins, change accounts and sign out.
     The CLI and its credentials stay on the destination. Codex uses device
@@ -1224,8 +1255,9 @@
       2026-11-19; [Hub and spokes: the hub coordinates](hub-and-spokes.md#the-hub-coordinates-each-member-runs-its-own-work)).
       Anything else, including the relay under
       `/api/server-proxy/<grant>/` and a forward's connections at
-      `/api/server-proxy/<forward>`, which the desktop's forwarder and forward
-      listener drive with their own signing, is refused. A request carries only the headers a signed
+      `/api/server-proxy/<forward>`, which the desktop's and the phone's
+      forwarder and the desktop's forward listener drive with their own
+      signing, is refused. A request carries only the headers a signed
       request has (`accept`, `content-type`, `cookie` naming only the
       computer's Octant session cookies, `origin` equal to the computer's
       origin, `sec-fetch-site: same-origin`, `x-octant-device-proof`,
@@ -1520,8 +1552,12 @@ person's, where Tailscale already knows whose each computer is.
 
 ## Requesting a move from mobile
 
-**Request a move…** in the Chat, Work or Code menu puts a suggestion on the
-source computer. Only a current, directly paired Full device can ask.
+A phone that acts as the source's person moves the thread itself
+([below](#moving-and-sharing-a-thread-from-a-phone)). **Request a move…** stays
+for a source that does not know that command, or that refuses it to this
+device: the move sheet says why and offers the suggestion instead. It puts a
+suggestion on the source computer. Only a current, directly paired Full device
+can ask.
 The host matches mode and thread against its own records and checks any
 Project is active. A phone has no desktop layout. Opening the thread at
 the source reveals **Review move** and **Keep here**. This request sends
@@ -1537,7 +1573,32 @@ session and matches the selected device, key and credential generation.
 No introduced device, agent, restricted session or local window can answer
 this second confirmation. This protects the device boundary even with
 Strict off. The approval admits only the reviewed content for preparation.
-The source owner's window retains authority over release and continuation.
+Authority over release and continuation stays with the source's person, at
+its window or on a device that moves the thread there as that person.
+
+## Moving and sharing a thread from a phone
+
+A device the host's own person paired directly at Full may move a thread and
+share it with a visitor (maintainer request, 2026-12-26). Each route is an exact
+entry in the remote route policy with its own method and body budget, and each
+handler checks the caller itself:
+
+| Route                                      | Method | A device may                                        |
+| ------------------------------------------ | ------ | --------------------------------------------------- |
+| `/api/thread-move-requests/transfer`       | POST   | inspect, preview, confirm, retry or cancel one move |
+| `/api/thread-visitor-links`                | GET    | read one thread's visitor links and the setup state |
+| `/api/thread-visitor-links/share`, `/stop` | POST   | make or stop a link of that thread                  |
+
+The host admits the device as itself and records it as the actor. It never
+stands in for a window: commands that need one are refused. The device must be
+active, unexpired, at Full, not paused and paired by the host's own person at
+every check, including after a network wait. A device paired at a lower level
+or by someone else, one known only through a hub's roster, an owner device
+included, and an agent session are refused, as they were before these routes.
+The desktop's own `/api/desktop/hub/visitors` routes stay on the computer.
+[Hub and spokes](hub-and-spokes.md#moving-from-a-phone) owns the behavior.
+**Share as link…** uses the snapshot route a Full device already had
+([Canvas public links](canvas-public-links.md)).
 
 ## Remote clients and owner devices
 

@@ -451,31 +451,36 @@ filters**, even with no matches. The window remembers the preference across
 reloads. The open page, Home, the board, full search, Needs you, Inbox and
 creation actions are independent. See [Coordinators](workspace.md#coordinators).
 
-**The default row** in the list gives every thread two lines: what it is and how
-it stands, then where it lives and what it carries (maintainer decision,
-2026-12-26). That holds in Working, Snoozed and Settled too, and on every
-computer, so rows keep one height. Until then the Project led the row and the
-title came second, so a person read the same four Project names down the list
-before the words that tell the threads apart. A saved copy of that earlier
-default is not an arrangement of the person's own, so it draws the new row, with
-the provider's mark as they left it. A row draws the lines its layout lists; Fit
-each thread leaves a line out when it is empty for that thread, and does not open
-one for the provider's mark alone, which ends the title's line instead.
+**The default row** in the list gives every thread two lines: what it is, then how
+it stands, where it lives and what it carries (maintainer decision,
+2026-12-27). That holds in Working, Snoozed and Settled too, and on every
+computer, so rows keep one height. The state and the time used to end the title's
+line, and a title was cut after about twenty characters. A saved copy of an earlier
+built-in row, the default or Detailed, is not an arrangement of the person's own,
+so it draws the new row, with the provider's mark as they left it. A row draws the
+lines its layout lists; Fit each thread leaves a line out when it is empty for that
+thread, and does not open one for the time and the provider's mark alone, which end
+the title's line instead.
 
-1. The title starts the first line and the state or age ends it. A selected row
+1. The title has the first line to itself. A selected row
    keeps the same title lines as the others, so selecting a row never changes its
    height or moves the rows under it. An explicit title choice always wins. An
    idle thread's title is regular weight; one that waits for the person or has an
    unread result takes the medium weight, so the threads with something to say
    stand out before their colour is read.
-2. The 16px Project mark and name start the second line, **No Project** for a
+2. The state opens the second line, its mark and its word, when the thread has one.
+   The 16px Project mark and name follow, **No Project** for a
    thread in none, however many Projects the list holds. The list draws no
    heading over a Project's rows, with its status headings on or off. Another
    computer follows it: a server Project's alias or the remote computer's name,
    on a row layout the person saved that lists Computer too. This computer is
-   never named on a row. Then comes the working agent count. The pull
-   request, the issue, the size of its stack and the provider's mark end the line, in that
-   order. Let a long name shorten to about eight letters before dropping a
+   never named on a row. Then come the working agent count, the pull
+   request, the issue and the size of its stack, in that order. The provider's mark and
+   the time close the line. They stand outside the run of chips, so they stay
+   when a chip leaves it. Where the list is at its usual width, a row with a state or
+   linked work gives the provider's place to the Project's name, the pull request and
+   the issue, and the hover card names the provider.
+   Let a long name shorten to about eight letters before dropping a
    reference; then the stack goes first, and in the narrowest sidebar the
    Project's mark stands for its name so the pull request and the issue stay. A branch explicitly enabled in older
    preferences stays beside the computer. A line a person arranged themselves
@@ -490,19 +495,15 @@ and 8px top and bottom insets (4px in Compact). Scale the lines with the
 interface type, round each to a whole pixel and measure the resulting row
 for scrolling.
 
-In the Project tree the compact row shows title, state and age under its Project
-heading, omits the repeated Project name and names only remote computers.
-When that line runs out of room, the state word and mark move together to the
-start of the existing metadata line. The age stays at the title's trailing edge.
-The row keeps its height. For snoozed threads, measure the separate wake
-label and any provider mark folded up beside it. On a crowded compact row
-with no other metadata and room to grow, pair the state and wake label at
-opposite ends of a second line. Return the folded mark to that line beside
-the state if it fits clear of the wake label. Reserve the action space on
-the title line even before hover or focus. Keep the lines of
-the list and any explicitly positioned fields in place.
+In the Project tree the row omits the Project's name, which its heading says, and
+names only remote computers. The pull request stands before the issue there too. A
+thread with nothing to say of where it lives or what it carries is one line: the
+title, then its state's mark and its time, or the provider's mark and the time. The
+state's word stays in the tooltip and the accessible name there, so the title keeps the
+width. A thread that starts or stops being in a state never changes its row's height.
+Reserve the action space on the title line even before hover or focus.
 Show a single-line title in full whenever it fits. Otherwise cut it at its
-end, at the end of its room, which runs to 8px before the age, so the row
+end, at the end of its room, so the row
 reads as its title starts ("Keep the sidebar scr…"): cut after a whole word,
 a title left up to a word's width blank before its age ("Keep the…" stood
 59px short of "1d" in the narrowest sidebar). A title keeps its ending instead, with the missing middle marked
@@ -544,32 +545,25 @@ and carries the full date and time as its tooltip and accessible label. It
 counts from when the thread last moved for real, a message, a turn, a wake or
 a move, and never from a pin, a rename, a snooze or the Undo of a Settle
 ([Workspace](workspace.md#thread-visibility-and-completion)). It is
-13px meta ink at the default interface size, right-aligned in a slot that
-scales with the type and fits the actions, so a title never moves
-as an age changes, and it ends at the same edge on every row. The end of the
-line that carries the state is one fixed order, never changed by hover, focus
-or an open menu: the state word and mark, then the slot (the age, or the row's
-hover actions, which fade in over the age inside a slot sized for them). The
-provider mark ends the last line, and a thread with no provider keeps the
-mark's empty 12px place there, as does a provider with no drawn logo, whose
-letters at 12px were a 7px "A" nobody could read (its hover card names it), so on a one-line row its age ends where every
-other row's does and its title has the same room (a row with a mark ended its
-age 24px short of the rows without one). The provider mark and the title's truncation
-never move when the pointer arrives. The Project tree and the list draw
-the same row, up to three groups of fields (see [the sidebar in
-DESIGN.md](../../DESIGN.md#lists-and-rows)). The title is the strongest text in
-the row. Each row says its state once, with a mark and one short word (maintainer
-decision, 2026-12-26): **Asks** with the shield in the warning ink for a thread
-that wants something of the person, **Done** with a check in the passing ink for a
-turn that ended and is unread, else Limited, Failed, Waiting or Snooze ended.
-Work that runs has no word: an 8px accent dot before how long it has run. The
-short words leave a title room for about eight letters more than Permission and
-Finished did, and neither they nor the dot is the only place the state is said:
-the tooltip and the accessible name carry the whole of it (**Needs you: input**,
-**Needs you: permission**, **Finished**, **Working 9m**). The hover card, the
-thread's header and the request's own card name the kind of request. A glyph
-alone, which asks wore until 2026-12-23, left a person to learn a mark before the
-row said anything was wanted. A long title keeps its ending whole, never
+13px meta ink at the default interface size and closes the second line, or the title's
+where a row has only that. It takes at least three characters' room, so the provider's
+marks before it stand in one column. A thread with no provider, or one with no drawn
+logo, draws no mark there and keeps no place for it, since the time ends at the same
+edge either way. The time and the provider's mark never move when the pointer
+arrives; the row's hover actions stand over the end of the title's line. The
+Project tree and the list draw the same row, up to three groups of fields (see [the
+sidebar in DESIGN.md](../../DESIGN.md#lists-and-rows)). The title is the strongest
+text in the row. Each row says its state once, with a mark and one word (maintainer
+decision, 2026-12-27): **Needs you** for a thread that wants something of the person,
+with the shield for a permission and the question mark for a question, **Finished** for
+a turn that ended and is unread, **Working** with its spinner, else Limited, Failed,
+Waiting or Snooze ended. The words are the ones every page uses. Only Needs you,
+Limited and Failed are drawn in their state's colour; the other words keep the line's
+ink beside a mark in its tone. Under the **Needs you** heading, which says the state,
+the row says the kind instead, Permission or Input. The tooltip and the accessible name
+carry the whole of it (**Needs you: input**, **Needs you: permission**,
+**Finished**, **Working 9m**), and the hover card and the request's own card name the
+kind of request. A long title that has a look-alike keeps its ending whole, never
 wrapped to its last word beside blank room, so two titles that differ only at
 the end stay apart. Its start gives up letters at its own end, under its own
 ellipsis, down to its first three letters ("Cart prot… (phone size)", "Car…
@@ -578,9 +572,7 @@ narrowest sidebar and read the same. When not even three letters fit beside
 the ending, the ending gives way and the title is cut at its end like any other
 ("Cart prototype (do…"): an ending alone ("…(phone size)", "… modes.") named
 no thread. The fit is made again
-whenever the title's room changes, by the window or by a word, mark or
-action at the row's end: kept from before a row gained "Finished", it read
-"Keep th… modes.". The quiet heading over the threads says what stands
+whenever the title's room changes. The quiet heading over the threads says what stands
 under it: **Threads** over the list, **Project tree** over the tree and
 **Folders** over folders. The tree and folders take the name the filter
 menu's **Show threads as** gives them; the list does not, because "List" over
@@ -588,23 +580,18 @@ a list would say nothing. No caption stands over a list in which no row has a
 state: its rows show their age and nothing more (maintainer decision,
 2026-12-20).
 An older host that omits the kind only reports approvals. Needs you groups
-these rows. Waiting describes a dependency. Done describes
-an unread reply, which the row's tooltip, its accessible name and the thread's
-hover card call Finished. Reading a reply and settling a thread are
+these rows. Waiting describes a dependency. Finished describes
+an unread reply. Reading a reply and settling a thread are
 independent, so the [Board](#board) can still list a thread under Finished once
-its row here says nothing. The list's default row keeps ages for requests and unread results in
-the accessible name. It shows time for running work, and beside Waiting and Limited
-when the line has room. On lines narrower than 11em, the state takes
-priority and the time remains in the tooltip and accessible name.
-Idle rows show only their age. The row draws no second mark for the state
+its row here says nothing. Every row with a time shows it, with a state or without. The row draws no second mark for the state
 (maintainer decision, 2026-12-07: a word on one line and a mark on another read
 as two states). The tooltip carries the longer words ("Working 9m", "Limited
 2h"), and the row's accessible name says the state with its age in words
 ("Working, 9 minutes", "Needs you: permission, 5 minutes", "Limited,
 resets in 2 hours", "Finished"). The quiet line names
 where the thread lives and what it carries, in the default row's order above:
-the Project's mark and name in the list, the computer, the counted marks and the
-provider. When shown, a branch uses
+the state, the Project's mark and name in the list, the computer, the counted marks,
+the provider and the time. When shown, a branch uses
 the mono face. Who started the thread and a worker's coordinator are said on
 a line of their own. A layout that carries the live step has
 every Working row, while the view shows Status, say on it what the turn is
@@ -618,9 +605,7 @@ hairline, read from the server Project catalog the window already holds; a
 local Project names no host (maintainer decision, 2026-11-28). The activity
 truncates first, and both are read after the state in the row's accessible
 name. The Project tree's second line has no
-Project, because the Project is its heading. A row with nothing for its second
-line, or nothing but the mark for its last, keeps the provider's mark at the
-end of the title line, so a row is never a line taller for one glyph. The row is one
+Project, because the Project is its heading. The row is one
 button whose accessible name reads title, Project, branch, the counted marks,
 then state or time. A state is never colour alone.
 
@@ -939,9 +924,9 @@ threads that matched inside, narrowed to the view's Projects with the
 repeatable `project` key before the host's cap
 ([Host reads and commands](host-reads-and-commands.md#search-across-modes)).
 Typing on abandons the request in flight. Each thread is one row, and the
-whole row is one target. The row is the list's own: the title with the state or, in its absence, the age
-at its end, and the Project's mark and name under it. The state is drawn as the
-thread's own row draws it (Asks, Done, a dot and 9m); the longer words stay in its
+whole row is one target. The row is the list's own: the title on its line, and under it
+the state's mark and word, the Project's mark and name, and the time at the end. The
+longer words stay in the state's
 tooltip and the result's accessible name, as they do on that row. The title is one line
 in the List row's title size and weight, cut at its end as the list's
 rows cut it (wrapped to two, a result stood three lines among results of two;
@@ -1305,21 +1290,35 @@ panel's does.
 
 1. Use an already open, empty tool column first, under the panel's own bar.
    Its launcher returns when Environment closes. A hidden panel stays hidden. Asking for the picker while
-   inspecting shows it alongside the inspector where both fit.
-2. Otherwise measure the focused pane. At the default size, reserve 328px
+   inspecting shows it beside the line of item 2.
+2. Beside a panel that holds a tool, it is **one line** under the thread's
+   header, as wide as the thread (maintainer decision, 2026-12-27): the
+   computer, the branch, `2 to push`, what is uncommitted (`4 files`), and at
+   the far end the plan's tighter limit with the composer's ring (`60% left`)
+   and a chevron. It is 36px tall on the title's own inset, in the quiet ink,
+   with the pane's line under it. The words are the card's own and a fact with
+   nothing to say is not drawn. A thread without Git names its folder instead,
+   and a move that waits for the person leads the line in amber (**Move needs
+   you**). Under 560px the computer gives way and under 440px what waits to be
+   pushed; a long branch ends in an ellipsis first. The whole line is one
+   button: pressing it opens the full card over the thread, under the line at
+   the pane's trailing edge and no lower than 8px above what stands at the
+   thread's foot. The line again, **Close details** or Escape folds the card
+   and returns the keyboard to the line. Opening Environment leaves focus
+   where it was, since the line covers nothing. Why: as a card beside a tool
+   it narrowed the thread a second time, and where the thread had no width to
+   spare it hid the tool the person had just opened.
+3. Otherwise measure the focused pane. At the default size, reserve 328px
    for Environment and 12px of clearance where at least 480px remains for
-   the thread. The two widths grow with the interface type. In an unsplit
-   workspace, the tool column can temporarily give back width down to 400px
-   (568px for a split) to make room. Never borrow from another thread pane.
-3. Where the thread cannot spare that width, an open tool column shows
-   Environment in place of its tools. The panel's bar stays: its tabs, **+**
-   and panel toggles are in reach, and no tab reads as the open one while
-   Environment stands under them. Choosing a tab or a tool closes
-   Environment, so the tool can be seen, and so does **Close Environment**;
-   there is no Back row. The same mounted tools return with their scroll
-   positions. A native Browser page leaves the window while hidden and
-   reattaches to the same running page. Why the bar stays: hidden, it took
-   the way to every other tool and both panel toggles with it.
+   the thread. The two widths grow with the interface type. **Pinned**, it
+   keeps this column beside a tool too, wherever the thread has the room: in
+   an unsplit workspace the tool column can then temporarily give back width
+   down to 400px (568px for a split). Never borrow from another thread pane.
+   Without the room, a pinned Environment is the line of item 2 until there
+   is. A workspace with no thread pane of its own shows Environment in the
+   tool column, under the panel's bar, whose tabs stay in reach; choosing one
+   closes Environment. A native Browser page leaves the window while hidden
+   and reattaches to the same running page.
 4. Without a second column, the inspector is the narrow side panel's sheet
    ([The narrow sheet](#right-dock-and-bottom-panel)) docked to the pane's
    right edge: under the pane's top row, ending 8px above the thread's
@@ -1368,8 +1367,8 @@ picture-in-picture cards at its foot, under the body and in view while it
 scrolls: one column at the region's width, flat on its surface, taking no more
 than half its height and scrolling on their own past that
 ([Browser picture-in-picture and minimize](workspace.md#tool-lifecycles)).
-Unpinned as the card, lent a tool column or shown as the sheet, it holds
-none, and the cards float over the thread.
+Unpinned as the card or the line, lent a tool column or shown as the sheet, it
+holds none, and the cards float over the thread.
 A draft's controls stay inside the draft column, even when the header shows
 only tools, so the Environment button never covers the inspector's Close button.
 Recalculate placement on resize and when focus moves to another pane.
@@ -2033,6 +2032,21 @@ Environment read and the thread's binding both show the branch the checkout
 actually holds; a managed worktree is never re-observed through its
 Project's root.
 
+**A new branch for uncommitted changes.** `create-git-branch` makes a local
+branch at the checkout's current commit and moves the checkout onto it, with
+every uncommitted change left as it is, staged or not; it never resets,
+stashes or commits (maintainer request, 2026-12-26). It follows a switch's
+rules: the person's act only, from a window or a device they paired at Full,
+with no agent path; refused while a turn runs or starts, on a server Project
+and on Plan; and approved below Full access as a switch is. Git's own rules
+decide the name, a name already taken is refused and never reused, and a
+checkout with no commit yet has nothing to start a branch from. The state token
+is the one the stage and commit form reads, since what that form lists is what
+the branch carries. The new head is journaled as a switch's is. The phone sends
+it as the first step of [a commit on a new branch](mobile-maturity.md); if the
+commit after it fails, the branch stays, the changes stay uncommitted on it,
+and the phone says both. The desktop has no control for it yet.
+
 **The Git pane.** Commit or push opens one pane for the checkout's changes. Its
 header names the branch and keeps **Pull** and **Refresh changes** as named
 icon buttons. Each changed file is a row marked as Files and Review mark it: a
@@ -2469,7 +2483,7 @@ token the cards stood darker than the page in dark and read as holes, and an
 underlined title was the only sign of the pointer. The title takes no
 underline of its own: the wash is the one sign. Its first line pairs the Project mark and name with the
 age. The title leads into live activity (a turning arc and the latest subagent
-line, or "Working…"), or the [waiting request](workspace.md#boards-and-integrations).
+line; nothing while none has reported, since the column says it works), or the [waiting request](workspace.md#boards-and-integrations).
 Active runs, failing checks and linked pull request previews follow. The
 pull request mark and number take the reported state colour independently
 of checks. An unknown state stays neutral. The footer shows the named provider
@@ -2699,12 +2713,18 @@ header before its Refresh ("Updated 6m ago", or "Last refresh
 failed"), never in the list. Refresh stays at every width; only a page too
 narrow for the words lets them step aside. Like Projects, To-dos and Board, these
 headers draw no rule under themselves. Beside its title Pull requests carries
-**Saved views** in words and one **…** menu holding the repositories'
-settings, and **Babysit pull requests** joins the header's actions; **Filter** and **Sort**, which shape the list, end the list's count
-row as words, where Issues and Linear keep **Sort**. No bare icon stands beside
-the title or on the count row, the side panel's list included: four icons there
-read as one unlabelled cluster, and two left alone still had to be hovered to
-be told apart. Issues, Linear and Pull requests are one list page: the list column with its
+**Saved views** in words, the repository choice and one **…** menu holding the
+repositories' settings, and **Babysit pull requests** joins the header's actions.
+What shapes the list stands on one toolbar row over it, the same on all three
+pages (maintainer decision, 2026-12-27): the search, then **Filter** and **Sort**
+as words, each where the page has it. The quick choices and the list's count
+share the line under that. Linear's team, state, assignee and Project are groups
+of its one **Filter** menu; as four selects over the list they took two rows and
+said "All" four times. No bare icon stands beside the title or over the list, the
+side panel's list included: four icons there read as one unlabelled cluster, and
+two left alone still had to be hovered to be told apart. The list column is 384px
+and takes 26% of a wider page, at most 560px; the text beside it keeps its 68ch
+and stands up to 96px in from the line between them. Issues, Linear and Pull requests are one list page: the list column with its
 search and filters always stays, an empty list says so once in that column,
 and the reader shows "Select an issue to read it" only beside rows to select;
 an empty Linear workspace dropped the whole column while empty Issues kept it,
@@ -2733,10 +2753,10 @@ closed the open issue, and a failed read could only be asked again by choosing
 another row and coming back. A failure is said once: when the list and the
 issue opened from its kept rows both fail, the reader holds the one notice and
 its Retry reads both again; two blocks said "unavailable" with two Retry
-buttons. A Linear row, and the reader's header, show the workflow state as the
-same chip in the same tone, and the identifier in the one meta ink; green for
-three states and purple for one said little, and the reader's purple pill gave
-Done a second colour.
+buttons. A Linear row leads with the state's glyph and names the state in its
+line's ink; the reader's header names it in a neutral chip. The glyph is green
+for what somebody has started, purple for what is done and quiet for the rest,
+and the identifier keeps the one meta ink.
 A list left with no rows clears the reader to its empty state. An empty Issues
 list says what it holds under its title ("Issues opened in this repository
 are listed here."), as Linear's does, and a search or filter that matches

@@ -1224,6 +1224,9 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                   authority.generation === owner.generation &&
                   !deps.isPairedDeviceScope(windowId) &&
                   !deps.isRestrictedDeviceScope(windowId) &&
+                  // Only a window's turn has this tool, so a turn that took
+                  // a paired device's message no longer does.
+                  !liveTurns.heldToDevice(String(thread.id)) &&
                   canAccessCodeProject(windowId, thread.projectId) &&
                   !threadMoveHeld(persistence.journal, String(thread.id)) &&
                   current?.lifecycle === "active" &&
@@ -1253,6 +1256,9 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         !isRoutineHostScope(windowId) &&
         !deps.isPairedDeviceScope(windowId) &&
         !deps.isRestrictedDeviceScope(windowId) &&
+        // As for documents: a window's turn that took a paired device's
+        // message keeps no folder granted to that window's turns alone.
+        !liveTurns.heldToDevice(String(thread.id)) &&
         deps.windowAuthorityStore.listWindowIds().includes(windowId) &&
         canAccessCodeProject(windowId, thread.projectId) &&
         readThread()?.lifecycle === "active";

@@ -10,6 +10,7 @@ import {
   VISITOR_LINK_DEFAULT_LIFETIME_MS,
   VISITOR_PROJECTION_MAX_BYTES,
   VisitorLinkId,
+  type AuditActingPrincipal,
   type HubMembershipChangedPayload,
   type HubVisitorGrantsUpdate,
   type HubVisitorShareRequest,
@@ -19,6 +20,7 @@ import {
   type VisitorProjection,
   type VisitorThreadMode,
 } from "@octant/contracts";
+import type { ThreadVisitorSetup } from "@octant/contracts/thread-visitor-links";
 import { redactForVisitor, visitorLinkSigningPayload } from "@octant/domain";
 import { Schema } from "effect";
 import { redactHostSecrets } from "../process/secretRedaction";
@@ -35,7 +37,7 @@ const decodeMemberId = Schema.decodeUnknownSync(HubMemberId);
 const MAX_LINKS = 256;
 const MAX_MESSAGES = 200;
 const MAX_MESSAGE_CHARACTERS = 32_000;
-const LOCAL_WINDOW = { kind: "local-window" } as const;
+const LOCAL_WINDOW: AuditActingPrincipal = { kind: "local-window" };
 
 /** What the spoke reads of a thread for a visitor; each mode's adapter fills it in. */
 export type VisitorThreadRead =
@@ -166,8 +168,21 @@ export class SpokeVisitorService {
     };
   }
 
-  /** Mints a link for one thread; the secret is in the returned link's fragment and nowhere else. */
-  async share(input: HubVisitorShareRequest): Promise<SpokeVisitorShared> {
+  /** Whether a link made now would work, and why not when it would not. */
+  setup(): ThreadVisitorSetup {
+    if (this.#options.signing().memberId === undefined) return "no-hub";
+    if (!this.#options.publicGranted()) return "not-allowed";
+    return this.#hubOrigin() === undefined ? "no-address" : "ready";
+  }
+
+  /**
+   * Mints a link for one thread; the secret is in the returned link's fragment
+   * and nowhere else. The journal names the window or device that asked.
+   */
+  async share(
+    input: HubVisitorShareRequest,
+    actingPrincipal: AuditActingPrincipal = LOCAL_WINDOW,
+  ): Promise<SpokeVisitorShared> {
     if (!this.#options.publicGranted()) return { status: "refused", kind: "public-not-granted" };
     const signing = this.#options.signing();
     if (signing.memberId === undefined) return { status: "refused", kind: "not-a-member" };
@@ -204,7 +219,7 @@ export class SpokeVisitorService {
     };
     this.#revision += 1;
     this.#save({ ...held, links: [...held.links, link], unpublished: true });
-    this.#options.record({ change: "visitor-link-shared", actingPrincipal: LOCAL_WINDOW });
+    this.#options.record({ change: "visitor-link-shared", actingPrincipal });
     const published = await this.publish();
     return {
       status: "shared",
@@ -218,6 +233,7 @@ export class SpokeVisitorService {
   /** Stops a link at once: the next fetch on any hub is refused, whether or not the hub heard. */
   async stop(
     linkId: string,
+    actingPrincipal: AuditActingPrincipal = LOCAL_WINDOW,
   ): Promise<
     { readonly status: "stopped" } | { readonly status: "refused"; readonly kind: "unknown-link" }
   > {
@@ -234,7 +250,7 @@ export class SpokeVisitorService {
       ),
       unpublished: true,
     });
-    this.#options.record({ change: "visitor-link-stopped", actingPrincipal: LOCAL_WINDOW });
+    this.#options.record({ change: "visitor-link-stopped", actingPrincipal });
     await this.publish();
     return { status: "stopped" };
   }

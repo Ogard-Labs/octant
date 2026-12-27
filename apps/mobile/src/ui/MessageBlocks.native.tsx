@@ -5,6 +5,7 @@ import { EnrichedMarkdownText, type MarkdownStyle } from "react-native-enriched-
 import { fonts, radii, space, typography, useTheme, type ThemeColors } from "../../design-system";
 import { PlainBlocks, ReplyCode, replyCodeLine, type MessageBlocksProps } from "./PlainBlocks";
 import { citedFilePathFromReplyLink, replySegments, threadIdFromReplyLink } from "./replyMarkdown";
+import { TextSizesContext } from "./textSizes";
 import { ThreadLinksContext } from "./threadLinks";
 import { useIncreasedContrast } from "./useIncreasedContrast";
 import { useLinkOffer } from "./useLinkOffer";
@@ -51,6 +52,7 @@ export function replyMarkdownStyle(
   colors: ThemeColors,
   scale = 1,
   look: ReplyLook = {},
+  codeScale = scale,
 ): MarkdownStyle {
   const quiet = look.quiet === true;
   const ink = quiet ? colors.textSecondary : colors.textPrimary;
@@ -104,8 +106,8 @@ export function replyMarkdownStyle(
     // wears the reply's own block (see ReplyCode).
     codeBlock: {
       fontFamily: fonts.mono,
-      fontSize: typography.detail.fontSize * scale,
-      lineHeight: replyCodeLine * scale,
+      fontSize: typography.detail.fontSize * codeScale,
+      lineHeight: replyCodeLine * codeScale,
       color: colors.textPrimary,
       backgroundColor: colors.surfaceSolid,
       borderColor: colors.hairlineStrong,
@@ -179,12 +181,15 @@ function Reply(props: MessageBlocksProps) {
   // The iOS inline-code renderer reads UIApplication during off-main layout.
   // Give it sizes from React Native's live Dynamic Type scale exactly once.
   const { fontScale } = useWindowDimensions();
-  const scale = Platform.OS === "ios" ? fontScale : 1;
+  const sizes = useContext(TextSizesContext);
+  const system = Platform.OS === "ios" ? fontScale : 1;
+  const scale = system * sizes.interface;
+  const codeScale = system * sizes.code;
   const quiet = props.tone === "thinking";
   const underlineLinks = accentStyle === "mono" || increasedContrast;
   const markdownStyle = useMemo(
-    () => replyMarkdownStyle(colors, scale, { quiet, underlineLinks }),
-    [colors, quiet, scale, underlineLinks],
+    () => replyMarkdownStyle(colors, scale, { quiet, underlineLinks }, codeScale),
+    [codeScale, colors, quiet, scale, underlineLinks],
   );
   return (
     <View style={{ gap: SEGMENT_GAP }} testID={props.testID ?? "mobile-message-blocks"}>

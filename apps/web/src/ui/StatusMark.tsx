@@ -23,3 +23,24 @@ export function StatusMark(props: {
     </span>
   );
 }
+
+/**
+ * A state as a list, a row or a header says it: its mark and its word. The
+ * word takes the mark's colour only for what waits on the person or went wrong
+ * (Needs you, Limited, Failed); every other word keeps the ink of its line, so
+ * a list of running and finished work stays quiet.
+ */
+export function StateWord(props: {
+  readonly state: StatusPresentation;
+  /** Holds the turning glyph still, as on the mark. */
+  readonly still?: boolean;
+  readonly className?: string;
+}) {
+  const { state } = props;
+  return (
+    <span className={cn("state-word", props.className)} data-tone={state.tone}>
+      <StatusMark state={state} {...(props.still === undefined ? {} : { still: props.still })} />
+      <span>{state.label}</span>
+    </span>
+  );
+}

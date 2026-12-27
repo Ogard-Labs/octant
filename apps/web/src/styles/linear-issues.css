@@ -1,33 +1,10 @@
 /* Linear reads on the Issues page (github.css, pull-request-page.css). Only
-   what Linear has and Issues does not lives here: four filters and a search
-   that clears. */
+   what Linear has and Issues does not lives here: the workspace beside the
+   title and a search that clears. */
 
 .linear-issue-browser .linear-issue-browser__workspace {
   min-width: 0;
   max-width: 100%;
-  font-size: var(--oct-text-detail);
-}
-
-/* One row under the search, each filter as wide as the words it shows; a
-   narrow column lets the row wrap rather than cut a filter's name. */
-.linear-issue-browser__filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--oct-space-1) 0;
-  margin-inline: calc(var(--oct-space-1) * -1);
-}
-
-.linear-issue-browser__filters .linear-issue-browser__filter {
-  width: auto;
-  max-width: 100%;
-  min-width: 0;
-  height: var(--oct-rail-button-h);
-  /* 4px a side and no gap between them keeps the four filters on one row in
-     the list column beside its scroll bar, their words 8px apart: any wider and
-     the fourth (All projects) wrapped alone onto a second line. */
-  padding-inline: var(--oct-space-1);
-  color: var(--oct-fg-2);
   font-size: var(--oct-text-detail);
 }
 

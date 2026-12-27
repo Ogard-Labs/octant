@@ -3,7 +3,8 @@
 // chunk at a time. Bytes cross as base64 strings. A stream is the same
 // pinned TLS over bytes the app carries through the hub's relay: the app
 // pushes the listener's ciphertext in and pulls events, ciphertext to send
-// among them, one at a time.
+// among them, one at a time. A loopback is a port on the phone itself, open
+// while the app's web view shows a page of a paired computer.
 
 package sh.octant.pinnedtls
 
@@ -18,6 +19,7 @@ import kotlin.concurrent.thread
 class OctantPinnedTlsModule : Module() {
   private val running = ConcurrentHashMap<String, PinnedTlsExchange>()
   private val streams = ConcurrentHashMap<String, PinnedTlsStream>()
+  private val loopbacks = ConcurrentHashMap<String, LoopbackListener>()
 
   override fun definition() = ModuleDefinition {
     Name("OctantPinnedTls")
@@ -94,6 +96,16 @@ class OctantPinnedTlsModule : Module() {
       }
     }
 
+    AsyncFunction("write") { id: String, chunk: String, promise: Promise ->
+      val exchange = running[id]
+      val bytes = decoded(chunk)
+      if (exchange == null || bytes == null) {
+        promise.resolve(false)
+        return@AsyncFunction
+      }
+      thread(name = "octant-pinned-tls-write") { promise.resolve(exchange.write(bytes)) }
+    }
+
     Function("cancel") { id: String -> running.remove(id)?.cancel() }
 
     Function("streamOpen") { id: String, serverName: String?, pins: List<String>, request: String ->
@@ -164,5 +176,56 @@ class OctantPinnedTlsModule : Module() {
     }
 
     Function("streamCancel") { id: String -> streams.remove(id)?.cancel() }
+
+    AsyncFunction("loopbackOpen") { id: String, promise: Promise ->
+      val loopback = LoopbackListener()
+      loopbacks[id] = loopback
+      loopback.open { port ->
+        if (port == null) loopbacks.remove(id)
+        promise.resolve(port)
+      }
+    }
+
+    AsyncFunction("loopbackAccept") { id: String, promise: Promise ->
+      val loopback = loopbacks[id]
+      if (loopback == null) promise.resolve(null) else loopback.accept { promise.resolve(it) }
+    }
+
+    AsyncFunction("loopbackRead") { id: String, connection: Int, promise: Promise ->
+      val loopback = loopbacks[id]
+      if (loopback == null) promise.resolve(null)
+      else
+        loopback.read(connection) { bytes ->
+          promise.resolve(bytes?.let { Base64.encodeToString(it, Base64.NO_WRAP) })
+        }
+    }
+
+    AsyncFunction("loopbackWrite") { id: String, connection: Int, chunk: String, promise: Promise ->
+      val loopback = loopbacks[id]
+      val bytes = decoded(chunk)
+      if (loopback == null || bytes == null) promise.resolve(false)
+      else loopback.write(connection, bytes) { promise.resolve(it) }
+    }
+
+    Function("loopbackEnd") { id: String, connection: Int -> loopbacks[id]?.end(connection) }
+
+    Function("loopbackClose") { id: String, connection: Int -> loopbacks[id]?.close(connection) }
+
+    Function("loopbackStop") { id: String -> loopbacks.remove(id)?.stop() }
+
+    Function("forgetWebPages") { appContext.reactContext?.let { WebPages.forget(it) } }
+
+    // The runtime that would answer the port is gone, as after a reload.
+    OnDestroy {
+      loopbacks.values.forEach { it.stop() }
+      loopbacks.clear()
+    }
   }
+
+  private fun decoded(chunk: String): ByteArray? =
+    try {
+      Base64.decode(chunk, Base64.DEFAULT)
+    } catch (error: IllegalArgumentException) {
+      null
+    }
 }

@@ -80,30 +80,30 @@ describe("PairedComputersSidebarGroup", () => {
     expect(onOpenThread).toHaveBeenCalledWith(studio, "10000000-0000-4000-8000-000000000001");
   });
 
-  it.each([
-    ["approval", "Permission"],
-    ["user-input", "Input"],
-  ] as const)("says what a waiting thread asks for: %s", (awaitingKind, word) => {
-    render(
-      <PairedComputersSidebarGroup
-        onOpenThread={vi.fn()}
-        selection={ALL_ENVIRONMENTS}
-        threads={[
-          thread({
-            hostId: studio,
-            computer: "Studio",
-            threadId: "10000000-0000-4000-8000-000000000001",
-            title: "Fix the login flow",
-            state: "needs-you",
-            awaitingKind,
-          }),
-        ]}
-      />,
-    );
-    expect(screen.getByRole("button", { name: "Fix the login flow on Studio" })).toHaveTextContent(
-      word,
-    );
-  });
+  it.each(["approval", "user-input"] as const)(
+    "says Needs you for a waiting thread, whatever it asks: %s",
+    (awaitingKind) => {
+      render(
+        <PairedComputersSidebarGroup
+          onOpenThread={vi.fn()}
+          selection={ALL_ENVIRONMENTS}
+          threads={[
+            thread({
+              hostId: studio,
+              computer: "Studio",
+              threadId: "10000000-0000-4000-8000-000000000001",
+              title: "Fix the login flow",
+              state: "needs-you",
+              awaitingKind,
+            }),
+          ]}
+        />,
+      );
+      expect(
+        screen.getByRole("button", { name: "Fix the login flow on Studio" }),
+      ).toHaveTextContent("Needs you");
+    },
+  );
 
   it("folds a computer's threads, keeps its count and what waits there, and stays folded on the next start", async () => {
     const user = userEvent.setup();

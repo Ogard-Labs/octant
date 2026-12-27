@@ -27,25 +27,26 @@ import { createExpoBiometricAuthenticator } from "../security/expoBiometricAuthe
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { AskCard, AskCardHead } from "./AskCard";
 import { AskSlot } from "./AskSlot";
+import { t, tShared } from "../language/translate";
 
 type Card = ThreadSecretRequestCard;
 type CardField = Card["fields"][number];
 
 const LIFETIMES: Readonly<Record<ThreadSecretLifetime, string>> = {
-  "this-command": "This command",
-  "this-turn": "This turn",
+  "this-command": t("This command"),
+  "this-turn": t("This turn"),
   "1-hour": "1 hour",
   "24-hours": "24 hours",
-  "until-archived": "Until archived",
-  remember: "Remember",
+  "until-archived": t("Until archived"),
+  remember: t("Remember"),
 };
 
 const FAILURES: Readonly<Partial<Record<ThreadSecretFailure, string>>> = {
-  "not-linked": "1Password answers work only on the computer. Enter the value here instead.",
-  "refused-by-strict": "Strict does not allow that. Choose a shorter time.",
-  "lifetime-not-offered": "That time is not offered for this secret. Choose another.",
-  missing: "Nothing was found there. Enter the value.",
-  "origin-mismatch": "That secret is bound to another site.",
+  "not-linked": t("1Password answers work only on the computer. Enter the value here instead."),
+  "refused-by-strict": t("Strict does not allow that. Choose a shorter time."),
+  "lifetime-not-offered": t("That time is not offered for this secret. Choose another."),
+  missing: t("Nothing was found there. Enter the value."),
+  "origin-mismatch": t("That secret is bound to another site."),
 };
 
 export interface ThreadSecretCardsProps {
@@ -89,7 +90,7 @@ export function ThreadSecretCards(props: ThreadSecretCardsProps) {
             key={card.id}
             style={[mobileTypography.caption, styles.answered, { color: colors.textSecondary }]}
           >
-            {`${card.label} · ${card.state === "saved" ? "Saved securely" : card.state === "declined" ? "Declined" : "Closed"}`}
+            {`${card.label} · ${card.state === "saved" ? t("Saved securely") : card.state === "declined" ? t("Declined") : t("Closed")}`}
           </Text>
         ),
       )}
@@ -149,16 +150,16 @@ function SecretCard(
       }
       const reply = outcome.value;
       if (reply.status === "refused") {
-        setNote(FAILURES[reply.failure] ?? "The computer could not save it. Try again.");
+        setNote(FAILURES[reply.failure] ?? t("The computer could not save it. Try again."));
       } else if (reply.status === "not-taken") {
-        setNote("The computer did not take that. Try again.");
+        setNote(t("The computer did not take that. Try again."));
       } else {
         setValues({});
       }
     } catch {
       // It may have arrived: what was typed is not sent a second time.
       setValues({});
-      setNote("The result is not known. What you entered was cleared and is not sent again.");
+      setNote(t("The result is not known. What you entered was cleared and is not sent again."));
     } finally {
       inFlight.current = false;
       setSending(false);
@@ -192,11 +193,13 @@ function SecretCard(
       ) : card.purpose === "browser-type-secret" ? (
         <Text style={caption}>
           {card.targetOrigin === undefined
-            ? "Octant types this only into a page in Octant Browser."
-            : `Octant types this only into ${card.targetOrigin}.`}
+            ? t("Octant types this only into a page in Octant Browser.")
+            : t`Octant types this only into ${card.targetOrigin}.`}
         </Text>
       ) : card.purpose === "computer-type-secret" ? (
-        <Text style={caption}>Octant types this only into a password field on the computer.</Text>
+        <Text style={caption}>
+          {t("Octant types this only into a password field on the computer.")}
+        </Text>
       ) : null}
       {url === undefined ? null : (
         <Pressable
@@ -206,7 +209,7 @@ function SecretCard(
           style={styles.choice}
         >
           <Text style={[mobileTypography.body, { color: colors.accent }]}>
-            Open {new URL(url).host}
+            {t`Open ${new URL(url).host}`}
           </Text>
           <Text style={caption}>{url}</Text>
         </Pressable>
@@ -222,7 +225,7 @@ function SecretCard(
               <View accessibilityRole="radiogroup" style={styles.choices}>
                 <Choice
                   disabled={busy}
-                  label="Enter it"
+                  label={t("Enter it")}
                   onPress={() => setRemembered((now) => without(now, field.name))}
                   selected={chosen === undefined}
                 />
@@ -230,7 +233,7 @@ function SecretCard(
                   <Choice
                     disabled={busy}
                     key={entry.id}
-                    label={`Remembered ${entry.name}`}
+                    label={t`Remembered ${entry.name}`}
                     onPress={() => {
                       setValues((now) => without(now, field.name));
                       setRemembered((now) => ({ ...now, [field.name]: entry.id }));
@@ -263,7 +266,7 @@ function SecretCard(
                 />
                 {field.secret ? (
                   <Pressable
-                    accessibilityLabel={`Show ${field.label}`}
+                    accessibilityLabel={t`Show ${field.label}`}
                     accessibilityRole="switch"
                     accessibilityState={{ checked: visible, disabled: busy }}
                     disabled={busy}
@@ -273,7 +276,7 @@ function SecretCard(
                     }
                     style={styles.show}
                   >
-                    <Text style={caption}>{visible ? "Hide" : "Show"}</Text>
+                    <Text style={caption}>{visible ? t("Hide") : t("Show")}</Text>
                   </Pressable>
                 ) : null}
               </View>
@@ -283,15 +286,15 @@ function SecretCard(
       })}
       {card.kind === "account-password" ? (
         <Text style={[mobileTypography.caption, { color: colors.textPrimary }]}>
-          An account password unlocks that whole computer, not only what the agent asked for.
+          {t("An account password unlocks that whole computer, not only what the agent asked for.")}
         </Text>
       ) : null}
       {tooPlain ? (
         <Text style={caption}>
-          Too short to hide if a command prints it. A longer value is hidden.
+          {t("Too short to hide if a command prints it. A longer value is hidden.")}
         </Text>
       ) : null}
-      <Text style={caption}>Keep for</Text>
+      <Text style={caption}>{t("Keep for")}</Text>
       <View accessibilityRole="radiogroup" style={styles.choices}>
         {card.lifetimes.map((value) => (
           <Choice
@@ -305,22 +308,24 @@ function SecretCard(
       </View>
       <Text style={caption}>
         {card.delivery === "handle"
-          ? "Kept out of chat. Only an Octant tool can use it."
+          ? t("Kept out of chat. Only an Octant tool can use it.")
           : card.delivery === "environment"
-            ? "Kept out of chat. Octant passes it only as a variable to commands in this thread, with no file on disk."
-            : "Kept out of chat. Commands in this thread can read it while it lasts."}
+            ? t(
+                "Kept out of chat. Octant passes it only as a variable to commands in this thread, with no file on disk.",
+              )
+            : t("Kept out of chat. Commands in this thread can read it while it lasts.")}
       </Text>
       <ApprovalDecisionButtons
         allowDisabled={!complete}
-        allowLabel="Save securely"
+        allowLabel={t("Save securely")}
         busy={busy}
-        denyLabel="Decline"
+        denyLabel={t("Decline")}
         onAllow={save}
         onDeny={() => void send({ id: card.id, action: "decline" })}
       />
       {props.stale || note !== undefined ? (
         <Text accessibilityLiveRegion="polite" style={caption}>
-          {note ?? MOBILE_COPY.approvalReconnecting}
+          {tShared(note) ?? MOBILE_COPY.approvalReconnecting}
         </Text>
       ) : null}
     </AskCard>

@@ -104,6 +104,7 @@ export function useFinishedThreadsReading(sources: HomeReadSources): HomeWidgetR
         ...(updatedAt === undefined ? {} : { at: updatedAt }),
         wholeAge: true,
         onOpen: open,
+        quietControls: true,
         controls: (
           <OctantButton
             aria-label={`${review === undefined ? "Open" : "Review"} ${title}`}

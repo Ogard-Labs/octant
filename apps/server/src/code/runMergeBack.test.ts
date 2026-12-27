@@ -320,6 +320,13 @@ describe("bringing a run home", () => {
     expect(mergeRun).not.toHaveBeenCalled();
   });
 
+  it("hands Git the caller's own say over whether it may still merge", async () => {
+    const { service, mergeRun } = harness();
+    const admissionCurrent = () => true;
+    await service.execute(ids.window as never, mergeCommand, { admissionCurrent });
+    expect(mergeRun).toHaveBeenCalledWith(expect.objectContaining({ current: admissionCurrent }));
+  });
+
   it("holds only the destination checkout against Office saves while merging", async () => {
     const { service, mergeRun } = harness();
     const saveBase = vi.fn(async () => true);

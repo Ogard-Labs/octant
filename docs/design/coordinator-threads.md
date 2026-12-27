@@ -34,7 +34,10 @@ Project to its own coordinator on first open, at expected version zero, in the
 same journal transaction as thread creation. Concurrent opens and restarts
 resolve the committed binding. Opening and reading start no provider turn.
 Existing named coordinators and planner designations keep their threads and
-proposals. The Project conversation consumes no named coordinator slot.
+proposals. The Project conversation consumes no named coordinator slot. It is
+the Project's one dedicated coordinator and offers no **New coordinator** of its
+own (maintainer decision, 2026-12-27). A named one starts from the sidebar, the
+palette or its shortcut.
 
 Questions are answered inline. Distinct executable assignments use separate
 workers, and revisions go to the original worker. Each confirmed assignment

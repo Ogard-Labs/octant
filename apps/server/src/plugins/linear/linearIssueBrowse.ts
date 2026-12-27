@@ -7,8 +7,11 @@ import {
   LINEAR_ISSUE_GET_BY_IDENTIFIER_OPERATION,
   LINEAR_ISSUE_GET_OPERATION,
   LINEAR_ISSUE_LIST_OPERATION,
+  LINEAR_ISSUE_ACTION_FACTS_OPERATION,
+  LINEAR_ISSUE_ASSIGN_OPERATION,
   LINEAR_ISSUE_COMMENT_OPERATION,
   LINEAR_ISSUE_CREATE_OPERATION,
+  LINEAR_ISSUE_LABELS_OPERATION,
   LINEAR_ISSUE_SET_STATE_OPERATION,
   LINEAR_ISSUE_WORKFLOW_OPERATION,
   type LinearIssueDetail,
@@ -20,8 +23,11 @@ import {
 } from "@octant/contracts/linear-issues";
 import type { IntegrationHostPort } from "@octant/plugin-host/ports/integration";
 import {
+  assignLinearIssue,
+  changeLinearIssueLabels,
   commentLinearIssue,
   createLinearIssue,
+  readLinearIssueActionFacts,
   readLinearIssueWorkflow,
   setLinearIssueState,
 } from "./linearIssueWrites";
@@ -146,6 +152,15 @@ export async function executeLinearIssueOperation(
   }
   if (operationId === LINEAR_ISSUE_CREATE_OPERATION) {
     return createLinearIssue(hostPort, input, signal);
+  }
+  if (operationId === LINEAR_ISSUE_ASSIGN_OPERATION) {
+    return assignLinearIssue(hostPort, input, signal);
+  }
+  if (operationId === LINEAR_ISSUE_LABELS_OPERATION) {
+    return changeLinearIssueLabels(hostPort, input, signal);
+  }
+  if (operationId === LINEAR_ISSUE_ACTION_FACTS_OPERATION) {
+    return readLinearIssueActionFacts(hostPort, input, signal);
   }
   return refused("Linear issue operations are not available.");
 }
@@ -609,6 +624,9 @@ export function linearIssueBrowseCapabilities(): ReadonlyArray<{
     { operationId: LINEAR_ISSUE_SET_STATE_OPERATION, available: true },
     { operationId: LINEAR_ISSUE_COMMENT_OPERATION, available: true },
     { operationId: LINEAR_ISSUE_CREATE_OPERATION, available: true },
+    { operationId: LINEAR_ISSUE_ASSIGN_OPERATION, available: true },
+    { operationId: LINEAR_ISSUE_LABELS_OPERATION, available: true },
+    { operationId: LINEAR_ISSUE_ACTION_FACTS_OPERATION, available: true },
   ];
 }
 

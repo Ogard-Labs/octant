@@ -109,8 +109,16 @@ html[data-octant-increased-contrast="true"] .octant-card {
   color: var(--oct-danger-fg);
 }
 
-.octant-status-chip[data-tone="held"] > svg {
+/* What waits on the person says so in its own ink on a faint wash of it, so
+   it is found at a glance; every other state's chip stays quiet. */
+.octant-status-chip[data-tone="held"],
+.octant-status-chip[data-tone="held"]:has(> svg) {
+  background: color-mix(in srgb, var(--oct-held-mark) 14%, transparent);
   color: var(--octant-warning-text);
+}
+
+.octant-status-chip[data-tone="held"] > svg {
+  color: var(--oct-held-mark);
 }
 
 .octant-status-chip[data-tone="progress"] > svg {
@@ -444,7 +452,7 @@ html[data-octant-reduced-motion="true"] .ask-card:not(.canvas-choice *) {
    edge while the person typed in it. */
 .oct-field[aria-invalid="true"],
 .oct-field[aria-invalid="true"]:is(:hover, :focus),
-html[data-octant-input="pointer"] .oct-field[aria-invalid="true"]:focus,
+html:not([data-octant-input="keyboard"]) .oct-field[aria-invalid="true"]:focus,
 :root[data-octant-style="mono"] .ask-card .oct-field[aria-invalid="true"]:focus {
   border-color: var(--destructive);
 }

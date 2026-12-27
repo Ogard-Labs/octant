@@ -6,6 +6,7 @@ import type {
   RecordedVoiceClip,
   VoiceRecorderStart,
 } from "./voiceRecorderPort";
+import { t, tShared } from "../language/translate";
 
 export type VoiceDictationView =
   | { readonly kind: "hidden" }
@@ -22,7 +23,7 @@ export interface VoiceDictationOptions {
   readonly startTimer?: (ms: number, fire: () => void) => () => void;
 }
 
-const MICROPHONE_DENIED = "Allow microphone access in Settings to dictate.";
+const MICROPHONE_DENIED = t("Allow microphone access in Settings to dictate.");
 
 /**
  * One composer's dictation: tap to record, tap again to send the clip to the
@@ -135,7 +136,8 @@ export class VoiceDictation {
     }
     if (started.status !== "recording") {
       this.#phase = "idle";
-      this.#notice = started.status === "denied" ? MICROPHONE_DENIED : "Could not start recording.";
+      this.#notice =
+        started.status === "denied" ? MICROPHONE_DENIED : t("Could not start recording.");
       this.#emit();
       return;
     }
@@ -164,17 +166,17 @@ export class VoiceDictation {
       });
       if (stopped === undefined || attempt !== this.#attempt) return;
       if (stopped.status === "failed") {
-        notice = "Could not finish the recording.";
+        notice = t("Could not finish the recording.");
       } else {
         const result = await this.#options.transcribe(stopped.clip);
         if (attempt !== this.#attempt) return;
         if (result.status === "refused") notice = refusalNotice(result);
-        else if (result.text.trim().length === 0) notice = "Nothing was heard in the recording.";
+        else if (result.text.trim().length === 0) notice = t("Nothing was heard in the recording.");
         else this.#options.appendToDraft(result.text);
       }
     } catch {
       if (attempt !== this.#attempt) return;
-      notice = "Could not transcribe the recording.";
+      notice = t("Could not transcribe the recording.");
     } finally {
       if (this.#recorderOwner === attempt) {
         await this.#enqueueRecorder(() => this.#discardIfOwned(attempt));
@@ -252,8 +254,8 @@ export function appendTranscript(scope: string, draft: string, transcript: strin
 function refusalNotice(refusal: Extract<MobileTranscriptionResult, { status: "refused" }>): string {
   if (refusal.retryAfterMs === undefined) return refusal.message;
   const minutes = Math.ceil(refusal.retryAfterMs / 60_000);
-  const wait = minutes <= 1 ? "a minute" : `${minutes} minutes`;
-  return `${refusal.message} You can dictate again in about ${wait}.`;
+  const wait = minutes <= 1 ? t("a minute") : t`${minutes} minutes`;
+  return t`${tShared(refusal.message)} You can dictate again in about ${wait}.`;
 }
 
 function startTimeout(ms: number, fire: () => void): () => void {

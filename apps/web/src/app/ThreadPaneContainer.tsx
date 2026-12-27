@@ -52,7 +52,7 @@ import {
 } from "../context/composerContextMeterScope";
 import type { useContextController } from "../context/useContextController";
 import type { NewTaskCreateFromSelection } from "../composer/useNewTaskPrompt";
-import type { RepositoryIssueRow } from "../github/readIssuesAcrossRepositories";
+import type { RepositoryIssueRow } from "@octant/client-runtime/github-issues-across-repositories";
 import type { useProjectController } from "../projects/useProjectController";
 import type { ProviderController } from "../providers/useProviderController";
 import { useFirstPartyPluginsEffective } from "../shell/firstPartyPluginsEffective";
@@ -150,7 +150,6 @@ export interface ThreadPaneContainerProps {
       | "openCodeWorkerBeside"
       | "openSelectedProject"
       | "openDraftInProject"
-      | "openCoordinatorDraftInProject"
       | "requestMoveToProject"
       | "requestPromoteScratchProject"
       | "openHome"
@@ -1062,9 +1061,6 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       onOpenProjectDestination={actions.openSelectedProject}
                       onNewThreadInProject={(projectId, options) =>
                         void openDraftInProject(projectId, options)
-                      }
-                      onNewCoordinatorInProject={(projectId) =>
-                        void actions.openCoordinatorDraftInProject(projectId)
                       }
                       onRequestMoveToProject={actions.requestMoveToProject}
                       onRequestPromoteScratchProject={actions.requestPromoteScratchProject}

@@ -81,11 +81,31 @@ export function useThreadSelection(items: ReadonlyArray<ThreadListItem>) {
     const action = threadSelectionActions(rows, new Date(), lastStanding).find(
       (entry) => entry.id === id,
     );
-    if (action === undefined) return;
+    // A custom snooze asks for its time first, and comes back as `snoozeUntil`.
+    if (action === undefined || action.run.kind === "ask-wake-time") return;
     end();
     void run(rows, action.run);
   };
-  return { keys, active, start, toggle, all, end, count: rows.length, actions, perform };
+  const snoozeUntil = (until: string) => {
+    const allowed = threadSelectionActions(rows, new Date(), lastStanding).some(
+      (entry) => entry.run.kind === "snooze",
+    );
+    if (!allowed) return;
+    end();
+    void run(rows, { kind: "snooze", until });
+  };
+  return {
+    keys,
+    active,
+    start,
+    toggle,
+    all,
+    end,
+    count: rows.length,
+    actions,
+    perform,
+    snoozeUntil,
+  };
 }
 
 export type ThreadSelection = ReturnType<typeof useThreadSelection>;

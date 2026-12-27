@@ -7,6 +7,8 @@ import {
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
 import { MOBILE_COPY } from "../copy";
+import { phoneFiles } from "../outbox/phoneFiles";
+import type { FileToKeep } from "../outbox/sealedFiles";
 import { readUriBytes } from "./thread/imageBytes";
 import { discardPickedCopy, pasteClipboardImage, pickAttachment } from "./thread/pickAttachment";
 import {
@@ -36,8 +38,10 @@ export function useNewThreadAttachments(input: {
   readonly mode: MobileAttachmentMode;
   readonly offer: MobileAttachmentOffer;
   readonly onError: (message: string) => void;
+  /** The message will wait on the phone, which has limits of its own. */
+  readonly waits?: boolean;
 }) {
-  const { mode, offer, onError } = input;
+  const { mode, offer, onError, waits = false } = input;
   const [held, setHeld] = useState<ReadonlyArray<HeldAttachment>>([]);
   const latest = useRef(held);
   latest.current = held;
@@ -54,17 +58,45 @@ export function useNewThreadAttachments(input: {
       }
     | undefined
   >(undefined);
-  useEffect(
-    () => () => {
-      for (const one of latest.current) if (one.uri !== undefined) discardPickedCopy(one.uri);
-    },
-    [],
-  );
+  // Being sealed for a thread that waits, so their copies are still needed.
+  const keeping = useRef(false);
+  const left = useRef(false);
+  useEffect(() => {
+    left.current = false;
+    return () => {
+      left.current = true;
+      if (!keeping.current) discardCopies(latest.current);
+    };
+  }, []);
+
+  /** Runs while the files are sealed for a thread that waits, even if the page closes. */
+  const whileKept = async <Kept>(keep: () => Promise<Kept>): Promise<Kept> => {
+    keeping.current = true;
+    try {
+      return await keep();
+    } finally {
+      keeping.current = false;
+      if (left.current) discardCopies(latest.current);
+    }
+  };
 
   const full = () => {
     if (latest.current.length < TURN_ATTACHMENT_LIMITS[mode]) return false;
     onError(MOBILE_COPY.attachLimit(TURN_ATTACHMENT_LIMITS[mode]));
     return true;
+  };
+
+  /** Said as the file is chosen, not once the message is written. */
+  const cannotWait = (displayName: string, copy: FileToKeep): boolean => {
+    if (!waits) return false;
+    const why = phoneFiles.refusal(
+      { displayName, copy },
+      latest.current.flatMap(({ bytes, uri }): ReadonlyArray<FileToKeep> =>
+        bytes !== undefined ? [{ bytes }] : uri === undefined ? [] : [{ uri }],
+      ),
+    );
+    if (why !== undefined) onError(why);
+    return why !== undefined;
   };
 
   const pick = async (source: MobileAttachmentSource) => {
@@ -90,6 +122,10 @@ export function useNewThreadAttachments(input: {
     }
     if (picked.status !== "picked") return;
     const id = globalThis.crypto.randomUUID();
+    if (cannotWait(picked.fileName ?? MOBILE_COPY.attachUnnamed, { uri: picked.uri })) {
+      discardPickedCopy(picked.uri);
+      return;
+    }
     setHeld((current) => [
       ...current,
       {
@@ -108,6 +144,7 @@ export function useNewThreadAttachments(input: {
       onError(MOBILE_COPY.attachClipboardEmpty);
       return;
     }
+    if (cannotWait(image.displayName, { bytes: image.bytes })) return;
     setHeld((current) => [
       ...current,
       {
@@ -214,5 +251,9 @@ export function useNewThreadAttachments(input: {
     setHeld(next);
   }, []);
 
-  return { held, pick, pasteImage, remove, upload, sent, takeAll, replaceAll };
+  return { held, pick, pasteImage, remove, upload, sent, takeAll, replaceAll, whileKept };
+}
+
+function discardCopies(held: ReadonlyArray<HeldAttachment>): void {
+  for (const one of held) if (one.uri !== undefined) discardPickedCopy(one.uri);
 }

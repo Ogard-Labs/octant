@@ -14,7 +14,7 @@ import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantListbox, OctantListboxOption, useOctantListbox } from "../ui/base/OctantListbox";
-import { describeGithubRemediation } from "../github/githubRemediation";
+import { describeGithubRemediation } from "@octant/client-runtime/github-remediation";
 import { parseGithubRepositoryReference } from "./githubRepositoryReference";
 import { repoSelectionKey } from "./githubBatchCloneModel";
 import { OctantAlert } from "../ui/base/OctantAlert";

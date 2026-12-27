@@ -38,7 +38,11 @@ vi.mock("react-native", () => ({
     createElement("div", { "data-testid": props.testID }, props.children),
   ActivityIndicator: () => createElement("span", null, "Checking"),
   Platform: { OS: "ios" },
-  StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },
+  StyleSheet: {
+    create: (styles: unknown) => styles,
+    flatten: (style: unknown) => Object.assign({}, ...[style].flat(9).filter(Boolean)),
+    hairlineWidth: 1,
+  },
   useWindowDimensions: () => ({ width: 390, height: 844, scale: 3, fontScale: 1 }),
 }));
 vi.mock("../ui/Icon", () => ({ Icon: () => null }));

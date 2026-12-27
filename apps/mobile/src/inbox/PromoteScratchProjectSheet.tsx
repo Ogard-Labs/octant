@@ -11,6 +11,7 @@ import { MOBILE_COPY } from "../copy";
 import { ToolButton } from "../ui/ToolButton";
 import { BottomSheet } from "../ui/BottomSheet";
 import { Text, TextInput } from "../ui/Text";
+import { t, tShared } from "../language/translate";
 
 export interface PromoteScratchProjectSheetProps {
   readonly visible: boolean;
@@ -48,7 +49,7 @@ export function PromoteScratchProjectSheet(props: PromoteScratchProjectSheetProp
   const submit = async () => {
     const trimmed = name.trim();
     if (trimmed.length === 0) {
-      setError("Choose a name for the Project.");
+      setError(t("Choose a name for the Project."));
       return;
     }
     if (busy) return;
@@ -70,7 +71,7 @@ export function PromoteScratchProjectSheet(props: PromoteScratchProjectSheetProp
         setError(result.message);
       }
     } catch {
-      setError("Could not turn this thread into a Project on this computer.");
+      setError(t("Could not turn this thread into a Project on this computer."));
     } finally {
       setBusy(false);
     }
@@ -114,7 +115,7 @@ export function PromoteScratchProjectSheet(props: PromoteScratchProjectSheetProp
             style={[styles.error, { color: colors.danger }]}
             testID="mobile-promote-scratch-error"
           >
-            {error}
+            {tShared(error)}
           </Text>
         )}
         <View style={styles.actions}>
@@ -127,7 +128,7 @@ export function PromoteScratchProjectSheet(props: PromoteScratchProjectSheetProp
           />
           <ToolButton
             disabled={busy}
-            label="Cancel"
+            label={t("Cancel")}
             onPress={onClose}
             testID="mobile-promote-scratch-cancel"
           />

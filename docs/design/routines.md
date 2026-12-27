@@ -794,14 +794,33 @@ host that could miss the handoff evidence.
   where the host can (the phone shows the card without Open). The desktop and
   web thread's Environment lists the routine in its Routines row, paused or
   not, as it lists any routine made from the thread. The phone has no
-  Environment, so its Work and Code thread screen shows a read-only
-  **Scheduled** list of the routines the thread set up (name, schedule, and
-  whether it is paused). A paired device may read routines, because the remote
-  route policy classifies an Automation list as a Project overview read and
-  forwards it for the device's own host, and it resumes and edits one as a
-  local window does (maintainer decision, 2026-11-12; not built yet: today it
-  may not, so a paused routine says to resume it at a window on this
-  computer).
+  Environment, so its thread details show a **Scheduled** list of the
+  automations the thread set up (name, schedule, and whether it is paused)
+  with Open, Pause or Resume, and Run now. A paired device reads, resumes and
+  edits a routine as a local window does (maintainer decision, 2026-11-12;
+  built, maintainer request, 2026-12-26), under the same checks: the host
+  refuses a device paired below Full, or by someone else, exactly what it
+  refused before, and the phone shows the host's own reason.
+  **On the phone.** Automations is a place of the phone app beside To-dos and
+  Usage (maintainer request, 2026-12-26). It lists every connected computer's
+  automations together, grouped by Needs you, Running, Scheduled, Paused,
+  Finished and Archived, with the schedule, the next run and the last result
+  on each row, and filters by words, status and computer. One automation
+  shows its schedule, task, where it runs, its access and its runs, opens a
+  run's thread, and offers Run now, Send now, Cancel run, Pause, Resume, Edit
+  and Archive, which asks first. The phone's form builds the same definition
+  as the computer's editor, from the same rules in `@octant/domain`
+  (`automation-center-model`, `automation-editor-form`,
+  `routine-schedule-form`): every save needs **I confirm these settings for
+  every run** again, and a change to an automation somebody changed since is
+  refused as stale. **Describe with Octant** reads a sentence into the form on
+  the phone itself, with no model call. The form offers what that host's
+  catalog offers, so a Code Project needs a thread with a managed worktree
+  there, as in the computer's editor. A computer whose Octant has no
+  automations route says it needs an update, one that refuses the device says
+  that, and one out of reach keeps what it last said, marked as such.
+  Workflows, webhook endpoints and arming a thread-finished wait stay in the
+  computer's own view.
   The host holds it, with no expiry, as a Proposal card in the stack above the
   thread's composer, listed and
   answerable only by the window or paired device whose turn raised it; with
@@ -1181,10 +1200,13 @@ host that could miss the handoff evidence.
   and holds finishes noticed past the lateness limit
   (`followUpLatenessLimitHours`, 24 hours default) as `missed` for the person to
   choose **Run now** (`run-missed-finish-wait`) or **Cancel**
-  (`cancel-finish-wait`). Clients that understand `thread-finished` pass
-  `?reads=thread-finished` on automation list, detail, and proposal reads so
-  older clients never see unknown trigger or proposal shapes, and the journal
-  store version advances on migration so older builds refuse downgrade.
+  (`cancel-finish-wait`). What a `thread-finished` trigger waits for is fixed
+  when it is armed: the computer's and the phone's editors show it without
+  fields, and an edit to the rest of the routine sends it back unchanged.
+  Clients that understand `thread-finished` pass `?reads=thread-finished` on
+  automation list, detail, and proposal reads so older clients never see
+  unknown trigger or proposal shapes, and the journal store version advances on
+  migration so older builds refuse downgrade.
 - **Asleep or offline.** The scheduler is an in-process timer in the running
   host over journaled definitions. The person may nominate one directly
   linked computer for [reminders and optional Wake on LAN](hub-and-spokes.md#wake-service).

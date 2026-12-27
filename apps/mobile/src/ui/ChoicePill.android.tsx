@@ -6,6 +6,9 @@ import { radii, typography, useTheme } from "../../design-system";
 import type { ChoicePillProps } from "./ChoicePill";
 import { Icon } from "./Icon";
 
+/** No option is called this, so the menu can tell the action from a choice. */
+const ACTION_ID = "choice-pill:action";
+
 /** A filter as a Material 3 dropdown chip backed by Compose's DropdownMenu. */
 export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
   const { colors, scheme } = useTheme();
@@ -63,13 +66,20 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
 
   return (
     <MenuView
-      actions={props.options.map((option): MenuAction => ({
-        id: option.id,
-        title: option.label,
-        state: option.id === props.selected ? "on" : "off",
-      }))}
+      actions={[
+        ...props.options.map((option): MenuAction => ({
+          id: option.id,
+          title: option.label,
+          state: option.id === props.selected ? "on" : "off",
+        })),
+        ...(props.action === undefined ? [] : [{ id: ACTION_ID, title: props.action.label }]),
+      ]}
       colorScheme={scheme}
       onPressAction={({ nativeEvent }) => {
+        if (nativeEvent.event === ACTION_ID) {
+          props.action?.onPress();
+          return;
+        }
         const matched = props.options.find((option) => option.id === nativeEvent.event);
         if (matched !== undefined) props.onSelect(matched.id);
       }}

@@ -132,7 +132,7 @@ export function threadRowState(props: {
   readonly waitingSince?: string | undefined;
   /**
    * What the waiting thread asks of the person, when the host said: a
-   * question reads "Input", so it is not mistaken for an approval.
+   * question wears the question mark, so it is not mistaken for an approval.
    */
   readonly awaitingKind?: "approval" | "user-input" | undefined;
   /** When the thread last moved, which a Needs-you row counts from. */
@@ -147,12 +147,11 @@ export function threadRowState(props: {
   if (status === undefined) return {};
   const statuses = sidebarThreadStatuses(facts);
   const followUp = props.followUp === true ? ["Follow-up"] : [];
-  // The group says Needs you. Its rows name what the person can answer.
-  const shown =
-    status === "attention"
-      ? ASK_PRESENTATION[props.awaitingKind ?? "approval"]
-      : THREAD_STATUS_PRESENTATION[status];
-  const word = shown.label;
+  // Whatever a thread asks, its state is Needs you. The glyph and the tooltip
+  // say which kind of request it is.
+  const ask = ASK_PRESENTATION[props.awaitingKind ?? "approval"];
+  const { label: word, tone } = THREAD_STATUS_PRESENTATION[status];
+  const glyph = status === "attention" ? ask.glyph : THREAD_STATUS_PRESENTATION[status].glyph;
   const age =
     status === "working"
       ? shortAgeSince(props.startedAt, now)
@@ -163,10 +162,9 @@ export function threadRowState(props: {
           : status === "limited"
             ? limitedAge(props.limited?.resetsAt, now)
             : undefined;
-  // The row shows the kind's glyph and word; its tooltip and accessible name
-  // put the group's name before that word, so the row is heard as waiting on
-  // the person and still by the word it shows.
-  const needsYou = `${SIDEBAR_THREAD_STATUS_LABEL.attention}: ${word.toLowerCase()}`;
+  // The row shows the state's word with the kind's glyph; its tooltip and
+  // accessible name add the kind after the word.
+  const needsYou = `${SIDEBAR_THREAD_STATUS_LABEL.attention}: ${ask.label.toLowerCase()}`;
   const text =
     status === "attention"
       ? needsYou
@@ -199,8 +197,8 @@ export function threadRowState(props: {
       text,
       word,
       ...(age === undefined ? {} : { age }),
-      tone: shown.tone,
-      glyph: shown.glyph,
+      tone,
+      glyph,
     },
     label,
   };

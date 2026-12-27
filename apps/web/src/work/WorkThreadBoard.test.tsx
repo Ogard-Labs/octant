@@ -259,7 +259,7 @@ describe("WorkThreadBoard", () => {
     expect(screen.getByText("Kept")).toBeVisible();
   });
 
-  it("shows the latest child-run line live under an executing task's title, or Working… before one reports", async () => {
+  it("shows the latest child-run line live under an executing task's title, and nothing before one reports", async () => {
     const reporting = card({ id: "01", status: "in-progress", title: "Reporting task" });
     const loadBoard = vi.fn(async () =>
       view([
@@ -277,7 +277,8 @@ describe("WorkThreadBoard", () => {
     expect(cardFor("Reporting task").querySelector(".board-card-live")).toHaveTextContent(
       "Reading the sources",
     );
-    expect(cardFor("Silent task").querySelector(".board-card-live")).toHaveTextContent("Working…");
+    // The column says it works; a line that only repeated it is not drawn.
+    expect(cardFor("Silent task").querySelector(".board-card-live")).toBeNull();
     expect(cardFor("Idle task").querySelector(".board-card-live")).toBeNull();
     expect(
       screen

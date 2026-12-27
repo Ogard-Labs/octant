@@ -107,6 +107,8 @@ import {
   pullRequestWorkThreadRefusalCopy,
 } from "./pullRequestPresentation";
 import { splitDescriptionWithTasks, toggleDescriptionTaskItem } from "./pullRequestTaskList";
+import { useTextScale } from "../ui/textSizes";
+import { t, tShared } from "../language/translate";
 
 function externalReviewSite(url: string): string | undefined {
   try {
@@ -158,22 +160,22 @@ const CHECK_PRESENTATION_STATE: Readonly<
 const CHECK_WORD: Readonly<
   Record<CodeProjectPullRequestDetailObserved["checks"][number]["state"], string>
 > = {
-  success: "Passing",
-  failure: "Failing",
-  pending: "Pending",
-  neutral: "Neutral",
-  unknown: "Unknown",
+  success: t("Passing"),
+  failure: t("Failing"),
+  pending: t("Pending"),
+  neutral: t("Neutral"),
+  unknown: t("Unknown"),
 };
 
 const REVIEW_WORD: Readonly<
   Record<CodeProjectPullRequestDetailObserved["reviews"][number]["state"], string>
 > = {
-  approved: "Approved",
-  "changes-requested": "Changes requested",
-  commented: "Commented",
-  dismissed: "Dismissed",
-  pending: "Pending",
-  unknown: "Unknown",
+  approved: t("Approved"),
+  "changes-requested": t("Changes requested"),
+  commented: t("Commented"),
+  dismissed: t("Dismissed"),
+  pending: t("Pending"),
+  unknown: t("Unknown"),
 };
 
 const MERGE_METHODS: ReadonlyArray<{
@@ -198,10 +200,13 @@ const DETAIL_TABS: ReadonlyArray<{ readonly id: PullRequestDetailTab; readonly l
 const REVIEW_ACTIONS = {
   "review-comment": {
     label: MOBILE_COPY.pullRequestSubmitCommentReview,
-    done: "Submitted review comments.",
+    done: t("Submitted review comments."),
   },
-  approve: { label: MOBILE_COPY.pullRequestApprove, done: "Approved the pull request." },
-  "request-changes": { label: MOBILE_COPY.pullRequestRequestChanges, done: "Requested changes." },
+  approve: { label: MOBILE_COPY.pullRequestApprove, done: t("Approved the pull request.") },
+  "request-changes": {
+    label: MOBILE_COPY.pullRequestRequestChanges,
+    done: t("Requested changes."),
+  },
 } as const;
 
 type ReviewKind = keyof typeof REVIEW_ACTIONS;
@@ -265,13 +270,14 @@ export function PullRequestDetailScreen(props: PullRequestDetailProps) {
     () => host && reviewScope(host, props.pullRequest),
     [host, props.pullRequest],
   );
-  if (!scope) return <ScreenHeader title="Computer unavailable" />;
+  if (!scope) return <ScreenHeader title={t("Computer unavailable")} />;
   return <PullRequestDetail key={JSON.stringify(scope)} {...props} scope={scope} />;
 }
 
 function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: ReviewScope }) {
   const { colors } = useTheme();
-  const { width, fontScale } = useWindowDimensions();
+  const { width } = useWindowDimensions();
+  const codeScale = useTextScale("code");
   const { health, transportForHost } = useMobileSession();
   const {
     rows: threadRows,
@@ -286,7 +292,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
   const prIdentity = `${hostId}:${pullRequestRef(switchTarget)}`;
   const gitlab = switchTarget.forge === "gitlab";
   const numberLabel = pullRequestNumber(switchTarget);
-  const noun = gitlab ? "merge request" : "pull request";
+  const noun = gitlab ? t("merge request") : t("pull request");
   const mayAct = !gitlab || hasFullForgeAccess(lastStanding(hostId));
   const healthStale = transport === undefined || hostHealthIsStale(hostId, health);
   const [snapshotStale, setSnapshotStale] = useState(props.pullRequest.hostStale === true);
@@ -399,7 +405,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
       } catch (caught) {
         if (loadGeneration.current !== run) return;
         setGuideError(
-          caught instanceof Error ? caught.message : "The review guide is unavailable.",
+          caught instanceof Error ? caught.message : t("The review guide is unavailable."),
         );
       } finally {
         if (loadGeneration.current === run) setGuideLoading(false);
@@ -425,7 +431,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
       setDetailView(undefined);
       setActionContext(undefined);
       setDetailError(
-        "The GitLab address changed. Return to Pull requests and open the merge request again.",
+        t("The GitLab address changed. Return to Pull requests and open the merge request again."),
       );
       return false;
     },
@@ -673,7 +679,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
   const title =
     observed !== undefined && observed.title.length > 0
       ? observed.title
-      : (row?.title ?? `${gitlab ? "Merge request" : "Pull request"} ${numberLabel}`);
+      : (row?.title ?? `${gitlab ? t("Merge request") : t("Pull request")} ${numberLabel}`);
   const headBranch = observed?.headBranch ?? row?.headBranch ?? "";
   const baseBranch = observed?.baseBranch ?? row?.baseBranch ?? "";
   const author = observed?.author ?? row?.author ?? "";
@@ -786,12 +792,12 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
     }
     const targetBase = stackBottom.baseBranch;
     Alert.alert(
-      "Rebase pull request stack?",
-      `Rebase ${String(stackLayers.length)} stacked pull requests onto ${targetBase} from #${String(stackBottom.number)} upward and force-push with lease?`,
+      t("Rebase pull request stack?"),
+      t`Rebase ${String(stackLayers.length)} stacked pull requests onto ${targetBase} from #${String(stackBottom.number)} upward and force-push with lease?`,
       [
-        { text: "Cancel", style: "cancel" },
+        { text: t("Cancel"), style: "cancel" },
         {
-          text: "Rebase stack",
+          text: t("Rebase stack"),
           onPress: () => {
             setRebaseBusy(true);
             setRebaseNotice(undefined);
@@ -826,7 +832,9 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                   ) {
                     setRebaseNotice({
                       tone: "refused",
-                      text: "Could not confirm the current head commit for every layer in the stack.",
+                      text: t(
+                        "Could not confirm the current head commit for every layer in the stack.",
+                      ),
                     });
                     return;
                   }
@@ -843,32 +851,30 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                 if (outcome.status === "rebased") {
                   const diverged =
                     outcome.divergedBranches.length > 0
-                      ? ` Local branches diverged: ${outcome.divergedBranches.join(", ")} — pull them before committing.`
+                      ? t` Local branches diverged: ${outcome.divergedBranches.join(", ")} — pull them before committing.`
                       : "";
                   setRebaseNotice({
                     tone: "done",
-                    text: `Rebased ${String(outcome.layers.length)} layers onto ${targetBase}.${diverged}`,
+                    text: t`Rebased ${String(outcome.layers.length)} layers onto ${targetBase}.${diverged}`,
                   });
                   await loadAll(true);
                 } else if (outcome.status === "up-to-date") {
                   setRebaseNotice({
                     tone: "done",
-                    text: `Stack is already up to date with ${targetBase}.`,
+                    text: t`Stack is already up to date with ${targetBase}.`,
                   });
                 } else if (outcome.status === "conflict") {
                   setRebaseNotice({
                     tone: "refused",
-                    text: `Conflict rebasing #${String(outcome.number)}${
-                      outcome.paths.length > 0 ? ` (${outcome.paths.slice(0, 3).join(", ")})` : ""
-                    }. Nothing was pushed; resolve on your computer.`,
+                    text: t`Conflict rebasing #${String(outcome.number)}${outcome.paths.length > 0 ? ` (${outcome.paths.slice(0, 3).join(", ")})` : ""}. Nothing was pushed; resolve on your computer.`,
                   });
                 } else if (outcome.status === "push-refused") {
                   setRebaseNotice({
                     tone: "refused",
                     text:
                       outcome.moved.length > 0
-                        ? `Push stopped after updating ${outcome.moved.map((n) => `#${String(n)}`).join(", ")}. Check remaining layers on your computer.`
-                        : "Push was refused by the remote; refresh and retry.",
+                        ? t`Push stopped after updating ${outcome.moved.map((n) => `#${String(n)}`).join(", ")}. Check remaining layers on your computer.`
+                        : t("Push was refused by the remote; refresh and retry."),
                   });
                 } else if (outcome.status === "refused") {
                   setRebaseNotice({
@@ -876,7 +882,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                     text:
                       "hostMessage" in outcome && outcome.hostMessage !== undefined
                         ? outcome.hostMessage
-                        : `Could not rebase stack (${outcome.reason}).`,
+                        : t`Could not rebase stack (${outcome.reason}).`,
                   });
                 } else {
                   setRebaseNotice({
@@ -884,7 +890,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                     text:
                       "hostMessage" in outcome && outcome.hostMessage !== undefined
                         ? outcome.hostMessage
-                        : "Rebase stack is unavailable right now.",
+                        : t("Rebase stack is unavailable right now."),
                   });
                 }
               } finally {
@@ -919,7 +925,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
     <ListNote
       icon="warning-outline"
       testID="mobile-pr-merge-skips"
-      text={confirmation.skipNotice}
+      text={tShared(confirmation.skipNotice)}
     />
   ) : null;
   const descriptionSegments = useMemo(
@@ -981,14 +987,14 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
   };
 
   const askAutoFix = (offer: { readonly kind: "on" | "off"; readonly threadId: string }) => {
-    const label = offer.kind === "on" ? "Turn on Auto-fix" : "Turn off Auto-fix";
+    const label = offer.kind === "on" ? t("Turn on Auto-fix") : t("Turn off Auto-fix");
     Alert.alert(
       `${label}?`,
       offer.kind === "on"
-        ? "The thread wakes when checks fail and can push fixes to this merge request."
-        : "The thread stops fixing failed checks. Previous changes stay in place.",
+        ? t("The thread wakes when checks fail and can push fixes to this merge request.")
+        : t("The thread stops fixing failed checks. Previous changes stay in place."),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: t("Cancel"), style: "cancel" },
         { text: label, onPress: () => changeBabysit(offer) },
       ],
     );
@@ -999,7 +1005,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
       ? Alert.alert(
           MOBILE_COPY.pullRequestBabysitOffTitle,
           gitlab
-            ? "The thread stops watching this merge request. Previous changes stay in place."
+            ? t("The thread stops watching this merge request. Previous changes stay in place.")
             : MOBILE_COPY.pullRequestBabysitOffBody,
           [
             { text: MOBILE_COPY.pullRequestBabysitCancel, style: "cancel" },
@@ -1013,7 +1019,9 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
       : Alert.alert(
           MOBILE_COPY.pullRequestBabysitOnTitle,
           gitlab
-            ? "The thread can push fixes and answer reviews on this merge request. Wait for which checks?"
+            ? t(
+                "The thread can push fixes and answer reviews on this merge request. Wait for which checks?",
+              )
             : MOBILE_COPY.pullRequestBabysitOnBody,
           [
             {
@@ -1042,7 +1050,9 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
     ) {
       setActionNotice({
         tone: "refused",
-        text: "That was not sent. A line starting with / would run a GitLab quick action. Reword that line.",
+        text: t(
+          "That was not sent. A line starting with / would run a GitLab quick action. Reword that line.",
+        ),
       });
       return;
     }
@@ -1063,7 +1073,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
         ) {
           setActionNotice({
             tone: "refused",
-            text: "Could not verify the merge request. Refresh before trying again.",
+            text: t("Could not verify the merge request. Refresh before trying again."),
           });
           return;
         }
@@ -1169,7 +1179,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
         content,
         ...(remove ? { remove: true } : {}),
       },
-      remove ? "Removed reaction." : "Added reaction.",
+      remove ? t("Removed reaction.") : t("Added reaction."),
     );
   };
 
@@ -1188,7 +1198,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
         ...(expectedBodySha256 === undefined ? {} : { expectedBodySha256 }),
         ...(expectedUpdatedAt === undefined ? {} : { expectedUpdatedAt }),
       },
-      "Updated task list.",
+      t("Updated task list."),
     );
   };
 
@@ -1218,7 +1228,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
     if (bodyChanged && expectedBodySha256 === undefined && expectedUpdatedAt === undefined) {
       setActionNotice({
         tone: "refused",
-        text: "Refresh the pull request before editing its description.",
+        text: t("Refresh the pull request before editing its description."),
       });
       return;
     }
@@ -1235,7 +1245,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
             }
           : {}),
       },
-      "Saved pull request changes.",
+      t("Saved pull request changes."),
       () => setEditSnapshot(undefined),
     );
   };
@@ -1469,7 +1479,10 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
   );
 
   const fileCount = observed?.files.length ?? 0;
-  const progress = `${reviewed.size} of ${fileCount} ${fileCount === 1 ? "file" : "files"} reviewed`;
+  const progress =
+    fileCount === 1
+      ? t`${reviewed.size} of ${fileCount} file reviewed`
+      : t`${reviewed.size} of ${fileCount} files reviewed`;
   const shownFiles = canReview ? visibleFiles : (observed?.files ?? []);
   const canMark = canReview && !actionBusy && pendingNewHeadSha === undefined;
   // Full-height native UnifiedDiff view when inspecting a single changed file.
@@ -1538,7 +1551,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                   testID="mobile-pr-mark-reviewed"
                 >
                   <Text style={styles.buttonText}>
-                    {reviewed.has(openedDiffPath) ? "Mark unreviewed" : "Mark reviewed"}
+                    {reviewed.has(openedDiffPath) ? t("Mark unreviewed") : t("Mark reviewed")}
                   </Text>
                 </Pressable>
               ) : null}
@@ -1547,7 +1560,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                   <Text style={styles.meta} accessibilityLiveRegion="polite">
                     {progress}
                   </Text>
-                  <Text style={styles.meta}>Tap a line to draft a comment.</Text>
+                  <Text style={styles.meta}>{t("Tap a line to draft a comment.")}</Text>
                 </View>
               ) : null}
               {failedChecksButton}
@@ -1566,7 +1579,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
               <Text style={styles.draftSummaryText} testID="mobile-pr-diff-draft-summary">
                 {MOBILE_COPY.pullRequestDraftCommentsCount(draftLineComments.length)}
               </Text>
-              <Text style={styles.draftSummaryText}>Review drafts</Text>
+              <Text style={styles.draftSummaryText}>{t("Review drafts")}</Text>
             </Pressable>
           ) : null}
           {staleDraftsInFile.length > 0 && !editing ? (
@@ -1609,7 +1622,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
               ) : null}
               {atDraftLimit ? (
                 <Text style={[styles.meta, { color: colors.danger }]}>
-                  {`A review can include up to ${MAX_CODE_PROJECT_PULL_REQUEST_REVIEW_LINE_COMMENTS} line comments.`}
+                  {t`A review can include up to ${MAX_CODE_PROJECT_PULL_REQUEST_REVIEW_LINE_COMMENTS} line comments.`}
                 </Text>
               ) : null}
               {staleFromHeadSha !== undefined ? (
@@ -1680,7 +1693,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
           <UnifiedDiff
             draftLineComments={currentHeadDraftLineComments}
             file={parsedFile}
-            key={JSON.stringify([reviewedHead, openedDiffPath, width, fontScale])}
+            key={JSON.stringify([reviewedHead, openedDiffPath, width, codeScale])}
             position={reviewDrafts.fileScroll(props.scope, reviewedHead, openedDiffPath)}
             onPressDraftComment={
               canReview && !editing && !actionBusy ? openDraftLineEditor : undefined
@@ -1755,7 +1768,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
   const reviewNoteLabel =
     draftLineComments.length === 0
       ? MOBILE_COPY.pullRequestReviewNotePlaceholder
-      : "Add a review note (optional)";
+      : t("Add a review note (optional)");
   const postReview = () => {
     if (reviewPreview === undefined || confirmBlocked) return;
     const { kind, headSha } = reviewPreview;
@@ -1772,7 +1785,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
       kind === "review-comment"
         ? { ...target, kind, comments }
         : { ...target, kind, ...(comments.length === 0 ? {} : { comments }) },
-      gitlab && kind === "approve" ? "Approved the merge request." : REVIEW_ACTIONS[kind].done,
+      gitlab && kind === "approve" ? t("Approved the merge request.") : REVIEW_ACTIONS[kind].done,
       () => {
         const current = readDraft();
         if (current?.headSha !== headSha) return;
@@ -1792,7 +1805,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
       <View style={styles.formBox}>
         {editingLineTarget ? (
           <ListRow
-            label="Finish line comment"
+            label={t("Finish line comment")}
             detail={`${editingLineTarget.path}:${editingLineTarget.line}`}
             onPress={() => setOpenedDiffPath(editingLineTarget.path)}
             testID="mobile-pr-resume-line"
@@ -1883,8 +1896,8 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
         ) : null}
         {staleNote && draft.note ? (
           <ListRow
-            label="Use note on this commit"
-            detail={`Written on ${draft.note.headSha.slice(0, 7)}. Check the changes before posting.`}
+            label={t("Use note on this commit")}
+            detail={t`Written on ${draft.note.headSha.slice(0, 7)}. Check the changes before posting.`}
             disabled={actionBusy}
             onPress={() => change({ note: { headSha: reviewedHead, body: reviewNote } })}
             testID="mobile-pr-keep-review-note"
@@ -1901,7 +1914,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
           placeholderTextColor={colors.textTertiary}
           style={styles.textarea}
           testID="mobile-pr-review-note-input"
-          value={reviewNote}
+          value={tShared(reviewNote)}
         />
         <View style={styles.actionBar}>
           {reviewActions.map((kind) => {
@@ -2026,18 +2039,18 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                 accessibilityRole="link"
                 onPress={() => {
                   Alert.alert(
-                    `Open on ${externalSite}?`,
-                    `Open ${noun} ${numberLabel} on ${externalSite} in your browser?`,
+                    t`Open on ${externalSite}?`,
+                    t`Open ${noun} ${numberLabel} on ${externalSite} in your browser?`,
                     [
-                      { text: "Cancel", style: "cancel" },
-                      { text: "Open", onPress: () => void Linking.openURL(observed.url) },
+                      { text: t("Cancel"), style: "cancel" },
+                      { text: t("Open"), onPress: () => void Linking.openURL(observed.url) },
                     ],
                   );
                 }}
                 style={styles.button}
                 testID="mobile-pr-open-external"
               >
-                <Text style={styles.buttonText}>{`Open on ${externalSite}`}</Text>
+                <Text style={styles.buttonText}>{t`Open on ${externalSite}`}</Text>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
@@ -2052,7 +2065,9 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                 style={styles.button}
                 testID="mobile-pr-copy-link"
               >
-                <Text style={styles.buttonText}>{linkCopied ? "Link copied" : "Copy link"}</Text>
+                <Text style={styles.buttonText}>
+                  {linkCopied ? t("Link copied") : t("Copy link")}
+                </Text>
               </Pressable>
             </View>
           ) : null}
@@ -2081,7 +2096,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
 
         {detailError !== undefined ? (
           <ListSection testID="mobile-pr-detail-error">
-            <ListNote last text={detailError} tone={colors.danger} />
+            <ListNote last text={tShared(detailError)} tone={colors.danger} />
           </ListSection>
         ) : null}
 
@@ -2102,7 +2117,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
 
         {skipNotice && !(tab === "overview" && confirmation) ? (
           <ListSection testID="mobile-pr-test-skips">
-            <ListNote icon="warning-outline" last text={skipNotice} />
+            <ListNote icon="warning-outline" last text={tShared(skipNotice)} />
           </ListSection>
         ) : null}
 
@@ -2135,7 +2150,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                       <View key={`tasks-${segIndex}`} style={{ gap: 2 }}>
                         {segment.items.map((task) => (
                           <Pressable
-                            accessibilityLabel={`${task.checked ? "Checked" : "Unchecked"}: ${task.text}`}
+                            accessibilityLabel={`${task.checked ? t("Checked") : t("Unchecked")}: ${task.text}`}
                             accessibilityRole="checkbox"
                             accessibilityState={{ checked: task.checked }}
                             disabled={gitlab || hostStale || actionBusy}
@@ -2338,7 +2353,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                     testID="mobile-pr-checks-open-sheet"
                   >
                     <Text style={[styles.meta, { color: colors.accent, fontWeight: "600" }]}>
-                      {`All checks (${String(sortedObservedChecks.length)})`}
+                      {t`All checks (${String(sortedObservedChecks.length)})`}
                     </Text>
                   </Pressable>
                 </View>
@@ -2390,7 +2405,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                   />
                 ))
               ) : checks === undefined ? (
-                <ListNote last text="No checks observed." tone={colors.textSecondary} />
+                <ListNote last text={t("No checks observed.")} tone={colors.textSecondary} />
               ) : null}
             </ListSection>
 
@@ -2429,13 +2444,13 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                   !isStackBottom && stackBottom !== undefined ? (
                     <ListNote
                       last
-                      text={`Merge the stack from its bottom, ${pullRequestNumber(stackBottom)}.`}
+                      text={t`Merge the stack from its bottom, ${pullRequestNumber(stackBottom)}.`}
                       tone={colors.textSecondary}
                     />
                   ) : stackTooLong ? (
                     <ListNote
                       last
-                      text={`A stack merges up to ${MAX_CODE_PROJECT_PULL_REQUEST_STACK_MERGE} layers in one step.`}
+                      text={t`A stack merges up to ${MAX_CODE_PROJECT_PULL_REQUEST_STACK_MERGE} layers in one step.`}
                       tone={colors.textSecondary}
                     />
                   ) : merge.step?.kind === "confirm-stack" ? (
@@ -2469,7 +2484,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                       {!gitlab ? (
                         <ListRow
                           accessory="none"
-                          label={rebaseBusy ? "Rebasing stack…" : "Rebase stack"}
+                          label={rebaseBusy ? t("Rebasing stack…") : t("Rebase stack")}
                           labelTone={colors.accent}
                           onPress={
                             rebaseBusy || merge.step !== undefined
@@ -2520,7 +2535,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                   <View style={styles.labelsWrap}>
                     {requestedReviewers.map((login) => (
                       <Pressable
-                        accessibilityLabel={`Remove reviewer ${login}`}
+                        accessibilityLabel={t`Remove reviewer ${login}`}
                         accessibilityRole="button"
                         disabled={hostStale || actionBusy || merged}
                         key={login}
@@ -2532,7 +2547,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                               add: [],
                               remove: [login],
                             },
-                            `Removed reviewer ${login}.`,
+                            t`Removed reviewer ${login}.`,
                           )
                         }
                         style={styles.labelChip}
@@ -2564,7 +2579,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                           <View style={styles.actionBar}>
                             {candidateReviewers.map((login) => (
                               <Pressable
-                                accessibilityLabel={`Request review from ${login}`}
+                                accessibilityLabel={t`Request review from ${login}`}
                                 accessibilityRole="button"
                                 disabled={actionBusy}
                                 key={login}
@@ -2576,7 +2591,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                                       add: [login],
                                       remove: [],
                                     },
-                                    `Requested review from ${login}.`,
+                                    t`Requested review from ${login}.`,
                                   )
                                 }
                                 style={styles.labelChip}
@@ -2614,7 +2629,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                                   add: [login],
                                   remove: [],
                                 },
-                                `Requested review from ${login}.`,
+                                t`Requested review from ${login}.`,
                                 () => setReviewerInput(""),
                               );
                             }}
@@ -2681,7 +2696,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                   <ListNote
                     last={hostStale}
                     testID="mobile-pr-work-on-pr-notice"
-                    text={workThreadNotice}
+                    text={tShared(workThreadNotice)}
                     tone={colors.danger}
                   />
                 ) : null}
@@ -2718,11 +2733,11 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
               <ListSection
                 footer={MOBILE_COPY.pullRequestBabysitHelp}
                 testID="mobile-pr-babysit-section"
-                title={gitlab ? "Auto-fix and Babysit" : MOBILE_COPY.pullRequestSectionBabysit}
+                title={gitlab ? t("Auto-fix and Babysit") : MOBILE_COPY.pullRequestSectionBabysit}
               >
                 <ListRow
                   icon="construct-outline"
-                  label={fixingOnly ? "Auto-fix is on" : babysitStatusLabel(row)}
+                  label={fixingOnly ? t("Auto-fix is on") : babysitStatusLabel(row)}
                   last={babysitOffers.length === 0 && babysitNotice === undefined}
                   testID="mobile-pr-babysit"
                 />
@@ -2733,8 +2748,8 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                         accessory="none"
                         label={
                           offer.kind === "off"
-                            ? "Turn off Auto-fix"
-                            : `Auto-fix with ${formatScreenshotSafeLabel(offer.title)}`
+                            ? t("Turn off Auto-fix")
+                            : t`Auto-fix with ${formatScreenshotSafeLabel(offer.title)}`
                         }
                         labelTone={offer.kind === "off" ? colors.danger : colors.accent}
                         last={offer.kind === "off" && !babysitNotice}
@@ -2762,13 +2777,15 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                         testID={`mobile-pr-babysit-${offer.kind}-${offer.threadId}`}
                       />
                     ))}
-                {babysitNotice === undefined ? null : <ListNote last text={babysitNotice} />}
+                {babysitNotice === undefined ? null : (
+                  <ListNote last text={tShared(babysitNotice)} />
+                )}
               </ListSection>
             ) : null}
 
             {gitlab && !mergeTarget && merge.notice ? (
               <ListSection>
-                <ListNote testID="mobile-pr-merge-notice" last text={merge.notice} />
+                <ListNote testID="mobile-pr-merge-notice" last text={tShared(merge.notice)} />
               </ListSection>
             ) : null}
             {mergeTarget === undefined ||
@@ -2787,7 +2804,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                   <ListRow
                     accessory="none"
                     icon="refresh-outline"
-                    label="Refresh merge options"
+                    label={t("Refresh merge options")}
                     labelTone={colors.accent}
                     last={!merge.notice}
                     onPress={refreshing ? undefined : () => void loadAll(true)}
@@ -2876,7 +2893,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                   </View>
                 )}
                 {merge.notice === undefined ? null : (
-                  <ListNote last testID="mobile-pr-merge-notice" text={merge.notice} />
+                  <ListNote last testID="mobile-pr-merge-notice" text={tShared(merge.notice)} />
                 )}
               </ListSection>
             )}
@@ -2888,7 +2905,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
             <ListSection
               footer={
                 observed?.diffTruncated === true
-                  ? "The diff hit the host's limit; later lines or files may be missing."
+                  ? t("The diff hit the host's limit; later lines or files may be missing.")
                   : undefined
               }
               testID="mobile-pr-files"
@@ -2908,7 +2925,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                 <>
                   {canReview ? (
                     <ListRow
-                      label={draft.hideReviewed ? "Show all files" : "Hide reviewed"}
+                      label={draft.hideReviewed ? t("Show all files") : t("Hide reviewed")}
                       detail={progress}
                       labelTone={colors.accent}
                       accessory="none"
@@ -2922,7 +2939,11 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                       key={file.path}
                       label={file.path}
                       accessory={reviewed.has(file.path) ? "check" : "chevron"}
-                      accessibilityLabel={`${file.path}, ${reviewed.has(file.path) ? "reviewed, " : ""}${diffstatText(file.additions, file.deletions)}`}
+                      accessibilityLabel={
+                        reviewed.has(file.path)
+                          ? t`${file.path}, reviewed, ${diffstatText(file.additions, file.deletions)}`
+                          : `${file.path}, ${diffstatText(file.additions, file.deletions)}`
+                      }
                       last={index === shownFiles.length - 1}
                       onPress={() => setOpenedDiffPath(file.path)}
                       testID={`mobile-pr-file-${index}`}
@@ -2970,7 +2991,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
         {tab === "conversation" ? (
           <>
             {draftLineComments.length > 0 && reviewForm !== null ? (
-              <ListSection title="Your review">{reviewForm}</ListSection>
+              <ListSection title={t("Your review")}>{reviewForm}</ListSection>
             ) : null}
             <ListSection
               testID="mobile-pr-conversation"
@@ -2994,7 +3015,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                       <View style={styles.timelineWho}>
                         <Text style={styles.timelineAuthor}>
                           {formatScreenshotSafeLabel(
-                            item.author.length === 0 ? "Unknown reviewer" : item.author,
+                            item.author.length === 0 ? t("Unknown reviewer") : item.author,
                           )}
                         </Text>
                         <Text style={styles.timelineState}>{REVIEW_WORD[item.state]}</Text>
@@ -3018,10 +3039,10 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                       <View style={styles.timelineWho}>
                         <Text style={styles.timelineAuthor}>
                           {formatScreenshotSafeLabel(
-                            item.author.length === 0 ? "Unknown author" : item.author,
+                            item.author.length === 0 ? t("Unknown author") : item.author,
                           )}
                         </Text>
-                        <Text style={styles.timelineState}>commented</Text>
+                        <Text style={styles.timelineState}>{t("commented")}</Text>
                       </View>
                       {item.body.trim().length > 0 ? (
                         <PullRequestMarkdown text={item.body} />
@@ -3042,9 +3063,11 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
             </ListSection>
 
             {orphanReplies.length ? (
-              <ListSection title="Unsent replies" testID="mobile-pr-unavailable-replies">
+              <ListSection title={t("Unsent replies")} testID="mobile-pr-unavailable-replies">
                 <ListNote
-                  text="These threads are no longer open here. You can copy or discard your replies."
+                  text={t(
+                    "These threads are no longer open here. You can copy or discard your replies.",
+                  )}
                   tone={colors.textSecondary}
                 />
                 {orphanReplies.map((reply) => (
@@ -3057,7 +3080,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                       onPress={() => setReply(reply.id, undefined)}
                       style={styles.button}
                     >
-                      <Text style={styles.buttonDangerText}>Discard reply</Text>
+                      <Text style={styles.buttonDangerText}>{t("Discard reply")}</Text>
                     </Pressable>
                   </View>
                 ))}
@@ -3072,7 +3095,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                   <View key={thread.id} style={styles.timelineItem}>
                     <Text style={styles.meta}>
                       {[
-                        thread.path === "" ? "General" : thread.path,
+                        thread.path === "" ? t("General") : thread.path,
                         thread.outdated ? "outdated" : undefined,
                         thread.author === "" ? undefined : formatScreenshotSafeLabel(thread.author),
                       ]
@@ -3109,7 +3132,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                                   reviewThreadId: thread.id,
                                   body: reply.body.trim(),
                                 },
-                                "Posted your reply.",
+                                t("Posted your reply."),
                                 () => {
                                   if (readDraft()?.replies.includes(reply))
                                     setReply(thread.id, undefined);
@@ -3167,14 +3190,14 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                   <View style={styles.labelsWrap}>
                     {readContext.labels.map((labelName) => (
                       <Pressable
-                        accessibilityLabel={`Remove label ${labelName}`}
+                        accessibilityLabel={t`Remove label ${labelName}`}
                         accessibilityRole="button"
                         disabled={actionBusy || merged}
                         key={labelName}
                         onPress={() =>
                           void runAction(
                             { kind: "labels", ...targetPayload, add: [], remove: [labelName] },
-                            `Removed label ${labelName}.`,
+                            t`Removed label ${labelName}.`,
                           )
                         }
                         style={styles.labelChip}
@@ -3199,14 +3222,14 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                       <View style={styles.labelsWrap}>
                         {availableLabels.map((labelName) => (
                           <Pressable
-                            accessibilityLabel={`Add label ${labelName}`}
+                            accessibilityLabel={t`Add label ${labelName}`}
                             accessibilityRole="button"
                             disabled={actionBusy}
                             key={labelName}
                             onPress={() =>
                               void runAction(
                                 { kind: "labels", ...targetPayload, add: [labelName], remove: [] },
-                                `Added label ${labelName}.`,
+                                t`Added label ${labelName}.`,
                               )
                             }
                             style={styles.labelChip}
@@ -3250,7 +3273,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                       onPress={() =>
                         void runAction(
                           { kind: "comment", ...targetPayload, body: commentDraft.trim() },
-                          "Posted your comment.",
+                          t("Posted your comment."),
                           () => {
                             if (readDraft()?.comment === commentDraft) change({ comment: "" });
                           },
@@ -3281,8 +3304,8 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                     label={
                       gitlab
                         ? closed
-                          ? "Reopen merge request"
-                          : "Close merge request"
+                          ? t("Reopen merge request")
+                          : t("Close merge request")
                         : closed
                           ? MOBILE_COPY.pullRequestReopenAction
                           : MOBILE_COPY.pullRequestCloseAction
@@ -3297,7 +3320,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                               closed
                                 ? { kind: "reopen", ...targetPayload }
                                 : { kind: "close", ...targetPayload },
-                              `${closed ? "Reopened" : "Closed"} the ${noun}.`,
+                              closed ? t`Reopened the ${noun}.` : t`Closed the ${noun}.`,
                             )
                     }
                     testID={closed ? "mobile-pr-action-reopen" : "mobile-pr-action-close"}
@@ -3319,7 +3342,7 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
 
         {!gitlab && tab === "guide" ? (
           <PullRequestGuideSection
-            error={guideError}
+            error={tShared(guideError)}
             loading={guideLoading}
             onOpenFile={(path) => setOpenedDiffPath(path)}
             view={guideView}
@@ -3330,7 +3353,9 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
         visible={reviewPreview !== undefined}
         onClose={() => setReviewPreview(undefined)}
         title={
-          reviewPreview === undefined ? "Confirm review" : REVIEW_ACTIONS[reviewPreview.kind].label
+          reviewPreview === undefined
+            ? t("Confirm review")
+            : REVIEW_ACTIONS[reviewPreview.kind].label
         }
         testID="mobile-pr-review-preview"
       >
@@ -3351,9 +3376,9 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
               </View>
             ))}
             {confirmBlocked ? (
-              <Text style={[styles.meta, { color: colors.danger }]}>
-                Close this preview and refresh the {noun} before posting.
-              </Text>
+              <Text
+                style={[styles.meta, { color: colors.danger }]}
+              >{t`Close this preview and refresh the ${noun} before posting.`}</Text>
             ) : null}
             <View style={styles.actionBar}>
               <Pressable
@@ -3375,7 +3400,9 @@ function PullRequestDetail(props: PullRequestDetailProps & { readonly scope: Rev
                 ]}
                 testID="mobile-pr-review-confirm"
               >
-                <Text style={[styles.buttonText, styles.buttonPrimaryText]}>Post review</Text>
+                <Text style={[styles.buttonText, styles.buttonPrimaryText]}>
+                  {t("Post review")}
+                </Text>
               </Pressable>
             </View>
           </ScrollView>

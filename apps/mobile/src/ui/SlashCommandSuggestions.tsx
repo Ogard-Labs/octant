@@ -5,6 +5,7 @@ import { Text } from "./Text";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { hapticSelect } from "./haptics";
 import { matchingSlashCommands, slashCommandQuery } from "./slashCommands";
+import { t, tShared } from "../language/translate";
 
 export interface SlashCommandSuggestionsProps {
   /** What the draft says so far. */
@@ -57,13 +58,14 @@ export function SlashCommandSuggestions(props: SlashCommandSuggestionsProps) {
       testID="mobile-slash-suggestions"
     >
       {matches.map((command) => {
-        const owner = props.providerLabel.length === 0 ? undefined : `${props.providerLabel}'s own`;
+        const owner =
+          props.providerLabel.length === 0 ? undefined : t`${props.providerLabel}'s own`;
         const detail = [owner, command.argumentHint, command.description]
           .filter((part) => part !== undefined && part.length > 0)
           .join(" · ");
         return (
           <Pressable
-            accessibilityLabel={`/${command.name}, ${detail}`}
+            accessibilityLabel={`/${command.name}, ${tShared(detail)}`}
             accessibilityRole="button"
             key={command.name}
             onPress={() => {
@@ -75,7 +77,7 @@ export function SlashCommandSuggestions(props: SlashCommandSuggestionsProps) {
           >
             <Text numberOfLines={1} style={styles.name}>{`/${command.name}`}</Text>
             <Text numberOfLines={2} style={styles.detail}>
-              {detail}
+              {tShared(detail)}
             </Text>
           </Pressable>
         );

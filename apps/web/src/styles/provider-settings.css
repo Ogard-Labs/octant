@@ -25,27 +25,6 @@
   margin-top: 2px;
 }
 
-/* Readiness in words. Colour marks only the states that need attention, so a
-   list of ready providers reads as quiet text rather than a row of chips. */
-.prov-state {
-  color: var(--oct-meta);
-  font-size: var(--oct-text-xs);
-  line-height: 1.4;
-  white-space: nowrap;
-}
-
-.prov-state[data-tone="ok"] {
-  color: var(--oct-success-fg);
-}
-
-.prov-state[data-tone="warn"] {
-  color: var(--octant-warning-text);
-}
-
-.prov-state[data-tone="danger"] {
-  color: var(--oct-danger-fg);
-}
-
 .provider-settings h2,
 .provider-settings h3,
 .provider-settings h4,

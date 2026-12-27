@@ -122,6 +122,7 @@ export * from "./mobileThreadViewsClient";
 export * from "./mobileTurnControlClient";
 export * from "./mobileTranscriptSearchClient";
 export * from "./mobileAttachmentClient";
+export * from "./mobileWaitingThreadClient";
 export * from "./mobileAttachmentPictureClient";
 export * from "./mobileFileMentionClient";
 export * from "./mobileFilePreviewClient";
@@ -140,6 +141,8 @@ export * from "./mobileCodeOperationsClient";
 export * from "./mobilePullRequestsClient";
 export * from "./coordinatorProposalApproval";
 export * from "./mobileThreadPanesClient";
+export * from "./mobileCodeCommitClient";
+export * from "./mobileCodeBranchesClient";
 export * from "./mobileSubagentsClient";
 export * from "./threadRoutineReceipts";
 export * from "./mobileThreadRoutinesClient";
@@ -168,6 +171,7 @@ export * from "./mobileConnectorSignInClient";
 export * from "./zenClient";
 export * from "./workspacePresetClient";
 export * from "./providerUsageHistoryClient";
+export * from "./providerUsageHistoryReading";
 
 export { createGitHistoryClient, type GitHistoryClient } from "./gitHistoryClient";
 
@@ -181,7 +185,9 @@ export * from "./threadReadOutbox";
 export * from "./threadReadPositionClient";
 export * from "./providerLimitWindow";
 export * from "./mobileUsageLimitsClient";
+export * from "./mobileGoalClient";
 export * from "./mobilePlanClient";
+export * from "./mobileSideChatClient";
 export { searchMobileTrackerMentions } from "./trackerMentionSearchClient";
 export {
   AndroidToolchainClientFailure,

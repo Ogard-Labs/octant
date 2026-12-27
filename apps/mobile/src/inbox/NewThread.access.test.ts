@@ -51,6 +51,7 @@ vi.mock("./useThreadViews", async (importOriginal) => {
 vi.mock("../outbox/OutboxContext", () => ({
   OutboxProvider: (props: { readonly children: unknown }) => props.children,
   useOutbox: () => ({ waitingFor: () => [] }),
+  useOutboxIfAny: () => undefined,
 }));
 vi.mock("@octant/client-runtime", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@octant/client-runtime")>()),
@@ -204,6 +205,7 @@ it("keeps existing threads openable while the placement host refuses new threads
             onOpenThread: opened,
             onOpenThreads: noop,
             onOpenTodos: noop,
+            onOpenAutomations: noop,
             onOpenWorkspace: noop,
             onOpenConnect: noop,
             onScanToPair: noop,

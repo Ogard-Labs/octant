@@ -5,6 +5,7 @@ import type {
 } from "@octant/client-runtime";
 
 import type { MobileHostRegistration } from "../hosts/HostRegistry";
+import { t } from "../language/translate";
 
 type SlotConnection = Pick<
   RemoteConnection,
@@ -110,7 +111,9 @@ export function createStableTransports(): (
               const live = connection.session();
               if (live === undefined || !sessions.has(live)) {
                 return new Response(
-                  JSON.stringify({ error: "The paired session changed. Check for updates again." }),
+                  JSON.stringify({
+                    error: t("The paired session changed. Check for updates again."),
+                  }),
                   { status: 401 },
                 );
               }

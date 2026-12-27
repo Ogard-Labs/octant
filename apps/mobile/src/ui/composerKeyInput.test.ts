@@ -43,14 +43,9 @@ describe("composer hardware keyboard Return and Shift-Return handling", () => {
     ).toBe("newline");
   });
 
-  it("allows Command-Return to send when a draft is ready", () => {
-    expect(
-      classifyComposerKeyPress({
-        key: "Enter",
-        metaKey: true,
-        canSend: true,
-        hardwareKeyboard: false,
-      }),
-    ).toBe("send");
+  it.each(["metaKey", "ctrlKey"] as const)("makes Return with %s the other send", (modifier) => {
+    const press = { key: "Enter", [modifier]: true, hardwareKeyboard: false };
+    expect(classifyComposerKeyPress({ ...press, canSend: true })).toBe("send-other");
+    expect(classifyComposerKeyPress({ ...press, canSend: false })).toBe("ignore");
   });
 });

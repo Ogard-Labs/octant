@@ -1666,6 +1666,12 @@ export const AutomationSummary = Schema.Struct({
   mode: AutomationMode,
   projectId: ProjectId,
   lifecycle: AutomationLifecycle,
+  /**
+   * Why the host paused it, when the host did. A list needs it: a routine the
+   * person paused and one stopped by a refusal are both `paused`, and only the
+   * second waits for them. Absent from an older host.
+   */
+  blockedReason: Schema.optional(AutomationBlockReason),
   definitionRevision: AutomationDefinitionRevision,
   /**
    * What this automation runs on. A row has to say what a routine *does*, and
