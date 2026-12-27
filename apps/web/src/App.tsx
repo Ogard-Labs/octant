@@ -7127,7 +7127,18 @@ function LaunchedShell(
     if (dockThread !== undefined && browserPagesInDock) restoreBrowserCard(dockThread.threadId);
     pendingDockFocus.current = dockOpener.current;
     setPanelAskedIn(undefined);
-    setActivePaneDockVisible(false);
+    hidePanel();
+  }
+  /**
+   * Puts the side panel out of sight with its tools. Environment is the
+   * thread's own card and none of them, so an open one stays as it was.
+   */
+  function hidePanel() {
+    if (!isNarrow && displayedDockState.tabs.some((tab) => tab.surface === "environment")) {
+      setPanelHeldBack(true);
+    } else {
+      setActivePaneDockVisible(false);
+    }
   }
   function closeBottomPanel(restoreFocus = true) {
     // Closing is a decision about this thread's panel, so its entry goes with
@@ -7291,7 +7302,7 @@ function LaunchedShell(
           if (dockThread !== undefined && browserPagesInDock) {
             restoreBrowserCard(dockThread.threadId);
           }
-          setActivePaneDockVisible(false);
+          hidePanel();
           return;
         }
         closeToolTab(
@@ -7391,13 +7402,7 @@ function LaunchedShell(
     if (dockThread !== undefined) {
       restoreBrowserCard(dockThread.threadId);
     }
-    // Environment's card stays open beside the hidden panel.
-    if (!isNarrow && displayedDockState.tabs.some((tab) => tab.surface === "environment")) {
-      setPanelAskedIn(undefined);
-      setPanelHeldBack(true);
-    } else {
-      closeDock();
-    }
+    closeDock();
   }
   /**
    * Hides the Browser from the bottom panel without closing its tab or ending
@@ -7508,12 +7513,12 @@ function LaunchedShell(
   }, [projectController.activeProject]);
   // Focus returns to the dock's opener once the dock is closed.
   useEffect(() => {
-    if (dockVisible) return;
+    if (dockVisible && !panelHeldBack) return;
     const pending = pendingDockFocus.current;
     if (pending === undefined) return;
     pendingDockFocus.current = undefined;
     focusLogicalOpener(pending);
-  }, [dockVisible]);
+  }, [dockVisible, panelHeldBack]);
   useEffect(() => {
     setPreviewContextWidth(undefined);
   }, [controller.settings?.contextSidebarWidth]);

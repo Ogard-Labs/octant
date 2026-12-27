@@ -1302,9 +1302,13 @@ panel's does.
    the thread a second time, and where the thread had no width to spare it hid
    the tool the person had just opened; as one line of facts under the header,
    which it was for a day, it had to be opened before it could be used.
-3. Otherwise measure the focused pane. At the default size, reserve 328px
+3. Otherwise measure the focused pane. Where the empty margin beside a centred
+   conversation holds the card (its 328px and 24px of clearance), it stands
+   there and takes no track, so opening and closing it moves nothing. Why: in
+   a wide window the conversation stepped 170px aside for a card that had
+   390px of empty margin beside it. In a narrower pane, reserve 328px
    for Environment and 12px of clearance where at least 480px remains for
-   the thread. The two widths grow with the interface type. **Pinned**, it
+   the thread. The widths grow with the interface type. **Pinned**, it
    keeps this column beside a tool too, wherever the thread has the room: in
    an unsplit workspace the tool column can then temporarily give back width
    down to 400px (568px for a split). Never borrow from another thread pane.
@@ -1354,6 +1358,9 @@ wider than that, they run to the sheet's edge. The card's 8px comes out of its
 own width, never the thread's. Why: both stood full height in the same track,
 so the pin moved one hairline and read as doing nothing. Close dismisses the inspector
 without changing that choice.
+Environment is the thread's card and not one of the panel's tools: hiding the side
+panel leaves an open card as it is, and a card the person closed does not come back
+with the panel. The narrow window's sheet hides with the panel it stands in for.
 Beside the thread, the foot of the region's column also holds the thread's Browser
 picture-in-picture, in view while the rows scroll and never more than half the
 column's height

@@ -580,7 +580,10 @@ function ThreadScene(props: {
   readonly strip?: Partial<ThreadComposerRow>;
   /** Many earlier turns, so the transcript is several windows long. */
   readonly long?: boolean;
+  /** A few words each way, with nothing in it as wide as the column. */
+  readonly brief?: boolean;
 }) {
+  const brief = props.brief === true;
   return (
     <section aria-label="Code thread" className="code-thread-workspace">
       <div className="code-thread-workspace__conversation transcript-scroll">
@@ -597,22 +600,26 @@ function ThreadScene(props: {
             : null}
           <article aria-label="Your message" className="code-thread-workspace__message turn-user">
             <div className="bubble">
-              <p>The composer loses focus after I send. Find the cause and fix it.</p>
+              <p>
+                {brief
+                  ? "Hello"
+                  : "The composer loses focus after I send. Find the cause and fix it."}
+              </p>
               {props.sent}
             </div>
           </article>
           <article className="code-thread-workspace__message turn-agent">
-            <TurnActivityRows activity={THREAD_TURN_ACTIVITY} running />
+            {brief ? null : <TurnActivityRows activity={THREAD_TURN_ACTIVITY} running />}
             <p>
-              The editor was keyed by the draft revision, so every send remounted it and focus fell
-              back to the page. It is now keyed by the thread, and focus returns to the editor once
-              the send resolves.
+              {brief
+                ? "Hi. What are we making?"
+                : "The editor was keyed by the draft revision, so every send remounted it and focus fell back to the page. It is now keyed by the thread, and focus returns to the editor once the send resolves."}
             </p>
           </article>
         </div>
       </div>
       <PendingRequests>
-        {props.asks === undefined ? (
+        {brief ? null : props.asks === undefined ? (
           <ProviderApprovalPrompt
             command="bun test apps/web/src/composer"
             kind="command"
@@ -1544,7 +1551,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     environment: () => <ThreadEnvironmentScene />,
   }),
   ...shellRenderers(
-    () => <ThreadScene />,
+    (window) => <ThreadScene brief={window.briefThread === true} />,
     () => (
       <SettingsView
         initialDeepLink={{ section: "sidebar" }}

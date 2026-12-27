@@ -191,6 +191,8 @@ interface ShellWindow {
    * draws them, with nothing left to fire a timer.
    */
   readonly notices?: "stack" | "quit";
+  /** The thread holds a few words, so nothing in it fills the column. */
+  readonly briefThread?: boolean;
   /** The guided tour stands over the window, at this one of its cards. */
   readonly tour?: 1 | 2 | 3;
 }
@@ -469,6 +471,28 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     desktop: true,
     dock: "browser",
     projectAction: false,
+  },
+  {
+    // The same with a thread of a few words. Code lines as wide as the column
+    // held the thread open where the card had taken half of the pane's grid.
+    id: "shell-environment-browser-brief",
+    iconRail: "always",
+    sidebarHidden: false,
+    desktop: true,
+    dock: "browser",
+    projectAction: false,
+    briefThread: true,
+  },
+  {
+    // With no tool beside it and the sidebar away, the margin beside the
+    // conversation holds the card: the conversation stays centred in its pane.
+    id: "shell-environment-margin",
+    iconRail: "always",
+    sidebarHidden: true,
+    desktop: true,
+    dock: "environment",
+    projectAction: false,
+    briefThread: true,
   },
   {
     // Environment's card beside the thread, unpinned, with those cards at the
@@ -1249,7 +1273,7 @@ function glassTheme(plain: ThemeSettings): ThemeSettings {
 
 /** The whole-window scenes, each with the thread it is given in its pane. */
 export function shellRenderers(
-  thread: () => ReactNode,
+  thread: (window: { readonly briefThread?: boolean }) => ReactNode,
   settingsPage: () => ReactNode,
 ): ReadonlyArray<ShellRenderer> {
   return WINDOWS.map((window) => ({
@@ -1259,7 +1283,7 @@ export function shellRenderers(
         <ShellWindowScene
           settingsPage={window.settings === true ? settingsPage() : null}
           theme={theme}
-          thread={thread()}
+          thread={thread(window)}
           window={window}
         />
       );

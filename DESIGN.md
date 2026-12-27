@@ -1824,8 +1824,10 @@ and the panel's inset is 20px on every side.
 
 Environment is headed by its name, Pin and Close wherever it stands, in view
 outside its scrolling rows. Beside a thread, unpinned it is a card clear of the
-pane's edges and as tall as its content, and beside an open tool that card floats
-over the thread. Pinned it is a full-height column on the pane line.
+pane's edges and as tall as its content. It stands in the margin beside the
+conversation where that holds it, and beside an open tool it floats over the
+thread, which keeps its width in both. Pinned it is a full-height column on the
+pane line.
 Its rows have the navigation row's height and share 16px edges with the inset
 hairlines between its four parts, which draw no captions.
 A 16px glyph leads each row. Values and 28px buttons end on the trailing edge.
