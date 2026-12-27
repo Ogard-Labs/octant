@@ -1420,14 +1420,14 @@
   Tailscale that run Octant, so pairing starts from a name; see
   [Finding computers on Tailscale](#finding-computers-on-tailscale). It
   changes nothing about how a computer is paired.
-- **Reach beyond the private network.** Ogard Labs runs no relay. Whatever
+- **Reach beyond the private network.** Whatever
   carries a connection, the listener and client trust rules above stay the whole
   of who gets in. A person has three ways of their own. They may run a private
   network overlay or an SSH tunnel in front of the listener; the user guide
   documents that setup, and the listener's address rules, certificate pinning and
-  device-key proofs apply unchanged through it. They may run
-  [Octant Connect](octant-connect.md) on a server (maintainer decision,
-  2026-12-22): the computer dials out to it, and it joins a paired device to the
+  device-key proofs apply unchanged through it. They may sign in to
+  [Octant Connect](octant-connect.md), one they run or Ogard Labs' own (maintainer
+  decisions, 2026-12-22 and 2026-12-27): the computer dials out to it, and it joins a paired device to the
   listener as ciphertext, after the computer itself checked the device's key. A
   device the person [accepted](octant-connect.md#accept-once) on one of their
   computers is added by the others without a code. The host records it as

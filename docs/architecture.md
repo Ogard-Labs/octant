@@ -862,7 +862,7 @@ Windows:
 - **Workspace, Canvas, and media:** Home with custom widgets, rendered
   file previews (HTML, Markdown, images) with clickable citations across modes,
   Canvas documents/designs/prototypes with opt-in self-hosted public links
-  (`apps/share`, no Ogard Labs instance), image generation, and video generation
+  (`apps/share`, and one beside the public Octant Connect for people signed in there), image generation, and video generation
   (Gemini Omni Flash, Runway, fal) on the person's own keys.
 - **Tools, Browser, devices, and cloud machines:** Agent Browser (profiles,
   extensions, flows, captures, uploads/downloads, sign-in handoff), Computer
@@ -884,8 +884,9 @@ Windows:
   have all the person's computers, at home and away, optionally sync the profile
   and thread settings, and [phone
   notifications](design/octant-connect.md#phone-notifications) without an
-  account). Ogard Labs will run one public Connect (maintainer decision,
-  2026-12-27). It does not run yet, and Octant has no built-in address for it.
+  account). Ogard Labs runs one public Connect at `connect.octant.sh` (maintainer
+  decision, 2026-12-27), [the address Octant comes
+  with](design/octant-connect.md#the-address-octant-comes-with).
 - **Guardrails, security, and recovery:** Ask first, Accept edits, Auto, Full
   access, Plan, optional Strict confinement, Secret guard, Octant Shield
   (Watcher and Judge), automatic startup projection recovery and desktop
