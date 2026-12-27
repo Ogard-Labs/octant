@@ -22,16 +22,19 @@ import {
   libraryExtentOf,
   libraryListOf,
   libraryRowOf,
-  libraryStanding,
   type LibraryExtent,
   type LibraryFile,
-  type LibraryHeld,
   type LibraryList,
   type LibraryRow,
+} from "@octant/domain/connect-library-rows";
+import {
+  libraryStanding,
+  type LibraryHeld,
   type LibraryStanding,
 } from "@octant/domain/connect-library-standing";
 import {
   libraryEndsOf,
+  libraryLockKeysNamed,
   libraryMustWaitFor,
   planLibraryKeyFile,
 } from "@octant/domain/connect-library-writing";
@@ -204,14 +207,21 @@ class Host {
       return libraryRowOf({ row, lists, files, shut }) ?? [];
     });
   }
-  #takeKeys({ rows }: LibraryStanding, code?: LibraryCodeKeys): boolean {
+  #takeKeys(
+    held: ReadonlyArray<LibraryRow>,
+    { rows }: LibraryStanding,
+    code?: LibraryCodeKeys,
+  ): boolean {
     const had = this.#lockKeys.size;
     const { receives } = this.#keys;
+    const named = libraryLockKeysNamed(held);
     for (const { counts } of rows.values()) {
       for (const { holds } of counts) {
         if (holds.kind !== "keys") continue;
         const reader = code === undefined ? { entry: this.own, statement: 1, receives } : { code };
-        for (const key of openLibraryRing(holds.keys, reader)) this.#lockKeys.set(key.id, key);
+        for (const key of openLibraryRing(holds.keys, reader)) {
+          if (named.has(key.id)) this.#lockKeys.set(key.id, key);
+        }
       }
     }
     return this.#lockKeys.size > had;
@@ -220,13 +230,20 @@ class Host {
     const lists = await this.#lists();
     const list = lists[this.#at];
     if (list === undefined) throw new Error("It is on no list.");
-    return { list, own: this.own, knows: this.knows, rows: this.#rows(lists), read: new Map() };
+    return {
+      list,
+      earlier: lists.filter((each) => each !== list),
+      own: this.own,
+      knows: this.knows,
+      rows: this.#rows(lists),
+      read: new Map(),
+    };
   }
   async stand(): Promise<{ readonly held: LibraryHeld; readonly standing: LibraryStanding }> {
     for (;;) {
       const held = await this.held();
       const standing = libraryStanding(held);
-      if (!this.#takeKeys(standing)) return { held, standing };
+      if (!this.#takeKeys(held.rows, standing)) return { held, standing };
     }
   }
   /** The projects that the artifacts it can read are from, which stand for what is in them. */
@@ -293,7 +310,7 @@ class Host {
     const signature = exampleHostSignature(this.#hostKey, libraryStatementText(unsigned));
     const { makes, typed } = say;
     const code = makes ?? typed;
-    const { stored } = writeLibraryKeyFile({
+    const { ring, stored } = writeLibraryKeyFile({
       place,
       list: this.#point(held),
       statement: this.#statement ?? (this.#statement = { ...unsigned, signature }),
@@ -312,12 +329,12 @@ class Host {
             }),
       },
       lockKey: this.#lockKey,
-      ring: [...this.#lockKeys.values()],
+      lockKeys: [...this.#lockKeys.values()],
       writes,
       ...(code === undefined ? {} : { code: code.signs }),
     });
     this.#before = undefined;
-    this.#ring = new Set(this.#lockKeys.keys());
+    this.#ring = ring;
     this.#kept.put(this.row, place.number, stored);
   }
 
@@ -367,14 +384,11 @@ class Host {
   async recover(code: LibraryCodeKeys): Promise<void> {
     for (;;) {
       const lists = await this.#lists();
-      const found = libraryByCode({
-        signs: code.signs.publicKey,
-        lists,
-        rows: this.#rows(lists),
-        hadAfterwards: new Set(),
-      });
+      const rows = this.#rows(lists);
+      const signs = code.signs.publicKey;
+      const found = libraryByCode({ signs, lists, rows, hadAfterwards: new Set() });
       if (found === undefined) throw new Error("The code opens nothing.");
-      if (this.#takeKeys(found.standing, code)) continue;
+      if (this.#takeKeys(rows, found.standing, code)) continue;
       this.#before = found.standing;
       for (const entry of found.standing.knows) this.knows.add(entry);
       break;

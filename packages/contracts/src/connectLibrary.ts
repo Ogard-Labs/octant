@@ -26,6 +26,26 @@ export const CONNECT_LIBRARY_MAX_TEXT_BYTES = 16 * 1024 * 1024;
 export const CONNECT_LIBRARY_MAX_KEY_FILE_BYTES = 1024 * 1024;
 /** How many files one note may name as gone. */
 export const CONNECT_LIBRARY_MAX_GONE = 10_000;
+/**
+ * The most that a key file says of each thing. A key file that has all of them
+ * is still no larger than one may be, so whoever writes one leaves out what
+ * matters least and is never kept from writing it.
+ */
+export const CONNECT_LIBRARY_MOST = {
+  /** Computers it knows. */
+  knows: 2_000,
+  /** Rows that stopped, and in a locked file, rows that its writer had read. */
+  rows: 1_000,
+  codes: 20,
+  codesGone: 500,
+  /** Lock keys in the ring. */
+  lockKeys: 4_000,
+} as const;
+const LOCK_KEY_BYTES = 32;
+const TAG_BYTES = 16;
+const MAX_RING_LETTERS = Math.ceil(
+  ((CONNECT_LIBRARY_MOST.lockKeys * LOCK_KEY_BYTES + TAG_BYTES) * 4) / 3,
+);
 
 const Digest = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/));
 const WholeNumber = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
@@ -89,7 +109,7 @@ export const ConnectLibraryCodeGone = Schema.Literals([
   "replaced",
   /** Somebody opened the library with it. */
   "used",
-  /** A computer that had it at hand was taken off by another. */
+  /** A computer that had it at hand went off the list. */
   "taken-off",
 ]);
 export type ConnectLibraryCodeGone = typeof ConnectLibraryCodeGone.Type;
@@ -110,18 +130,21 @@ export const ConnectLibraryKeyFile = Schema.Struct({
   statement: ConnectLibraryStatement,
   /** Which lock key the row is locked with from here on. */
   lockKey: Digest,
-  /** Every lock key this computer has, 32 bytes each, locked with a key made for this file. */
-  ring: base64Url(64, 200_000),
+  /**
+   * Every lock key this computer has that some row is locked with, 32 bytes
+   * each, locked with a key made for this file.
+   */
+  ring: base64Url(64, MAX_RING_LETTERS),
   /** Each computer it gives that key to, by the list entry that let that one in and its statement. */
   receivers: Schema.Array(
     Schema.Struct({ entry: Digest, statement: PositiveInt, ...SealedRingKey }),
   ).check(Schema.isMaxLength(300)),
   /** Every computer it knows, by its list entry, also one that has no row. */
-  knows: Schema.Array(Digest).check(Schema.isMaxLength(5_000)),
+  knows: Schema.Array(Digest).check(Schema.isMaxLength(CONNECT_LIBRARY_MOST.knows)),
   /** Each row that no longer goes on, and how far it counts. */
   stopped: Schema.Array(
     Schema.Struct({ ...ConnectLibraryReach.fields, kind: Schema.Literals(["end", "reading"]) }),
-  ).check(Schema.isMaxLength(2_000)),
+  ).check(Schema.isMaxLength(CONNECT_LIBRARY_MOST.rows)),
   /**
    * Whom this computer took off the list, by the entry that did it, and whether
    * it set an end first, which then stands in this file too.
@@ -139,11 +162,11 @@ export const ConnectLibraryKeyFile = Schema.Struct({
       made: Schema.Struct({ row: ReplicaInstanceId, number: PositiveInt }),
       ...SealedRingKey,
     }),
-  ).check(Schema.isMaxLength(20)),
+  ).check(Schema.isMaxLength(CONNECT_LIBRARY_MOST.codes)),
   /** Each code that no longer stands, by its signing half. */
   codesGone: Schema.Array(
     Schema.Struct({ signs: ReplicaDevicePublicKey, why: ConnectLibraryCodeGone }),
-  ).check(Schema.isMaxLength(1_000)),
+  ).check(Schema.isMaxLength(CONNECT_LIBRARY_MOST.codesGone)),
 });
 export type ConnectLibraryKeyFile = typeof ConnectLibraryKeyFile.Type;
 
@@ -165,7 +188,7 @@ const lockedFileHead = {
   previous: Digest,
   list: ConnectLibraryListPoint,
   /** The newest file this computer had read of each other row that counts. */
-  seen: Schema.Array(ConnectLibraryFilePoint).check(Schema.isMaxLength(2_000)),
+  seen: Schema.Array(ConnectLibraryFilePoint).check(Schema.isMaxLength(CONNECT_LIBRARY_MOST.rows)),
 } as const;
 
 /**

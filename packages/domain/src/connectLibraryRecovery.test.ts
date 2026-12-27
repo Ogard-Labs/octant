@@ -187,6 +187,35 @@ describe("a computer that was taken off", () => {
     expect(digestsOf(yes.computer, c.row)).toEqual(digestsOf(c, c.row));
   });
 
+  it("counts whole when it was let in again on the same list, unless by one like it", () => {
+    for (const isByAThief of [false, true]) {
+      const all = home("b", "c");
+      const [a, b, c] = all.computers as [Computer, Computer, Computer];
+      a.makeCode("code");
+      all.settle();
+      a.setEnd(c.own);
+      a.takeOff(c.own);
+      a.sync();
+      b.sync();
+      all.acceptAgain("c", isByAThief ? "b" : "a");
+      all.settle();
+      const read = digestsOf(a, c.row);
+      a.write("which says so");
+      c.write("read by nobody");
+      if (isByAThief) {
+        a.setEnd(b.own);
+        a.takeOff(b.own);
+        a.sync();
+      }
+      const { asks, computer } = recovered(all, "code");
+      expect(asks).toEqual(isByAThief ? [memberOf("c")] : []);
+      expect(digestsOf(computer, c.row)).toEqual(isByAThief ? read : digestsOf(c, c.row));
+      if (!isByAThief) continue;
+      // The person says that it was theirs all along.
+      expect(digestsOf(recovered(all, "code", ["c"]).computer, c.row)).toEqual(digestsOf(c, c.row));
+    }
+  });
+
   it("does not vouch for another that was taken off", () => {
     const all = backOnAnother("b", "c");
     const [a, b, c] = all.computers as [Computer, Computer, Computer];

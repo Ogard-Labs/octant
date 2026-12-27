@@ -333,6 +333,7 @@ export * from "./octantConnectPolicy";
 export * from "./octantConnectCircle";
 export * from "./connectLibraryForms";
 export * from "./connectLibraryRecovery";
+export * from "./connectLibraryRows";
 export * from "./connectLibraryStanding";
 export * from "./connectLibraryWriting";
 export * from "./webhookRoutineRules";

@@ -320,7 +320,7 @@ describe("what this build makes", () => {
   it("has room for the largest artifact that a host publishes, and says when one is too large", () => {
     const { row, writes } = makeLibraryRowKeys();
     const lockKey = libraryLockKeyOf(sha256("largest"));
-    const entry = exampleEntry("artifact-version", { row, number: 1, publicKey: writes.publicKey });
+    const entry = exampleEntry("artifact-version", { row, number: 2, publicKey: writes.publicKey });
     /** As many blocks as there may be, each with a text that hardly packs. */
     const textWith = (textOf: () => string): ConnectLibraryLockedText => {
       const { bundle, ...rest } = entry as { bundle: { definition: { schemaVersion: number } } };
@@ -334,8 +334,8 @@ describe("what this build makes", () => {
       const text = {
         format: "octant.library-file/1",
         row,
-        number: 1,
-        previous: LIBRARY_FIRST,
+        number: 2,
+        previous: lockKey.id,
         list: { id: LIBRARY_FIRST, entries: 1, last: LIBRARY_FIRST },
         seen: [],
         entry: {
@@ -353,7 +353,7 @@ describe("what this build makes", () => {
     };
     const locked = lockLibraryFile({ text: largest, lockKey, writes });
     expect(locked?.bytes.byteLength).toBeLessThan(CONNECT_LIBRARY_MAX_FILE_BYTES);
-    const read = openLibraryFile(locked?.bytes ?? Buffer.alloc(0), { row, number: 1 }, given);
+    const read = openLibraryFile(locked?.bytes ?? Buffer.alloc(0), { row, number: 2 }, given);
     expect(read).toMatchObject({ kind: "good", file: { digest: locked?.digest } });
     // Three bytes a letter, of more letters than a packer can make much of.
     const manyLetters = () =>
@@ -365,9 +365,9 @@ describe("what this build makes", () => {
     const vast = textWith(() => "\u0001".repeat(32_768));
     expect(lockLibraryFile({ text: vast, lockKey, writes })).toBeUndefined();
     const plain = plainByHand(encodeConnectLibraryLockedText(vast), writes);
-    const byHand = lockByHand({ plain, row, number: 1, lockKey });
+    const byHand = lockByHand({ plain, row, number: 2, lockKey });
     expect(byHand.byteLength).toBeLessThan(CONNECT_LIBRARY_MAX_FILE_BYTES);
-    expect(openLibraryFile(byHand, { row, number: 1 }, given)).toEqual({
+    expect(openLibraryFile(byHand, { row, number: 2 }, given)).toEqual({
       kind: "shut",
       why: "broken",
     });

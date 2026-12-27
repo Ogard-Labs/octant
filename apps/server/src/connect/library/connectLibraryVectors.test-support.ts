@@ -256,6 +256,7 @@ export function buildConnectLibraryVectors(): ConnectLibraryVectors {
     previousKeys: { number: 0, digest: LIBRARY_FIRST },
   };
   const says: Omit<LibraryKeyFilePlan, "lockKey" | "when"> = {
+    ring: [],
     receivers: [{ entry: south.entry, statement: 1, receivingKey: south.receiving.publicKey }],
     knows: [north.entry, south.entry].sort(),
     stopped: [],
@@ -269,7 +270,7 @@ export function buildConnectLibraryVectors(): ConnectLibraryVectors {
     statement: north.statement,
     says,
     lockKey: first,
-    ring: [first],
+    lockKeys: [first],
     writes,
   });
   const lockedText = (number: number, previous: string, holds: object): ConnectLibraryLockedText =>
@@ -320,6 +321,7 @@ export function buildConnectLibraryVectors(): ConnectLibraryVectors {
     statement: north.statement,
     says: {
       ...says,
+      ring: [first.id],
       stopped: [
         {
           row: south.row,
@@ -338,7 +340,8 @@ export function buildConnectLibraryVectors(): ConnectLibraryVectors {
       ],
     },
     lockKey: second,
-    ring: [first, second],
+    // One that no row names is had and not handed on.
+    lockKeys: [unknown, second, first],
     writes,
     code: code.signs,
   });
@@ -366,11 +369,9 @@ export function buildConnectLibraryVectors(): ConnectLibraryVectors {
   /** Changed, and then signed again as its writer would. */
   const again = (
     change: (file: ConnectLibraryKeyFile) => object,
-    signer: LibrarySigner = writes,
-  ): { readonly keys: ConnectLibraryStoredKeyFile } => {
-    const text = `${JSON.stringify({ ...begins.keys, ...change(begins.keys) }, null, 2)}\n`;
-    return signedKeys(text, signer);
-  };
+    { keys } = begins,
+  ): { readonly keys: ConnectLibraryStoredKeyFile } =>
+    signedKeys(`${JSON.stringify({ ...keys, ...change(keys) }, null, 2)}\n`, writes);
   const signedKeys = (text: string, signer: LibrarySigner) => ({
     keys: { text, signature: signer.sign(libraryFileText(sha256(text).toString("hex"))) },
   });
@@ -456,6 +457,92 @@ export function buildConnectLibraryVectors(): ConnectLibraryVectors {
     { number: 3 },
   );
 
+  // The service holds the code's signature beside the file, so it could take it away.
+  const { code: signedByCode, ...withoutCode } = withCode.stored;
+  refuse(
+    "a key file that a recovery code was made in, without that code's signature",
+    { keys: withoutCode },
+    { number: 3 },
+  );
+  refuse(
+    "a key file that a recovery code was made in, signed by another code",
+    {
+      keys: {
+        ...withoutCode,
+        code: {
+          signs: others.publicKey,
+          signature: others.sign(libraryCodeHereText(withCode.digest)),
+        },
+      },
+    },
+    { number: 3 },
+  );
+  refuse(
+    "a key file with a recovery code's signature written another way",
+    {
+      keys: {
+        ...withoutCode,
+        code: {
+          signs: code.signs.publicKey,
+          signature: spareBits(signedByCode?.signature ?? ""),
+        },
+      },
+    },
+    { number: 3 },
+  );
+  refuse(
+    "a key file with a statement whose signature is written another way",
+    again(({ statement }) => ({
+      statement: { ...statement, signature: spareBits(statement.signature) },
+    })),
+  );
+  refuse(
+    "a key file with a ring key sealed by a key that is written in another form",
+    again(({ receivers }) => ({
+      receivers: receivers.map((each) => ({
+        ...each,
+        sealedBy: hybrid(south.receiving.scalar),
+      })),
+    })),
+  );
+  const digest = named("another").toString("hex");
+  const third = (change: object) => again(() => ({ codes: [], ...change }), withCode);
+  refuse(
+    "a first file that names one before it",
+    again(() => ({ previous: digest })),
+  );
+  refuse(
+    "a first file that names a key file before it",
+    again(() => ({ previousKeys: { number: 1, digest } })),
+  );
+  refuse("a later key file that names none before it", third({ previous: LIBRARY_FIRST }), {
+    number: 3,
+  });
+  refuse(
+    "a later key file that names no key file before it",
+    third({ previousKeys: { number: 0, digest: LIBRARY_FIRST } }),
+    { number: 3 },
+  );
+  for (const previousKeys of [
+    { number: 0, digest },
+    { number: 1, digest: LIBRARY_FIRST },
+  ]) {
+    const what = previousKeys.number === 0 ? "without its number" : "without its digest";
+    refuse(`a key file that names the key file before it ${what}`, third({ previousKeys }), {
+      number: 3,
+    });
+  }
+  refuse(
+    "a key file that names a later one as the one before it",
+    third({ previousKeys: { number: 4, digest } }),
+    { number: 3 },
+  );
+  refuse(
+    "a key file that names two files for the place before it",
+    third({ previousKeys: { number: 2, digest } }),
+    { number: 3 },
+  );
+
   const { bytes, text } = small;
   const smallText = Buffer.from(encodeText(text), "utf8");
   const byHand = (plain: Uint8Array, lockKey = first) => ({
@@ -505,6 +592,7 @@ export function buildConnectLibraryVectors(): ConnectLibraryVectors {
   const changed = (change: object) =>
     byHand(plainByHand(`${JSON.stringify({ ...text, ...change }, null, 2)}\n`, writes));
   refuse("a locked file that says another number inside", changed({ number: 4 }));
+  refuse("a locked file that names none before it", changed({ previous: LIBRARY_FIRST }));
   refuse("a locked file that says another row inside", changed({ row: south.row }));
   refuse(
     "a note that says another number inside",
@@ -588,8 +676,8 @@ export function buildConnectLibraryVectors(): ConnectLibraryVectors {
         digest: withCode.digest,
         stored: withCode.stored,
         opens: [
-          { by: "south", lockKeys: keysOf([first, second]) },
-          { by: "code", lockKeys: keysOf([first, second]) },
+          { by: "south", lockKeys: keysOf([second, first]) },
+          { by: "code", lockKeys: keysOf([second, first]) },
         ],
       },
     ],
@@ -609,9 +697,10 @@ const encodeText = (text: ConnectLibraryLockedText): string => `${JSON.stringify
 
 /** The same 64 bytes, with bits set that base64 has no use for. */
 function spareBits(signature: string): string {
-  const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+  // The last of 86 letters holds two bits that count, in front of four that do not.
   const at = letters.indexOf(signature.charAt(85));
-  return `${signature.slice(0, 85)}${letters.charAt(at + 1)}==`;
+  return `${signature.slice(0, 85)}${letters.charAt(at + 1)}${signature.slice(86)}`;
 }
 
 /** The public half of a P-256 key with its point in the hybrid form, which only some runtimes take. */

@@ -22,13 +22,14 @@ import {
   type ConnectLibraryStoredKeyFile,
 } from "@octant/contracts/connect-library";
 import {
+  LIBRARY_FIRST,
   LIBRARY_KEY_USES,
   libraryCodeHereText,
   libraryFileBytes,
   libraryFileText,
   libraryStatementText,
 } from "@octant/domain/connect-library-forms";
-import type { LibraryFile, LibraryPoint } from "@octant/domain/connect-library-standing";
+import type { LibraryFile, LibraryPoint } from "@octant/domain/connect-library-rows";
 import type { LibraryKeyFilePlan } from "@octant/domain/connect-library-writing";
 import { verifySignature } from "../../hub/hubCrypto";
 import {
@@ -73,6 +74,8 @@ export interface WrittenLibraryKeyFile {
   readonly stored: ConnectLibraryStoredKeyFile;
   readonly digest: string;
   readonly keys: ConnectLibraryKeyFile;
+  /** What it hands on, by what each key is shown by. */
+  readonly ring: ReadonlySet<string>;
 }
 
 export function writeLibraryKeyFile(input: {
@@ -83,15 +86,18 @@ export function writeLibraryKeyFile(input: {
   readonly leaving?: true;
   /** What the row is locked with from here on. */
   readonly lockKey: LibraryLockKey;
-  /** Every lock key this computer has, that one included. */
-  readonly ring: ReadonlyArray<LibraryLockKey>;
+  /** Every lock key this computer has. Those that the plan names go into the ring. */
+  readonly lockKeys: ReadonlyArray<LibraryLockKey>;
   readonly writes: LibrarySigner;
   /** A recovery code that is at hand: one that is made in this file, or that was typed. */
   readonly code?: LibrarySigner;
 }): WrittenLibraryKeyFile {
-  const { code, leaving, list, lockKey, place, ring, says, statement, writes } = input;
+  const { code, leaving, list, lockKey, lockKeys, place, says, statement, writes } = input;
   const { codes, codesGone, knows, receivers, stopped, tookOff } = says;
-  const locked = lockLibraryRing(place, ring);
+  const named = new Set(says.ring);
+  const ring = new Map([[lockKey.id, lockKey]]);
+  for (const each of lockKeys) if (named.has(each.id)) ring.set(each.id, each);
+  const locked = lockLibraryRing(place, [...ring.values()]);
   const text = encodeConnectLibraryKeyFile({
     format: CONNECT_LIBRARY_KEY_FILE_FORMAT,
     ...place,
@@ -122,6 +128,7 @@ export function writeLibraryKeyFile(input: {
     },
     digest,
     keys: decodeConnectLibraryKeyFile(text),
+    ring: new Set(ring.keys()),
   };
 }
 
@@ -134,6 +141,30 @@ export type ReadLibraryKeyFile =
   | { readonly kind: "broken" }
   /** It names an acceptance that is on none of the lists held here, so nobody can say yet. */
   | { readonly kind: "unknown-computer" };
+
+/** A row begins with a key file, and each file names the one before it and the key file before it. */
+function isInItsPlace({ number, previous, previousKeys }: ConnectLibraryKeyFile): boolean {
+  const isFirst = number === 1;
+  return (
+    (previous === LIBRARY_FIRST) === isFirst &&
+    (previousKeys.digest === LIBRARY_FIRST) === isFirst &&
+    (previousKeys.number === 0) === isFirst &&
+    previousKeys.number < number &&
+    (previousKeys.number !== number - 1 || previousKeys.digest === previous)
+  );
+}
+
+/**
+ * A code that is made in a file signs that file, so the service cannot take
+ * its signature away without the file being missed.
+ */
+function hasItsCode(
+  { codes, number, row }: ConnectLibraryKeyFile,
+  code: ConnectLibraryStoredKeyFile["code"],
+): boolean {
+  const made = codes.filter((each) => each.made.row === row && each.made.number === number);
+  return made.every(({ signs }) => signs === code?.signs);
+}
 
 /** `identityOf` gives the host identity key that a list entry let in, for a computer. */
 export function readLibraryKeyFile(
@@ -156,6 +187,8 @@ export function readLibraryKeyFile(
   const isRight =
     keys.row === place.row &&
     keys.number === place.number &&
+    isInItsPlace(keys) &&
+    hasItsCode(keys, code) &&
     isSigningKey(writingKey) &&
     replicaInstanceIdOf(writingKey) === place.row &&
     holds(writingKey, libraryFileText(digest), signature) &&
@@ -163,13 +196,16 @@ export function readLibraryKeyFile(
     keys.codes.every(
       ({ receives, signs }) => isSigningKey(signs) && isLibraryReceivingKey(receives),
     ) &&
+    [...keys.receivers, ...keys.codes].every(({ sealedBy }) => isLibraryReceivingKey(sealedBy)) &&
     (code === undefined ||
       (isSigningKey(code.signs) && holds(code.signs, libraryCodeHereText(digest), code.signature)));
   if (!isRight) return { kind: "broken" };
   const publicKey = identityOf(statement.entry);
   if (publicKey === undefined) return { kind: "unknown-computer" };
   const payload = libraryStatementText(statement);
-  if (!verifySignature({ payload, signature: statement.signature, publicKey })) {
+  const { signature: byHost } = statement;
+  const isOneForm = Buffer.from(byHost, "base64url").toString("base64url") === byHost;
+  if (!isOneForm || !verifySignature({ payload, signature: byHost, publicKey })) {
     return { kind: "broken" };
   }
   const { list, number, previous } = keys;
@@ -295,7 +331,9 @@ function readPlain(plain: Buffer, place: Place, writingKey: string): OpenedLibra
   }
   const text = decodeConnectLibraryLockedText(readText.decode(unpacked));
   const { list, number, previous, row, seen } = text;
-  if (row !== place.row || number !== place.number || !isOfItsRow(text, writingKey)) return BROKEN;
+  // The first file of a row is a key file, so there is always one before this.
+  const isHere = row === place.row && number === place.number && previous !== LIBRARY_FIRST;
+  if (!isHere || !isOfItsRow(text, writingKey)) return BROKEN;
   return {
     kind: "good",
     text,

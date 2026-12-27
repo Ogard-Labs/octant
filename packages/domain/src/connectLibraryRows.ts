@@ -1,0 +1,190 @@
+// What an artifact library is read from: the signed lists, and each computer's
+// row of files, as genuine as each of them shows by itself. Which of them
+// count is decided from there.
+// docs/design/connect-artifact-library.md owns the rules.
+
+import type {
+  ConnectLibraryKeyFile,
+  ConnectLibraryListPoint,
+  ConnectLibraryNote,
+} from "@octant/contracts/connect-library";
+import { LIBRARY_FIRST } from "./connectLibraryForms";
+import type { ConnectCircle } from "./octantConnectCircle";
+
+// The signed list, as the library reads it.
+
+/** One time a computer was let in. A computer that comes back has another. */
+export interface LibraryAcceptance {
+  /** The digest of the list entry that let it in: what everything here calls it by. */
+  readonly entry: string;
+  /** Its host identity key, by fingerprint and whole. */
+  readonly member: string;
+  readonly publicKey: string;
+  /** The acceptance of the computer that let it in. The first on a list has none. */
+  readonly by?: string;
+  readonly off?: {
+    /** How many entries the list had before it. */
+    readonly after: number;
+    readonly entry: string;
+    /** The acceptance of the computer that did it, which may be its own. */
+    readonly by: string;
+  };
+}
+
+export interface LibraryList {
+  readonly id: string;
+  readonly digests: ReadonlyArray<string>;
+  /** Every computer that was ever let in, by entry. Phones have no part in a library. */
+  readonly computers: ReadonlyMap<string, LibraryAcceptance>;
+}
+
+/** Reads a list that was checked already. */
+export function libraryListOf(
+  circle: Pick<ConnectCircle, "id" | "entries" | "digests">,
+  fingerprintOf: (publicKey: string) => string,
+): LibraryList {
+  const computers = new Map<string, LibraryAcceptance>();
+  /** Who is in at this point, by key. */
+  const current = new Map<string, string>();
+  for (const [index, entry] of circle.entries.entries()) {
+    const digest = circle.digests[index] ?? LIBRARY_FIRST;
+    if (entry.kind === "remove") {
+      const acceptance = computers.get(current.get(entry.member) ?? "");
+      const by = current.get(entry.by);
+      current.delete(entry.member);
+      if (acceptance === undefined || by === undefined) continue;
+      computers.set(acceptance.entry, { ...acceptance, off: { after: index, entry: digest, by } });
+    } else if (entry.member.role === "computer") {
+      const { publicKey } = entry.member;
+      const member = fingerprintOf(publicKey);
+      const by = entry.kind === "accept" ? current.get(entry.by) : undefined;
+      const acceptance = { entry: digest, member, publicKey };
+      computers.set(digest, by === undefined ? acceptance : { ...acceptance, by });
+      current.set(member, digest);
+    }
+  }
+  return { id: circle.id, digests: circle.digests, computers };
+}
+
+/** `ahead` names more of the list than is held here; `other` parts from it. */
+export function libraryListPoint(
+  list: LibraryList,
+  point: ConnectLibraryListPoint,
+): "held" | "ahead" | "other" {
+  if (point.id !== list.id) return "other";
+  if (point.entries > list.digests.length) return "ahead";
+  return list.digests[point.entries - 1] === point.last ? "held" : "other";
+}
+
+// The rows.
+
+export interface LibraryPoint {
+  readonly number: number;
+  readonly digest: string;
+}
+
+/** How far a row counts, with its newest key file up to there. */
+export interface LibraryExtent extends LibraryPoint {
+  readonly keys: LibraryPoint;
+}
+
+export interface LibrarySeen extends LibraryPoint {
+  readonly row: string;
+}
+
+export interface LibraryFile extends LibraryPoint {
+  readonly previous: string;
+  readonly list: ConnectLibraryListPoint;
+  readonly holds:
+    | {
+        readonly kind: "keys";
+        readonly keys: ConnectLibraryKeyFile;
+        /** The recovery code that signed it too, by its signing half. */
+        readonly code?: string | undefined;
+      }
+    | { readonly kind: "change"; readonly seen: ReadonlyArray<LibrarySeen> }
+    | {
+        readonly kind: "note";
+        readonly seen: ReadonlyArray<LibrarySeen>;
+        readonly note: ConnectLibraryNote;
+      };
+}
+
+export interface LibraryRow {
+  readonly row: string;
+  /** The acceptance its statement names, and the statement's number. */
+  readonly entry: string;
+  readonly statement: number;
+  /** The computer itself, which stays the same over every acceptance and list. */
+  readonly member: string;
+  readonly files: ReadonlyMap<number, LibraryFile>;
+  /** Files that are there and did not open: for want of a key, or because they are not right. */
+  readonly shut?: ReadonlyMap<number, "no-key" | "broken">;
+}
+
+/**
+ * A row, from its files that are genuine by themselves. The first key file
+ * that is there says whose it is, and one that says otherwise is not right.
+ * Nothing when no key file is there, or its computer is on none of the lists.
+ */
+export function libraryRowOf(given: {
+  readonly row: string;
+  readonly lists: ReadonlyArray<LibraryList>;
+  readonly files: ReadonlyMap<number, LibraryFile>;
+  readonly shut?: LibraryRow["shut"];
+}): LibraryRow | undefined {
+  const { lists, row } = given;
+  const files = new Map([...given.files].sort(([one], [other]) => one - other));
+  const shut = new Map(given.shut);
+  let statement: ConnectLibraryKeyFile["statement"] | undefined;
+  for (const [number, { holds }] of files) {
+    if (holds.kind !== "keys") continue;
+    statement ??= holds.keys.statement;
+    if (holds.keys.statement.signature === statement.signature) continue;
+    files.delete(number);
+    shut.set(number, "broken");
+  }
+  if (statement === undefined) return undefined;
+  const { entry, number } = statement;
+  const member = lists.flatMap(({ computers }) => computers.get(entry)?.member ?? [])[0];
+  return member === undefined ? undefined : { row, entry, statement: number, member, files, shut };
+}
+
+// How far a row counts.
+
+export type LibraryReach =
+  /** Its computer is in, so all of it counts. */
+  | { readonly kind: "whole" }
+  /** To where it ends, or as far as somebody had read it. */
+  | { readonly kind: "end" | "reading"; readonly to: LibraryExtent }
+  /** An end was set or may have been, and is not here. It stays where this computer had come to. */
+  | { readonly kind: "waits"; readonly to: LibraryExtent };
+
+export interface LibraryGap {
+  readonly from: number;
+  readonly to: number;
+}
+
+export interface LibraryRowStanding {
+  readonly reach: LibraryReach;
+  /** What counts, first to last. */
+  readonly counts: ReadonlyArray<LibraryFile>;
+  /** Not there, and no note says that they were deleted. */
+  readonly missing: ReadonlyArray<LibraryGap>;
+  /** Two files stand for one place, so its writing key was copied. Nothing more is taken from it. */
+  readonly copied: boolean;
+  /** The most entries that it names of a list, when that is more than are held here. */
+  readonly ahead: number;
+}
+
+const NONE: LibraryPoint = { number: 0, digest: LIBRARY_FIRST };
+/** A row that nothing counts of. */
+export const LIBRARY_NOTHING: LibraryExtent = { ...NONE, keys: NONE };
+
+/** Up to the last of these files, which begin with the first of their row. */
+export function libraryExtentOf(counts: ReadonlyArray<LibraryFile>): LibraryExtent {
+  const last = counts.at(-1);
+  if (last === undefined) return LIBRARY_NOTHING;
+  const { digest, number } = counts.findLast(({ holds }) => holds.kind === "keys") ?? NONE;
+  return { number: last.number, digest: last.digest, keys: { number, digest } };
+}

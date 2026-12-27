@@ -8,16 +8,14 @@
 import {
   libraryExtentOf,
   libraryListPoint,
-  libraryStanding,
   type LibraryAcceptance,
   type LibraryExtent,
-  type LibraryHeld,
   type LibraryList,
   type LibraryReach,
   type LibraryRow,
   type LibraryRowStanding,
-  type LibraryStanding,
-} from "./connectLibraryStanding";
+} from "./connectLibraryRows";
+import { libraryStanding, type LibraryHeld, type LibraryStanding } from "./connectLibraryStanding";
 
 export interface LibraryQuestion {
   /** The computer, by its host identity key. */
@@ -62,8 +60,8 @@ export function libraryByCode(given: Given): LibraryRecovery | undefined {
     const read = follow({ ...given, start, suspects });
     const more = new Set(suspects);
     for (const { list } of read) {
-      for (const { entry, member, off } of list.computers.values()) {
-        if (off !== undefined && off.by !== entry && !hadAfterwards.has(member)) more.add(member);
+      for (const member of takenOffFor(list, suspects)) {
+        if (!hadAfterwards.has(member)) more.add(member);
       }
     }
     if (more.size > suspects.size) {
@@ -78,6 +76,24 @@ export function libraryByCode(given: Given): LibraryRecovery | undefined {
       ),
     };
   }
+}
+
+/**
+ * Whom another took off a list for good, by host identity key. Letting one in
+ * again on the same list says that the person had it afterwards, unless whoever
+ * did that may be stolen too.
+ */
+function takenOffFor(list: LibraryList, suspects: ReadonlySet<string>): ReadonlySet<string> {
+  const off = new Set<string>();
+  // In the order they were let in, so the last word on each comes last.
+  for (const acceptance of list.computers.values()) {
+    const by = list.computers.get(acceptance.by ?? "")?.member;
+    if (by === undefined || !suspects.has(by)) off.delete(acceptance.member);
+    if (acceptance.off !== undefined && acceptance.off.by !== acceptance.entry) {
+      off.add(acceptance.member);
+    }
+  }
+  return off;
 }
 
 /**
@@ -140,9 +156,11 @@ function follow(
       const knows = known.get(list.id);
       if (knows === undefined) return [];
       const seen = asSeenBy(list, { hadAfterwards, suspects });
-      return [
-        { list, standing: libraryStanding({ list: seen, knows, rows, read: sureOf, suspects }) },
-      ];
+      const earlier = lists.flatMap((each) =>
+        each === list ? [] : [asSeenBy(each, { hadAfterwards, suspects })],
+      );
+      const view = { list: seen, earlier, knows, rows, read: sureOf, suspects };
+      return [{ list, standing: libraryStanding(view) }];
     });
     const sure = new Set(
       read.flatMap(({ list, standing }) =>
@@ -169,11 +187,10 @@ function asSeenBy(
 ): LibraryList {
   const computers = new Map(
     [...list.computers].map(([entry, acceptance]) => {
-      const { member, off, publicKey } = acceptance;
+      const { off, ...onIt } = acceptance;
       const by = list.computers.get(off?.by ?? "")?.member ?? "";
-      return given.hadAfterwards.has(member) && given.suspects.has(by)
-        ? [entry, { entry, member, publicKey }]
-        : [entry, acceptance];
+      const isNothing = given.hadAfterwards.has(onIt.member) && given.suspects.has(by);
+      return [entry, isNothing ? onIt : acceptance];
     }),
   );
   return { ...list, computers };
@@ -217,7 +234,7 @@ function goesBefore(one: LibraryRowStanding, other: LibraryRowStanding): boolean
   return a.kind === "end" ? a.to.number < b.to.number : a.to.number > b.to.number;
 }
 
-/** About one that has a row on another list too, or that a suspect took off. */
+/** About one that has a row from another time it was in, or that a suspect took off. */
 function asksOf(
   list: LibraryList,
   given: {
@@ -232,7 +249,8 @@ function asksOf(
     const elsewhere = rows.some(
       (row) =>
         row.member === member &&
-        lists.some(({ computers, id }) => id !== list.id && computers.has(row.entry)),
+        row.entry !== entry &&
+        lists.some(({ computers }) => computers.has(row.entry)),
     );
     const bySuspect = suspects.has(list.computers.get(off.by)?.member ?? "");
     return elsewhere || bySuspect ? [{ member, list: list.id, entry, off }] : [];

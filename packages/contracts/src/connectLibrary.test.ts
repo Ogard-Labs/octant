@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   CONNECT_LIBRARY_MAX_GONE,
+  CONNECT_LIBRARY_MAX_KEY_FILE_BYTES,
+  CONNECT_LIBRARY_MOST,
   decodeConnectLibraryKeyFile,
   decodeConnectLibraryLockedText,
   decodeConnectLibraryStoredKeyFile,
@@ -100,6 +102,36 @@ describe("a key file", () => {
     ]) {
       expect(other).not.toBe(text);
       expect(() => decodeConnectLibraryKeyFile(other)).toThrow();
+    }
+  });
+
+  it("has room for the most of everything that it may say", () => {
+    const most = <T>(length: number, one: T | undefined): ReadonlyArray<T> =>
+      Array.from({ length }, () => one as T);
+    const far = Number.MAX_SAFE_INTEGER;
+    const [stop] = keyFile.stopped;
+    const { codes, codesGone, knows, lockKeys, rows } = CONNECT_LIBRARY_MOST;
+    const largest = {
+      ...keyFile,
+      number: far,
+      ring: "r".repeat(Math.ceil(((lockKeys * 32 + 16) * 4) / 3)),
+      receivers: most(300, { ...keyFile.receivers[0], statement: far }),
+      knows: most(knows, digest("b")),
+      stopped: most(rows, { ...stop, number: far, keys: { ...stop?.keys, number: far } }),
+      tookOff: most(300, { entry: digest("e"), ended: false }),
+      codes: most(codes, { ...keyFile.codes[0], made: { row, number: far } }),
+      codesGone: most(codesGone, { signs: signingKey, why: "taken-off" }),
+    } as unknown as ConnectLibraryKeyFile;
+    const text = encodeConnectLibraryKeyFile(largest);
+    expect(text.length).toBeLessThan(CONNECT_LIBRARY_MAX_KEY_FILE_BYTES);
+    for (const more of [
+      { knows: [...largest.knows, digest("c")] },
+      { stopped: [...largest.stopped, stop] },
+      { codes: [...largest.codes, keyFile.codes[0]] },
+      { codesGone: [...largest.codesGone, keyFile.codesGone[0]] },
+      { ring: `${largest.ring}rrrr` },
+    ]) {
+      expect(() => encodeConnectLibraryKeyFile({ ...largest, ...more } as never)).toThrow();
     }
   });
 

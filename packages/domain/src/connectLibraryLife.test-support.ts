@@ -2,6 +2,7 @@
 // picks: accepting, writing, deleting, taking off, starting the list over, and a
 // service that loses files, holds them back or swaps in what a thief signed.
 
+import type { ConnectLibraryKeyFile } from "@octant/contracts/connect-library";
 import type { ReplicaInstanceId } from "@octant/contracts/replica-entry";
 import {
   Computer,
@@ -71,6 +72,16 @@ export class Home {
   }
 }
 
+/** Three computers that know each other and have the library: b and c came in on a. */
+export function three(): Home {
+  const home = new Home();
+  home.accept("b", "a");
+  home.accept("c", "a");
+  for (const each of home.computers) each.beginRow();
+  home.settle();
+  return home;
+}
+
 interface Written {
   readonly by: Computer;
   readonly locked: string;
@@ -91,6 +102,16 @@ interface Life {
   readonly forged: Set<string>;
   /** What a computer sent after another had set its end and taken it off, and that other one. */
   readonly late: Map<string, Computer>;
+  /**
+   * The last file of each row that a stolen computer deleted with false words of
+   * what came before it. It may delete whatever it likes, and in a row that has
+   * stopped, those before that one have nothing to show for them but those words.
+   */
+  readonly cut: Map<string, number>;
+  /** One that was stolen and is still in, once it was. */
+  stolen: Computer | undefined;
+  /** What honest computers had read of each row while they were in. */
+  readonly known: Map<Computer, Map<string, Map<string, number>>>;
 }
 
 /** What a thief with the writing key of a computer that is off signs in the place of a real file. */
@@ -113,7 +134,96 @@ function forge(life: Life, stored: StoredFile, newest: StoredFile | undefined): 
   return { ...newest, row, file: { ...file, digest, holds: { kind: "keys", keys } } };
 }
 
-export function live(seed: number, lies: boolean): Life {
+/** Whatever a stolen computer can write about anything, as long as it is in. */
+function tellLies(life: Life, thief: Computer, pick: (below: number) => number): void {
+  const { home } = life;
+  const { service } = home;
+  thief.fetch();
+  const one = <T>(all: ReadonlyArray<T>): T | undefined => all[pick(all.length || 1)];
+  const junk = () => digestOf(["junk", thief.name, pick(1_000_000)]);
+  const rows = [...service.rows];
+  const point = () => {
+    const [row, files] = one(rows) ?? ["", new Map<number, StoredFile>()];
+    const real = one([...files.values()])?.file;
+    const number = [0, 1, real?.number ?? 1, 999][pick(4)] ?? 0;
+    // Now and then a true digest, which then is said of the wrong place.
+    const digest = pick(3) === 0 ? (real?.digest ?? junk()) : junk();
+    return { row: row as ReplicaInstanceId, number, digest };
+  };
+  const some = <T>(make: () => T): ReadonlyArray<T> => Array.from({ length: pick(5) }, make);
+  const list = pick(4) === 0 ? { entries: 1000, last: junk() } : {};
+  if (pick(3) === 0) {
+    const kind = pick(2);
+    const points = some(point).filter(({ number }) => number > 0);
+    const truth = thief.held().list;
+    const at = { id: truth.id, entries: truth.digests.length, last: truth.digests.at(-1) ?? "" };
+    if (kind === 0) {
+      thief.lockLies({ kind: "change", seen: points }, { ...at, ...list });
+      return;
+    }
+    // It may delete whatever it likes. What it says came before that is not true.
+    const files = points.flatMap(({ row }) => {
+      const stored = one([...(service.rows.get(row)?.values() ?? [])]);
+      if (stored === undefined || stored.locked === undefined) return [];
+      service.drop(row, stored.file);
+      const { digest, number } = stored.file;
+      life.cut.set(row, Math.max(number, life.cut.get(row) ?? 0));
+      return [{ row, number, digest, previous: junk() }];
+    });
+    const more = points.map((each) => {
+      const { digest, number, row } = each;
+      // Saying it of a file that is there, or was, is as good as deleting it.
+      const isTrue = service.rows.get(row)?.get(number)?.file.digest === digest;
+      if (isTrue) service.dropped.add(digest).add(`${row}/${String(number)}`);
+      if (isTrue || service.dropped.has(digest)) {
+        life.cut.set(row, Math.max(number, life.cut.get(row) ?? 0));
+      }
+      return { ...each, previous: junk() };
+    });
+    const note = { artifact: {}, files: [...files, ...more] } as never;
+    if (files.length + more.length > 0) thief.lockLies({ kind: "note", seen: [], note });
+    return;
+  }
+  if (pick(6) === 0) {
+    // One row more, with a key that it gives to nobody, and back to the one it had.
+    const { row } = thief;
+    thief.beginRow();
+    thief.row = pick(2) === 0 ? row : thief.row;
+  }
+  const codes = home.computers.flatMap((each) => [...each.stand().codesGone.keys()]);
+  const stopped = () => {
+    const [to, keys] = [point(), point()];
+    const kind = pick(2) === 0 ? ("end" as const) : ("reading" as const);
+    return { ...to, keys: { number: keys.number, digest: keys.digest }, kind };
+  };
+  thief.writeKeyFile({
+    ...(pick(12) === 0 ? { newCode: `code-t${String(pick(1_000_000))}` } : {}),
+    ...(pick(12) === 0 ? { leaving: true as const } : {}),
+    lies: {
+      ring: some(junk),
+      keys: (keys) => {
+        const said = [...(pick(2) === 0 ? [] : keys.stopped), ...some(stopped)];
+        return {
+          ...keys,
+          list: { ...keys.list, ...list },
+          knows: [...(pick(3) === 0 ? [] : keys.knows), ...some(junk), ...home.list.digests],
+          stopped: [...new Map(said.map((each) => [each.row, each])).values()],
+          tookOff: [
+            ...keys.tookOff,
+            ...some(() => ({ entry: one(home.list.digests) ?? "", ended: pick(2) === 0 })),
+          ],
+          codesGone: [
+            ...keys.codesGone,
+            ...some(() => ({ signs: one(codes) ?? junk(), why: "used" as const })),
+          ],
+          receivers: pick(3) === 0 ? [] : keys.receivers,
+        } as ConnectLibraryKeyFile;
+      },
+    },
+  });
+}
+
+export function live(seed: number, lies: boolean, hasThief = false): Life {
   const pick = numbersFrom(seed);
   const one = <T>(all: ReadonlyArray<T>): T | undefined => all[pick(all.length || 1)];
   const home = new Home();
@@ -126,6 +236,9 @@ export function live(seed: number, lies: boolean): Life {
     thieves: new Set(),
     forged: new Set(),
     late: new Map(),
+    cut: new Map(),
+    stolen: undefined,
+    known: new Map(),
   };
   const { out, steps, thieves, written } = life;
   let made = 1;
@@ -181,16 +294,29 @@ export function live(seed: number, lies: boolean): Life {
     for (let more = lies ? pick(4) : 0; more > 0; more -= 1) {
       other.sync({ entries: other.list.digests.length });
       const file = write(other);
-      if (ended && file !== undefined) life.late.set(file.digest, each);
+      // A row that the service had kept from whoever took it off has no end.
+      const hasEnd = ended && endsOf(home, other.row ?? "").size > 0;
+      if (hasEnd && file !== undefined) life.late.set(file.digest, each);
     }
     if (pick(3) > 0) each.sync();
   };
 
+  let acted: Computer | undefined;
   for (let step = 0; step < 70; step += 1) {
+    if (acted !== undefined) learn(life, acted);
     const inside = home.computers.filter((each) => home.isIn(each));
     const each = one(inside);
     if (each === undefined) break;
+    acted = each;
     const other = one(inside.filter((candidate) => candidate !== each));
+    if (hasThief && step > 15 && life.stolen === undefined && each.row !== undefined) {
+      if (inside.length > 1 && pick(8) === 0) life.stolen = each;
+    }
+    if (each === life.stolen && pick(3) > 0) {
+      steps.push(`${each.name} lies`);
+      tellLies(life, each, pick);
+      continue;
+    }
     const what = pick(24);
     steps.push(`${each.name} ${String(what)}`);
     if (what < 6) each.sync(withheld());
@@ -230,12 +356,154 @@ export function live(seed: number, lies: boolean): Life {
   return life;
 }
 
-/** The person loses every computer, and types a code that stood on a new one. */
-function troubleRecovering(
-  { forged, home, late, thieves }: Life,
+/** What an honest computer that is in has read by now. */
+function learn({ home, known, stolen }: Life, each: Computer): void {
+  if (each === stolen || each.row === undefined || !home.isIn(each)) return;
+  const rows = known.get(each) ?? new Map<string, Map<string, number>>();
+  known.set(each, rows);
+  for (const [row, { counts }] of each.stand().rows) {
+    const files = rows.get(row) ?? new Map<string, number>();
+    rows.set(row, files);
+    for (const { digest, number } of counts) files.set(digest, number);
+  }
+}
+
+/** The acceptance that a row was begun by. */
+function entryOf(home: Home, row: string): string {
+  const stored = [...(home.service.rows.get(row)?.values() ?? [])];
+  const first = stored.find(({ file: { holds } }) => holds.kind === "keys")?.file.holds;
+  return first?.kind === "keys" ? first.keys.statement.entry : "";
+}
+
+function offOf(home: Home, entry: string) {
+  const lists = [...home.service.lists.values()].map((list) => list.read());
+  return lists.flatMap(({ computers }) => computers.get(entry)?.off ?? [])[0];
+}
+
+/** Whether a computer that was stolen took off the one that a row is of. It may say what it likes of that end. */
+function isEndedBy(home: Home, row: string, stolen: Computer | undefined): boolean {
+  if (stolen === undefined) return false;
+  const by = offOf(home, entryOf(home, row))?.by ?? "";
+  const lists = [...home.service.lists.values()].map((list) => list.read());
+  return lists.some(({ computers }) => computers.get(by)?.publicKey === stolen.publicKey);
+}
+
+/** Who may have ended a row, and where they did, by what the lists and the files really say. */
+function endsOf(home: Home, row: string): ReadonlySet<number> {
+  const stored = [...(home.service.rows.get(row)?.values() ?? [])].map(({ file }) => file);
+  const entry = entryOf(home, row);
+  const off = offOf(home, entry);
+  if (off?.by === entry) {
+    return new Set(
+      stored.flatMap(({ holds, number }) =>
+        holds.kind === "keys" && holds.keys.leaving === true ? [number] : [],
+      ),
+    );
+  }
+  return new Set(
+    [...home.service.rows.values()].flatMap((files) =>
+      [...files.values()].flatMap(({ file: { holds } }) =>
+        holds.kind === "keys" && holds.keys.statement.entry === off?.by
+          ? holds.keys.stopped.flatMap((stop) =>
+              stop.row === row && stop.kind === "end" ? [stop.number] : [],
+            )
+          : [],
+      ),
+    ),
+  );
+}
+
+/**
+ * How far rows that have stopped may have lost what they had. The service lost
+ * a file for good that nobody who is left had, or a stolen computer cut some
+ * off, and those were perhaps all that spoke for the files before them, and for
+ * files in other rows.
+ */
+function cutOf(life: Life, inside: ReadonlyArray<Computer>): ReadonlyMap<string, number> {
+  const all = new Map(life.cut);
+  const { home } = life;
+  const standing = inside.map((each) => each.stand().rows);
+  for (const [row, files] of home.service.rows) {
+    const ends = standing.flatMap((rows) => {
+      const reach = rows.get(row)?.reach;
+      // An end that a stolen computer made up is no place where a file was.
+      return reach?.kind === "end" && reach.to.number < 900 ? [reach.to.number] : [];
+    });
+    for (let number = Math.max(0, ...ends, ...files.keys()); number > 0; number -= 1) {
+      if (files.has(number) || home.service.dropped.has(`${row}/${String(number)}`)) continue;
+      all.set(row, Math.max(number, all.get(row) ?? 0));
+      break;
+    }
+  }
+  if (all.size === 0) return all;
+  const whole = new Set(
+    standing.flatMap((rows) =>
+      [...rows].flatMap(([row, { reach }]) => (reach.kind === "whole" ? [row] : [])),
+    ),
+  );
+  const due = [...all.keys()];
+  for (let row = due.pop(); row !== undefined; row = due.pop()) {
+    if (whole.has(row)) continue;
+    for (const { file } of home.service.rows.get(row)?.values() ?? []) {
+      if (file.number >= (all.get(row) ?? 0)) continue;
+      for (const point of namedBy(file)) {
+        if (point.number < (all.get(point.row) ?? 0)) continue;
+        all.set(point.row, point.number + 1);
+        due.push(point.row);
+      }
+    }
+  }
+  return all;
+}
+
+const namedBy = ({ holds }: StoredFile["file"]) =>
+  holds.kind === "keys"
+    ? holds.keys.stopped
+    : [...holds.seen, ...(holds.kind === "note" ? holds.note.files : [])];
+
+/** What honest computers had read is still there, and no row ends where nobody could end it. */
+function troubleLosing(
+  life: Life,
   inside: ReadonlyArray<Computer>,
   unsure: ReadonlySet<string>,
 ): ReadonlyArray<string> {
+  const { forged, home, known } = life;
+  const cut = cutOf(life, inside);
+  return inside.flatMap((each) => {
+    const { rows } = each.stand();
+    return [...(known.get(each) ?? [])].flatMap(([row, files]) => {
+      const { counts = [], reach } = rows.get(row) ?? {};
+      if (unsure.has(row)) return [];
+      if (reach?.kind === "end") {
+        const isTrue = endsOf(home, row).has(reach.to.number);
+        return isTrue ? [] : [`${each.name} ends ${row} at ${String(reach.to.number)}`];
+      }
+      // Before one that is not there, a file of a row that stopped has nothing to show for it.
+      const last = counts.findLastIndex(({ number }, at) => counts[at - 1]?.number !== number - 1);
+      const gap = Math.max(counts[last]?.number ?? 0, cut.get(row) ?? 0);
+      const from = reach?.kind === "reading" ? gap : 0;
+      const has = new Set(counts.map(({ digest }) => digest));
+      const lost = [...files].filter(
+        ([digest, number]) =>
+          number > from &&
+          !has.has(digest) &&
+          !home.service.dropped.has(digest) &&
+          !forged.has(digest),
+      );
+      return lost.length === 0
+        ? []
+        : [`${each.name} lost ${String(lost.length)} of ${row}, which it had read`];
+    });
+  });
+}
+
+/** The person loses every computer, and types a code that stood on a new one. */
+function troubleRecovering(
+  life: Life,
+  inside: ReadonlyArray<Computer>,
+  unsure: ReadonlySet<string>,
+): ReadonlyArray<string> {
+  const { forged, home, late, stolen, thieves } = life;
   const holder = inside.find((each) => each.stand().codes.length > 0);
   const code = holder?.stand().codes[0];
   if (holder === undefined || code === undefined) return [];
@@ -261,16 +529,21 @@ function troubleRecovering(
   found.beginRow(code.signs);
   found.sync();
   const after = found.stand().rows;
+  const cut = cutOf(life, [found]);
   if (reaches !== found.knows.has(holder.own)) {
     trouble.push(`${holder.name} was wrong about whether ${code.signs} reaches it`);
   }
   for (const [row, { counts, reach }] of reaches ? before : []) {
     const now = after.get(row);
-    if (now === undefined) trouble.push(`${code.signs} does not find ${row}`);
+    if (now === undefined && counts.length > 0) {
+      trouble.push(`${code.signs} does not find ${row}`);
+    }
     // On the way it may learn of an end that this one had not heard of.
     if (unsure.has(row) || (now?.reach.kind === "end" && reach.kind !== "end")) continue;
+    if (isEndedBy(home, row, stolen)) continue;
     const has = new Set(now?.counts.map(({ digest }) => digest));
     for (const { digest, number } of counts) {
+      if (now?.reach.kind !== "whole" && number < (cut.get(row) ?? 0)) continue;
       if (!has.has(digest) && !home.service.dropped.has(digest)) {
         trouble.push(`${code.signs} does not bring back ${String(number)} of ${row}`);
       }
@@ -278,10 +551,12 @@ function troubleRecovering(
   }
   for (const [row, { counts, reach }] of after) {
     for (const { digest, number } of counts) {
-      if (late.has(digest) && found.knows.has(late.get(digest)?.own ?? "")) {
+      // One that was stolen may since have said something else of an end that it set.
+      const by = late.get(digest);
+      if (by !== undefined && by !== stolen && found.knows.has(by.own)) {
         trouble.push(`${code.signs} takes ${String(number)} of ${row}, sent after its end`);
       }
-      if (reach.kind === "end" && forged.has(digest)) {
+      if (reach.kind === "end" && forged.has(digest) && !isEndedBy(home, row, stolen)) {
         trouble.push(`${code.signs} takes a forged file from ${row}`);
       }
     }
@@ -291,12 +566,32 @@ function troubleRecovering(
 }
 
 /** Lives one life, lets everybody read all there is, and says what is not as it should be. */
-export function troubleIn(seed: number, service: "honest" | "lies"): ReadonlyArray<string> {
-  const life = live(seed, service === "lies");
-  const { forged, home, late, out, thieves, written } = life;
-  const inside = home.computers.filter((each) => home.isIn(each) && each.row !== undefined);
+export function troubleIn(
+  seed: number,
+  service: "honest" | "lies",
+  who: "alone" | "with a thief" = "alone",
+): ReadonlyArray<string> {
+  const life = live(seed, service === "lies", who === "with a thief");
+  const { forged, home, late, out, stolen, thieves, written } = life;
+  const inside = home.computers.filter(
+    (each) => each !== stolen && home.isIn(each) && each.row !== undefined,
+  );
   // From here on the service is honest.
   home.settle(inside);
+  if (stolen !== undefined && home.isIn(stolen)) {
+    for (const each of inside) learn(life, each);
+    // The person finds out, or whoever has it has seen enough.
+    const [by] = inside;
+    if (by === undefined) return [];
+    if (seed % 4 === 0) stolen.takeOff(stolen.own);
+    else {
+      by.setEnd(stolen.own);
+      by.takeOff(stolen.own);
+    }
+    out.set(stolen, written.length);
+    thieves.add(stolen);
+    home.settle(inside);
+  }
   const trouble: string[] = [];
   const same = (one: unknown, other: unknown) => JSON.stringify(one) === JSON.stringify(other);
   // Where no end could be set, a thief and the service together can show one
@@ -304,7 +599,10 @@ export function troubleIn(seed: number, service: "honest" | "lies"): ReadonlyArr
   const unsure = new Set(
     inside.flatMap((each) =>
       [...each.stand().rows].flatMap(([row, { counts, reach }]) =>
-        reach.kind === "reading" && [reach.to, ...counts].some(({ digest }) => forged.has(digest))
+        reach.kind === "reading" &&
+        [reach.to, ...counts, ...[each.read.get(row) ?? []].flat()].some(({ digest }) =>
+          forged.has(digest),
+        )
           ? [row]
           : [],
       ),
@@ -314,7 +612,18 @@ export function troubleIn(seed: number, service: "honest" | "lies"): ReadonlyArr
   for (const [row, stored] of home.service.rows) {
     if ([...stored.values()].some(({ file }) => forged.has(file.digest))) unsure.add(row);
   }
-  const libraryOf = (each: Computer) => [...each.library()].filter(([row]) => !unsure.has(row));
+  // What such a row says about the end of another is as unsure as the row itself.
+  for (let had = -1; had < unsure.size;) {
+    had = unsure.size;
+    const by = new Set([...unsure].map((row) => entryOf(home, row)));
+    for (const row of home.service.rows.keys()) {
+      if (by.has(offOf(home, entryOf(home, row))?.by ?? "")) unsure.add(row);
+    }
+  }
+  const cut = cutOf(life, inside);
+  const isCut = (row: string, number: number) => number < (cut.get(row) ?? 0);
+  const libraryOf = (each: Computer) =>
+    [...each.library(isCut)].filter(([row]) => !unsure.has(row) && !isEndedBy(home, row, stolen));
   for (const each of inside) {
     const { codes, rows } = each.stand();
     const waits = each.waitsFor();
@@ -328,7 +637,8 @@ export function troubleIn(seed: number, service: "honest" | "lies"): ReadonlyArr
           trouble.push(`${each.name} takes ${String(number)} of ${row}, sent after its end`);
         }
       }
-      if (reach.kind === "end" && counts.some(({ digest }) => forged.has(digest))) {
+      const isForged = counts.some(({ digest }) => forged.has(digest));
+      if (reach.kind === "end" && isForged && !isEndedBy(home, row, stolen)) {
         trouble.push(`${each.name} takes a forged file from ${row}`);
       }
     }
@@ -366,13 +676,15 @@ export function troubleIn(seed: number, service: "honest" | "lies"): ReadonlyArr
     }
   }
   for (const { by, codesGone, locked } of written) {
-    for (const code of codesGone) {
+    // A stolen computer gives its own keys to whomever it likes.
+    for (const code of by === stolen ? [] : codesGone) {
       if (home.service.sealedTo(`${code}-receives`).has(locked)) {
         trouble.push(`${code} opens what ${by.name} locked with ${locked}`);
       }
     }
   }
+  trouble.push(...troubleLosing(life, inside, unsure));
   trouble.push(...troubleRecovering(life, inside, unsure));
   if (trouble.length === 0) return [];
-  return [`seed ${String(seed)}, ${service}`, ...new Set(trouble), life.steps.join(", ")];
+  return [`seed ${String(seed)}, ${service}, ${who}`, ...new Set(trouble), life.steps.join(", ")];
 }

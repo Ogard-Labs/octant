@@ -1,27 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
   Computer,
-  digestOf,
   SignedList,
   type StoredFile,
   type Withheld,
 } from "./connectLibrary.test-support";
-import { Home, troubleIn } from "./connectLibraryLife.test-support";
-import type { LibraryFile } from "./connectLibraryStanding";
+import { three, troubleIn } from "./connectLibraryLife.test-support";
+import { libraryExtentOf, libraryRowOf, type LibraryFile } from "./connectLibraryRows";
+import { libraryProgress, libraryStanding } from "./connectLibraryStanding";
 
 const libraryOf = (computer: Computer) => [...computer.library()];
 const texts = (computer: Computer, row: string | undefined) =>
   computer.stand().rows.get(row ?? "")?.counts.length ?? 0;
-
-/** Three computers that know each other and have the library: b and c came in on a. */
-function three(): Home {
-  const home = new Home();
-  home.accept("b", "a");
-  home.accept("c", "a");
-  for (const each of home.computers) each.beginRow();
-  home.settle();
-  return home;
-}
 
 describe("whom a computer knows", () => {
   it("gives keys to those it matched, and to whom they know", () => {
@@ -122,6 +112,37 @@ describe("taking a computer off", () => {
     home.settle([a, d]);
     expect(a.stand().rows.get(b.row ?? "")?.reach.kind).toBe("reading");
     expect(libraryOf(a)).toEqual(libraryOf(d));
+  });
+
+  it("waits when all of the row of whoever set the end is held back from one that is new", () => {
+    const home = three();
+    const [a, b, c] = home.computers as [Computer, Computer, Computer];
+    c.write("before");
+    home.settle();
+    b.setEnd(c.own);
+    b.takeOff(c.own);
+    home.settle([a, b]);
+    const d = home.accept("d", "a");
+    d.fetch({ files: ({ row }) => row === b.row });
+    // Not a word from b, and a says that there was an end.
+    expect(d.stand().rows.get(c.row ?? "")?.reach.kind).toBe("waits");
+    d.fetch();
+    expect(d.stand().rows.get(c.row ?? "")?.reach.kind).toBe("end");
+  });
+
+  it("has its end from what was said right after, once the file that set it is lost", () => {
+    const home = three();
+    const [a, b, c] = home.computers as [Computer, Computer, Computer];
+    c.write("before");
+    home.settle();
+    b.setEnd(c.own);
+    const set = Math.max(...(home.service.rows.get(b.row ?? "")?.keys() ?? []));
+    b.takeOff(c.own);
+    b.sync();
+    home.service.rows.get(b.row ?? "")?.delete(set);
+    a.sync();
+    expect(a.stand().rows.get(c.row ?? "")?.reach.kind).toBe("end");
+    expect(texts(a, c.row)).toBe(texts(b, c.row));
   });
 
   it("ends before a file that does not open, so sending something broken prevents nothing", () => {
@@ -242,6 +263,92 @@ describe("taking a computer off", () => {
   });
 });
 
+describe("a row that nobody adds to", () => {
+  it("is read by its key files, past files that a new computer has no key to", () => {
+    const home = three();
+    const [a, , c] = home.computers as [Computer, Computer, Computer];
+    c.write("locked");
+    home.accept("d", "a").beginRow();
+    home.settle();
+    expect(c.write("locked too")).toBeDefined();
+    home.settle();
+    const { row } = c;
+    home.startOver("a");
+    a.sync();
+    const e = home.accept("e", "a");
+    e.fetch({ files: (stored) => stored.row !== row && stored.file.holds.kind !== "keys" });
+    const { counts = [], reach } = e.stand().rows.get(row ?? "") ?? {};
+    const stored = [...(home.service.rows.get(row ?? "")?.values() ?? [])];
+    const keyFiles = stored.filter(({ file }) => file.holds.kind === "keys");
+    expect(keyFiles.length).toBeGreaterThan(1);
+    expect(reach?.kind).toBe("reading");
+    expect(counts.map(({ number }) => number)).toEqual(keyFiles.map(({ file }) => file.number));
+  });
+
+  it("is of the computer that its first key file states, and of no other", () => {
+    const home = three();
+    const [a, b, c] = home.computers as [Computer, Computer, Computer];
+    const held = a.held();
+    const [theirs, ours] = [c, b].map(({ row }) => held.rows.find((each) => each.row === row));
+    const files = new Map(theirs?.files);
+    const [other] = [...(ours?.files.values() ?? [])];
+    if (other?.holds.kind !== "keys") throw new Error("A row begins with a key file.");
+    const statement = { ...other.holds.keys.statement, signature: "another" };
+    const keys = { ...other.holds.keys, statement };
+    files.set(9, { ...other, number: 9, holds: { kind: "keys", keys } });
+    const row = libraryRowOf({ row: c.row ?? "", lists: [held.list], files });
+    expect(row?.entry).toBe(c.own);
+    expect(row?.files.has(9)).toBe(false);
+    expect(row?.shut?.get(9)).toBe("broken");
+  });
+});
+
+describe("what a computer had read", () => {
+  it("is not forgotten when files are lost or less of a row counts", () => {
+    const home = three();
+    const [a, b] = home.computers as [Computer, Computer];
+    for (const text of ["one", "two", "three"]) b.write(text);
+    a.sync();
+    const standing = a.stand();
+    const row = b.row ?? "";
+    const { counts = [] } = standing.rows.get(row) ?? {};
+    const extent = libraryExtentOf(counts);
+    expect(a.read.get(row)).toEqual(extent);
+    const less = new Map(standing.rows);
+    less.set(row, { ...less.get(row)!, counts: counts.slice(0, 2) });
+    const next = libraryProgress(a.read, { ...standing, rows: less });
+    expect(next.get(row)).toEqual(extent);
+  });
+
+  it("says itself which files were there in a row that has stopped", () => {
+    const home = three();
+    const [a, b] = home.computers as [Computer, Computer];
+    b.write("one");
+    a.sync();
+    const row = b.row ?? "";
+    const { list } = b;
+    home.startOver("a");
+    b.list = list;
+    b.makeCode("code");
+    const { file } = [...(home.service.rows.get(row)?.values() ?? [])].at(-1) ?? {};
+    b.write("two");
+    a.fetch();
+    if (file === undefined) throw new Error("The code was made in a file.");
+    // It had come to the change after the code. That file is not to be had any more.
+    const { digest, number } = file;
+    const last = { number: number + 1, digest: "gone", keys: { number, digest } };
+    const held = a.held();
+    const rows = held.rows.map((each) => {
+      const files = new Map(each.files);
+      if (each.row === row) files.delete(number + 1);
+      return { ...each, files };
+    });
+    const standing = libraryStanding({ ...held, rows, read: new Map([[row, last]]) });
+    const has = standing.rows.get(row)?.counts.map((each) => each.number);
+    expect(has).toEqual(Array.from({ length: number }, (_, at) => at + 1));
+  });
+});
+
 describe("a key that went further than its maker knows", () => {
   it("is not used again once somebody whom a third computer gave it to is off", () => {
     const home = three();
@@ -277,38 +384,6 @@ describe("a key that went further than its maker knows", () => {
     expect(a.write("after")).toBeDefined();
     const locked = [...(home.service.rows.get(a.row ?? "")?.values() ?? [])].at(-1)?.locked;
     expect(home.service.sealedTo("first-receives").has(locked ?? "")).toBe(false);
-  });
-});
-
-describe("a stolen computer that is still in", () => {
-  it("takes nothing from an honest row with false words about it", () => {
-    const home = three();
-    const [a, b, c] = home.computers as [Computer, Computer, Computer];
-    for (const text of ["one", "two", "three"]) expect(a.write(text)).toBeDefined();
-    home.settle();
-    const row = c.row ?? "";
-    const last = Math.max(...(home.service.rows.get(row)?.keys() ?? []));
-    const lie = (number: number) => ({
-      row: a.row ?? "",
-      number,
-      digest: digestOf(["no", number]),
-    });
-    const [genuine] = [...(home.service.rows.get(row)?.values() ?? [])].slice(-1);
-    const holds = { kind: "change" as const, seen: [lie(2), lie(3), lie(9_000_000_000_000)] };
-    const file = { ...(genuine?.file as LibraryFile), number: last + 1, holds };
-    home.service.put({
-      row,
-      locked: c.stand() && [...c.keys].find((key) => key.startsWith("c-lock"))!,
-      file: { ...file, previous: genuine?.file.digest ?? "", digest: digestOf(["lies"]) },
-    });
-    home.settle([a, b]);
-    expect(texts(b, a.row)).toBe(texts(a, a.row));
-    b.setEnd(c.own);
-    b.takeOff(c.own);
-    home.settle([a, b]);
-    expect(libraryOf(a)).toEqual(libraryOf(b));
-    expect(b.stand().rows.get(a.row ?? "")?.copied).toBe(false);
-    expect(b.waitsFor()).toBeUndefined();
   });
 });
 
@@ -401,10 +476,19 @@ describe("when the list is started over", () => {
 });
 
 describe("every order of steps", () => {
-  it.each(["honest", "lies"] as const)(
-    "all end on one library, nobody waits and no key goes astray, with a service that is %s",
-    (service) => {
-      for (let seed = 1; seed <= 25; seed += 1) expect(troubleIn(seed, service)).toEqual([]);
+  /** Orders that no rule here was right for at first, among very many more. */
+  const HARD = [4971, 12072, 12809];
+
+  it.each([
+    ["honest", "alone"],
+    ["lies", "alone"],
+    ["honest", "with a thief"],
+    ["lies", "with a thief"],
+  ] as const)(
+    "all end on one library, nobody waits and no key goes astray: the service %s, the person %s",
+    (service, who) => {
+      for (let seed = 1; seed <= 25; seed += 1) expect(troubleIn(seed, service, who)).toEqual([]);
+      for (const seed of HARD) expect(troubleIn(seed, service, who)).toEqual([]);
     },
   );
 });
