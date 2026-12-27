@@ -1,0 +1,370 @@
+// `octant connect library`: the artifacts that a person's computers keep in
+// step through Octant Connect, for a computer without a window. A recovery code
+// is typed at a question and never as an argument, where a shell would keep it.
+// Rules: docs/design/connect-artifact-library.md, "Where it appears".
+
+import {
+  connectLibraryCodeWords,
+  connectLibraryRefusalWords,
+  connectLibraryStandingWords,
+  connectLibraryWaitsFor,
+} from "@octant/client-runtime/connect-library-words";
+import {
+  CONNECT_LIBRARY_HOST_ROUTES,
+  decodeConnectLibraryHostAnswer,
+  decodeConnectLibraryHostStatus,
+  type ConnectLibraryHostCommand,
+  type ConnectLibraryHostComputer,
+  type ConnectLibraryHostQuestion,
+  type ConnectLibraryHostStatus,
+} from "@octant/contracts/connect-library-host";
+import type { RunConnectCliCommandInput } from "./connectCommand";
+import { read, saysYes, send, type Fail, type Say } from "./connectSession";
+
+type SendKind = "new" | "everything";
+
+export type ConnectLibraryCliCommand =
+  | { readonly do: "status"; readonly json: boolean }
+  /** Without `send`, a terminal is asked, and told how much there is. */
+  | { readonly do: "on"; readonly send?: SendKind }
+  | { readonly do: "off" | "code" | "use-code" | "go-on" | "delete" | "stop-deletion" };
+
+export function resolveConnectLibraryCliCommand(
+  target: string | undefined,
+  flags: Readonly<Record<string, string | boolean>>,
+): ConnectLibraryCliCommand | undefined {
+  const given = Object.keys(flags);
+  switch (target) {
+    case undefined:
+      return given.length === 0 || (given.length === 1 && flags.json === true)
+        ? { do: "status", json: flags.json === true }
+        : undefined;
+    case "on": {
+      if (given.length === 0) return { do: target };
+      const { send: chosen } = flags;
+      return given.length === 1 && (chosen === "new" || chosen === "everything")
+        ? { do: target, send: chosen }
+        : undefined;
+    }
+    case "off":
+    case "code":
+    case "use-code":
+    case "go-on":
+    case "delete":
+    case "stop-deletion":
+      return given.length === 0 ? { do: target } : undefined;
+    default:
+      return undefined;
+  }
+}
+
+type Session = RunConnectCliCommandInput["session"];
+
+async function run(session: Session, command: ConnectLibraryHostCommand) {
+  const answer = read(
+    decodeConnectLibraryHostAnswer,
+    await send(session, CONNECT_LIBRARY_HOST_ROUTES.command, command),
+  );
+  if (answer.status === "ok") return answer;
+  const { kind, library } = answer;
+  return { library, kind, refused: connectLibraryRefusalWords(kind) };
+}
+
+/** How it stands, also on a computer that has not asked the service yet what it keeps. */
+async function standing(session: Session): Promise<ConnectLibraryHostStatus> {
+  const status = read(
+    decodeConnectLibraryHostStatus,
+    await send(session, CONNECT_LIBRARY_HOST_ROUTES.status),
+  );
+  if (status.address === undefined || status.offered !== undefined) return status;
+  return (await run(session, { kind: "look" })).library;
+}
+
+export async function runConnectLibraryCliCommand(
+  input: RunConnectCliCommandInput,
+  command: ConnectLibraryCliCommand,
+  say: Say,
+  fail: Fail,
+): Promise<number> {
+  const { ask, commandName, session } = input;
+  /** Runs one, and says how it stands after that. */
+  const change = async (asked: ConnectLibraryHostCommand): Promise<number> => {
+    const done = await run(session, asked);
+    if ("refused" in done) return fail(done.refused);
+    say(statusText(done.library, commandName));
+    return 0;
+  };
+  switch (command.do) {
+    case "status": {
+      const status = await standing(session);
+      say(command.json ? JSON.stringify(status, null, 2) : statusText(status, commandName));
+      return 0;
+    }
+    case "on":
+      return await turnOn(input, command.send, say, fail);
+    case "off":
+      return await change({ kind: "turn-off" });
+    case "go-on": {
+      if (ask === undefined) return fail("Going on needs a terminal, to ask first.");
+      say(
+        "Another of your computers saw a change to your list of computers that this one was not shown. It usually arrives by itself.",
+      );
+      if (!saysYes(await ask("Go on without it? (yes/no) "))) return fail("Nothing changed.");
+      return await change({ kind: "go-on" });
+    }
+    case "code":
+      return await makeCode(input, say, fail);
+    case "use-code":
+      return await openWithCode(input, say, fail);
+    case "delete":
+      return await deleteAll(input, say, fail);
+    case "stop-deletion":
+      return await change({ kind: "stop-deletion" });
+  }
+}
+
+async function turnOn(
+  { ask, commandName, session }: RunConnectCliCommandInput,
+  given: SendKind | undefined,
+  say: Say,
+  fail: Fail,
+): Promise<number> {
+  let chosen = given;
+  if (chosen === undefined) {
+    if (ask === undefined) {
+      return fail(`Say what to send, with --send new or --send everything.`);
+    }
+    const done = await run(session, { kind: "count" });
+    if ("refused" in done) return fail(done.refused);
+    const { bytes = 0, versions = 0 } = done.count ?? {};
+    say(
+      "Artifacts, their versions and comments, and your answers to decision forms are locked on this computer before they are sent. Only your own computers can open them. Whoever runs Octant Connect cannot.",
+    );
+    say(
+      "Comments written before now stay here. If you lose every computer and have no recovery code, nobody can open what you sent.",
+    );
+    say(`Already here: ${countWords(versions, "version")}, ${sizeWords(bytes)}.`);
+    const answer = (await ask('Send "new" versions only, or "everything" here too? ')) ?? "";
+    const typed = answer.trim().toLowerCase();
+    if (typed !== "new" && typed !== "everything") return fail("Nothing changed.");
+    chosen = typed;
+  }
+  const done = await run(session, { kind: "turn-on", send: chosen });
+  if ("refused" in done) return fail(done.refused);
+  const { library } = done;
+  say(statusText(library, commandName));
+  if (library.code.kind === "none" && library.space?.bytes === 0) {
+    say(`\nMake a recovery code with \`${commandName} connect library code\`.`);
+  }
+  return 0;
+}
+
+/** Shown once, and in use only when its end was typed back. */
+async function makeCode(
+  { ask, commandName, session }: RunConnectCliCommandInput,
+  say: Say,
+  fail: Fail,
+): Promise<number> {
+  if (ask === undefined) return fail("A recovery code needs a terminal, to be shown on.");
+  const made = await run(session, { kind: "make-code" });
+  if ("refused" in made) return fail(made.refused);
+  say("It opens your artifacts if you lose every computer that has them. It is shown only now.");
+  say(`\n  ${made.code ?? ""}\n`);
+  for (;;) {
+    const typed = (await ask("Keep it, and type its last two groups: "))?.trim() ?? "";
+    if (typed === "") return fail("The code is not in use. Nothing changed.");
+    const done = await run(session, { kind: "keep-code", typed });
+    if (!("refused" in done)) {
+      say("The code is in use. An earlier one opens nothing that is sent from now on.");
+      return 0;
+    }
+    if (done.kind === "not-found") {
+      return fail(
+        `That took too long, so the code is not in use. Run \`${commandName} connect library code\` again.`,
+      );
+    }
+    if (done.kind !== "code-mistyped") return fail(done.refused);
+    say("Those are not the last two groups of the code above.");
+  }
+}
+
+async function openWithCode(
+  input: RunConnectCliCommandInput,
+  say: Say,
+  fail: Fail,
+): Promise<number> {
+  const { ask, commandName, session } = input;
+  if (ask === undefined) return fail("Using a recovery code needs a terminal, to type it on.");
+  const code = (await ask("Recovery code: "))?.trim() ?? "";
+  if (code === "") return fail("Nothing changed.");
+  let done = await run(session, { kind: "use-code", code });
+  if (!("refused" in done) && done.asks !== undefined) {
+    say("These computers were taken off your list. Answer no for any that was lost or stolen.");
+    const had: Array<ConnectLibraryHostQuestion["member"]> = [];
+    for (const each of done.asks) {
+      const answer = await ask(`${questionText(each)} (yes/no) `);
+      if (answer === undefined) return fail("Nothing changed.");
+      if (saysYes(answer)) had.push(each.member);
+    }
+    done = await run(session, { kind: "use-code", code, had });
+  }
+  if ("refused" in done) return fail(done.refused);
+  say(statusText(done.library, commandName));
+  say(`\nThat code is spent. Make a new one with \`${commandName} connect library code\`.`);
+  return 0;
+}
+
+const questionText = ({ name, offAt, offBy }: ConnectLibraryHostQuestion): string =>
+  onOneLine(
+    `Did you still have ${name ?? "a computer with no name"} after it was taken off${
+      offBy === undefined ? "" : ` on ${offBy}`
+    }${offAt === undefined ? "" : `, ${dayText(offAt)}`}?`,
+  );
+
+/** At once where this computer has a part in it, and otherwise ordered for later. */
+async function deleteAll(
+  { ask, commandName, session }: RunConnectCliCommandInput,
+  say: Say,
+  fail: Fail,
+): Promise<number> {
+  if (ask === undefined) return fail("Deleting needs a terminal, to ask first.");
+  const status = await standing(session);
+  const hasPart = hasPartIn(status);
+  if (status.earlier === 0 && (!hasPart || (status.space?.bytes ?? 0) === 0)) {
+    return fail("There is nothing on Octant Connect that this computer may delete.");
+  }
+  say(
+    hasPart
+      ? "Every version and comment there is deleted now, and sync turns off on all your computers. The artifacts on your computers stay as they are."
+      : "This computer cannot open what is there. All of it is deleted in seven days. Until then, each of your computers says so and can stop it.",
+  );
+  if (!saysYes(await ask("Delete everything on Octant Connect? (yes/no) "))) {
+    return fail("Nothing changed.");
+  }
+  const done = await run(session, { kind: hasPart ? "delete-everything" : "order-deletion" });
+  if ("refused" in done) return fail(done.refused);
+  say(statusText(done.library, commandName));
+  return 0;
+}
+
+/** Names come from other computers, and must not steer this terminal. */
+const onOneLine = (text: string): string =>
+  text.replace(/[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/gu, " ");
+
+const nameOf = ({ name, own }: ConnectLibraryHostComputer): string =>
+  name ?? (own === true ? "This computer" : "A computer with no name");
+
+/** This computer sent something there or can read it, also while sync is off here. */
+const hasPartIn = ({ computers, standing: now }: ConnectLibraryHostStatus): boolean =>
+  now !== "off" || computers.some((each) => each.own === true && each.standing !== "none");
+
+const COMPUTERS: Readonly<Record<ConnectLibraryHostComputer["standing"], string>> = {
+  "in-step": "in step",
+  "needs-digits": "never matched eight digits with this computer",
+  "needs-keys": "has not let this computer read everything yet",
+  none: "does not sync artifacts",
+};
+
+function statusText(status: ConnectLibraryHostStatus, commandName: string): string {
+  const { code, computers, deleted, earlier, goesAt, offered, space } = status;
+  const isOn = status.standing !== "off";
+  if (!isOn && status.address === undefined) {
+    return `Not signed in to Octant Connect. Sign in with \`${commandName} connect sign-in <address>\`.`;
+  }
+  const waitsFor = connectLibraryWaitsFor(status);
+  const said = connectLibraryStandingWords(
+    status,
+    waitsFor === undefined ? undefined : nameOf(waitsFor),
+  );
+  const lines = [
+    `Artifact sync     ${said.state.toLowerCase()}`,
+    `                  ${said.detail}`,
+  ];
+  if (status.standing === "needs-list") {
+    lines.push(`                  Go on without it with \`${commandName} connect library go-on\`.`);
+  }
+  if (isOn) {
+    const isAlone = computers.every((each) => each.own === true || each.standing === "none");
+    const codeSaid = connectLibraryCodeWords(code, { alone: isAlone, day: dayText });
+    lines.push(`Recovery code     ${code.kind === "stands" ? "yes" : "none"}. ${codeSaid.detail}`);
+    if (space !== undefined) {
+      lines.push(`Space used        ${sizeWords(space.bytes)} of ${sizeWords(space.mostBytes)}`);
+    }
+    for (const each of computers) {
+      const what = [
+        COMPUTERS[each.standing],
+        ...(each.missing === true ? ["something it sent is missing"] : []),
+        ...(each.copied === true ? ["something else sent files as this computer"] : []),
+      ];
+      lines.push(`Computer          ${nameOf(each)}: ${what.join(", ")}`);
+    }
+  } else if (offered === false) {
+    lines.push("", connectLibraryRefusalWords("not-offered"));
+  } else if (offered === true) {
+    lines.push("", `Turn it on with \`${commandName} connect library on\`.`);
+  }
+  if (deleted !== undefined && !isOn) {
+    lines.push(
+      "",
+      `Everything there was deleted ${dayText(deleted.at)}${
+        deleted.here === true
+          ? " on this computer"
+          : deleted.doubted === true
+            ? " by a computer that is not on your list now"
+            : ` on ${deleted.on ?? "another of your computers"}`
+      }. The artifacts on this computer are still here.${
+        deleted.doubted === true
+          ? " If it was not you, turn sync on and send everything again."
+          : ""
+      }`,
+    );
+  }
+  const isKept = hasPartIn(status);
+  if (
+    earlier === 0 &&
+    (status.standing === "needs-keys" ||
+      status.standing === "needs-digits" ||
+      (!isKept && (space?.bytes ?? 0) > 0))
+  ) {
+    lines.push(
+      "",
+      `If you lost the computers that could open what is there, use your recovery code with \`${commandName} connect library use-code\`.`,
+    );
+  }
+  if (earlier > 0) {
+    lines.push(
+      "",
+      "Some of what is there was sent before your list of computers was started over, and this computer cannot open it.",
+      `Open it with \`${commandName} connect library use-code\`${
+        isKept || goesAt !== undefined
+          ? ""
+          : `, or delete it with \`${commandName} connect library delete\``
+      }.`,
+    );
+  }
+  if (goesAt !== undefined) {
+    lines.push(
+      "",
+      `Everything there is deleted ${dayText(goesAt)}. Stop that with \`${commandName} connect library stop-deletion\`.`,
+    );
+  }
+  return lines.map(onOneLine).join("\n");
+}
+
+/** "on 22 December at 14:05", as this computer's clock has it. */
+function dayText(at: string): string {
+  const moment = new Date(at);
+  const day = moment.toLocaleDateString("en-GB", { day: "numeric", month: "long" });
+  const time = moment.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return `on ${day} at ${time}`;
+}
+
+const countWords = (count: number, what: string): string =>
+  `${count.toLocaleString("en-US")} ${count === 1 ? what : `${what}s`}`;
+
+function sizeWords(bytes: number): string {
+  if (bytes < 1024 ** 2) return `${(bytes / 1024).toFixed(0)} KB`;
+  return bytes < 1024 ** 3
+    ? `${(bytes / 1024 ** 2).toFixed(1)} MB`
+    : `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+}

@@ -88,6 +88,7 @@ describe("server lifecycle CLI output", () => {
       expect(writes.join("")).toContain("octant pair [--source");
       expect(writes.join("")).toContain("octant server start --create-service");
       expect(writes.join("")).toContain("octant connect thread-settings on [--groups <list>]");
+      expect(writes.join("")).toContain("octant connect library [--json]");
       expect(writes.join("")).toContain(
         "default settle,archive, choose from settle,archive,limits,compaction",
       );

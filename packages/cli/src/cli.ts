@@ -1649,6 +1649,8 @@ const USAGE: ReadonlyArray<{ readonly octant: string; readonly nightly?: string 
     octant: `connect thread-settings on [--groups <list>]  (default ${DEFAULT_CONNECT_THREAD_GROUPS.join(",")}, choose from ${CONNECT_THREAD_GROUPS.join(",")})`,
   },
   { octant: "connect thread-settings off | use-here | use-connect" },
+  { octant: "connect library [--json] | on [--send new|everything] | off" },
+  { octant: "connect library code | use-code | go-on | delete | stop-deletion" },
   { octant: "public on [--funnel [--port 443|10000]] | off | status | address <https-url>|clear" },
   { octant: "public fronts <tailscale-address>... | fronts --clear" },
   {
