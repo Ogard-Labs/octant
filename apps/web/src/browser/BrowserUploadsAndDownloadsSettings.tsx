@@ -49,12 +49,12 @@ export function BrowserUploadsAndDownloadsSettings(props: BrowserUploadsAndDownl
   const disabled = props.disabled === true;
   return (
     <SettingsSection
-      description="Files an agent sends to or saves from a page. At Full access, or outside Strict, threads do both without asking."
+      description="Files an agent sends to or saves from a page. Only Strict below Full access asks first."
       title={props.title ?? "Browser uploads and downloads"}
     >
       <div className="setgroup">
         <SettingRow
-          description="Off blocks downloads below Full access, and under Strict Octant asks before saving one."
+          description="Off blocks downloads below Full access, and Strict asks before each one."
           focused={props.focusedSetting === "browser-agent-downloads"}
           label="Let agents download files"
           scope="host"

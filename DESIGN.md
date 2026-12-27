@@ -3383,21 +3383,20 @@ The kit is `settings/primitives.tsx`; contents are in
   rail, as a row a person presses does. A compact row is
   36px, one line, and a name that opens its detail reads as the name, with no
   fill until the pointer is on it. A row with no detail keeps no empty second
-  line: its label stands on the middle of the control beside it. The detail is one sentence, and only where the label and the
-  control do not already say it, wrapped so no word stands alone
-  on its last line (with More beside it the sentence is inline and the page's
-  paragraph rule did not reach it); what the row has to say beyond it
-  (a further fact with a consequence for the person: an exception, the rest of a
-  safety condition, never the mechanism) waits behind
-  **More**, a quiet disclosure at the end of the sentence's last line (it
-  takes a line of its own only when the sentence fills the line), which opens
-  below it and moves nothing beside it. An action with its sentence, such as
+  line: its label stands on the middle of the control beside it. The detail is one sentence of about 70 characters, which fits one
+  line beside the control, and only where the label and the control do not already say
+  it. What the row has to say beyond it (a further fact with a consequence for the
+  person: an exception, the rest of a safety condition, never the mechanism) waits
+  behind the **details mark**: the 16px info glyph in meta ink at the end of the
+  sentence's last line, named "More about" the row (maintainer decision, 2026-12-27).
+  It opens below the sentence and moves nothing beside it. As a chevron and the word
+  More it stood on every other row and read before the setting did. An action with its sentence, such as
   Restore or Export my data, is such a row with its button at the trailing
   edge, never a card that holds the button alone. A value control (a stepper, a select)
   whose setting has a default names it beside the control in meta ink,
   "Default 8", once the value differs; while the value is the default the note
   takes no room (kept at its width, an unseen note narrowed every sentence on
-  Limits and pushed More onto a line of its own). In narrow Appearance rows the
+  Limits). In narrow Appearance rows the
   note reserves a line below the choices instead. A switch needs no
   default note. Its sentence says what on does.
 - **Per-account choices**: a rule that can differ per provider account

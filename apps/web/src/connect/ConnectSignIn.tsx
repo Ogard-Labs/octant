@@ -174,7 +174,7 @@ export function ConnectSignIn(props: {
       />
       {found.passkeys !== true ? null : (
         <SettingRow
-          description="Sign in with your fingerprint, face or screen lock, if you added a passkey in Octant before."
+          description="Your fingerprint, face or screen lock, if you added a passkey before."
           label="Passkey"
           scope="host"
           settingId="connect-passkey"

@@ -81,7 +81,7 @@ function LocalEnvironmentChoice({
       settingId="desktop-local-environment"
       scope="app"
       label="Local environment"
-      description="Turn off to use only paired computers next time you open Octant, leaving any running services alone."
+      description="Off, Octant opens with only paired computers, and services keep running."
     >
       {enabled !== undefined && (
         <OctantSwitch

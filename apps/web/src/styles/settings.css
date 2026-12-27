@@ -1934,10 +1934,10 @@
   line-height: var(--oct-line-detail);
 }
 
-/* What a row says beyond its one sentence waits behind More, a quiet word at
-   the end of the sentence's last line. The note holds both in the sentence's
-   cell; the control spans the row's first two lines only, so opening More
-   adds height below the sentence and leaves the control where it was. */
+/* What a row says beyond its one sentence waits behind the details mark, one
+   quiet glyph at the end of the sentence's last line. The note holds both in
+   the sentence's cell; the control spans the row's first two lines only, so
+   opening it adds height below the sentence and leaves the control where it was. */
 .setrow-note {
   grid-column: 1;
   min-width: 0;
@@ -1976,17 +1976,18 @@
    summary's own padding makes the height and the margin gives it back. */
 .setrow-more__summary {
   display: inline-flex;
+  width: 24px;
   min-height: 24px;
-  margin-block: -4px;
-  padding-inline: 2px;
-  gap: 2px;
+  justify-content: center;
+  margin-block: -5px;
+  margin-inline: -4px 0;
   border-radius: var(--oct-radius-sm);
-  vertical-align: baseline;
+  vertical-align: middle;
 }
 
 .setrow-more__summary:hover,
 .setrow-more[open] > .setrow-more__summary {
-  color: var(--octant-text-secondary);
+  color: var(--oct-fg);
 }
 
 .setrow-more__body {

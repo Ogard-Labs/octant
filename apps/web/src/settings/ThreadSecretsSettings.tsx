@@ -105,7 +105,7 @@ export function ThreadSecretsSettings(props: {
   return (
     <>
       <SettingsSection
-        description="What agents may use in your threads now, then the secrets Octant remembers. It offers a remembered one only on a card that asks for the same name."
+        description="What agents may use in your threads now, then what Octant remembers and offers only on a card that asks for the same name."
         title="Thread secrets"
       >
         <SettingAnchor

@@ -182,7 +182,7 @@ export function CommandCredentialBindingsSettings(props: {
   return (
     <SettingsSection
       title="Credential commands"
-      description="Save a fixed command for a Project that supports general threads. Every run needs a new credential approval and the usual command approval. Strict keeps the recipient confined, including at Full access. Plan refuses runs."
+      description="A fixed command for a Project that supports general threads. Every run asks for the credential and for the command. Strict confines the recipient, at Full access too, and Plan refuses runs."
       actions={
         <OctantButton
           disabled={busy || display.enabled}

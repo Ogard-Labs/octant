@@ -389,8 +389,8 @@ Pause new work, and **Keep the computer awake while agents work** — `Always`
 by default, `While on power`, or `Never`, one row whose one line is a quiet counts-only status
 that reports held, idle, or unavailable and never shows thread titles (live on
 the desktop app, and as of the last load in a window with no desktop app), with
-what it prevents behind its More, since the explanation, the state and More
-stacked to four lines beside one select; **Load readings** is one row whose sentence is the figures, cores, memory and CPU, with the last reading and why new work waits behind its More, because four lines of figures read as a block among one-sentence rows; **Save** is held until a limit differs from the saved one, and how many agents may run at once is on Limits), ahead of the background service (see below); General had
+what it prevents behind its details mark, since the explanation, the state and More
+stacked to four lines beside one select; **Load readings** is one row whose sentence is the figures, cores, memory and CPU, with the last reading and why new work waits behind its details mark, because four lines of figures read as a block among one-sentence rows; **Save** is held until a limit differs from the saved one, and how many agents may run at once is on Limits), ahead of the background service (see below); General had
 opened on those ten rows, before who the person is. General opens on Your identity (the profile, whose Name, Email and Avatar color are rows like every other, the label on the left and the control at the end, because labels above two half-width fields were a third form style), then **Hide account emails and usernames** (off by default, kept on this device only): when it is on, every place this window draws an account email, username or signed-in name shows a placeholder of similar width instead of the value. Click the placeholder, or press Enter or Space, to reveal it; it hides again when that control loses focus, including when its popover closes. The real value is not in the page, its title or its accessible name while it is masked, so copying and a screen reader cannot read it. Stored accounts, what agents see, and other computers stay as they are. The profile editor's own fields stay editable so a name or address can still be typed. The account face draws the person glyph instead of initials while names are hidden; a photo they imported is left. **Your instructions** (a
 multi-line field with its count, limit, a likely-secret warning, and Save,
 read-only where the window cannot change it) and Orchestration, the same field
@@ -428,7 +428,7 @@ changing those choices. Tools off conversations never offer suggestions.
 In reply works with every provider. Prefer provider allows a supported provider to
 make an extra request on the same account. A short note on the row tells
 the person about possible plan or API usage before they choose, even while
-Off. The selector announces this note and **More** explains the extra request.
+Off. The selector announces this note and the row's details mark explains the extra request.
 See [prediction sources](native-harness.md#next-message-predictions) for
 eligibility and fallback. The [composer](thread-view.md) accepts a suggestion
 with Tab or Right Arrow and hides all choices with Escape. Alt or Option with
@@ -495,7 +495,7 @@ that backups made before it still hold the history. With no Project or thread
 chosen it is held, and the row says to choose one.
 What it deletes and keeps, in words ("thread history", "the usage totals") and
 never the store's own ids, waits in the group's **What a purge removes**
-fold under it, since in view it ran to five lines and as the row's More its
+fold under it, since in view it ran to five lines and as the row's details its
 chevron sat indented. A retention window applies when it is chosen, as every other select on
 the page does; a separate Set button under the select pushed the row's sentence
 down. The select shows the window saved for the chosen scope, so the choice in
@@ -728,7 +728,7 @@ images holds transcription (one Transcribe with menu: Off, Apple Speech on
 this Mac where the host can run it, each endpoint's transcription model,
 Other model…, a select at the row's end whose one sentence says what the choice
 does now, since stacked under its sentence it read as a second row style; what
-the row is for and how to name a model wait behind More, since all three ran
+the row is for and how to name a model wait behind the details mark, since all three ran
 to three lines beside the select, and its list lines up with the select's end;
 Apple Speech says whether its model is on this Mac, with a
 Download model button beside the select that fetches it on request), the dictation Language and Your
@@ -789,14 +789,18 @@ use are drawn on the still and the name, never as a ground behind the tile.
 The ASCII field's pattern, characters, density and speed sit in that fold. The starter set menu gains a "From plugins" group, each entry named with its plugin, while installed, trusted and enabled plugins offer grounds; a pick is copied and saved once. Importing a theme file whose photo is not on this computer leaves the photo out and says so in one quiet line under the import buttons, whose two lines are kept from the first paint, so nothing moves when it fills in. A Pixels ground showing another scene drops the dead photo quietly, since it draws no photo.
 Rows in Settings are `SettingRow`; rows everywhere else are `surface-row`. Both
 draw the same hairline. A row has a sentence only when its label and control do
-not already say it, and never one that restates them. **More** (`more`) is for a
-whole further fact with a consequence, never for one clause that belongs in the
-sentence or nowhere: a More on nearly every row gave none of them weight. It says what it holds instead
-(`moreLabel`) where that has a name a person looks for, and a default is named beside a value
-control (`defaultValue`, `atDefault`) rather than in the sentence
-([Design system: Settings page](../../DESIGN.md)). A safety condition, an
-assurance or a cost is never dropped to make a sentence short: its first
-sentence stays on the row and the rest moves behind More.
+not already say it, and never one that restates them. The sentence fits
+one line beside its control at the column's ordinary width, about 70 characters, and a
+section's note fits two lines (maintainer decision, 2026-12-27): most rows ran to two
+and three lines, and a page of twelve settings read as an essay. **Details**
+(`more`) is for a whole further fact with a consequence, never for one clause that
+belongs in the sentence or nowhere. It waits behind one quiet mark, the 16px info
+glyph at the end of the sentence, named "More about" the row for assistive technology;
+as a chevron and the word More it stood on every other row and read before the setting
+did. A default is named beside a value control (`defaultValue`, `atDefault`) rather
+than in the sentence ([Design system: Settings page](../../DESIGN.md)). A safety
+condition, an assurance or a cost is never dropped to make a sentence short: its first
+sentence stays on the row and the rest moves behind the details mark.
 
 **Settings › Limits** opens on one row that says whether anything was changed:
 "All limits are at their defaults", or "3 changed" with **Show changed**, which
@@ -863,8 +867,8 @@ conversation that has read outside content waits for your card. Below Full
 access a suggested one starts paused, or waits for your card under Strict.",
 and the switch
 **Confirm automations an agent repeats in its own thread**, off, whose
-description reads "An agent that sets up a repeating automation in its own thread waits for you to confirm its card." and whose More reads "Off, such an automation is created at once at the level of the turn that set it up. Plan never creates
-one, and under Strict it always waits for your card." Each change is the
+description reads "Off, it starts at once with that turn's access, except under Strict." Plan never creates
+one, and under Strict it always waits for the card. Each change is the
 ordinary journaled settings replacement a local window or a device the host's
 own person paired makes; the server reads each value where it applies.
 
@@ -1018,7 +1022,7 @@ holds. The steps stood open as a page of text, with the checks' buttons and
 add form, the code field with **Pair** beside it at the row's end, and a code
 the desktop app refuses is said in red under the field until it is edited (a
 red card under the group sat apart from the field it was about); making a code from a terminal (`octant pair`) waits
-behind the row's More, since a command in the row's sentence read as running
+behind the row's details mark, since a command in the row's sentence read as running
 text. **Find computers on Tailscale** is the row under it, with **Find
 computers** at its end reading "Looking…" while it runs; what it found follows
 as rows in the same group, each a name over "Found on Tailscale" and its
@@ -1727,7 +1731,7 @@ environment variables the person adds to that provider's fixed list under
 Strict (maintainer decision, 2026-11-25).
 Its description says that outside Strict a provider already gets the person's
 environment, that under Strict it gets a short fixed list, and that a variable
-named here, such as GH_TOKEN, joins that list for one provider. The add row's More
+named here, such as GH_TOKEN, joins that list for one provider. The add row's details mark
 says that a provider terminal also runs the shell's startup files, which may set
 credentials again. Outside Strict the list is not read. The empty line reads
 "None added." The list is empty by
@@ -1880,7 +1884,7 @@ fold row whose closed line counts them ("11 protected"); open, each group (SSH
 private keys, cloud credentials, and so on) is a row whose sentence names at
 most two of the paths it covers on this host and counts the rest ("+3 more"),
 with the whole list, one path a line, and the channel that replaces them behind
-its More, and a secondary **Remove** button. A path is one unit: the sentence
+its details mark, and a secondary **Remove** button. A path is one unit: the sentence
 breaks only between paths, and a path too long for the line is cut in the
 middle with the whole path in its tooltip, because every path wrapped at its
 spaces made the fold a wall of four- and five-line rows. A path outside

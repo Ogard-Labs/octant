@@ -38,7 +38,7 @@ export interface PersonMemorySettingsProps {
 
 /** What the section says memory is, in the person's words. */
 export const PERSON_MEMORY_FACT =
-  "Octant remembers your preferences, how you work, and what you worked on, so a new thread in any Project starts knowing them. It learns from what you write and stays on this computer by default.";
+  "Your preferences, how you work and what you worked on, learned from what you write. New threads start knowing them, and it stays on this computer by default.";
 
 export const PERSON_MEMORY_PROVIDER_NOTE =
   "New threads on any provider get these notes, so what a thread on one provider learned can reach another.";
@@ -332,7 +332,7 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
             />
           </SettingRow>
           <SettingRow
-            description="Agents can look up short excerpts of earlier threads in other Projects, never files or whole conversations."
+            description="Short excerpts from other Projects, never files or whole conversations."
             focused={props.focusedSetting === "past-thread-search"}
             label="Search past threads"
             scope="host"
@@ -358,7 +358,7 @@ export function PersonMemorySettings(props: PersonMemorySettingsProps) {
         />
       )}
       <SettingsSection
-        description="Nothing is learned from these Projects. What was learned only there is not shared with other threads."
+        description="Nothing is learned from these, or shared from them with other threads."
         title="Projects kept out of memory"
       >
         <div className="setgroup">
@@ -625,7 +625,7 @@ function PersonMemorySyncSettings({
           : null}
         {(off || primary) && sync.canConfigure !== false ? (
           <SettingRow
-            description="Approve only your own computers to share eligible redacted notes over a direct private connection."
+            description="Only your own computers, sharing redacted notes over a direct private connection."
             focused={focusedSetting === "person-memory-sync-enroll"}
             more={
               choices.length === 0

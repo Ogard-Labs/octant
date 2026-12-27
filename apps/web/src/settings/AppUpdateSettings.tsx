@@ -698,7 +698,7 @@ function NightlyDataRow(props: { readonly bridge: OctantHostBridge | undefined }
   return (
     <>
       <SettingRow
-        description="Its own data never changes Octant's, while Octant's data needs a compatible Octant running."
+        description="Its own data leaves Octant's alone; Octant's data needs a compatible Octant running."
         label="Data"
         scope="app"
         settingId="app-nightly-data"

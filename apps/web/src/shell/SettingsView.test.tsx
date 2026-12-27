@@ -176,10 +176,11 @@ it("starts background Browser ownership off and saves only an explicit local cho
  */
 const LONG_ROW_SENTENCES: ReadonlyMap<string, string> = new Map([
   ["work-default-access", "the Full access risk is read before choosing Full access"],
+  ["secret-store-google-cli-review", "how far a Google token reaches is read before it is stored"],
 ]);
 
-/** About 110 characters, with room for a number or a name filled in. */
-const ROW_SENTENCE_LIMIT = 125;
+/** One line of about 70 characters, with room for a number or a name filled in. */
+const ROW_SENTENCE_LIMIT = 84;
 
 /**
  * Render SettingsView with a controlled `search` prop so the search results
@@ -845,7 +846,7 @@ describe("SettingsView", () => {
       "true",
     );
     expect(screen.getByRole("group", { name: "Reply detail setting" })).toHaveAccessibleDescription(
-      "Thinking stays folded, and a finished turn's tool calls fold behind one line.",
+      "Thinking stays folded, and finished tool calls fold to one line.",
     );
     await user.click(within(replyDetail).getByRole("button", { name: "High" }));
 
@@ -3504,9 +3505,7 @@ describe("SettingsView", () => {
     const control = screen.getByRole("switch", { name: "Let agents download files" });
     expect(control).toHaveAttribute("aria-checked", "false");
     expect(
-      screen.getByText(
-        "Off blocks downloads below Full access, and under Strict Octant asks before saving one.",
-      ),
+      screen.getByText("Off blocks downloads below Full access, and Strict asks before each one."),
     ).toBeVisible();
     await userEvent.setup().click(control);
     expect(onSettingsChange).toHaveBeenLastCalledWith({ agentBrowserDownloads: true });
@@ -3533,9 +3532,7 @@ describe("SettingsView", () => {
     const control = screen.getByRole("switch", { name: "Keep tool inputs and outputs" });
     expect(control).toHaveAttribute("aria-checked", "true");
     expect(
-      screen.getByText(
-        /each tool call’s input and output in text conversations and folder threads/,
-      ),
+      screen.getByText(/limited copy of each tool call in text and folder threads/),
     ).toBeVisible();
     expect(screen.getByText(/removed when its thread is purged/)).toBeInTheDocument();
     await userEvent.setup().click(control);
@@ -4216,7 +4213,7 @@ describe("SettingsView", () => {
 });
 
 describe("every Settings row at rest", () => {
-  // A row's detail is one sentence; the rest waits behind its More. Counted
+  // A row's detail is one sentence; the rest waits behind its details mark. Counted
   // on 2026-11-25, about 240 rows ran to several sentences.
   it("says what it does in one sentence on every page the window can draw", () => {
     renderSettings();

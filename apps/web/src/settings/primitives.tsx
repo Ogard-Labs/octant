@@ -1,5 +1,5 @@
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
-import { ChevronRight } from "../ui/icons";
+import { ChevronRight, Info } from "../ui/icons";
 import {
   createContext,
   useContext,
@@ -255,9 +255,9 @@ export interface SettingRowProps {
   readonly labelledBySection?: boolean;
   /**
    * What the row has to say beyond its one sentence: the mechanism, the
-   * exceptions, a safety condition's detail. It waits behind a "More" at the
-   * end of the sentence, so a person scanning the page reads one sentence per
-   * row and the row takes no line for it until it opens.
+   * exceptions, a safety condition's detail. It waits behind the details mark
+   * at the end of the sentence, so a person scanning the page reads one
+   * sentence per row and the row takes no line for it until it opens.
    */
   readonly more?: ReactNode;
   /**
@@ -319,8 +319,8 @@ export function SettingRow({
   useRevealedFocus(rowRef, focused);
   useStandInFocus(rowRef, settingId);
 
-  // A no-break space ties More to the sentence's last word, so a full line
-  // carries the word down with it instead of leaving More on a line alone.
+  // A no-break space ties the details mark to the sentence's last word, so a
+  // full line carries the word down with it instead of leaving the mark alone.
   // The scope label after it is out of the flow, so it neither breaks the tie
   // nor needs one of its own.
   const tie = more === undefined ? " " : "\u00a0";
@@ -386,18 +386,18 @@ export function SettingRow({
       {more === undefined ? (
         hint
       ) : (
-        // More is a quiet word at the end of the sentence's last line, not a
-        // line of its own: the row grows only when it opens. It stays a native
+        // The mark is one quiet glyph at the end of the sentence's last line:
+        // as a chevron and the word More it stood on every other row and read
+        // before the settings did. The row grows only when it opens. It stays a native
         // disclosure, so the browser's find-in-page opens it on a match, and
         // it comes before the control in the document, so Tab reaches it in
         // reading order also where the control stacks under it.
         <div className="setrow-note">
           {hint}
           <OctantCollapsible
-            chevron="start"
-            chevronSize={12}
+            chevron="none"
             className="setrow-more"
-            summary="More"
+            summary={<Info aria-hidden="true" size={16} />}
             summaryClassName="setrow-more__summary"
             summaryProps={{ "aria-label": `More about ${spokenLabel}` }}
           >

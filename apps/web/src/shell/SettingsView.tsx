@@ -2070,7 +2070,7 @@ function ActiveSectionContent({
           <SettingsSection title="Tool-call records">
             <div className="setgroup">
               <SettingRow
-                description="Shows a limited copy of each tool call’s input and output in text conversations and folder threads."
+                description="Shows a limited copy of each tool call in text and folder threads."
                 more="Kept on this computer outside the journal, with keys redacted, and removed when its thread is purged. Off keeps no new records; the ones already kept stay until their threads go."
                 focused={focusedSetting === settingId("tool-call-records")}
                 label="Keep tool inputs and outputs"
@@ -2680,7 +2680,7 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
   const quitRow =
     props.hostBridge?.setQuitShortcutSecondPress === undefined || !isApplePlatform() ? null : (
       <SettingRow
-        description="Quit in a menu still quits at once, and Octant always asks before stopping running work."
+        description="Quit in a menu needs one press, and running work is always asked about."
         focused={focusedSetting === settingId("quit-shortcut-second-press")}
         label="Press ⌘Q twice to quit"
         scope="app"
@@ -2781,7 +2781,7 @@ function GeneralSection({ focusedSetting, props }: SectionProps) {
       <SettingsSection title="Files">
         <div className="setgroup">
           <SettingRow
-            description="Holds default Projects and copies of artifacts, unless a Project chooses another place for its own."
+            description="Holds default Projects and artifact copies, unless a Project has its own."
             focused={focusedSetting === settingId("default-folder")}
             label="Default folder"
             scope="host"
@@ -2911,7 +2911,7 @@ function ConnectorsSection({
       <SettingsSection title="Downloads">
         <div className="setgroup">
           <SettingRow
-            description="Allow provider version checks and downloads for providers and Connectors."
+            description="Version checks and downloads for providers and Connectors."
             focused={focusedSetting === settingId("marketplace-fetches")}
             label="Package downloads"
             scope="host"
@@ -3422,7 +3422,7 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
           ) : null}
           {isAvailable("sidebar-list-headings") ? (
             <SettingRow
-              description="Off, Pinned, Needs you, Finished and Earlier are one list, with what waits on you first."
+              description="Off, the thread list is one list, with what waits on you first."
               focused={focusedSetting === settingId("sidebar-list-headings")}
               label="Headings in the thread list"
               scope="app"
@@ -3658,7 +3658,7 @@ function UsageSettingsSection(props: {
               />
             </SettingRow>
             <SettingRow
-              description="A turn stopped by a usage limit goes on by itself when the limit resets, but never after a billing problem."
+              description="Goes on by itself when the limit resets, never after a billing problem."
               focused={props.focusedSetting === settingId("usage-limit-resume-by-default")}
               label="Resume at reset by default"
               scope="host"
@@ -3673,7 +3673,7 @@ function UsageSettingsSection(props: {
               />
             </SettingRow>
             <SettingRow
-              description="Hides a thread stopped by a usage limit until the limit resets, and starts nothing then."
+              description="Hidden until the limit resets, and nothing starts by itself then."
               focused={props.focusedSetting === settingId("usage-limit-snooze-by-default")}
               label="Snooze until reset by default"
               scope="host"
@@ -3817,7 +3817,7 @@ function DiagnosticsReportsSection({
           />
         </SettingRow>
         <SettingRow
-          description="Saves a redacted report about one failed action, found by the ID shown with the error."
+          description="A redacted report about one failed action, by the ID shown with its error."
           more="Check it before sharing."
           focused={focusedSetting === settingId("export-diagnostics")}
           label="Failure report"

@@ -247,7 +247,7 @@ export function HostResourceSettings({
       >
         <SettingRow
           label="Automatic limits"
-          description="Adjust to CPU load and free RAM, including other apps; turn off to use your limits as set."
+          description="Follows CPU load and free memory; off, your limits apply as set."
           scope="host"
           settingId="resource-limits"
           focused={focusedSetting === "resource-limits"}

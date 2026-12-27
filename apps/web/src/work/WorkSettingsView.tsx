@@ -156,7 +156,7 @@ export function WorkSettingsView(props: {
         {warning.dialog}
       </SettingRow>
       <SettingRow
-        description="Provider's own uses Octant Shield when it has none, and a Project can choose another."
+        description="Provider's own falls back to Octant Shield, and a Project can choose another."
         focused={props.focusedSetting === "work-auto-reviewer"}
         label="Auto reviewer"
         scope="mode"

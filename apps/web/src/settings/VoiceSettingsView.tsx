@@ -269,7 +269,7 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
             <MicrophonePicker />
           </SettingRow>
           <SettingRow
-            description="Records ten seconds and plays them back, kept on this computer unless you transcribe them."
+            description="Plays ten seconds back, kept on this computer unless transcribed."
             focused={props.focusedSetting === settingId("microphone-test")}
             label="Test microphone"
             scope="app"

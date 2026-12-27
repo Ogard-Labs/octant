@@ -17,8 +17,7 @@ import { OctantTextarea } from "../ui/base/OctantTextarea";
 import { SettingRow, SettingsState } from "./primitives";
 import "./octant-instructions.css";
 
-export const YOUR_INSTRUCTIONS_PURPOSE =
-  "Rules for working inside Octant, sent with every new turn on every provider.";
+export const YOUR_INSTRUCTIONS_PURPOSE = "Rules for working in Octant, sent with every new turn.";
 
 export const YOUR_INSTRUCTIONS_MORE =
   "Which provider or model takes which job, and when to use threads, Canvas, automations, or the board. A provider's own instruction files still apply and come first on how it works.";

@@ -96,7 +96,7 @@ export function ReviewFlowLimits(props: {
       <SettingRow
         atDefault={useIn === DEFAULT_REVIEW_FLOWS_USE_IN}
         defaultValue={USE_IN_DEFAULT_LABEL}
-        description="Checks run as agents and use model requests, and a thread you start reads flows only while its agents use model roles."
+        description="Checks use model requests, and a thread you start needs agents on model roles."
         focused={props.focusedSetting === "review-flows-use-in"}
         label={USE_IN_LABEL}
         scope="host"
