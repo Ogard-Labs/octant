@@ -444,8 +444,8 @@ also remains unproved.
 That fixture run also observes an owned process reaped between two proc-stat
 reads. The session controller now snapshots first, tolerates only ENOENT/ESRCH,
 and revalidates the exact receipt identity before using the snapshot's state.
-Every other error still fails. The exact orphan-one/PID1 join and the five-second
-observation and thirty-five-second suite limits stay unchanged; actual-source
+Every other error still fails. That checkpoint kept the exact orphan-one/PID1
+join, the five-second observation and the 35-second suite limit. Actual-source
 replay covers disappearance, reused identity, other errors and orphan/live states.
 The subsequent guest run passes all seven session scenarios, the exact orphan
 join, both default runtime workloads and final zero-leftover cleanup. This
@@ -453,13 +453,19 @@ establishes scoped native acceptance without diagnosing older controller faults.
 Internal or stacked creation paths without the exact prepared scope refuse;
 complete filesystem/runtime parity is not established by these audited entries.
 
+The current guest controller allows 70 seconds for the five serial sessions,
+each with its own ten-second limit and four seconds for cleanup. A shared
+35-second timer could interrupt duplex preparation after the intentional
+deadline test. The owner child retains its 35-second limit. The five-second
+orphan observation and exact count of one joined orphan remain required.
+
 Dispatch `experiment=kernel-admission` to compile and boot a pinned Linux 6.18
 guest under networkless QEMU TCG in the owned ephemeral runner. The upstream
 archive has a fixed SHA-256, and only the original admission files enter its
 security tree. No kernel is installed, loaded or distributed; the app's MIT
 license is unchanged. The original kernel files are `GPL-2.0 OR MIT`, with
 the syscall-note alternative for UAPI. The job has a twenty-minute bound,
-the guest a 150-second outer bound, and the synthetic client finite IPC
+the guest a 240-second outer bound, and the synthetic client finite IPC
 and admission deadlines. Commands have independent timeout supervisors; retained
 process groups are stopped on interruption or owner-command failure.
 

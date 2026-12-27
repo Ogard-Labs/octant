@@ -167,9 +167,17 @@ if (process.argv[2] === "--linux-mediation-worker") {
   await mkdir(`${root}/tmp`, { recursive: true, mode: 0o700 });
   await writeFile(`${receipts}/private-marker`, "synthetic ownership marker");
   const signal = new AbortController();
-  const deadline = setTimeout(() => signal.abort(), 35_000);
+  const sessionMs = 10_000;
+  // Five serial sessions each get their own deadline plus up to four seconds
+  // to join. A shared 35 s timer could cancel the duplex case during startup
+  // under emulation, especially after the deliberate deadline case.
+  const suiteMs = 5 * (sessionMs + 4_000);
+  const deadline = setTimeout(
+    () => signal.abort(),
+    process.argv[2] === "--owner-child" ? 35_000 : suiteMs,
+  );
   let active: LinuxMediationSession | undefined;
-  const prepare = (mode: string, maximumMs = 10_000, owner = signal.signal) =>
+  const prepare = (mode: string, maximumMs = sessionMs, owner = signal.signal) =>
     prepareLinuxMediationSession({
       environment: { HOME: "/tmp", PATH: "/usr/bin:/bin", LANG: "C" },
       ownerId: "disposable-session",
@@ -228,7 +236,7 @@ if (process.argv[2] === "--linux-mediation-worker") {
       await pause(10);
     }
   };
-  const start = async (mode: string, maximumMs?: number, owner?: AbortSignal) => {
+  const start = async (mode: string, maximumMs = sessionMs, owner?: AbortSignal) => {
     await rm(`${root}/session-stage`, { force: true });
     const prepared = await prepare(mode, maximumMs, owner);
     assert.equal(
@@ -236,7 +244,8 @@ if (process.argv[2] === "--linux-mediation-worker") {
       "ready",
       JSON.stringify({
         case: mode,
-        maximumMs: maximumMs ?? 10_000,
+        maximumMs,
+        suiteExpired: signal.signal.aborted,
         status: prepared.status,
         ...(prepared.status === "unavailable"
           ? { reason: prepared.reason, cleanup: prepared.cleanup }
@@ -248,7 +257,7 @@ if (process.argv[2] === "--linux-mediation-worker") {
     // Real readiness must not fork/exec the command or create its marker.
     await assert.rejects(() => stat(`${root}/session-stage`), { code: "ENOENT" });
     assert.deepEqual(await active.launch(), { status: "released" });
-    await stage(mode, active, maximumMs ?? 10_000);
+    await stage(mode, active, maximumMs);
     return active;
   };
   try {
@@ -271,7 +280,7 @@ if (process.argv[2] === "--linux-mediation-worker") {
         "ready",
         JSON.stringify({
           case: "close-before-launch",
-          maximumMs: 10_000,
+          maximumMs: sessionMs,
           status: prepared.status,
           ...(prepared.status === "unavailable"
             ? { reason: prepared.reason, cleanup: prepared.cleanup }
@@ -295,14 +304,14 @@ if (process.argv[2] === "--linux-mediation-worker") {
       });
       outcomes.push("early-exit-real-code");
       const cancelled = new AbortController();
-      const running = await start("--session-wait", 10_000, cancelled.signal);
+      const running = await start("--session-wait", sessionMs, cancelled.signal);
       cancelled.abort();
       assert.deepEqual(await running.exited, {
         result: { status: "unavailable", reason: "cancelled" },
         cleanup: "confirmed",
       });
       outcomes.push("caller-cancellation-joins");
-      const bounded = await start("--session-wait", 10_000);
+      const bounded = await start("--session-wait");
       assert.deepEqual(await bounded.exited, {
         result: { status: "unavailable", reason: "deadline" },
         cleanup: "confirmed",
