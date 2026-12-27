@@ -1,10 +1,10 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
+import { nativeSandboxTestDirectory } from "./nativeSandboxTestDirectory";
 
 const ScopeIdentity = Schema.Struct({
   pid: Schema.Int,
@@ -17,7 +17,7 @@ const xml = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&
 
 describe.skipIf(process.platform !== "darwin")("native sandbox process ownership", () => {
   it("retains an isolated kernel scope after a child starts a new session and its parent exits", async () => {
-    const root = mkdtempSync(join(tmpdir(), "octant-scope-"));
+    const root = nativeSandboxTestDirectory("octant-scope-");
     const executable = join(root, "scope");
     const label = `app.octant.sandbox.${root.split("/").at(-1)}`;
     const domain = `gui/${process.getuid?.()}`;

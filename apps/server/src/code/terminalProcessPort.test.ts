@@ -13,6 +13,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { createFakeSandboxConfinement } from "../process/fakeSandboxConfinement";
+import { nativeSandboxTestDirectory } from "../process/nativeSandboxTestDirectory";
 import { makeProcessConfinementLive, ProcessConfinementError } from "../process/seatbeltProfile";
 import { configureSandboxRestrictionsAuthority } from "../process/sandboxRuntimePolicy";
 import { decodeSandboxPolicySelection } from "@octant/contracts/sandbox-policy";
@@ -70,7 +71,7 @@ describe("TerminalProcessPort", () => {
   )(
     "confines a Full access terminal's real writes under Strict and leaves an explicit Strict-off terminal native",
     async () => {
-      const base = realpathSync(mkdtempSync(join(tmpdir(), "octant-terminal-policy-")));
+      const base = nativeSandboxTestDirectory("octant-terminal-policy-");
       directories.push(base);
       const project = join(base, "project"),
         work = join(base, "work"),
@@ -152,6 +153,7 @@ describe("TerminalProcessPort", () => {
       expect(await run(false)).toContain("outside-allowed");
       expect(await readFile(join(external, "outside"), "utf8")).toBe("x");
     },
+    30_000,
   );
   it("runs a saved command as the process and reports its exit code without terminal input", async () => {
     const directory = mkdtempSync(join(tmpdir(), "octant-action-process-"));

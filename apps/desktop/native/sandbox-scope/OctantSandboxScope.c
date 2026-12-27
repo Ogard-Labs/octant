@@ -459,9 +459,17 @@ static int run(const char *root, const char *epoch, char **args, uint32_t native
   TRACE("bootstrap");
   int registered = launchctl(bootstrap) == 0, result = 125, control_fd = -1, receipt_written = 0;
   struct receipt record = {0};
-  if (!registered) goto cleanup;
+  if (!registered) {
+    fputs("Strict launch stopped: macOS did not start the sandbox helper.\n", stderr);
+    goto cleanup;
+  }
   struct pollfd wait = {listener, POLLIN, 0};
-  if (poll(&wait, 1, 10000) <= 0) goto cleanup;
+  /* The job answers to macOS for itself, whatever the person allowed Octant.
+   * On a guarded disk it waits here for their answer about its own file. */
+  if (poll(&wait, 1, 10000) <= 0) {
+    fputs("Strict launch stopped: the sandbox helper did not start within 10 seconds. If macOS is asking about octant-sandbox-scope, answer it and try again.\n", stderr);
+    goto cleanup;
+  }
   TRACE("accept");
   control_fd = accept(listener, NULL, NULL);
   pid_t service_pid;
