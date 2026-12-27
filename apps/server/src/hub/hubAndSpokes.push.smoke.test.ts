@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { decodeEventActor } from "@octant/contracts";
 import { decodeStableHostId, type HubGrant, type UtcTimestamp } from "@octant/contracts";
 import { buildPushAlert, REMOTE_PUSH_RATE_LIMITS } from "@octant/domain/push-notification-policy";
-import { createDirectPushSender, type DirectPushSender } from "../push/directPushSenders";
+import { createDirectPushSender, type DirectPushSender } from "@octant/push-sender";
 import { createPushNotificationTokenStore } from "../remote/pushNotificationTokenStore";
 import { ThreadNotificationDeliveryService } from "../remote/threadNotificationDeliveryService";
 import { HubTestNetwork, startHubTestHost, type HubTestHost } from "./hubHost.test-support";

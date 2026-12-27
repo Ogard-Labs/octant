@@ -7,7 +7,7 @@ import type {
   LiveActivityChannelTransport,
   PushDeliveryTransport,
 } from "../automation/pushDeliveryTransport";
-import type { DirectPushSender, LiveActivityChannelSendResult as Sent } from "./directPushSenders";
+import type { DirectPushSender, LiveActivityChannelSendResult as Sent } from "@octant/push-sender";
 import type { PushSenderService } from "./pushSenderService";
 
 export interface DirectPushDeliveryTransportOptions {

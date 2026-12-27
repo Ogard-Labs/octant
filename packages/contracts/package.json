@@ -150,6 +150,7 @@
     "./tls": "./src/tls.ts",
     "./access-activity": "./src/accessActivity.ts",
     "./remote-push-notifications": "./src/remotePushNotifications.ts",
+    "./phone-notification-service": "./src/phoneNotificationService.ts",
     "./remote-request-proof": "./src/remoteRequestProof.ts",
     "./launch-session": "./src/launchSession.ts",
     "./desktop-bridge": "./src/desktopBridge.ts",

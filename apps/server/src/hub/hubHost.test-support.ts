@@ -117,7 +117,7 @@ import type { PersonalThreadMoves } from "../environment/personalThreadMoves";
 import { deviceLifecycleAt, SpokeLinkService } from "./spokeLinkService";
 import type { PushDeliveryTransport } from "../automation/pushDeliveryTransport";
 import { createDirectPushDeliveryTransport } from "../push/directPushDeliveryTransport";
-import type { DirectPushSendInput, DirectPushSendOutcome } from "../push/directPushSenders";
+import type { DirectPushSendInput, DirectPushSendOutcome } from "@octant/push-sender";
 import { PushSenderService } from "../push/pushSenderService";
 import { createHubPushDeliveryTransport } from "./hubPushTransport";
 import { ProvisionService } from "./provisionService";

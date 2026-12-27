@@ -26,7 +26,7 @@ import {
   type HeldSecretSnapshot,
 } from "@octant/domain/push-notification-policy";
 import { Schema } from "effect";
-import type { DirectPushSender } from "../push/directPushSenders";
+import type { DirectPushSender } from "@octant/push-sender";
 import { listenerPinFromDigest } from "./hubCrypto";
 import { HUB_LINK_REQUEST_TIMEOUT_MS, HUB_PEER_KEY_HEADER, sendHubLinkRequest } from "./hubLink";
 import type { HubHostIdentity } from "./hubService";

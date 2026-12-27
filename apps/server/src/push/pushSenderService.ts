@@ -41,7 +41,7 @@ import {
   parseAppleCredential,
   parseGoogleCredential,
   type DirectPushCredentialSource,
-} from "./directPushSenders";
+} from "@octant/push-sender";
 
 /** The setting file's path under the data directory; data removal names it too. */
 export const PUSH_SENDER_SETTING_FILE = join("remote", "push-sender-setting.json");

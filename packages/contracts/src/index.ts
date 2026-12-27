@@ -126,6 +126,7 @@ export * from "./hubPush";
 export * from "./hubWake";
 export * from "./remoteRequestProof";
 export * from "./remotePushNotifications";
+export * from "./phoneNotificationService";
 export * from "./launchSession";
 export * from "./machineChanges";
 export * from "./localServers";

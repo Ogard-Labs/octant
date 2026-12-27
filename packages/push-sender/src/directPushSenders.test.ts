@@ -19,7 +19,6 @@ import {
   buildPushAlert,
 } from "@octant/domain/push-notification-policy";
 import { createDirectPushSender, DIRECT_PUSH_ORIGINS } from "./directPushSenders";
-import { createDirectPushDeliveryTransport } from "./directPushDeliveryTransport";
 
 const cleanups: Array<() => Promise<void> | void> = [];
 afterEach(async () => {
@@ -560,23 +559,14 @@ describe("which actions an alert offers", () => {
       now: () => Date.parse(occurredAt),
       origins: { apnsProduction: apns.origin, googleTokenService: oauth.origin, fcm: fcm.origin },
     });
-    const transport = createDirectPushDeliveryTransport({
-      sender,
-      pushSender: {
-        enabled: () => enabled,
-        hasAnyCredentialSync: () => true,
-        hasCredentialSync: () => true,
-      },
-    });
-    const platform = lookup === "apple" ? "ios" : "android";
-    const result = await transport.send({
-      destination: { deviceId: "phone", platform, token: "a".repeat(64) },
-      ...(lookup === "google"
-        ? { message: alertOf("completion") }
-        : { message: alertOf("waiting"), pendingRequest: true, current: () => pending }),
+    const result = await sender.sendDetailed({
+      platform: lookup === "apple" ? "ios" : "android",
+      token: "a".repeat(64),
+      message: alertOf("waiting"),
+      requestCurrent: () => enabled && pending,
     });
     expect(enabled && pending).toBe(false);
-    expect(result).toEqual({ kind: "failed", retryable: false, category: "provider-unavailable" });
+    expect(result).toEqual({ outcome: "unavailable" });
     expect(oauth.requests).toHaveLength(lookup === "oauth" ? 1 : 0);
     expect(apns.requests).toHaveLength(0);
     expect(fcm.requests).toHaveLength(0);

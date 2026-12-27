@@ -50,6 +50,7 @@
     "@octant/host-runtime": "workspace:*",
     "@octant/plugin-host": "workspace:*",
     "@octant/provider-sdk": "workspace:*",
+    "@octant/push-sender": "workspace:*",
     "@octant/theme": "workspace:*",
     "@opencode-ai/sdk": "catalog:",
     "ajv": "8.20.0",

@@ -172,7 +172,7 @@ import {
 } from "../remote/privateListenerHostIdentity";
 import { permitsPush } from "../push/pushAudience";
 import { createDirectPushDeliveryTransport } from "../push/directPushDeliveryTransport";
-import { createDirectPushSender } from "../push/directPushSenders";
+import { createDirectPushSender } from "@octant/push-sender";
 import { RemotePushRateWindows } from "../push/remotePushRateWindows";
 import { createHeldSecretValuesReader, type StoredSecretNamespace } from "../push/heldSecretValues";
 import {

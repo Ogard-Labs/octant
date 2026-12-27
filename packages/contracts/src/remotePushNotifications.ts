@@ -2,6 +2,7 @@ import { Schema } from "effect";
 import { GuidString, NonNegativeInt, PositiveInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { DeviceId, StableHostId } from "./remoteAccess";
 import { UtcTimestamp } from "./events";
+import { ConnectAddress } from "./octantConnect";
 import { ThreadTurnProgressFields } from "./threadLiveTurn";
 
 const encoder = new TextEncoder();
@@ -25,6 +26,14 @@ const unpaddedBase64Url = (minimum: number, maximum: number) =>
 /** Opaque platform push token (APNs hex or FCM registration token); never logged by Octant hosts. */
 export const RemotePushToken = boundedNonEmptyText(4_096);
 export type RemotePushToken = typeof RemotePushToken.Type;
+
+/**
+ * A phone's X25519 public key for one computer's notifications, raw and
+ * unpadded base64url. The computer seals an alert's words to it when a
+ * notification service, which could read them, sends for it.
+ */
+export const RemotePushTextKey = unpaddedBase64Url(43, 43);
+export type RemotePushTextKey = typeof RemotePushTextKey.Type;
 
 export const RemotePushPlatform = Schema.Literals(["ios", "android"]);
 export type RemotePushPlatform = typeof RemotePushPlatform.Type;
@@ -51,15 +60,17 @@ export type RemotePushPreferencesV1 = typeof RemotePushPreferencesV1.Type;
 
 /**
  * Direct-push token registration (v2). The phone sends its platform token
- * directly over its authenticated session; no gateway capability or notification
- * key is involved. An older phone sending v1 (without `version: 2`, or with
- * `notificationPublicKey`) is refused 400 by the strict schema.
+ * directly over its authenticated session. An older phone sending v1 (without
+ * `version: 2`, or with `notificationPublicKey`) is refused 400 by the strict
+ * schema.
  */
 export const RemotePushTokenRegistrationV2 = Schema.Struct({
   version: Schema.Literal(2),
   platform: RemotePushPlatform,
   token: RemotePushToken,
   preferences: RemotePushPreferencesV1,
+  /** Sent only to a computer whose status says it takes one: an older one refuses the field. */
+  textKey: Schema.optional(RemotePushTextKey),
 });
 export type RemotePushTokenRegistrationV2 = typeof RemotePushTokenRegistrationV2.Type;
 
@@ -142,13 +153,18 @@ const taskFollows = Schema.optional(
 );
 
 /** Why a host cannot deliver push notifications right now. */
-export const RemotePushUnavailableReason = Schema.Literals(["off", "no-credentials"]);
+export const RemotePushUnavailableReason = Schema.Literals([
+  "off",
+  "no-credentials",
+  /** It sends through a notification service, which did not answer. */
+  "service-unreachable",
+]);
 export type RemotePushUnavailableReason = typeof RemotePushUnavailableReason.Type;
 
 /**
  * Honest push-delivery availability answered by `GET /api/remote/auth/push-token`.
- * A host without credentials or with direct send switched off reports unavailable
- * and never falls back to a gateway or third-party push service.
+ * A host that is switched off, or has no way to send, reports unavailable and
+ * never picks another way by itself.
  */
 export const RemotePushStatusV1 = Schema.Union([
   Schema.Struct({
@@ -180,6 +196,14 @@ export const RemotePushStatusV1 = Schema.Union([
      * from an older host and wherever live status is followed.
      */
     liveStatus: Schema.optional(Schema.Boolean),
+    /** Whether a registration may carry a `textKey`. Absent from an older host. */
+    takesTextKey: Schema.optional(Schema.Boolean),
+    /**
+     * The address of the notification service this host sends through, so the
+     * phone can say who carries its notifications. Absent when the host or its
+     * hub sends with its own keys.
+     */
+    service: Schema.optional(ConnectAddress),
   }),
   Schema.Struct({
     status: Schema.Literal("unavailable"),
@@ -375,9 +399,9 @@ export const PushMessageV2 = Schema.Union([
 export type PushMessageV2 = typeof PushMessageV2.Type;
 
 /**
- * Journal event recorded whenever a person changes this host's direct push
- * sender switch, Apple environment, or stored platform credentials. Never
- * records any credential value.
+ * Journal event recorded whenever a person changes this host's push sender
+ * switch, how it sends, its Apple environment, or its stored platform
+ * credentials. Never records any credential value or service address.
  */
 export const HOST_PUSH_SENDER_EVENT_NAMES = {
   changed: "host.push-sender-changed@1",
@@ -385,6 +409,7 @@ export const HOST_PUSH_SENDER_EVENT_NAMES = {
 
 export const HostPushSenderChangeKind = Schema.Literals([
   "switch-changed",
+  "route-changed",
   "environment-changed",
   "credential-changed",
   "credential-removed",

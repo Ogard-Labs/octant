@@ -12,7 +12,7 @@ import type {
   LiveActivityChannelCreateResult,
   LiveActivityChannelRemoveOutcome,
   LiveActivityChannelSendResult,
-} from "./directPushSenders";
+} from "@octant/push-sender";
 
 const channel = {
   id: "Y2hhbm5lbA==",

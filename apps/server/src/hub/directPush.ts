@@ -14,7 +14,7 @@ import {
   recheckHubPushMessage,
   type HeldSecretSnapshot,
 } from "@octant/domain/push-notification-policy";
-import type { DirectPushSender } from "../push/directPushSenders";
+import type { DirectPushSender } from "@octant/push-sender";
 import type { PushSenderService } from "../push/pushSenderService";
 import type { RemoteRouteFacts } from "../remoteRoutePolicy";
 import type { DirectComputerLinks } from "./directComputerLinks";

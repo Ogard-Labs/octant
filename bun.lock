@@ -23,6 +23,7 @@
         "@fontsource-variable/geist-mono": "5.3.0",
         "@octant/contracts": "workspace:*",
         "@octant/domain": "workspace:*",
+        "@octant/push-sender": "workspace:*",
         "lean-qr": "2.7.4",
       },
       "devDependencies": {
@@ -135,6 +136,7 @@
         "@octant/host-runtime": "workspace:*",
         "@octant/plugin-host": "workspace:*",
         "@octant/provider-sdk": "workspace:*",
+        "@octant/push-sender": "workspace:*",
         "@octant/theme": "workspace:*",
         "@opencode-ai/sdk": "catalog:",
         "ajv": "8.20.0",
@@ -354,6 +356,17 @@
       },
       "devDependencies": {
         "tsdown": "0.22.5",
+        "typescript": "catalog:",
+        "vitest": "catalog:",
+      },
+    },
+    "packages/push-sender": {
+      "name": "@octant/push-sender",
+      "dependencies": {
+        "@octant/contracts": "workspace:*",
+        "@octant/domain": "workspace:*",
+      },
+      "devDependencies": {
         "typescript": "catalog:",
         "vitest": "catalog:",
       },
@@ -858,6 +871,8 @@
     "@octant/plugin-host": ["@octant/plugin-host@workspace:packages/plugin-host"],
 
     "@octant/provider-sdk": ["@octant/provider-sdk@workspace:packages/provider-sdk"],
+
+    "@octant/push-sender": ["@octant/push-sender@workspace:packages/push-sender"],
 
     "@octant/scripts": ["@octant/scripts@workspace:scripts"],
 
