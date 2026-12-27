@@ -5413,6 +5413,7 @@
   "merge request": "merge request",
   "merge request ": "merge request ",
   "merge requests": "merge requesty",
+  "merging": "w trakcie merge",
   "microphone speech transcription speak record": "mikrofon mowa transkrypcja mówienie nagrywanie",
   "mode system night": "tryb system noc ciemny jasny dark light",
   "need you": "wymagają Ciebie",
@@ -5745,11 +5746,18 @@
   "{0} doesn’t let this phone prepare a public link. Pair the phone on that computer with Full access.": "{0} nie pozwala temu telefonowi przygotować linku publicznego. Sparuj telefon na tym komputerze z Pełnym dostępem.",
   "{0} doesn’t let this phone share threads. Pair the phone on that computer with Full access.": "{0} nie pozwala temu telefonowi udostępniać wątków. Sparuj telefon na tym komputerze z Pełnym dostępem.",
   "{0} done": "Gotowe: {0}",
+  "{0} draft": "{0} szkic",
   "{0} draft line comments": {
     "one": "{0} szkic komentarza do linii",
     "few": "{0} szkice komentarzy do linii",
     "many": "{0} szkiców komentarzy do linii",
     "other": "{0} szkice komentarzy do linii"
+  },
+  "{0} drafts": {
+    "one": "{0} szkic",
+    "few": "{0} szkice",
+    "many": "{0} szkiców",
+    "other": "{0} szkicu"
   },
   "{0} earlier message": "{0} wcześniejsza wiadomość",
   "{0} earlier message omitted": {
@@ -6296,6 +6304,7 @@
   "{0}, with your changes. Tap it again to go back to how it was.": "{0}, z Twoimi zmianami. Stuknij ponownie, aby wrócić do poprzedniego wyglądu.",
   "{0}, written by an agent. Outside content.": "{0}, napisane przez agenta. Treść z zewnątrz.",
   "{0}. This text is too long to show here in full, so it can only be cancelled from the phone": "{0}. Ten tekst jest za długi, by pokazać go tu w całości, więc z telefonu można tylko anulować",
+  "{0}/{1} reviewed": "przejrzano {0}/{1}",
   "{0}: inherited parent model ({1})": "{0}: odziedziczony model nadrzędny ({1})",
   "{0}: known values": "{0}: znane wartości",
   "{0}: slot {1} is not configured, ran on {2} ({3})": "{0}: slot {1} nieskonfigurowany, uruchomiono na {2} ({3})",

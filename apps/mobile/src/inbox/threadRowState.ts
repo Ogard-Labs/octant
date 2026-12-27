@@ -302,23 +302,20 @@ export function pullRequestSpoken(pullRequests: MobileRowPullRequests): string {
 export function threadPullRequestStatus(pullRequests: MobileRowPullRequests): string {
   const number = `#${pullRequests.number}`;
   const more = pullRequests.count > 1 ? ` +${pullRequests.count - 1}` : "";
+  const { state } = pullRequests;
   const words =
-    pullRequests.state === "merged"
-      ? "merged"
-      : pullRequests.state === "closed"
-        ? "closed"
-        : pullRequests.state === "draft"
-          ? "draft"
-          : pullRequests.checks === "failing"
-            ? t("checks failing")
-            : pullRequests.mergeability === "conflicting"
-              ? t("has conflicts")
-              : pullRequests.merging !== undefined
-                ? "merging"
-                : pullRequests.readyToMerge === true
-                  ? t("ready to merge")
-                  : pullRequests.checks === "pending"
-                    ? t("checks running")
-                    : "open";
+    state === "merged" || state === "closed" || state === "draft"
+      ? withinSentence(tShared(PULL_REQUEST_PRESENTATION[state].label))
+      : pullRequests.checks === "failing"
+        ? t("checks failing")
+        : pullRequests.mergeability === "conflicting"
+          ? t("has conflicts")
+          : pullRequests.merging !== undefined
+            ? t("merging")
+            : pullRequests.readyToMerge === true
+              ? t("ready to merge")
+              : pullRequests.checks === "pending"
+                ? t("checks running")
+                : withinSentence(tSense("Open", "state"));
   return `${number} ${words}${more}`;
 }

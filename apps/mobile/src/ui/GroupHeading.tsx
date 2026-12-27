@@ -60,7 +60,7 @@ export function GroupHeading(props: {
           color: colors.accent,
           fontSize: typography.detail.fontSize,
           fontWeight: "600",
-          paddingVertical: 4,
+          paddingTop: 4,
         },
       }),
     [colors, inset],

@@ -609,7 +609,9 @@ describe("the phone's navigation", () => {
         await render({ pendingQuickAction: "threads" });
         expect(seen("mobile-home-thread-row-code-resting")).toBeDefined();
         await render({ pendingQuickAction: "notifications" });
-        expect(seen("settings")?.getAttribute("data-page")).toBe("notifications");
+        // The page stands over the Settings list on a phone, alone in the pane beside it.
+        const pages = [...container.querySelectorAll('[data-testid="settings"]')];
+        expect(pages.at(-1)?.getAttribute("data-page")).toBe("notifications");
       } finally {
         await resize(previous);
       }

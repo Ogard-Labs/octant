@@ -227,7 +227,7 @@ export function ThreadViewsSheet(props: {
               </ListSection>
             ) : null}
             {sources.length > 1 || (source === undefined && sources.length > 0) ? (
-              <View style={{ alignSelf: "flex-start" }}>
+              <View style={{ alignSelf: "flex-start", marginHorizontal: space.md }}>
                 <ChoicePill
                   testID="mobile-view-computer"
                   title={t("Computer")}

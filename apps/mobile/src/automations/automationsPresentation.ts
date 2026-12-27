@@ -228,6 +228,9 @@ export function automationAccessLabel(automation: AutomationThreadDefinition): s
   const stored =
     automationStoredRunLevel(automation) ??
     (automation.targetPolicy === "same-thread" ? "thread" : "ask-first");
-  if (stored === AUTOMATION_FOLLOW_THREAD_OPTION.id) return AUTOMATION_FOLLOW_THREAD_OPTION.label;
-  return AUTOMATION_RUN_LEVEL_OPTIONS.find((option) => option.id === stored)?.label ?? stored;
+  if (stored === AUTOMATION_FOLLOW_THREAD_OPTION.id)
+    return tShared(AUTOMATION_FOLLOW_THREAD_OPTION.label);
+  return tShared(
+    AUTOMATION_RUN_LEVEL_OPTIONS.find((option) => option.id === stored)?.label ?? stored,
+  );
 }

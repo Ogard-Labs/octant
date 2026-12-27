@@ -183,8 +183,8 @@ function presentHit(hit: GoToHit, hostLabel: (id: string) => string) {
           `${target.repositoryOwner}/${target.repositoryName} ${pullRequestNumber(target)}`,
         ),
         detail: [
-          drafts ? `${drafts} ${drafts === 1 ? "draft" : "drafts"}` : undefined,
-          total ? `${reviewed}/${total} reviewed` : undefined,
+          drafts ? (drafts === 1 ? t`${drafts} draft` : t`${drafts} drafts`) : undefined,
+          total ? t`${reviewed}/${total} reviewed` : undefined,
           formatScreenshotSafeLabel(hostLabel(hostId)),
         ]
           .filter(Boolean)

@@ -2,7 +2,7 @@ import { useFocusEffect } from "@react-navigation/native";
 import { recordMobileRecentRepository } from "@octant/client-runtime/mobile-issues-client";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Pressable, RefreshControl, StyleSheet, View } from "react-native";
-import { space, typography, useTheme, withAlpha } from "../../design-system";
+import { space, useTheme, withAlpha } from "../../design-system";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
 import { SIDEBAR_SEARCH_CLEARANCE } from "../navigation/columns";
 import { PageScroll } from "../navigation/pageScroll";
@@ -18,6 +18,7 @@ import { EmptyPlace } from "../ui/EmptyPlace";
 import { Icon } from "../ui/Icon";
 import { LiquidGlassSurface } from "../ui/LiquidGlassSurface";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
+import { PILL_CHEVRON, PILL_HEIGHT, PILL_TEXT } from "../ui/pillText";
 import { SIDEBAR_ROW } from "../ui/sidebarRow";
 import { SkeletonRows } from "../ui/SkeletonRows";
 import { Text } from "../ui/Text";
@@ -134,7 +135,7 @@ export function IssuesScreen(props: {
         },
         pillRow: { flexGrow: 0, overflow: "visible" },
         pill: {
-          minHeight: 34,
+          minHeight: PILL_HEIGHT,
           flexDirection: "row",
           alignItems: "center",
           gap: 5,
@@ -143,9 +144,10 @@ export function IssuesScreen(props: {
         },
         pillLabel: {
           maxWidth: 200,
-          color: colors.textPrimary,
-          fontSize: typography.body.fontSize,
+          color: colors.textSecondary,
+          ...PILL_TEXT,
         },
+        pillLabelOn: { color: colors.textPrimary },
         notices: { marginHorizontal: embedded ? SIDEBAR_ROW.edge - space.md : 0 },
       }),
     [colors, embedded],
@@ -191,12 +193,15 @@ export function IssuesScreen(props: {
           <Icon color={colors.textSecondary} name={input.icon} size={18} />
         )}
         {input.label === undefined ? null : (
-          <Text numberOfLines={1} style={styles.pillLabel}>
+          <Text
+            numberOfLines={1}
+            style={[styles.pillLabel, input.on === true ? styles.pillLabelOn : null]}
+          >
             {input.label}
           </Text>
         )}
         {input.chevron === true ? (
-          <Icon color={colors.textTertiary} name="chevron-down" size={14} />
+          <Icon color={colors.textSecondary} name="chevron-down" size={PILL_CHEVRON} />
         ) : null}
       </LiquidGlassSurface>
     </Pressable>

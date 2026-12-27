@@ -24,6 +24,7 @@ import { EmptyPlace } from "../ui/EmptyPlace";
 import { Icon } from "../ui/Icon";
 import { LiquidGlassSurface } from "../ui/LiquidGlassSurface";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
+import { PILL_CHEVRON, PILL_HEIGHT, PILL_TEXT } from "../ui/pillText";
 import { PullRequestGroup } from "./PullRequestGroup";
 import {
   filterAndSortMobilePullRequests,
@@ -465,7 +466,7 @@ export function PullRequestsScreen(props: {
           lineHeight: 20,
         },
         pillButton: {
-          height: 34,
+          height: PILL_HEIGHT,
           flexDirection: "row",
           alignItems: "center",
           gap: 5,
@@ -475,7 +476,7 @@ export function PullRequestsScreen(props: {
         pillLabel: {
           maxWidth: 160,
           color: colors.textSecondary,
-          fontSize: typography.body.fontSize,
+          ...PILL_TEXT,
         },
         pillLabelActive: { color: colors.textPrimary },
         sheetContent: { paddingBottom: space.lg, gap: space.sm },
@@ -566,7 +567,7 @@ export function PullRequestsScreen(props: {
               >
                 {viewsButtonLabel}
               </Text>
-              <Icon color={colors.textTertiary} name="chevron-down" size={14} />
+              <Icon color={colors.textSecondary} name="chevron-down" size={PILL_CHEVRON} />
             </LiquidGlassSurface>
           </Pressable>
           <ChoicePill
