@@ -1874,7 +1874,9 @@ float follows [Translucency](#translucency).
   20% pressed, the label then taking a quarter of the strong ink as a
   destructive menu row does; never a fill at rest: a pink fill in a confirm and on a
   Settings row beside a menu's red text read as two danger styles, so every
-  danger control in a page or a menu matches the destructive menu row), `danger`
+  danger control in a page or a menu matches the destructive menu row; on a Settings
+  row its label rests in the reading ink and takes the danger ink when pointed at,
+  focused or asking, outside a destructive group), `danger`
   (the one filled red, `--oct-danger-fill` with white on it: a dialog's answer
   that cannot be undone, and nothing outside a dialog), `link`, `bare`, `rail`, `chip` (24px, border,
   muted ink). Sizes `xs` 20, `sm` 24, `default` 28, `lg` 32, `icon-xs` 20,

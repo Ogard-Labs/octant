@@ -1824,7 +1824,9 @@ and the
 Choose **Settings → MCP & Connectors → Connectors → Cloud documents**
 in an active local Work or Code thread. A sign-in that is waiting, refused or
 cancelled is said above the list of services, with **Cancel sign-in** while
-it waits. Choose the account in **Document** to browse, search or open an
+it waits. The connect dialog asks for the account type, the access and the client ID;
+the numbered steps to that ID wait under its field behind **Where to get this ID**.
+Choose the account in **Document** to browse, search or open an
 item. The host checks the active thread and the physical Project or checkout
 binding for each request. Keep a route
 unavailable when service terms, identity or operation guarantees cannot

@@ -1034,7 +1034,9 @@ full width of the row below the instructions. The comparison code appears
 there while approval is pending.
 
 A row's action is the Settings secondary button and a destructive one the
-destructive button; the solid one is kept for **Approve** where a request waits
+destructive button, whose label rests in the reading ink and turns to the danger ink
+under the pointer, on focus and while its question is open (a red word on every row
+read before the names did; a destructive group of its own keeps the ink at rest); the solid one is kept for **Approve** where a request waits
 and for **Enable listener…** while the listener is off, so the page never shows
 two. The listener's Hostname, Port and Certificate (and the two PEM fields for
 your own certificate) are rows of one group with their fields at the trailing

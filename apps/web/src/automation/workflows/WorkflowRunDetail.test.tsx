@@ -269,6 +269,13 @@ describe("the workflow run detail", () => {
     expect(props.onButton).toHaveBeenCalledExactlyOnceWith("cancel");
   });
 
+  it("a run that only goes on has Stop run at its head's end and no row of buttons", () => {
+    renderDetail(workflowRunFixture("running"));
+    expect(screen.queryByRole("group", { name: "Run actions" })).toBeNull();
+    const head = screen.getByRole("heading", { level: 2 }).parentElement;
+    expect(within(head as HTMLElement).getByRole("button", { name: "Stop run…" })).toBeVisible();
+  });
+
   it("Stop run stands last and quiet, whatever order the host lists its buttons in", () => {
     const answer = workflowPausedRunFixture("step-failed");
     renderDetail({ ...answer, run: { ...answer.run, admits: ["cancel", "retry"] } });
@@ -430,7 +437,7 @@ describe("the workflow run detail", () => {
       run: workflowRunSummaryFixture(run),
       steps: { items: [openStep()] },
     });
-    expect(screen.getByText(word, { selector: ".workflow-steps__text > .oct-meta" })).toBeVisible();
+    expect(screen.getByText(word, { selector: ".workflow-steps__state" })).toBeVisible();
   });
 
   it("a turn that runs on under a revoked run still says Working", () => {
@@ -438,7 +445,7 @@ describe("the workflow run detail", () => {
       ...workflowRunFixture("waiting-turn"),
       run: { ...workflowRunFixture("waiting-turn").run, overlay: "revoked" },
     });
-    expect(screen.getByText("Working, agent")).toBeVisible();
+    expect(screen.getByText("Working", { selector: ".workflow-steps__state" })).toBeVisible();
   });
 
   it("a step its run ended on stops counting there", () => {

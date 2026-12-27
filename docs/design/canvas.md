@@ -1205,10 +1205,11 @@ and the envelope, refused every sheet with a cell.
   drops names, because nothing in a share evaluates a formula. Why no dots:
   a name such as `Q4.Sales` holds a cell's address, which moving a formula's
   references would rewrite.
-- **Shown while it is worked in.** The row that holds the formula bar and
-  **Filter rows** keeps its place and shows while the sheet is pointed at,
+- **Shown while it is worked in.** On a sheet that is only read, the formula bar
+  and **Filter rows** stand on the line that names the sheet and show while the sheet is pointed at,
   holds focus or has a menu of its own open, and for as long as a filter hides
-  rows; a sheet that is only read is its title and its cells. The block's own menu leads to it with
+  rows; at rest it is its title and its cells, with no empty row between them. A
+  sheet to edit has its actions beside its title and the bar always in view. The block's own menu leads to it with
   **Formula bar and filter**, and where nothing can hover it is always drawn.
 - **Sort and filter.** A column's header sorts the sheet by that column, first
   ascending and then descending, and **Filter rows**, a compact field at the
@@ -1494,6 +1495,8 @@ kind, so grids never nest, and it never places `tabs` or `columns`
 (`dashboard-cells-budget-exceeded`, `dangling-dashboard-cell`,
 `dashboard-cell-kind-refused`, `duplicate-dashboard-cell` for a block placed
 twice in one dashboard or across two, and `dashboard-span-exceeds-columns`).
+On two columns a tile of one column between wide ones takes the whole row, since
+half a row left empty read as a tile that had not come.
 The reading order is pure in `packages/domain` (`canvasDashboardLayout`): a
 dashboard reads where it sits with its cells in order, a tabs or columns block
 reads with its children per pane or track, and a placed block reads only there.

@@ -6186,3 +6186,19 @@ body:has(.settings-view [data-slot="select-trigger"][data-popup-open])
   width: var(--anchor-width);
   max-width: var(--anchor-width);
 }
+
+/* A list names the step that takes a thing away on every row, so at rest it
+   reads as the other buttons do: a column of red was the loudest thing on
+   Computers & devices. The danger ink answers the pointer and the keyboard, and
+   the question that follows is red. A destructive group of its own keeps it. */
+.settings-view
+  .settings-card-section:not([data-tone="danger"])
+  button[data-variant="destructive"]:not(
+    :hover,
+    :focus-visible,
+    :active,
+    [aria-expanded="true"],
+    :disabled
+  ) {
+  color: var(--oct-fg);
+}

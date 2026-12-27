@@ -1,6 +1,6 @@
 import type { ScriptedWorkflowRouteDefinitionsAnswer } from "@octant/contracts/scripted-workflow-routes";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { WorkflowDefinitions, type WorkflowDefinitionsProps } from "./WorkflowDefinitions";
 import { WorkflowStartDialog } from "./WorkflowStartDialog";
@@ -35,6 +35,11 @@ function renderDefinitions(
   };
   render(<WorkflowDefinitions {...props} />);
   return props;
+}
+
+async function chooseMore(user: UserEvent, name: string, action: string): Promise<void> {
+  await user.click(screen.getByRole("button", { name: `More actions for ${name}` }));
+  await user.click(await screen.findByRole("menuitem", { name: action }));
 }
 
 describe("the workflow definitions list", () => {
@@ -92,11 +97,7 @@ describe("the workflow definitions list", () => {
       }),
     );
     expect(props.onReview).toHaveBeenCalledWith("release-notes");
-    await user.click(
-      within(screen.getByRole("listitem", { name: "triage" })).getByRole("button", {
-        name: "Review",
-      }),
-    );
+    await chooseMore(user, "triage", "Review");
     expect(props.onReview).toHaveBeenCalledWith("triage");
     expect(props.onDisable).not.toHaveBeenCalled();
     await user.click(
@@ -115,11 +116,7 @@ describe("the workflow definitions list", () => {
   it("Disable says active runs become Revoked before it sends", async () => {
     const user = userEvent.setup();
     const props = renderDefinitions();
-    await user.click(
-      within(screen.getByRole("listitem", { name: "triage" })).getByRole("button", {
-        name: "Disable",
-      }),
-    );
+    await chooseMore(user, "triage", "Disable…");
     expect(props.onDisable).not.toHaveBeenCalled();
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByText(/active runs become Revoked/i)).toBeTruthy();
@@ -127,7 +124,21 @@ describe("the workflow definitions list", () => {
     expect(props.onDisable).toHaveBeenCalledWith("triage");
   });
 
-  it("keeps Disable for an enabled workflow whose file changed or disappeared", () => {
+  it("draws one button on a row, its next step, and the rest in the row's menu", async () => {
+    const user = userEvent.setup();
+    renderDefinitions(workflowDefinitionsPageFixture(), { onTriggers: vi.fn() });
+    const row = within(screen.getByRole("listitem", { name: "triage" }));
+    expect(row.getAllByRole("button").map((button) => button.textContent)).toEqual(["Start", ""]);
+    await user.click(row.getByRole("button", { name: "More actions for triage" }));
+    expect((await screen.findAllByRole("menuitem")).map((item) => item.textContent)).toEqual([
+      "Review",
+      "Triggers",
+      "Disable…",
+    ]);
+  });
+
+  it("keeps Disable for an enabled workflow whose file changed or disappeared", async () => {
+    const user = userEvent.setup();
     const active = baseItems()[0]?.enabled;
     const present = { status: "present", digest: `sha256:${"a".repeat(64)}`, bytes: 10 } as const;
     renderDefinitions({
@@ -140,11 +151,15 @@ describe("the workflow definitions list", () => {
     });
     const button = (name: string, label: string) =>
       within(screen.getByRole("listitem", { name })).queryByRole("button", { name: label });
-    expect(button("edited", "Disable")).not.toBeNull();
-    expect(button("deleted", "Disable")).not.toBeNull();
-    expect(button("retired", "Disable")).toBeNull();
+    expect(button("edited", "Review")).not.toBeNull();
+    // With nothing else to do, Disable is the row's own button.
+    expect(button("deleted", "Disable…")).not.toBeNull();
+    expect(button("retired", "Disable…")).toBeNull();
+    expect(button("retired", "More actions for retired")).toBeNull();
     expect(button("edited", "Start")).toBeNull();
     expect(button("deleted", "Start")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "More actions for edited" }));
+    expect(await screen.findByRole("menuitem", { name: "Disable…" })).toBeVisible();
   });
 });
 

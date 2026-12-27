@@ -2006,6 +2006,11 @@ rectangle (up to 4,096 cells). If the shape is uncertain, explain the limit
 and show the available text without assigning addresses. Show formulas as
 entered. Never calculate them or follow links.
 
+The range's address, that it is read only and that formulas are not calculated
+stand on one line over the table, which runs from edge to edge of the pane.
+A range edited as text keeps its columns: the mono face, one set of tab stops
+and no wrapping.
+
 Use the [workbook controls](workspace-presentation.md#content-tabs)
 for keyboard navigation and reading the full selected value. Keep the table
 on the opened version. Where editing is already available, **Edit as text**
