@@ -1,8 +1,5 @@
 import type { ThreadWakeup } from "@octant/contracts";
-
-function count(n: number, one: string, many: string): string {
-  return n === 1 ? `1 ${one}` : `${String(n)} ${many}`;
-}
+import { inEnglish, type Say } from "./say";
 
 /**
  * The lead words for what an idle thread still runs or waits on, counted when
@@ -10,15 +7,18 @@ function count(n: number, one: string, many: string): string {
  * or "Waiting" alone when the one entry beside it says the rest. A caller with
  * nothing to list draws nothing and does not ask.
  */
-export function threadBackgroundSummary(listed: {
-  readonly tasks: number;
-  readonly pullRequests: ReadonlyArray<{
-    readonly paused: boolean;
-    readonly target: { readonly forge?: "gitlab" | undefined };
-  }>;
-  readonly wakeups: ReadonlyArray<Pick<ThreadWakeup, "status">>;
-  readonly agents: number;
-}): string {
+export function threadBackgroundSummary(
+  listed: {
+    readonly tasks: number;
+    readonly pullRequests: ReadonlyArray<{
+      readonly paused: boolean;
+      readonly target: { readonly forge?: "gitlab" | undefined };
+    }>;
+    readonly wakeups: ReadonlyArray<Pick<ThreadWakeup, "status">>;
+    readonly agents: number;
+  },
+  say: Say = inEnglish,
+): string {
   const { tasks, pullRequests, wakeups, agents } = listed;
   const pausedPullRequests =
     pullRequests.length > 0 &&
@@ -28,22 +28,29 @@ export function threadBackgroundSummary(listed: {
   const waitingParts: string[] = [];
   const merges = pullRequests.filter((wait) => wait.target.forge === "gitlab").length;
   const pulls = pullRequests.length - merges;
-  if (pulls > 0) waitingParts.push(count(pulls, "pull request", "pull requests"));
-  if (merges > 0) waitingParts.push(count(merges, "merge request", "merge requests"));
-  if (wakeups.length > 0) waitingParts.push(count(wakeups.length, "wake-up", "wake-ups"));
-  if (agents > 0) waitingParts.push(count(agents, "agent", "agents"));
+  if (pulls > 0)
+    waitingParts.push(pulls === 1 ? say`${pulls} pull request` : say`${pulls} pull requests`);
+  if (merges > 0)
+    waitingParts.push(merges === 1 ? say`${merges} merge request` : say`${merges} merge requests`);
+  if (wakeups.length > 0)
+    waitingParts.push(
+      wakeups.length === 1 ? say`${wakeups.length} wake-up` : say`${wakeups.length} wake-ups`,
+    );
+  if (agents > 0) waitingParts.push(agents === 1 ? say`${agents} agent` : say`${agents} agents`);
 
-  if (waitingParts.length === 0) {
-    return tasks === 1 ? "Running" : `Running ${count(tasks, "task", "tasks")}`;
-  }
+  const running = tasks === 1 ? say`${tasks} task` : say`${tasks} tasks`;
+  const waitedOn = waitingParts.join(", ");
+  if (waitingParts.length === 0) return tasks === 1 ? say`Running` : say`Running ${running}`;
   if (tasks > 0) {
-    return `Running ${count(tasks, "task", "tasks")}, ${pausedPullRequests ? "paused" : "waiting"} on ${waitingParts.join(", ")}`;
+    return pausedPullRequests
+      ? say`Running ${running}, paused on ${waitedOn}`
+      : say`Running ${running}, waiting on ${waitedOn}`;
   }
   const waitingCount = pullRequests.length + wakeups.length + agents;
   if (waitingCount === 1) {
-    if (pausedPullRequests) return "Paused";
-    if (wakeups.length === 1 && wakeups[0]?.status === "missed") return "Missed wake-up";
-    return "Waiting";
+    if (pausedPullRequests) return say`Paused`;
+    if (wakeups.length === 1 && wakeups[0]?.status === "missed") return say`Missed wake-up`;
+    return say`Waiting`;
   }
-  return `${pausedPullRequests ? "Paused" : "Waiting"} on ${waitingParts.join(", ")}`;
+  return pausedPullRequests ? say`Paused on ${waitedOn}` : say`Waiting on ${waitedOn}`;
 }

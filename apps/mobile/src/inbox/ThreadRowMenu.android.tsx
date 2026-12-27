@@ -9,6 +9,7 @@ import { ThreadRowActionsSheet } from "./ThreadRowActionsSheet";
 import type { ThreadRowMenuProps } from "./ThreadRowMenu";
 import { threadRowActions, type ThreadRowAction } from "./threadRowActions";
 import { useRowWatchOnly, useThreadRowAction } from "./useThreadRowAction";
+import { tShared } from "../language/translate";
 
 const PROMOTE_SCRATCH_ACTION = "promote-scratch";
 
@@ -24,6 +25,7 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
   const { scheme } = useTheme();
   const [open, setOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [customSnooze, setCustomSnooze] = useState(false);
   const watchOnly = useRowWatchOnly(props.row);
   const openBeside = openBesideFor(useContext(OpenBesideContext), props.row);
   const offers = threadRowActions(props.row, new Date(), { watchOnly });
@@ -31,9 +33,14 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
     row: props.row,
     transport: props.transport,
     onDone: props.onChanged,
-    onFailed: (message) => Alert.alert(formatScreenshotSafeLabel(props.row.title), message),
+    onFailed: (message) =>
+      Alert.alert(formatScreenshotSafeLabel(props.row.title), tShared(message)),
     onAskTitle: () => {
       setRenaming(true);
+      setOpen(true);
+    },
+    onAskWakeTime: () => {
+      setCustomSnooze(true);
       setOpen(true);
     },
   });
@@ -89,7 +96,7 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
             (offer) => offer.kind === "refused" && offer.id === nativeEvent.event,
           );
           if (refused?.kind === "refused") {
-            Alert.alert(refused.label, refused.reason);
+            Alert.alert(refused.label, tShared(refused.reason));
             return;
           }
           const action = threadRowActions(props.row, new Date(), { watchOnly })
@@ -110,11 +117,13 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
       </MenuView>
       {open ? (
         <ThreadRowActionsSheet
+          customSnooze={customSnooze}
           onChanged={props.onChanged}
           onSelect={props.onSelect}
           onClose={() => {
             setOpen(false);
             setRenaming(false);
+            setCustomSnooze(false);
           }}
           onPromoteScratch={props.onPromoteScratch}
           renaming={renaming}

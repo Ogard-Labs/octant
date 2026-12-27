@@ -6,6 +6,7 @@ import { BottomSheet } from "../ui/BottomSheet";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { radii, useTheme } from "../../design-system";
 import { validateCodeCheckoutFields } from "./codeCheckoutValidation";
+import { t, tShared } from "../language/translate";
 
 export interface CodeCheckoutSheetProps {
   readonly proposal: MobileCodeCheckoutProposal | undefined;
@@ -77,17 +78,16 @@ export function CodeCheckoutSheet(props: CodeCheckoutSheetProps) {
     <BottomSheet
       onClose={props.onClose}
       size="full"
-      title="Check branch"
+      title={t("Check branch")}
       visible={props.proposal !== undefined}
     >
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text style={styles.intro}>
           {props.proposal.workspace === "managed-worktree"
-            ? `This thread will start in a managed worktree Octant creates from ${props.proposal.boundRoot}.`
-            : `This thread will bind the current checkout at ${props.proposal.boundRoot}.`}{" "}
-          Check the repository, branch and remote before starting.
+            ? t`This thread will start in a managed worktree Octant creates from ${props.proposal.boundRoot}. Check the repository, branch and remote before starting.`
+            : t`This thread will bind the current checkout at ${props.proposal.boundRoot}. Check the repository, branch and remote before starting.`}
         </Text>
-        <Text style={styles.label}>Branch</Text>
+        <Text style={styles.label}>{t("Branch")}</Text>
         <TextInput
           autoCapitalize="none"
           editable={props.proposal.workspace === "managed-worktree"}
@@ -96,7 +96,7 @@ export function CodeCheckoutSheet(props: CodeCheckoutSheetProps) {
           testID="mobile-code-checkout-branch"
           value={branchIntent}
         />
-        <Text style={styles.label}>Remote</Text>
+        <Text style={styles.label}>{t("Remote")}</Text>
         <TextInput
           autoCapitalize="none"
           onChangeText={setRemoteName}
@@ -104,7 +104,7 @@ export function CodeCheckoutSheet(props: CodeCheckoutSheetProps) {
           testID="mobile-code-checkout-remote"
           value={remoteName}
         />
-        <Text style={styles.label}>Base repository</Text>
+        <Text style={styles.label}>{t("Base repository")}</Text>
         <TextInput
           autoCapitalize="none"
           onChangeText={setBaseRepository}
@@ -113,7 +113,7 @@ export function CodeCheckoutSheet(props: CodeCheckoutSheetProps) {
           testID="mobile-code-checkout-base-repository"
           value={baseRepository}
         />
-        <Text style={styles.label}>Base branch</Text>
+        <Text style={styles.label}>{t("Base branch")}</Text>
         <TextInput
           autoCapitalize="none"
           onChangeText={setBaseBranch}
@@ -123,7 +123,7 @@ export function CodeCheckoutSheet(props: CodeCheckoutSheetProps) {
         />
         {validationError !== undefined ? (
           <Text style={styles.validationError} testID="mobile-code-checkout-error">
-            {validationError}
+            {tShared(validationError)}
           </Text>
         ) : null}
         <Pressable
@@ -135,7 +135,7 @@ export function CodeCheckoutSheet(props: CodeCheckoutSheetProps) {
           style={[styles.confirm, !canConfirm ? styles.confirmDisabled : null]}
           testID="mobile-code-checkout-confirm"
         >
-          <Text style={styles.confirmText}>Start thread</Text>
+          <Text style={styles.confirmText}>{t("Start thread")}</Text>
         </Pressable>
       </ScrollView>
     </BottomSheet>

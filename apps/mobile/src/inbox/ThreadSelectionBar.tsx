@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { typography, useTheme } from "../../design-system";
@@ -5,19 +6,25 @@ import { MOBILE_COPY } from "../copy";
 import { ActionMenu } from "../ui/ActionMenu";
 import { ToolbarButton } from "../ui/NativeChrome";
 import { Text } from "../ui/Text";
+import { CustomSnoozeSheet } from "./CustomSnoozeTime";
 import type { SelectionAction } from "./threadRowActions";
 import type { ThreadSelection } from "./useThreadSelection";
+import { t } from "../language/translate";
 
 function Actions({ selection }: { readonly selection: ThreadSelection }) {
+  const [askingTime, setAskingTime] = useState(false);
   const item = (action: SelectionAction) => ({
     id: action.id,
     label: action.value === undefined ? action.label : `${action.label} · ${action.value}`,
     icon: action.icon,
-    onPress: () => selection.perform(action.id),
+    onPress: () =>
+      action.run.kind === "ask-wake-time" ? setAskingTime(true) : selection.perform(action.id),
   });
-  const times = selection.actions.filter((action) => action.run.kind === "snooze");
+  const isTime = (action: SelectionAction) =>
+    action.run.kind === "snooze" || action.run.kind === "ask-wake-time";
+  const times = selection.actions.filter(isTime);
   const direct = selection.actions.filter(
-    (action) => action.run.kind !== "snooze" && action.run.kind !== "archive",
+    (action) => !isTime(action) && action.run.kind !== "archive",
   );
   const archive = selection.actions.filter((action) => action.run.kind === "archive");
   const android = Platform.OS === "android";
@@ -46,7 +53,7 @@ function Actions({ selection }: { readonly selection: ThreadSelection }) {
         <ActionMenu
           icon="time-outline"
           items={times.map(item)}
-          label="Snooze"
+          label={t("Snooze")}
           testID="mobile-selection-snooze"
         />
       )}
@@ -58,6 +65,13 @@ function Actions({ selection }: { readonly selection: ThreadSelection }) {
           testID="mobile-selection-more"
         />
       )}
+      {askingTime && times.length > 0 ? (
+        <CustomSnoozeSheet
+          onClose={() => setAskingTime(false)}
+          onSnooze={selection.snoozeUntil}
+          subject={MOBILE_COPY.threadsSelected(selection.count)}
+        />
+      ) : null}
     </>
   );
 }
@@ -88,7 +102,7 @@ export function ThreadSelectionHeader(props: {
     >
       {android ? (
         <ToolbarButton
-          accessibilityLabel="Close selection"
+          accessibilityLabel={t("Close selection")}
           icon="close"
           onPress={selection.end}
           testID="mobile-selection-done"
@@ -122,7 +136,9 @@ export function ThreadSelectionHeader(props: {
           style={styles.button}
           testID="mobile-selection-done"
         >
-          <Text style={{ color: colors.accent, ...typography.body, fontWeight: "600" }}>Done</Text>
+          <Text style={{ color: colors.accent, ...typography.body, fontWeight: "600" }}>
+            {t("Done")}
+          </Text>
         </Pressable>
       )}
     </View>

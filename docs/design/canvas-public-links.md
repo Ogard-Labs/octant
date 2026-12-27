@@ -55,10 +55,14 @@ public link is made (Export, then Public link, in the Canvas); one paragraph
 holding all of it was read past. Its confirm reads **Make a private
 copy**, so the menu item never makes or publishes anything by itself. The row's
 item made the Canvas at once until the two were made to agree. A Full paired browser offers
-it on the active thread. `POST /api/threads/share-snapshot` takes only the
-mode and thread ID. The host requires a local window or the equivalent Full
-person grant, checks the export scope, resolves the active workspace again
-and records the actual actor on creation. It returns a Canvas create result.
+it on the active thread. The phone app offers the same item in a thread's menu,
+says the same before it makes the copy and then opens the Canvas, whose Public
+links make the link; an older computer that lacks the route is named as
+needing an update (maintainer request, 2026-12-26).
+`POST /api/threads/share-snapshot` takes only the mode and thread ID. The host
+requires a local window or the equivalent Full person grant, checks the export
+scope, resolves the active workspace again and records the actual actor on
+creation. It returns a Canvas create result.
 The renderer cannot supply content or a destination in this call.
 
 The host keeps the title and at most the newest 200 readable messages,

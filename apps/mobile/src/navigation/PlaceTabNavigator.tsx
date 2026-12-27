@@ -18,6 +18,7 @@ import { MoreMenuSheet } from "../ui/MoreMenuSheet";
 import { PlaceTabs } from "./PlaceTabs";
 import { hiddenPlaces, placeFor, screenHidesNew, type MobilePlaceId } from "./places";
 import { SetSelectingThreads } from "./stageBar";
+import { t } from "../language/translate";
 
 type PlaceTabEvents = {
   tabPress: { data: undefined; canPreventDefault: true };
@@ -109,7 +110,7 @@ function PlaceTabNavigator({ onNew, newDisabled, ...options }: Props) {
       {more ? (
         <MoreMenuSheet
           open
-          label="More"
+          label={t("More")}
           testID="mobile-more"
           onClose={() => setMore(false)}
           sections={[

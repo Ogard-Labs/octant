@@ -40,6 +40,7 @@ import { radii, useTheme } from "../../design-system";
 import { browserSurfaceReachNote, browserSurfaceStatusNote } from "./threadSurfacePresentation";
 import { BrowserSavedLoginSheet } from "./BrowserSavedLoginSheet";
 import { BrowserRecordingPlayer } from "./BrowserRecordingPlayer";
+import { t, tShared } from "../language/translate";
 
 export interface BrowserSurfacePanelProps {
   readonly transport: MobileRemoteTransport;
@@ -61,9 +62,9 @@ interface PairedLiveFrame {
 }
 
 const WITHHELD_COPY: Readonly<Record<PairedBrowserWithheldReason, string>> = {
-  "private-custody": "Frames are paused while a login fill or private script is active.",
-  "native-prompt": "Frames are paused while a prompt is open on the computer.",
-  "outside-document": "This tab moved outside the held page. Finish this on the computer.",
+  "private-custody": t("Frames are paused while a login fill or private script is active."),
+  "native-prompt": t("Frames are paused while a prompt is open on the computer."),
+  "outside-document": t("This tab moved outside the held page. Finish this on the computer."),
 };
 
 /**
@@ -76,12 +77,12 @@ const WITHHELD_COPY: Readonly<Record<PairedBrowserWithheldReason, string>> = {
  */
 /** What the panel says once this phone no longer holds the page. */
 export function pairedControlEndedMessage(reason: PairedBrowserEndReason): string {
-  if (reason === "handed-back") return "Handed back to the agent.";
-  if (reason === "taken-over") return "Another of your devices took over the page.";
+  if (reason === "handed-back") return t("Handed back to the agent.");
+  if (reason === "taken-over") return t("Another of your devices took over the page.");
   // The host sends one reason whether the prompt was answered or its turn stopped.
   if (reason === "agent-sign-in")
-    return "The sign-in request ended, so this phone no longer holds the page.";
-  return "Remote control ended. Finish this on the computer or take over again.";
+    return t("The sign-in request ended, so this phone no longer holds the page.");
+  return t("Remote control ended. Finish this on the computer or take over again.");
 }
 
 export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
@@ -158,7 +159,7 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
       setMessage(
         cause instanceof MobileInboxFailure
           ? cause.message
-          : "Could not read the computer's browser.",
+          : t("Could not read the computer's browser."),
       );
     } finally {
       setBusy(false);
@@ -186,7 +187,7 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
       setMessage(
         cause instanceof MobileInboxFailure
           ? cause.message
-          : "Could not change Browser recording state.",
+          : t("Could not change Browser recording state."),
       );
     } finally {
       setBusy(false);
@@ -207,7 +208,7 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
       setView(next);
     } catch (cause) {
       setMessage(
-        cause instanceof MobileInboxFailure ? cause.message : "Could not switch Browser page.",
+        cause instanceof MobileInboxFailure ? cause.message : t("Could not switch Browser page."),
       );
     } finally {
       setBusy(false);
@@ -262,13 +263,13 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
         return;
       }
       if (event.kind === "file-chooser") {
-        setMessage("A file chooser opened on the page. Finish this on the computer.");
+        setMessage(t("A file chooser opened on the page. Finish this on the computer."));
         return;
       }
       if (event.kind === "reclaimed-locally") {
         setLiveFrame(undefined);
         setPairedLease(undefined);
-        setMessage("Reclaimed on the computer.");
+        setMessage(t("Reclaimed on the computer."));
         return;
       }
       setLiveFrame(undefined);
@@ -281,7 +282,7 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
         if (abort.signal.aborted) return;
         setLiveFrame(undefined);
         setPairedLease(undefined);
-        setMessage("Live view disconnected. Take over again or refresh.");
+        setMessage(t("Live view disconnected. Take over again or refresh."));
       });
     return () => {
       abort.abort();
@@ -334,13 +335,13 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
       const result = await pairedControl.sendInput(pairedLease.leaseId, sequence.current, events);
       if (result.status === "refused") {
         if (result.reason === "stale-frame") {
-          setMessage("The page changed before that tap landed.");
+          setMessage(t("The page changed before that tap landed."));
         } else if (result.reason === "lease-ended" || result.reason === "authority-ended") {
           setLiveFrame(undefined);
           setPairedLease(undefined);
-          setMessage("Remote control ended. Finish this on the computer or take over again.");
+          setMessage(t("Remote control ended. Finish this on the computer or take over again."));
         } else if (result.reason === "rate-limited") {
-          setMessage("Slow down — input rate limit reached.");
+          setMessage(t("Slow down — input rate limit reached."));
         }
       }
     },
@@ -368,7 +369,7 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
       setMessage(
         cause instanceof MobileInboxFailure
           ? cause.message
-          : "Could not hold the Browser page from this device.",
+          : t("Could not hold the Browser page from this device."),
       );
     } finally {
       setBusy(false);
@@ -392,7 +393,7 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
       setView(next);
     } catch (cause) {
       setMessage(
-        cause instanceof MobileInboxFailure ? cause.message : "Could not hand the page back.",
+        cause instanceof MobileInboxFailure ? cause.message : t("Could not hand the page back."),
       );
     } finally {
       setBusy(false);
@@ -428,7 +429,7 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
         );
       } catch (cause) {
         setMessage(
-          cause instanceof MobileInboxFailure ? cause.message : "The computer refused this tap.",
+          cause instanceof MobileInboxFailure ? cause.message : t("The computer refused this tap."),
         );
       } finally {
         setBusy(false);
@@ -517,7 +518,7 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
     const onExpand = props.compact.onExpand;
     return (
       <Pressable
-        accessibilityLabel="Show the computer's browser full size"
+        accessibilityLabel={t("Show the computer's browser full size")}
         accessibilityRole="button"
         onPress={onExpand}
         testID="mobile-browser-surface-compact"
@@ -555,7 +556,7 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
     <View style={styles.panel} testID="mobile-browser-surface">
       <Text style={styles.note}>
         {pairedLease !== undefined
-          ? "You hold this page from this device. Touch and keyboard input stay on the computer."
+          ? t("You hold this page from this device. Touch and keyboard input stay on the computer.")
           : browserSurfaceReachNote(props.reach)}
       </Text>
       {canHold ? (
@@ -568,7 +569,7 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
               testID="mobile-browser-surface-take-over"
             >
               <Text style={styles.actionButton}>
-                {view?.waitingForPerson === "sign-in" ? "Sign in here" : "Take over"}
+                {view?.waitingForPerson === "sign-in" ? t("Sign in here") : t("Take over")}
               </Text>
             </Pressable>
           ) : (
@@ -579,7 +580,7 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
                 onPress={() => void handBack()}
                 testID="mobile-browser-surface-hand-back"
               >
-                <Text style={styles.actionButton}>Hand back</Text>
+                <Text style={styles.actionButton}>{t("Hand back")}</Text>
               </Pressable>
               {savedLoginMode === undefined ? null : (
                 <Pressable
@@ -588,7 +589,7 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
                   onPress={() => setSavedLoginOpen(true)}
                   testID="mobile-browser-surface-saved-login"
                 >
-                  <Text style={styles.actionButton}>Sign in with a saved login</Text>
+                  <Text style={styles.actionButton}>{t("Sign in with a saved login")}</Text>
                 </Pressable>
               )}
             </>
@@ -602,8 +603,8 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
             >
               <Text style={styles.actionButton}>
                 {view.recording !== undefined && view.recording.ended === undefined
-                  ? "Stop recording"
-                  : "Record"}
+                  ? t("Stop recording")
+                  : t("Record")}
               </Text>
             </Pressable>
           ) : null}
@@ -612,8 +613,10 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
       {view?.recording !== undefined ? (
         <Text style={styles.status} testID="mobile-browser-surface-recording-status">
           {view.recording.ended === undefined
-            ? `Recording (${view.recording.by === "person" ? "you" : "agent"})…`
-            : `Recording ended (${view.recording.ended.reason})`}
+            ? view.recording.by === "person"
+              ? t`Recording (you)…`
+              : t`Recording (agent)…`
+            : t`Recording ended (${view.recording.ended.reason})`}
         </Text>
       ) : null}
       {view?.pages !== undefined && view.pages.length > 1 ? (
@@ -647,7 +650,7 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
                   { color: page.active ? colors.accent : colors.textPrimary, maxWidth: 160 },
                 ]}
               >
-                {page.title ?? page.url ?? `Page ${String(index + 1)}`}
+                {page.title ?? page.url ?? t`Page ${String(index + 1)}`}
               </Text>
             </Pressable>
           ))}
@@ -671,13 +674,13 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
         testID="mobile-browser-surface-stage"
       >
         {pairedLease !== undefined && appHidden ? (
-          <Text style={styles.empty}>Live frame hidden while app is inactive.</Text>
+          <Text style={styles.empty}>{t("Live frame hidden while app is inactive.")}</Text>
         ) : pairedLease !== undefined && withheld !== undefined ? (
           <Text style={styles.empty}>{WITHHELD_COPY[withheld]}</Text>
         ) : displayedImage === undefined ? (
           <Text style={unavailable ? styles.status : styles.empty}>
             {pairedLease !== undefined
-              ? "Waiting for live frame from the computer..."
+              ? t("Waiting for live frame from the computer...")
               : browserSurfaceStatusNote({
                   status,
                   stale: view?.stale ?? true,
@@ -686,7 +689,7 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
           </Text>
         ) : (
           <Pressable
-            accessibilityLabel="Tap in the page the computer is showing"
+            accessibilityLabel={t("Tap in the page the computer is showing")}
             accessibilityRole="imagebutton"
             disabled={pairedLease === undefined && (props.reach !== "interactive" || busy)}
             onLongPress={(event) => {
@@ -728,7 +731,7 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
               }}
               testID="mobile-browser-surface-scroll-up"
             >
-              <Text style={styles.actionButton}>Scroll up</Text>
+              <Text style={styles.actionButton}>{t("Scroll up")}</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -749,7 +752,7 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
               }}
               testID="mobile-browser-surface-scroll-down"
             >
-              <Text style={styles.actionButton}>Scroll down</Text>
+              <Text style={styles.actionButton}>{t("Scroll down")}</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -761,7 +764,7 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
               }
               testID="mobile-browser-surface-key-enter"
             >
-              <Text style={styles.actionButton}>Enter</Text>
+              <Text style={styles.actionButton}>{t("Enter")}</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -773,14 +776,14 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
               }
               testID="mobile-browser-surface-key-backspace"
             >
-              <Text style={styles.actionButton}>Backspace</Text>
+              <Text style={styles.actionButton}>{t("Backspace")}</Text>
             </Pressable>
           </View>
           <View style={styles.textRow}>
             <TextInput
-              accessibilityLabel="Type into the held page"
+              accessibilityLabel={t("Type into the held page")}
               onChangeText={setTypedText}
-              placeholder="Type or paste into the page"
+              placeholder={t("Type or paste into the page")}
               style={styles.textInput}
               testID="mobile-browser-surface-text-input"
               value={typedText}
@@ -795,7 +798,7 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
               }}
               testID="mobile-browser-surface-text-send"
             >
-              <Text style={styles.actionButton}>Send</Text>
+              <Text style={styles.actionButton}>{t("Send")}</Text>
             </Pressable>
           </View>
         </>
@@ -812,17 +815,15 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
       {busy ? <ActivityIndicator color={colors.accent} /> : null}
       {takingOver ? (
         <Text style={styles.status} testID="mobile-browser-surface-taking-over">
-          Taking over after the agent's current step
+          {t("Taking over after the agent's current step")}
         </Text>
       ) : null}
-      {message === undefined ? null : <Text style={styles.message}>{message}</Text>}
+      {message === undefined ? null : <Text style={styles.message}>{tShared(message)}</Text>}
       {captures.length > 0 ? (
         <View style={{ gap: mobileSpacing.xs }} testID="mobile-browser-surface-captures">
           <Text
             style={[mobileTypography.caption, { color: colors.textSecondary, fontWeight: "600" }]}
-          >
-            Captures & recordings ({String(captures.length)})
-          </Text>
+          >{t`Captures & recordings (${String(captures.length)})`}</Text>
           {captures.slice(0, 6).map((capture) => {
             const id = String(capture.captureId);
             const isVideo = capture.recording !== undefined;
@@ -849,17 +850,18 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
                     numberOfLines={1}
                     style={[mobileTypography.caption, { color: colors.textPrimary, flex: 1 }]}
                   >
-                    {isVideo ? "Recording · " : "Capture · "}
-                    {capture.title ?? capture.url ?? id}
+                    {isVideo
+                      ? t`Recording · ${capture.title ?? capture.url ?? id}`
+                      : t`Capture · ${capture.title ?? capture.url ?? id}`}
                   </Text>
                   <Text style={[mobileTypography.caption, { color: colors.accent }]}>
                     {mediaLoadingId === id
-                      ? "Loading…"
+                      ? t("Loading…")
                       : expanded
-                        ? "Hide"
+                        ? t("Hide")
                         : isVideo
-                          ? "Play"
-                          : "View"}
+                          ? t("Play")
+                          : t("View")}
                   </Text>
                 </Pressable>
                 {expanded && activeMedia !== undefined ? (
@@ -887,9 +889,7 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
         <View style={{ gap: mobileSpacing.xs }} testID="mobile-browser-surface-downloads">
           <Text
             style={[mobileTypography.caption, { color: colors.textSecondary, fontWeight: "600" }]}
-          >
-            Downloads ({String(downloads.length)})
-          </Text>
+          >{t`Downloads (${String(downloads.length)})`}</Text>
           {downloads.slice(0, 8).map((entry, index) => (
             <View
               key={`${entry.origin}-${String(index)}`}
@@ -910,15 +910,15 @@ export function BrowserSurfacePanel(props: BrowserSurfacePanelProps) {
               </Text>
               <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
                 {entry.kind === "saved"
-                  ? `${String(Math.max(1, Math.round(entry.sizeBytes / 1024)))} KB · ${entry.mediaType}`
-                  : `Blocked (${entry.reason})`}
+                  ? t`${String(Math.max(1, Math.round(entry.sizeBytes / 1024)))} KB · ${entry.mediaType}`
+                  : t`Blocked (${entry.reason})`}
               </Text>
             </View>
           ))}
         </View>
       ) : null}
       <Pressable onPress={() => void refresh()} testID="mobile-browser-surface-refresh">
-        <Text style={styles.refresh}>Refresh</Text>
+        <Text style={styles.refresh}>{t("Refresh")}</Text>
       </Pressable>
     </View>
   );

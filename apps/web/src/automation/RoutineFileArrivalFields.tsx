@@ -1,6 +1,6 @@
+import type { RoutineScheduleFormState } from "@octant/domain/routine-schedule-form";
 import { useId } from "react";
 import { OctantInput } from "../ui/base/OctantInput";
-import type { RoutineScheduleFormState } from "./RoutineScheduleFields";
 
 /** The file-trigger variant of the existing routine schedule form. */
 export function RoutineFileArrivalFields(props: {

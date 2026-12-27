@@ -45,6 +45,8 @@ const NAMES_THE_ACTOR_ELSEWHERE: Readonly<Record<string, string>> = {
   "harness/nativeHarnessEgressRoutes.ts": "hands the device to the rules store, which journals it",
   "hub/hubUsageRoutes.ts":
     "reads connected hub spokes' provider usage limits; changes and journals nothing",
+  "hub/threadVisitorLinkRoutes.ts":
+    "names the device as the acting principal it hands the visitor service, which records each link shared or stopped",
   "image/imageRoutes.ts": "a paired device can only read its thread's image results",
   "integrationRoutes.ts": "checks local tool integrations on this host; journals nothing",
   "localServerRoutes.ts": "reads server health and starts or stops local servers; journals nothing",

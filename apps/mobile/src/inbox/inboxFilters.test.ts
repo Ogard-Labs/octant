@@ -120,6 +120,20 @@ describe("Next thread that needs you", () => {
     expect(after(undefined)).toBe("approval one");
   });
 
+  it("passes over the thread a Side Chat stands beside", () => {
+    const beside = (list: ReadonlyArray<MobileInboxRow>) =>
+      nextThreadNeedingYou(
+        list,
+        { hostId: "studio", mode: "chat", threadId: "side chat" },
+        {
+          now: new Date("2026-11-25T09:00:00.000Z"),
+          except: { hostId: "studio", mode: "code", threadId: "approval one" },
+        },
+      )?.threadId;
+    expect(beside(queue)).toBe("approval two");
+    expect(beside([approval("approval one")])).toBeUndefined();
+  });
+
   it("is absent when nothing else waits", () => {
     expect(after("quiet", [row("quiet"), row("running", { live: "working" })])).toBeUndefined();
     expect(after("approval one", [approval("approval one")])).toBeUndefined();

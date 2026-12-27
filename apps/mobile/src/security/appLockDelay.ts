@@ -1,10 +1,11 @@
 import { createContext, useEffect, useMemo, useRef, useState } from "react";
 import { createExpoSecureStringStorage } from "../hosts/expoSecureStorage";
+import { t } from "../language/translate";
 
 const STORAGE_KEY = "vault.lock-delay-seconds.v1";
 
 export const APP_LOCK_DELAYS = [
-  { id: "0", label: "Immediately" },
+  { id: "0", label: t("Immediately") },
   { id: "15", label: "15 seconds" },
   { id: "30", label: "30 seconds" },
   { id: "60", label: "1 minute" },
@@ -41,7 +42,7 @@ export function useAppLockDelay() {
         delay === undefined
           ? {
               selected: "0",
-              message: "Could not read the lock delay. Octant will lock immediately.",
+              message: t("Could not read the lock delay. Octant will lock immediately."),
             }
           : { selected: delay },
       );
@@ -61,7 +62,7 @@ export function useAppLockDelay() {
       setSetting({ selected: delay });
     } catch {
       active.current = previous;
-      setSetting({ selected: previous, message: "Could not save the lock delay. Try again." });
+      setSetting({ selected: previous, message: t("Could not save the lock delay. Try again.") });
     }
   };
 

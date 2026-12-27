@@ -13,6 +13,7 @@ import {
   messageSenderIsAgent,
   steeredMessageSender as recordedSteeredSender,
 } from "@octant/domain/message-sender-policy";
+import { inEnglish, type Say } from "@octant/domain/say";
 
 export { messageSenderIsAgent };
 
@@ -83,7 +84,6 @@ export interface SenderPlace {
 export const OUTSIDE_CONTENT_SENTENCE = "Outside content: written by an agent, not by you";
 /** What the opened line says of a mailbox message, whose text goes at delivery. */
 export const SENDER_TEXT_NOT_KEPT = "The agent received this text. Octant no longer keeps it.";
-export const SENDER_THREAD_UNLISTED = "Another thread";
 
 /** The words the names below are made of, and the dot that parts them. */
 const READS_AS_OCTANTS_OWN =
@@ -108,49 +108,65 @@ function after(kind: string, name: string | undefined): string {
 }
 
 /** The name at the start of the line. */
-export function messageSenderTitle(sender: MessageSender, place: SenderPlace): string {
+export function messageSenderTitle(
+  sender: MessageSender,
+  place: SenderPlace,
+  say: Say = inEnglish,
+): string {
   const thread = threadName(place);
   switch (sender.kind) {
     case "thread":
-      return thread ?? SENDER_THREAD_UNLISTED;
+      return thread ?? say`Another thread`;
     case "coordinator":
-      return after("Coordinator", thread);
+      return after(say`Coordinator`, thread);
     case "worker":
-      return after("Worker", thread);
+      return after(say`Worker`, thread);
     case "navigator":
-      return sender.confirmedByPerson === true ? "Navigator · you confirmed this" : "Navigator";
+      return sender.confirmedByPerson === true
+        ? say`Navigator · you confirmed this`
+        : say`Navigator`;
     case "automation":
-      return after("Automation", sender.name);
+      return after(say`Automation`, sender.name);
     case "computer":
-      if (sender.computer === undefined) return "An agent on another computer";
-      if (sender.threadId === undefined) return `An agent on ${sender.computer}`;
-      return `${thread ?? "A thread"} on ${sender.computer}`;
+      if (sender.computer === undefined) return say`An agent on another computer`;
+      if (sender.threadId === undefined) return say`An agent on ${sender.computer}`;
+      return thread === undefined
+        ? say`A thread on ${sender.computer}`
+        : say`${thread} on ${sender.computer}`;
     case "outside-agent":
-      return sender.name === undefined ? "An outside agent" : `${sender.name} · outside agent`;
+      return sender.name === undefined
+        ? say`An outside agent`
+        : say`${sender.name} · outside agent`;
     case "wake":
       return sender.textNotKept === true
-        ? `Octant woke this thread · ${thread ?? "another thread"} left a message`
+        ? thread === undefined
+          ? say`Octant woke this thread · another thread left a message`
+          : say`Octant woke this thread · ${thread} left a message`
         : sender.threadId !== undefined
-          ? "Octant woke this thread · it asked to be woken"
-          : "Octant woke this thread";
+          ? say`Octant woke this thread · it asked to be woken`
+          : say`Octant woke this thread`;
   }
 }
 
 /** The line over the opened text: who wrote it, that the person did not, and the time. */
-export function messageSenderMeta(sender: MessageSender, time?: string | undefined): string {
+export function messageSenderMeta(
+  sender: MessageSender,
+  time?: string | undefined,
+  say: Say = inEnglish,
+): string {
   const parts: string[] = [];
   if (messageSenderIsAgent(sender)) {
     parts.push(
       sender.confirmedByPerson === true
-        ? "Written by an agent, and you confirmed it"
-        : "Written by an agent, not by you",
-      "Outside content",
+        ? say`Written by an agent, and you confirmed it`
+        : say`Written by an agent, not by you`,
+      say`Outside content`,
     );
   } else {
     parts.push(
       sender.kind === "automation"
-        ? "Sent by an automation, not by you"
-        : "Sent by Octant, not by you",
+        ? say`Sent by an automation, not by you`
+        : say`Sent by Octant, not by you`,
     );
   }
   if (time !== undefined && time !== "") parts.push(time);
@@ -161,10 +177,14 @@ export function messageSenderMeta(sender: MessageSender, time?: string | undefin
 const OWN_NAME_ARTICLE = /^(?:An?|Another) (?=(?:outside )?(?:agent|thread)\b)/u;
 
 /** The message, named by who sent it. A wake's title already says what happened. */
-export function messageSenderFrom(sender: MessageSender, title: string): string {
+export function messageSenderFrom(
+  sender: MessageSender,
+  title: string,
+  say: Say = inEnglish,
+): string {
   return sender.kind === "wake"
     ? title
-    : `Message from ${title.replace(OWN_NAME_ARTICLE, (article) => article.toLowerCase())}`;
+    : say`Message from ${title.replace(OWN_NAME_ARTICLE, (article) => article.toLowerCase())}`;
 }
 
 /** What a screen reader hears for the closed line: who, that an agent wrote it, then how it begins. */
@@ -172,11 +192,12 @@ export function messageSenderLabel(
   sender: MessageSender,
   title: string,
   firstWords: string | undefined,
+  say: Say = inEnglish,
 ): string {
-  const from = messageSenderFrom(sender, title);
+  const from = messageSenderFrom(sender, title, say);
   const who = messageSenderIsAgent(sender)
-    ? `${from}, written by an agent. Outside content.`
-    : `${from}, not written by you.`;
+    ? say`${from}, written by an agent. Outside content.`
+    : say`${from}, not written by you.`;
   return firstWords === undefined ? who : `${who} ${firstWords}`;
 }
 
@@ -228,23 +249,36 @@ export function messageSenderThreadId(sender: MessageSender): string | undefined
 }
 
 /** "Sent to <thread>", for a message this thread's own tool call sent. */
-export function sentMessageTitle(receipt: ThreadSentMessageReceipt, place: SenderPlace): string {
-  const verb = receipt.state === "refused" ? "Not sent to" : "Sent to";
-  return receipt.computer === undefined
-    ? `${verb} ${threadName(place) ?? "a thread you cannot open here"}`
-    : `${verb} a thread on ${receipt.computer}`;
+export function sentMessageTitle(
+  receipt: ThreadSentMessageReceipt,
+  place: SenderPlace,
+  say: Say = inEnglish,
+): string {
+  const refused = receipt.state === "refused";
+  if (receipt.computer !== undefined) {
+    return refused
+      ? say`Not sent to a thread on ${receipt.computer}`
+      : say`Sent to a thread on ${receipt.computer}`;
+  }
+  const thread = threadName(place);
+  if (thread === undefined) {
+    return refused
+      ? say`Not sent to a thread you cannot open here`
+      : say`Sent to a thread you cannot open here`;
+  }
+  return refused ? say`Not sent to ${thread}` : say`Sent to ${thread}`;
 }
 
 /** What became of the message, as the host said at the call. */
-export function sentMessageState(receipt: ThreadSentMessageReceipt): string {
+export function sentMessageState(receipt: ThreadSentMessageReceipt, say: Say = inEnglish): string {
   switch (receipt.state) {
     case "delivered":
-      return "Delivered";
+      return say`Delivered`;
     case "sent":
-      return "Sent";
+      return say`Sent`;
     case "next-turn":
-      return "Left for its next turn";
+      return say`Left for its next turn`;
     case "refused":
-      return "Refused";
+      return say`Refused`;
   }
 }

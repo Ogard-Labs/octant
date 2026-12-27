@@ -52,14 +52,25 @@ See [App Review Guidelines](https://developer.apple.com/app-store/review/guideli
 The following describes the intended software boundaries, not a completed audit
 of an installed build or sender deployment.
 
-| Flow                   | Current boundary                                                                                                                                     | Assessment still needed                                                                                           |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Demo                   | Bundled sample data and memory-backed transport/preferences; no pairing or live session                                                              | Confirm native build makes no network connection and exposes no device effects                                    |
-| Paired content         | Task text, selected files, photos and voice clips go to the computer explicitly paired by the person; that host's selected provider may process them | Classify developer/operator responsibilities and store declarations for user-controlled hosts and providers       |
-| Device credentials     | Device signing keys stay in platform secure storage; demo uses separate memory storage                                                               | Confirm both native platforms and final bundle/SDK behaviour                                                      |
-| Optional push          | A phone registers its platform token with its paired computer. See the delivery and withdrawal paths below.                                          | Confirm actual operator, logs, retention, subprocessors and whether identifiers/metadata require store disclosure |
-| Analytics and tracking | No advertising or analytics feature is intentionally added by this client                                                                            | Audit the final SDK/bundle and platform services before a final declaration                                       |
-| Permissions            | Camera/pickers, microphone, notifications and local authentication serve explicit client actions                                                     | Check final permission descriptions and real-device refusal/cancellation paths                                    |
+| Flow                   | Current boundary                                                                                                                                                                                                         | Assessment still needed                                                                                                |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| Demo                   | Bundled sample data and memory-backed transport/preferences; no pairing or live session                                                                                                                                  | Confirm native build makes no network connection and exposes no device effects                                         |
+| Paired content         | Task text, selected files, photos and voice clips go to the computer explicitly paired by the person; that host's selected provider may process them                                                                     | Classify developer/operator responsibilities and store declarations for user-controlled hosts and providers            |
+| Device credentials     | Device signing keys stay in platform secure storage; demo uses separate memory storage                                                                                                                                   | Confirm both native platforms and final bundle/SDK behaviour                                                           |
+| Optional push          | A phone registers its platform token with its paired computer. See the delivery and withdrawal paths below.                                                                                                              | Confirm actual operator, logs, retention, subprocessors and whether identifiers/metadata require store disclosure      |
+| Analytics and tracking | No advertising or analytics feature is intentionally added by this client                                                                                                                                                | Audit the final SDK/bundle and platform services before a final declaration                                            |
+| Permissions            | Camera/pickers, microphone, notifications and local authentication serve explicit client actions                                                                                                                         | Check final permission descriptions and real-device refusal/cancellation paths                                         |
+| Sites from a computer  | A person can open a development site their paired computer runs, in the app's web view; it is served through a port on the phone's own `127.0.0.1` while shown, with no app bridge and no camera, microphone or location | Confirm the in-app web content and Android's plain-HTTP exception, limited to `127.0.0.1`, against current store rules |
+
+### Background audio
+
+The app declares the iOS audio background mode and Android's
+`FOREGROUND_SERVICE_MEDIA_PLAYBACK`, for one use: a reply the person chose
+**Read aloud** on plays on when the phone is locked or another app is in front,
+with Pause and Resume on the lock screen. Answer Google Play's foreground
+service declaration as media playback, started by the person, and record its
+video from a paired phone. The microphone is never used in the background. The
+offline demo has no voice, so a reviewer needs a paired computer to hear it.
 
 For [phone notifications](../design/mobile-maturity.md#direct-delivery-any-host-and-hub),
 the paired computer can send directly or use a linked sender or hub with

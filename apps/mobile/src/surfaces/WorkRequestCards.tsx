@@ -30,6 +30,7 @@ import { mobileTypography } from "../theme/tokens";
 import { AskCard, AskCardHead, AskWell } from "./AskCard";
 import { QuestionnaireCard, type QuestionCardAsk } from "./QuestionnaireCard";
 import { AskSlot } from "./AskSlot";
+import { t, tShared } from "../language/translate";
 
 /** The plan scrolls inside the card past this height so the answers stay in reach. */
 const PLAN_MAX_HEIGHT = 288;
@@ -175,7 +176,7 @@ function WorkRequestCard(props: CardProps) {
     case "level-change":
       return <LevelChangeCard {...props} shown={card.shown} />;
     case "tool-approval":
-      return <ToolApprovalCard {...props} label={card.label} summary={card.summary} />;
+      return <ToolApprovalCard {...props} label={card.label} summary={tShared(card.summary)} />;
     case "question":
       return (
         <WorkQuestionCard
@@ -204,7 +205,7 @@ function CardNote(props: { readonly note: string | undefined }) {
       style={[mobileTypography.caption, { color: colors.textSecondary }]}
       testID="mobile-work-request-note"
     >
-      {props.note}
+      {tShared(props.note)}
     </Text>
   );
 }
@@ -236,10 +237,12 @@ function LevelChangeCard(props: CardProps & { readonly shown: LevelChangePresent
   return (
     <AskCard accessibilityLabel={shown.label} testID="mobile-work-plan-request">
       <AskCardHead kind="proposal" label={shown.label} />
-      <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>{shown.summary}</Text>
+      <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>
+        {tShared(shown.summary)}
+      </Text>
       {shown.plan === undefined ? null : (
         <AskWell
-          accessibilityLabel="Proposed plan"
+          accessibilityLabel={t("Proposed plan")}
           prose
           copyable
           maxHeight={PLAN_MAX_HEIGHT}
@@ -249,7 +252,7 @@ function LevelChangeCard(props: CardProps & { readonly shown: LevelChangePresent
         />
       )}
       <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
-        {shown.detail}
+        {tShared(shown.detail)}
       </Text>
       {props.watchingOnly ? null : (
         <ApprovalDecisionButtons
@@ -260,13 +263,13 @@ function LevelChangeCard(props: CardProps & { readonly shown: LevelChangePresent
           onDeny={() => decide(false)}
           {...(acceptsReason
             ? {
-                denyReasonLabel: shown.entering ? "Decline with a reason" : "Request changes",
+                denyReasonLabel: shown.entering ? t("Decline with a reason") : t("Request changes"),
                 onDenyWithReason: (reason: string) => decide(false, reason),
               }
             : {})}
         />
       )}
-      <CardNote note={note} />
+      <CardNote note={tShared(note)} />
     </AskCard>
   );
 }
@@ -299,7 +302,7 @@ function ToolApprovalCard(props: CardProps & { readonly label: string; readonly 
   return (
     <AskCard accessibilityLabel={props.label} testID="mobile-work-tool-approval">
       <AskCardHead kind="permission" label={props.label} />
-      <AskWell copyable value={props.summary} />
+      <AskWell copyable value={tShared(props.summary)} />
       {props.watchingOnly ? null : (
         <ApprovalDecisionButtons
           allowLabel={sessionAnswer === "only" ? MOBILE_COPY.approvalAllowForSession : undefined}
@@ -312,13 +315,13 @@ function ToolApprovalCard(props: CardProps & { readonly label: string; readonly 
           onDeny={() => decide(false)}
           {...(acceptsReason
             ? {
-                denyReasonLabel: "Decline with a reason",
+                denyReasonLabel: t("Decline with a reason"),
                 onDenyWithReason: (reason: string) => decide(false, false, reason),
               }
             : {})}
         />
       )}
-      <CardNote note={note} />
+      <CardNote note={tShared(note)} />
     </AskCard>
   );
 }

@@ -7,6 +7,7 @@ import { Text } from "../ui/Text";
 import type { HostUpdatesPanelProps } from "./HostUpdatesPanel";
 import { updateBlock } from "./mobileHostUpdate";
 import { useUpdateAnnouncement, useHostUpdates, type UpdateView } from "./useHostUpdates";
+import { t, tShared } from "../language/translate";
 
 type Register = (hostId: string, view?: UpdateView) => void;
 
@@ -26,10 +27,12 @@ function ComputerUpdate({
   }, [computer.hostId, register, view]);
   const eligible = prepared && apply && target && snapshot;
   const summary = eligible
-    ? `Octant ${eligible.runningVersion} → ${target} · ${eligible.workInFlightCount} active · ${eligible.pendingApprovalCount} pending ${eligible.pendingApprovalCount === 1 ? "approval" : "approvals"}`
+    ? eligible.pendingApprovalCount === 1
+      ? t`Octant ${eligible.runningVersion} → ${target} · ${eligible.workInFlightCount} active · ${eligible.pendingApprovalCount} pending approval`
+      : t`Octant ${eligible.runningVersion} → ${target} · ${eligible.workInFlightCount} active · ${eligible.pendingApprovalCount} pending approvals`
     : (error ??
       message ??
-      (snapshot ? "Check for updates before including this computer." : "Checking access…"));
+      (snapshot ? t("Check for updates before including this computer.") : t("Checking access…")));
   useUpdateAnnouncement(computer.hostLabel, summary);
   return (
     <View style={{ paddingHorizontal: space.md, paddingVertical: space.sm, gap: space.xs }}>
@@ -38,10 +41,10 @@ function ComputerUpdate({
       </Text>
       <Text
         accessibilityLiveRegion="polite"
-        accessibilityLabel={`${computer.hostLabel}. ${summary}`}
+        accessibilityLabel={`${computer.hostLabel}. ${tShared(summary)}`}
         style={{ ...typography.body, color: error ? colors.danger : colors.textSecondary }}
       >
-        {summary}
+        {tShared(summary)}
       </Text>
     </View>
   );
@@ -104,15 +107,16 @@ export function HostFleetUpdates({
       : [];
   });
   const count = plan.steps.length;
-  const confirm = `Update ${count} ${count === 1 ? "computer" : "computers"}`;
-  const warning =
-    "Each selected computer waits up to 10 minutes before restarting. Unfinished work may be interrupted. Other computers are skipped.";
+  const confirm = count === 1 ? t`Update ${count} computer` : t`Update ${count} computers`;
+  const warning = t(
+    "Each selected computer waits up to 10 minutes before restarting. Unfinished work may be interrupted. Other computers are skipped.",
+  );
   return (
     <ListSection footer={expanded && count > 0 ? warning : undefined}>
       <ListRow
         icon="refresh-outline"
         iconTone={colors.paletteBlue}
-        label={expanded ? "Hide computer updates" : "Updates across computers"}
+        label={expanded ? t("Hide computer updates") : t("Updates across computers")}
         testID="mobile-fleet-updates"
         accessory="none"
         last={!expanded}
@@ -124,7 +128,7 @@ export function HostFleetUpdates({
             <ComputerUpdate key={computer.hostId} computer={computer} register={register} />
           ))}
           <ListRow
-            label="Check eligible computers"
+            label={t("Check eligible computers")}
             testID="mobile-fleet-check"
             labelTone={colors.accent}
             disabled={!checks.length}
@@ -135,7 +139,7 @@ export function HostFleetUpdates({
           />
           <ListRow
             label={confirm}
-            accessibilityLabel={count ? `${confirm}. ${warning}` : confirm}
+            accessibilityLabel={count ? `${confirm}. ${tShared(warning)}` : confirm}
             testID="mobile-fleet-apply"
             labelTone={colors.accent}
             disabled={!count}

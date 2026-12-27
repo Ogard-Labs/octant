@@ -18,6 +18,8 @@ import {
 import { diffSides, grammarForPath, type CodeToken } from "./codeHighlight";
 import { HighlightedCode } from "./HighlightedCode";
 import { useCodeHighlight } from "./useCodeHighlight";
+import { useTextScale } from "./textSizes";
+import { t } from "../language/translate";
 
 export interface DiffLineCommentTarget {
   readonly path: string;
@@ -64,9 +66,10 @@ export function UnifiedDiff(props: {
   readonly onPressDraftComment?: ((draft: DraftDiffLineComment) => void) | undefined;
 }) {
   const { colors } = useTheme();
-  // Line heights and the gutter follow the system text size, as the digits do,
+  // Line heights and the gutter follow the text size, as the digits do,
   // so a number never wraps and a line never clips at the largest size.
   const { fontScale } = useWindowDimensions();
+  const codeScale = useTextScale("code");
   const lines = useMemo(() => numberedDiffLines(props.file.lines), [props.file.lines]);
   // An index identifies one diff row for this file and commit, even when wrapping changes.
   const scroll = useKeptListScroll(props.position, () => lines.map((_, index) => String(index)));
@@ -123,7 +126,7 @@ export function UnifiedDiff(props: {
         selected: { borderLeftWidth: 3, borderLeftColor: colors.accent },
         gutter: {
           // Two columns of mono digits about 0.62 of the font size wide, with their padding.
-          width: Math.ceil(2 * (digits * 11 * 0.62 * fontScale + space.xs) + space.xs),
+          width: Math.ceil(2 * (digits * 11 * 0.62 * codeScale + space.xs) + space.xs),
           flexDirection: "row",
           paddingLeft: space.xs,
         },
@@ -171,7 +174,7 @@ export function UnifiedDiff(props: {
           fontSize: typography.detail.fontSize,
         },
       }),
-    [colors, digits, fontScale],
+    [codeScale, colors, digits, fontScale],
   );
   const extraData = useMemo(
     () => ({ oldColours, newColours, draftsByKey, selectedIndex }),
@@ -187,7 +190,7 @@ export function UnifiedDiff(props: {
         contentContainerStyle={{ paddingBottom: space.sm }}
         data={lines}
         {...(selectedIndex < 0 ? {} : { initialScrollIndex: selectedIndex })}
-        estimatedItemSize={Math.ceil(18 * fontScale)}
+        estimatedItemSize={Math.ceil(18 * codeScale)}
         // The colours arrive after the first draw; rows on screen draw again then.
         extraData={extraData}
         keyExtractor={(_line, index) => String(index)}
@@ -202,14 +205,14 @@ export function UnifiedDiff(props: {
         ListEmptyComponent={
           <Text style={diffStyles.path} testID="mobile-pane-review-diff-empty">
             {props.truncated === true
-              ? "The diff was cut at the phone's limit; this file's patch is not available."
-              : "No patch lines available for this file."}
+              ? t("The diff was cut at the phone's limit; this file's patch is not available.")
+              : t("No patch lines available for this file.")}
           </Text>
         }
         ListFooterComponent={
           props.truncated === true && lines.length > 0 ? (
             <Text style={diffStyles.path} testID="mobile-pane-review-diff-truncated">
-              The diff was cut at the phone's limit; later lines or files may be missing.
+              {t("The diff was cut at the phone's limit; later lines or files may be missing.")}
             </Text>
           ) : undefined
         }
@@ -261,11 +264,11 @@ interface DiffRowStyles {
 }
 
 const DIFF_KIND_WORDS = {
-  added: "Added line",
-  removed: "Removed line",
-  context: "Line",
-  hunk: "Section",
-  meta: "Note",
+  added: t("Added line"),
+  removed: t("Removed line"),
+  context: t("Line"),
+  hunk: t("Section"),
+  meta: t("Note"),
 } as const;
 
 /**
@@ -340,8 +343,8 @@ const DiffRow = memo(function DiffRow(props: {
       <Pressable
         accessibilityHint={
           props.onSelectChange
-            ? "Select line to continue on desktop"
-            : "Double tap to comment on this line"
+            ? t("Select line to continue on desktop")
+            : t("Double tap to comment on this line")
         }
         accessibilityState={{ selected: props.selected }}
         accessibilityLabel={diffRowLabel(line)}
@@ -375,7 +378,7 @@ const DiffRow = memo(function DiffRow(props: {
           style={diff.draftBox}
           testID={`mobile-diff-draft-${draft.id}`}
         >
-          <Text style={diff.draftMeta}>{`Draft · Line ${draft.line} (${draft.side})`}</Text>
+          <Text style={diff.draftMeta}>{t`Draft · Line ${draft.line} (${draft.side})`}</Text>
           <Text style={diff.draftBody}>{draft.body}</Text>
         </Pressable>
       ))}

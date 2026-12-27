@@ -18,6 +18,7 @@ import type { MobileIconName } from "../ui/symbols";
 import { Text } from "../ui/Text";
 import { ToolButton } from "../ui/ToolButton";
 import { transcriptTarget } from "../ui/transcriptLayout";
+import { spokenLocale, t, tShared } from "../language/translate";
 
 export interface ThreadWaitsBarProps {
   readonly transport: MobileRemoteTransport | undefined;
@@ -62,7 +63,7 @@ function pausedReason(wait: PullRequestWait, noun: string): string {
 function pullRequestEntry(wait: PullRequestWait, index: number, threadId: string): WaitEntry {
   const { target } = wait;
   const merge = target.forge === "gitlab";
-  const noun = merge ? "merge request" : "pull request";
+  const noun = merge ? t("merge request") : t("pull request");
   const label = `${MOBILE_COPY.waitDoing[wait.kind]} ${noun} ${merge ? "!" : "#"}${String(target.number)}`;
   return {
     key: `pr:${String(target.number)}:${wait.kind}:${wait.since}`,
@@ -78,7 +79,7 @@ function pullRequestEntry(wait: PullRequestWait, index: number, threadId: string
         ? undefined
         : MOBILE_COPY.waitEnds(
             // It may run past a week, so a weekday alone could name the wrong day.
-            new Date(wait.endsAt).toLocaleString(undefined, {
+            new Date(wait.endsAt).toLocaleString(spokenLocale(), {
               month: "short",
               day: "numeric",
               hour: "numeric",
@@ -114,7 +115,7 @@ function wakeupEntry(
 ): WaitEntry {
   const missed = wakeup.status === "missed";
   const timed = wakeup.schedule.kind === "delay" || wakeup.schedule.kind === "cron";
-  const time = new Date(wakeup.nextFireAt).toLocaleString(undefined, {
+  const time = new Date(wakeup.nextFireAt).toLocaleString(spokenLocale(), {
     weekday: "short",
     hour: "numeric",
     minute: "2-digit",
@@ -286,7 +287,7 @@ export function ThreadWaitsBar(props: ThreadWaitsBarProps) {
     entries.length === 0
       ? ""
       : [
-          threadBackgroundSummary({ tasks: 0, pullRequests, wakeups, agents: 0 }),
+          threadBackgroundSummary({ tasks: 0, pullRequests, wakeups, agents: 0 }, t),
           only?.missed === true ? only.detail : only?.label,
         ]
           .filter((part) => part !== undefined)
@@ -294,7 +295,7 @@ export function ThreadWaitsBar(props: ThreadWaitsBarProps) {
   const failure =
     notice === undefined ? null : (
       <Text accessibilityLiveRegion="polite" style={styles.notice}>
-        {notice}
+        {tShared(notice)}
       </Text>
     );
 
@@ -305,7 +306,7 @@ export function ThreadWaitsBar(props: ThreadWaitsBarProps) {
           <View style={styles.bar} testID="mobile-thread-waits">
             <Pressable
               accessibilityHint={MOBILE_COPY.waitsHint}
-              accessibilityLabel={summary}
+              accessibilityLabel={tShared(summary)}
               accessibilityRole="button"
               onPress={() => setOpen(true)}
               style={styles.line}
@@ -313,7 +314,7 @@ export function ThreadWaitsBar(props: ThreadWaitsBarProps) {
             >
               <Icon color={colors.textSecondary} name="terminal-outline" size={14} />
               <Text numberOfLines={1} style={styles.summary}>
-                {summary}
+                {tShared(summary)}
               </Text>
               <Icon color={colors.textSecondary} name="chevron-forward" size={14} />
             </Pressable>
@@ -342,7 +343,7 @@ export function ThreadWaitsBar(props: ThreadWaitsBarProps) {
                   <Icon color={colors.textSecondary} name={entry.icon} size={20} />
                   <View style={styles.copy}>
                     <Text style={styles.label}>{entry.label}</Text>
-                    <Text style={styles.detail}>{entry.detail}</Text>
+                    <Text style={styles.detail}>{tShared(entry.detail)}</Text>
                   </View>
                 </View>
                 {canAct ? (

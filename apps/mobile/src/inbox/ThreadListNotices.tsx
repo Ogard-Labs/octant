@@ -5,6 +5,7 @@ import { space, typography, useTheme } from "../../design-system";
 import { SIDEBAR_ROW } from "../ui/sidebarRow";
 import { useMobileThreads } from "./MobileThreadsContext";
 import { useNewThread } from "./NewThreadContext";
+import { t, tShared } from "../language/translate";
 
 /** Why New is off and what could not be read, with a Retry, above a place's list. */
 export function ThreadListNotices(props?: { readonly inset?: boolean | undefined }) {
@@ -55,12 +56,12 @@ export function ThreadListNotices(props?: { readonly inset?: boolean | undefined
           style={styles.reason}
           testID="mobile-new-thread-reason"
         >
-          {reason}
+          {tShared(reason)}
         </Text>
       )}
       {error === undefined ? null : (
         <Text style={styles.message} testID="mobile-inbox-error">
-          {error}
+          {tShared(error)}
         </Text>
       )}
       {failures.map((failure) => {
@@ -73,8 +74,8 @@ export function ThreadListNotices(props?: { readonly inset?: boolean | undefined
           >
             <Text style={styles.message}>
               {failure.category === "incompatible"
-                ? `${label} sent thread data this app version can't read. Update Octant here or on that computer.`
-                : `${label}: ${failure.message}`}
+                ? t`${label} sent thread data this app version can't read. Update Octant here or on that computer.`
+                : `${label}: ${tShared(failure.message)}`}
             </Text>
             <Pressable
               accessibilityRole="button"
@@ -83,7 +84,7 @@ export function ThreadListNotices(props?: { readonly inset?: boolean | undefined
               style={({ pressed }) => [styles.retryButton, pressed ? styles.retryPressed : null]}
               testID={`mobile-inbox-retry-${failure.hostId}`}
             >
-              <Text style={styles.retry}>Retry</Text>
+              <Text style={styles.retry}>{t("Retry")}</Text>
             </Pressable>
           </View>
         );

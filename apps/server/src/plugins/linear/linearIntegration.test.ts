@@ -135,6 +135,9 @@ describe("Linear integration plugin", () => {
         { operationId: "set-issue-state", available: true },
         { operationId: "comment-issue", available: true },
         { operationId: "create-issue", available: true },
+        { operationId: "assign-issue", available: true },
+        { operationId: "change-issue-labels", available: true },
+        { operationId: "read-issue-action-facts", available: true },
       ],
     });
     expect(

@@ -1,7 +1,7 @@
 import type { ThreadRoutineReceipt } from "@octant/contracts";
 import { CalendarClock } from "../ui/icons";
 import { useContext } from "react";
-import { routineScheduleLabel } from "../automation/routinePresentation";
+import { routineScheduleLabel } from "@octant/domain/routine-presentation";
 import { OctantButton } from "../ui/base/OctantButton";
 
 export { RoutineOpenContext } from "./routineOpenContext";

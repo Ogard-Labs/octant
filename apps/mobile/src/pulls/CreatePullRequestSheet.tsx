@@ -16,6 +16,7 @@ import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { BottomSheet } from "../ui/BottomSheet";
 import { Icon } from "../ui/Icon";
 import { Text, TextInput } from "../ui/Text";
+import { t, tShared } from "../language/translate";
 
 export interface CreatePullRequestSheetProps {
   readonly visible: boolean;
@@ -77,10 +78,10 @@ export function CreatePullRequestSheet(props: CreatePullRequestSheetProps) {
     const listSteps = browserClient.listSteps;
     const listCaptures = browserClient.listCaptures;
     if (listSteps === undefined || listCaptures === undefined) {
-      setBrowserProofNote("Browser check summary is unavailable on this computer.");
+      setBrowserProofNote(t("Browser check summary is unavailable on this computer."));
       return;
     }
-    setBrowserProofNote("Reading browser check steps…");
+    setBrowserProofNote(t("Reading browser check steps…"));
     const threadId = decodeBrowserThreadId(String(props.thread.id));
     void Promise.all([listSteps({ threadId }), listCaptures({ threadId })])
       .then(([stepsRes, capturesRes]) => {
@@ -88,18 +89,18 @@ export function CreatePullRequestSheet(props: CreatePullRequestSheetProps) {
         const section = browserProofPullRequestSection(stepsRes.steps, capturesRes.captures);
         if (section === undefined) {
           setBrowserProofText(undefined);
-          setBrowserProofNote("No recorded browser steps or captures for this thread.");
+          setBrowserProofNote(t("No recorded browser steps or captures for this thread."));
         } else {
           setBrowserProofText(section);
           setBrowserProofNote(
-            `Will append a "Browser check" section (${String(stepsRes.steps.length)} steps).`,
+            t`Will append a "Browser check" section (${String(stepsRes.steps.length)} steps).`,
           );
         }
       })
       .catch(() => {
         if (!cancelled) {
           setBrowserProofText(undefined);
-          setBrowserProofNote("Could not read browser steps from this computer.");
+          setBrowserProofNote(t("Could not read browser steps from this computer."));
         }
       });
     return () => {
@@ -235,24 +236,24 @@ export function CreatePullRequestSheet(props: CreatePullRequestSheetProps) {
       onClose={props.onClose}
       size="full"
       testID="mobile-create-pr-sheet"
-      title="Create pull request"
+      title={t("Create pull request")}
       visible={props.visible}
     >
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-        <Text style={styles.label}>Title</Text>
+        <Text style={styles.label}>{t("Title")}</Text>
         <TextInput
-          accessibilityLabel="Pull request title"
+          accessibilityLabel={t("Pull request title")}
           editable={!busy}
           onChangeText={setTitle}
-          placeholder="Short summary of your changes"
+          placeholder={t("Short summary of your changes")}
           placeholderTextColor={colors.textTertiary}
           style={styles.input}
           testID="mobile-create-pr-title"
           value={title}
         />
-        <Text style={styles.label}>Base branch</Text>
+        <Text style={styles.label}>{t("Base branch")}</Text>
         <TextInput
-          accessibilityLabel="Base branch"
+          accessibilityLabel={t("Base branch")}
           autoCapitalize="none"
           autoCorrect={false}
           editable={!busy}
@@ -263,13 +264,13 @@ export function CreatePullRequestSheet(props: CreatePullRequestSheetProps) {
           testID="mobile-create-pr-base"
           value={baseBranch}
         />
-        <Text style={styles.label}>Description</Text>
+        <Text style={styles.label}>{t("Description")}</Text>
         <TextInput
-          accessibilityLabel="Pull request description"
+          accessibilityLabel={t("Pull request description")}
           editable={!busy}
           multiline
           onChangeText={setBody}
-          placeholder="What changed and how it was verified…"
+          placeholder={t("What changed and how it was verified…")}
           placeholderTextColor={colors.textTertiary}
           style={[styles.input, styles.multiline]}
           testID="mobile-create-pr-body"
@@ -277,30 +278,30 @@ export function CreatePullRequestSheet(props: CreatePullRequestSheetProps) {
         />
         <Toggle
           checked={draft}
-          label="Open as draft"
+          label={t("Open as draft")}
           onToggle={() => setDraft((current) => !current)}
           testID="mobile-create-pr-draft"
         />
         <Toggle
           checked={pushBeforeOpen}
-          label="Push local commits before opening"
+          label={t("Push local commits before opening")}
           onToggle={() => setPushBeforeOpen((current) => !current)}
           testID="mobile-create-pr-push"
         />
         <Toggle
           checked={includeBrowserProof}
-          label="Include Browser check summary"
+          label={t("Include Browser check summary")}
           onToggle={() => setIncludeBrowserProof((current) => !current)}
           testID="mobile-create-pr-browser-proof"
         />
         {browserProofNote === undefined ? null : (
           <Text style={styles.note} testID="mobile-create-pr-browser-proof-note">
-            {browserProofNote}
+            {tShared(browserProofNote)}
           </Text>
         )}
         {error === undefined ? null : (
           <Text accessibilityRole="alert" style={styles.error} testID="mobile-create-pr-error">
-            {error}
+            {tShared(error)}
           </Text>
         )}
         <Pressable
@@ -314,7 +315,7 @@ export function CreatePullRequestSheet(props: CreatePullRequestSheetProps) {
             <ActivityIndicator color={colors.proceedLabel} size="small" />
           ) : (
             <Text style={styles.submitLabel}>
-              {draft ? "Create draft pull request" : "Create pull request"}
+              {draft ? t("Create draft pull request") : t("Create pull request")}
             </Text>
           )}
         </Pressable>

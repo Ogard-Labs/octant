@@ -449,7 +449,7 @@ import {
   resolveWorkDraftChoice,
   unresolvedDraftProjectMessage,
 } from "./shell/draftThreadResolution";
-import type { RepositoryIssueRow } from "./github/readIssuesAcrossRepositories";
+import type { RepositoryIssueRow } from "@octant/client-runtime/github-issues-across-repositories";
 import {
   activeChatThreadTabId,
   activeCodeThreadTabId,

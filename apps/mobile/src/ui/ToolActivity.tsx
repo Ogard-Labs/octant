@@ -7,6 +7,7 @@ import { radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { shortenHomeFolder } from "../security/homeFolder";
 import { pressFeedback, transcriptTarget } from "./transcriptLayout";
+import { t, tShared } from "../language/translate";
 
 /**
  * "stopped" is a call the person's Stop ended and "unfinished" one its turn
@@ -233,7 +234,7 @@ function CallRow(props: {
   const showRecord =
     (!collapsible || open) && (call.record !== undefined || props.recordsLoading === true);
   const kind = toolKind(call.name);
-  const name = toolDisplayName(call.name);
+  const name = tShared(toolDisplayName(call.name));
   // What the row already shows in full below is not said twice.
   const previewLine =
     showArgument || (showSummary && call.argument === undefined)
@@ -335,13 +336,13 @@ function CallRow(props: {
       {showRecord ? (
         <View style={styles.recordWell} testID="mobile-tool-call-record">
           {call.record === undefined ? (
-            <Text style={styles.recordLabel}>Loading tool details…</Text>
+            <Text style={styles.recordLabel}>{t("Loading tool details…")}</Text>
           ) : (
             <>
               {call.record.inputText !== undefined ? (
                 <>
                   <Text style={styles.recordLabel}>
-                    Input{call.record.inputTruncated === true ? " (truncated)" : ""}
+                    {call.record.inputTruncated === true ? t`Input (truncated)` : t`Input`}
                   </Text>
                   <Text selectable style={styles.recordText}>
                     {shortenHomeFolder(call.record.inputText, 1200)}
@@ -349,11 +350,11 @@ function CallRow(props: {
                 </>
               ) : null}
               {call.record.outputWithheld === "protected-path" ? (
-                <Text style={styles.recordLabel}>Output withheld (protected file)</Text>
+                <Text style={styles.recordLabel}>{t("Output withheld (protected file)")}</Text>
               ) : call.record.outputText !== undefined ? (
                 <>
                   <Text style={styles.recordLabel}>
-                    Output{call.record.outputTruncated === true ? " (truncated)" : ""}
+                    {call.record.outputTruncated === true ? t`Output (truncated)` : t`Output`}
                   </Text>
                   <Text selectable style={styles.recordText}>
                     {shortenHomeFolder(call.record.outputText, 1600)}

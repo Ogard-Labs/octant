@@ -15,7 +15,9 @@ import {
   fetchMobileCodeProjects,
   fetchMobileWorkProjects,
   keepDeclaredModelOptionValues,
+  encodeMobileModelOptionId,
   mobileAttachmentOffer,
+  mobileModeAttachmentOffer,
   mobileCodeProjectWorkspace,
   MobileCodeCreationFailure,
   MobileInboxFailure,
@@ -26,6 +28,7 @@ import {
   type MobileCodeProjectOption,
   type MobileInboxRow,
   type MobileProviderDirectoryEntry,
+  type MobileThreadIssue,
   type MobileWorkProjectOption,
 } from "@octant/client-runtime";
 import { changeMobileTodos } from "@octant/client-runtime/mobile-todo-client";
@@ -57,6 +60,7 @@ import { useVoiceDictation, type ComposerVoice } from "../voice/useVoiceDictatio
 import { appendTranscript } from "../voice/voiceDictation";
 import { CodeCheckoutSheet } from "./CodeCheckoutSheet";
 import { validateCodeCheckoutFields } from "./codeCheckoutValidation";
+import { ISSUES_COPY } from "../issues/issuesCopy";
 import type { MobileCreateMode } from "./createModePresentation";
 import type { KeptPairing } from "./keptThreads";
 import { useMobileThreads } from "./MobileThreadsContext";
@@ -67,7 +71,12 @@ import { createRequestGuard } from "./requestGuard";
 import { chosenReasoningLabel, selectableModelSettings } from "./modelSettings";
 import { usePlacement } from "./usePlacement";
 import { discardPickedCopy } from "./thread/pickAttachment";
+import { useOutboxIfAny } from "../outbox/OutboxContext";
+import type { WaitingMessage } from "../outbox/outbox";
+import { WAITING_FILES_COPY } from "../outbox/waitingFilesCopy";
+import { heldFromWaiting, heldToWait, newThreadToWait } from "./waitingNewThread";
 import { useNewThreadAttachments, type HeldAttachment } from "./useNewThreadAttachments";
+import { t } from "../language/translate";
 
 /** Context passed when starting a Code thread from a pull request. */
 export interface PullRequestCodeThreadSource {
@@ -84,11 +93,25 @@ export interface PullRequestCodeThreadSource {
   readonly url?: string | undefined;
 }
 
+/** An issue a new Code thread starts from, by the reference its computer reads it with. */
+export interface IssueCodeThreadSource {
+  readonly hostId: string;
+  /** How the prompt and the page name it, such as `acme/octant#41` or `ENG-12`. */
+  readonly reference: string;
+  readonly title: string;
+  /** Goes to the host, which reads the issue again itself. */
+  readonly issue: MobileThreadIssue;
+  /** The GitHub repository whose Project the thread starts in, as `owner/name`. */
+  readonly repository?: string | undefined;
+}
+
 /** The New thread page, which New opens from every place. */
 export interface NewThread {
   readonly openNewThread: () => void;
   /** Opens the New thread page in Code mode pre-scoped to one pull request. */
   readonly startCodeThreadFromPullRequest: (source: PullRequestCodeThreadSource) => void;
+  /** Opens the New thread page in Code mode on one issue; nothing starts until Send. */
+  readonly startCodeThreadFromIssue: (source: IssueCodeThreadSource) => void;
   /** Why this computer takes no new thread from the phone; New is off while it stands. */
   readonly accessReason: string | undefined;
   /** What a new thread waits on besides access: a computer gone stale. */
@@ -166,10 +189,13 @@ interface RetainedNewThreadDraft {
   readonly linkedBranch?: string | undefined;
   readonly todoSource?: { readonly todoId: string; readonly projectId?: string } | undefined;
   readonly pullRequestSource?: { readonly number: number; readonly projectId: string } | undefined;
+  readonly issueSource?: IssueCodeThreadSource | undefined;
 }
 
 interface PendingPromptHints {
   readonly mode: MobileCreateMode;
+  /** The computer whose Projects answer the hints; absent takes whichever are read. */
+  readonly hostId?: string | undefined;
   readonly projectId?: string | undefined;
   readonly repo?: string | undefined;
   readonly provider?: string | undefined;
@@ -206,6 +232,8 @@ export interface NewThreadPage {
   readonly selectedHostId: string | undefined;
   readonly selectedProjectId: string | undefined;
   readonly placementDisabledReason: string | undefined;
+  /** The computer cannot be reached, so Send keeps the thread on the phone. */
+  readonly waits: boolean;
   /** Dictation through the host; absent while the host is not ready for it. */
   readonly voice: ComposerVoice | undefined;
   /** Where the draft came from ("From to-do"); removing it leaves an ordinary draft. */
@@ -215,6 +243,12 @@ export interface NewThreadPage {
   readonly onPressModel: () => void;
   readonly onSelectHost: (hostId: string) => void;
   readonly onSelectProject: (projectId: string) => void;
+  /** Chooses a Project added while the page was open, before the page has listed it. */
+  readonly onProjectAdded: (project: {
+    readonly hostId: string;
+    readonly projectId: string;
+    readonly mode: "code" | "work";
+  }) => void;
   readonly onRefreshHost: () => void;
   readonly onSubmit: () => void;
   /** The files the first message carries, and the way to add one where this mode takes them. */
@@ -325,7 +359,8 @@ export function NewThreadProvider(props: {
   const { environment, transport, hosts, hostsLoaded, placementHostId, setPlacementHostId } =
     useMobileSession();
   const focus = useContext(ThreadViewsContext)?.focus;
-  const { refresh, drafts, modelPreferences, composerInserts } = useMobileThreads();
+  const { refresh, drafts, modelPreferences, composerInserts, lastStanding } = useMobileThreads();
+  const outbox = useOutboxIfAny();
   const [creating, setCreating] = useState(false);
   const [prompt, setPrompt] = useState("");
   const [composerError, setComposerError] = useState<string | undefined>();
@@ -380,6 +415,9 @@ export function NewThreadProvider(props: {
   // "failed" when either list could not be read: an empty list is then no
   // proof the to-do's Project is missing, so a Start says so instead.
   const [projectsRead, setProjectsRead] = useState<"no" | "read" | "failed">("no");
+  // The computer those Projects are on: right after a change of computer the
+  // last one's still stand here for a moment.
+  const projectsHost = useRef<string | undefined>(undefined);
   // The to-do this draft came from; the host's create command carries nothing about it.
   const [todoSource, setTodoSource] = useState<
     { readonly todoId: string; readonly projectId?: string } | undefined
@@ -387,6 +425,7 @@ export function NewThreadProvider(props: {
   const [pullRequestSource, setPullRequestSource] = useState<
     { readonly number: number; readonly projectId: string } | undefined
   >();
+  const [issueSource, setIssueSource] = useState<IssueCodeThreadSource | undefined>();
   const [pendingRetry, setCodeRetry] = useState<PendingCodeRetry>();
   // The person's choices for the next Code thread; a Project's own habit
   // stands until they choose where it starts.
@@ -396,6 +435,8 @@ export function NewThreadProvider(props: {
   const [checkoutProposal, setCheckoutProposal] = useState<
     MobileCodeCheckoutProposal | undefined
   >();
+  // Asks the computer for its Projects again, after one was added.
+  const [projectReads, setProjectReads] = useState(0);
   const projectRequestGuard = useRef(createRequestGuard()).current;
   const checkoutResolver = useRef<
     ((fields: MobileCodeCheckoutFields | undefined) => void) | undefined
@@ -404,7 +445,8 @@ export function NewThreadProvider(props: {
   const {
     placementTransport,
     placementLabel,
-    standing,
+    placementHealth,
+    standing: standingNow,
     placementAccessReason,
     placementDisabledReason,
     refreshPlacement,
@@ -418,6 +460,16 @@ export function NewThreadProvider(props: {
     modelLabel,
     createChat,
   } = usePlacement({ fallbackToFirstHost: false });
+  // While the computer cannot be reached the draft may wait on the phone, on
+  // what that computer last said this phone may do. It is asked again then.
+  const heldStanding =
+    placementTransport !== undefined &&
+    outbox !== undefined &&
+    (placementHealth === "stale" || placementHealth === "unavailable")
+      ? lastStanding(placementTransport.hostId)
+      : undefined;
+  const waits = heldStanding !== undefined && heldStanding.accessLevel !== "read-only";
+  const standing = heldStanding ?? standingNow;
   const isOwner =
     standing !== undefined &&
     standing !== RESTRICTED_REMOTE_SESSION &&
@@ -547,8 +599,11 @@ export function NewThreadProvider(props: {
     composerMode === "work" && projectId === NO_PROJECT_OPTION_ID && canStartScratch;
   const attachmentMode = usingScratch ? "code" : composerMode;
   const attachmentOffer = useMemo(
-    () => mobileAttachmentOffer(attachmentMode, effectiveSelectedModel),
-    [attachmentMode, effectiveSelectedModel],
+    () =>
+      waits && effectiveSelectedModel === undefined
+        ? mobileModeAttachmentOffer(attachmentMode)
+        : mobileAttachmentOffer(attachmentMode, effectiveSelectedModel),
+    [attachmentMode, effectiveSelectedModel, waits],
   );
   const [attachOpen, setAttachOpen] = useState(false);
   const [promptLinkNotice, setPromptLinkNotice] = useState<string>();
@@ -561,6 +616,7 @@ export function NewThreadProvider(props: {
     mode: attachmentMode,
     offer: attachmentOffer,
     onError: setComposerError,
+    waits,
   });
   const codeRetry =
     pendingRetry !== undefined &&
@@ -598,10 +654,11 @@ export function NewThreadProvider(props: {
     setSelectedTerminalSession(undefined);
     setSessionPickerOpen(false);
   }, [placementTransport]);
-  const composerEditable =
+  const reached =
     staleGate.allowProductMutations &&
     placementTransport !== undefined &&
     placementAccessReason === undefined;
+  const composerEditable = reached || waits;
   const appendToDraft = useCallback((text: string) => {
     setPrompt((draft) => appendTranscript(HOME_TYPED_SCOPE, draft, text));
     setCodeRetry(undefined);
@@ -609,7 +666,7 @@ export function NewThreadProvider(props: {
   const voice = useVoiceDictation({
     transport:
       environment.kind === "mock" && environment.offlineDemo ? undefined : placementTransport,
-    editable: composerEditable && !creating,
+    editable: reached && !creating,
     appendToDraft,
   });
   useEffect(() => {
@@ -635,13 +692,14 @@ export function NewThreadProvider(props: {
       const nextWork = nextWorkRaw.filter((project) => project.origin !== "scratch");
       setWorkProjects(nextWork);
       setCodeProjects(nextCode.filter((project) => project.origin !== "scratch"));
+      projectsHost.current = placementTransport.hostId;
       setProjectsRead(failed ? "failed" : "read");
     });
     return () => {
       cancelled = true;
       projectRequestGuard.invalidate();
     };
-  }, [placementTransport, projectRequestGuard]);
+  }, [placementTransport, projectReads, projectRequestGuard]);
 
   const creatingRef = useRef(creating);
   creatingRef.current = creating;
@@ -655,6 +713,8 @@ export function NewThreadProvider(props: {
   todoSourceRef.current = todoSource;
   const pullRequestSourceRef = useRef(pullRequestSource);
   pullRequestSourceRef.current = pullRequestSource;
+  const issueSourceRef = useRef(issueSource);
+  issueSourceRef.current = issueSource;
   const linkedModelOptionIdRef = useRef(linkedModelOptionId);
   linkedModelOptionIdRef.current = linkedModelOptionId;
   const linkedModelOptionValuesRef = useRef(linkedModelOptionValues);
@@ -692,6 +752,7 @@ export function NewThreadProvider(props: {
       ...(pullRequestSourceRef.current === undefined
         ? {}
         : { pullRequestSource: pullRequestSourceRef.current }),
+      ...(issueSourceRef.current === undefined ? {} : { issueSource: issueSourceRef.current }),
     };
   }, [takeAll, hostId, codeRetry, retryHostId]);
 
@@ -725,6 +786,7 @@ export function NewThreadProvider(props: {
       ...(draft.projectId === undefined ? {} : { projectId: draft.projectId }),
     });
     setPullRequestSource(undefined);
+    setIssueSource(undefined);
     setLinkedModelOptionId(undefined);
     setLinkedBranch(undefined);
     setPendingPromptHints(undefined);
@@ -771,8 +833,90 @@ export function NewThreadProvider(props: {
     onTodoLinked?.(todoId, thread, linked);
   };
 
+  /** Keeps the draft, with its files, for the computer to start when it is back. */
+  const keepThread = async (mode: MobileCreateMode) => {
+    if (outbox === undefined || placementTransport === undefined) return;
+    const project = mode === "code" ? selectedCodeProject : selectedWorkProject;
+    const wanted = newThreadToWait(
+      {
+        mode,
+        ownFolder: usingScratch,
+        project:
+          project === undefined
+            ? undefined
+            : { projectId: project.projectId, name: formatScreenshotSafeLabel(project.name) },
+        model: effectiveSelectedModel,
+        modelOptionValues: effectiveModelOptionValues,
+        workspace: effectiveWorkspace,
+        needsComputer: {
+          terminal: terminalForDraft !== undefined,
+          coordinator: startAsCoordinator,
+          check: mode === "code" && codeChecked,
+          branch: mode === "code" && linkedBranch !== undefined,
+          todo: todoSource !== undefined,
+          issue: mode === "code" && issueSource !== undefined,
+          unanswered: codeRetry !== undefined,
+        },
+      },
+      () => globalThis.crypto.randomUUID(),
+    );
+    if (wanted.status === "refused") {
+      setComposerError(
+        mode !== "chat" && !usingScratch && project === undefined && projectsRead !== "read"
+          ? WAITING_FILES_COPY.noProjects
+          : wanted.why,
+      );
+      return;
+    }
+    const outgoing = prompt;
+    const files = [...firstFiles.held];
+    creatingRef.current = true;
+    setCreating(true);
+    setComposerError(undefined);
+    try {
+      const refused = await firstFiles.whileKept(() =>
+        outbox.keepWithFiles(
+          {
+            id: globalThis.crypto.randomUUID(),
+            hostId: placementTransport.hostId,
+            mode: wanted.mode,
+            threadId: wanted.threadId,
+            text: outgoing.trim(),
+            writtenAt: new Date().toISOString(),
+            ...typedClaimFor(HOME_TYPED_SCOPE, outgoing),
+            start: wanted.start,
+          },
+          heldToWait(files),
+        ),
+      );
+      if (refused !== undefined) {
+        setComposerError(refused === "" ? undefined : refused);
+        return;
+      }
+      for (const file of files) firstFiles.remove(file.id);
+      if (promptRef.current === outgoing) setPrompt("");
+      // Said to the kept draft as well: a page that closed meanwhile has no
+      // prompt left to clear, and its words would come back to be sent twice.
+      if (newDraftKey !== undefined && drafts.read(newDraftKey) === outgoing)
+        drafts.keep(newDraftKey, "");
+      setLinkedModelOptionId(undefined);
+      setLinkedModelOptionValues({});
+      setPullRequestSource(undefined);
+      setDraftNotice(
+        WAITING_FILES_COPY.newThreadWaits(placementLabel ?? MOBILE_COPY.newThreadNoComputer),
+      );
+    } finally {
+      creatingRef.current = false;
+      setCreating(false);
+    }
+  };
+
   const createThread = async (mode: MobileCreateMode) => {
     if (creatingRef.current) return;
+    if (waits) {
+      await keepThread(mode);
+      return;
+    }
     // Capture the prompt, attachments, and draft-scoped overrides synchronously
     // before any await so no concurrent draft action can mutate an outgoing send.
     const outgoingPrompt = prompt;
@@ -814,7 +958,7 @@ export function NewThreadProvider(props: {
         originalOptions.length !== Object.keys(outgoingModelOptionValues).length ||
         originalOptions.some(([id, value]) => outgoingModelOptionValues[id] !== value)
       ) {
-        setComposerError("Those model settings are unavailable. Choose a model to start again.");
+        setComposerError(t("Those model settings are unavailable. Choose a model to start again."));
         return;
       }
     }
@@ -833,11 +977,11 @@ export function NewThreadProvider(props: {
       if (usingScratch) {
         const words = outgoingPrompt.trim();
         if (!words || new TextEncoder().encode(words).byteLength > MAX_CODE_OPERATION_TEXT_BYTES) {
-          setComposerError("Enter a message of up to 64 KiB before starting a thread.");
+          setComposerError(t("Enter a message of up to 64 KiB before starting a thread."));
           return;
         }
         if (outgoingSelectedModel === undefined) {
-          setComposerError("Choose a model from your computer before starting a thread.");
+          setComposerError(t("Choose a model from your computer before starting a thread."));
           return;
         }
         if (codeRetry?.scratch !== undefined) {
@@ -862,7 +1006,7 @@ export function NewThreadProvider(props: {
           return;
         }
         if (outgoingSelectedModel === undefined) {
-          setComposerError("Choose a model from your computer before starting a thread.");
+          setComposerError(t("Choose a model from your computer before starting a thread."));
           return;
         }
         const withLinkedBranch = (proposal: MobileCodeCheckoutProposal) =>
@@ -902,6 +1046,9 @@ export function NewThreadProvider(props: {
             }
             return checkout;
           },
+          ...(issueSource?.hostId === placementTransport.hostId
+            ? { issue: issueSource.issue }
+            : {}),
           onCreated: started,
           ...(attach === undefined ? {} : { attach }),
           ...(codeRetry === undefined ? {} : { retry: codeRetry.retry }),
@@ -920,13 +1067,14 @@ export function NewThreadProvider(props: {
         setStartAsCoordinator(false);
         setSelectedTerminalSession(undefined);
         setPullRequestSource(undefined);
+        setIssueSource(undefined);
         void refresh();
         onOpenThread(row);
         return;
       }
       if (mode === "work") {
         if (outgoingSelectedModel === undefined) {
-          setComposerError("Choose a model from your computer before starting a thread.");
+          setComposerError(t("Choose a model from your computer before starting a thread."));
           return;
         }
         if (targetWorkProject === undefined) {
@@ -1045,7 +1193,7 @@ export function NewThreadProvider(props: {
   const cloudWakeNotice =
     chosenProject?.cloudMachine?.state === "suspended" ||
     chosenProject?.cloudMachine?.state === "suspending"
-      ? "This cloud computer is suspended and will wake when you start."
+      ? t("This cloud computer is suspended and will wake when you start.")
       : undefined;
 
   const openNewThread = useCallback(() => {
@@ -1066,6 +1214,7 @@ export function NewThreadProvider(props: {
     setStartAsCoordinator(false);
     setTodoSource(undefined);
     setPullRequestSource(undefined);
+    setIssueSource(undefined);
     setLinkedModelOptionId(undefined);
     setLinkedModelOptionValues({});
     setLinkedBranch(undefined);
@@ -1087,19 +1236,47 @@ export function NewThreadProvider(props: {
         source.url ??
         `https://${origin}/${source.repositoryOwner}/${source.repositoryName}/pull/${source.number}`;
       const lines = [
-        `Work on pull request #${source.number}: ${source.title}`,
+        t`Work on pull request #${source.number}: ${source.title}`,
         url,
-        `Branch: ${source.headBranch} → ${source.baseBranch}`,
+        t`Branch: ${source.headBranch} → ${source.baseBranch}`,
       ];
       setPlacementHostId(source.hostId);
       setSelection({ mode: "code", hostId: source.hostId, projectId: source.projectId });
       setTodoSource(undefined);
       setPullRequestSource({ number: source.number, projectId: source.projectId });
+      setIssueSource(undefined);
       setLinkedModelOptionId(undefined);
       setLinkedModelOptionValues({});
       setLinkedBranch(undefined);
       setPendingPromptHints(undefined);
       setPrompt(lines.join("\n"));
+      setComposerError(undefined);
+      setCodeRetry(undefined);
+      openPage();
+    },
+    [openPage, retainCurrentDraft, setPlacementHostId],
+  );
+  const startCodeThreadFromIssue = useCallback(
+    (source: IssueCodeThreadSource) => {
+      if (creatingRef.current) return;
+      retainCurrentDraft();
+      setSelectedTerminalSession(undefined);
+      setStartAsCoordinator(false);
+      setPlacementHostId(source.hostId);
+      setSelection({ mode: "code", hostId: source.hostId, projectId: undefined });
+      setTodoSource(undefined);
+      setPullRequestSource(undefined);
+      setIssueSource(source);
+      setLinkedModelOptionId(undefined);
+      setLinkedModelOptionValues({});
+      setLinkedBranch(undefined);
+      setDraftNotice(undefined);
+      setPendingPromptHints(
+        source.repository === undefined
+          ? undefined
+          : { mode: "code", hostId: source.hostId, repo: source.repository },
+      );
+      setPrompt(t`Work on ${source.reference}: ${source.title}`);
       setComposerError(undefined);
       setCodeRetry(undefined);
       openPage();
@@ -1142,6 +1319,7 @@ export function NewThreadProvider(props: {
       setPrompt(link.prompt);
       setTodoSource(undefined);
       setPullRequestSource(undefined);
+      setIssueSource(undefined);
       setSelectedTerminalSession(undefined);
       setLinkedModelOptionId(undefined);
       setLinkedModelOptionValues({});
@@ -1150,9 +1328,9 @@ export function NewThreadProvider(props: {
       const notices: string[] = [];
       if (link.removedHiddenChars > 0) {
         notices.push(
-          `Removed ${String(link.removedHiddenChars)} hidden ${
-            link.removedHiddenChars === 1 ? "character" : "characters"
-          } from the linked prompt.`,
+          link.removedHiddenChars === 1
+            ? t`Removed ${String(link.removedHiddenChars)} hidden character from the linked prompt.`
+            : t`Removed ${String(link.removedHiddenChars)} hidden characters from the linked prompt.`,
         );
       }
       if (link.mode === "code" && link.branch !== undefined) {
@@ -1161,7 +1339,9 @@ export function NewThreadProvider(props: {
         } else {
           setLinkedBranch(undefined);
           notices.push(
-            "The link named a branch Octant can't use, so the draft starts from your usual branch.",
+            t(
+              "The link named a branch Octant can't use, so the draft starts from your usual branch.",
+            ),
           );
         }
       } else {
@@ -1219,6 +1399,7 @@ export function NewThreadProvider(props: {
       setLinkedBranch(target.linkedBranch);
       setTodoSource(target.todoSource);
       setPullRequestSource(target.pullRequestSource);
+      setIssueSource(target.issueSource);
       setSelectedTerminalSession(retry?.terminalSession);
       setComposerError(undefined);
       setDraftNotice(undefined);
@@ -1226,6 +1407,50 @@ export function NewThreadProvider(props: {
     },
     [captureCurrentDraft, firstFiles, hostId, hosts, setPlacementHostId],
   );
+
+  // Edit in the Outbox: the thread comes back to the page it was written on.
+  const editWaiting = async (message: WaitingMessage) => {
+    if (outbox === undefined || creatingRef.current) return;
+    const taken = await outbox.takeBack(message);
+    if (taken === undefined) return;
+    retainCurrentDraft();
+    const start = taken.message.start ?? {};
+    const { hostId: at, mode } = taken.message;
+    setPendingPromptLink(undefined);
+    setPendingPromptHints(undefined);
+    if (at !== hostId) setPlacementHostId(at);
+    setSelection({
+      mode: start.ownFolder === true ? "work" : mode,
+      hostId: at,
+      projectId: start.ownFolder === true ? NO_PROJECT_OPTION_ID : start.projectId,
+    });
+    setCodeWorkspace(start.workspace);
+    setCodeChecked(false);
+    setStartAsCoordinator(false);
+    setPrompt(taken.message.text);
+    firstFiles.replaceAll(heldFromWaiting(taken.files));
+    setLinkedModelOptionId(
+      start.providerInstanceId === undefined || start.modelId === undefined
+        ? undefined
+        : encodeMobileModelOptionId(start.providerInstanceId, start.modelId),
+    );
+    setLinkedModelOptionValues(start.modelOptionValues ?? {});
+    setLinkedBranch(undefined);
+    setTodoSource(undefined);
+    setPullRequestSource(undefined);
+    setIssueSource(undefined);
+    setSelectedTerminalSession(undefined);
+    setDraftNotice(undefined);
+    setCodeRetry(undefined);
+    setComposerError(
+      taken.gone.length === 0 ? undefined : WAITING_FILES_COPY.notBack(taken.gone.join(", ")),
+    );
+    openPage();
+  };
+  const editWaitingNow = useRef(editWaiting);
+  editWaitingNow.current = editWaiting;
+  const onEditStart = outbox?.onEditStart;
+  useEffect(() => onEditStart?.((message) => void editWaitingNow.current(message)), [onEditStart]);
 
   const discardRetainedDraft = useCallback((draftId: string) => {
     if (creatingRef.current) return;
@@ -1274,7 +1499,10 @@ export function NewThreadProvider(props: {
       if (next.mode === "chat") {
         next = { ...next, projectId: undefined, repo: undefined };
         changed = true;
-      } else if (projectsRead !== "no") {
+      } else if (
+        projectsRead !== "no" &&
+        (next.hostId === undefined || next.hostId === projectsHost.current)
+      ) {
         if (next.projectId === undefined && next.repo !== undefined && next.mode === "code") {
           const targetIdentity = normalizedRepositoryIdentity(next.repo);
           const matched =
@@ -1291,8 +1519,9 @@ export function NewThreadProvider(props: {
           if (matched !== undefined) {
             setSelection({ mode: "code", hostId, projectId: matched.projectId });
           } else if (codeProjects.length > 0) {
-            const missingRepo =
-              "This computer has no Project connected to that repository, so check the selected Project before starting.";
+            const missingRepo = t(
+              "This computer has no Project connected to that repository, so check the selected Project before starting.",
+            );
             setDraftNotice((existing) =>
               existing === undefined ? missingRepo : `${existing} ${missingRepo}`,
             );
@@ -1323,8 +1552,9 @@ export function NewThreadProvider(props: {
         setLinkedModelOptionId(matchedModel.id);
         setLinkedModelOptionValues({});
       } else if (models.options.length > 0) {
-        const unavailable =
-          "The link asked for a model this computer doesn't offer here, so the draft uses your usual model.";
+        const unavailable = t(
+          "The link asked for a model this computer doesn't offer here, so the draft uses your usual model.",
+        );
         setDraftNotice((existing) =>
           existing === undefined ? unavailable : `${existing} ${unavailable}`,
         );
@@ -1354,9 +1584,10 @@ export function NewThreadProvider(props: {
     () => ({
       openNewThread,
       startCodeThreadFromPullRequest,
+      startCodeThreadFromIssue,
       accessReason: placementAccessReason,
       staleReason:
-        placementTransport === undefined || staleGate.allowProductMutations
+        placementTransport === undefined || staleGate.allowProductMutations || waits
           ? undefined
           : staleGate.message,
     }),
@@ -1365,7 +1596,9 @@ export function NewThreadProvider(props: {
       placementAccessReason,
       placementTransport,
       staleGate,
+      startCodeThreadFromIssue,
       startCodeThreadFromPullRequest,
+      waits,
     ],
   );
 
@@ -1386,12 +1619,18 @@ export function NewThreadProvider(props: {
     draftNotice: draftNotice ?? cloudWakeNotice,
     promptLinkNotice,
     error: composerError,
-    modelLabel: effectiveModelLabel,
+    modelLabel:
+      waits && effectiveSelectedModel === undefined
+        ? WAITING_FILES_COPY.usualModel
+        : effectiveModelLabel,
     modelDriverKind: effectiveSelectedModel?.driverKind,
     slashCommands: effectiveSelectedModel?.commands,
     slashProviderLabel: effectiveSelectedModel?.detail,
     placementLabel,
-    placementDisabledReason,
+    placementDisabledReason: waits
+      ? WAITING_FILES_COPY.newThreadHint(placementLabel ?? MOBILE_COPY.newThreadNoComputer)
+      : placementDisabledReason,
+    waits,
     projectLabel: usingScratch ? MOBILE_COPY.workNoProjectOption : chosenProject?.name,
     projects: projectChoices,
     selectedProjectId: usingScratch ? NO_PROJECT_OPTION_ID : chosenProject?.projectId,
@@ -1405,10 +1644,20 @@ export function NewThreadProvider(props: {
         ? MOBILE_COPY.todoSource
         : pullRequestSource !== undefined
           ? MOBILE_COPY.pullRequestSourceLabel(pullRequestSource.number)
-          : undefined,
+          : issueSource !== undefined &&
+              composerMode === "code" &&
+              issueSource.hostId === placementTransport?.hostId &&
+              selectedCodeProject?.onServer !== true
+            ? ISSUES_COPY.sourceLabel(issueSource.reference)
+            : undefined,
     onRemoveSource: () => {
       setTodoSource(undefined);
       setPullRequestSource(undefined);
+      if (issueSource !== undefined) {
+        // The first send named the issue, so what is left is another thread.
+        setIssueSource(undefined);
+        setCodeRetry(undefined);
+      }
     },
     onChangePrompt: (next) => {
       setPrompt(next);
@@ -1527,6 +1776,21 @@ export function NewThreadProvider(props: {
       setCodeRetry(undefined);
       setSelectedTerminalSession(undefined);
     },
+    onProjectAdded: (project) => {
+      if (creatingRef.current) return;
+      setPendingPromptHints(undefined);
+      setLinkedBranch(undefined);
+      setSelection(project);
+      setComposerError(undefined);
+      setCodeWorkspace(undefined);
+      setCodeRetry(undefined);
+      setSelectedTerminalSession(undefined);
+      if (project.hostId !== hostId) {
+        setStartAsCoordinator(false);
+        setPlacementHostId(project.hostId);
+      }
+      setProjectReads((count) => count + 1);
+    },
     onRefreshHost: refreshPlacement,
     onSubmit: () => void createThread(composerMode),
     takesKeyboard,
@@ -1558,6 +1822,7 @@ export function NewThreadProvider(props: {
           setAttachOpen(false);
           void firstFiles.pick(source);
         }}
+        help={waits ? WAITING_FILES_COPY.sheetHelp : undefined}
         promptLink={{ disabled: prompt.trim().length === 0, onCopy: copyPromptLink }}
         sources={attachmentOffer.sources}
         visible={attachOpen}

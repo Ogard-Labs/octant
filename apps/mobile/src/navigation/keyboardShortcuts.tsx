@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
 import type { MobileKeyboardShortcutId } from "../ui/octantNativeUi";
 import type { MobilePlaceId } from "./places";
+import { t } from "../language/translate";
 
 export interface MobileKeyboardShortcutDescriptor {
   readonly id: Exclude<MobileKeyboardShortcutId, "return">;
@@ -13,17 +14,17 @@ export interface MobileKeyboardShortcutDescriptor {
  * (holding Command) and handled on Android tablets with hardware keyboards.
  */
 export const MOBILE_KEYBOARD_SHORTCUTS: ReadonlyArray<MobileKeyboardShortcutDescriptor> = [
-  { id: "new-thread", key: "⌘N", title: "New thread" },
-  { id: "search", key: "⌘F", title: "Search threads" },
-  { id: "quick-open", key: "⌘K", title: "Go to anything" },
-  { id: "tab-home", key: "⌘1", title: "Home" },
-  { id: "tab-threads", key: "⌘2", title: "Threads" },
-  { id: "tab-prs", key: "⌘3", title: "Pull requests" },
-  { id: "tab-inbox", key: "⌘4", title: "Inbox" },
-  { id: "stop-turn", key: "⌘.", title: "Stop turn" },
-  { id: "toggle-inspector", key: "⌘I", title: "Toggle inspector" },
-  { id: "next-waiting-thread", key: "⇧⌘J", title: "Next thread that needs you" },
-  { id: "send", key: "⌘↩", title: "Send message" },
+  { id: "new-thread", key: "⌘N", title: t("New thread") },
+  { id: "search", key: "⌘F", title: t("Search threads") },
+  { id: "quick-open", key: "⌘K", title: t("Go to anything") },
+  { id: "tab-home", key: "⌘1", title: t("Home") },
+  { id: "tab-threads", key: "⌘2", title: t("Threads") },
+  { id: "tab-prs", key: "⌘3", title: t("Pull requests") },
+  { id: "tab-inbox", key: "⌘4", title: t("Inbox") },
+  { id: "stop-turn", key: "⌘.", title: t("Stop turn") },
+  { id: "toggle-inspector", key: "⌘I", title: t("Toggle inspector") },
+  { id: "next-waiting-thread", key: "⇧⌘J", title: t("Next thread that needs you") },
+  { id: "send", key: "⌘↩", title: t("Send message") },
 ];
 
 export function placeForShortcut(id: MobileKeyboardShortcutId): MobilePlaceId | undefined {

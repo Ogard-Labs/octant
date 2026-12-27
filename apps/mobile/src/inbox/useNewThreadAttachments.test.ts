@@ -162,3 +162,21 @@ it("deletes the copy of a file taken off the message, and takes no more than a m
   expect(files.held).toHaveLength(1);
   expect(discard).toHaveBeenCalledWith("file:///cache/a.jpg");
 });
+
+it("keeps the copies while they are sealed, though the page closes, and lets them go after", async () => {
+  pick.mockResolvedValueOnce(photo("error.jpg"));
+  await act(async () => files.pick("library"));
+  let sealed!: (answer: string) => void;
+  const keeping = files.whileKept(
+    () =>
+      new Promise<string>((resolve) => {
+        sealed = resolve;
+      }),
+  );
+  act(() => root.unmount());
+  expect(discard).not.toHaveBeenCalled();
+  sealed("kept");
+  await expect(keeping).resolves.toBe("kept");
+  expect(discard).toHaveBeenCalledExactlyOnceWith("file:///cache/error.jpg");
+  root = createRoot(document.createElement("div"));
+});

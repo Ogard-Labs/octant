@@ -1,6 +1,9 @@
 import { useMemo } from "react";
-import type { RepositoryIssueRow } from "../../../github/readIssuesAcrossRepositories";
-import { DEFAULT_ISSUE_SORT, sortIssueRows } from "../../../github/readIssuesAcrossRepositories";
+import type { RepositoryIssueRow } from "@octant/client-runtime/github-issues-across-repositories";
+import {
+  DEFAULT_ISSUE_SORT,
+  sortIssueRows,
+} from "@octant/client-runtime/github-issues-across-repositories";
 import { compactRelativeTimeLabel } from "../../../lib/relativeTime";
 import { useMinuteNow } from "../../../polling/useMinuteTick";
 import {

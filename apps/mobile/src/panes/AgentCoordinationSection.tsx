@@ -20,18 +20,19 @@ import { useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { usePolledResource } from "../runtime/usePolledResource";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
+import { t, tShared } from "../language/translate";
 
 type StatKey = ReturnType<typeof threadStats>[number]["key"];
 
 export const STAT_NAMES: Readonly<Record<StatKey, string>> = {
-  turns: "Turns",
-  input: "Input",
-  output: "Output",
-  reasoning: "Thinking",
-  cache: "Cache hit",
-  speed: "Speed",
-  "first-token": "First token",
-  cost: "Cost",
+  turns: t("Turns"),
+  input: t("Input"),
+  output: t("Output"),
+  reasoning: t("Thinking"),
+  cache: t("Cache hit"),
+  speed: t("Speed"),
+  "first-token": t("First token"),
+  cost: t("Cost"),
 };
 
 /** Context & usage states these for the thread, and Turns has a row of its own. */
@@ -83,14 +84,14 @@ export function AgentCoordinationSection(props: {
     }
   };
 
-  const restarts = nativeHarnessRestartsLabel(session.cutovers);
+  const restarts = tShared(nativeHarnessRestartsLabel(session.cutovers));
   const rows: ReadonlyArray<(last: boolean) => ReactElement> = [
     (last) => (
       <ListRow
         key="status"
         label={MOBILE_COPY.harnessStatus}
         last={last}
-        value={nativeHarnessStatusLabel(session.status)}
+        value={tShared(nativeHarnessStatusLabel(session.status))}
       />
     ),
     ...(session.detail === undefined
@@ -137,11 +138,11 @@ export function AgentCoordinationSection(props: {
       .filter((stat) => !STATED_ELSEWHERE.has(stat.key))
       .map((stat) => (last: boolean) => (
         <ListRow
-          accessibilityLabel={stat.label}
+          accessibilityLabel={tShared(stat.label)}
           key={stat.key}
           label={STAT_NAMES[stat.key]}
           last={last}
-          value={stat.text}
+          value={tShared(stat.text)}
         />
       )),
     ...(view.tasks ?? []).map((task, index) => (last: boolean) => (
@@ -149,7 +150,7 @@ export function AgentCoordinationSection(props: {
         key={`task:${String(index)}`}
         last={last}
         testID="mobile-pane-harness-task"
-        text={`${nativeHarnessTaskLabel(task.status)}: ${task.title}`}
+        text={`${tShared(nativeHarnessTaskLabel(task.status))}: ${task.title}`}
       />
     )),
     ...view.routes
@@ -158,7 +159,7 @@ export function AgentCoordinationSection(props: {
         <ListNote
           key={`route:${String(index)}`}
           last={last}
-          text={nativeHarnessRouteSentence(route)}
+          text={tShared(nativeHarnessRouteSentence(route))}
           tone={colors.textSecondary}
         />
       )),
@@ -168,7 +169,7 @@ export function AgentCoordinationSection(props: {
         <ListNote
           key={`advisor:${String(index)}`}
           last={last}
-          text={MOBILE_COPY.harnessAdvisor(nativeHarnessInterventionText(intervention))}
+          text={MOBILE_COPY.harnessAdvisor(tShared(nativeHarnessInterventionText(intervention)))}
           tone={colors.textSecondary}
         />
       )),
@@ -191,7 +192,7 @@ export function AgentCoordinationSection(props: {
       ? []
       : [
           (last: boolean) => (
-            <ListNote key="refusal" last={last} text={refusal} tone={colors.danger} />
+            <ListNote key="refusal" last={last} text={tShared(refusal)} tone={colors.danger} />
           ),
         ]),
   ];

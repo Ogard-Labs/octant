@@ -5,6 +5,7 @@ import { Text } from "../ui/Text";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
+import { WAITING_FILES_COPY } from "../outbox/waitingFilesCopy";
 import { ScreenBody } from "../navigation/ScreenBody";
 import { ScreenHeader } from "../navigation/ScreenHeader";
 import { StageHeaderBar, type StageBarControls } from "../navigation/StageHeaderBar";
@@ -13,7 +14,11 @@ import { ComposerSurface } from "../ui/ComposerSurface";
 import { FloatingComposer } from "../ui/FloatingComposer";
 import { Icon } from "../ui/Icon";
 import { KeyboardPage } from "../ui/KeyboardRoom";
+import { ADD_PROJECT_COPY } from "../projects/addProjectCopy";
+import { AddProjectSheet } from "../projects/AddProjectSheet";
+import { useProjectComputers } from "../projects/useProjectComputers";
 import { NO_PROJECT_OPTION_ID, useNewThreadPage } from "./NewThreadContext";
+import { t, tShared } from "../language/translate";
 
 const WORKSPACES: ReadonlyArray<{ readonly id: CodeNewThreadWorkspace; readonly label: string }> = [
   { id: "managed-worktree", label: MOBILE_COPY.newCodeWorktree },
@@ -29,8 +34,8 @@ const THREAD_ROLES: ReadonlyArray<{
   readonly id: "thread" | "coordinator";
   readonly label: string;
 }> = [
-  { id: "thread", label: "Thread" },
-  { id: "coordinator", label: "Coordinator" },
+  { id: "thread", label: t("Thread") },
+  { id: "coordinator", label: t("Coordinator") },
 ];
 
 // The question is large already, and shares what the keyboard leaves with the
@@ -185,7 +190,10 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
   );
 
   const projectLabel =
-    page.projectLabel ?? (page.mode === "chat" ? "No working folder" : "Choose project");
+    page.projectLabel ?? (page.mode === "chat" ? t("No working folder") : t("Choose project"));
+  const [addingProject, setAddingProject] = useState(false);
+  const projectComputers = useProjectComputers();
+  const canAddProject = projectComputers.length > 0 && !page.creating;
   const hostChosen = page.hosts.length > 1 && page.selectedHostId !== undefined;
   return (
     <ScreenBody style={styles.page} testID="mobile-new-thread-screen">
@@ -208,20 +216,29 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
               style={styles.headline}
             >
               {page.coordinator?.enabled === true
-                ? "New coordinator"
-                : "What would you like to do?"}
+                ? t("New coordinator")
+                : t("What would you like to do?")}
             </Text>
             {page.coordinator?.enabled === true ? (
               <Text style={styles.contextText}>
-                One thread plans the work and hands it to workers.
+                {t("One thread plans the work and hands it to workers.")}
               </Text>
             ) : null}
-            {page.projects.length === 0 ? (
+            {page.projects.length === 0 && !canAddProject ? (
               <Text style={styles.contextText} testID="mobile-home-composer-project-label">
                 {projectLabel}
               </Text>
             ) : (
               <ChoicePill
+                action={
+                  canAddProject
+                    ? {
+                        label: ADD_PROJECT_COPY.addProject,
+                        icon: "add",
+                        onPress: () => setAddingProject(true),
+                      }
+                    : undefined
+                }
                 look="title"
                 onSelect={page.onSelectProject}
                 options={page.projects}
@@ -231,7 +248,9 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
               />
             )}
             {page.selectedProjectId === NO_PROJECT_OPTION_ID ? (
-              <Text style={styles.contextText}>A private folder is created when you send.</Text>
+              <Text style={styles.contextText}>
+                {t("A private folder is created when you send.")}
+              </Text>
             ) : null}
             <View style={styles.host}>
               {hostChosen || page.placementLabel !== undefined ? (
@@ -272,7 +291,7 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
                   style={styles.contextText}
                   testID="mobile-new-thread-prompt-link-notice"
                 >
-                  {page.promptLinkNotice}
+                  {tShared(page.promptLinkNotice)}
                 </Text>
               </ComposerSurface>
             </View>
@@ -311,7 +330,7 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
                     options={THREAD_ROLES}
                     selected={page.coordinator.enabled ? "coordinator" : "thread"}
                     testID="mobile-new-thread-coordinator"
-                    title="Role"
+                    title={t("Role")}
                   />
                 )}
               </ScrollView>
@@ -324,7 +343,7 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
                   options={THREAD_ROLES}
                   selected={page.coordinator.enabled ? "coordinator" : "thread"}
                   testID="mobile-new-thread-coordinator"
-                  title="Role"
+                  title={t("Role")}
                 />
               </View>
             ) : null}
@@ -359,11 +378,11 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
               <View style={styles.source} testID="mobile-new-thread-linked-branch">
                 <Icon color={colors.textSecondary} name="git-branch-outline" size={15} />
                 <Text numberOfLines={1} style={styles.contextText}>
-                  {`Base branch · ${page.linkedBranch}`}
+                  {t`Base branch · ${page.linkedBranch}`}
                 </Text>
                 {page.onClearLinkedBranch === undefined ? null : (
                   <Pressable
-                    accessibilityLabel={`Remove base branch ${page.linkedBranch}`}
+                    accessibilityLabel={t`Remove base branch ${page.linkedBranch}`}
                     accessibilityRole="button"
                     disabled={page.creating}
                     hitSlop={10}
@@ -387,13 +406,13 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
                   <Icon color={colors.textSecondary} name="terminal-outline" size={15} />
                   <Text numberOfLines={1} style={styles.contextText}>
                     {page.terminalSession.selectedTitle === undefined
-                      ? "From terminal session…"
-                      : `From session · ${page.terminalSession.selectedTitle}`}
+                      ? t("From terminal session…")
+                      : t`From session · ${page.terminalSession.selectedTitle}`}
                   </Text>
                 </Pressable>
                 {page.terminalSession.selectedTitle === undefined ? null : (
                   <Pressable
-                    accessibilityLabel="Remove terminal session"
+                    accessibilityLabel={t("Remove terminal session")}
                     accessibilityRole="button"
                     hitSlop={10}
                     onPress={page.terminalSession.onClear}
@@ -411,7 +430,7 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
                   {page.sourceLabel}
                 </Text>
                 <Pressable
-                  accessibilityLabel={`Remove ${page.sourceLabel}`}
+                  accessibilityLabel={t`Remove ${page.sourceLabel}`}
                   accessibilityRole="button"
                   hitSlop={10}
                   onPress={page.onRemoveSource}
@@ -424,7 +443,7 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
             {page.placementDisabledReason === undefined ? null : (
               <View style={styles.notice}>
                 <Text selectable style={styles.placementReason}>
-                  {page.placementDisabledReason}
+                  {tShared(page.placementDisabledReason)}
                 </Text>
                 <Pressable
                   accessibilityRole="button"
@@ -439,8 +458,9 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
             {page.pendingPromptLink === undefined ? null : (
               <View style={styles.confirmCard} testID="mobile-new-thread-prompt-link-confirm">
                 <Text style={styles.contextText}>
-                  A draft is already open. Open the linked prompt in its place? Your current draft
-                  stays in Drafts.
+                  {t(
+                    "A draft is already open. Open the linked prompt in its place? Your current draft stays in Drafts.",
+                  )}
                 </Text>
                 <View style={styles.confirmActions}>
                   <Pressable
@@ -457,7 +477,7 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
                     ]}
                     testID="mobile-new-thread-prompt-link-replace"
                   >
-                    <Text style={styles.confirmPrimaryLabel}>Replace draft</Text>
+                    <Text style={styles.confirmPrimaryLabel}>{t("Replace draft")}</Text>
                   </Pressable>
                   <Pressable
                     accessibilityRole="button"
@@ -473,7 +493,7 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
                     ]}
                     testID="mobile-new-thread-prompt-link-keep"
                   >
-                    <Text style={styles.confirmSecondaryLabel}>Keep current draft</Text>
+                    <Text style={styles.confirmSecondaryLabel}>{t("Keep current draft")}</Text>
                   </Pressable>
                 </View>
               </View>
@@ -494,14 +514,17 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
                       testID={`mobile-new-thread-saved-draft-restore-${draft.id}`}
                     >
                       <Text numberOfLines={1} style={styles.contextText}>
-                        Draft:{" "}
-                        {draft.prompt.trim().length > 0
-                          ? draft.prompt.trim()
-                          : `${String(draft.attachmentCount)} attachment${draft.attachmentCount === 1 ? "" : "s"}`}
+                        {t`Draft: ${
+                          draft.prompt.trim().length > 0
+                            ? draft.prompt.trim()
+                            : draft.attachmentCount === 1
+                              ? t`${draft.attachmentCount} attachment`
+                              : t`${draft.attachmentCount} attachments`
+                        }`}
                       </Text>
                     </Pressable>
                     <Pressable
-                      accessibilityLabel="Discard saved draft"
+                      accessibilityLabel={t("Discard saved draft")}
                       accessibilityRole="button"
                       disabled={page.creating}
                       hitSlop={10}
@@ -516,19 +539,20 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
             )}
             {page.draftNotice === undefined ? null : (
               <Text style={styles.contextText} testID="mobile-new-thread-draft-notice">
-                {page.draftNotice}
+                {tShared(page.draftNotice)}
               </Text>
             )}
             {page.error === undefined ? null : (
               <Text selectable style={styles.error}>
-                {page.error}
+                {tShared(page.error)}
               </Text>
             )}
           </View>
           <FloatingComposer
             autoFocus={autoFocus}
             busy={page.creating}
-            busyLabel={MOBILE_COPY.newThreadCreating}
+            busyLabel={page.waits ? WAITING_FILES_COPY.keeping : MOBILE_COPY.newThreadCreating}
+            sendLabel={page.waits ? WAITING_FILES_COPY.newThreadSend : undefined}
             editable={page.editable}
             inserts={page.inserts}
             agentMentionScope={page.agentMentionScope}
@@ -551,6 +575,13 @@ export function NewThreadScreen(props: { readonly stageBar?: StageBarControls | 
           />
         </View>
       </KeyboardPage>
+      <AddProjectSheet
+        computers={projectComputers}
+        onClose={() => setAddingProject(false)}
+        onOpen={page.onProjectAdded}
+        startsOn={page.selectedHostId}
+        visible={addingProject}
+      />
     </ScreenBody>
   );
 }

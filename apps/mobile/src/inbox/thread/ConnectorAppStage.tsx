@@ -15,6 +15,7 @@ import { space, typography, useTheme } from "../../../design-system";
 import { Text } from "../../ui/Text";
 import { ConnectorAppPage, type ConnectorAppPageProps } from "./ConnectorAppPage";
 import { ConnectorAppPlacement, useAppAnchor } from "./ConnectorAppPlacement";
+import { t } from "../../language/translate";
 
 type Anchor = ReturnType<typeof useAppAnchor>;
 type Page = Omit<ConnectorAppPageProps, "displayMode" | "fullScreen">;
@@ -109,15 +110,15 @@ function RunningApp(props: {
               style={styles.action}
               testID="mobile-app-exit-fullscreen"
             >
-              <Text style={{ color: colors.accent }}>Exit full screen</Text>
+              <Text style={{ color: colors.accent }}>{t("Exit full screen")}</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              onPress={() => app.page.stop("The app was stopped.")}
+              onPress={() => app.page.stop(t("The app was stopped."))}
               style={styles.action}
               testID="mobile-app-stop"
             >
-              <Text style={{ color: colors.accent }}>Stop</Text>
+              <Text style={{ color: colors.accent }}>{t("Stop")}</Text>
             </Pressable>
           </View>
         ) : null}

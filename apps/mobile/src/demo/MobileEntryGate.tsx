@@ -24,6 +24,7 @@ import { MOBILE_COPY } from "../copy";
 import { createMobileHostRegistry, type MobileHostRegistryRead } from "../hosts/HostRegistry";
 import { createExpoSecureStringStorage } from "../hosts/expoSecureStorage";
 import { showsColumns } from "../navigation/columns";
+import { t } from "../language/translate";
 
 const readHosts = () =>
   createMobileHostRegistry(createExpoSecureStringStorage({ persistWeb: true })).list();
@@ -243,7 +244,10 @@ function MobileEntryWelcome(props: {
   if (props.checking) {
     return (
       <View style={[styles.screen, styles.checking]} testID="mobile-entry">
-        <ActivityIndicator color={colors.accent} accessibilityLabel="Checking paired computers" />
+        <ActivityIndicator
+          color={colors.accent}
+          accessibilityLabel={t("Checking paired computers")}
+        />
       </View>
     );
   }

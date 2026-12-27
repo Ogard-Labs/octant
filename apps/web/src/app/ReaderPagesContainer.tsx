@@ -31,7 +31,7 @@ import {
   automationServerProviderChoices,
   automationThreadOptions,
   buildAutomationEditorCatalog,
-} from "../automation/automationEditorCatalog";
+} from "@octant/domain/automation-editor-catalog";
 import type { AgentProfile } from "@octant/contracts/agent-profile";
 import type { CodeBootstrap } from "@octant/contracts/code";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";

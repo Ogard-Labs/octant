@@ -22,11 +22,28 @@ import {
   type UsageAccountNames,
 } from "./usageReads";
 import { usageWidgetHostRead, type UsageWidgetHostRead } from "./usageWidget";
+import { SegmentedControl } from "../ui/SegmentedControl";
+import { UsageHistory } from "./UsageHistory";
+import { USAGE_HISTORY_COPY } from "./usageHistoryCopy";
+import { t, tParts, tShared } from "../language/translate";
 
-const NEUTRAL_ACCOUNT_NAME = "Provider account";
+const NEUTRAL_ACCOUNT_NAME = t("Provider account");
 
-/** Plan usage for each provider account on each paired computer. Read-only. */
+type UsageView = "limits" | "cost" | "tokens";
+
+const VIEWS: ReadonlyArray<{ readonly id: UsageView; readonly label: string }> = [
+  { id: "limits", label: USAGE_HISTORY_COPY.viewLimits },
+  { id: "cost", label: USAGE_HISTORY_COPY.viewCost },
+  { id: "tokens", label: USAGE_HISTORY_COPY.viewTokens },
+];
+
+/**
+ * Plan usage for each provider account on each paired computer, and beside it
+ * one computer's cost and tokens over time. Read-only.
+ */
 export function UsageScreen() {
+  const [view, setView] = useState<UsageView>("limits");
+  const [historyRefreshes, setHistoryRefreshes] = useState(0);
   const { colors } = useTheme();
   const { hosts, transportForHost } = useMobileSession();
   const [usage, setUsage] = useState<ReadonlyMap<string, ComputerUsage>>(new Map());
@@ -127,6 +144,13 @@ export function UsageScreen() {
           paddingHorizontal: mobileSpacing.md,
           paddingVertical: 12,
         },
+        views: {
+          width: "100%",
+          maxWidth: 720,
+          alignSelf: "center",
+          paddingHorizontal: mobileSpacing.md,
+          paddingBottom: mobileSpacing.md,
+        },
         emptyNote: {
           color: colors.textSecondary,
           fontSize: mobileTypography.detail.fontSize,
@@ -203,7 +227,7 @@ export function UsageScreen() {
       >
         <View style={styles.windowHead}>
           <Text style={styles.windowName}>
-            {row.old === true ? `${row.name} (${MOBILE_COPY.usageOld})` : row.name}
+            {row.old === true ? `${tParts(row.name)} (${MOBILE_COPY.usageOld})` : tParts(row.name)}
           </Text>
           <Text
             style={[
@@ -251,10 +275,10 @@ export function UsageScreen() {
       {account.state === "windows" ? (
         account.rows.map((row) => windowRow(computerId, account.providerInstanceId, row))
       ) : account.state === "unavailable" ? (
-        <Text style={styles.secondary}>{account.reason}</Text>
+        <Text style={styles.secondary}>{tShared(account.reason)}</Text>
       ) : (
         <>
-          <Text style={styles.secondary}>{account.message}</Text>
+          <Text style={styles.secondary}>{tShared(account.message)}</Text>
           {account.staleRows.map((row) => windowRow(computerId, account.providerInstanceId, row))}
         </>
       )}
@@ -270,6 +294,11 @@ export function UsageScreen() {
         refreshControl={
           <RefreshControl
             onRefresh={() => {
+              if (view !== "limits") {
+                // The history says itself how far its read has come.
+                setHistoryRefreshes((value) => value + 1);
+                return;
+              }
               setRefreshing(true);
               void load(true).finally(() => setRefreshing(false));
             }}
@@ -278,92 +307,110 @@ export function UsageScreen() {
           />
         }
       >
-        {hosts.length === 0 ? (
-          <Text style={styles.emptyNote} testID="mobile-usage-no-computer">
-            {MOBILE_COPY.usageNoComputer}
-          </Text>
-        ) : (
-          hosts.map((host) => {
-            const computer = usage.get(host.hostId) ?? { status: "loading" as const };
-            return (
+        <View style={styles.views}>
+          <SegmentedControl<UsageView>
+            onSelect={setView}
+            optionTestID={(id) => `mobile-usage-view-${id}`}
+            options={VIEWS}
+            selected={view}
+            testID="mobile-usage-view"
+          />
+        </View>
+        {view === "limits" ? (
+          <>
+            {hosts.length === 0 ? (
+              <Text style={styles.emptyNote} testID="mobile-usage-no-computer">
+                {MOBILE_COPY.usageNoComputer}
+              </Text>
+            ) : (
+              hosts.map((host) => {
+                const computer = usage.get(host.hostId) ?? { status: "loading" as const };
+                return (
+                  <ListSection
+                    key={host.hostId}
+                    testID={`mobile-usage-computer-${host.hostId}`}
+                    title={host.label}
+                  >
+                    {computer.status === "loading" ? (
+                      <Text style={styles.note}>{MOBILE_COPY.usageLoading}</Text>
+                    ) : computer.status === "refused" ? (
+                      <Text style={styles.note}>{MOBILE_COPY.usageRefused}</Text>
+                    ) : computer.status === "unavailable" ? (
+                      <Text style={styles.note}>{tShared(computer.message)}</Text>
+                    ) : computer.accounts.length === 0 ? (
+                      <Text style={styles.note}>{MOBILE_COPY.usageNoAccounts}</Text>
+                    ) : (
+                      computer.accounts.map((account, index) =>
+                        accountBlock(
+                          host.hostId,
+                          account,
+                          computer.names,
+                          index === computer.accounts.length - 1,
+                        ),
+                      )
+                    )}
+                  </ListSection>
+                );
+              })
+            )}
+            {hubSpokes.map((spoke) => {
+              const spokeUsage = spoke.usage;
+              return (
+                <ListSection
+                  key={`hub-spoke:${spoke.memberId}`}
+                  testID={`mobile-usage-hub-spoke-${spoke.memberId}`}
+                  title={hubSpokeLabel(spoke)}
+                >
+                  {spoke.stale ? (
+                    <Text
+                      style={styles.note}
+                      testID={`mobile-usage-hub-spoke-stale-${spoke.memberId}`}
+                    >
+                      {t("Cached usage — this computer is currently disconnected.")}
+                    </Text>
+                  ) : null}
+                  {spokeUsage.status === "loading" ? (
+                    <Text style={styles.note}>{MOBILE_COPY.usageLoading}</Text>
+                  ) : spokeUsage.status === "refused" ? (
+                    <Text style={styles.note}>{MOBILE_COPY.usageRefused}</Text>
+                  ) : spokeUsage.status === "unavailable" ? (
+                    <Text style={styles.note}>{tShared(spokeUsage.message)}</Text>
+                  ) : spokeUsage.accounts.length === 0 ? (
+                    <Text style={styles.note}>{MOBILE_COPY.usageNoAccounts}</Text>
+                  ) : (
+                    spokeUsage.accounts.map((account, index) =>
+                      accountBlock(
+                        spoke.memberId,
+                        account,
+                        spokeUsage.names,
+                        index === spokeUsage.accounts.length - 1,
+                      ),
+                    )
+                  )}
+                </ListSection>
+              );
+            })}
+            {widget.supported ? (
               <ListSection
-                key={host.hostId}
-                testID={`mobile-usage-computer-${host.hostId}`}
-                title={host.label}
+                footer={MOBILE_COPY.usageWidgetHint}
+                testID="mobile-usage-widget"
+                title={MOBILE_COPY.usageWidgetSection}
               >
-                {computer.status === "loading" ? (
-                  <Text style={styles.note}>{MOBILE_COPY.usageLoading}</Text>
-                ) : computer.status === "refused" ? (
-                  <Text style={styles.note}>{MOBILE_COPY.usageRefused}</Text>
-                ) : computer.status === "unavailable" ? (
-                  <Text style={styles.note}>{computer.message}</Text>
-                ) : computer.accounts.length === 0 ? (
-                  <Text style={styles.note}>{MOBILE_COPY.usageNoAccounts}</Text>
-                ) : (
-                  computer.accounts.map((account, index) =>
-                    accountBlock(
-                      host.hostId,
-                      account,
-                      computer.names,
-                      index === computer.accounts.length - 1,
-                    ),
-                  )
-                )}
+                <View style={styles.widgetRow}>
+                  <Text style={styles.widgetLabel}>{MOBILE_COPY.usageWidgetSwitch}</Text>
+                  <ThemeSwitch
+                    accessibilityLabel={MOBILE_COPY.usageWidgetSwitch}
+                    onValueChange={changeWidget}
+                    testID="mobile-usage-widget-switch"
+                    value={widgetOn}
+                  />
+                </View>
               </ListSection>
-            );
-          })
+            ) : null}
+          </>
+        ) : (
+          <UsageHistory metric={view} refreshes={historyRefreshes} />
         )}
-        {hubSpokes.map((spoke) => {
-          const spokeUsage = spoke.usage;
-          return (
-            <ListSection
-              key={`hub-spoke:${spoke.memberId}`}
-              testID={`mobile-usage-hub-spoke-${spoke.memberId}`}
-              title={hubSpokeLabel(spoke)}
-            >
-              {spoke.stale ? (
-                <Text style={styles.note} testID={`mobile-usage-hub-spoke-stale-${spoke.memberId}`}>
-                  Cached usage — this computer is currently disconnected.
-                </Text>
-              ) : null}
-              {spokeUsage.status === "loading" ? (
-                <Text style={styles.note}>{MOBILE_COPY.usageLoading}</Text>
-              ) : spokeUsage.status === "refused" ? (
-                <Text style={styles.note}>{MOBILE_COPY.usageRefused}</Text>
-              ) : spokeUsage.status === "unavailable" ? (
-                <Text style={styles.note}>{spokeUsage.message}</Text>
-              ) : spokeUsage.accounts.length === 0 ? (
-                <Text style={styles.note}>{MOBILE_COPY.usageNoAccounts}</Text>
-              ) : (
-                spokeUsage.accounts.map((account, index) =>
-                  accountBlock(
-                    spoke.memberId,
-                    account,
-                    spokeUsage.names,
-                    index === spokeUsage.accounts.length - 1,
-                  ),
-                )
-              )}
-            </ListSection>
-          );
-        })}
-        {widget.supported ? (
-          <ListSection
-            footer={MOBILE_COPY.usageWidgetHint}
-            testID="mobile-usage-widget"
-            title={MOBILE_COPY.usageWidgetSection}
-          >
-            <View style={styles.widgetRow}>
-              <Text style={styles.widgetLabel}>{MOBILE_COPY.usageWidgetSwitch}</Text>
-              <ThemeSwitch
-                accessibilityLabel={MOBILE_COPY.usageWidgetSwitch}
-                onValueChange={changeWidget}
-                testID="mobile-usage-widget-switch"
-                value={widgetOn}
-              />
-            </View>
-          </ListSection>
-        ) : null}
       </PageScroll>
     </ScreenBody>
   );

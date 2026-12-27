@@ -198,6 +198,113 @@ describe("GitService", () => {
     );
   });
 
+  it("merges no run for a request that lost its access while it waited its turn", async () => {
+    const mergeBranch = vi.fn(async () => ({ status: "applied" as const }));
+    const observation = { ...readyObservation(), changedPaths: [] };
+    let release!: () => void;
+    const ahead = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const observe = vi
+      .fn(async () => observation)
+      .mockImplementationOnce(async () => {
+        await ahead;
+        return observation;
+      });
+    const service = new GitService({ observe }, { ...mutationPort(), mergeBranch });
+    let allowed = true;
+    const base = { checkoutId: "checkout-1", checkoutRoot: "/repo", current: () => allowed };
+    const first = service.stage({ ...base, paths: ["file.txt"], expectedStateToken: "stale" });
+    const queued = service.mergeBranch({ ...base, branch: "run/one" });
+    allowed = false;
+    release();
+    await first;
+    await expect(queued).resolves.toEqual({ status: "rejected", reason: "stale-state" });
+    expect(mergeBranch).not.toHaveBeenCalled();
+    allowed = true;
+    await expect(service.mergeBranch({ ...base, branch: "run/one" })).resolves.toMatchObject({
+      status: "applied",
+    });
+  });
+
+  it("starts nothing for a request that lost its access while it waited its turn", async () => {
+    const staged = { path: "file.txt", index: "M", worktree: " " };
+    const observation = { ...readyObservation(), stagedSummary: [staged] };
+    const stale = { status: "rejected", reason: "stale-state" };
+    for (const kind of ["stage", "unstage", "discard", "commit", "push"] as const) {
+      const mutation = mutationPort();
+      let release!: () => void;
+      const ahead = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const observe = vi
+        .fn(async () => observation)
+        .mockImplementationOnce(async () => {
+          await ahead;
+          return observation;
+        });
+      const service = new GitService({ observe }, mutation);
+      let allowed = true;
+      const base = {
+        checkoutId: "checkout-1",
+        checkoutRoot: "/repo",
+        expectedStateToken: observation.stateToken,
+        current: () => allowed,
+      };
+      const first = service.stage({ ...base, paths: ["file.txt"], expectedStateToken: "stale" });
+      const queued =
+        kind === "commit"
+          ? service.commit({ ...base, message: "commit", stagedSummary: [staged] })
+          : kind === "push"
+            ? service.push({
+                ...base,
+                remote: "origin",
+                localRef: "refs/heads/main",
+                remoteRef: "refs/heads/main",
+                confirmation: { remote: "origin", refspec: "refs/heads/main:refs/heads/main" },
+                expectedHeadOid: headOid,
+                authority: "approved",
+              })
+            : service[kind]({ ...base, paths: ["file.txt"] });
+      allowed = false;
+      release();
+      await first;
+      await expect(queued, kind).resolves.toEqual(stale);
+      expect(mutation[kind], kind).not.toHaveBeenCalled();
+    }
+  });
+
+  it("asks once more as a push and a commit start", async () => {
+    const staged = { path: "file.txt", index: "M", worktree: " " };
+    const observation = { ...readyObservation(), stagedSummary: [staged] };
+    const mutation = mutationPort();
+    const service = new GitService({ observe: async () => observation }, mutation);
+    let allowed = true;
+    const base = {
+      checkoutId: "checkout-1",
+      checkoutRoot: "/repo",
+      expectedStateToken: observation.stateToken,
+      current: () => allowed,
+    };
+    await service.commit({ ...base, message: "commit", stagedSummary: [staged] });
+    await service.push({
+      ...base,
+      remote: "origin",
+      localRef: "refs/heads/main",
+      remoteRef: "refs/heads/main",
+      confirmation: { remote: "origin", refspec: "refs/heads/main:refs/heads/main" },
+      expectedHeadOid: headOid,
+      authority: "approved",
+    });
+    for (const write of [mutation.commit, mutation.push]) {
+      allowed = true;
+      const [sent] = write.mock.lastCall as unknown as [{ readonly beforeWrite: () => boolean }];
+      expect(sent.beforeWrite()).toBe(true);
+      allowed = false;
+      expect(sent.beforeWrite()).toBe(false);
+    }
+  });
+
   it("requires approval or Full access and a named branch with an observed confirmed remote", async () => {
     const observation = readyObservation();
     const mutation = mutationPort();
@@ -933,6 +1040,46 @@ describe("GitService", () => {
       { checkoutRoot: "/repo", branch: "feature", dirty: "refuse", current: admission },
       undefined,
     );
+  });
+
+  it("makes a branch only under the token the commit form read and while still admitted", async () => {
+    const observation = readyObservation();
+    const applied = { status: "applied" as const, oid: "b".repeat(40), branch: "fresh" };
+    const createBranch = vi.fn(async () => applied);
+    const observe = vi.fn(async () => observation);
+    const service = new GitService({ observe }, { ...mutationPort(), createBranch });
+    const base = {
+      checkoutId: "checkout-1",
+      checkoutRoot: "/repo",
+      branch: "fresh",
+      expectedStateToken: observation.stateToken,
+    };
+
+    for (const refused of [{ expectedStateToken: "stale" }, { current: () => false }])
+      await expect(service.createBranch({ ...base, ...refused })).resolves.toEqual({
+        status: "rejected",
+        reason: "stale-state",
+      });
+    const unborn = new GitService(
+      {
+        observe: async () => ({ ...observation, head: { kind: "unborn" as const, name: "main" } }),
+      },
+      { ...mutationPort(), createBranch },
+    );
+    await expect(unborn.createBranch(base)).resolves.toEqual({
+      status: "rejected",
+      reason: "invalid-commit",
+    });
+    expect(createBranch).not.toHaveBeenCalled();
+
+    await expect(service.createBranch(base)).resolves.toEqual(applied);
+    expect(createBranch).toHaveBeenCalledWith(
+      { checkoutRoot: "/repo", branch: "fresh" },
+      undefined,
+    );
+    await expect(new GitService({ observe }, mutationPort()).createBranch(base)).resolves.toEqual({
+      status: "unavailable",
+    });
   });
 
   it("pulls only the checked-out branch from the observation the person saw", async () => {

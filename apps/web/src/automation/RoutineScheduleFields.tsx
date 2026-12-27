@@ -1,200 +1,28 @@
-import { localInputFromUtcInstant, utcInstantFromLocalInput } from "../lib/localDateTime";
 import {
-  DEFAULT_AUTOMATION_FILE_START_LIMIT,
   MAX_AUTOMATION_INTERVAL_MINUTES,
   MIN_AUTOMATION_INTERVAL_MINUTES,
   type AutomationEventSourceChoice,
   type AutomationMissedRunPolicy,
-  type AutomationTrigger,
 } from "@octant/contracts";
+import {
+  ROUTINE_WEEKDAY_OPTIONS,
+  routineMissedRunOptions,
+  routineScheduleKindOptions,
+  supportedTimeZones,
+  type RoutineScheduleFormState,
+} from "@octant/domain/routine-schedule-form";
 import { useId } from "react";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { RoutineFileArrivalFields } from "./RoutineFileArrivalFields";
 import { RoutineEventFields } from "./RoutineEventFields";
-import type { AutomationTriggerFormValue } from "./automationCenterModel";
 
 /**
  * The schedule and missed-run fields of a routine, shared by the Automation
  * Center editor and the form a thread's Environment opens, so a schedule reads
  * and validates the same wherever a person sets one.
  */
-export interface RoutineScheduleFormState {
-  readonly integrationId: string;
-  readonly sourceId: string;
-  readonly sourceLabel: string;
-  readonly sourceIdentity: string;
-  readonly eventFilters: Readonly<Record<string, string>>;
-  readonly pollMinutes: string;
-  readonly kind: AutomationTriggerFormValue["kind"];
-  readonly onceLocal: string;
-  readonly anchorLocal: string;
-  readonly intervalMinutes: string;
-  readonly weekdays: ReadonlySet<number>;
-  readonly localTime: string;
-  readonly timeZone: string;
-  readonly fileDirectory: string;
-  readonly fileExtensions: string;
-  readonly fileExclusions: string;
-  readonly settleSeconds: string;
-  readonly automaticStartLimit: string;
-  /** Events that may wait before the routine needs Review; empty means no limit. */
-  readonly pendingLimit: string;
-}
-
-export { localInputFromUtcInstant, utcInstantFromLocalInput };
-
-const weekdayOptions = [
-  { value: 1, label: "Mon" },
-  { value: 2, label: "Tue" },
-  { value: 3, label: "Wed" },
-  { value: 4, label: "Thu" },
-  { value: 5, label: "Fri" },
-  { value: 6, label: "Sat" },
-  { value: 7, label: "Sun" },
-] as const;
-
-function supportedTimeZones(): readonly string[] {
-  try {
-    return Intl.supportedValuesOf("timeZone");
-  } catch {
-    return [];
-  }
-}
-
-export function initialRoutineScheduleState(
-  initial: AutomationTrigger | undefined,
-  defaults: Partial<RoutineScheduleFormState> = {},
-): RoutineScheduleFormState {
-  const base: RoutineScheduleFormState = {
-    integrationId: "",
-    sourceId: "",
-    sourceLabel: "",
-    sourceIdentity: "",
-    eventFilters: {},
-    pollMinutes: "1",
-    kind: "once",
-    fileDirectory: "",
-    fileExtensions: "",
-    fileExclusions: "",
-    settleSeconds: "5",
-    automaticStartLimit: String(DEFAULT_AUTOMATION_FILE_START_LIMIT),
-    pendingLimit: "",
-    onceLocal: "",
-    anchorLocal: "",
-    intervalMinutes: "60",
-    weekdays: new Set<number>(),
-    localTime: "09:00",
-    timeZone: "",
-    ...defaults,
-  };
-  if (initial === undefined) return base;
-  switch (initial.kind) {
-    case "integration-event":
-      return {
-        ...base,
-        kind: initial.kind,
-        integrationId: initial.integrationId,
-        sourceId: initial.sourceId,
-        sourceLabel: initial.sourceLabel ?? "",
-        sourceIdentity: initial.sourceIdentity ?? "",
-        eventFilters: initial.filters,
-        pollMinutes: String(initial.pollMinutes),
-        automaticStartLimit:
-          initial.automaticStartLimit === undefined ? "" : String(initial.automaticStartLimit),
-        pendingLimit: initial.pendingLimit === undefined ? "" : String(initial.pendingLimit),
-      };
-    case "file-arrival":
-      return {
-        ...base,
-        kind: "file-arrival",
-        fileDirectory: initial.directory,
-        fileExtensions: initial.includeExtensions.join(", "),
-        fileExclusions: initial.excludeDirectories.join(", "),
-        settleSeconds: String(initial.settleSeconds),
-        automaticStartLimit: String(initial.automaticStartLimit),
-      };
-    case "once":
-      return {
-        ...base,
-        kind: "once",
-        onceLocal: localInputFromUtcInstant(initial.scheduledAt),
-      };
-    case "interval":
-      return {
-        ...base,
-        kind: "interval",
-        anchorLocal: localInputFromUtcInstant(initial.anchorAt),
-        intervalMinutes: String(initial.intervalMinutes),
-      };
-    case "weekly-local":
-      return {
-        ...base,
-        kind: "weekly-local",
-        weekdays: new Set(initial.weekdays),
-        localTime: initial.localTime,
-        timeZone: initial.timeZone,
-      };
-    case "thread-finished":
-      return base;
-  }
-}
-
-export function routineScheduleFormValue(
-  trigger: RoutineScheduleFormState,
-): AutomationTriggerFormValue {
-  switch (trigger.kind) {
-    case "integration-event":
-      return {
-        kind: "integration-event",
-        integrationId: trigger.integrationId,
-        sourceId: trigger.sourceId,
-        filters: trigger.eventFilters,
-        pollMinutes: Number(trigger.pollMinutes),
-        // An empty field is no limit.
-        ...(trigger.automaticStartLimit.trim() === ""
-          ? {}
-          : { automaticStartLimit: Number(trigger.automaticStartLimit) }),
-        ...(trigger.pendingLimit.trim() === ""
-          ? {}
-          : { pendingLimit: Number(trigger.pendingLimit) }),
-        ...(trigger.sourceIdentity === "" ? {} : { sourceIdentity: trigger.sourceIdentity }),
-        ...(trigger.sourceLabel === "" ? {} : { sourceLabel: trigger.sourceLabel }),
-      };
-    case "file-arrival":
-      return {
-        kind: "file-arrival",
-        directory: trigger.fileDirectory.trim(),
-        includeExtensions: trigger.fileExtensions
-          .split(",")
-          .map((value) => value.trim().toLowerCase().replace(/^\./, ""))
-          .filter((value) => value !== ""),
-        excludeDirectories: trigger.fileExclusions
-          .split(",")
-          .map((value) => value.trim())
-          .filter((value) => value !== ""),
-        settleSeconds: Number(trigger.settleSeconds),
-        automaticStartLimit: Number(trigger.automaticStartLimit),
-      };
-    case "once":
-      return { kind: "once", scheduledAt: utcInstantFromLocalInput(trigger.onceLocal) ?? "" };
-    case "interval":
-      return {
-        kind: "interval",
-        anchorAt: utcInstantFromLocalInput(trigger.anchorLocal) ?? "",
-        intervalMinutes: Number(trigger.intervalMinutes),
-      };
-    case "weekly-local":
-      return {
-        kind: "weekly-local",
-        weekdays: [...trigger.weekdays],
-        localTime: trigger.localTime,
-        timeZone: trigger.timeZone.trim(),
-      };
-  }
-}
-
 export function RoutineScheduleFields(props: {
   readonly fileMode?: "work" | "code";
   readonly workflow?: boolean;
@@ -234,24 +62,14 @@ export function RoutineScheduleFields(props: {
               kind: value as RoutineScheduleFormState["kind"],
             }))
           }
-          options={[
-            props.onceUnavailableReason === undefined
-              ? { id: "once", label: "Run once" }
-              : {
-                  id: "once",
-                  label: "Run once",
-                  disabled: true,
-                  disabledReason: props.onceUnavailableReason,
-                },
-            { id: "interval", label: "Repeat on an interval" },
-            { id: "weekly-local", label: "Weekly on chosen days" },
-            ...(props.allowFileArrivals
-              ? [{ id: "file-arrival", label: "When files arrive or change" }]
-              : []),
-            ...(props.allowIntegrationEvents
-              ? [{ id: "integration-event", label: "When an integration event arrives" }]
-              : []),
-          ]}
+          options={routineScheduleKindOptions({
+            fileArrivals: props.allowFileArrivals === true,
+            integrationEvents: props.allowIntegrationEvents === true,
+          }).map((option) =>
+            option.id === "once" && props.onceUnavailableReason !== undefined
+              ? { ...option, disabled: true, disabledReason: props.onceUnavailableReason }
+              : option,
+          )}
           value={trigger.kind}
         />
       </div>
@@ -325,7 +143,7 @@ export function RoutineScheduleFields(props: {
         <>
           <fieldset className="automation-editor__field automation-editor__weekdays">
             <legend>Weekdays</legend>
-            {weekdayOptions.map((weekday) => (
+            {ROUTINE_WEEKDAY_OPTIONS.map((weekday) => (
               <label className="automation-editor__weekday check" key={weekday.value}>
                 <OctantCheckbox
                   checked={trigger.weekdays.has(weekday.value)}
@@ -386,22 +204,7 @@ export function RoutineScheduleFields(props: {
           onValueChange={(value) =>
             props.onMissedRunPolicyChange(value as AutomationMissedRunPolicy)
           }
-          options={[
-            {
-              id: "skip",
-              label:
-                trigger.kind === "file-arrival"
-                  ? "Skip net changes after a coverage gap"
-                  : "Skip missed runs",
-            },
-            {
-              id: "run-once",
-              label:
-                trigger.kind === "file-arrival"
-                  ? "Run one surviving final-state batch after a gap"
-                  : "Run the newest missed occurrence once",
-            },
-          ]}
+          options={routineMissedRunOptions(trigger.kind)}
           value={props.missedRunPolicy}
         />
       </div>

@@ -1,4 +1,5 @@
 import { createMobileMockScenario, type MobileMockScenario } from "../dev/mobileMockScenario";
+import { t } from "../language/translate";
 
 /**
  * A fresh sample workspace per visit, placed at the device's time; no stored
@@ -7,7 +8,7 @@ import { createMobileMockScenario, type MobileMockScenario } from "../dev/mobile
 export function createOfflineMobileDemo(): MobileMockScenario {
   return {
     ...createMobileMockScenario("full", { clock: () => new Date() }),
-    label: "Offline demo",
+    label: t("Offline demo"),
     offlineDemo: true,
   };
 }

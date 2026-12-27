@@ -6,6 +6,7 @@ import {
   type RemoteThreadSurfaceKind,
   type RemoteThreadSurfaceReach,
 } from "@octant/client-runtime";
+import { t } from "../language/translate";
 
 /**
  * The surfaces this device can actually fill. A surface the host would allow but
@@ -67,7 +68,7 @@ export function listMobileThreadSurfaces(input: {
 }
 
 function conversationLabel(mode: MobileInboxMode): string {
-  return mode === "chat" ? "Chat" : "Thread";
+  return mode === "chat" ? t("Chat") : t("Thread");
 }
 
 /**
@@ -77,10 +78,10 @@ function conversationLabel(mode: MobileInboxMode): string {
  */
 export function browserSurfaceReachNote(reach: RemoteThreadSurfaceReach): string {
   if (reach === "interactive") {
-    return "Tap to click in this page. Typing and opening new pages stay on the computer.";
+    return t("Tap to click in this page. Typing and opening new pages stay on the computer.");
   }
-  if (reach === "read-only") return "Watching only. Acting in this page stays on the computer.";
-  return "This host does not share its browser with paired devices.";
+  if (reach === "read-only") return t("Watching only. Acting in this page stays on the computer.");
+  return t("This host does not share its browser with paired devices.");
 }
 
 /** The line under a browser view, describing the picture rather than guessing at it. */
@@ -90,12 +91,12 @@ export function browserSurfaceStatusNote(input: {
   readonly url?: string;
 }): string {
   if (input.status === "unavailable") {
-    return "This host does not share its browser with paired devices.";
+    return t("This host does not share its browser with paired devices.");
   }
-  if (input.status === "idle") return "No browser is running for this thread.";
-  if (input.status === "waiting") return "Waiting for the computer to capture this page.";
-  const where = input.url ?? "this page";
-  return input.stale ? `${where} · the computer has moved on since this picture` : where;
+  if (input.status === "idle") return t("No browser is running for this thread.");
+  if (input.status === "waiting") return t("Waiting for the computer to capture this page.");
+  const where = input.url ?? t("this page");
+  return input.stale ? t`${where} · the computer has moved on since this picture` : where;
 }
 
 /**
@@ -111,6 +112,6 @@ export function conversationComposerAccess(surfaces: ReadonlyArray<MobileThreadS
   if (reach === "interactive") return { editable: true };
   return {
     editable: false,
-    reason: "Watching only. Replying to this thread stays on the computer.",
+    reason: t("Watching only. Replying to this thread stays on the computer."),
   };
 }

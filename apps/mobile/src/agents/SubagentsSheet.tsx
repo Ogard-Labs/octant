@@ -22,6 +22,7 @@ import {
   type SubagentTone,
 } from "./subagentsPresentation";
 import type { ThreadSubagents } from "./useThreadSubagents";
+import { tShared } from "../language/translate";
 
 function useNow(ticking: boolean): number {
   const [now, setNow] = useState(() => Date.now());
@@ -277,7 +278,7 @@ export function SubagentsSheet(props: {
                 { borderColor: colors.hairline, color: colors.textPrimary },
               ]}
               testID="mobile-subagent-note"
-              value={note}
+              value={tShared(note)}
             />
             {over > 0 ? (
               <Text style={[styles.meta, { color: colors.danger }]}>
@@ -338,7 +339,7 @@ export function SubagentsSheet(props: {
       <ScrollView contentContainerStyle={styles.content}>
         {notice === undefined ? null : (
           <Text style={[styles.notice, { color: colors.danger }]} testID="mobile-subagent-notice">
-            {notice}
+            {tShared(notice)}
           </Text>
         )}
         {open !== undefined ? (

@@ -12,13 +12,14 @@ import { BottomSheet } from "../ui/BottomSheet";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { SegmentedControl } from "../ui/SegmentedControl";
 import { ToolButton } from "../ui/ToolButton";
+import { t, tShared } from "../language/translate";
 
 const choices = [
-  ["completion", "Work finishes"],
-  ["failure", "Work fails"],
-  ["input", "Input or approval is needed"],
-  ["merge-ready", "A PR is ready to merge"],
-  ["elapsed", "Still running after…"],
+  ["completion", t("Work finishes")],
+  ["failure", t("Work fails")],
+  ["input", t("Input or approval is needed")],
+  ["merge-ready", t("A PR is ready to merge")],
+  ["elapsed", t("Still running after…")],
 ] as const;
 
 export function TaskFollowSheet(props: {
@@ -46,11 +47,11 @@ export function TaskFollowSheet(props: {
         result.status === "update-host" ||
         (result.status === "ready" && result.push.taskFollows === undefined)
       ) {
-        setNotice("Update Octant on this computer to follow a task.");
+        setNotice(t("Update Octant on this computer to follow a task."));
         return;
       }
       if (result.status !== "ready") {
-        setNotice("Reconnect to this computer and check your access.");
+        setNotice(t("Reconnect to this computer and check your access."));
         return;
       }
       const { push } = result;
@@ -63,15 +64,15 @@ export function TaskFollowSheet(props: {
         if (condition?.kind === "elapsed") setMinutes(condition.minutes);
       }
       if (!mobileNotificationPort.available)
-        setNotice("This build can’t receive phone notifications.");
+        setNotice(t("This build can’t receive phone notifications."));
       else if (
         !follows ||
         push.status !== "available" ||
         push.platforms?.[mobileNotificationPort.platform] === false
       )
-        setNotice("Turn on phone notifications for this computer in Settings first.");
+        setNotice(t("Turn on phone notifications for this computer in Settings first."));
       else if (permission !== "granted")
-        setNotice("Allow notifications for Octant on this phone first.");
+        setNotice(t("Allow notifications for Octant on this phone first."));
     });
     return () => {
       current = false;
@@ -87,7 +88,9 @@ export function TaskFollowSheet(props: {
       await saveMobileTaskFollow(transport, revision, threadId, condition);
       setVisible(false);
     } catch {
-      setNotice("Couldn’t confirm this change. Reopen Follow a task to check the latest choice.");
+      setNotice(
+        t("Couldn’t confirm this change. Reopen Follow a task to check the latest choice."),
+      );
       setRevision(undefined);
       setPending(false);
     }
@@ -95,7 +98,7 @@ export function TaskFollowSheet(props: {
   const showChoices = revision && !notice;
   return (
     <BottomSheet
-      title="Follow a task"
+      title={t("Follow a task")}
       visible={visible}
       dismissible={!pending}
       onClose={() => setVisible(false)}
@@ -106,15 +109,21 @@ export function TaskFollowSheet(props: {
       <ScrollView contentContainerStyle={{ paddingTop: space.sm, paddingBottom: space.md }}>
         {showChoices ? (
           <ListSection
-            title="Notify this phone when"
-            footer={`This phone will only alert for your choice on this thread. Normal alerts resume after the first match. Your notification settings still apply.${mode === "code" ? " PR checks and readiness update when the computer refreshes linked PRs." : ""}`}
+            title={t("Notify this phone when")}
+            footer={
+              mode === "code"
+                ? t`This phone will only alert for your choice on this thread. Normal alerts resume after the first match. Your notification settings still apply. PR checks and readiness update when the computer refreshes linked PRs.`
+                : t`This phone will only alert for your choice on this thread. Normal alerts resume after the first match. Your notification settings still apply.`
+            }
           >
             {choices.map(([kind, label]) =>
               kind === "merge-ready" && mode !== "code" ? null : (
                 <ListRow
                   key={kind}
                   label={
-                    kind === "failure" && mode === "code" ? "Work, tests or PR checks fail" : label
+                    kind === "failure" && mode === "code"
+                      ? t("Work, tests or PR checks fail")
+                      : label
                   }
                   testID={`mobile-follow-${kind}`}
                   disabled={pending}
@@ -129,7 +138,7 @@ export function TaskFollowSheet(props: {
                 <SegmentedControl
                   options={[5, 15, 30, 60].map((value) => ({
                     id: String(value),
-                    label: `${value} min`,
+                    label: t`${value} min`,
                   }))}
                   selected={String(minutes)}
                   onSelect={(id) => {
@@ -142,7 +151,7 @@ export function TaskFollowSheet(props: {
             ) : null}
           </ListSection>
         ) : (
-          <ListNote text={notice ?? "Checking phone notifications…"} last />
+          <ListNote text={tShared(notice) ?? t("Checking phone notifications…")} last />
         )}
         <View
           style={{
@@ -155,7 +164,7 @@ export function TaskFollowSheet(props: {
         >
           {active && revision ? (
             <ToolButton
-              label="Stop following"
+              label={t("Stop following")}
               onPress={() => void save(null)}
               disabled={pending}
               testID="mobile-follow-stop"
@@ -164,7 +173,7 @@ export function TaskFollowSheet(props: {
           {showChoices ? (
             <ToolButton
               primary
-              label={active ? "Save change" : "Follow"}
+              label={active ? t("Save change") : t("Follow")}
               disabled={pending || unchanged}
               onPress={() =>
                 void save(choice === "elapsed" ? { kind: choice, minutes } : { kind: choice })

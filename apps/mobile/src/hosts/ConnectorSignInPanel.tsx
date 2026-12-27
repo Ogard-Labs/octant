@@ -15,6 +15,7 @@ import {
   space as mobileSpacing,
   typography as mobileTypography,
 } from "../../design-system/tokens";
+import { t, tShared } from "../language/translate";
 
 export interface ConnectorSignInPanelProps {
   readonly transport: MobileRemoteTransport | undefined;
@@ -171,8 +172,9 @@ export function ConnectorSignInPanel(props: ConnectorSignInPanelProps) {
               ...current,
               [key]: {
                 kind: "status-unavailable",
-                message:
+                message: t(
                   "Sign-in status is unavailable. Check sign-in or cancel this attempt when the host is available.",
+                ),
               },
             };
           }
@@ -186,8 +188,9 @@ export function ConnectorSignInPanel(props: ConnectorSignInPanelProps) {
               ...current,
               [key]: {
                 kind: "sign-out-pending",
-                message:
+                message: t(
                   "Sign-out is not confirmed. Finish signing out when the host is available.",
+                ),
               },
             };
           }
@@ -202,8 +205,9 @@ export function ConnectorSignInPanel(props: ConnectorSignInPanelProps) {
               ...current,
               [key]: {
                 kind: "cancel-pending",
-                message:
+                message: t(
                   "Sign-in cancellation is not confirmed. Try Cancel sign-in again when the host is available.",
+                ),
               },
             };
           }
@@ -212,7 +216,7 @@ export function ConnectorSignInPanel(props: ConnectorSignInPanelProps) {
             [key]: {
               kind: "refused",
               reason: "unavailable",
-              message: "Sign-in is unavailable right now.",
+              message: t("Sign-in is unavailable right now."),
             },
           };
         });
@@ -275,7 +279,7 @@ export function ConnectorSignInPanel(props: ConnectorSignInPanelProps) {
         if (!mounted.current) return;
         setRelayErrors((current) => ({
           ...current,
-          [key]: "Could not send that callback address. Try again or cancel sign-in.",
+          [key]: t("Could not send that callback address. Try again or cancel sign-in."),
         }));
         setPollNonce((count) => count + 1);
       } finally {
@@ -364,8 +368,8 @@ export function ConnectorSignInPanel(props: ConnectorSignInPanelProps) {
     return (
       <Text style={styles.detail} testID="mobile-connector-none">
         {reading === "failed"
-          ? "This computer's connectors could not be read."
-          : "No connector on this computer needs you to sign in."}
+          ? t("This computer's connectors could not be read.")
+          : t("No connector on this computer needs you to sign in.")}
       </Text>
     );
   }
@@ -384,7 +388,7 @@ export function ConnectorSignInPanel(props: ConnectorSignInPanelProps) {
             <Text style={styles.serverName}>{server.serverName}</Text>
             {view.kind === "signed-in" ? (
               <>
-                <Text style={styles.detail}>Signed in through {view.issuer}</Text>
+                <Text style={styles.detail}>{t`Signed in through ${view.issuer}`}</Text>
                 <View style={styles.actions}>
                   <Pressable
                     accessibilityRole="button"
@@ -392,15 +396,15 @@ export function ConnectorSignInPanel(props: ConnectorSignInPanelProps) {
                     onPress={() => void sendSignIn(server, "sign-out")}
                     style={styles.secondaryButton}
                   >
-                    <Text style={styles.secondaryButtonText}>Sign out</Text>
+                    <Text style={styles.secondaryButtonText}>{t("Sign out")}</Text>
                   </Pressable>
                 </View>
               </>
             ) : view.kind === "awaiting-device-code" ? (
               <>
-                <Text style={styles.detail}>
-                  Confirm this code at {view.issuerHost} ({view.verificationUri}):
-                </Text>
+                <Text
+                  style={styles.detail}
+                >{t`Confirm this code at ${view.issuerHost} (${view.verificationUri}):`}</Text>
                 <Text selectable style={styles.code} testID="mobile-connector-user-code">
                   {view.userCode}
                 </Text>
@@ -414,7 +418,7 @@ export function ConnectorSignInPanel(props: ConnectorSignInPanelProps) {
                     style={styles.primaryButton}
                     testID="mobile-connector-open-verify"
                   >
-                    <Text style={styles.primaryButtonText}>Open verification page</Text>
+                    <Text style={styles.primaryButtonText}>{t("Open verification page")}</Text>
                   </Pressable>
                   <Pressable
                     accessibilityRole="button"
@@ -422,7 +426,7 @@ export function ConnectorSignInPanel(props: ConnectorSignInPanelProps) {
                     onPress={() => void sendSignIn(server, "sign-out")}
                     style={styles.secondaryButton}
                   >
-                    <Text style={styles.secondaryButtonText}>Cancel sign-in</Text>
+                    <Text style={styles.secondaryButtonText}>{t("Cancel sign-in")}</Text>
                   </Pressable>
                 </View>
               </>
@@ -430,8 +434,10 @@ export function ConnectorSignInPanel(props: ConnectorSignInPanelProps) {
               <>
                 <Text style={styles.detail}>
                   {view.relayable === true
-                    ? "Open the sign-in page, then copy the localhost callback address your browser lands on and paste it here."
-                    : "Finish signing in in your browser."}
+                    ? t(
+                        "Open the sign-in page, then copy the localhost callback address your browser lands on and paste it here.",
+                      )
+                    : t("Finish signing in in your browser.")}
                 </Text>
                 <View style={styles.actions}>
                   <Pressable
@@ -441,13 +447,13 @@ export function ConnectorSignInPanel(props: ConnectorSignInPanelProps) {
                     style={styles.primaryButton}
                     testID="mobile-connector-open-auth"
                   >
-                    <Text style={styles.primaryButtonText}>Open sign-in page</Text>
+                    <Text style={styles.primaryButtonText}>{t("Open sign-in page")}</Text>
                   </Pressable>
                 </View>
                 {view.relayable === true ? (
                   <>
                     <TextInput
-                      accessibilityLabel="Callback address"
+                      accessibilityLabel={t("Callback address")}
                       autoCapitalize="none"
                       autoCorrect={false}
                       editable={!busy}
@@ -462,7 +468,7 @@ export function ConnectorSignInPanel(props: ConnectorSignInPanelProps) {
                     />
                     {relayError === undefined ? null : (
                       <Text style={styles.errorText} testID="mobile-connector-relay-error">
-                        {relayError}
+                        {tShared(relayError)}
                       </Text>
                     )}
                     <View style={styles.actions}>
@@ -473,7 +479,7 @@ export function ConnectorSignInPanel(props: ConnectorSignInPanelProps) {
                         style={styles.primaryButton}
                         testID="mobile-connector-relay-submit"
                       >
-                        <Text style={styles.primaryButtonText}>Finish sign-in</Text>
+                        <Text style={styles.primaryButtonText}>{t("Finish sign-in")}</Text>
                       </Pressable>
                       <Pressable
                         accessibilityRole="button"
@@ -481,7 +487,7 @@ export function ConnectorSignInPanel(props: ConnectorSignInPanelProps) {
                         onPress={() => void sendSignIn(server, "sign-out")}
                         style={styles.secondaryButton}
                       >
-                        <Text style={styles.secondaryButtonText}>Cancel sign-in</Text>
+                        <Text style={styles.secondaryButtonText}>{t("Cancel sign-in")}</Text>
                       </Pressable>
                     </View>
                   </>
@@ -493,16 +499,16 @@ export function ConnectorSignInPanel(props: ConnectorSignInPanelProps) {
                       onPress={() => void sendSignIn(server, "sign-out")}
                       style={styles.secondaryButton}
                     >
-                      <Text style={styles.secondaryButtonText}>Cancel sign-in</Text>
+                      <Text style={styles.secondaryButtonText}>{t("Cancel sign-in")}</Text>
                     </Pressable>
                   </View>
                 )}
               </>
             ) : view.kind === "client-setup-required" ? (
-              <Text style={styles.detail}>{view.message}</Text>
+              <Text style={styles.detail}>{tShared(view.message)}</Text>
             ) : view.kind === "status-unavailable" ? (
               <>
-                <Text style={styles.detail}>{view.message}</Text>
+                <Text style={styles.detail}>{tShared(view.message)}</Text>
                 <View style={styles.actions}>
                   <Pressable
                     accessibilityRole="button"
@@ -511,7 +517,7 @@ export function ConnectorSignInPanel(props: ConnectorSignInPanelProps) {
                     style={styles.primaryButton}
                     testID="mobile-connector-check-status"
                   >
-                    <Text style={styles.primaryButtonText}>Check sign-in</Text>
+                    <Text style={styles.primaryButtonText}>{t("Check sign-in")}</Text>
                   </Pressable>
                   <Pressable
                     accessibilityRole="button"
@@ -520,13 +526,13 @@ export function ConnectorSignInPanel(props: ConnectorSignInPanelProps) {
                     style={styles.secondaryButton}
                     testID="mobile-connector-cancel"
                   >
-                    <Text style={styles.secondaryButtonText}>Cancel sign-in</Text>
+                    <Text style={styles.secondaryButtonText}>{t("Cancel sign-in")}</Text>
                   </Pressable>
                 </View>
               </>
             ) : view.kind === "cancel-pending" || view.kind === "sign-out-pending" ? (
               <>
-                <Text style={styles.detail}>{view.message}</Text>
+                <Text style={styles.detail}>{tShared(view.message)}</Text>
                 <View style={styles.actions}>
                   <Pressable
                     accessibilityRole="button"
@@ -535,21 +541,23 @@ export function ConnectorSignInPanel(props: ConnectorSignInPanelProps) {
                     style={styles.secondaryButton}
                   >
                     <Text style={styles.secondaryButtonText}>
-                      {view.kind === "cancel-pending" ? "Cancel sign-in" : "Finish signing out"}
+                      {view.kind === "cancel-pending"
+                        ? t("Cancel sign-in")
+                        : t("Finish signing out")}
                     </Text>
                   </Pressable>
                 </View>
               </>
             ) : view.kind === "refused" && view.reason === "no-sign-in-offered" ? (
-              <Text style={styles.detail}>{view.message}</Text>
+              <Text style={styles.detail}>{tShared(view.message)}</Text>
             ) : (
               <>
                 <Text style={styles.detail}>
                   {view.kind === "refused"
-                    ? view.message
+                    ? tShared(view.message)
                     : view.kind === "sign-in-again"
-                      ? "Sign in again to reconnect."
-                      : "Not signed in"}
+                      ? t("Sign in again to reconnect.")
+                      : t("Not signed in")}
                 </Text>
                 <View style={styles.actions}>
                   <Pressable
@@ -560,7 +568,7 @@ export function ConnectorSignInPanel(props: ConnectorSignInPanelProps) {
                     testID={`mobile-connector-sign-in-${server.componentId}`}
                   >
                     <Text style={styles.primaryButtonText}>
-                      {view.kind === "sign-in-again" ? "Sign in again" : "Sign in"}
+                      {view.kind === "sign-in-again" ? t("Sign in again") : t("Sign in")}
                     </Text>
                   </Pressable>
                 </View>

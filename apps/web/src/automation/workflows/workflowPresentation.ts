@@ -7,7 +7,7 @@ import type {
 import type { StatusPresentation } from "@octant/theme/status-presentation";
 import { RUN_STATUS_PRESENTATION, WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
 import { elapsedLabel } from "../../lib/relativeTime";
-import { formatAutomationInstant } from "../automationCenterModel";
+import { formatAutomationInstant } from "@octant/domain/automation-center-model";
 
 export function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

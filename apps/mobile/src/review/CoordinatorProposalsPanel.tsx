@@ -20,6 +20,7 @@ import { useTheme } from "../../design-system/theme";
 import { radii, space, typography } from "../../design-system/tokens";
 import { AskCard, AskCardHead, AskWell } from "../surfaces/AskCard";
 import { AskSlot } from "../surfaces/AskSlot";
+import { t, tShared } from "../language/translate";
 
 type CoordinatorProposalProps =
   | {
@@ -71,7 +72,7 @@ export function CoordinatorProposalsPanel(props: CoordinatorProposalProps) {
     try {
       setMessage(await run());
     } catch {
-      setMessage("The decision reply was lost. Refresh before deciding again.");
+      setMessage(t("The decision reply was lost. Refresh before deciding again."));
     } finally {
       setBusy(false);
       setRevision((value) => value + 1);
@@ -87,7 +88,7 @@ export function CoordinatorProposalsPanel(props: CoordinatorProposalProps) {
           coordinator: props.thread,
         });
         if (approved.status !== "approved") return approved.message;
-        return "Worker approved and started.";
+        return t("Worker approved and started.");
       }
       if (item.mode === "code" && props.mode !== "work") {
         const approved = await approveCoordinatorProposal({
@@ -96,9 +97,9 @@ export function CoordinatorProposalsPanel(props: CoordinatorProposalProps) {
           coordinator: props.thread,
         });
         if (approved.status !== "approved") return approved.message;
-        return "Worker approved and started.";
+        return t("Worker approved and started.");
       }
-      return "This proposal could not be matched to the open coordinator.";
+      return t("This proposal could not be matched to the open coordinator.");
     });
 
   const decline = (item: ProposalItem) =>
@@ -108,13 +109,13 @@ export function CoordinatorProposalsPanel(props: CoordinatorProposalProps) {
           transport,
           entry: item.entry,
         });
-        return declined.status === "declined" ? "Worker declined." : declined.message;
+        return declined.status === "declined" ? t("Worker declined.") : declined.message;
       }
       const declined = await declineCoordinatorProposal({
         port: mobileCoordinatorProposalPort(transport),
         entry: item.entry,
       });
-      return declined.status === "declined" ? "Worker declined." : declined.message;
+      return declined.status === "declined" ? t("Worker declined.") : declined.message;
     });
 
   useEffect(() => {
@@ -199,20 +200,20 @@ export function CoordinatorProposalsPanel(props: CoordinatorProposalProps) {
           item.mode === "work"
             ? item.entry.proposal.workerOptions === undefined
               ? undefined
-              : accessLevelName(item.entry.proposal.workerOptions.access)
+              : tShared(accessLevelName(item.entry.proposal.workerOptions.access))
             : item.entry.proposal.workerOptions === undefined
               ? undefined
-              : accessLevelName(item.entry.proposal.workerOptions.executionPolicy);
+              : tShared(accessLevelName(item.entry.proposal.workerOptions.executionPolicy));
         return (
           <AskSlot key={String(proposal.id)}>
-            <AskCard accessibilityLabel={`Proposed worker: ${proposal.title}`}>
-              <AskCardHead kind="proposal" label="Worker · waiting for approval" />
+            <AskCard accessibilityLabel={t`Proposed worker: ${proposal.title}`}>
+              <AskCardHead kind="proposal" label={t("Worker · waiting for approval")} />
               <Text style={[styles.title, { color: colors.textStrong }]}>{proposal.title}</Text>
               <AskWell value={proposal.intent} />
               {requestedLevel === undefined ? null : (
-                <Text style={[styles.meta, { color: colors.textSecondary }]}>
-                  Requested level: {requestedLevel} or lower
-                </Text>
+                <Text
+                  style={[styles.meta, { color: colors.textSecondary }]}
+                >{t`Requested level: ${requestedLevel} or lower`}</Text>
               )}
               {props.actsAsHostPerson === true ? (
                 <View style={styles.actions}>
@@ -227,7 +228,7 @@ export function CoordinatorProposalsPanel(props: CoordinatorProposalProps) {
                     ]}
                   >
                     <Text style={[styles.secondaryLabel, { color: colors.textPrimary }]}>
-                      Decline
+                      {t("Decline")}
                     </Text>
                   </Pressable>
                   <Pressable
@@ -241,13 +242,13 @@ export function CoordinatorProposalsPanel(props: CoordinatorProposalProps) {
                     ]}
                   >
                     <Text style={[styles.primaryLabel, { color: colors.proceedLabel }]}>
-                      Approve and start
+                      {t("Approve and start")}
                     </Text>
                   </Pressable>
                 </View>
               ) : (
                 <Text style={[styles.meta, { color: colors.textSecondary }]}>
-                  Approve at a window on this computer.
+                  {t("Approve at a window on this computer.")}
                 </Text>
               )}
             </AskCard>
@@ -259,7 +260,7 @@ export function CoordinatorProposalsPanel(props: CoordinatorProposalProps) {
           accessibilityLiveRegion="polite"
           style={[styles.meta, { color: colors.textSecondary }]}
         >
-          {message}
+          {tShared(message)}
         </Text>
       )}
     </View>

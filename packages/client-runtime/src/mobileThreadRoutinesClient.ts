@@ -15,7 +15,7 @@ const ROUTINE_PAGE_LIMIT = 100;
  */
 const MAX_ROUTINE_PAGES = 10;
 
-/** One routine a thread set up, as a paired phone may show it: read only. */
+/** One routine a thread set up, as a paired phone shows it and may change it. */
 export interface MobileThreadRoutine {
   readonly id: string;
   readonly name: string;
@@ -24,6 +24,8 @@ export interface MobileThreadRoutine {
   readonly nextDueAt: string | null;
   /** A one-time turn sent back into this thread, not a new thread. */
   readonly followUp: boolean;
+  /** What a change to it carries, so one made elsewhere since is not overwritten. */
+  readonly version: number;
 }
 
 /**
@@ -44,10 +46,8 @@ export type MobileThreadRoutinesResult =
 
 /**
  * The enabled and paused routines this thread created or follows up with, read
- * from the host over the paired session. A paired device may read routines
- * (the remote route policy classifies the read as a Project overview); it
- * changes none of them here, because resuming or editing a routine stays with
- * a window on the computer. A routine the Project lists for another thread is
+ * from the host over the paired session. The host decides which of them this
+ * device may read and change. A routine the Project lists for another thread is
  * left out, and so is a follow-up whose one run has started. A refused or
  * failed read comes back as a value and never throws.
  */
@@ -114,6 +114,7 @@ export async function loadMobileThreadRoutines(
       paused: item.lifecycle === "paused",
       nextDueAt: item.nextDueAt,
       followUp: automationIsFollowUp(item),
+      version: item.version,
     }));
   return truncated ? { status: "truncated", routines } : { status: "loaded", routines };
 }

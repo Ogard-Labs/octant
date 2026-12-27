@@ -15,34 +15,35 @@ import { AskSlot } from "../surfaces/AskSlot";
 import { BottomSheet } from "../ui/BottomSheet";
 import { Text, TextInput } from "../ui/Text";
 import type { CoordinatorPlaybooksState, WaitingPlaybookAsk } from "./useCoordinatorPlaybooks";
+import { t, tShared } from "../language/translate";
 
 const STEP_STATE_WORDS: Readonly<Record<PlaybookRunStepState["status"], string>> = {
-  pending: "Not started",
-  running: "Working",
-  "waiting-for-person": "Needs you",
-  done: "Finished",
-  unanswered: "Unanswered",
-  failed: "Failed",
+  pending: t("Not started"),
+  running: t("Working"),
+  "waiting-for-person": t("Needs you"),
+  done: t("Finished"),
+  unanswered: t("Unanswered"),
+  failed: t("Failed"),
 };
 
 const RESULT_SOURCE_WORDS: Readonly<
   Record<NonNullable<PlaybookRunStepState["resultSource"]>, string>
 > = {
-  helper: "result from a helper",
-  coordinator: "result from the coordinator",
-  person: "answered by you",
-  agent: "answered by an agent",
+  helper: t("result from a helper"),
+  coordinator: t("result from the coordinator"),
+  person: t("answered by you"),
+  agent: t("answered by an agent"),
 };
 
 function stepStateText(state: PlaybookRunStepState | undefined): string {
   const status = state?.status ?? "pending";
   const parts = [STEP_STATE_WORDS[status]];
   if (state?.resultSource !== undefined) parts.push(RESULT_SOURCE_WORDS[state.resultSource]);
-  if (state?.unanswered === "timed-out") parts.push("timed out");
+  if (state?.unanswered === "timed-out") parts.push(t("timed out"));
   else if (state?.unanswered === "withdrawn") parts.push("withdrawn");
   if (state?.failure !== undefined) {
-    if (state.failure.reason === "timed-out") parts.push("timed out");
-    else if (state.failure.reason === "result-mismatch") parts.push("result mismatch");
+    if (state.failure.reason === "timed-out") parts.push(t("timed out"));
+    else if (state.failure.reason === "result-mismatch") parts.push(t("result mismatch"));
     if (state.failure.detail !== undefined) parts.push(state.failure.detail);
   }
   return parts.join(" · ");
@@ -70,7 +71,7 @@ function PlaybookQuestionBody(props: {
       <AskWell copyable value={ask.step.instructions} />
       {ask.state.deadline === undefined ? null : (
         <Text style={[styles.meta, { color: colors.textSecondary }]}>
-          Deadline: {ask.state.deadline}
+          {t`Deadline: ${ask.state.deadline}`}
         </Text>
       )}
       {props.canAct ? (
@@ -108,10 +109,10 @@ function PlaybookQuestionBody(props: {
           </View>
           {reasonAllowed ? (
             <TextInput
-              accessibilityLabel="Reason (optional)"
+              accessibilityLabel={t("Reason (optional)")}
               editable={!props.busy}
               onChangeText={setReason}
-              placeholder="Optional reason"
+              placeholder={t("Optional reason")}
               placeholderTextColor={colors.textTertiary}
               style={[
                 styles.reasonInput,
@@ -122,7 +123,7 @@ function PlaybookQuestionBody(props: {
                 },
               ]}
               testID="mobile-playbook-answer-reason"
-              value={reason}
+              value={tShared(reason)}
             />
           ) : null}
           <View style={styles.actions}>
@@ -144,7 +145,9 @@ function PlaybookQuestionBody(props: {
               ]}
               testID="mobile-playbook-withdraw"
             >
-              <Text style={[styles.secondaryLabel, { color: colors.textPrimary }]}>Withdraw</Text>
+              <Text style={[styles.secondaryLabel, { color: colors.textPrimary }]}>
+                {t("Withdraw")}
+              </Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -169,13 +172,15 @@ function PlaybookQuestionBody(props: {
               ]}
               testID="mobile-playbook-answer-submit"
             >
-              <Text style={[styles.primaryLabel, { color: colors.proceedLabel }]}>Answer</Text>
+              <Text style={[styles.primaryLabel, { color: colors.proceedLabel }]}>
+                {t("Answer")}
+              </Text>
             </Pressable>
           </View>
         </>
       ) : (
         <Text style={[styles.meta, { color: colors.textSecondary }]}>
-          Answer at a window on this computer.
+          {t("Answer at a window on this computer.")}
         </Text>
       )}
     </View>
@@ -199,10 +204,10 @@ export function PlaybookAskCards(props: {
       {props.playbooks.waitingAsks.map((ask) => (
         <AskSlot key={`${String(ask.run.playbookRunId)}:${String(ask.stepNumber)}`}>
           <AskCard
-            accessibilityLabel={`Playbook question: ${ask.step.title}`}
+            accessibilityLabel={t`Playbook question: ${ask.step.title}`}
             testID={`mobile-playbook-ask-${String(ask.run.playbookRunId)}-${String(ask.stepNumber)}`}
           >
-            <AskCardHead kind="question" label="Playbook question" />
+            <AskCardHead kind="question" label={t("Playbook question")} />
             <PlaybookQuestionBody
               ask={ask}
               busy={props.playbooks.busy}
@@ -237,10 +242,10 @@ export function CoordinatorPlaybooksSheet(props: {
   const settledRuns = (view?.runs ?? []).filter((run) => run.settled !== undefined);
 
   const confirmStopRun = (run: PlaybookRun) => {
-    Alert.alert("Stop playbook run?", `Stop "${run.name}"? Remaining steps will not run.`, [
-      { text: "Cancel", style: "cancel" },
+    Alert.alert(t("Stop playbook run?"), t`Stop "${run.name}"? Remaining steps will not run.`, [
+      { text: t("Cancel"), style: "cancel" },
       {
-        text: "Stop run",
+        text: t("Stop run"),
         style: "destructive",
         onPress: () =>
           void props.playbooks.execute({
@@ -253,10 +258,10 @@ export function CoordinatorPlaybooksSheet(props: {
   };
 
   const confirmDeletePlaybook = (playbook: Playbook) => {
-    Alert.alert("Delete playbook?", `Remove "${playbook.name}" from this Project?`, [
-      { text: "Cancel", style: "cancel" },
+    Alert.alert(t("Delete playbook?"), t`Remove "${playbook.name}" from this Project?`, [
+      { text: t("Cancel"), style: "cancel" },
       {
-        text: "Delete",
+        text: t("Delete"),
         style: "destructive",
         onPress: () =>
           void props.playbooks.execute({
@@ -272,7 +277,7 @@ export function CoordinatorPlaybooksSheet(props: {
     <BottomSheet
       onClose={props.onClose}
       testID="mobile-coordinator-playbooks-sheet"
-      title="Playbooks"
+      title={t("Playbooks")}
       visible={props.visible}
     >
       <ScrollView contentContainerStyle={styles.sheetContent}>
@@ -282,14 +287,14 @@ export function CoordinatorPlaybooksSheet(props: {
             style={[styles.message, { color: colors.warning }]}
             testID="mobile-playbooks-message"
           >
-            {props.playbooks.message}
+            {tShared(props.playbooks.message)}
           </Text>
         )}
         <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>Runs</Text>
+          <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>{t("Runs")}</Text>
           {liveRuns.length === 0 ? (
             <Text style={[styles.empty, { color: colors.textSecondary }]}>
-              No playbook is running.
+              {t("No playbook is running.")}
             </Text>
           ) : (
             liveRuns.map((run) => (
@@ -318,7 +323,7 @@ export function CoordinatorPlaybooksSheet(props: {
                       testID={`mobile-playbook-stop-${String(run.playbookRunId)}`}
                     >
                       <Text style={[styles.compactLabel, { color: colors.textPrimary }]}>
-                        Stop run…
+                        {t("Stop run…")}
                       </Text>
                     </Pressable>
                   ) : null}
@@ -352,7 +357,7 @@ export function CoordinatorPlaybooksSheet(props: {
                         ) : null}
                         {canRetry ? (
                           <Pressable
-                            accessibilityLabel={`Retry step: ${step.title}`}
+                            accessibilityLabel={t`Retry step: ${step.title}`}
                             accessibilityRole="button"
                             disabled={props.playbooks.busy}
                             onPress={() =>
@@ -374,7 +379,7 @@ export function CoordinatorPlaybooksSheet(props: {
                             testID={`mobile-playbook-retry-${String(run.playbookRunId)}-${String(stepNumber)}`}
                           >
                             <Text style={[styles.compactLabel, { color: colors.textPrimary }]}>
-                              Retry step
+                              {t("Retry step")}
                             </Text>
                           </Pressable>
                         ) : null}
@@ -388,7 +393,9 @@ export function CoordinatorPlaybooksSheet(props: {
         </View>
         {settledRuns.length === 0 ? null : (
           <View style={styles.section}>
-            <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>Recent runs</Text>
+            <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>
+              {t("Recent runs")}
+            </Text>
             {settledRuns.slice(0, 5).map((run) => {
               const doneCount = run.stepStates.filter((entry) => entry.status === "done").length;
               return (
@@ -404,8 +411,9 @@ export function CoordinatorPlaybooksSheet(props: {
                       {run.name}
                     </Text>
                     <Text style={[styles.meta, { color: colors.textSecondary }]}>
-                      {run.settled?.status === "completed" ? "Completed" : "Stopped"} ·{" "}
-                      {String(doneCount)}/{String(run.steps.length)} steps
+                      {run.settled?.status === "completed"
+                        ? t`Completed · ${String(doneCount)}/${String(run.steps.length)} steps`
+                        : t`Stopped · ${String(doneCount)}/${String(run.steps.length)} steps`}
                     </Text>
                   </View>
                 </View>
@@ -415,13 +423,15 @@ export function CoordinatorPlaybooksSheet(props: {
         )}
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: colors.textSecondary }]}>
-            Saved playbooks
+            {t("Saved playbooks")}
           </Text>
           {view === undefined ? (
-            <Text style={[styles.empty, { color: colors.textSecondary }]}>Loading playbooks…</Text>
+            <Text style={[styles.empty, { color: colors.textSecondary }]}>
+              {t("Loading playbooks…")}
+            </Text>
           ) : view.playbooks.length === 0 ? (
             <Text style={[styles.empty, { color: colors.textSecondary }]}>
-              This Project has no playbooks. Ask the coordinator to save a plan as one.
+              {t("This Project has no playbooks. Ask the coordinator to save a plan as one.")}
             </Text>
           ) : (
             view.playbooks.map((playbook) => (
@@ -438,12 +448,14 @@ export function CoordinatorPlaybooksSheet(props: {
                     {playbook.name}
                   </Text>
                   <Text style={[styles.meta, { color: colors.textSecondary }]}>
-                    {String(playbook.steps.length)} {playbook.steps.length === 1 ? "step" : "steps"}
+                    {playbook.steps.length === 1
+                      ? t`${playbook.steps.length} step`
+                      : t`${playbook.steps.length} steps`}
                   </Text>
                 </View>
                 {canAct ? (
                   <Pressable
-                    accessibilityLabel={`Delete ${playbook.name}`}
+                    accessibilityLabel={t`Delete ${playbook.name}`}
                     accessibilityRole="button"
                     disabled={props.playbooks.busy}
                     onPress={() => confirmDeletePlaybook(playbook)}
@@ -456,7 +468,9 @@ export function CoordinatorPlaybooksSheet(props: {
                     ]}
                     testID={`mobile-playbook-delete-${playbook.name}`}
                   >
-                    <Text style={[styles.compactLabel, { color: colors.danger }]}>Delete</Text>
+                    <Text style={[styles.compactLabel, { color: colors.danger }]}>
+                      {t("Delete")}
+                    </Text>
                   </Pressable>
                 ) : null}
               </View>

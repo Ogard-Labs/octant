@@ -8,8 +8,8 @@ import {
   ROUTINE_REQUEST_SUGGESTIONS,
   draftRoutineFromRequest,
   type RoutineRequestDraft,
-} from "./routineRequestDraft";
-import { routineScheduleLabel } from "./routinePresentation";
+} from "@octant/domain/routine-request-draft";
+import { routineScheduleLabel } from "@octant/domain/routine-presentation";
 
 export interface RoutineComposerProps {
   readonly initialRequest?: string;

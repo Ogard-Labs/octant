@@ -21,29 +21,30 @@ import { DesktopSettingsPanel } from "./DesktopSettingsPanel";
 import type { MobileHostRegistration } from "./HostRegistry";
 import { HostUpdatesPanel } from "./HostUpdatesPanel";
 import { RemoveHostPanel } from "./RemoveHostPanel";
+import { t } from "../language/translate";
 
 /** What a computer's page leads to, one page each, by its title. */
 export const COMPUTER_SECTIONS = {
-  connection: "Connection",
-  notifications: "Notifications",
-  updates: "Updates",
-  connectors: "Connector sign-ins",
-  desktops: "Disposable desktops",
-  activity: "Access activity",
-  access: "This phone's access",
+  connection: t("Connection"),
+  notifications: t("Notifications"),
+  updates: t("Updates"),
+  connectors: t("Connector sign-ins"),
+  desktops: t("Disposable desktops"),
+  activity: t("Access activity"),
+  access: t("This phone's access"),
 } as const;
 
 export type ComputerSection = keyof typeof COMPUTER_SECTIONS;
 
 /** What a search of Settings finds a computer by, besides its name. */
 export const COMPUTER_HOLDS: ReadonlyArray<HeldSetting> = [
-  [COMPUTER_SECTIONS.connection, "health pairing reconnect diagnostics synchronization relay"],
-  [COMPUTER_SECTIONS.notifications, "delivery alerts"],
+  [COMPUTER_SECTIONS.connection, t("health pairing reconnect diagnostics synchronization relay")],
+  [COMPUTER_SECTIONS.notifications, t("delivery alerts")],
   [COMPUTER_SECTIONS.updates, "version"],
-  [COMPUTER_SECTIONS.connectors, "connectors sign in"],
-  [COMPUTER_SECTIONS.desktops, "spend cap recipes cloud"],
+  [COMPUTER_SECTIONS.connectors, t("connectors sign in")],
+  [COMPUTER_SECTIONS.desktops, t("spend cap recipes cloud")],
   [COMPUTER_SECTIONS.activity, "devices"],
-  [COMPUTER_SECTIONS.access, "remove revoke sign out"],
+  [COMPUTER_SECTIONS.access, t("remove revoke sign out")],
 ];
 
 export interface ComputerPageProps {
@@ -258,7 +259,7 @@ function SectionRows(
       icon: "notifications-outline",
       tone: colors.paletteOrange,
       shown: ready !== undefined,
-      value: notified === undefined ? undefined : notified ? "On" : "Off",
+      value: notified === undefined ? undefined : notified ? t("On") : t("Off"),
     },
     {
       section: "updates",
@@ -282,7 +283,7 @@ function SectionRows(
     <ListSection>
       {rows.map(({ icon, section, tone, value }, index) => (
         <ListRow
-          accessibilityLabel={section === "updates" ? `Updates for ${host.label}` : undefined}
+          accessibilityLabel={section === "updates" ? t`Updates for ${host.label}` : undefined}
           accessory="chevron"
           icon={icon}
           iconTone={tone}

@@ -21,6 +21,11 @@ import {
 } from "../work/workThreadProjection";
 import { createThemeRouteHandler } from "../theme/themeRoutes";
 import { createGoalRouteHandler } from "../goal/goalRoutes";
+import {
+  authorizeGoalThread,
+  type GoalThreadLookup,
+  type GoalThreadRequest,
+} from "../goal/goalThreadAccess";
 import { authorizeThreadPlanAccess, createPlanRouteHandler } from "../plan/planRoutes";
 import { createPlaybookRouteHandler } from "../playbook/playbookRoutes";
 import { PlanService } from "../plan/planService";
@@ -400,6 +405,38 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       if (thread === undefined || thread.lifecycle !== "active") return false;
       return windowHoldsCodeProject(windowId, thread.projectId);
     };
+    // What a paired device's plan, goal and loop requests are judged by: it has
+    // no workspace here, so the thread and its Project must both be active.
+    const threadPlanLookup: GoalThreadLookup = {
+      readWorkThread: (threadId) => {
+        try {
+          const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
+          return thread === undefined
+            ? undefined
+            : { projectId: String(thread.projectId), lifecycle: thread.lifecycle };
+        } catch {
+          return undefined;
+        }
+      },
+      readCodeThread: (threadId) => {
+        try {
+          const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
+          return thread === undefined
+            ? undefined
+            : { projectId: String(thread.projectId), lifecycle: thread.lifecycle };
+        } catch {
+          return undefined;
+        }
+      },
+      projectIsActive: (projectId) => {
+        try {
+          const project = persistence.readProject(decodeProjectId(projectId));
+          return project !== undefined && project.lifecycle === "active";
+        } catch {
+          return false;
+        }
+      },
+    };
     const goalRoutes = createGoalRouteHandler({
       service: goalService,
       windowAuthorityStore,
@@ -407,8 +444,20 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       // be in that mode on the Project that owns the thread. A Code thread's
       // goal is the one a harness lead can verify with goal-check.
       authorizeThread: (input) =>
-        authorizeWorkThreadForWindow(input) || authorizeCodeThreadForWindow(input),
+        authorizeGoalThread(input, {
+          lookup: threadPlanLookup,
+          modes: ["work", "code"],
+          windowReaches: (request) =>
+            authorizeWorkThreadForWindow(request) || authorizeCodeThreadForWindow(request),
+        }),
     });
+    // Only a Work thread's goal runs a loop.
+    const authorizeGoalLoopThread = (input: GoalThreadRequest): boolean =>
+      authorizeGoalThread(input, {
+        lookup: threadPlanLookup,
+        modes: ["work"],
+        windowReaches: authorizeWorkThreadForWindow,
+      });
     // Hoisted so the Code board can read the same durable state instead
     // of standing up a second plan store.
     const planService = new PlanService({
@@ -471,34 +520,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       authorizeThread: (input) =>
         authorizeThreadPlanAccess(
           {
-            readWorkThread: (threadId) => {
-              try {
-                const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
-                return thread === undefined
-                  ? undefined
-                  : { projectId: String(thread.projectId), lifecycle: thread.lifecycle };
-              } catch {
-                return undefined;
-              }
-            },
-            readCodeThread: (threadId) => {
-              try {
-                const thread = persistence.readCodeThread(decodeCodeThreadId(threadId));
-                return thread === undefined
-                  ? undefined
-                  : { projectId: String(thread.projectId), lifecycle: thread.lifecycle };
-              } catch {
-                return undefined;
-              }
-            },
-            projectIsActive: (projectId) => {
-              try {
-                const project = persistence.readProject(decodeProjectId(projectId));
-                return project !== undefined && project.lifecycle === "active";
-              } catch {
-                return false;
-              }
-            },
+            ...threadPlanLookup,
             windowHoldsWorkProject: (windowId, projectId) =>
               windowHoldsWorkProject(windowId, decodeProjectId(projectId)),
             windowHoldsCodeProject: (windowId, projectId) =>
@@ -645,6 +667,7 @@ export function wireWorkspace(deps: WorkspaceDependencies) {
       },
     });
     return {
+      authorizeGoalLoopThread,
       authorizeWorkThreadForWindow,
       codeBoardPlanProgressSource,
       contextHarness,

@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { AccessibilityInfo } from "react-native";
 import { stoppedByPerson } from "@octant/domain/turn-outcome-words";
 import { MOBILE_COPY } from "../../copy";
+import { tShared } from "../../language/translate";
 
 /** How a turn that is no longer running ended. */
 export type TurnEnding = "finished" | "failed" | "interrupted" | "stopped";
@@ -91,6 +92,6 @@ export function useNoticeAnnouncement(words: string | undefined, onScreen: boole
   useEffect(() => {
     if (last.current === words) return;
     last.current = words;
-    if (onScreen && words !== undefined) AccessibilityInfo.announceForAccessibility(words);
+    if (onScreen && words !== undefined) AccessibilityInfo.announceForAccessibility(tShared(words));
   }, [onScreen, words]);
 }

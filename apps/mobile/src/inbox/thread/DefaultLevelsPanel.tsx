@@ -15,6 +15,7 @@ import { useTheme } from "../../../design-system/theme";
 import type { FullAccessWarningStore } from "../../hosts/fullAccessWarningStore";
 import { radii, space as mobileSpacing } from "../../../design-system/tokens";
 import { LevelChoices } from "./ThreadLevelPanel";
+import { t } from "../../language/translate";
 
 export interface DefaultLevelsPanelProps {
   /** What the host said of this session; a restricted session is shown nothing. */
@@ -59,7 +60,7 @@ export function DefaultLevelsPanel(props: DefaultLevelsPanelProps) {
         }}
         testID="mobile-default-levels-open"
       >
-        <Text style={{ color: colors.textPrimary }}>Project and default access</Text>
+        <Text style={{ color: colors.textPrimary }}>{t("Project and default access")}</Text>
       </Pressable>
     );
   }
@@ -67,7 +68,7 @@ export function DefaultLevelsPanel(props: DefaultLevelsPanelProps) {
   if (levels === "unreadable") {
     return (
       <Text accessibilityLiveRegion="polite" style={{ color: colors.textSecondary }}>
-        The Project and default access could not be read from the host.
+        {t("The Project and default access could not be read from the host.")}
       </Text>
     );
   }
@@ -84,7 +85,7 @@ export function DefaultLevelsPanel(props: DefaultLevelsPanelProps) {
           testID="mobile-project-level"
           title={project.name}
           warnings={props.warnings}
-          withoutLevelLabel="Follows the default"
+          withoutLevelLabel={t("Follows the default")}
         />
       )}
       {defaults === undefined ? null : (
@@ -95,11 +96,11 @@ export function DefaultLevelsPanel(props: DefaultLevelsPanelProps) {
           onChanged={() => void load()}
           onPick={async (level) =>
             level === undefined
-              ? { status: "refused", message: "The default always has an access level." }
+              ? { status: "refused", message: t("The default always has an access level.") }
               : changeMobileDefaultLevel({ transport, subject: defaults, level })
           }
           testID="mobile-default-level"
-          title="New threads on this host"
+          title={t("New threads on this host")}
           warnings={props.warnings}
         />
       )}

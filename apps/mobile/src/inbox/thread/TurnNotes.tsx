@@ -5,6 +5,7 @@ import { typography, useTheme } from "../../../design-system";
 import { MOBILE_COPY } from "../../copy";
 import { Text } from "../../ui/Text";
 import type { TurnOutcome } from "./turnOutcome";
+import { tShared } from "../../language/translate";
 
 const OUTCOME_WORD: Readonly<Record<TurnOutcome["kind"], string>> = {
   failed: MOBILE_COPY.turnFailed,
@@ -34,7 +35,7 @@ export function TurnOutcomeLine(props: {
       </Text>
       {reason === undefined ? null : (
         <Text selectable style={[styles.word, { color: colors.textSecondary }]}>
-          {reason}
+          {tShared(reason)}
         </Text>
       )}
     </View>
@@ -61,12 +62,12 @@ export function TurnNotices(props: {
     <>
       {props.loopNotice === undefined ? null : (
         <TurnNote testID={`${props.testID}-loop`}>
-          {turnLoopNoticeSentence(props.loopNotice)}
+          {tShared(turnLoopNoticeSentence(props.loopNotice))}
         </TurnNote>
       )}
       {props.stallNotice === undefined ? null : (
         <TurnNote testID={`${props.testID}-stall`}>
-          {turnStallNoticeSentence(props.stallNotice)}
+          {tShared(turnStallNoticeSentence(props.stallNotice))}
         </TurnNote>
       )}
     </>

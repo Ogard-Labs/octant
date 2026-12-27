@@ -2,6 +2,7 @@ import type { MobileUsageAccount, MobileUsageWindowRow } from "@octant/client-ru
 import { decodeProviderDriverKind } from "@octant/contracts";
 import { driverLabel } from "@octant/domain";
 import { usageShareLabel } from "./usagePresentation";
+import { t } from "../language/translate";
 
 /**
  * An `@` followed by a dotted domain, anywhere in the text: "me@example.com",
@@ -67,7 +68,7 @@ export interface UsageWidgetComputerRead {
   readonly refreshedAt?: string;
 }
 
-const NEUTRAL_PROVIDER_NAME = "Provider account";
+const NEUTRAL_PROVIDER_NAME = t("Provider account");
 const OLD_SUFFIX = " (old)";
 
 function providerName(driverKind: string | undefined): string {

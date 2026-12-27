@@ -1,12 +1,20 @@
 import type { TabsScreenIconIOS } from "react-native-screens";
 import type { MobileIconName } from "../ui/IconButton";
+import { t } from "../language/translate";
 
 type SFSymbol = Extract<TabsScreenIconIOS, { type: "sfSymbol" }>["name"];
 
 /**
  * Home is the empty stage. Bots is reserved until it ships.
  */
-export type Destination = "threads" | "prs" | "inbox" | "settings" | "activity" | "todos";
+export type Destination =
+  | "threads"
+  | "prs"
+  | "inbox"
+  | "settings"
+  | "activity"
+  | "todos"
+  | "automations";
 export type MobilePlaceId = "home" | "bots" | Destination;
 
 export interface MobilePlace<Id extends string = MobilePlaceId> {
@@ -37,7 +45,7 @@ export interface MobilePlace<Id extends string = MobilePlaceId> {
 export const MOBILE_PLACES: ReadonlyArray<MobilePlace> = [
   {
     id: "threads",
-    label: "Threads",
+    label: t("Threads"),
     symbol: "bubble.left.and.bubble.right",
     selectedSymbol: "bubble.left.and.bubble.right.fill",
     icon: "chatbubbles-outline",
@@ -46,7 +54,7 @@ export const MOBILE_PLACES: ReadonlyArray<MobilePlace> = [
   },
   {
     id: "bots",
-    label: "Bots",
+    label: t("Bots"),
     symbol: "sparkles",
     selectedSymbol: "sparkles",
     icon: "sparkles-outline",
@@ -55,7 +63,7 @@ export const MOBILE_PLACES: ReadonlyArray<MobilePlace> = [
   },
   {
     id: "inbox",
-    label: "Inbox",
+    label: t("Inbox"),
     symbol: "tray",
     selectedSymbol: "tray.fill",
     icon: "file-tray-outline",
@@ -64,7 +72,7 @@ export const MOBILE_PLACES: ReadonlyArray<MobilePlace> = [
   },
   {
     id: "prs",
-    label: "Pull requests",
+    label: t("Pull requests"),
     // The system's pull symbol is a filled arrowhead that reads as a figure
     // in the bar (seen on the iOS 26 Simulator), so the bar keeps the glyph
     // developers know.
@@ -74,7 +82,7 @@ export const MOBILE_PLACES: ReadonlyArray<MobilePlace> = [
   },
   {
     id: "settings",
-    label: "Settings",
+    label: t("Settings"),
     symbol: "gearshape",
     selectedSymbol: "gearshape.fill",
     icon: "settings-outline",
@@ -84,7 +92,7 @@ export const MOBILE_PLACES: ReadonlyArray<MobilePlace> = [
   },
   {
     id: "activity",
-    label: "Activity",
+    label: t("Activity"),
     symbol: "waveform.path.ecg",
     icon: "pulse-outline",
     selectedIcon: "pulse",
@@ -93,11 +101,20 @@ export const MOBILE_PLACES: ReadonlyArray<MobilePlace> = [
   },
   {
     id: "todos",
-    label: "To-dos",
+    label: t("To-dos"),
     symbol: "checkmark.square",
     selectedSymbol: "checkmark.square.fill",
     icon: "checkbox-outline",
     selectedIcon: "checkbox",
+    shipped: true,
+    page: true,
+  },
+  {
+    id: "automations",
+    label: t("Automations"),
+    symbol: "calendar",
+    icon: "calendar-outline",
+    selectedIcon: "calendar",
     shipped: true,
     page: true,
   },
@@ -127,7 +144,7 @@ export function hiddenPlaces(ids: ReadonlyArray<Destination> = DEFAULT_DESTINATI
 
 export const MORE_TAB: MobilePlace<"more"> = {
   id: "more",
-  label: "More",
+  label: t("More"),
   symbol: "ellipsis",
   icon: "ellipsis-horizontal",
   selectedIcon: "ellipsis-horizontal",
@@ -135,7 +152,7 @@ export const MORE_TAB: MobilePlace<"more"> = {
 };
 
 export function hasMoreTab(ids: ReadonlyArray<Destination>) {
-  // With all four original places present, Activity and To-dos already have
+  // With all four original places present, Activity, To-dos and Automations have
   // buttons in Threads. Keep the familiar bar in that case.
   return DEFAULT_DESTINATIONS.some((id) => !ids.includes(id));
 }

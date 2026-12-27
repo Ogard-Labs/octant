@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   KEPT_DRAFT_MAX_AGE_MS,
   KEPT_DRAFTS,
+  draftIsKept,
   keptDraftsText,
   restoreKeptDrafts,
 } from "./keptDrafts";
@@ -83,6 +84,31 @@ describe("kept drafts", () => {
     expect(restoreKeptDrafts(text ?? null, [studio], NOW).map((entry) => entry.thread)).toEqual([
       thread("ordinary"),
     ]);
+  });
+
+  it("keeps where a Side Chat reply came from, and drops what is no such reference", () => {
+    const reference = {
+      sidecarThreadId: "00000000-0000-4000-8000-000000000001",
+      sourceThreadId: "00000000-0000-4000-8000-000000000002",
+      sourceMode: "work",
+      turnId: "00000000-0000-4000-8000-000000000003",
+      attemptId: "00000000-0000-4000-8000-000000000004",
+      answerDigest: "a".repeat(64),
+    };
+    const entry = {
+      ...draft("a"),
+      sideChatReturns: [reference] as unknown as NonNullable<KeptDraft["sideChatReturns"]>,
+    };
+    const text = keptDraftsText([entry], [studio], NOW) ?? "";
+    expect(restoreKeptDrafts(text, [studio], NOW)).toEqual([entry]);
+    expect(restoreKeptDrafts(text.replace("a".repeat(64), "not a digest"), [studio], NOW)).toEqual([
+      draft("a"),
+    ]);
+  });
+
+  it("says beforehand which words outlast the app", () => {
+    expect(draftIsKept(draft("a"))).toBe(true);
+    expect(draftIsKept(draft("a", { text: "x".repeat(33 * 1024) }))).toBe(false);
   });
 
   it("ignores text that is not a kept list", () => {

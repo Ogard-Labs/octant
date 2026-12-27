@@ -14,6 +14,7 @@ import withOctantPush, {
 } from "./withOctantPush";
 import withOctantShare from "./withOctantShare";
 import withOctantAndroidMaterial, { MATERIAL3_APP_THEME_PARENT } from "./withOctantAndroidMaterial";
+import withOctantSiteLoopback from "./withOctantSiteLoopback";
 import withOctantQuickActions, {
   androidShortcutStringsXml,
   androidShortcutsXml,
@@ -591,6 +592,44 @@ describe("mobile native extension targets and quick actions", () => {
       const styles = readFileSync(join(mainResValues, "styles.xml"), "utf8");
       expect(manifest).toContain('android:enableOnBackInvokedCallback="true"');
       expect(styles).toContain(`parent="${MATERIAL3_APP_THEME_PARENT}"`);
+    } finally {
+      rmSync(tempProject, { recursive: true, force: true });
+    }
+  });
+
+  it("lets an Android release load plain HTTP from the phone's own address and no other", async () => {
+    expect(appConfig.plugins).toContain("./plugins/withOctantSiteLoopback");
+    const tempProject = mkdtempSync(join(tmpdir(), "octant-android-loopback-"));
+    try {
+      const source = join(tempProject, "android", "app", "src");
+      mkdirSync(join(source, "main"), { recursive: true });
+      writeFileSync(
+        join(source, "main", "AndroidManifest.xml"),
+        `<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.octant.mobile">
+  <application android:name=".MainApplication" />
+</manifest>\n`,
+        "utf8",
+      );
+      await compileModsAsync(
+        withOctantSiteLoopback({
+          name: "Octant",
+          slug: "octant",
+          android: { package: "app.octant.mobile" },
+        }),
+        { projectRoot: tempProject, platforms: ["android"] },
+      );
+
+      expect(readFileSync(join(source, "main", "AndroidManifest.xml"), "utf8")).toContain(
+        'android:networkSecurityConfig="@xml/octant_network_security"',
+      );
+      const rules = (variant: string) =>
+        readFileSync(join(source, variant, "res", "xml", "octant_network_security.xml"), "utf8");
+      expect(rules("main")).not.toContain("base-config");
+      expect(rules("main").match(/<domain[ >][^<]*/g)).toEqual([
+        '<domain includeSubdomains="false">127.0.0.1',
+      ]);
+      // A development build still reaches Metro on the network.
+      expect(rules("debug")).toContain('<base-config cleartextTrafficPermitted="true" />');
     } finally {
       rmSync(tempProject, { recursive: true, force: true });
     }

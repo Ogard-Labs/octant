@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from "react";
-import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 import { useFrameSize } from "@react-navigation/elements";
 import { useFocusEffect } from "@react-navigation/native";
 import type { MobileInboxRow } from "@octant/client-runtime";
@@ -45,6 +45,8 @@ import { ActivityBriefing, ActivityPullRow } from "./ActivityBriefing";
 import { ActivityChoices } from "./ActivityChoices";
 import { ProjectOverview } from "./ProjectOverview";
 import { memberView, projectActivityId } from "./threadCollections";
+import { useTextScale } from "../ui/textSizes";
+import { t, tShared, withinSentence } from "../language/translate";
 
 const icons = {
   asking: "file-tray",
@@ -55,7 +57,7 @@ const icons = {
 
 const empty = {
   asking: MOBILE_COPY.countedNoneNeedsYou,
-  failed: "No failed threads.",
+  failed: t("No failed threads."),
   working: MOBILE_COPY.countedNoneWorking,
   finished: MOBILE_COPY.countedNoneToReview,
 };
@@ -111,7 +113,7 @@ export function ActivityScreen(props: {
     [visible, status],
   );
   const width = useFrameSize((frame) => frame.width, true);
-  const { fontScale } = useWindowDimensions();
+  const fontScale = useTextScale();
   const columns = Math.min(
     states.length,
     width / fontScale >= 520 ? 4 : width / fontScale >= 276 ? 2 : 1,
@@ -145,19 +147,19 @@ export function ActivityScreen(props: {
         selection={selection}
         title={
           overview
-            ? formatScreenshotSafeLabel(project?.name ?? collection?.name ?? "Project")
+            ? formatScreenshotSafeLabel(project?.name ?? collection?.name ?? t("Project"))
             : MOBILE_SCREEN_TITLES.activity
         }
         actions={[
           {
             icon: "options-outline",
-            label: "Customize activity",
+            label: t("Customize activity"),
             testID: "mobile-activity-customize",
             onPress: () => setCustomizing(true),
           },
           {
             icon: "refresh-outline",
-            label: "Refresh activity",
+            label: t("Refresh activity"),
             disabled: loading,
             onPress: () => void refresh(),
             testID: "mobile-refresh-activity",
@@ -179,8 +181,8 @@ export function ActivityScreen(props: {
                   testID="mobile-activity-review"
                   label={
                     decisions.length === 1
-                      ? "Review decision"
-                      : `Review ${decisions.length} decisions`
+                      ? t("Review decision")
+                      : t`Review ${decisions.length} decisions`
                   }
                   onPress={() => {
                     const first = decisions[0];
@@ -195,12 +197,12 @@ export function ActivityScreen(props: {
             {choices.length || offered.length || collectionId ? (
               <View style={styles.scope}>
                 <ChoicePill
-                  title="Activity view"
+                  title={t("Activity view")}
                   neutral="all"
                   selected={collectionId ?? "all"}
                   testID="mobile-activity-collection"
                   options={[
-                    { id: "all", label: "All projects" },
+                    { id: "all", label: t("All projects") },
                     ...choices.map((c) => ({
                       id: c.id,
                       label: [
@@ -219,7 +221,7 @@ export function ActivityScreen(props: {
                         .join(" · "),
                     })),
                     ...(collectionId && unavailable
-                      ? [{ id: collectionId, label: "View unavailable" }]
+                      ? [{ id: collectionId, label: t("View unavailable") }]
                       : []),
                   ]}
                   onSelect={(id) => {
@@ -241,7 +243,7 @@ export function ActivityScreen(props: {
                   selected
                     ? hostLabel(selected.hostId)
                     : computer
-                      ? "Computer unavailable"
+                      ? t("Computer unavailable")
                       : MOBILE_COPY.allHosts
                 }
                 action={
@@ -253,7 +255,7 @@ export function ActivityScreen(props: {
             )}
             {collection?.members.some((member) => !memberView(member, byHost)) ? (
               <ListNote
-                text="Some project filters are unavailable. Only matching activity is shown."
+                text={t("Some project filters are unavailable. Only matching activity is shown.")}
                 last
               />
             ) : null}
@@ -283,7 +285,7 @@ export function ActivityScreen(props: {
                   >
                     <CountTile
                       label={
-                        overview && state === "working" ? "Active agents" : activityLabels[state]
+                        overview && state === "working" ? t("Active agents") : activityLabels[state]
                       }
                       icon={icons[state]}
                       hue={threadRowInk(state, colors)}
@@ -312,7 +314,7 @@ export function ActivityScreen(props: {
             {!overview && !omitted?.includes("pullRequests") && !status && pulls.length ? (
               <>
                 <GroupHeading
-                  label={`Pull requests · ${pulls.length}`}
+                  label={t`Pull requests · ${pulls.length}`}
                   folded={!showPulls}
                   onToggle={() => togglePulls(!showPulls)}
                   testID="mobile-activity-pulls"
@@ -331,14 +333,18 @@ export function ActivityScreen(props: {
             ) : null}
             {computers.length > 0 ? (
               <GroupHeading
-                label={`${selected ? hostLabel(selected.hostId) : "Computers"} · ${current.size} of ${computers.length} connected`}
+                label={t`${selected ? hostLabel(selected.hostId) : t("Computers")} · ${current.size} of ${computers.length} connected`}
                 testID="mobile-activity-computers"
                 folded={!showComputers}
                 onToggle={() => setExpanded(!showComputers)}
               />
             ) : null}
             {unavailable ? (
-              <ListRow label="View unavailable" detail="Refresh or choose another view." last />
+              <ListRow
+                label={t("View unavailable")}
+                detail={t("Refresh or choose another view.")}
+                last
+              />
             ) : null}
             {showComputers
               ? computers.map((host, index) => {
@@ -351,26 +357,28 @@ export function ActivityScreen(props: {
                       .map((key) => {
                         const label =
                           key === "asking" && counts[key] > 1
-                            ? "need you"
-                            : activityLabels[key].toLowerCase();
+                            ? t("need you")
+                            : withinSentence(activityLabels[key]);
                         return String(counts[key]) + " " + label;
                       })
                       .join(" · ");
                   const detail = counts
                     ? summary ||
-                      (activityStates.some((key) => counts[key]) ? "Activity hidden" : "Up to date")
+                      (activityStates.some((key) => counts[key])
+                        ? t("Activity hidden")
+                        : t("Up to date"))
                     : kind && kind !== "ready"
                       ? mobileHostHealthLabel(kind)
                       : loading
-                        ? "Checking…"
-                        : "Activity unavailable";
+                        ? t("Checking…")
+                        : t("Activity unavailable");
                   const chosen = computer === host.hostId;
                   return (
                     <ListRow
                       key={host.hostId}
                       label={hostLabel(host.hostId)}
                       icon="desktop-outline"
-                      detail={detail}
+                      detail={tShared(detail)}
                       accessory={chosen ? "check" : "none"}
                       labelTone={chosen ? colors.accent : undefined}
                       onPress={
@@ -393,14 +401,14 @@ export function ActivityScreen(props: {
                   hosts.length === 0
                     ? MOBILE_COPY.inboxEmpty
                     : unavailable && !available
-                      ? "No activity available for this view."
+                      ? t("No activity available for this view.")
                       : !available
-                        ? "Connect to a computer to see its activity."
+                        ? t("Connect to a computer to see its activity.")
                         : status
                           ? empty[status]
                           : activity.groups.length
-                            ? "Other activity is hidden. Customize activity to see more."
-                            : "No active threads."
+                            ? t("Other activity is hidden. Customize activity to see more.")
+                            : t("No active threads.")
                 }
               />
             ) : null}
@@ -409,7 +417,7 @@ export function ActivityScreen(props: {
       />
       <BottomSheet
         visible={customizing}
-        title="Customize activity"
+        title={t("Customize activity")}
         onClose={() => setCustomizing(false)}
       >
         <ScrollView>
@@ -418,7 +426,7 @@ export function ActivityScreen(props: {
               if (status === section) selectStatus(undefined);
             }}
           />
-          <ListRow label="Decisions always appear first" last />
+          <ListRow label={t("Decisions always appear first")} last />
         </ScrollView>
       </BottomSheet>
       <ThreadUndo />

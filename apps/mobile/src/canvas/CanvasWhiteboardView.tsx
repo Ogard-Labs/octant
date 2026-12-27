@@ -10,6 +10,7 @@ import {
 import { radii, space, useTheme } from "../../design-system";
 import { ListRow, ListSection } from "../ui/NativeChrome";
 import { Text } from "../ui/Text";
+import { t } from "../language/translate";
 
 /** The tallest a phone draws a board before the list below carries the rest. */
 const MAX_PICTURE_HEIGHT = 420;
@@ -101,7 +102,7 @@ export function CanvasWhiteboardView(props: {
   return (
     <View style={styles.wrap}>
       <View
-        accessibilityLabel={`${props.block.title ?? "Whiteboard"}, drawn`}
+        accessibilityLabel={t`${props.block.title ?? t("Whiteboard")}, drawn`}
         onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
         style={[
           styles.picture,
@@ -156,10 +157,10 @@ export function CanvasWhiteboardView(props: {
       {outline.groups.map((group) => (
         <ListSection
           key={group.sectionId ?? "loose"}
-          title={group.label ?? "Elsewhere on the board"}
+          title={group.label ?? t("Elsewhere on the board")}
         >
           {group.entries.length === 0 ? (
-            <ListRow icon="square-outline" label="No notes yet" last />
+            <ListRow icon="square-outline" label={t("No notes yet")} last />
           ) : (
             group.entries.map((entry, index) => (
               <ListRow
@@ -173,7 +174,7 @@ export function CanvasWhiteboardView(props: {
         </ListSection>
       ))}
       {outline.links.length === 0 ? null : (
-        <ListSection title="Connections">
+        <ListSection title={t("Connections")}>
           {outline.links.map((link, index) => (
             <ListRow
               icon="git-commit-outline"

@@ -24,6 +24,7 @@ import {
   renameBoardColumn,
   type BoardEditResult,
 } from "./canvasBoardEdits";
+import { t, tShared } from "../language/translate";
 
 export interface CanvasBoardEditorProps {
   readonly block: CanvasPlanBlock;
@@ -33,10 +34,10 @@ export interface CanvasBoardEditorProps {
 }
 
 const STATUS_LABEL: Readonly<Record<CanvasPlanTaskStatus, string>> = {
-  todo: "To do",
-  doing: "Doing",
-  blocked: "Blocked",
-  done: "Done",
+  todo: t("To do"),
+  doing: t("Doing"),
+  blocked: t("Blocked"),
+  done: t("Done"),
 };
 
 /**
@@ -82,7 +83,7 @@ export function CanvasBoardEditor(props: CanvasBoardEditorProps) {
       <Text style={[styles.boardTitle, { color: colors.textStrong }]}>{block.title}</Text>
       {notice === undefined ? null : (
         <Text style={[styles.notice, { color: colors.danger }]} testID="mobile-canvas-board-notice">
-          {notice}
+          {tShared(notice)}
         </Text>
       )}
       {block.phases.map((phase, phaseIndex) => {
@@ -156,7 +157,7 @@ export function CanvasBoardEditor(props: CanvasBoardEditorProps) {
                         <SmallIconAction
                           disabled={busy}
                           icon="chevron-up"
-                          label={`Move column ${phase.title} earlier`}
+                          label={t`Move column ${phase.title} earlier`}
                           onPress={() => void apply(moveBoardColumn(block, phase.phaseId, "left"))}
                           testID={`mobile-canvas-board-move-column-left-${phaseKey}`}
                         />
@@ -165,7 +166,7 @@ export function CanvasBoardEditor(props: CanvasBoardEditorProps) {
                         <SmallIconAction
                           disabled={busy}
                           icon="chevron-down"
-                          label={`Move column ${phase.title} later`}
+                          label={t`Move column ${phase.title} later`}
                           onPress={() => void apply(moveBoardColumn(block, phase.phaseId, "right"))}
                           testID={`mobile-canvas-board-move-column-right-${phaseKey}`}
                         />
@@ -173,7 +174,7 @@ export function CanvasBoardEditor(props: CanvasBoardEditorProps) {
                       <SmallIconAction
                         disabled={busy}
                         icon="create-outline"
-                        label={`Rename column ${phase.title}`}
+                        label={t`Rename column ${phase.title}`}
                         onPress={() => {
                           setRenamingPhaseId(phase.phaseId);
                           setRenameTitle(phase.title);
@@ -184,7 +185,7 @@ export function CanvasBoardEditor(props: CanvasBoardEditorProps) {
                         <SmallIconAction
                           disabled={busy}
                           icon="close-circle-outline"
-                          label={`Remove column ${phase.title}`}
+                          label={t`Remove column ${phase.title}`}
                           onPress={() => void apply(removeBoardColumn(block, phase.phaseId))}
                           testID={`mobile-canvas-board-remove-column-${phaseKey}`}
                         />
@@ -196,7 +197,9 @@ export function CanvasBoardEditor(props: CanvasBoardEditorProps) {
             </View>
 
             {cards.length === 0 ? (
-              <Text style={[styles.emptyCards, { color: colors.textTertiary }]}>No cards</Text>
+              <Text style={[styles.emptyCards, { color: colors.textTertiary }]}>
+                {t("No cards")}
+              </Text>
             ) : (
               cards.map((task, cardIndex) => {
                 const taskKey = String(task.taskId);
@@ -289,7 +292,7 @@ export function CanvasBoardEditor(props: CanvasBoardEditorProps) {
                                 <SmallIconAction
                                   disabled={busy}
                                   icon="chevron-up"
-                                  label={`Move ${task.title} up`}
+                                  label={t`Move ${task.title} up`}
                                   onPress={() =>
                                     void apply(
                                       moveBoardCard(block, task.taskId, { direction: "up" }),
@@ -302,7 +305,7 @@ export function CanvasBoardEditor(props: CanvasBoardEditorProps) {
                                 <SmallIconAction
                                   disabled={busy}
                                   icon="chevron-down"
-                                  label={`Move ${task.title} down`}
+                                  label={t`Move ${task.title} down`}
                                   onPress={() =>
                                     void apply(
                                       moveBoardCard(block, task.taskId, { direction: "down" }),
@@ -314,14 +317,14 @@ export function CanvasBoardEditor(props: CanvasBoardEditorProps) {
                               <SmallIconAction
                                 disabled={busy}
                                 icon="create-outline"
-                                label={`Edit ${task.title}`}
+                                label={t`Edit ${task.title}`}
                                 onPress={() => beginEditCard(task)}
                                 testID={`mobile-canvas-board-edit-card-${taskKey}`}
                               />
                               <SmallIconAction
                                 disabled={busy}
                                 icon="close-circle-outline"
-                                label={`Remove ${task.title}`}
+                                label={t`Remove ${task.title}`}
                                 onPress={() => void apply(removeBoardCard(block, task.taskId))}
                                 testID={`mobile-canvas-board-remove-card-${taskKey}`}
                               />

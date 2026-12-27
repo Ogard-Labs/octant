@@ -26,6 +26,17 @@ describe("crossing the column width", () => {
     });
   });
 
+  it("keeps an issue opened from the Pull requests place across a fold and back", () => {
+    const issue = {
+      hostId: "studio",
+      issue: { forge: "github", owner: "acme", name: "octant", number: 412 },
+    } as const;
+    const pages = [{ name: "issue", params: issue }];
+    const pad = padFromPhone({ place: "prs", pages });
+    expect(pad).toEqual({ place: "prs", issue, pages: [] });
+    expect(phoneFromPad(pad)).toEqual({ place: "prs", routes: [{ name: "prsRoot" }, ...pages] });
+  });
+
   it("keeps the decision queue and its return to Activity across a fold", () => {
     const review = { items: [row], position: 0, collectionId: "work" };
     const pages = [{ name: "activity" }, { name: "thread", params: { row, review } }];
@@ -54,6 +65,17 @@ describe("crossing the column width", () => {
         ],
       }),
     ).toEqual({ place: "prs", pullRequest, pages: [{ name: "settings", params: {} }] });
+  });
+
+  it("keeps the open automation under its place across a fold and back", () => {
+    const target = { hostId: "studio", automationId: "a" };
+    const page = { name: "automation", params: target };
+    const wide = padFromPhone({ place: "automations", pages: [page] });
+    expect(wide).toEqual({ place: "threads", pages: [{ name: "automations" }, page] });
+    expect(phoneFromPad(wide, ["automations", "threads"])).toEqual({
+      place: "automations",
+      routes: [{ name: "automationsRoot", params: undefined }, page],
+    });
   });
 
   it("opens Home's pages over the overview", () => {

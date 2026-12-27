@@ -1,0 +1,11 @@
+{
+  "ios": {
+    "NSFaceIDUsageDescription": "Octant usa Face ID o el código del dispositivo para desbloquear la app y confirmar acciones de alto riesgo.",
+    "NSLocalNetworkUsageDescription": "Octant se conecta a los ordenadores que has enlazado en tu red local.",
+    "NSCameraUsageDescription": "Octant usa la cámara para escanear el código QR de enlace que muestra otro ordenador y para hacer una foto que adjuntas a un hilo.",
+    "NSPhotoLibraryUsageDescription": "Octant usa tu fototeca para adjuntar a un hilo una foto que elijas y para poner un fondo local en la app.",
+    "NSMicrophoneUsageDescription": "Octant usa el micrófono solo mientras grabas un mensaje para dictarlo. Tu ordenador enlazado lo convierte en texto y la grabación no se conserva.",
+    "New thread": "Nuevo hilo",
+    "Inbox": "Bandeja de entrada"
+  }
+}

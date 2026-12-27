@@ -13,6 +13,7 @@ import type {
   PlaybooksView,
 } from "@octant/contracts/playbook";
 import { samePolledValue } from "../runtime/usePolledResource";
+import { t } from "../language/translate";
 
 export interface WaitingPlaybookAsk {
   readonly run: PlaybookRun;
@@ -123,7 +124,7 @@ export function useCoordinatorPlaybooks(input: {
       if (!allowMutationsRef.current) {
         setMessage(
           blockedMessageRef.current ??
-            "This computer is out of reach right now. Playbook changes are paused.",
+            t("This computer is out of reach right now. Playbook changes are paused."),
         );
         return false;
       }
@@ -142,7 +143,7 @@ export function useCoordinatorPlaybooks(input: {
         setMessage(
           error instanceof PlaybookClientFailure
             ? error.message
-            : "The playbook command could not reach the host.",
+            : t("The playbook command could not reach the host."),
         );
         return false;
       } finally {
@@ -172,7 +173,7 @@ export function useCoordinatorPlaybooks(input: {
   }, [liveRuns]);
 
   const summaryLabel = useMemo(() => {
-    if (waitingAsks.length > 0) return "Playbook: Needs answer";
+    if (waitingAsks.length > 0) return t("Playbook: Needs answer");
     const first = liveRuns[0];
     if (first === undefined) return undefined;
     const done = first.stepStates.filter((entry) => entry.status === "done").length;

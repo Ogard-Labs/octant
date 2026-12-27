@@ -6,12 +6,13 @@ import {
 } from "@octant/contracts";
 import { decodeBindingRevisionId, decodeProjectId } from "@octant/contracts/projects";
 import type { ServerWorkProject } from "../projects/serverProjectEntries";
-import { buildAutomationEditorCatalog } from "./automationEditorCatalog";
+import { buildAutomationEditorCatalog } from "@octant/domain/automation-editor-catalog";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AutomationDefinitionEditor, utcInstantFromLocalInput } from "./AutomationDefinitionEditor";
-import type { AutomationEditorCatalog } from "./automationCenterModel";
+import { utcInstantFromLocalInput } from "@octant/domain/local-date-time";
+import { AutomationDefinitionEditor } from "./AutomationDefinitionEditor";
+import type { AutomationEditorCatalog } from "@octant/domain/automation-center-model";
 import {
   AUTOMATION_UI_TEST_IDS,
   AUTOMATION_UI_TEST_NOW,
@@ -19,7 +20,7 @@ import {
   automationCodeDraftFixture,
   automationWorkDraftFixture,
   automationDefinitionFixture,
-} from "./automationTestFixtures";
+} from "@octant/domain/automation-fixtures";
 
 const workDraft = automationWorkDraftFixture();
 const codeDraft = automationCodeDraftFixture();
@@ -821,6 +822,36 @@ describe("AutomationDefinitionEditor editing", () => {
       .calls[0]![0] as AutomationThreadDefinitionDraft;
     expect(draft.deliveryTarget.revision).toBe(definition.deliveryTarget.revision + 1);
     expect(draft.deliveryTarget.confirmedAt).toBe(AUTOMATION_UI_TEST_NOW);
+  });
+
+  it("shows an armed wait on another thread without fields and saves it unchanged", async () => {
+    const definition = automationDefinitionFixture({
+      trigger: {
+        kind: "thread-finished",
+        targetThreadId: "aa000000-0000-4000-8000-0000000000d1",
+        targetMode: "work",
+        targetProjectId: "aa000000-0000-4000-8000-0000000000d2",
+        condition: "turn-finished",
+        armedAt: "2026-08-10T09:00:00.000Z",
+        expiresAt: "2026-08-17T09:00:00.000Z",
+        baselineTurnId: "turn-1",
+      } as never,
+      nextDueAt: null,
+    });
+    const props = editorProps({ initial: definition });
+    render(<AutomationDefinitionEditor {...props} />);
+    expect(screen.queryByLabelText("Schedule")).toBeNull();
+    expect(screen.getByText(/^Runs once when the watched thread /)).toBeTruthy();
+    const name = screen.getByLabelText("Name");
+    await userEvent.clear(name);
+    await userEvent.type(name, "Renamed");
+    await userEvent.click(screen.getByLabelText("I confirm these settings for every run"));
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(props.onSubmit).toHaveBeenCalledTimes(1));
+    expect(props.onSubmit.mock.calls[0]?.[0]).toMatchObject({
+      displayName: "Renamed",
+      trigger: definition.trigger,
+    });
   });
 
   it("repairs a Work routine's missing shell and Git only when the person saves it", async () => {

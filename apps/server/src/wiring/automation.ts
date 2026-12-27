@@ -2577,7 +2577,11 @@ export function wireAutomation(deps: AutomationDependencies) {
           };
     },
     ({ windowId, threadId }) => {
-      if (deps.turnsAnsweredElsewhere.answeredElsewhere(threadId)) return false;
+      if (
+        deps.turnsAnsweredElsewhere.answeredElsewhere(threadId) ||
+        liveTurns.heldToDevice(threadId)
+      )
+        return false;
       const principal = turnPrincipal(windowId);
       return principal !== undefined && canArmFinishWaitPrincipal(principal);
     },

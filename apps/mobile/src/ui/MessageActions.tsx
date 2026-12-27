@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./Text";
 import type { MobileIconName } from "./symbols";
 import { Icon } from "./Icon";
 import { messageTime } from "./turnTime";
 import { transcriptTarget } from "./transcriptLayout";
 import { space, typography, useTheme } from "../../design-system";
+import { useTextScale } from "./textSizes";
+import { t } from "../language/translate";
 
 export interface MessageActionItem {
   readonly id: string;
@@ -29,7 +31,7 @@ export function MessageActions(props: {
 }) {
   const { colors } = useTheme();
   // The glyphs stand for words, so they follow the text size as words would.
-  const { fontScale } = useWindowDimensions();
+  const fontScale = useTextScale();
   const iconSize = Math.round(16 * Math.min(Math.max(fontScale, 1), 2));
   // The room a target keeps on either side of its glyph.
   const inset = (transcriptTarget - iconSize) / 2;
@@ -126,7 +128,9 @@ export function MessageActions(props: {
               name={active && action.id === "copy" ? "checkmark" : action.icon}
               size={iconSize}
             />
-            {active && action.id === "copy" ? <Text style={styles.label}>Copied</Text> : null}
+            {active && action.id === "copy" ? (
+              <Text style={styles.label}>{t("Copied")}</Text>
+            ) : null}
           </Pressable>
         );
       })}

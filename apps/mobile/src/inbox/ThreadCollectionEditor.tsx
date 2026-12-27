@@ -8,6 +8,23 @@ import { TextInput } from "../ui/Text";
 import { ToolButton } from "../ui/ToolButton";
 import { memberView, type CollectionMember, type ThreadCollection } from "./threadCollections";
 import type { useThreadViews } from "./useThreadViews";
+import { t } from "../language/translate";
+import type { SavedThreadFilter } from "./useThreadViews";
+
+const FILTER_MODES: Readonly<Record<SavedThreadFilter["mode"], string>> = {
+  all: t("All modes"),
+  chat: t("Chat"),
+  work: t("Work"),
+  code: t("Code"),
+  coordinators: t("Coordinators"),
+};
+
+/** How many projects a saved filter covers. */
+export function filterProjects(filter: SavedThreadFilter): string {
+  const count = filter.projectIds.length;
+  if (count === 0) return t("All projects");
+  return count === 1 ? t`${count} project` : t`${count} projects`;
+}
 
 type Views = ReturnType<typeof useThreadViews>;
 const same = (a: CollectionMember, b: CollectionMember) =>
@@ -45,13 +62,13 @@ export function ThreadCollectionEditor(props: {
         }}
       >
         <ToolButton
-          label="Cancel"
+          label={t("Cancel")}
           disabled={pending}
           testID="mobile-collection-cancel"
           onPress={onClose}
         />
         <ToolButton
-          label={pending ? "Saving…" : "Save and apply"}
+          label={pending ? t("Saving…") : t("Save and apply")}
           primary
           disabled={pending || !label || duplicate || !members.length || missing.length > 0}
           testID="mobile-collection-save"
@@ -61,12 +78,12 @@ export function ThreadCollectionEditor(props: {
         />
       </View>
       <TextInput
-        accessibilityLabel="Collection name"
+        accessibilityLabel={t("Collection name")}
         testID="mobile-collection-name"
         value={name}
         maxLength={80}
         editable={!pending}
-        placeholder="Collection name"
+        placeholder={t("Collection name")}
         placeholderTextColor={colors.textTertiary}
         onChangeText={setName}
         style={{
@@ -80,21 +97,26 @@ export function ThreadCollectionEditor(props: {
       <ListNote
         text={
           duplicate
-            ? "Choose a different collection name."
-            : "Select saved project filters from any computer. A thread that matches several filters appears once."
+            ? t("Choose a different collection name.")
+            : t(
+                "Select saved project filters from any computer. A thread that matches several filters appears once.",
+              )
         }
         last
       />
       {missing.length ? (
-        <ListSection title="Unavailable" footer="Reconnect or remove these filters before saving.">
+        <ListSection
+          title={t("Unavailable")}
+          footer={t("Reconnect or remove these filters before saving.")}
+        >
           {missing.map((m, i) => (
             <ListRow
               key={m.hostId + ":" + m.filterId}
               label={
                 shared.sources.find((s) => s.transport.hostId === m.hostId)?.label ??
-                "Unavailable computer"
+                t("Unavailable computer")
               }
-              detail="Remove unavailable filter"
+              detail={t("Remove unavailable filter")}
               disabled={pending}
               last={i === missing.length - 1}
               onPress={() => remove(m)}
@@ -115,13 +137,15 @@ export function ThreadCollectionEditor(props: {
                   <ListRow
                     key={filter.id ?? filter.name}
                     label={title}
-                    accessibilityLabel={`${title}, ${selected ? "selected" : "not selected"}`}
+                    accessibilityLabel={
+                      selected ? t`${title}, selected` : t`${title}, not selected`
+                    }
                     disabled={pending || !filter.id}
                     accessory={selected ? "check" : "none"}
                     detail={
                       filter.id
-                        ? `${filter.projectIds.length || "All"} ${filter.projectIds.length === 1 ? "project" : "projects"} · ${filter.mode === "all" ? "All modes" : filter.mode}`
-                        : "Edit and save this filter first."
+                        ? `${filterProjects(filter)} · ${FILTER_MODES[filter.mode]}`
+                        : t("Edit and save this filter first.")
                     }
                     onPress={() => (selected ? remove(member) : setMembers([...members, member]))}
                     last={i === filters.length - 1}
@@ -130,7 +154,7 @@ export function ThreadCollectionEditor(props: {
                 );
               })
             ) : (
-              <ListNote text="Save a project filter on this computer first." last />
+              <ListNote text={t("Save a project filter on this computer first.")} last />
             )}
           </ListSection>
         );
@@ -152,19 +176,23 @@ export function CollectionSection(props: {
   if (!shared.collections.length && !hasViews && !shared.collectionsFailed)
     return (
       <ListNote
-        text="Save project filters to combine them in a collection or set notification profiles."
+        text={t(
+          "Save project filters to combine them in a collection or set notification profiles.",
+        )}
         last
       />
     );
   return (
     <ListSection
-      title="Collections"
+      title={t("Collections")}
       footer={
         shared.collectionsFailed
-          ? "Couldn’t load saved collections. Reopen the app to try again."
+          ? t("Couldn’t load saved collections. Reopen the app to try again.")
           : shared.demo
-            ? "Changes stay in this demo."
-            : "Combine saved filters on this device. Touch and hold a collection to edit or remove it."
+            ? t("Changes stay in this demo.")
+            : t(
+                "Combine saved filters on this device. Touch and hold a collection to edit or remove it.",
+              )
       }
     >
       {shared.collections.map((c) => {
@@ -178,18 +206,24 @@ export function CollectionSection(props: {
             accessory="chevron"
             disabled={pending}
             icon="layers-outline"
-            detail={`${computers} ${computers === 1 ? "computer" : "computers"} · ${c.members.length} ${c.members.length === 1 ? "view" : "views"}${missing ? " · " + missing + " unavailable" : ""}`}
+            detail={[
+              computers === 1 ? t`${computers} computer` : t`${computers} computers`,
+              c.members.length === 1 ? t`${c.members.length} view` : t`${c.members.length} views`,
+              ...(missing ? [t`${missing} unavailable`] : []),
+            ].join(" · ")}
             testID={`mobile-collection-${c.id}`}
             onPress={() => props.onApply(c.id)}
-            longPressLabel="Edit or remove collection"
+            longPressLabel={t("Edit or remove collection")}
             onLongPress={() =>
               Alert.alert(
                 title,
-                "Removing this collection leaves its filters and notification profiles unchanged.",
+                t(
+                  "Removing this collection leaves its filters and notification profiles unchanged.",
+                ),
                 [
-                  { text: "Cancel", style: "cancel" },
-                  { text: "Edit", onPress: () => props.onEdit(c) },
-                  { text: "Remove", style: "destructive", onPress: () => props.onRemove(c) },
+                  { text: t("Cancel"), style: "cancel" },
+                  { text: t("Edit"), onPress: () => props.onEdit(c) },
+                  { text: t("Remove"), style: "destructive", onPress: () => props.onRemove(c) },
                 ],
               )
             }
@@ -197,7 +231,7 @@ export function CollectionSection(props: {
         );
       })}
       <ListRow
-        label="New collection"
+        label={t("New collection")}
         icon="add-circle-outline"
         testID="mobile-collection-new"
         labelTone={colors.accent}

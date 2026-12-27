@@ -3,6 +3,7 @@ import { useCallback } from "react";
 import { Alert, Linking } from "react-native";
 import { MOBILE_COPY } from "../copy";
 import { useWhileHere } from "./useWhileHere";
+import { t } from "../language/translate";
 
 /**
  * Asks first, with the address written out: a message can name one place and
@@ -20,7 +21,7 @@ export function useLinkOffer(): (url: string) => void {
         return;
       }
       Alert.alert(MOBILE_COPY.linkOpen(host), url, [
-        { text: "Cancel", style: "cancel" },
+        { text: t("Cancel"), style: "cancel" },
         {
           text: MOBILE_COPY.linkCopy,
           onPress: whileHere(() => void Clipboard.setStringAsync(url)),

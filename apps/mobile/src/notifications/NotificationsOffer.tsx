@@ -9,6 +9,7 @@ import {
 } from "./enablePhoneNotifications";
 import type { MobileNotificationPermissionPort } from "./notificationPermissionPort";
 import type { PushRegistrationBook } from "./pushRegistrationBook";
+import { t, tShared } from "../language/translate";
 
 export interface NotificationsOfferComputer {
   readonly hostId: string;
@@ -86,30 +87,30 @@ export function NotificationsOffer(props: {
   };
   return (
     <ListSection
-      footer={`Hear when a thread ${
-        props.decisionsOnly ? "waits for your decision" : "finishes, fails or waits for you"
-      }, sent straight from your computers. ${
+      footer={
         props.decisionsOnly
-          ? "Your focus is set to decisions only."
-          : "Choose what you hear on each computer's page."
-      }`}
+          ? t`Hear when a thread waits for your decision, sent straight from your computers. Your focus is set to decisions only.`
+          : t`Hear when a thread finishes, fails or waits for you, sent straight from your computers. Choose what you hear on each computer's page.`
+      }
       testID="mobile-notifications-offer"
     >
       <ListRow
         accessory={left.length === 0 ? "check" : "none"}
         detail={
-          left.length === 0 ? `On for ${offered.map(({ label }) => label).join(", ")}` : undefined
+          left.length === 0 ? t`On for ${offered.map(({ label }) => label).join(", ")}` : undefined
         }
         icon="notifications-outline"
         iconTone={colors.paletteOrange}
-        label="Notifications"
+        label={t("Notifications")}
         last={problem === undefined}
         onPress={left.length === 0 || busy ? undefined : () => void turnOn()}
         testID="mobile-notifications-turn-on"
-        value={left.length === 0 ? undefined : busy ? "Turning on…" : "Turn on"}
+        value={left.length === 0 ? undefined : busy ? t("Turning on…") : t("Turn on")}
         valueTone={colors.accent}
       />
-      {problem === undefined ? null : <ListNote last text={problem} tone={colors.danger} />}
+      {problem === undefined ? null : (
+        <ListNote last text={tShared(problem)} tone={colors.danger} />
+      )}
     </ListSection>
   );
 }

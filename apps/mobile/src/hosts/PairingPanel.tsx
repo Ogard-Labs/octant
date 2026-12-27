@@ -28,6 +28,7 @@ import { LiquidGlassSurface } from "../ui/LiquidGlassSurface";
 import { mobileRadii, mobileSpacing, mobileTypography } from "../theme/tokens";
 import { finishLiveMobilePairing } from "../session/mobileSessionLifecycle";
 import type { MobileHostRegistry } from "./HostRegistry";
+import { t, tShared } from "../language/translate";
 
 export interface PairedHost {
   readonly hostId: string;
@@ -228,8 +229,8 @@ export function PairingPanel(props: PairingPanelProps) {
   const defaultDeviceLabel =
     props.deviceLabel ??
     (Platform.OS === "ios" && Platform.isPad
-      ? `${MOBILE_PRODUCT_NAME} on iPad`
-      : `${MOBILE_PRODUCT_NAME} Mobile`);
+      ? t`${MOBILE_PRODUCT_NAME} on iPad`
+      : t`${MOBILE_PRODUCT_NAME} Mobile`);
 
   const startPairingFromCode = async (code: string) => {
     const signal = lifetime.current.signal;
@@ -368,14 +369,15 @@ export function PairingPanel(props: PairingPanelProps) {
       if (!connected) {
         setPhase({
           kind: "failed",
-          message:
+          message: t(
             "Pairing was approved on the computer, but connecting failed. Start pairing again.",
+          ),
         });
         return;
       }
       setPhase({
         kind: "approved",
-        message: `Paired with ${current.claim.hostDisplayName}.`,
+        message: t`Paired with ${current.claim.hostDisplayName}.`,
       });
       props.onApproved?.();
       // The list waits behind the notifications step, so the choice is made
@@ -391,7 +393,7 @@ export function PairingPanel(props: PairingPanelProps) {
       keepPending(
         isRemotePairingFailure(error)
           ? error.message
-          : "Couldn't reach the computer yet. Still waiting for approval.",
+          : t("Couldn't reach the computer yet. Still waiting for approval."),
         isRemotePairingFailure(error) && error.category === "rate-limited",
       );
     } finally {
@@ -458,7 +460,7 @@ export function PairingPanel(props: PairingPanelProps) {
         style={styles.button}
         testID="mobile-pairing-scan"
       >
-        <Text style={styles.buttonLabel}>Scan QR code</Text>
+        <Text style={styles.buttonLabel}>{t("Scan QR code")}</Text>
       </Pressable>
       <Pressable
         accessibilityRole="button"
@@ -538,11 +540,11 @@ export function PairingPanel(props: PairingPanelProps) {
           <Text style={styles.statusTitle}>{MOBILE_COPY.pairApproveTitle}</Text>
           <Text style={styles.statusBody}>{MOBILE_COPY.pairCompareHint}</Text>
           <Text style={styles.statusBody}>
-            Comparison code {phase.claim.comparisonCode} · {phase.claim.hostDisplayName}
+            {t`Comparison code ${phase.claim.comparisonCode} · ${phase.claim.hostDisplayName}`}
           </Text>
           {phase.notice !== undefined ? (
             <Text style={styles.error} testID="mobile-pairing-notice">
-              {phase.notice}
+              {tShared(phase.notice)}
             </Text>
           ) : null}
           <Pressable
@@ -566,19 +568,19 @@ export function PairingPanel(props: PairingPanelProps) {
             style={styles.link}
             testID="mobile-pairing-cancel"
           >
-            <Text style={styles.linkLabel}>Cancel and start over</Text>
+            <Text style={styles.linkLabel}>{t("Cancel and start over")}</Text>
           </Pressable>
         </View>
       ) : null}
       {phase.kind === "working" ? (
         <View style={styles.statusBox}>
           <ActivityIndicator color={colors.accent} />
-          <Text style={styles.statusBody}>{phase.message}</Text>
+          <Text style={styles.statusBody}>{tShared(phase.message)}</Text>
         </View>
       ) : null}
       {phase.kind === "approved" ? (
         <Text style={styles.success} testID="mobile-pairing-approved">
-          {phase.message}
+          {tShared(phase.message)}
         </Text>
       ) : null}
       {phase.kind === "approved" && paired !== undefined && props.notificationStep !== undefined ? (
@@ -596,7 +598,7 @@ export function PairingPanel(props: PairingPanelProps) {
     <>
       {phase.kind === "failed" ? (
         <Text accessibilityLiveRegion="polite" style={styles.error} testID="mobile-pairing-failed">
-          {phase.message}
+          {tShared(phase.message)}
         </Text>
       ) : null}
       {phase.kind === "idle" || phase.kind === "failed" ? fields : null}
@@ -639,7 +641,7 @@ export function PairedNotificationsStep(props: {
   return (
     <View style={{ gap: mobileSpacing.md }} testID="mobile-pairing-notifications">
       <Text style={{ color: colors.textSecondary, fontSize: mobileTypography.body.fontSize }}>
-        {`Want to hear from ${props.label} when a thread finishes or needs you?`}
+        {t`Want to hear from ${props.label} when a thread finishes or needs you?`}
       </Text>
       {props.children}
       {/* Centred like the panel's other text actions, and as tall as a tap
@@ -657,7 +659,7 @@ export function PairedNotificationsStep(props: {
             fontWeight: "500",
           }}
         >
-          Continue
+          {t("Continue")}
         </Text>
       </Pressable>
     </View>

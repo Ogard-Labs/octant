@@ -12,8 +12,11 @@ import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogP
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantInput } from "../ui/base/OctantInput";
 import type { AutomationCenterController } from "./useAutomationCenterController";
-import { AUTOMATION_RUN_LEVEL_OPTIONS, automationAuthoritySummary } from "./automationCenterModel";
-import { routineFileSourceLabel } from "./routineFileSourcePresentation";
+import {
+  AUTOMATION_RUN_LEVEL_OPTIONS,
+  automationAuthoritySummary,
+} from "@octant/domain/automation-center-model";
+import { routineFileSourceLabel } from "@octant/domain/routine-file-source-presentation";
 
 export function AutomationFileSourceStatus(props: {
   readonly automation: AutomationThreadDefinition;

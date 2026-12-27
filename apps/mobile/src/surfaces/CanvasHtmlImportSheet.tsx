@@ -15,6 +15,7 @@ import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { pickHtmlPage, type PickedHtmlPage } from "./pickHtmlPage";
 import { importDropLines } from "./projectToolsPresentation";
 import { ToolButton } from "./ProjectToolSheets";
+import { tShared } from "../language/translate";
 
 type Imported = Extract<CanvasHtmlImportResult, { readonly kind: "imported" }>;
 type Source = "file" | "paste";
@@ -222,7 +223,7 @@ export function CanvasHtmlImportSheet(props: CanvasHtmlImportSheetProps) {
                 style={[mobileTypography.body, { color: colors.textPrimary }]}
                 testID="mobile-canvas-import-problem"
               >
-                {problem}
+                {tShared(problem)}
               </Text>
             )}
             <ToolButton

@@ -12,6 +12,7 @@ import { radii, space, typography, useTheme } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
 import { ToolButton } from "../ui/ToolButton";
 import { Text } from "../ui/Text";
+import { t, tShared } from "../language/translate";
 
 /** A slide's picture as the host drew it, or why the phone shows its text instead. */
 type SlidePicture =
@@ -96,12 +97,12 @@ export function CanvasDeckView(props: {
                 reason:
                   result.kind === "refused"
                     ? result.message
-                    : "The computer answered with something other than a slide.",
+                    : t("The computer answered with something other than a slide."),
               },
         );
       })
       .catch(() => {
-        settle({ kind: "unavailable", reason: "Could not load this slide from the computer." });
+        settle({ kind: "unavailable", reason: t("Could not load this slide from the computer.") });
       });
     return () => {
       controller.abort();
@@ -139,7 +140,7 @@ export function CanvasDeckView(props: {
       </View>
     );
   }
-  const name = canvasDeckSlideTitle(entry, position + 1);
+  const name = tShared(canvasDeckSlideTitle(entry, position + 1));
   const picture = pictures.get(pictureKey) ?? { kind: "loading" as const };
   return (
     <View style={styles.deck} testID={`mobile-canvas-deck-${deckId}`}>
@@ -232,7 +233,7 @@ function SlideText(props: {
       {props.footer === undefined ? null : (
         <Text style={[styles.note, { color: colors.textTertiary }]}>{props.footer}</Text>
       )}
-      <Text style={[styles.note, { color: colors.textSecondary }]}>{props.reason}</Text>
+      <Text style={[styles.note, { color: colors.textSecondary }]}>{tShared(props.reason)}</Text>
     </View>
   );
 }

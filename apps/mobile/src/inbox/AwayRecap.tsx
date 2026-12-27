@@ -12,12 +12,13 @@ import { ListRow } from "../ui/NativeChrome";
 import { useMobileThreads } from "./MobileThreadsContext";
 import { threadPullRequestStatus } from "./threadRowState";
 import { threadRowInk } from "./threadRowPresentation";
+import { t, tShared } from "../language/translate";
 
-const title = "Since you were away";
+const title = t("Since you were away");
 const groups = [
-  ["decision", "Needs a decision"],
-  ["failed", "Failed"],
-  ["finished", "Finished"],
+  ["decision", t("Needs a decision")],
+  ["failed", t("Failed")],
+  ["finished", t("Finished")],
 ] as const;
 
 export function AwayRecap(props: { readonly onOpenThread: (row: MobileInboxRow) => void }) {
@@ -39,9 +40,9 @@ export function AwayRecap(props: { readonly onOpenThread: (row: MobileInboxRow) 
   const decisions = recap.filter((entry) => entry.kind === "decision").length;
   const failures = recap.filter((entry) => entry.kind === "failed").length;
   const count = [
-    recap.length === 1 ? "1 thread" : `${recap.length} threads`,
-    decisions ? `${decisions} ${decisions === 1 ? "decision" : "decisions"}` : undefined,
-    failures ? `${failures} failed` : undefined,
+    recap.length === 1 ? t("1 thread") : t`${recap.length} threads`,
+    decisions ? (decisions === 1 ? t("1 decision") : t`${decisions} decisions`) : undefined,
+    failures ? t`${failures} failed` : undefined,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -58,7 +59,7 @@ export function AwayRecap(props: { readonly onOpenThread: (row: MobileInboxRow) 
           />
         </View>
         <IconButton
-          accessibilityLabel="Dismiss recap"
+          accessibilityLabel={t("Dismiss recap")}
           name="close"
           onPress={dismissRecap}
           size={48}
@@ -98,8 +99,8 @@ export function AwayRecap(props: { readonly onOpenThread: (row: MobileInboxRow) 
               detail={formatScreenshotSafeLabel(
                 [
                   hostLabel(row.hostId),
-                  row.waitingAsk?.label ??
-                    (row.reviewState === "changes-requested" ? "Changes requested" : undefined),
+                  tShared(row.waitingAsk?.label) ??
+                    (row.reviewState === "changes-requested" ? t("Changes requested") : undefined),
                   row.pullRequests ? threadPullRequestStatus(row.pullRequests) : undefined,
                 ]
                   .filter(Boolean)

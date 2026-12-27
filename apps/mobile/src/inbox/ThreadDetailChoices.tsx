@@ -1,14 +1,15 @@
 import { Alert } from "react-native";
 import type { MobileThreadDetail } from "@octant/contracts";
 import { ListRow } from "../ui/NativeChrome";
+import { t } from "../language/translate";
 
 const DETAILS: ReadonlyArray<readonly [MobileThreadDetail, string]> = [
-  ["project", "Project icon"],
-  ["computer", "Computer"],
-  ["provider", "Provider"],
-  ["age", "Last updated"],
-  ["branch", "Branch"],
-  ["pullRequest", "Pull request"],
+  ["project", t("Project icon")],
+  ["computer", t("Computer")],
+  ["provider", t("Provider")],
+  ["age", t("Last updated")],
+  ["branch", t("Branch")],
+  ["pullRequest", t("Pull request")],
 ];
 
 /** What a thread's row says besides its title and status; in Thread views and in Settings. */
@@ -26,7 +27,7 @@ export function ThreadDetailChoices(props: {
         label={title}
         testID={`mobile-thread-detail-${field}`}
         last={index === DETAILS.length - 1}
-        accessibilityLabel={`${title}, ${off ? "hidden" : "shown"}`}
+        accessibilityLabel={off ? t`${title}, hidden` : t`${title}, shown`}
         accessory={off ? "none" : "check"}
         disabled={props.disabled}
         onPress={() =>
@@ -41,11 +42,11 @@ export function ThreadDetailChoices(props: {
 export function sayViewsNotSaved(error: unknown) {
   const category = error instanceof Error && "category" in error ? error.category : undefined;
   Alert.alert(
-    "Couldn’t save thread view",
+    t("Couldn’t save thread view"),
     category === "stale"
-      ? "Another device changed these settings. Review the latest choices and try again."
+      ? t("Another device changed these settings. Review the latest choices and try again.")
       : category === "incompatible"
-        ? "Update Octant on the computer to sync thread views."
-        : "Check your connection and access to this computer, then try again.",
+        ? t("Update Octant on the computer to sync thread views.")
+        : t("Check your connection and access to this computer, then try again."),
   );
 }

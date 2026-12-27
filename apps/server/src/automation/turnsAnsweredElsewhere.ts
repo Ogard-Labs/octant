@@ -1,7 +1,8 @@
 /**
  * Running turns that took an answer or input from someone other than a window
  * on this host: a paired device answering a question, a questionnaire, an
- * approval or the Plan block, or steering the turn.
+ * approval or the Plan block. A message a device sends into the turn is held
+ * by the live turn itself (`LiveTurnRegistry.heldToDevice`).
  *
  * An agent's no-card finish wait is armed as its turn's own window. A turn a
  * window started can still be fed by a phone, and the wait the agent then

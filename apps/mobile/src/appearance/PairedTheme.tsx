@@ -8,6 +8,7 @@ import { usePolledResource } from "../runtime/usePolledResource";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { ListRow, ListSection } from "../ui/NativeChrome";
 import { useAppearance } from "./AppearanceContext";
+import { t } from "../language/translate";
 
 // A computer paired again under its old name or host ID is a new choice.
 function pairing(host: MobileHostRegistration) {
@@ -49,13 +50,13 @@ export function PairedTheme(props: { readonly children: ReactNode }) {
   const preset = getThemePreset(id ?? "system");
   const status = settings
     ? id === CUSTOM_THEME_PRESET_ID
-      ? "Custom"
+      ? t("Custom")
       : preset?.supportedModes.includes(scheme)
         ? preset.displayName
-        : "Default palette"
+        : t("Default palette")
     : transport && !error && value === undefined
-      ? "Connecting…"
-      : "Using phone colours";
+      ? t("Connecting…")
+      : t("Using phone colours");
 
   return (
     <Source.Provider value={{ hosts, status }}>
@@ -80,21 +81,23 @@ export function ThemeSourceSection() {
       setFailed(true);
     }
   };
-  const phone = "This phone";
+  const phone = t("This phone");
   const selected = source
-    ? (hosts.find((host) => pairing(host) === source)?.label ?? "Unavailable")
+    ? (hosts.find((host) => pairing(host) === source)?.label ?? t("Unavailable"))
     : phone;
   return (
     <ListSection
-      title="Colours"
+      title={t("Colours")}
       footer={
         failed
-          ? "Couldn’t save the colour source. Try again."
-          : "Follow a computer’s palette and accent. Light and dark mode, materials and wallpaper stay on this phone."
+          ? t("Couldn’t save the colour source. Try again.")
+          : t(
+              "Follow a computer’s palette and accent. Light and dark mode, materials and wallpaper stay on this phone.",
+            )
       }
     >
       <ListRow
-        label="Follow colours from"
+        label={t("Follow colours from")}
         detail={source ? status : undefined}
         value={selected}
         accessory="chevron"

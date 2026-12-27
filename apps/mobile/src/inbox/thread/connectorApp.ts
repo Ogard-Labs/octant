@@ -19,6 +19,7 @@ import {
   type ConnectorAppRunRequest,
   type ConnectorAppToolCallRequest,
 } from "@octant/contracts/connector-apps";
+import { t } from "../../language/translate";
 
 /*
  * The phone's side of a connector app: asking the host for the app a call
@@ -93,7 +94,7 @@ export async function askForConnectorApp(
     if (run && app.kind === "ready" && !app.pairedPage && carriedByRelay(response)) {
       return {
         kind: "unavailable",
-        reason: "Update Octant on the computer to run this app through the relay.",
+        reason: t("Update Octant on the computer to run this app through the relay."),
       };
     }
     return app;
@@ -288,9 +289,9 @@ export function connectorAppWebViewGrants(permissions: ReadonlyArray<ConnectorAp
 }
 
 const LEFT_OUT_WORDS = {
-  input: "The call's input was too large to keep, so the app does not have it.",
-  result: "The call's result was too large to keep, so the app does not have it.",
-  both: "The call's input and result were too large to keep, so the app has neither.",
+  input: t("The call's input was too large to keep, so the app does not have it."),
+  result: t("The call's result was too large to keep, so the app does not have it."),
+  both: t("The call's input and result were too large to keep, so the app has neither."),
 } as const;
 
 export function connectorAppLeftOutNote(leftOut: KeptConnectorApp["leftOut"]): string | undefined {

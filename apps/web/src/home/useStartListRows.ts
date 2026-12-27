@@ -10,7 +10,7 @@ import { threadListId } from "./homeListRows";
 import {
   readIssuesAcrossRepositories,
   type RepositoryIssueRow,
-} from "../github/readIssuesAcrossRepositories";
+} from "@octant/client-runtime/github-issues-across-repositories";
 
 /**
  * The rows only a window with a GitHub or Linear connection, or a board of

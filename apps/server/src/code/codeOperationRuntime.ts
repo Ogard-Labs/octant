@@ -4310,6 +4310,13 @@ function approvalWording(
             : "Refused if the checkout has uncommitted changes.",
         ].join("\n");
         break;
+      case "create-git-branch":
+        message = "Make a new branch in this checkout?";
+        effectDetail = [
+          `New branch: ${command.branch}`,
+          "The checkout moves onto it. Uncommitted changes come along as they are.",
+        ].join("\n");
+        break;
       case "pull-git":
         message = "Pull this checkout's branch?";
         effectDetail = [
@@ -12151,10 +12158,26 @@ function codeOperationGitPort(git: GitService): CodeOperationGitPort {
           ...(entry.originalPath === undefined ? {} : { originalPath: entry.originalPath }),
         })),
       }),
-    push: (input) => git.push(input),
+    push: async (input) => {
+      const result = await git.push(input);
+      if (result.status !== "rejected") return result;
+      // Only refusals the wire names can reach the person; the rest of Git's
+      // reasons become the one that says the same thing.
+      switch (result.reason) {
+        case "branch-mismatch":
+        case "detached-head":
+        case "unborn-head":
+          return { status: "rejected", reason: "unconfirmed-target" };
+        case "remote-unavailable":
+          return { status: "rejected", reason: "invalid-remote" };
+        default:
+          return result;
+      }
+    },
     branchWorktree: (input) =>
       git.branchWorktree(input.checkoutRoot, input.branch, undefined, input.remote),
     switchBranch: (input) => git.switchBranch(input),
+    createBranch: (input) => git.createBranch(input),
     pull: async (input) => {
       const result = await git.pull(input);
       if (result.status !== "rejected") return result;
@@ -12204,6 +12227,7 @@ function codeOperationGitPort(git: GitService): CodeOperationGitPort {
         checkoutRoot: input.checkoutRoot,
         branch: input.branch,
         executionPolicy: input.executionPolicy,
+        ...(input.current === undefined ? {} : { current: input.current }),
       });
       return result.status === "applied"
         ? { status: "applied", ...(result.oid === undefined ? {} : { oid: result.oid }) }

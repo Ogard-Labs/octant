@@ -123,6 +123,11 @@ interface MutationPort {
     input: Parameters<GitMutationPort["switchBranch"]>[0],
     signal?: AbortSignal,
   ): Promise<GitMutationResult>;
+  /** Optional: a mutation fake without it makes no branch. */
+  createBranch?(
+    input: Parameters<GitMutationPort["createBranch"]>[0],
+    signal?: AbortSignal,
+  ): Promise<GitMutationResult>;
   snapshotWorkingTree(
     input: Parameters<GitMutationPort["snapshotWorkingTree"]>[0],
     signal?: AbortSignal,
@@ -167,6 +172,7 @@ export type GitServiceResult =
         | "dirty-checkout"
         | "invalid-branch"
         | "branch-in-use"
+        | "branch-exists"
         | "unsupported-git";
     }
   | { readonly status: "unavailable" };
@@ -454,6 +460,8 @@ export class GitService {
       readonly checkoutRoot: string;
       readonly branch: string;
       readonly executionPolicy?: ProviderExecutionPolicy;
+      /** Whether whoever asked may still have it done, asked as the merge starts. */
+      readonly current?: () => boolean;
     },
     signal?: AbortSignal,
   ): Promise<GitServiceResult> {
@@ -463,6 +471,7 @@ export class GitService {
       if (current.changedPaths.length > 0) return { status: "rejected", reason: "dirty-checkout" };
       const merge = this.#mutation.mergeBranch;
       if (merge === undefined) return { status: "unavailable" };
+      if (input.current?.() === false) return { status: "rejected", reason: "stale-state" };
       return merge(
         {
           checkoutRoot: current.checkoutRoot,
@@ -481,6 +490,8 @@ export class GitService {
       readonly paths: readonly string[];
       readonly expectedStateToken: string;
       readonly executionPolicy?: ProviderExecutionPolicy;
+      /** The live admission, asked again inside the queue, as for a switch. */
+      readonly current?: () => boolean;
     },
     signal?: AbortSignal,
   ): Promise<GitServiceResult> {
@@ -492,6 +503,7 @@ export class GitService {
       const changed = new Set(current.changedPaths);
       if (input.paths.some((path) => !changed.has(path)))
         return { status: "rejected", reason: "unlisted-path" };
+      if (input.current?.() === false) return { status: "rejected", reason: "stale-state" };
       return this.#mutation.stage(
         {
           checkoutRoot: current.checkoutRoot,
@@ -515,6 +527,8 @@ export class GitService {
       readonly paths: readonly string[];
       readonly expectedStateToken: string;
       readonly executionPolicy?: ProviderExecutionPolicy;
+      /** The live admission, asked again inside the queue, as for a switch. */
+      readonly current?: () => boolean;
     },
     signal?: AbortSignal,
   ): Promise<GitServiceResult> {
@@ -533,6 +547,7 @@ export class GitService {
       );
       if (input.paths.some((path) => !staged.has(path)))
         return { status: "rejected", reason: "unlisted-path" };
+      if (input.current?.() === false) return { status: "rejected", reason: "stale-state" };
       return this.#mutation.unstage(
         {
           checkoutRoot: current.checkoutRoot,
@@ -557,6 +572,8 @@ export class GitService {
       readonly paths: readonly string[];
       readonly expectedStateToken: string;
       readonly executionPolicy?: ProviderExecutionPolicy;
+      /** The live admission, asked again inside the queue, as for a switch. */
+      readonly current?: () => boolean;
     },
     signal?: AbortSignal,
   ): Promise<GitServiceResult> {
@@ -575,6 +592,7 @@ export class GitService {
       );
       if (input.paths.some((path) => untracked.has(path)))
         return { status: "rejected", reason: "untracked-path" };
+      if (input.current?.() === false) return { status: "rejected", reason: "stale-state" };
       return this.#mutation.discard(
         {
           checkoutRoot: current.checkoutRoot,
@@ -595,6 +613,8 @@ export class GitService {
       readonly expectedStateToken: string;
       readonly stagedSummary: readonly GitStatusEntry[];
       readonly executionPolicy?: ProviderExecutionPolicy;
+      /** The live admission, asked again inside the queue, as for a switch. */
+      readonly current?: () => boolean;
     },
     signal?: AbortSignal,
   ): Promise<GitServiceResult> {
@@ -612,12 +632,15 @@ export class GitService {
         if (refreshed?.stateToken !== current.stateToken || !input.beforeCommit.current())
           return { status: "rejected", reason: "stale-state" };
       }
+      const { beforeCommit, current: admitted } = input;
+      const beforeWrite = () => beforeCommit?.current() !== false && admitted?.() !== false;
+      if (!beforeWrite()) return { status: "rejected", reason: "stale-state" };
       return this.#mutation.commit(
         {
           checkoutRoot: current.checkoutRoot,
           message: input.message,
           stagedSummary: input.stagedSummary,
-          ...(input.beforeCommit === undefined ? {} : { beforeWrite: input.beforeCommit.current }),
+          ...(beforeCommit === undefined && admitted === undefined ? {} : { beforeWrite }),
           ...mutationPolicy(input.executionPolicy),
         },
         signal,
@@ -983,6 +1006,42 @@ export class GitService {
     });
   }
 
+  /**
+   * Make a branch at the current commit and put the checkout on it. The token
+   * is the ordinary one the stage and commit form reads: the new branch keeps
+   * every change where it is, so none can be moved aside unseen. A repository
+   * without a commit has nothing to branch from.
+   */
+  createBranch(
+    input: {
+      readonly checkoutId: string;
+      readonly checkoutRoot: string;
+      readonly branch: string;
+      readonly expectedStateToken: string;
+      readonly executionPolicy?: ProviderExecutionPolicy;
+      /** The live admission, asked again inside the queue, as for a switch. */
+      readonly current?: () => boolean;
+    },
+    signal?: AbortSignal,
+  ): Promise<GitServiceResult> {
+    return this.#serialized(input, async () => {
+      const current = await this.#ready(input.checkoutRoot, signal);
+      if (!current || this.#mutation.createBranch === undefined) return { status: "unavailable" };
+      if (current.stateToken !== input.expectedStateToken || input.current?.() === false)
+        return { status: "rejected", reason: "stale-state" };
+      if (current.head.kind === "unborn") return { status: "rejected", reason: "invalid-commit" };
+      return this.#mutation.createBranch(
+        {
+          checkoutRoot: current.checkoutRoot,
+          branch: input.branch,
+          ...(input.current === undefined ? {} : { current: input.current }),
+          ...mutationPolicy(input.executionPolicy),
+        },
+        signal,
+      );
+    });
+  }
+
   /** Where a remote branch points now, read without changing the checkout. */
   async remoteHead(
     input: Parameters<GitMutationPort["remoteHead"]>[0],
@@ -1094,12 +1153,19 @@ export class GitService {
        * shares its refs.
        */
       readonly namedHead?: { readonly branch: string; readonly worktreeRoot: string };
+      /**
+       * The live admission, asked again inside the queue and once more as the
+       * push starts: a push cannot be taken back, and the wait behind another
+       * mutation may have outlived the device that asked for it.
+       */
+      readonly current?: () => boolean;
     },
     signal?: AbortSignal,
   ): Promise<GitServiceResult> {
     return this.#serialized(input, async () => {
       if (input.authority !== "approved" && input.authority !== "full-access")
         return { status: "rejected", reason: "approval-required" };
+      if (input.current?.() === false) return { status: "rejected", reason: "stale-state" };
       const current = await this.#ready(input.checkoutRoot, signal);
       if (!current) return { status: "unavailable" };
       if (current.stateToken !== input.expectedStateToken)
@@ -1124,6 +1190,7 @@ export class GitService {
             localRef: input.localRef,
             remoteRef: input.remoteRef,
             confirmation: input.confirmation,
+            ...(input.current === undefined ? {} : { beforeWrite: input.current }),
             ...mutationPolicy(input.executionPolicy),
           },
           signal,
@@ -1147,6 +1214,7 @@ export class GitService {
           remoteRef: input.remoteRef,
           confirmation: input.confirmation,
           ...(input.force === undefined ? {} : { force: input.force }),
+          ...(input.current === undefined ? {} : { beforeWrite: input.current }),
           ...mutationPolicy(input.executionPolicy),
         },
         signal,

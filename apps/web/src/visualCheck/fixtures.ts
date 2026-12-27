@@ -46,11 +46,11 @@ import {
   automationRunFixture,
   automationSummaryFixture,
   automationWorkDraftFixture,
-} from "../automation/automationTestFixtures";
+} from "@octant/domain/automation-fixtures";
 import type { AgentHierarchyInputEntry } from "../agents/buildAgentHierarchyModel";
 import { buildChildRunStatusSummary } from "../agents/buildChildRunStatusSummary";
 import type { ChildRunStatusController } from "../agents/useChildRunStatus";
-import type { AutomationEditorCatalog } from "../automation/automationCenterModel";
+import type { AutomationEditorCatalog } from "@octant/domain/automation-center-model";
 import { summarizeFirstRunReadiness } from "../onboarding/firstRunReadinessModel";
 import type { LoadWebhookDeliveries } from "../automation/AutomationWebhookDeliveries";
 

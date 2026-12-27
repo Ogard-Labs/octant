@@ -1,4 +1,5 @@
 import { MOBILE_COPY, MOBILE_SCREEN_TITLES } from "../copy";
+import { t } from "../language/translate";
 
 /** A setting a page holds, with the other words a person may type for it. */
 export type HeldSetting = readonly [name: string, words?: string];
@@ -9,92 +10,95 @@ export type HeldSetting = readonly [name: string, words?: string];
  */
 export const SETTINGS_TOPICS = {
   general: {
-    label: "General",
+    label: t("General"),
     holds: [
-      ["Keep the screen on", "awake sleep dim display battery"],
-      ["Vibration", "haptics tap feedback buzz"],
+      [t("Language"), t("translate locale norsk deutsch español français svenska dansk polski")],
+      [t("Keep the screen on"), t("awake sleep dim display battery")],
+      [t("Vibration"), t("haptics tap feedback buzz")],
     ],
   },
   notifications: {
-    label: "Notifications",
+    label: t("Notifications"),
     holds: [
-      ["Alerts from each computer", "push banner sound badge turn on off"],
-      ["Live status", "lock screen dynamic island activity widget thread names"],
+      [t("Alerts from each computer"), t("push banner sound badge turn on off")],
+      [t("Live status"), t("lock screen dynamic island activity widget thread names")],
     ],
   },
   appearance: {
-    label: "Appearance",
+    label: t("Appearance"),
     holds: [
-      ["Theme", "preset palette colour color horizon carbon create own"],
-      ["Follow colours from", "computer desktop paired"],
-      ["Accent", "colour color mono"],
-      ["Background", "picture pattern photo wallpaper image"],
-      ["Effect", "pixelate dither halftone scanlines ascii characters"],
-      ["Light or dark", "mode system night"],
-      ["Surfaces", "glass flat solid contrast transparency"],
+      [t("Theme"), t("preset palette colour color horizon carbon create own")],
+      [t("Follow colours from"), t("computer desktop paired")],
+      [t("Accent"), t("colour color mono")],
+      [t("Background"), t("picture pattern photo wallpaper image")],
+      [t("Effect"), t("pixelate dither halftone scanlines ascii characters")],
+      [t("Light or dark"), t("mode system night")],
+      [t("Surfaces"), t("glass flat solid contrast transparency")],
+      [t("Text size"), t("font larger smaller bigger zoom interface code terminal")],
     ],
   },
   threads: {
-    label: "Threads",
+    label: t("Threads"),
     holds: [
-      ["Arrangement", "list projects group sort order"],
-      ["Row density", "compact comfortable spacious spacing size"],
+      [t("Arrangement"), t("list projects group sort order")],
+      [t("Row density"), t("compact comfortable spacious spacing size")],
       [
-        "Each thread shows",
-        "row details project icon computer provider branch pull request updated",
+        t("Each thread shows"),
+        t("row details project icon computer provider branch pull request updated"),
       ],
-      ["Reply detail", "thinking tool calls steps answers only failures low medium high"],
-      ["Activity shows", "briefing hide sections finished recent"],
+      [t("Reply detail"), t("thinking tool calls steps answers only failures low medium high")],
+      [t("While a turn runs"), t("steer queue send message during turn running next hold")],
+      [t("Activity shows"), t("briefing hide sections finished recent")],
     ],
   },
   voice: {
-    label: "Voice",
+    label: t("Voice"),
     holds: [
-      ["Dictation", "microphone speech transcription speak record"],
-      ["Read aloud", "listen speaker text to speech"],
-      ["Reading speed", "faster slower rate pace"],
+      [t("Dictation"), t("microphone speech transcription speak record")],
+      [t("Read aloud"), t("listen speaker text to speech")],
+      [t("Reading speed"), t("faster slower rate pace")],
     ],
   },
   navigation: {
-    label: "Navigation",
+    label: t("Navigation"),
     holds: [
-      ["Phone tabs", "bar places activity to-dos inbox pull requests threads hide order"],
-      ["Right rail", "places wide ipad order"],
-      ["Sidebar", "width"],
+      [t("Phone tabs"), t("bar places activity to-dos inbox pull requests threads hide order")],
+      [t("Right rail"), t("places wide ipad order")],
+      [t("Sidebar"), "width"],
     ],
   },
   keyboard: {
-    label: "Keyboard shortcuts",
-    holds: [["Shortcuts", "hotkeys keys command control hardware"]],
+    label: t("Keyboard shortcuts"),
+    holds: [[t("Shortcuts"), t("hotkeys keys command control hardware")]],
   },
   privacy: {
-    label: "Privacy and security",
+    label: t("Privacy and security"),
     holds: [
       [
-        "App lock",
-        "lock after delay grace period timeout switching apps face id touch id fingerprint",
+        t("App lock"),
+        t("lock after delay grace period timeout switching apps face id touch id fingerprint"),
       ],
-      ["Screenshot privacy", "screenshots capture recents switcher hide"],
-      ["Key storage", "keychain keystore"],
+      [t("Screenshot privacy"), t("screenshots capture recents switcher hide")],
+      [t("Key storage"), t("keychain keystore")],
     ],
   },
   usage: {
     label: MOBILE_SCREEN_TITLES.usage,
-    holds: [["Plan limits", "provider account windows reset widget"]],
+    holds: [[t("Plan limits"), t("provider account windows reset widget")]],
   },
   "clone-repos": {
     label: MOBILE_SCREEN_TITLES.cloneRepos,
-    holds: [["Repositories", "github git clone"]],
+    holds: [[t("Repositories"), t("github git clone")]],
   },
   connect: {
     label: MOBILE_COPY.settingsConnect,
-    holds: [["Sign in", "away relay remote devices email code account"]],
+    holds: [[t("Sign in"), t("away relay remote devices email code account")]],
   },
   about: {
-    label: "About",
+    label: t("About"),
     holds: [
-      ["Version", "build number release testflight"],
-      ["Guide", "help documentation manual how to"],
+      [t("Version"), t("build number release testflight")],
+      [t("Guide"), t("help documentation manual how to")],
     ],
   },
 } as const satisfies Record<

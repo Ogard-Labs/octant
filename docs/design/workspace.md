@@ -3984,7 +3984,8 @@ second task in the same list). In bulk
 mode, the person selects multiple repositories (with search, owner filters, and Select visible),
 assigns a shared default parent folder (or the host's managed inventory) through a host-issued
 binding receipt (native picker or home-confined host folder browser, including on paired browsers
-and the phone app), may override the parent folder per repository or per owner and customize each
+and the phone app, which uses the same browser to
+[add a Project from an existing folder](mobile-maturity.md)), may override the parent folder per repository or per owner and customize each
 subfolder name, sees intra-batch destination collisions before confirming, and decides whether to
 add cloned repositories as Code Projects (enabled by default; turning it off sends
 `issueBinding: false` so repositories clone to disk without creating Projects).

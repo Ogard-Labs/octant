@@ -16,7 +16,8 @@ vi.mock("react-native", () => {
         { "data-style": JSON.stringify([props.style].flat(3)) },
         props.children as never,
       );
-  return { Platform: platform, Text: shown("span"), TextInput: shown("textarea") };
+  const StyleSheet = { flatten: (style: unknown) => Object.assign({}, ...[style].flat(3)) };
+  return { Platform: platform, StyleSheet, Text: shown("span"), TextInput: shown("textarea") };
 });
 
 afterEach(() => {

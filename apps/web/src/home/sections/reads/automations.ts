@@ -3,7 +3,7 @@ import {
   AUTOMATION_RUN_PRESENTATION,
   automationNextRunLabel,
   automationRunStatusLabel,
-} from "../../../automation/automationCenterModel";
+} from "@octant/domain/automation-center-model";
 import { clockInZone, isoDateInZone } from "../../../automation/routineCalendarModel";
 import { useMinuteNow } from "../../../polling/useMinuteTick";
 import { LOADING, readyReading, type HomeRow, type HomeWidgetReading } from "../reading";

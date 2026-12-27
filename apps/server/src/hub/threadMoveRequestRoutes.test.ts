@@ -6,7 +6,7 @@ import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { createThreadMoveRequestRouteHandler } from "./threadMoveRequestRoutes";
 import { DeviceId, RemoteSessionId, decodeStableHostId } from "@octant/contracts/remote-access";
 import { Schema } from "effect";
-import { createRemoteDevicePrincipal } from "../clientPrincipal";
+import { AGENT_ACCESS_ORIGIN, createRemoteDevicePrincipal } from "../clientPrincipal";
 import { bindPrincipalRouteContext } from "../principalRouteContext";
 
 function bindRemoteOwner(remote: Request, windowId: ReturnType<typeof decodeWindowId>) {
@@ -210,21 +210,81 @@ it("keeps transfer commands on an authenticated window and rejects unreviewed ex
     review: "a".repeat(64),
     summarize: true,
   };
-  for (const input of [
-    { ...confirm, threadId },
-    { kind: "list-checkpoints" },
-    { kind: "continue-checkpoint", moveId: randomUUID() },
-  ]) {
-    const remote = new Request("http://127.0.0.1" + PERSONAL_MOVE_COMMAND_PATH, {
-      method: "POST",
-      body: JSON.stringify(input),
-    });
-    bindRemoteOwner(remote, decodeWindowId(randomUUID()));
-    expect((await route(remote))?.status).toBe(403);
-  }
   expect((await send("", confirm))?.status).toBe(401);
   expect((await send(capability, { ...selection, summarize: true }))?.status).toBe(400);
   expect((await send(capability, { ...confirm, summaryModel: "other" }))?.status).toBe(400);
   expect((await send(capability, confirm))?.status).toBe(200);
   expect(command).toHaveBeenCalledTimes(3);
+});
+
+it("lets a Full device its person paired move a thread as itself and refuses every other caller", async () => {
+  const threadId = randomUUID();
+  const deviceId = Schema.decodeUnknownSync(DeviceId)(randomUUID());
+  const command = vi.fn(async () => ({ status: "available" as const, computers: [] }));
+  const route = createThreadMoveRequestRouteHandler({
+    windowAuthorityStore: new WindowAuthorityStore(),
+    transfer: { command },
+    authorizeThread: () => false,
+  });
+  const send = (
+    body: object,
+    standing: Partial<Parameters<typeof createRemoteDevicePrincipal>[0]> = {},
+  ) => {
+    const request = new Request("http://127.0.0.1" + PERSONAL_MOVE_COMMAND_PATH, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+    bindPrincipalRouteContext(request, {
+      scopeId: decodeWindowId(deviceId),
+      abortSignal: request.signal,
+      principal: createRemoteDevicePrincipal({
+        hostId: decodeStableHostId(randomUUID()),
+        deviceId,
+        sessionId: Schema.decodeUnknownSync(RemoteSessionId)(randomUUID()),
+        credentialGeneration: 1,
+        origin: "https://example.invalid",
+        protocolVersion: 1,
+        capabilityDigest: "a".repeat(64),
+        admittedBy: "host-person",
+        ...standing,
+      }),
+    });
+    return route(request);
+  };
+  const inspect = { kind: "inspect", threadId };
+  for (const standing of [
+    { accessLevel: "read-only" },
+    { accessLevel: "approve-and-steer" },
+    { admittedBy: "hub-roster" },
+    { admittedBy: undefined },
+    { origin: AGENT_ACCESS_ORIGIN },
+    { origin: AGENT_ACCESS_ORIGIN, admittedBy: undefined },
+  ] as const) {
+    expect((await send(inspect, standing as never))?.status).toBe("origin" in standing ? 401 : 403);
+  }
+  // Checkpoints, Git handovers and an earlier conversation's files stay with a window.
+  for (const input of [
+    { kind: "list-checkpoints" },
+    { kind: "continue-checkpoint", moveId: randomUUID() },
+    { kind: "list-handovers" },
+    { kind: "read-attachment", threadId, index: 0 },
+  ])
+    expect((await send(input))?.status).toBe(403);
+  expect(command).not.toHaveBeenCalled();
+  const review = { destination: randomUUID(), review: "a".repeat(64) };
+  for (const input of [
+    inspect,
+    { kind: "preview", threadId, destination: review.destination },
+    { kind: "confirm", threadId, ...review },
+    { kind: "retry", threadId },
+    { kind: "cancel", threadId },
+  ]) {
+    expect((await send(input))?.status).toBe(200);
+    expect(command).toHaveBeenLastCalledWith(
+      input,
+      { kind: "remote-device", actorId: deviceId, deviceId },
+      expect.any(Function),
+      deviceId,
+    );
+  }
 });

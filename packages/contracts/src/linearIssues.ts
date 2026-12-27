@@ -245,14 +245,22 @@ export const LINEAR_ISSUE_WORKFLOW_OPERATION = "read-issue-workflow";
 export const LINEAR_ISSUE_SET_STATE_OPERATION = "set-issue-state";
 export const LINEAR_ISSUE_COMMENT_OPERATION = "comment-issue";
 export const LINEAR_ISSUE_CREATE_OPERATION = "create-issue";
+export const LINEAR_ISSUE_ASSIGN_OPERATION = "assign-issue";
+export const LINEAR_ISSUE_LABELS_OPERATION = "change-issue-labels";
+/** What the person's controls name on one issue: its team's states, labels and members. */
+export const LINEAR_ISSUE_ACTION_FACTS_OPERATION = "read-issue-action-facts";
 /**
- * The writes the host alone makes, for a thread's linked issues and with
- * its checks. The integration route refuses them from every client.
+ * What the host alone runs: the writes, for a thread's linked issues or the
+ * person's own issue actions and with the checks of each, and the read those
+ * actions choose from. The integration route refuses them from every client.
  */
 export const LINEAR_HOST_ONLY_OPERATIONS: ReadonlyArray<string> = [
   LINEAR_ISSUE_SET_STATE_OPERATION,
   LINEAR_ISSUE_COMMENT_OPERATION,
   LINEAR_ISSUE_CREATE_OPERATION,
+  LINEAR_ISSUE_ASSIGN_OPERATION,
+  LINEAR_ISSUE_LABELS_OPERATION,
+  LINEAR_ISSUE_ACTION_FACTS_OPERATION,
 ];
 
 /** The refusal a write answers when the stored Linear token may only read. */
@@ -309,6 +317,28 @@ export const LinearIssueCreateInput = Schema.Struct({
 });
 export type LinearIssueCreateInput = typeof LinearIssueCreateInput.Type;
 
+/** Absent `assigneeId` leaves the issue with nobody. */
+export const LinearIssueAssignInput = Schema.Struct({
+  id: LinearNodeId,
+  assigneeId: Schema.optional(LinearNodeId),
+});
+export type LinearIssueAssignInput = typeof LinearIssueAssignInput.Type;
+
+export const LinearIssueLabelsInput = Schema.Struct({
+  id: LinearNodeId,
+  add: Schema.Array(LinearNodeId).check(Schema.isMaxLength(20)),
+  remove: Schema.Array(LinearNodeId).check(Schema.isMaxLength(20)),
+});
+export type LinearIssueLabelsInput = typeof LinearIssueLabelsInput.Type;
+
+export const decodeLinearIssueAssignInput = Schema.decodeUnknownSync(
+  LinearIssueAssignInput,
+  STRICT_DECODE_OPTIONS,
+);
+export const decodeLinearIssueLabelsInput = Schema.decodeUnknownSync(
+  LinearIssueLabelsInput,
+  STRICT_DECODE_OPTIONS,
+);
 export const decodeLinearIssueWorkflow = Schema.decodeUnknownSync(
   LinearIssueWorkflow,
   STRICT_DECODE_OPTIONS,

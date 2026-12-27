@@ -3,6 +3,7 @@ import type { ConnectorAppPermission } from "@octant/contracts/connector-apps";
 import { typography, useTheme } from "../../../design-system";
 import { Text } from "../../ui/Text";
 import type { ConnectorAppSource } from "./connectorApp";
+import { t } from "../../language/translate";
 
 export interface ConnectorAppPageProps {
   readonly fullScreen: boolean;
@@ -27,7 +28,7 @@ export function ConnectorAppPage(_props: ConnectorAppPageProps) {
   const { colors } = useTheme();
   return (
     <Text style={{ color: colors.textSecondary, fontSize: typography.caption.fontSize }}>
-      The app runs in the phone app.
+      {t("The app runs in the phone app.")}
     </Text>
   );
 }

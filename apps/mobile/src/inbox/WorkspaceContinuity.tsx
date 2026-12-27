@@ -9,6 +9,7 @@ import type { WorkspaceCommand, WorkspaceContinuity } from "@octant/contracts/co
 import { nativeAppActivity } from "../runtime/usePolledResource";
 import { ListRow } from "../ui/NativeChrome";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
+import { t } from "../language/translate";
 
 export function WorkspaceContinuityRows(props: {
   readonly transport: MobileRemoteTransport;
@@ -58,7 +59,7 @@ export function WorkspaceContinuityRows(props: {
     setBusy(false);
     if (!nativeAppActivity.isActive()) return;
     if (result) setState(result);
-    else Alert.alert("Couldn’t update workspace history");
+    else Alert.alert(t("Couldn’t update workspace history"));
   }
   async function resume(requestId: string) {
     setBusy(true);
@@ -66,7 +67,7 @@ export function WorkspaceContinuityRows(props: {
     if (active.current !== transport) return;
     setBusy(false);
     if (!nativeAppActivity.isActive()) return;
-    if (!result) return Alert.alert("This view is no longer available.");
+    if (!result) return Alert.alert(t("This view is no longer available."));
     const row: MobileInboxRow = {
       hostId,
       mode: result.target.mode,
@@ -81,13 +82,15 @@ export function WorkspaceContinuityRows(props: {
   return (
     <>
       <ListRow
-        label="Remember Project and view"
-        value={state.enabled ? "On" : "Off"}
+        label={t("Remember Project and view")}
+        value={state.enabled ? t("On") : t("Off")}
         accessory="none"
         detail={
           state.lastDevice
-            ? "Last opened on " + formatScreenshotSafeLabel(state.lastDevice)
-            : "Until this host restarts. Turn it on under Continue on phone on your computer too."
+            ? t`Last opened on ${formatScreenshotSafeLabel(state.lastDevice)}`
+            : t(
+                "Until this host restarts. Turn it on under Continue on phone on your computer too.",
+              )
         }
         disabled={busy}
         onPress={() => void update(state.enabled ? "disable" : "enable")}
@@ -95,7 +98,7 @@ export function WorkspaceContinuityRows(props: {
       />
       {recent && (
         <ListRow
-          label={"Resume " + recent.view + " from " + formatScreenshotSafeLabel(recent.device)}
+          label={t`Resume ${recent.view} from ${formatScreenshotSafeLabel(recent.device)}`}
           detail={formatScreenshotSafeLabel(recent.title)}
           disabled={busy}
           onPress={() => void resume(recent.requestId)}

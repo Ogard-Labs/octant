@@ -6,6 +6,7 @@ import { Icon } from "../ui/Icon";
 import { MessageBlocks } from "../ui/MessageBlocks";
 import { Text } from "../ui/Text";
 import { parsePullRequestMarkdown, type PullRequestMarkdownBlock } from "./pullRequestMarkdown";
+import { t, tShared } from "../language/translate";
 
 export interface PullRequestMarkdownProps {
   readonly text: string;
@@ -19,11 +20,11 @@ function confirmOpenRemoteImage(url: string, alt: string) {
     // Keep full URL as fallback label.
   }
   Alert.alert(
-    "Open external image?",
-    `Open "${alt}" on ${host} in your browser? Octant does not load remote pull-request images automatically.`,
+    t("Open external image?"),
+    t`Open "${alt}" on ${host} in your browser? Octant does not load remote pull-request images automatically.`,
     [
-      { text: "Cancel", style: "cancel" },
-      { text: "Open", onPress: () => void Linking.openURL(url) },
+      { text: t("Cancel"), style: "cancel" },
+      { text: t("Open"), onPress: () => void Linking.openURL(url) },
     ],
   );
 }
@@ -79,7 +80,7 @@ function DetailsBlock(props: { readonly summary: string; readonly body: string }
           size={14}
         />
         <Text numberOfLines={2} style={styles.summary}>
-          {props.summary}
+          {tShared(props.summary)}
         </Text>
       </Pressable>
       {open ? (
@@ -157,7 +158,7 @@ export function PullRequestMarkdown(props: PullRequestMarkdownProps) {
             <DetailsBlock
               body={block.body}
               key={`details-${String(index)}`}
-              summary={block.summary}
+              summary={tShared(block.summary)}
             />
           );
         }
@@ -171,7 +172,7 @@ export function PullRequestMarkdown(props: PullRequestMarkdownProps) {
             >
               <Icon color={colors.textSecondary} name="image-outline" size={14} />
               <Text numberOfLines={1} style={styles.imageLabel}>
-                {`Open image: ${block.alt}`}
+                {t`Open image: ${block.alt}`}
               </Text>
               <Icon color={colors.textTertiary} name="open-outline" size={13} />
             </Pressable>

@@ -35,6 +35,7 @@ import {
   type WorkFeedPlace,
   type WorkTurnRun,
 } from "./workTurnRun";
+import { t } from "../../language/translate";
 
 /** Maximum interval between Work thread metadata refreshes while a turn is live. */
 export const WORK_METADATA_REFRESH_INTERVAL_MS = 6_000;
@@ -208,7 +209,7 @@ export function useWorkThread(input: ThreadHookInput, focusTurnId?: string) {
         identity,
         quiet: options?.quiet === true,
         ui,
-        failure: "Could not load the Work thread.",
+        failure: t("Could not load the Work thread."),
         load: async () => {
           if (!metadataDue) {
             const transcript = await loadTurns();
@@ -296,7 +297,7 @@ export function useWorkThread(input: ThreadHookInput, focusTurnId?: string) {
       identity,
       quiet: true,
       ui,
-      failure: "Could not load the Work thread.",
+      failure: t("Could not load the Work thread."),
       load: () => loadMobileWorkThread(transport, threadId),
       onLoaded: (loaded) => showRecord(number, identity, loaded),
       onFailed: () => undefined,
@@ -429,7 +430,7 @@ export function useWorkThread(input: ThreadHookInput, focusTurnId?: string) {
       identity,
       gate,
       ui,
-      failure: "Follow-up failed.",
+      failure: t("Follow-up failed."),
       run: async () => {
         try {
           return await sendMobileWorkTurn({
@@ -441,6 +442,9 @@ export function useWorkThread(input: ThreadHookInput, focusTurnId?: string) {
             ...(input.fileMentionPaths === undefined || input.fileMentionPaths.length === 0
               ? {}
               : { fileMentionPaths: input.fileMentionPaths }),
+            ...(input.sideChatReturns === undefined
+              ? {}
+              : { sideChatReturns: input.sideChatReturns }),
             ...(options?.toolCatalogHandoff === true ? { toolCatalogHandoff: true } : {}),
             ...(options?.computerUseDestination === undefined
               ? {}
@@ -555,5 +559,6 @@ export function useWorkThread(input: ThreadHookInput, focusTurnId?: string) {
     receiveStagedAttachments: attachments.receiveStaged,
     removeAttachment: attachments.remove,
     attachmentsSent: attachments.sent,
+    whileFilesKept: attachments.whileKept,
   };
 }

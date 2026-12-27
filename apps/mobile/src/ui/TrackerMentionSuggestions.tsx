@@ -9,6 +9,7 @@ import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { hapticSelect } from "./haptics";
 import { Icon } from "./Icon";
 import { Text } from "./Text";
+import { t } from "../language/translate";
 
 export interface TrackerMentionScope {
   readonly readerThreadId?: string | undefined;
@@ -133,7 +134,7 @@ export function TrackerMentionSuggestions(props: TrackerMentionSuggestionsProps)
           candidate.kind === "pull-request" ? "git-pull-request-outline" : "checkbox-outline";
         return (
           <Pressable
-            accessibilityLabel={`Mention ${label} ${formatScreenshotSafeLabel(candidate.title)}`}
+            accessibilityLabel={t`Mention ${label} ${formatScreenshotSafeLabel(candidate.title)}`}
             accessibilityRole="button"
             key={`${candidate.source}:${candidate.container}:${candidate.id}`}
             onPress={() => {

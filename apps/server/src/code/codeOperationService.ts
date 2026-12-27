@@ -862,6 +862,7 @@ export interface CodeOperationGitPort {
     readonly paths: readonly string[];
     readonly expectedStateToken: string;
     readonly executionPolicy: CodeThread["executionPolicy"];
+    readonly current?: () => boolean;
   }) => Promise<GitMutationOutcome>;
   readonly unstage: (input: {
     readonly checkoutId: string;
@@ -869,6 +870,7 @@ export interface CodeOperationGitPort {
     readonly paths: readonly string[];
     readonly expectedStateToken: string;
     readonly executionPolicy: CodeThread["executionPolicy"];
+    readonly current?: () => boolean;
   }) => Promise<GitMutationOutcome>;
   readonly discard: (input: {
     readonly checkoutId: string;
@@ -876,6 +878,7 @@ export interface CodeOperationGitPort {
     readonly paths: readonly string[];
     readonly expectedStateToken: string;
     readonly executionPolicy: CodeThread["executionPolicy"];
+    readonly current?: () => boolean;
   }) => Promise<GitMutationOutcome>;
   readonly commit: (input: {
     readonly beforeCommit?: GitCommitCheck;
@@ -890,6 +893,7 @@ export interface CodeOperationGitPort {
       readonly worktree: string;
     }[];
     readonly executionPolicy: CodeThread["executionPolicy"];
+    readonly current?: () => boolean;
   }) => Promise<GitMutationOutcome>;
   /**
    * Point the checkout at another local branch. Optional so a host without
@@ -900,6 +904,19 @@ export interface CodeOperationGitPort {
     readonly checkoutRoot: string;
     readonly branch: string;
     readonly dirty: "refuse" | "stash";
+    readonly expectedStateToken: string;
+    readonly executionPolicy: CodeThread["executionPolicy"];
+    readonly current?: () => boolean;
+  }) => Promise<GitMutationOutcome>;
+  /**
+   * Make a branch at the current commit and put the checkout on it, its
+   * changes untouched. Optional so a host without it refuses rather than
+   * pretending the branch was made.
+   */
+  readonly createBranch?: (input: {
+    readonly checkoutId: string;
+    readonly checkoutRoot: string;
+    readonly branch: string;
     readonly expectedStateToken: string;
     readonly executionPolicy: CodeThread["executionPolicy"];
     readonly current?: () => boolean;
@@ -934,6 +951,7 @@ export interface CodeOperationGitPort {
     readonly force?: Extract<CodeOperationCommand, { readonly kind: "push-git" }>["force"];
     readonly authority: "approved" | "full-access";
     readonly executionPolicy: CodeThread["executionPolicy"];
+    readonly current?: () => boolean;
     /** A verified named head in another worktree of this repository; see `branchWorktree`. */
     readonly namedHead?: { readonly branch: string; readonly worktreeRoot: string };
   }) => Promise<GitMutationOutcome>;
@@ -999,6 +1017,7 @@ export interface CodeOperationGitPort {
     readonly branch: string;
     readonly authority: "approved" | "full-access";
     readonly executionPolicy: CodeThread["executionPolicy"];
+    readonly current?: () => boolean;
   }) => Promise<GitMutationOutcome & { readonly undo?: CodeCheckpoint }>;
   /**
    * Record the checkout's content without changing it. Optional so a host
@@ -1064,6 +1083,7 @@ type GitMutationOutcome =
         | "read-only"
         | "invalid-branch"
         | "branch-in-use"
+        | "branch-exists"
         | "dirty-checkout"
         | "status-oversized"
         | "unsupported-git"
@@ -6042,7 +6062,7 @@ export class CodeOperationService {
       case "review-run":
         return this.#reviewRun(command, thread, root.checkoutRoot);
       case "merge-run":
-        return this.#mergeRun(command, thread, root.checkoutRoot);
+        return this.#mergeRun(command, thread, root.checkoutRoot, admissionCurrent);
       case "prepare-git-hunks":
       case "stage-git-hunks":
       case "unstage-git-hunks":
@@ -6069,6 +6089,7 @@ export class CodeOperationService {
             paths: command.paths,
             expectedStateToken: command.expectedStateToken,
             executionPolicy: thread.executionPolicy,
+            ...(admissionCurrent === undefined ? {} : { current: admissionCurrent }),
           }),
         );
       case "unstage-git":
@@ -6084,6 +6105,7 @@ export class CodeOperationService {
             paths: command.paths,
             expectedStateToken: command.expectedStateToken,
             executionPolicy: thread.executionPolicy,
+            ...(admissionCurrent === undefined ? {} : { current: admissionCurrent }),
           }),
         );
       case "draft-git-text":
@@ -6113,6 +6135,7 @@ export class CodeOperationService {
               paths: command.paths,
               expectedStateToken: command.expectedStateToken,
               executionPolicy: thread.executionPolicy,
+              ...(admissionCurrent === undefined ? {} : { current: admissionCurrent }),
             }),
           ),
         );
@@ -6147,6 +6170,7 @@ export class CodeOperationService {
             expectedStateToken: command.expectedStateToken,
             stagedSummary: command.stagedSummary,
             executionPolicy: thread.executionPolicy,
+            ...(admissionCurrent === undefined ? {} : { current: admissionCurrent }),
           }),
         );
       }
@@ -6157,18 +6181,31 @@ export class CodeOperationService {
         const namedHead = pushesNamedHead
           ? await this.#namedHead(git, root.checkoutRoot, thread, command)
           : undefined;
+        // The person may have moved this checkout onto another branch, or made
+        // one here. Their own unforced push of that branch to its own name is
+        // theirs to make. Git below refuses it unless the checkout is on that
+        // branch, so it reaches no other thread's branch.
+        const personsBranch =
+          initiator === "user" &&
+          command.force === undefined &&
+          command.localRef === command.remoteRef &&
+          command.localRef.startsWith("refs/heads/")
+            ? { branch: remoteBranch, isDefaultBranch: false }
+            : undefined;
         const decision = decidePushBranch({
           remoteBranch,
           ownBranch: thread.deliveryTarget.branchIntent,
           baseBranch: thread.deliveryTarget.proposedBaseBranch,
-          ...(namedHead === undefined
-            ? {}
-            : {
+          ...(namedHead !== undefined
+            ? {
                 verifiedNamedHead: {
                   branch: namedHead.branch,
                   isDefaultBranch: namedHead.defaultBranch,
                 },
-              }),
+              }
+            : personsBranch !== undefined
+              ? { verifiedNamedHead: personsBranch }
+              : {}),
           ...(command.force === undefined ? {} : { force: command.force }),
           // The person's own click is their request; an agent's push needs an
           // approval for this act, which a standing Full access grant is not.
@@ -6199,6 +6236,7 @@ export class CodeOperationService {
             ...(command.force === undefined ? {} : { force: command.force }),
             authority: command.authorization.kind === "approved" ? "approved" : "full-access",
             executionPolicy: thread.executionPolicy,
+            ...(admissionCurrent === undefined ? {} : { current: admissionCurrent }),
             ...(namedHead === undefined
               ? {}
               : { namedHead: { branch: namedHead.branch, worktreeRoot: namedHead.worktreeRoot } }),
@@ -6280,8 +6318,12 @@ export class CodeOperationService {
           checkout.id,
         );
       }
-      case "switch-git-branch": {
-        if (git === undefined || git.switchBranch === undefined)
+      case "switch-git-branch":
+      case "create-git-branch": {
+        const creates = command.kind === "create-git-branch";
+        const switchBranch = git?.switchBranch;
+        const createBranch = git?.createBranch;
+        if ((creates ? createBranch : switchBranch) === undefined)
           return this.#failed(command.operationId, "unavailable", SERVER_OPERATION_UNAVAILABLE);
         // Which branch the checkout points at is the person's choice to
         // make; an agent's route never carries this command.
@@ -6289,48 +6331,57 @@ export class CodeOperationService {
           return this.#failed(
             command.operationId,
             "unauthorized",
-            "Only the person at an Octant window can switch this thread's branch.",
+            creates
+              ? "Only this computer's own person can make a branch in this thread."
+              : "Only the person at an Octant window can switch this thread's branch.",
           );
         if (this.#turnInThread(thread.id))
           return this.#failed(
             command.operationId,
             "conflict",
-            "A turn is running in this thread. Wait for it to finish or stop it, then switch branches.",
+            creates
+              ? "A turn is running in this thread. Wait for it to finish or stop it, then make the branch."
+              : "A turn is running in this thread. Wait for it to finish or stop it, then switch branches.",
           );
         // A branch switch rewrites the working tree like an overwrite: it
         // shares the overwrite exclusion with restores and discards, and a
         // turn starting after this check waits behind the registered write.
+        // A new branch rewrites no file, but moves HEAD under anyone else
+        // writing here, so it waits its turn the same way.
         const refusal = this.#checkoutOverwriteRefusal(thread, root.checkoutRoot, "switch");
         if (refusal !== undefined) return this.#failed(command.operationId, ...refusal);
-        const switched = this.#gitMutation(
+        const target = {
+          checkoutId: checkout.id,
+          checkoutRoot: root.checkoutRoot,
+          branch: command.branch,
+          expectedStateToken: command.expectedStateToken,
+          executionPolicy: thread.executionPolicy,
+          // Asked again inside Git's per-checkout queue, just before the
+          // write runs: the wait behind another mutation may have outlived
+          // this request's admission.
+          ...(admissionCurrent === undefined ? {} : { current: admissionCurrent }),
+        };
+        const moving =
+          command.kind === "create-git-branch"
+            ? createBranch?.(target)
+            : switchBranch?.({ ...target, dirty: command.dirty });
+        const moved = this.#gitMutation(
           command.operationId,
           command.gitOperationId,
-          "switch-branch",
-          await this.#overwriteCheckout(
-            root.checkoutRoot,
-            git.switchBranch({
-              checkoutId: checkout.id,
-              checkoutRoot: root.checkoutRoot,
-              branch: command.branch,
-              dirty: command.dirty,
-              expectedStateToken: command.expectedStateToken,
-              executionPolicy: thread.executionPolicy,
-              // Asked again inside Git's per-checkout queue, just before the
-              // switch runs: the wait behind another mutation may have
-              // outlived this request's admission.
-              ...(admissionCurrent === undefined ? {} : { current: admissionCurrent }),
-            }),
-          ),
+          creates ? "create-branch" : "switch-branch",
+          moving === undefined
+            ? { status: "unavailable" }
+            : await this.#overwriteCheckout(root.checkoutRoot, moving),
         );
         // The branch the checkout holds is journaled as part of its identity,
         // so the next thread read or Environment shows it rather than the
-        // branch the thread was created on. Best effort: the switch is
+        // branch the thread was created on. Best effort: the move is
         // applied either way, and the next observe-git still answers truth.
         if (
-          switched.kind === "git-mutation-state" &&
-          switched.state === "completed" &&
-          switched.headBranch !== undefined &&
-          switched.headOid !== undefined &&
+          moved.kind === "git-mutation-state" &&
+          moved.state === "completed" &&
+          moved.headBranch !== undefined &&
+          moved.headOid !== undefined &&
           this.#options.checkoutObserved !== undefined
         ) {
           try {
@@ -6340,16 +6391,16 @@ export class CodeOperationService {
               checkout.id,
               decodeCodeCheckoutHead({
                 kind: "branch",
-                name: switched.headBranch,
-                oid: switched.headOid,
+                name: moved.headBranch,
+                oid: moved.headOid,
               }),
             );
           } catch {
             // A stale answer is refreshed by the next observation; the
-            // journaled switch result is what the person acts on.
+            // journaled result is what the person acts on.
           }
         }
-        return switched;
+        return moved;
       }
       case "preview-code-rewind":
         return await this.#previewRewind(
@@ -6985,6 +7036,7 @@ export class CodeOperationService {
     command: Extract<CodeOperationCommand, { readonly kind: "merge-run" }>,
     thread: CodeThread,
     runCheckoutRoot: string,
+    admissionCurrent?: () => boolean,
   ): Promise<CodeOperationResult> {
     const merge = this.#options.git.mergeRun;
     const resolveBase = this.#options.resolveBaseCheckout;
@@ -7055,6 +7107,7 @@ export class CodeOperationService {
           branch: command.confirmation.branch,
           authority: command.authorization.kind === "approved" ? "approved" : "full-access",
           executionPolicy: thread.executionPolicy,
+          ...(admissionCurrent === undefined ? {} : { current: admissionCurrent }),
         }),
       ),
     );
@@ -7528,6 +7581,7 @@ export class CodeOperationService {
       | "discard"
       | "commit"
       | "switch-branch"
+      | "create-branch"
       | "pull"
       | "push"
       | "restore-checkpoint"
@@ -10671,6 +10725,7 @@ function operationFor(kind: CodeOperationCommand["kind"]): CodeOperation {
     // repository: a Git effect that Plan never performs and every gated
     // posture prompts on.
     case "switch-git-branch":
+    case "create-git-branch":
       return "commit";
     // A pull moves the branch and rewrites files like a commit or a switch;
     // Plan never performs it.

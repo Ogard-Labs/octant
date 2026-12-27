@@ -52,7 +52,7 @@ import {
 } from "../context/composerContextMeterScope";
 import type { useContextController } from "../context/useContextController";
 import type { NewTaskCreateFromSelection } from "../composer/useNewTaskPrompt";
-import type { RepositoryIssueRow } from "../github/readIssuesAcrossRepositories";
+import type { RepositoryIssueRow } from "@octant/client-runtime/github-issues-across-repositories";
 import type { useProjectController } from "../projects/useProjectController";
 import type { ProviderController } from "../providers/useProviderController";
 import { useFirstPartyPluginsEffective } from "../shell/firstPartyPluginsEffective";
