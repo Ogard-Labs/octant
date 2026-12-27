@@ -567,26 +567,28 @@ covers reading the response body. A browse that fails returns an explicit
 failure the picker shows with Retry, and Retry re-issues the same folder and
 search rather than restarting at the root.
 
-The Project tree places each active thread under its listed Project or under
+The Projects view places each active thread under its listed Project or under
 **No Project**, never both. No Project is a collapsible folder row following
 the Projects with no horizontal divider or separate section heading. It is
 absent when empty and does not create a Project or filesystem authority.
 Sidebar search draws its results in the list's place and leaves every
 group's collapse as it was. The preview of a row closes with the list it stood
 beside. The sidebar arranges threads from all enabled
-kinds in one **List** or **Project tree**. Both show the same conversations.
-**Folders** stands beside them behind its own setting
-([Sidebar thread folders](#sidebar-thread-folders)). There is no third
-arrangement that groups the same rows by day (maintainer decision,
-2026-12-20). The Activity feed was one: it drew the list's rows over the
+kinds in one of three views, **Activity**, **Projects** or **Groups**
+([Thread groups](#thread-groups)), and each shows the same conversations. The
+first two were named List and Project tree until 2026-12-27 (maintainer
+decision: a name says what the threads are arranged by). This specification
+still says "the list" for Activity's rows and "the Project tree" for the way
+Projects draws them. No view groups the same rows by day (maintainer decision,
+2026-12-20). An earlier Activity feed did: it drew the list's rows over the
 list's foot and differed only in its headings (Pinned, Priority, Today,
 Yesterday, a weekday, Earlier, with Earlier folded). The day headings are
 what its removal gives up, and every row already shows its age. The sidebar
 keeps one arrangement across conversations. Until the person chooses one,
 read the first saved arrangement from Work, Code and Chat in that order.
-Leave those older choices intact. Use **List** if there is no saved choice.
-The stored values are `status` for List, `off` for Project tree and `folders`
-for Folders. Treat an older `on` as List.
+Leave those older choices intact. Use **Activity** if there is no saved choice.
+The stored values are `status` for Activity, `off` for Projects and `folders`
+for Groups. Treat an older `on` as Activity.
 
 By default the list stands under its state headings (maintainer decision,
 2026-12-23): **Pinned**, which also holds the coordinators, **Needs you** (an
@@ -1264,48 +1266,59 @@ status filtering and ordering. Until the person saves a view in the
 unified list, the sidebar reads the older Work and Code views together
 without rewriting either set.
 
-### Sidebar thread folders
+### Thread groups
 
-**Settings › Experimental › Thread folders** lets the person group open threads
-across Projects on this host. It starts off (`threadFoldersEnabled: false`).
-Turning it on reveals **Let agents propose folders** (on by default) and
-**Auto-file new threads** (off by default). While off the host runs no folder
-rules, registers no folder agent tools and serves no sidebar folder fetches.
-Saved folders, memberships, rules and the two choices stay on disk.
+A **thread group** is the person's own set of open threads, of any kind and from
+any Project. **Groups** is the sidebar's third view, beside Activity and Projects
+(maintainer decision, 2026-12-27: it had been a Folders view behind an
+experimental switch, where nobody met it, and a "folder" of threads was too
+easily read as a folder on disk). Choosing Groups turns
+**Settings › Sidebar › Thread groups** on (`threadFoldersEnabled`, stored off), so
+the choice needs no visit to Settings. While it is off the host runs no group
+rules, registers no group agent tools and serves no sidebar group reads. Groups,
+what is in them, rules and the two choices under the switch stay on disk. A host
+too old to keep groups is offered no Groups view.
 
-- **Scope and cardinality.** Folders span Projects. Storage remains scoped
-  to the original kind. A move uses the dragged thread's identity and
-  waits for its matching folder list, even if the active pane changes.
-  Each thread belongs to at most one folder at a time.
-- **Persistence:** Folders, thread memberships, and folder rules live locally in
-  the host event journal and its rebuildable SQLite projection beside shell
-  settings, with zero cloud sync or telemetry.
-- **Manual, rule, and proposal provenance:** Every membership records whether it
-  was filed manually (`manual`), by a folder rule (`rule`), or by an approved
-  agent proposal (`proposal`). Folder rules reuse the Project View filter
-  criteria (Projects, environments, sidebar statuses, and activity window) plus
-  optional branch prefix and title substring filters, preview matching threads
-  before saving, never move pinned threads out of Pinned, and never overwrite
-  manual filing. Auto-filing newly created threads runs only when both **Thread
-  folders** and **Auto-file new threads** are enabled.
-- **Non-destructive management:** Moving a thread into or out of a folder never
-  changes its status, Project, branch, or worktree. Deleting a folder returns
-  its threads to unfiled (_Not in a folder_) and never deletes threads.
-- **On the phone:** The person's own paired phone reads the folders, files
-  threads and changes folders on the computers that keep them. The host
-  journals each change as that device's and answers no other paired device:
-  folder names and what is in them are the person's own. A folder rule is set at
-  the computer, which refuses one from any device. Agent proposals and their
-  undo stay there too. A computer keeps one
-  list of folders for Chat and Work and one for Code, and the phone lists every
-  thread from every computer, so it shows folders of one name as one. Filing a
-  thread where its computer's list has no such folder makes one with the same
-  name, icon and colour ([Mobile maturity](mobile-maturity.md)).
-- **Approval-gated agent organization:** When both **Thread folders** and **Let
-  agents propose folders** are enabled, agents gain read-only `organize_threads`
-  and proposal-only `file_threads`. Proposals never mutate folders until the
-  person explicitly approves them (with optional group edits) and always capture
-  an undo snapshot so approval can be reverted in one step.
+- **Dragging makes a group.** Dropping a thread on another in Ungrouped puts both
+  in a new group and asks for its name in place. Dropping one on a group files it
+  there, and on Ungrouped takes it out. The row's menu does the same with
+  **Move to group…**, and with several rows selected files them all. **New group**
+  in the head makes an empty one. Every drop has that menu as its keyboard path.
+- **One group for every kind.** The host keeps one list for Chat and Work and one
+  for Code, and a thread is in at most one group. The sidebar shows two groups of
+  one name as one and changes both lists together, in one order; a group that
+  only one list has gets its counterpart when a thread of the other kind is filed
+  there, with the same name, icon and colour. A new or renamed group whose name is
+  in use takes the next number, so two groups never become one by accident.
+- **Persistence.** Groups, memberships and rules live locally in the host's event
+  journal and its rebuildable SQLite projection beside shell settings, with no
+  cloud sync or telemetry. Stored and wire names keep the word they were made
+  with (`threadFolders`, `/api/thread-folders`).
+- **Who filed it.** Every membership records whether it was filed by hand
+  (`manual`), by a group's rule (`rule`) or by an approved agent proposal
+  (`proposal`). Rules reuse the Project View criteria (Projects, environments,
+  sidebar statuses and activity window) with an optional branch prefix and title
+  text, show what they match before they are saved, never move a pinned thread out
+  of Pinned and never overwrite what was filed by hand. New threads are sorted by
+  rule only while **Sort new threads into groups** is on (off by default).
+- **Nothing is lost.** Moving a thread into or out of a group never changes its
+  status, Project, branch or worktree. Deleting a group returns its threads to
+  Ungrouped and deletes none.
+- **On the phone.** The person's own paired phone offers the same Groups view and
+  turns the setting on for the computers it is chosen for. It reads the groups,
+  files threads and changes groups on the computers that keep them. The host
+  journals each change as that device's and answers no other paired device: group
+  names and what is in them are the person's own. A group's rule is set at the
+  computer, which refuses one from any device. Agent proposals and their undo stay
+  there too. The phone lists every thread from every computer, so it shows groups
+  of one name on several computers as one. Filing a thread where its computer's
+  list has no such group makes one with the same name, icon and colour
+  ([Mobile maturity](mobile-maturity.md)).
+- **An agent may only suggest.** While **Let agents suggest groups** is on (the
+  default once groups are) agents have read-only `organize_threads` and
+  proposal-only `file_threads`. A proposal changes no group until the person
+  approves it, with or without edits, and approval keeps a snapshot so one Undo
+  takes it back.
 
 ## Thread visibility and completion
 
@@ -1341,7 +1354,7 @@ Project's archived threads from the host's Chat archive read, a page at a time
 the Chat lists it would otherwise filter hold active threads only. Every settle
 drops the pin, whoever settles: a person's Settle, Mark
 done when it settles, and each of the host's own rules. The inactivity rule
-never settles a pinned thread, and a thread folder's rule leaves a pinned
+never settles a pinned thread, and a thread group's rule leaves a pinned
 thread where it is. Snoozing and archiving leave the pin on the
 record, so a thread that wakes or is restored from the Archive is pinned as it
 was. The host admits a pin as it admits that mode's Archive (the
@@ -1798,7 +1811,7 @@ assistive technology and takes the picked-tab wash
 not change. A right click on a selected row opens the menu for the selection,
 which offers only what every selected thread allows: Settle or Un-settle (Reopen
 for Done threads), Snooze or Wake, Pin or Unpin, Mark as read or unread,
-Archive, and Move to folder only while sidebar thread folders are on. Each
+Archive, and Move to group… while thread groups are on. Each
 thread is sent its own row's ordinary command with its own version, one after
 another, so the host decides per thread and a refusal stays per thread. One
 notice reports the outcome ("Settled 14 · 2 refused", the refused threads listed

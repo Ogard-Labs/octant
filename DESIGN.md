@@ -1630,11 +1630,11 @@ has saved custom Project views, the scope row surfaces the view switcher
 and keyboard focus reveal the full view name. Search keeps the previous matches
 visible and unavailable while results update within the same scope. Clearing
 the search or changing scope removes them immediately. When they have
-no custom Project views, the scope row stays hidden in Project tree view and the
-quiet **Project tree** heading (**Threads** over the list, **Folders** over
-folders) carries the subtle `24×24` hairline-free
+no custom Project views, the scope row stays hidden in the Projects view and the
+quiet heading, the view's own name (**Activity**, **Projects** or **Groups**),
+carries the subtle `24×24` hairline-free
 Collapse/Expand all, Sort & Filter (with **New view**), and Add Project controls
-directly. The heading and its controls share secondary ink at rest. The
+directly; in Groups the last is **New group**, after **Ask an agent to organize**. The heading and its controls share secondary ink at rest. The
 trailing glyphs of Search, New thread and Add Project line up. The Work and
 Code switch is 54px wide, on the tray and with the chosen segment of every
 segmented choice, so the current mode stays distinct even over glass. While the sidebar is hidden,

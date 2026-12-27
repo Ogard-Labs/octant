@@ -1204,7 +1204,7 @@
       `GET /api/todos` and `POST /api/todos/commands`;
       `GET /api/thread-folders` and `POST /api/thread-folders/commands`, which
       answer only a host-person device
-      ([thread folders](workspace.md#sidebar-thread-folders)); and the Code routes a
+      ([thread groups](workspace.md#thread-groups)); and the Code routes a
       window needs to start a thread on that computer and follow it there:
       `GET /api/code/bootstrap`, `/api/code/navigation`,
       `/api/code/threads/:id`, `.../conversation`, `.../conversation/window`,

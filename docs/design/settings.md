@@ -768,8 +768,14 @@ a "…" menu that puts it in another place, and a move is announced with where
 the row landed ("Board moved to Hidden, position 1 of 2"); Inbox cannot be
 hidden, so its row says "Always shown" in the menu's place, and only the
 workspace destinations (Agents, Automations, Artifacts) can wait under More;
-Headings in the thread list, on by default, sidebar background, and Thread rows: the slot-based row editor on the page itself, one
-list at a time (List, Project tree, the sidebar's own names for its two arrangements), drawn as the sidebar's dialog
+Headings in the thread list, on by default, sidebar background, **Thread groups**
+([Thread groups](workspace.md#thread-groups), off until the person turns it on or chooses
+Groups in the sidebar; on, it shows **Let agents suggest groups**, on by default, and
+**Sort new threads into groups**, off by default; off, it keeps the groups and rules; the
+person's paired phone has the same switch for each computer under Settings › Threads, and
+the two under it stay on the computer; it stood under Experimental until 2026-12-27, whose
+links and search words still lead here), and Thread rows: the slot-based row editor on the page itself, one
+list at a time (Activity, Projects, the sidebar's own names for the two views whose rows differ), drawn as the sidebar's dialog
 draws it, with the live preview above the layout at a sidebar's width and
 Copy from the other list and Reset at its foot). A page says once what its settings apply to, and only where that differs from
 row to row: one line at the page's foot names what most of them apply to and then
@@ -1289,16 +1295,11 @@ over. Older settings decode both `browserPageToolsEnabled` and
 `cloudMachineProvisioningEnabled` as false. The store version advances so
 older hosts cannot replay settings they do not understand.
 
-- **Workspace** holds [Bots](bots.md#experimental-host-switch), [Workflows](workflows.md#settings)
-  and [Thread folders](workspace.md#sidebar-thread-folders), all off by default.
+- **Workspace** holds [Bots](bots.md#experimental-host-switch) and
+  [Workflows](workflows.md#settings), both off by default.
   Only a local window can change Bots. Paired replacements preserve the host's
   choice and Navigator cannot change it.
-  Turning on Thread folders reveals **Let agents propose folders** (on by
-  default) and **Auto-file new threads** (off by default). Turning it off
-  keeps saved folders and rules. The person's paired phone has the same
-  Thread folders switch for each computer under Settings › Threads, and the
-  two choices under it stay on the computer. Links from This computer and Sidebar follow
-  the controls here. A hidden folder option leads to the Thread folders switch.
+  Links from This computer follow the controls here.
 - **Browser and cloud** holds two host switches, both off by default.
   With [Browser page tools](browser-agent-tool.md#page-declared-tools) on,
   agents can list and call forms a website declares as tools (WebMCP).

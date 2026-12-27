@@ -355,7 +355,7 @@ detail is thread-first, with memory and settings on tabs of their own; its layou
 [Workspace](workspace.md#navigation-and-projects). A Work Project other than the default
 folder also has a **Status file** row whose switch sits in place of the expand
 control: off by default, its copy says what turning it on keeps in the folder. Threads without a listed Project appear once in **No Project**, a collapsible
-folder row in the Project tree with the same nested-thread layout as Projects.
+folder row in the Projects view with the same nested-thread layout as Projects.
 It has no horizontal divider or separate section heading and is absent when empty.
 It is a navigation group, not a persisted Project. Rows are hairline rails, never cards;
 provider marks are fixed-size inline and can be hidden without changing row
@@ -365,7 +365,7 @@ display variants (**One line** / **Two lines** for the title; **Compact** /
 **With label** for Time and status; **Icon and name**, **Icon only**, or **Name
 only** for Computer and Branch; **Icon and number**, **Icon only**, or **With
 checks** for Pull request), and whether rows **Fit each thread** or keep **Same
-height** is each view's own layout choice (**List** and **Project tree**,
+height** is each view's own layout choice (**Activity** and **Projects**,
 edited in **Settings › Sidebar › Thread rows**, on the page, or **Customize
 thread rows…** in the sidebar view/filter menu, as a dialog over the app;
 maintainer decision, 2026-11-29; in Settings the editor was a dialog over the
@@ -378,26 +378,27 @@ and **Reset** at its foot; only the frame differs, the dialog's title and
 **Done** against the page's section heading (maintainer decision, 2026-12-20:
 drawn as two editors, a fold and a second caption on the page, the preview
 beside it, the two read as two different settings). The two tabs take the
-names **Show threads as** gives the sidebar's arrangements, **List** and
-**Project tree**; the button at the foot reads **Copy from List** on the
-Project tree tab and **Copy from Project tree** on the List tab, and Settings
-search finds the tabs as "List rows" and "Project tree rows". What is stored
+names **Show threads as** gives the sidebar's views, **Activity** and
+**Projects**, and Groups draws Activity's rows; the button at the foot reads
+**Copy from Activity** on the Projects tab and **Copy from Projects** on the
+Activity tab, and Settings search finds the tabs as "Activity rows" and
+"Projects rows". What is stored
 keeps the words it was saved under: the list's layout has the key `activity`,
 and the two tabs' setting ids are `sidebar-activity-rows` and
 `sidebar-projects-rows`. A layout no preset
 matches presses none, and nothing calls it Custom. The preview hands each row
-what the sidebar does: in List every row names its Project, and in either view
+what the sidebar does: in Activity every row names its Project, and in either view
 a row names its computer only when that is another computer, whatever the row
 height. Two of the five samples run on another computer, so the Default
 preview shows where the Computer field stands. A chip's moves stand on a small bar over its end while it
 is pointed at or holds focus, so a hover moves no other chip. The customizer
 offers one-click presets (**Compact**, **Default**, **Detailed**), copying a
-layout from the other view (stripping the List-only Project fields when copying
-into Project tree), editable display pickers on hidden chips, half-chip drag
+layout from the other view (stripping the Activity-only Project fields when copying
+into Projects), editable display pickers on hidden chips, half-chip drag
 insertion with a draggable **+ Spacer**, keyboard left/right/up/down reordering,
 and a live preview that switches between curated samples and the current
 sidebar's real threads. Available tokens cover Thread title (required on one
-line), Time and status, Project icon and Project name (List only),
+line), Time and status, Project icon and Project name (Activity only),
 Environment, Branch, Pull request (with stack count), Linked issues, Running
 terminals, Working agents, Provider, and Live step. A hidden item is omitted
 rather than left as a gap, and hiding Time and status hides the age while
@@ -576,10 +577,8 @@ the ending, the ending gives way and the title is cut at its end like any other
 ("Cart prototype (do…"): an ending alone ("…(phone size)", "… modes.") named
 no thread. The fit is made again
 whenever the title's room changes. The quiet heading over the threads says what stands
-under it: **Threads** over the list, **Project tree** over the tree and
-**Folders** over folders. The tree and folders take the name the filter
-menu's **Show threads as** gives them; the list does not, because "List" over
-a list would say nothing. No caption stands over a list in which no row has a
+under it with the name the filter menu's **Show threads as** gives the view:
+**Activity**, **Projects** or **Groups**. No caption stands over a list in which no row has a
 state: its rows show their age and nothing more (maintainer decision,
 2026-12-20).
 An older host that omits the kind only reports approvals. Needs you groups
@@ -745,34 +744,36 @@ threads are never hidden behind the primary checkout's Show more. Project View a
 Project Overview are real features, not
 decorative shortcuts.
 
-**Sidebar thread folders.** When **Settings › Experimental › Thread folders**
-is off (the default), the sidebar arrangement menu omits
-**Folders**, any previously stored `"folders"` choice falls back to **List**,
-and the sidebar makes no folder requests. When enabled, choosing **Folders**
-groups open threads per mode across Projects while keeping **Pinned** on top,
-the **Working** and **Settled** groups fixed at the foot, and unfiled
-threads under **Not in a folder**. Every folder row reuses the standard thread
-row component unchanged, and folders longer than eight rows fold behind **Show
-more (n)**. A collapsed folder header shows its mark (curated icon, emoji, or
-monogram) tinted from the semantic palette tokens, its name, its thread count, a
-needs-you indicator when any thread inside needs attention, and a working
-spinner when any thread inside is working (while the working thread itself stays
-in the Working shelf). With no folders yet, an empty state explains the feature
-and offers **Ask an agent to organize** and **New folder**. Each folder offers a
-Customize dialog (near-solid surface, no `backdrop-filter`, semantic token
-colours, Icon / Emoji / Monogram), a menu (Pin folder, Rename, Customize,
-_Collect new threads_ with live match preview before saving, _Add related
-threads_ confirmation-gated, Move up / Move down, and non-destructive Delete),
-and drag-and-drop filing into folders or out to _Not in a folder_. Pending agent
-groupings appear as an **Organize into folders** proposal card with **Approve**,
-**Edit groups** (untick or move threads and rename folders before approving),
-and **Dismiss**, followed by an **Undo** action after approval. Full keyboard
-access covers Left/Right to collapse and expand folders, Up/Down across folders
-and threads, Shift+F10 or ContextMenu for the folder menu, F2 to rename,
-Alt+ArrowUp / Alt+ArrowDown to reorder folders, Delete to delete a folder
-non-destructively, and **Move to folder…** in the thread row menu. The phone
-draws the same marks and headings in its own Folders arrangement
-([Workspace](workspace.md#sidebar-thread-folders)).
+**The Groups view.** [Thread groups](workspace.md#thread-groups) are drawn with
+the sidebar's own parts: **Pinned** on top and **Ungrouped** last are headings, a
+group's own row is a Project's row (chevron, mark, name in the strong ink, count at
+the end), its threads are the list's rows with their Project's name, and Working,
+Snoozed and Settled keep their places at the foot (maintainer decision, 2026-12-27).
+The head reads **Groups** and carries Collapse all, the filter, **Ask an agent to
+organize** (while agents may suggest groups and there is one) and **New group**. A
+group's mark is an icon, an emoji or up to three letters on a 20px tile in one of
+the palette's tokens. Folded, a group shows a mark for each state its threads are
+in, the working ones on the shelf among them, and keeps the open thread's row.
+Eight rows, then **Show more (n)**.
+
+A thread is dragged by the sidebar's row drag. The group, or the thread, it would
+land on lights up and the dragged label says what letting go does ("Move to Release
+2.4", "New group", "Remove from group"). While a drag is under way and every thread
+is in a group, an **Ungrouped** slot appears to take one out. A new group's name is
+a field in its row's place, with the name selected; Enter keeps it and Escape keeps
+"New group". A group's header drags on its own to change the order. With no groups
+yet the view says "Drag a thread onto another to group them" and offers **New
+group**, and **Ask an agent to organize** while agents may suggest groups.
+
+A group's menu, the same by its button and by right click, holds Rename, Customize…,
+Pin group; Collect new threads… (a rule, with what it matches shown before saving)
+and Add related threads… (which asks first); Move up and Move down; Delete group.
+Left and Right fold a group, Up and Down go through groups and threads, Shift+F10 or
+the menu key opens the menu, F2 renames, Alt+Up and Alt+Down reorder and Delete
+deletes the group and keeps its threads. An agent's proposal is one card over the
+list in every view, with **Approve**, **Edit groups** (untick or move threads, rename
+groups) and **Dismiss**, and one **Undo** after approval. The phone draws the same
+marks in its own Groups view.
 
 The sidebar starts under the window row, which holds the window's own controls
 and none of the list's. The header is one row: **Search threads** as a glyph and its word, then
@@ -851,7 +852,8 @@ its count and one chevron at the end, the chevron pointing right when folded
 and down when open and always drawn. It folds the state headings, Snoozed and
 Settled, the archived Projects, each Project and No Project in the Project
 tree, the Projects on a server, another computer's threads and Saved drafts.
-Checkout headings, thread folders and coordinators keep the folds they have.
+Pinned, each group and Ungrouped fold with it in the Groups view. Checkout
+headings and coordinators keep the folds they have.
 
 - Folded, a group keeps its count and Needs you its tone, and the one thread
   the window has open stays drawn under the heading. A folded Project also
@@ -991,29 +993,28 @@ turn, and Work and Code read earlier pages, one at a time, until it arrives.
 The jump happens once; a turn the thread no longer holds (an edit or rewind
 removed it) leaves the thread at its newest turns
 ([Host reads and commands](host-reads-and-commands.md)). The list's two
-arrangements, **List** (the default) and **Project tree**, are the first group
+views, **Activity** (the default), **Projects** and **Groups**, are the first group
 of the list's filter menu on the row the Project view
 picker uses ("Show threads as", a radio group; the button's count is for filters
-only), with **Folders** after them while its setting is on, not a switch of
-buttons and not an icon in the header. The menu says **List** and not "By
-status" (maintainer decision, 2026-12-20): with its headings turned off the
-list is not grouped by status, so the name would promise what the rows do not
-show. In the menu the filter by thread
+only), not a switch of buttons and not an icon in the header. Choosing Groups
+turns [thread groups](workspace.md#thread-groups) on. The menu says **Activity**
+and not "By status" (maintainer decision, 2026-12-27; it said List before): with
+its headings turned off the list is not grouped by status, so that name would
+promise what the rows do not show. In the menu the filter by thread
 state is **Show threads that are…** and the sort by state is **Status order**,
 two names for what could both be called "Status".
 Under it the **Filters** group holds Projects, Computer, Show threads
 that are…, Activity and Show empty Projects; how the list is laid out (Group by,
 Sort by, Show views as, New view, Customize thread rows…) waits one level down
 under **View options**, because thirteen rows in five groups were too long to
-read at a glance. Group by arranges the Project tree's Projects, so in the
-other arrangements it is one disabled row whose second line says "Only for the
-Project tree": a checked "Project" beside **List** said two things about one
-list. The menu is a menu of choices, so its rows carry checks and
+read at a glance. Group by arranges the Projects view's Projects, so in the
+other views it is one disabled row whose second line says "Only for Projects": a
+checked "Project" beside **Activity** said two things about one list. The menu is a menu of choices, so its rows carry checks and
 no icons ([Menus](../../DESIGN.md#menus)). A list with no
 Project views to filter keeps the choice behind one glyph on that row
 (maintainer request, 2026-11-16). The phone offers the
-same two, as **List** and **Projects**
-([Mobile maturity](mobile-maturity.md#exists-today)). That row stands in the same place in
+same three, as **List**, **Projects** and **Groups**, since its Activity is a page
+of its own ([Mobile maturity](mobile-maturity.md#exists-today)). That row stands in the same place in
 every arrangement, with the list's quiet heading under it, so choosing
 an arrangement moves nothing but the list. The list's headings carry
 their count in meta ink at the end of the heading, before the chevron. A row whose pull request's checks pass adds a 12px check in the
