@@ -44,7 +44,7 @@ export function PairingCodeScanner(props: PairingCodeScannerProps) {
   const styles = useMemo(
     () =>
       StyleSheet.create({
-        body: { gap: mobileSpacing.md },
+        body: { gap: mobileSpacing.md, padding: mobileSpacing.md },
         camera: {
           aspectRatio: 1,
           width: "100%",

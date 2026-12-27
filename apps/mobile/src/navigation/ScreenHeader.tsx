@@ -355,8 +355,10 @@ export function ScreenHeader(props: {
             : {
                 headerTitle: () => titles,
               }),
+      // Named even when there is none: options merge, so a page that takes
+      // another's place, such as the first run's, kept its search button.
       ...(search === undefined
-        ? {}
+        ? ({ headerSearchBarOptions: undefined } as object)
         : {
             headerSearchBarOptions: {
               placeholder: search.placeholder,
