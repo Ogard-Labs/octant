@@ -111,6 +111,8 @@ describe("macOS menu-bar host controls", () => {
       attentionRequired: false,
     });
     expect(items.map((item) => item.label).filter(Boolean)).toEqual([
+      "Bots",
+      "Navigator",
       "Open Octant",
       "New thread…",
       "Search threads…",
@@ -129,6 +131,33 @@ describe("macOS menu-bar host controls", () => {
       "Restart local host",
       "Open redacted diagnostics",
     ]);
+  });
+
+  it("shows the lead bot's status in words and omits unavailable shortcuts", () => {
+    const host = {
+      state: "running",
+      ownership: "desktop-owned",
+      activeAgentCount: 0,
+      attentionRequired: false,
+    } as const;
+    for (const [status, text] of [
+      ["needs-you", "Needs you"],
+      ["working", "Replying…"],
+      ["unread", "New reply"],
+      ["failed", "Reply failed"],
+    ] as const) {
+      expect(buildMenuBarItems(host, [], undefined, [], 0, status)).toContainEqual({
+        id: "navigator",
+        label: `Navigator · ${text}`,
+        enabled: true,
+      });
+    }
+    for (const items of [
+      buildMenuBarItems(host, [], undefined, [], 0, "unsupported"),
+      buildMenuBarItems({ ...host, state: "stopped" }),
+      buildMenuBarItems({ ...host, state: "starting" }),
+    ])
+      expect(items.some((item) => item.id === "navigator" || item.label === "Bots")).toBe(false);
   });
 
   it("disables lifecycle mutations for a separately managed host", () => {
@@ -161,6 +190,8 @@ describe("macOS menu-bar host controls", () => {
       "Needs you · 1",
       "Review plan — Work · Reports",
       "Open Inbox",
+      "Bots",
+      "Navigator",
       "Open Octant",
       "New thread…",
       "Search threads…",

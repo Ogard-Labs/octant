@@ -30,10 +30,26 @@ export interface MenuBarRecentThread extends MenuBarOpenThread {
   readonly projectName?: string;
 }
 
+/** The window's Navigator activity, without any conversation content. */
+export type MenuBarNavigatorStatus =
+  | "idle"
+  | "needs-you"
+  | "working"
+  | "failed"
+  | "unread"
+  | "unsupported";
+
 /** Navigation only. A window can report a thread, never a destination. */
 export type MenuBarTask =
   | MenuBarOpenThread
-  | { readonly destination: "search-threads" | "inbox" | "providers" };
+  | {
+      readonly destination:
+        | "search-threads"
+        | "inbox"
+        | "providers"
+        | "navigator"
+        | "quick-navigator";
+    };
 
 export type ResolvedSidebarMaterial = "opaque" | "translucent";
 /**

@@ -10,7 +10,11 @@ import { desktopDisplayMask } from "./desktopDisplayMask";
 
 export type MenuBarThreadMode = FleetActivityThread["mode"];
 
-import type { MenuBarOpenThread, MenuBarRecentThread } from "./menuBarOpenThread";
+import type {
+  MenuBarNavigatorStatus,
+  MenuBarOpenThread,
+  MenuBarRecentThread,
+} from "./menuBarOpenThread";
 export { decodeMenuBarOpenThread, type MenuBarOpenThread } from "./menuBarOpenThread";
 
 export function openMenuBarOffer<T>(
@@ -146,6 +150,7 @@ export interface MenuBarItem {
     | "status"
     | "activity"
     | "open-app"
+    | "navigator"
     | "search-threads"
     | "inbox"
     | "providers"
@@ -282,6 +287,7 @@ export function buildMenuBarItems(
   mask = desktopDisplayMask,
   recent: ReadonlyArray<MenuBarRecentThread> = [],
   now = Date.now(),
+  navigatorStatus: MenuBarNavigatorStatus = "idle",
 ): ReadonlyArray<MenuBarItem> {
   const separator: MenuBarItem = { id: "separator", label: "", enabled: false };
   const items: MenuBarItem[] = [];
@@ -315,6 +321,20 @@ export function buildMenuBarItems(
     items.push(separator);
   }
   addGroup("needs-you", "Needs you");
+  if (available && navigatorStatus !== "unsupported") {
+    const status = {
+      "needs-you": "Needs you",
+      working: "Replying…",
+      unread: "New reply",
+      failed: "Reply failed",
+      idle: "",
+    }[navigatorStatus];
+    items.push(
+      { id: "activity", label: "Bots", enabled: false },
+      { id: "navigator", label: status ? `Navigator · ${status}` : "Navigator", enabled: true },
+      separator,
+    );
+  }
   items.push(
     { id: "open-app", label: "Open Octant", enabled: true },
     { id: "start-new-agent", label: "New thread…", enabled: snapshot.state !== "stopped" },

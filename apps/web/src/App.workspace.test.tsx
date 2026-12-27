@@ -1617,6 +1617,63 @@ describe("App", () => {
     expect(screen.queryByRole("region", { name: "Settings" })).toBeNull();
   });
 
+  it("opens the menu-bar chat without raising the workspace, then expands the same Navigator", async () => {
+    let select: (task: MenuBarTask) => void = () => undefined;
+    const showMenuBarWindow = vi.fn(async () => {});
+    const hostBridge: OctantHostBridge = {
+      ...credentialHostOperations(),
+      close: vi.fn(),
+      maximizeOrRestore: vi.fn(),
+      minimize: vi.fn(),
+      projectWindowCapability,
+      resetBounds: vi.fn(),
+      selectProjectRoot: vi.fn(),
+      setSidebarMaterialPreference: vi.fn(),
+      subscribeResolvedMaterial: vi.fn(() => () => undefined),
+      showMenuBarWindow,
+      subscribeMenuBarTask: (listener) => {
+        select = listener;
+        return () => undefined;
+      },
+    };
+    const frame = document.createElement("iframe");
+    document.body.append(frame);
+    const child = frame.contentWindow;
+    if (!child) throw new Error("Missing Navigator panel");
+    const close = vi.spyOn(child, "close").mockImplementation(() => {});
+    const popup = vi.spyOn(window, "open").mockReturnValueOnce(child).mockReturnValue(null);
+    try {
+      const { navigatorAssistantClient } = zenWindow();
+      render(
+        <App
+          hostBridge={hostBridge}
+          isNarrow={false}
+          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+          navigatorAssistantClient={navigatorAssistantClient}
+          providerClient={providers()}
+          shellClient={client(bootstrap())}
+        />,
+      );
+      await screen.findByRole("complementary", { name: "Octant sidebar" });
+      act(() => select({ destination: "quick-navigator" }));
+      const panel = within(child.document.body);
+      const expand = await panel.findByRole("button", { name: "Open in Octant" });
+      expect(popup).toHaveBeenCalledExactlyOnceWith("", "octant-navigator-quick-chat", "popup=yes");
+      expect(showMenuBarWindow).not.toHaveBeenCalled();
+      expect(screen.queryByRole("heading", { name: "Navigator" })).toBeNull();
+      fireEvent.click(expand);
+      expect(await screen.findByRole("heading", { name: "Navigator" })).toBeVisible();
+      expect(close).toHaveBeenCalledOnce();
+      expect(showMenuBarWindow).toHaveBeenCalledOnce();
+      act(() => select({ destination: "quick-navigator" }));
+      expect(showMenuBarWindow).toHaveBeenCalledTimes(2);
+    } finally {
+      popup.mockRestore();
+      close.mockRestore();
+      frame.remove();
+    }
+  });
+
   it("routes menu-bar Start new agent through the ordinary workspace composer", async () => {
     let startNewAgent: (() => void) | undefined;
     const subscribeStartNewAgent = vi.fn((listener: () => void) => {

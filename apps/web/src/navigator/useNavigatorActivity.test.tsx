@@ -3,6 +3,21 @@ import { describe, expect, it } from "vitest";
 import { useNavigatorActivity } from "./useNavigatorActivity";
 
 describe("Navigator's activity on its face", () => {
+  it("keeps following a quick reply after dismissal and defers to the full view once it opens", () => {
+    const { result, rerender } = renderHook((open) => useNavigatorActivity(open), {
+      initialProps: true,
+    });
+    act(() => result.current.noteQuickChat({ replying: true, failed: false }));
+    rerender(false);
+    act(() => result.current.noteQuickChat({ replying: false, failed: false }));
+    expect(result.current.unread).toBe(true);
+    rerender(true);
+    act(() => result.current.note({ replying: true, failed: false }));
+    act(() => result.current.noteQuickChat(undefined));
+    expect(result.current.replying).toBe(true);
+    expect(result.current.unread).toBe(false);
+  });
+
   it("marks a reply that ends while Navigator is closed as new, until Navigator opens", () => {
     const { result, rerender } = renderHook(({ open }) => useNavigatorActivity(open), {
       initialProps: { open: true },

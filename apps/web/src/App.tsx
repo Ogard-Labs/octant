@@ -38,6 +38,8 @@ import {
   workspaceDockTabId,
 } from "./dockModules/workspaceDockTab";
 import { useMenuBarThread } from "./shell/useMenuBarThread";
+import { botStatus } from "./bots/botStatus";
+import { MenuBarNavigator, useNavigatorWindow } from "./navigator/MenuBarNavigator";
 import {
   MODEL_CHOICE_CHANGED,
   holdBackLinkedModel,
@@ -1942,7 +1944,10 @@ function LaunchedShell(
       : document.querySelector<HTMLElement>('[data-rail-item="navigator"]')
     )?.focus();
   }, [navigatorOpen]);
-  const navigatorActivity = useNavigatorActivity(navigatorOpen);
+  const navigatorWindow = useNavigatorWindow();
+  const navigatorActivity = useNavigatorActivity(
+    navigatorOpen || navigatorWindow.panel !== undefined,
+  );
   const [addAgentInvokedByThread, setAddAgentInvokedByThread] = useState(() => new Set<string>());
   // Retain the destination across dock remounts until Back or another request.
   const [requestedAgentView, setRequestedAgentView] = useState<{
@@ -8205,9 +8210,19 @@ function LaunchedShell(
       work: wakeWorkThreadIfDue,
     },
   });
+  function expandMenuBarNavigator() {
+    navigatorWindow.close();
+    void props.hostBridge?.showMenuBarWindow?.();
+    if (document.documentElement.dataset["octantDialogOpen"] !== undefined) return;
+    closeOpenMenus();
+    setSidebarDrawerOpen(false);
+    setUsageOpen(false);
+    openNavigatorHere();
+  }
   useMenuBarThread({
     bridge: props.hostBridge,
     ready: controller.status === "ready",
+    navigatorStatus: navigatorAvailable ? botStatus(navigatorRail.activity) : "unsupported",
     open: readsWait ? undefined : replyDetailThread,
     recents: {
       focused: hostWindowActive,
@@ -8226,6 +8241,16 @@ function LaunchedShell(
       // or key event reached this window. A later list must not open Home over it.
       launchDecided.current = true;
       if ("destination" in target) {
+        if (target.destination === "quick-navigator" || target.destination === "navigator") {
+          if (
+            target.destination === "quick-navigator" &&
+            document.documentElement.dataset["octantDialogOpen"] === undefined &&
+            navigatorWindow.open()
+          )
+            return;
+          expandMenuBarNavigator();
+          return;
+        }
         // As with the app's Settings shortcut, a dialog keeps the keyboard.
         if (document.documentElement.dataset["octantDialogOpen"] !== undefined) return;
         if (target.destination === "providers") {
@@ -13833,6 +13858,19 @@ function LaunchedShell(
             announcementSequence={controller.announcementSequence}
             projectAnnouncement={projectController.announcement}
             projectAnnouncementSequence={projectController.announcementSequence}
+          />
+          <MenuBarNavigator
+            window={navigatorWindow}
+            controller={navigatorAssistant}
+            {...(navigatorConversation ? { conversation: navigatorConversation } : {})}
+            asks={navigatorAsks}
+            onActivity={navigatorActivity.noteQuickChat}
+            onExpand={expandMenuBarNavigator}
+            onOpenSettings={(target) => {
+              navigatorWindow.close();
+              void props.hostBridge?.showMenuBarWindow?.();
+              openNavigatorSettings(target);
+            }}
           />
         </ShellFrame>
       </AddRepositoryToComputerContext.Provider>

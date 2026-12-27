@@ -4997,7 +4997,7 @@ menu bar: they are not notifications, and a stop is not in them.
 
 The native menu bar keeps working with every window closed. A host problem
 comes first, then **Needs you** and **Open Inbox** while any thread needs
-an answer. **Open Octant**, **New thread…** and **Search threads…** precede
+an answer. **Bots**, **Open Octant**, **New thread…** and **Search threads…** precede
 **Working** and **Finished since you looked**. Each group shows its count
 and at most six rows. Empty groups disappear. Rows name the thread, mode and
 Project. A wait says **Permission** for an approval or **Input** for a question,
@@ -5005,6 +5005,26 @@ decision or service offer when the host supplies the kind. Waiting and working
 rows show the short age of the oldest request or current turn when known.
 Choosing a row opens the thread, opening the window first if necessary. An
 offer stays with the window that raised it. Only the thread can answer it.
+
+**Bots** offers Navigator, the host's lead bot, while the host is running
+and supports it. A workspace can report the same status as the rail in
+words (needs you, replying, new reply or reply failed). Without a workspace
+there is no status to show. A bot's status adds nothing to the thread count.
+An identity reservation alone never supplies a conversation.
+
+On macOS choosing Navigator opens a compact text chat under the menu-bar
+icon. The local workspace opens in the background if necessary. Only that
+workspace, following a menu pick, can draw this named blank panel. The panel
+cannot navigate, redirect or open windows. It has no host credentials.
+The workspace opens Navigator on the host's configured model, shows the
+latest exchange with the same display masking and sends ordinary Chat turns
+without attaching the current page. The usual composer send key applies.
+By default Enter sends, Shift+Enter inserts a line
+break, and Escape or losing focus closes the panel. Its separate draft stays
+in the workspace until the host accepts the message or the workspace closes.
+**Open in Octant** opens the same conversation, where the person can answer
+cards and use the full composer. Model setup goes to Navigator settings.
+Other desktop systems and a refused panel open the full conversation directly.
 
 When all three groups are empty and the host is running, **Recent threads**
 offers up to two shortcuts from the last focused local window. Visits in that

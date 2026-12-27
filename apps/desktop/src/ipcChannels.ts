@@ -19,6 +19,7 @@ export const DESKTOP_IPC_CHANNELS = {
   nativeMenu: "octant:menu:popup",
   menuBarOpenThread: "octant:menu:open-thread",
   menuBarTask: "octant:menu:task",
+  showMenuBarWindow: "octant:menu:show-window",
   attentionBadge: "octant:attention:badge",
   attentionNotify: "octant:attention:notify",
   browserHumanPresentation: "octant:browser:human-presentation",

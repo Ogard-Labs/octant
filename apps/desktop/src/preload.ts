@@ -8,9 +8,11 @@ import {
 } from "./browserPresentationIpc";
 import type { NativeMenuRequest, NativeMenuOutcome } from "@octant/contracts/shell";
 import {
+  decodeMenuBarNavigatorStatus,
   decodeMenuBarOpenThread,
   decodeMenuBarRecents,
   decodeMenuBarTask,
+  type MenuBarNavigatorStatus,
   type MenuBarOpenThread,
   type MenuBarRecentThread,
   type MenuBarTask,
@@ -293,8 +295,10 @@ export interface OctantHostBridge {
   readonly setMenuBarOpenThread: (
     thread: MenuBarOpenThread | null,
     recent?: ReadonlyArray<MenuBarRecentThread>,
+    navigatorStatus?: MenuBarNavigatorStatus,
   ) => Promise<void>;
   readonly subscribeMenuBarTask: (listener: (target: MenuBarTask) => void) => () => void;
+  readonly showMenuBarWindow: () => Promise<void>;
   readonly getComputerUseStatus: () => Promise<unknown>;
   readonly requestComputerUsePermissions: () => Promise<unknown>;
   readonly openComputerUsePermissionSettings: (
@@ -1046,12 +1050,18 @@ export function createHostBridge(
     setMenuBarOpenThread: async (
       thread: MenuBarOpenThread | null,
       recent?: ReadonlyArray<MenuBarRecentThread>,
+      navigatorStatus?: MenuBarNavigatorStatus,
     ) => {
+      const recents = recent === undefined ? undefined : decodeMenuBarRecents(recent);
       await invoke(
         IPC_CHANNELS.menuBarOpenThread,
         decodeMenuBarOpenThread(thread) ?? null,
-        ...(recent === undefined ? [] : [decodeMenuBarRecents(recent)]),
+        ...(recents === undefined && navigatorStatus === undefined ? [] : [recents]),
+        ...(navigatorStatus === undefined ? [] : [decodeMenuBarNavigatorStatus(navigatorStatus)]),
       );
+    },
+    showMenuBarWindow: async () => {
+      await invoke(IPC_CHANNELS.showMenuBarWindow);
     },
     subscribeMenuBarTask: (listener: (target: MenuBarTask) => void) => {
       const receive: DeepLinkListener = (_event, target) => {

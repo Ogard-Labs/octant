@@ -62,6 +62,7 @@ import type {
   HubWindowIntroductionOutcome,
   HubWindowIntroductionRequest,
   LocalPluginFolderPickerResult,
+  MenuBarNavigatorStatus,
   MenuBarOpenThread,
   MenuBarRecentThread,
   MenuBarTask,
@@ -130,6 +131,7 @@ export type {
   HostCapabilities,
   KeepAwakeStatus,
   LocalPluginFolderPickerResult,
+  MenuBarNavigatorStatus,
   MenuBarOpenThread,
   MenuBarRecentThread,
   MenuBarTask,
@@ -593,8 +595,11 @@ export interface OctantHostBridge
   readonly setMenuBarOpenThread?: (
     thread: MenuBarOpenThread | null,
     recent?: ReadonlyArray<MenuBarRecentThread>,
+    navigatorStatus?: MenuBarNavigatorStatus,
   ) => Promise<void>;
   readonly subscribeMenuBarTask?: (listener: (target: MenuBarTask) => void) => () => void;
+  /** Bring this workspace to the front when leaving the menu-bar chat. */
+  readonly showMenuBarWindow?: () => Promise<void>;
   readonly setAttentionBadge?: (count: number) => Promise<void>;
   /**
    * Closes the network of the surface a running Canvas prototype is drawn in.

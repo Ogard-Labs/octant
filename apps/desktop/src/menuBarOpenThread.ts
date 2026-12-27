@@ -2,11 +2,13 @@
 // dependencies in the main process.
 /** A thread a window shows, or the one a menu-bar row opens. */
 export type {
+  MenuBarNavigatorStatus,
   MenuBarOpenThread,
   MenuBarRecentThread,
   MenuBarTask,
 } from "@octant/contracts/desktop-bridge";
 import type {
+  MenuBarNavigatorStatus,
   MenuBarOpenThread,
   MenuBarRecentThread,
   MenuBarTask,
@@ -20,6 +22,20 @@ export function decodeMenuBarOpenThread(value: unknown): MenuBarOpenThread | und
   return thread;
 }
 
+export function decodeMenuBarNavigatorStatus(value: unknown): MenuBarNavigatorStatus {
+  switch (value) {
+    case "idle":
+    case "needs-you":
+    case "working":
+    case "failed":
+    case "unread":
+    case "unsupported":
+      return value;
+    default:
+      throw new TypeError("Invalid Navigator status");
+  }
+}
+
 /** Discard malformed menu activations before they reach the renderer. */
 export function decodeMenuBarTask(value: unknown): MenuBarTask | undefined {
   if (
@@ -29,7 +45,9 @@ export function decodeMenuBarTask(value: unknown): MenuBarTask | undefined {
     "destination" in value &&
     (value.destination === "search-threads" ||
       value.destination === "inbox" ||
-      value.destination === "providers")
+      value.destination === "providers" ||
+      value.destination === "navigator" ||
+      value.destination === "quick-navigator")
   ) {
     return { destination: value.destination };
   }

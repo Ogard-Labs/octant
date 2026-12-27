@@ -2,7 +2,12 @@
 import { act, renderHook } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { useMenuBarThread } from "./useMenuBarThread";
-import type { MenuBarOpenThread, MenuBarTask, OctantHostBridge } from "./hostBridge";
+import type {
+  MenuBarNavigatorStatus,
+  MenuBarOpenThread,
+  MenuBarTask,
+  OctantHostBridge,
+} from "./hostBridge";
 
 const loaded = { chat: false, work: false, code: false };
 
@@ -83,6 +88,50 @@ it("keeps a pick that arrives while the window cannot open threads, and opens it
   rerender({ ready: true, codeLoading: true });
   rerender({ ready: true, codeLoading: false });
   expect(onSelect).toHaveBeenCalledExactlyOnceWith({ destination: "inbox" });
+});
+
+it("reports Navigator changes once and opens both Navigator destinations without a thread list", () => {
+  const report = vi.fn(async () => {});
+  let select: ((target: MenuBarTask) => void) | undefined;
+  const bridge = {
+    setMenuBarOpenThread: report,
+    subscribeMenuBarTask: (listener: (target: MenuBarTask) => void) => {
+      select = listener;
+      return () => {};
+    },
+  } satisfies Partial<OctantHostBridge>;
+  const onSelect = vi.fn();
+  const initialProps: { navigatorStatus: MenuBarNavigatorStatus; recents: boolean } = {
+    navigatorStatus: "idle",
+    recents: false,
+  };
+  const { rerender } = renderHook(
+    ({ navigatorStatus, recents }: typeof initialProps) =>
+      useMenuBarThread({
+        bridge,
+        ready: true,
+        open: undefined,
+        loading: { chat: true, work: true, code: true },
+        navigatorStatus,
+        ...(recents ? { recents: { focused: true, threads: [], projectNames: new Map() } } : {}),
+        onSelect,
+      }),
+    { initialProps },
+  );
+  expect(report).toHaveBeenCalledExactlyOnceWith(null, undefined, "idle");
+  rerender({ navigatorStatus: "working", recents: false });
+  expect(report).toHaveBeenLastCalledWith(null, undefined, "working");
+  rerender({ navigatorStatus: "working", recents: true });
+  rerender({ navigatorStatus: "working", recents: true });
+  expect(report).toHaveBeenLastCalledWith(null, [], "working");
+  rerender({ navigatorStatus: "needs-you", recents: true });
+  expect(report).toHaveBeenLastCalledWith(null, [], "needs-you");
+  for (const destination of ["navigator", "quick-navigator"] as const) {
+    act(() => select?.({ destination }));
+    expect(onSelect).toHaveBeenLastCalledWith({ destination });
+  }
+  expect(onSelect).toHaveBeenCalledTimes(2);
+  expect(report).toHaveBeenCalledTimes(4);
 });
 
 it("prefers focused visits to local activity and rechecks eligibility and titles before reporting", () => {

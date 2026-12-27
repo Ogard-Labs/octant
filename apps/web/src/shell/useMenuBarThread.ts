@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { WorkingNowThread } from "../home/workingNow";
 import type {
+  MenuBarNavigatorStatus,
   MenuBarOpenThread,
   MenuBarRecentThread,
   MenuBarTask,
@@ -20,6 +21,7 @@ export function useMenuBarThread(options: {
   /** The window can open a thread it is asked for. */
   readonly ready: boolean;
   readonly open: MenuBarOpenThread | undefined;
+  readonly navigatorStatus?: MenuBarNavigatorStatus | undefined;
   readonly loading: Readonly<Record<MenuBarOpenThread["mode"], boolean>>;
   readonly recents?: {
     readonly focused: boolean;
@@ -28,7 +30,7 @@ export function useMenuBarThread(options: {
   };
   readonly onSelect: (target: MenuBarTask) => void;
 }): void {
-  const { bridge, ready } = options;
+  const { bridge, ready, navigatorStatus } = options;
   const mode = options.open?.mode;
   const threadId = options.open?.threadId;
   const visits = useRef<ReadonlyArray<MenuBarOpenThread>>([]);
@@ -68,17 +70,19 @@ export function useMenuBarThread(options: {
     const recent =
       threads && projectNames ? menuBarRecents(visits.current, threads, projectNames) : undefined;
     // Navigation can refresh on every streaming turn. Send only changes, including focus handoffs.
-    const signature = JSON.stringify([thread, recent, focused]);
+    const signature = JSON.stringify([thread, recent, focused, navigatorStatus]);
     if (lastReport.current === signature) return;
     lastReport.current = signature;
     const report =
-      recent === undefined
-        ? bridge.setMenuBarOpenThread(thread)
-        : bridge.setMenuBarOpenThread(thread, recent);
+      navigatorStatus !== undefined
+        ? bridge.setMenuBarOpenThread(thread, recent, navigatorStatus)
+        : recent === undefined
+          ? bridge.setMenuBarOpenThread(thread)
+          : bridge.setMenuBarOpenThread(thread, recent);
     void report.catch(() => {
       if (lastReport.current === signature) lastReport.current = undefined;
     });
-  }, [bridge, ready, mode, threadId, focused, threads, projectNames]);
+  }, [bridge, ready, mode, threadId, focused, threads, projectNames, navigatorStatus]);
 }
 
 /** Prefer actual visits. Fill empty places on a fresh launch from the same
