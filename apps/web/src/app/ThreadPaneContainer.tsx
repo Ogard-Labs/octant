@@ -150,7 +150,6 @@ export interface ThreadPaneContainerProps {
       | "openCodeWorkerBeside"
       | "openSelectedProject"
       | "openDraftInProject"
-      | "openCoordinatorDraftInProject"
       | "requestMoveToProject"
       | "requestPromoteScratchProject"
       | "openHome"
@@ -1062,9 +1061,6 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
                       onOpenProjectDestination={actions.openSelectedProject}
                       onNewThreadInProject={(projectId, options) =>
                         void openDraftInProject(projectId, options)
-                      }
-                      onNewCoordinatorInProject={(projectId) =>
-                        void actions.openCoordinatorDraftInProject(projectId)
                       }
                       onRequestMoveToProject={actions.requestMoveToProject}
                       onRequestPromoteScratchProject={actions.requestPromoteScratchProject}

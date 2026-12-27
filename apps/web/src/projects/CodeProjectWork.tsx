@@ -177,7 +177,6 @@ export function CodeProjectWork(props: {
   readonly projectClient?: ProjectClient;
   readonly nativeHarnessClient?: NativeHarnessClient;
   readonly modelName?: ProjectWorkModelName;
-  readonly onNewCoordinator?: () => void;
   readonly brief?: ProjectCoordinatorBrief;
 }) {
   const { projectId, client, reportCount, reportSequence } = props;
@@ -481,14 +480,7 @@ export function CodeProjectWork(props: {
   };
   return (
     <section className="project-work thread-column" aria-label="Project work">
-      <div className="project-work__intro">
-        <p className="oct-row-detail">{PROJECT_COORDINATOR_INTRO}</p>
-        {props.onNewCoordinator === undefined ? null : (
-          <OctantButton size="sm" variant="outline" onClick={props.onNewCoordinator}>
-            New coordinator
-          </OctantButton>
-        )}
-      </div>
+      <p className="oct-row-detail">{PROJECT_COORDINATOR_INTRO}</p>
       {props.brief === undefined ? null : (
         <ProjectBrief
           brief={props.brief}

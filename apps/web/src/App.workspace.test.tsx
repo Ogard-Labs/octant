@@ -691,6 +691,88 @@ describe("App", () => {
     await waitFor(() => expect(row).toHaveAccessibleDescription(/\b1 thread\b/));
   });
 
+  it("pins a Project to the rail from its card, and the tile opens its conversation", async () => {
+    const user = userEvent.setup();
+    const codeApi = await projectConversationCodes();
+    const shell = codeShellBootstrap();
+    const shellApi = client({
+      ...shell,
+      settings: { ...shell.settings, sidebarCollapsedPresentation: "always" },
+    });
+    render(
+      <App
+        chatClient={chats()}
+        codeClient={codeApi}
+        isNarrow={false}
+        launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+        projectClient={projects()}
+        projectWindowCapability={projectWindowCapability}
+        providerClient={providers()}
+        shellClient={shellApi}
+      />,
+    );
+    const rail = await screen.findByRole("navigation", { name: "Destinations" });
+    await user.click(within(rail).getByRole("button", { name: "Projects" }));
+    expect(within(rail).queryByRole("button", { name: /^Octant/ })).toBeNull();
+
+    await user.click(await screen.findByRole("button", { name: "Pin Octant to rail" }));
+    expect(await screen.findByRole("button", { name: "Unpin Octant from rail" })).toBeVisible();
+    await waitFor(() =>
+      expect(shellApi.execute).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: "replace-settings",
+          settings: expect.objectContaining({ sidebarPinnedProjects: [projectId] }),
+        }),
+      ),
+    );
+    // Pinning leaves the person on the Projects page.
+    expect(codeApi.execute).not.toHaveBeenCalledWith(
+      expect.objectContaining({ kind: "open-code-project-conversation" }),
+    );
+
+    await user.click(await within(rail).findByRole("button", { name: /^Octant/ }));
+    const work = await screen.findByRole("region", { name: "Project work" });
+    // The Project's own coordinator is the one here: nothing in its
+    // conversation starts another.
+    expect(within(work).queryByRole("button", { name: "New coordinator" })).toBeNull();
+  });
+
+  it.each([false, true])(
+    "lists a Project conversation's workers in the thread list only with Show workers on (%s)",
+    async (sidebar) => {
+      const codeApi = await projectConversationCodes();
+      render(
+        <App
+          chatClient={chats()}
+          codeClient={{
+            ...codeApi,
+            bootstrap: async () => {
+              const bootstrap = await codeApi.bootstrap();
+              return {
+                ...bootstrap,
+                settings: {
+                  ...bootstrap.settings,
+                  coordinatorWorkerListing: { sidebar, board: false },
+                },
+              };
+            },
+          }}
+          isNarrow={false}
+          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+          projectClient={projects()}
+          projectWindowCapability={projectWindowCapability}
+          providerClient={providers()}
+          shellClient={client(codeShellBootstrap())}
+        />,
+      );
+      const list = await screen.findByRole("navigation", { name: "Projects" });
+      await within(list).findByRole("button", { name: /Older chat/ });
+      const worker = () => within(list).queryByRole("button", { name: /Fix updater retries/ });
+      if (sidebar) await waitFor(() => expect(worker()).toBeVisible());
+      else expect(worker()).toBeNull();
+    },
+  );
+
   it("recovers from an unavailable default Project conversation only when explicitly retried", async () => {
     const user = userEvent.setup();
     const codeApi = await projectConversationCodes();

@@ -100,6 +100,7 @@ import {
 } from "@octant/client-runtime/work-thread-client";
 import { threadPaneActions } from "./app/threadPaneActions";
 import { useNewThreadDraftSession } from "./app/useNewThreadDraftSession";
+import { useRailPins } from "./app/useRailPins";
 import { readerPresentation, useWorkspaceReaders } from "./app/useWorkspaceReaders";
 import { useWorkSettings } from "./work/useWorkSettings";
 import { draftWorkMode } from "./work/draftWorkAccess";
@@ -2028,8 +2029,8 @@ function LaunchedShell(
   // from the page it was hidden to make room for.
   const railPresentation = (presentedShellSettings ?? controller.settings)
     ?.sidebarCollapsedPresentation;
-  const sidebarRail =
-    !sidebarIsDrawer && !isNarrow && sidebarCollapsed && railPresentation !== "hidden";
+  const railAvailable = !sidebarIsDrawer && !isNarrow && railPresentation !== "hidden";
+  const sidebarRail = railAvailable && sidebarCollapsed;
   // Beside the open sidebar the rail takes the destinations and counts, so
   // the sidebar is left to threads and Projects.
   const sidebarRailBeside =
@@ -4306,6 +4307,12 @@ function LaunchedShell(
     ...(props.projectClient === undefined ? {} : { client: props.projectClient }),
     serverUrl: props.launch.serverUrl,
     windowCapability: props.projectWindowCapability,
+  });
+  const railPins = useRailPins({
+    settings: controller.settings,
+    allProjects: projectController.allProjects,
+    projectStatus: projectController.status,
+    save: (sidebarPinnedProjects) => controller.updateSettings({ sidebarPinnedProjects }),
   });
   // ReaderPagesContainer unmounts whenever a thread takes the workspace. Keep
   // exactly one lazy Issues reader here, only for the current window authority.
@@ -13056,6 +13063,7 @@ function LaunchedShell(
                     ? {}
                     : { projectErrorMessage: projectController.errorMessage })}
                   projectStatus={projectController.status}
+                  railPins={railPins}
                   resolvedSidebarBackground={resolvedSidebarBackground}
                   setEnvironmentSelection={setEnvironmentSelection}
                   setSidebarFilterQuery={setSidebarFilterQuery}
@@ -13199,6 +13207,7 @@ function LaunchedShell(
                               ? {}
                               : { automationCatalogSource })}
                             availabilityByProject={projectController.availabilityByProject}
+                            {...(railAvailable ? { railPins } : {})}
                             boundCodeProjectId={controller.boundCodeProjectId}
                             clients={launchedClients}
                             threadBoardOpen={threadBoardOpen}
