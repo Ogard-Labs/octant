@@ -7,6 +7,7 @@
 
 import {
   libraryExtentOf,
+  libraryExtentWith,
   libraryListPoint,
   type LibraryAcceptance,
   type LibraryExtent,
@@ -102,6 +103,7 @@ function takenOffFor(list: LibraryList, suspects: ReadonlySet<string>): Readonly
  * that one may have left before it ever knew this one. Then a new code is due.
  */
 export function libraryCodeReaches(given: {
+  /** With only the files that the service still has, as the code finds no others. */
   readonly held: LibraryHeld;
   readonly lists: ReadonlyArray<LibraryList>;
   readonly signs: string;
@@ -196,7 +198,7 @@ function asSeenBy(
   return { ...list, computers };
 }
 
-/** To its end where one of the lists has one, and otherwise as far as on any of them. */
+/** To its end where one of the lists has one, and otherwise all that counts on any of them. */
 function together(given: {
   readonly rows: ReadonlyArray<LibraryRow>;
   readonly read: ReadonlyArray<Read>;
@@ -205,11 +207,10 @@ function together(given: {
   const { read, rows, signs } = given;
   const chosen = new Map<string, LibraryRowStanding>();
   for (const { row } of rows) {
-    for (const { standing } of read) {
-      const on = standing.rows.get(row);
-      const best = chosen.get(row);
-      if (on !== undefined && (best === undefined || goesBefore(on, best))) chosen.set(row, on);
-    }
+    const [first, ...more] = read
+      .flatMap(({ standing }) => standing.rows.get(row) ?? [])
+      .sort((one, other) => (goesBefore(one, other) ? -1 : goesBefore(other, one) ? 1 : 0));
+    if (first !== undefined) chosen.set(row, more.reduce(withFilesOf, first));
   }
   return {
     knows: new Set(read.flatMap(({ standing }) => [...standing.knows])),
@@ -222,7 +223,7 @@ function together(given: {
   };
 }
 
-const ORDER = { end: 0, whole: 1, reading: 2, waits: 2 } satisfies Record<
+const ORDER = { end: 0, whole: 1, left: 1, reading: 2, waits: 2 } satisfies Record<
   LibraryReach["kind"],
   number
 >;
@@ -232,6 +233,27 @@ function goesBefore(one: LibraryRowStanding, other: LibraryRowStanding): boolean
   if (ORDER[a.kind] !== ORDER[b.kind]) return ORDER[a.kind] < ORDER[b.kind];
   if (a.kind === "whole" || b.kind === "whole") return false;
   return a.kind === "end" ? a.to.number < b.to.number : a.to.number > b.to.number;
+}
+
+/** Somebody may have read on one list what nobody on the other says anything of. */
+function withFilesOf(one: LibraryRowStanding, other: LibraryRowStanding): LibraryRowStanding {
+  if (one.reach.kind === "end") return one;
+  const most = one.reach.kind === "left" ? one.reach.to.number : Infinity;
+  const has = new Set(one.counts.map(({ number }) => number));
+  const theirs = other.counts.filter(({ number }) => number <= most);
+  const more = theirs.filter(({ number }) => !has.has(number));
+  if (more.length === 0) return one;
+  const to = libraryExtentWith(
+    libraryExtentOf(one.counts, one.breaks),
+    one.counts,
+    libraryExtentOf(theirs, other.breaks),
+  );
+  return {
+    ...one,
+    reach: { kind: "reading", to },
+    counts: [...one.counts, ...more].sort((a, b) => a.number - b.number),
+    breaks: new Set((to.below ?? []).map(({ number }) => number)),
+  };
 }
 
 /** About one that has a row from another time it was in, or that a suspect took off. */

@@ -10,15 +10,21 @@ import {
   type ConnectLibraryKeyFile,
 } from "@octant/contracts/connect-library";
 import {
+  libraryEndAt,
   libraryExtentOf,
+  libraryReadingOf,
+  libraryStretchesOf,
   type LibraryAcceptance,
   type LibraryExtent,
   type LibraryFile,
   type LibraryRow,
+  type LibraryRowStanding,
+  type LibraryStretch,
 } from "./connectLibraryRows";
 import type { LibraryCode, LibraryHeld, LibraryStanding } from "./connectLibraryStanding";
 
-interface LibraryStop extends LibraryExtent {
+/** A row stands in a key file once for each file of it that an end or a reading names. */
+interface LibraryStop extends LibraryStretch {
   readonly row: string;
   readonly kind: "end" | "reading";
 }
@@ -81,15 +87,15 @@ const byStatement = (one: LibraryRow, other: LibraryRow): number =>
 
 const LAST: Rank = [UNKNOWN, 0, 0, ""];
 
+const byRank = (one: Rank, other: Rank): number =>
+  one[0] - other[0] || one[1] - other[1] || one[2] - other[2] || (one[3] < other[3] ? -1 : 1);
+
 /** The first so many of them by rank. */
 function most<T>(all: ReadonlyArray<T>, limit: number, rankOf: (one: T) => Rank): ReadonlyArray<T> {
   if (all.length <= limit) return all;
   return all
     .map((one) => ({ one, rank: rankOf(one) }))
-    .sort(
-      ({ rank: [a, b, c, d] }, { rank: [w, x, y, z] }) =>
-        a - w || b - x || c - y || (d < z ? -1 : 1),
-    )
+    .sort((one, other) => byRank(one.rank, other.rank))
     .slice(0, limit)
     .map(({ one }) => one);
 }
@@ -134,23 +140,30 @@ function ringOf(
     .sort();
 }
 
-/** Which row each recovery code was made in, and which of that row's it is. */
+/**
+ * Where each recovery code comes in that order, by the computer that it was
+ * made on. Those that stand are counted by themselves, and so are those that
+ * are gone, so that one who made many before loses none for it.
+ */
 function codeRanksOf(
   held: LibraryHeld,
   ranks: ReadonlyMap<string, Rank>,
+  codesGone: ReadonlyMap<string, unknown>,
 ): ReadonlyMap<string, Rank> {
   const found = new Map<string, Rank>();
-  for (const { files, row } of held.rows) {
-    const [group, turn, place, name] = ranks.get(row) ?? LAST;
-    let at = 0;
+  const turns = new Map<string, number>();
+  for (const { files, member, row } of [...held.rows].sort(byStatement)) {
+    const [group, , place, name] = ranks.get(row) ?? LAST;
     for (const { holds, number } of files.values()) {
-      if (holds.kind !== "keys") continue;
+      if (holds.kind !== "keys" || holds.code === undefined || found.has(holds.code)) continue;
       const isHere = holds.keys.codes.some(
         ({ made, signs }) => signs === holds.code && made.row === row && made.number === number,
       );
-      if (holds.code === undefined || !isHere) continue;
-      found.set(holds.code, [group, turn + at, place, name]);
-      at += 1;
+      if (!isHere) continue;
+      const by = `${codesGone.has(holds.code) ? "gone" : "stands"} ${member}`;
+      const turn = turns.get(by) ?? 0;
+      turns.set(by, turn + 1);
+      found.set(holds.code, [group, turn, place, name]);
     }
   }
   return found;
@@ -188,7 +201,6 @@ export function planLibraryKeyFile(input: {
   const { earlier, ends = [], held, lockKeys, newest, standing } = input;
   const { computers } = held.list;
   const ranks = ranksOf(held);
-  const codeRanks = codeRanksOf(held, ranks);
   const others = [...computers.values()].filter(
     ({ entry, off }) => off === undefined && entry !== held.own && standing.knows.has(entry),
   );
@@ -199,6 +211,7 @@ export function planLibraryKeyFile(input: {
       : [{ entry, statement: statement.number, receivingKey: statement.receivingKey }];
   });
   const codesGone = new Map([...(earlier?.codesGone ?? []), ...standing.codesGone]);
+  const codeRanks = codeRanksOf(held, ranks, codesGone);
   const byCode = ({ signs }: { readonly signs: string }) => signs;
   const rankOfCode = ({ signs }: { readonly signs: string }) => codeRanks.get(signs) ?? LAST;
   const withRow = new Set(held.rows.map(({ entry }) => entry));
@@ -250,7 +263,7 @@ export function planLibraryKeyFile(input: {
   const said = JSON.stringify([
     sorted(keys.receivers, ({ entry }) => entry).map(({ entry, statement }) => [entry, statement]),
     [...keys.knows].sort(),
-    sorted(keys.stopped, ({ row }) => row).map(stopParts),
+    [...keys.stopped].sort(byStop).map(stopParts),
     [...keys.tookOff].sort(),
     sorted(keys.codes, ({ signs }) => signs).map(({ signs }) => signs),
     sorted(keys.codesGone, ({ signs }) => signs).map(({ signs }) => signs),
@@ -272,6 +285,8 @@ export function planLibraryKeyFile(input: {
 function sorted<T>(all: ReadonlyArray<T>, by: (one: T) => string): ReadonlyArray<T> {
   return [...all].sort((one, other) => (by(one) < by(other) ? -1 : 1));
 }
+const byStop = (one: LibraryStop, other: LibraryStop): number =>
+  one.row === other.row ? other.number - one.number : one.row < other.row ? -1 : 1;
 const stopParts = ({ digest, keys, kind, number, row }: LibraryStop) => [
   row,
   number,
@@ -290,37 +305,59 @@ function stoppedRows(input: {
   readonly ranks: ReadonlyMap<string, Rank>;
 }): ReadonlyArray<LibraryStop> {
   const { earlier, ends, held, ranks, standing } = input;
-  const stopped = new Map<string, LibraryStop>();
-  const say = (row: string, kind: LibraryStop["kind"], { digest, keys, number }: LibraryExtent) => {
-    // That it read nothing of a row says nothing.
-    if (kind === "end" || number > 0) stopped.set(row, { row, number, digest, keys, kind });
+  const stopped = new Map<string, Pick<LibraryStop, "kind"> & { readonly to: LibraryExtent }>();
+  const read = (row: string, { breaks, counts, reach }: LibraryRowStanding) => {
+    if (reach.kind === "end") stopped.set(row, { kind: "end", to: reach.to });
+    else {
+      const isToThere = reach.kind === "reading" || reach.kind === "waits";
+      const to = isToThere ? reach.to : libraryExtentOf(counts, breaks);
+      // That it read nothing of a row says nothing.
+      if (to.number > 0) stopped.set(row, { kind: "reading", to });
+    }
   };
   // On another list every row of the one before has stopped, also those of computers that were in.
-  for (const [row, { counts, reach }] of earlier?.rows ?? []) {
-    if (reach.kind === "end") say(row, "end", reach.to);
-    else say(row, "reading", reach.kind === "whole" ? libraryExtentOf(counts) : reach.to);
+  for (const [row, each] of earlier?.rows ?? []) read(row, each);
+  for (const [row, each] of standing.rows) {
+    if (each.reach.kind !== "whole" && each.reach.kind !== "waits") read(row, each);
   }
-  for (const [row, { reach }] of standing.rows) {
-    if (reach.kind === "reading") say(row, "reading", reach.to);
-    if (reach.kind === "end") say(row, "end", reach.to);
-  }
-  for (const { row, ...to } of ends) say(row, "end", to);
+  for (const { row, ...to } of ends) stopped.set(row, { kind: "end", to });
   const isEndedHere = new Set([
     ...ends.map(({ row }) => row),
     ...held.rows.flatMap(({ entry, row }) =>
       entry !== held.own && held.list.computers.get(entry)?.off?.by === held.own ? [row] : [],
     ),
   ]);
-  const rankOf = ({ kind, number, row }: LibraryStop): Rank =>
-    kind === "end" && isEndedHere.has(row) ? [ENDED, -number, 0, row] : (ranks.get(row) ?? LAST);
-  return sorted(most([...stopped.values()], CONNECT_LIBRARY_MOST.rows, rankOf), ({ row }) => row);
+  const said: Array<{ readonly rank: Rank; readonly stops: ReadonlyArray<LibraryStop> }> = [];
+  for (const [row, { kind, to }] of stopped) {
+    const [group, turn, place] = ranks.get(row) ?? LAST;
+    if (kind === "end") {
+      const rank: Rank = isEndedHere.has(row)
+        ? [ENDED, -to.number, 0, row]
+        : [group, turn, place, row];
+      // Half of an end would be another end.
+      said.push({ rank, stops: libraryStretchesOf(to).map((each) => ({ ...each, row, kind })) });
+    } else {
+      for (const [at, each] of libraryReadingOf(to).entries()) {
+        said.push({ rank: [group, turn + at, place, row], stops: [{ ...each, row, kind }] });
+      }
+    }
+  }
+  let room: number = CONNECT_LIBRARY_MOST.rows;
+  return said
+    .sort((one, other) => byRank(one.rank, other.rank))
+    .flatMap(({ stops }) => {
+      if (stops.length > room) return [];
+      room -= stops.length;
+      return stops;
+    })
+    .sort(byStop);
 }
 
 /**
- * Where this computer ends the rows of one it is about to take off: each at
- * the last file it read and found good. Nothing when it cannot say, since it
- * does not know that computer or was given the key that none of its rows began
- * with. One row more that does not open prevents nothing.
+ * Where this computer ends the rows of one it is about to take off: each at the
+ * last file it read and found good, with the last one before each break. Nothing
+ * when it cannot say, since it does not know that computer or was given the key
+ * that none of its rows began with. One row more that does not open prevents nothing.
  */
 export function libraryEndsOf(input: {
   readonly held: LibraryHeld;
@@ -330,7 +367,10 @@ export function libraryEndsOf(input: {
 }):
   | {
       readonly ends: ReadonlyArray<LibraryExtent & { readonly row: string }>;
-      /** Files past an end only because this computer was not given their key yet. */
+      /**
+       * Good files that may be past an end: this computer was not given their
+       * key yet, or there are more breaks before them than an end names.
+       */
       readonly leftOut: number;
     }
   | undefined {
@@ -350,7 +390,13 @@ export function libraryEndsOf(input: {
       if (number < past) past = number;
       if (why === "no-key") leftOut += 1;
     }
-    ends.push({ row, ...libraryExtentOf(read.counts.filter((file) => file.number < past)) });
+    const upTo = libraryExtentOf(
+      read.counts.filter(({ number }) => number < past),
+      read.breaks,
+    );
+    const end = libraryEndAt(libraryStretchesOf(upTo));
+    leftOut += read.counts.filter(({ number }) => number > end.number && number < past).length;
+    ends.push({ row, ...end });
   }
   return canSay ? { ends, leftOut } : undefined;
 }

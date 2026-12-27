@@ -29,6 +29,14 @@ const digestsOf = (computer: Computer, row: string | undefined) =>
     .rows.get(row ?? "")
     ?.counts.map(({ digest }) => digest) ?? [];
 
+/** What it says in its first key file of a row that has stopped. */
+const saidOf = (all: Home, computer: Computer, row: string | undefined) => {
+  const [first] = [...(all.service.rows.get(computer.row ?? "")?.values() ?? [])];
+  const holds = first?.file.holds;
+  const stopped = holds?.kind === "keys" ? holds.keys.stopped : [];
+  return stopped.filter((each) => each.row === row).map(({ kind, number }) => [kind, number]);
+};
+
 describe("a library that is opened with the recovery code", () => {
   it("has what everybody had, also what they wrote after the code was made", () => {
     const all = home("b", "c");
@@ -93,6 +101,62 @@ describe("a library that is opened with the recovery code", () => {
     expect(digestsOf(recovered(all, "code").computer, c.row)).toEqual(end);
   });
 
+  it("goes to that end also where whoever went on had never heard of the one that set it", () => {
+    const all = home("c");
+    const [a, c] = all.computers as [Computer, Computer];
+    const b = all.accept("b", "c");
+    c.sync();
+    b.beginRow();
+    b.sync();
+    b.makeCode("code");
+    c.sync();
+    expect(c.write("before the end")).toBeDefined();
+    b.sync();
+    b.setEnd(c.own);
+    const end = digestsOf(b, c.row);
+    const after = c.write("after the end");
+    // It never sees that c knew b, so it does not know b either.
+    a.fetch({
+      files: ({ file: { holds }, row }) =>
+        row === b.row ||
+        (row === c.row && holds.kind === "keys" && holds.keys.knows.includes(b.own)),
+    });
+    a.stand();
+    b.takeOff(c.own);
+    b.sync();
+    all.startOver("a");
+    expect(a.knows.has(b.own)).toBe(false);
+    expect(digestsOf(a, c.row)).toContain(after?.digest);
+    const { computer } = recovered(all, "code");
+    expect(digestsOf(computer, c.row)).toEqual(end);
+    expect(saidOf(all, computer, c.row)).toEqual([["end", end.length]]);
+  });
+
+  it("has nothing that was written with the keys of one that had signed itself out", () => {
+    const all = home("b", "c");
+    const [a, b, c] = all.computers as [Computer, Computer, Computer];
+    a.makeCode("code");
+    all.settle();
+    c.writeKeyFile({ leaving: true });
+    const left = [...(all.service.rows.get(c.row ?? "")?.values() ?? [])].map(({ file }) => file);
+    c.lockLies({ kind: "change", seen: [] }, undefined, "another");
+    // One reads that, is not shown that c went, and goes on on another list.
+    b.fetch({ files: ({ file }) => file.digest === left.at(-1)?.digest });
+    b.stand();
+    c.takeOff(c.own);
+    all.startOver("b");
+    all.settle([b]);
+    expect(
+      b
+        .stand()
+        .rows.get(c.row ?? "")
+        ?.counts.at(-1)?.number,
+    ).toBe(left.length + 1);
+    const { computer } = recovered(all, "code");
+    expect(digestsOf(computer, c.row)).toEqual(left.map(({ digest }) => digest));
+    expect(saidOf(all, computer, c.row)).toEqual([["reading", left.length]]);
+  });
+
   it("is not there without the file that the code was made in", () => {
     const all = home("b");
     const [a, b] = all.computers as [Computer, Computer];
@@ -105,8 +169,9 @@ describe("a library that is opened with the recovery code", () => {
     const made = [...(row?.values() ?? [])].find(({ file: { holds } }) =>
       holds.kind === "keys" ? holds.code === "code" : false,
     );
-    row?.delete(made?.file.number ?? 0);
     expect(b.isReachedBy("code")).toBe(true);
+    row?.delete(made?.file.number ?? 0);
+    expect(b.isReachedBy("code")).toBe(false);
     expect(recovered(all, "code").asks).toBeUndefined();
   });
 

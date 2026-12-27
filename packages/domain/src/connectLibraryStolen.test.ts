@@ -4,8 +4,13 @@ import { describe, expect, it } from "vitest";
 import { type Computer, digestOf } from "./connectLibrary.test-support";
 import { type Home, three } from "./connectLibraryLife.test-support";
 import type { LibraryFile, LibraryGone, LibraryRow } from "./connectLibraryRows";
-import { libraryStanding } from "./connectLibraryStanding";
-import { libraryEndsOf, libraryMustWaitFor, planLibraryKeyFile } from "./connectLibraryWriting";
+import { libraryProgress, libraryStanding } from "./connectLibraryStanding";
+import {
+  libraryEndsOf,
+  libraryMustWaitFor,
+  librarySeenOf,
+  planLibraryKeyFile,
+} from "./connectLibraryWriting";
 
 // Somebody has c, and it is still on the list, so whatever it signs is genuine.
 
@@ -256,6 +261,29 @@ describe("a stolen computer that is still in", () => {
     expect(again?.codes.map(({ signs }) => signs)).toContain("ours");
   });
 
+  it("crowds out none either of one that began a second row, and had others before", () => {
+    const { a, b, home } = stolen();
+    for (const code of ["first", "second"]) b.makeCode(code);
+    home.settle();
+    b.beginRow();
+    for (const code of ["third", "ours"]) b.makeCode(code);
+    home.settle();
+    expect(a.stand().codes.map(({ signs }) => signs)).toEqual(["ours"]);
+    for (let more = 0; more < CONNECT_LIBRARY_MOST.codes + 3; more += 1) {
+      const theirs = home.accept(`0-${String(more)}`, "c");
+      home.sync("c");
+      theirs.beginRow();
+      theirs.writeKeyFile({
+        newCode: `theirs-${String(more)}`,
+        lies: { keys: (keys) => ({ ...keys, codesGone: [] }) },
+      });
+    }
+    home.sync("a");
+    const plan = planLibraryKeyFile({ held: a.held(), standing: a.stand(), lockKeys: a.keys });
+    expect(a.stand().codes.length).toBeGreaterThan(CONNECT_LIBRARY_MOST.codes);
+    expect(plan?.codes.map(({ signs }) => signs)).toContain("ours");
+  });
+
   it("keeps no recovery code by signing itself out", () => {
     const { a, b, c, home } = stolen();
     c.makeCode("code");
@@ -308,18 +336,71 @@ describe("a stolen computer that is still in", () => {
 
     const rows = new Map(standing.rows);
     const reach = { number: 1, digest: digestOf(1), keys: { number: 1, digest: digestOf(1) } };
+    const none = new Set<number>();
+    const bare = { counts: [], breaks: none, beforeDeleted: none, missing: [], ahead: 0 };
     for (const row of [...junk(3_000), b.row ?? ""]) {
       const reading = { kind: "reading" as const, to: reach };
-      rows.set(row, { reach: reading, counts: [], missing: [], copied: false, ahead: 0 });
+      rows.set(row, { ...bare, copied: false, reach: reading });
     }
     // It read nothing of this one, and that says nothing.
-    const none = { number: 0, digest: "", keys: { number: 0, digest: "" } };
-    const nothing = { reach: { kind: "reading" as const, to: none }, counts: [], missing: [] };
-    rows.set(a.row ?? "", { ...nothing, copied: false, ahead: 0 });
+    const nothing = { number: 0, digest: "", keys: { number: 0, digest: "" } };
+    rows.set(a.row ?? "", { ...bare, copied: false, reach: { kind: "reading", to: nothing } });
     const stopped = plan({ rows })?.stopped.map(({ row }) => row);
     expect(stopped).not.toContain(a.row);
     expect(stopped).toHaveLength(CONNECT_LIBRARY_MOST.rows);
     expect(stopped).toContain(b.row);
+
+    const counts = standing.rows.get(b.row ?? "")?.counts ?? [];
+    for (const [row, each] of rows) rows.set(row, { ...each, counts });
+    const seen = librarySeenOf({ held: a.held(), standing: { ...standing, rows }, row: "" });
+    expect(seen).toHaveLength(CONNECT_LIBRARY_MOST.rows);
+    expect(seen.map(({ row }) => row)).toContain(b.row);
+  });
+
+  it("crowds nothing out by breaks in its rows, and no end is said by half", () => {
+    const { a, b } = stolen();
+    const standing = a.stand();
+    const stretch = (number: number) => ({
+      number,
+      digest: digestOf(number),
+      keys: { number: 1, digest: digestOf(1) },
+    });
+    const below = Array.from({ length: 8 }, (_, index) => stretch(9 - index));
+    const reading = (row: string, statement: number, more: Partial<LibraryRow> = {}) => {
+      const files = new Map();
+      return { row, statement, entry: row, member: row, files, ...more };
+    };
+    // Each by another computer, and then the second row of one of the person's.
+    const theirs = Array.from({ length: 200 }, (_, at) => reading(`theirs ${String(at)}`, 1));
+    const held = a.held();
+    const [ours] = held.rows.filter(({ row }) => row === b.row);
+    const second = reading("ours", 2, { entry: ours?.entry ?? "", member: ours?.member ?? "" });
+    const none = { breaks: new Set<number>(), beforeDeleted: new Set<number>(), missing: [] };
+    const reach = { kind: "reading" as const, to: { ...stretch(10), below } };
+    const plan = (more: Partial<Parameters<typeof planLibraryKeyFile>[0]>) =>
+      planLibraryKeyFile({ held, standing, lockKeys: a.keys, ...more })?.stopped ?? [];
+    const rows = new Map(standing.rows);
+    for (const { row } of [...theirs, second]) {
+      rows.set(row, { ...none, counts: [], ahead: 0, copied: false, reach });
+    }
+    const said = plan({
+      held: { ...held, rows: [...held.rows, ...theirs, second] },
+      standing: { ...standing, rows },
+    });
+    expect(said).toHaveLength(CONNECT_LIBRARY_MOST.rows);
+    expect(said.filter(({ row }) => row === "ours").length).toBeGreaterThan(0);
+    for (const { row } of theirs) {
+      expect(said.find((each) => each.row === row)).toMatchObject(stretch(10));
+    }
+
+    for (const room of [9, 8]) {
+      const ends = [
+        { row: "ours", ...stretch(10), below },
+        ...junk(CONNECT_LIBRARY_MOST.rows - room).map((row) => ({ row, ...stretch(20) })),
+      ];
+      const half = plan({ ends }).filter(({ row }) => row === "ours");
+      expect(half).toHaveLength(room === 9 ? 9 : 0);
+    }
   });
 });
 
@@ -339,6 +420,95 @@ function putAnother(
   files?.set(number, { ...stored, file: previous === undefined ? file : { ...file, previous } });
   return digest;
 }
+
+describe("a stolen computer that signs that another file came before its own", () => {
+  const reading = (home: Home, computer: Computer, others: ReadonlyArray<Computer>) => {
+    for (const text of ["four", "five", "six"]) computer.write(text);
+    home.settle(others);
+    return countsOf(others[0] as Computer, computer.row);
+  };
+  /** One that nobody else gets to see, and then one that says something else was there. */
+  const parts = (home: Home, computer: Computer, how: "a change" | "a key file") => {
+    computer.lockLies({ kind: "change", seen: [] });
+    const lost = lastOf(home, computer);
+    home.service.rows.get(computer.row ?? "")?.delete(lost);
+    const previous = digestOf(["another", lost]);
+    if (how === "a change") computer.lockLies({ kind: "change", seen: [] }, undefined, previous);
+    else {
+      const previousKeys = { number: lost - 2, digest: digestOf("no key file") };
+      says(computer, (keys) => ({ ...keys, previous, previousKeys }));
+    }
+    return lost;
+  };
+
+  it.each([
+    ["is ended", "a change"],
+    ["is ended", "a key file"],
+    ["goes itself", "a change"],
+    ["goes itself", "a key file"],
+    ["has no end", "a change"],
+    ["has no end", "a key file"],
+  ] as const)("takes nothing with it that others had read, when it %s after %s", (goes, how) => {
+    const { a, b, c, home } = stolen();
+    const read = reading(home, c, [a, b]);
+    const lost = parts(home, c, how);
+    home.settle([a, b]);
+    if (goes === "goes itself") {
+      c.writeKeyFile({ leaving: true });
+      c.takeOff(c.own);
+    } else {
+      if (goes === "is ended") expect(a.setEnd(c.own)).toBe(true);
+      a.takeOff(c.own);
+    }
+    home.settle([a, b]);
+    const d = home.accept("d", "b");
+    d.beginRow();
+    home.settle([a, b, d]);
+    for (const each of [a, b, d]) {
+      expect(countsOf(each, c.row)).toEqual(expect.arrayContaining(read));
+      expect(numbersOf(each, c.row)).toContain(lost + 1);
+      expect(each.stand().rows.get(c.row ?? "")?.missing).toEqual([{ from: lost, to: lost }]);
+    }
+  });
+
+  it("loses what it wrote after very many of them, and nothing from before", () => {
+    const { a, b, c, home } = stolen();
+    const read = reading(home, c, [a, b]);
+    for (let more = 0; more < 12; more += 1) parts(home, c, "a change");
+    home.settle([a, b]);
+    const all = numbersOf(a, c.row);
+    const acceptance = a.list.computers.get(c.own);
+    if (acceptance === undefined) throw new Error("c is on the list.");
+    const given = { held: a.held(), standing: a.stand(), lockKeys: a.keys, acceptance };
+    expect(libraryEndsOf(given)?.leftOut).toBe(all.length - read.length - 8);
+    a.setEnd(c.own);
+    a.takeOff(c.own);
+    home.settle([a, b]);
+    const { file } = [...(a.cache.get(a.row ?? "")?.values() ?? [])].at(-1) ?? {};
+    const said = file?.holds.kind === "keys" ? file.holds.keys.stopped : [];
+    expect(said.filter(({ row }) => row === c.row)).toHaveLength(9);
+    for (const each of [a, b]) {
+      expect(countsOf(each, c.row)).toEqual(expect.arrayContaining(read));
+      expect(numbersOf(each, c.row)).toEqual(all.slice(0, read.length + 8));
+    }
+  });
+
+  it("takes nothing from who had read further back past a file that it had no key to", () => {
+    const { a, b, c, home } = stolen();
+    const read = reading(home, c, [a, b]);
+    const number = lastOf(home, c) + 1;
+    c.lockLies({ kind: "change", seen: [] }, undefined, digestOf("another"));
+    c.writeKeyFile({ leaving: true });
+    a.sync({ files: ({ file, row }) => row === c.row && file.number === number });
+    expect(numbersOf(a, c.row)).toContain(number + 1);
+    home.settle([a, b]);
+    // Two that do not fit are what shows that somebody has a copy of its key.
+    for (const each of [a, b]) {
+      expect(countsOf(each, c.row)).toEqual(read);
+      expect(each.stand().rows.get(c.row ?? "")?.copied).toBe(true);
+    }
+  });
+});
 
 describe("a computer whose data somebody copied", () => {
   it("is found out by two files for one place, and nothing after them is taken", () => {
@@ -473,6 +643,28 @@ describe("what a stolen computer says was deleted", () => {
     expect(d.stand().rows.get(a.row ?? "")?.missing).toEqual([{ from: number, to: number }]);
   });
 
+  it("does not hide that the newest is lost, or two after one another", () => {
+    for (const isNewest of [true, false]) {
+      const { a, b, c, home } = stolen();
+      for (const text of ["four", "five", "six"]) b.write(text);
+      a.sync();
+      a.write("had read them");
+      const last = lastOf(home, b);
+      const lost = isNewest ? [last] : [last - 2, last - 1];
+      for (const number of lost) home.service.rows.get(b.row ?? "")?.delete(number);
+      for (const number of lost) c.lockLies(note([never(b.row, number)]));
+      c.lockLies(note(lost.map((number) => never(b.row, number))));
+      const d = home.accept("d", "a");
+      d.beginRow();
+      a.fetch();
+      a.writeKeyFile();
+      c.sync();
+      d.fetch();
+      const gap = { from: lost[0], to: lost.at(-1) };
+      expect(d.stand().rows.get(b.row ?? "")?.missing).toEqual([gap]);
+    }
+  });
+
   it("does not hide it either beside one that really was deleted", () => {
     const { a, b, c, home } = stolen();
     const number = lastOf(home, a) - 1;
@@ -515,7 +707,7 @@ describe("what a stolen computer says was deleted", () => {
       home.settle([a, c, d, e]);
       for (const each of [d, e]) {
         expect(each.stand().rows.get(b.row ?? "")).toMatchObject({
-          reach: { kind: "end" },
+          reach: { kind: goesItself ? "left" : "end" },
           missing: [],
         });
         expect(numbersOf(each, b.row).filter((at) => at < number)).toEqual(read);
@@ -558,43 +750,6 @@ describe("what a stolen computer says was deleted", () => {
     expect(reach?.kind).toBe("end");
     expect(missing).toEqual([{ from: number - 1, to: number - 1 }]);
     expect(countsOf(d, c.row)).not.toContain(another);
-  });
-});
-
-describe("what somebody signs with the key of a row that has stopped", () => {
-  it("names no key file after itself, so it takes nothing from the one that read it", () => {
-    const { a, c, home } = stolen();
-    const { list, row } = c;
-    c.write("read by a");
-    a.sync();
-    const read = countsOf(a, row);
-    home.startOver("a");
-    c.list = list;
-    for (const text of ["one more", "and one more"]) c.write(text);
-    a.fetch();
-    const held = a.held();
-    const theirs = held.rows.find((each) => each.row === row) as LibraryRow;
-    const [first, ...files] = [...theirs.files.values()];
-    const [other, last] = files.slice(-2);
-    if (first?.holds.kind !== "keys" || other === undefined || last === undefined) {
-      throw new Error("A row begins with a key file.");
-    }
-    // In the place of the last but one, and all that a was shown.
-    const digest = digestOf("another");
-    const previousKeys = { number: last.number, digest: last.digest };
-    const keys = { ...first.holds.keys, previousKeys };
-    const another: LibraryFile = { ...other, digest, holds: { kind: "keys", keys } };
-    const rows = held.rows.map((each) =>
-      each === theirs ? { ...each, files: new Map(each.files).set(another.number, another) } : each,
-    );
-    const point = { number: another.number, digest };
-    const standing = libraryStanding({
-      ...held,
-      rows,
-      read: new Map([[row ?? "", { ...point, keys: point }]]),
-    });
-    const has = standing.rows.get(row ?? "")?.counts.map((each) => each.digest);
-    expect(has).toEqual([...read, digest]);
   });
 });
 
@@ -699,7 +854,7 @@ describe("an end that there was no more room for", () => {
 });
 
 /** What one computer holds, with rows more that c signed, each of them on the list of its row. */
-function heldWith(
+function holdingWith(
   { a, c }: { readonly a: Computer; readonly c: Computer },
   make: (
     first: LibraryFile,
@@ -728,8 +883,10 @@ function heldWith(
       files: new Map([begins, ...files].map((file) => [file.number, file])),
     };
   });
-  return libraryStanding({ ...held, rows: [...held.rows, ...rows] }).rows;
+  return { ...held, rows: [...held.rows, ...rows] };
 }
+const heldWith = (...given: Parameters<typeof holdingWith>) =>
+  libraryStanding(holdingWith(...given)).rows;
 interface Made {
   readonly number: number;
   readonly previous?: string;
@@ -882,6 +1039,56 @@ describe("how far back a row goes that has stopped", () => {
       },
     ]);
     expect(counted(rows, "one")).toEqual([1, 2, 3, 4, 6]);
+  });
+
+  it("is told by a note, however many false ones come to light after it", () => {
+    const rows = heldWith(stolen(), () => [
+      { row: "one", statement: 7, made: [...made, { number: 4, holds: seen() }] },
+      {
+        row: "two",
+        statement: 8,
+        made: Array.from({ length: 20 }, (_, index) => {
+          const digest = `no ${String(index)}`;
+          const gone = [wasGone("one", 5, digest, `nor ${String(index)}`)];
+          return { number: index + 2, holds: { kind: "note", seen: [at("one", 5, digest)], gone } };
+        }),
+      },
+      {
+        row: "three",
+        statement: 9,
+        made: [
+          {
+            number: 2,
+            holds: {
+              kind: "note",
+              seen: [at("one", 5), at("two", 21)],
+              gone: [wasGone("one", 5)],
+            },
+          },
+        ],
+      },
+    ]);
+    expect(counted(rows, "two")).toHaveLength(21);
+    expect(counted(rows, "one")).toEqual([1, 2, 3, 4]);
+  });
+
+  it("is remembered past a deleted file, also when the note of that counts no more", () => {
+    const held = holdingWith(stolen(), () => [
+      { row: "one", statement: 7, made: [...made, { number: 5, holds: seen() }] },
+      {
+        row: "two",
+        statement: 9,
+        made: [
+          { number: 2, holds: { kind: "note", seen: [at("one", 5)], gone: [wasGone("one", 4)] } },
+        ],
+      },
+    ]);
+    const before = libraryStanding(held);
+    expect(counted(before.rows, "one")).toEqual([1, 2, 3, 5]);
+    // The row with the note is not there again.
+    const less = { ...held, rows: held.rows.filter(({ row }) => row !== "two") };
+    const read = libraryProgress(held.read, before);
+    expect(counted(libraryStanding({ ...less, read }).rows, "one")).toEqual([1, 2, 3, 5]);
   });
 
   it("is told by what comes to light last, also where something else was said first", () => {

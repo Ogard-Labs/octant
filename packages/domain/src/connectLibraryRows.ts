@@ -82,9 +82,18 @@ export interface LibraryPoint {
   readonly digest: string;
 }
 
-/** How far a row counts, with its newest key file up to there. */
-export interface LibraryExtent extends LibraryPoint {
+/** The last of some files that lead back to one another, with their row's newest key file up to there. */
+export interface LibraryStretch extends LibraryPoint {
   readonly keys: LibraryPoint;
+}
+
+/** How far a row counts. */
+export interface LibraryExtent extends LibraryStretch {
+  /**
+   * Where a file before that is missing, nothing leads back past it. So this
+   * names the last file before each such place too, highest first.
+   */
+  readonly below?: ReadonlyArray<LibraryStretch>;
 }
 
 export interface LibrarySeen extends LibraryPoint {
@@ -132,6 +141,7 @@ export interface LibraryRow {
 /**
  * A row, from its files that are genuine by themselves. The first key file
  * that is there says whose it is, and one that says otherwise is not right.
+ * Neither is one that names a later key file as the one before it.
  * Nothing when no key file is there, or its computer is on none of the lists.
  */
 export function libraryRowOf(given: {
@@ -147,8 +157,9 @@ export function libraryRowOf(given: {
   let statement: ConnectLibraryKeyFile["statement"] | undefined;
   for (const [number, { holds }] of files) {
     if (holds.kind !== "keys") continue;
-    statement ??= holds.keys.statement;
-    if (holds.keys.statement.signature === statement.signature) continue;
+    const { previousKeys, statement: its } = holds.keys;
+    statement ??= its;
+    if (its.signature === statement.signature && previousKeys.number < number) continue;
     files.delete(number);
     shut.set(number, "broken");
   }
@@ -164,8 +175,11 @@ export function libraryRowOf(given: {
 export type LibraryReach =
   /** Its computer is in, so all of it counts. */
   | { readonly kind: "whole" }
-  /** To where it ends, or as far as somebody had read it. */
-  | { readonly kind: "end" | "reading"; readonly to: LibraryExtent }
+  /**
+   * To where another ended it, or where it said itself that it goes, or as far
+   * as somebody had read it.
+   */
+  | { readonly kind: "end" | "left" | "reading"; readonly to: LibraryExtent }
   /** An end was set or may have been, and is not here. It stays where this computer had come to. */
   | { readonly kind: "waits"; readonly to: LibraryExtent };
 
@@ -178,6 +192,10 @@ export interface LibraryRowStanding {
   readonly reach: LibraryReach;
   /** What counts, first to last. */
   readonly counts: ReadonlyArray<LibraryFile>;
+  /** Those of them that nothing after them leads back to, by number. */
+  readonly breaks: ReadonlySet<number>;
+  /** Those that only a note about a deleted file leads back to, which may turn out not to count. */
+  readonly beforeDeleted: ReadonlySet<number>;
   /** Not there, and no note says that they were deleted. */
   readonly missing: ReadonlyArray<LibraryGap>;
   /** Two files stand for one place, so its writing key was copied. Nothing more is taken from it. */
@@ -191,9 +209,69 @@ const NONE: LibraryPoint = { number: 0, digest: LIBRARY_FIRST };
 export const LIBRARY_NOTHING: LibraryExtent = { ...NONE, keys: NONE };
 
 /** Up to the last of these files, which begin with the first of their row. */
-export function libraryExtentOf(counts: ReadonlyArray<LibraryFile>): LibraryExtent {
+export function libraryExtentOf(
+  counts: ReadonlyArray<LibraryFile>,
+  breaks: ReadonlySet<number> = new Set(),
+): LibraryExtent {
   const last = counts.at(-1);
-  if (last === undefined) return LIBRARY_NOTHING;
-  const { digest, number } = counts.findLast(({ holds }) => holds.kind === "keys") ?? NONE;
-  return { number: last.number, digest: last.digest, keys: { number, digest } };
+  const stretches: LibraryStretch[] = [];
+  let keys = NONE;
+  for (const file of counts) {
+    const { digest, holds, number } = file;
+    if (holds.kind === "keys") keys = { number, digest };
+    if (file === last || breaks.has(number)) stretches.push({ number, digest, keys });
+  }
+  const [to = LIBRARY_NOTHING, ...below] = stretches.reverse();
+  return below.length === 0 ? to : { ...to, below };
+}
+
+/** Every file that an extent names, highest first. */
+export const libraryStretchesOf = (extent: LibraryExtent): ReadonlyArray<LibraryStretch> => {
+  const { below = [], ...to } = extent;
+  return [to, ...below];
+};
+
+/**
+ * How far these files of a row go, and every file that somebody had come to
+ * before and that is not one of them. Of two for one place it is the one from before.
+ */
+export function libraryExtentWith(
+  come: LibraryExtent,
+  counts: ReadonlyArray<LibraryFile>,
+  before: LibraryExtent,
+): LibraryExtent {
+  const digests = new Map(counts.map(({ digest, number }) => [number, digest]));
+  const isGone = ({ digest, number }: LibraryPoint) => number > 0 && digests.get(number) !== digest;
+  const others = libraryStretchesOf(before).flatMap((each) => {
+    if (isGone(each)) return [each];
+    // A key file is one of its files too, and may be gone by itself.
+    return isGone(each.keys) ? [{ ...each.keys, keys: each.keys }] : [];
+  });
+  const points = come.number === 0 ? others : [...libraryStretchesOf(come), ...others];
+  const stretches = new Map(points.map((each) => [each.number, each]));
+  const [to = LIBRARY_NOTHING, ...below] = [...stretches.values()].sort(
+    (one, other) => other.number - one.number,
+  );
+  return below.length === 0 ? to : { ...to, below };
+}
+
+/** How many files an end or a reading names of one row, beside the one that it goes to. */
+const MOST_BELOW = 8;
+
+/**
+ * Where a row ends that is said to end there. With very many breaks it ends
+ * before the last of them. Whoever has its computer can make as many as they
+ * like, and what was there before they had it comes first.
+ */
+export function libraryEndAt(stretches: ReadonlyArray<LibraryStretch>): LibraryExtent {
+  const [to = LIBRARY_NOTHING, ...below] = [...stretches]
+    .sort((one, other) => other.number - one.number)
+    .slice(-(MOST_BELOW + 1));
+  return below.length === 0 ? to : { ...to, below };
+}
+
+/** What a computer says that it read of a row: how far, and the first of the breaks before that. */
+export function libraryReadingOf(extent: LibraryExtent): ReadonlyArray<LibraryStretch> {
+  const [to, ...below] = libraryStretchesOf(extent);
+  return to === undefined ? [] : [to, ...below.slice(-MOST_BELOW)];
 }

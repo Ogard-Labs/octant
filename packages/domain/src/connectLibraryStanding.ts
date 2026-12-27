@@ -13,7 +13,9 @@ import type {
 import { countLibraryRows, LibraryTold } from "./connectLibraryCounting";
 import {
   LIBRARY_NOTHING,
+  libraryEndAt,
   libraryExtentOf,
+  libraryExtentWith,
   type LibraryAcceptance,
   type LibraryExtent,
   type LibraryFile,
@@ -21,6 +23,7 @@ import {
   type LibraryReach,
   type LibraryRow,
   type LibraryRowStanding,
+  type LibraryStretch,
 } from "./connectLibraryRows";
 
 /** What one computer has to go by. */
@@ -202,7 +205,7 @@ function whereItWent(files: Iterable<LibraryFile>, after: number): LibraryReach 
     if (holds.kind !== "keys" || holds.keys.leaving !== true || list.entries > after) continue;
     if (left === undefined || number < left.number) left = file;
   }
-  return left && { kind: "end", to: libraryExtentOf([left]) };
+  return left && { kind: "left", to: libraryExtentOf([left]) };
 }
 
 /** With nobody left who could still say more, it goes as far as others had read it. */
@@ -253,12 +256,20 @@ function reachOfOneTakenOff(
   return ({ row }) => ends.get(row) ?? READING;
 }
 
-/** The ends that some key files set, the last for each row. */
+/** The ends that some key files set, from the last that says one of each row. */
 function endsIn(keyFiles: ReadonlyArray<ConnectLibraryKeyFile>): ReadonlyMap<string, LibraryReach> {
   const ends = new Map<string, LibraryReach>();
   for (const { stopped } of keyFiles) {
+    const said = new Map<string, LibraryStretch[]>();
     for (const { digest, keys, kind, number, row } of stopped) {
-      if (kind === "end") ends.set(row, { kind, to: { number, digest, keys } });
+      if (kind !== "end") continue;
+      const stretch = { number, digest, keys };
+      const had = said.get(row);
+      if (had === undefined) said.set(row, [stretch]);
+      else had.push(stretch);
+    }
+    for (const [row, stretches] of said) {
+      ends.set(row, { kind: "end", to: libraryEndAt(stretches) });
     }
   }
   return ends;
@@ -347,9 +358,9 @@ export function libraryProgress(
   standing: LibraryStanding,
 ): ReadonlyMap<string, LibraryExtent> {
   const next = new Map(read);
-  for (const [row, { counts }] of standing.rows) {
-    const to = libraryExtentOf(counts);
-    if (to.number > 0 && to.number >= (read.get(row)?.number ?? 0)) next.set(row, to);
+  for (const [row, { beforeDeleted, breaks, counts }] of standing.rows) {
+    const come = libraryExtentOf(counts, new Set([...breaks, ...beforeDeleted]));
+    next.set(row, libraryExtentWith(come, counts, read.get(row) ?? LIBRARY_NOTHING));
   }
   return next;
 }

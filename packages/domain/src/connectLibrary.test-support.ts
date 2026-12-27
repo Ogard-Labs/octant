@@ -238,7 +238,11 @@ export class Computer {
   /** Whether a code that stands would bring back what this one has. */
   isReachedBy(code: string): boolean {
     const lists = [...this.service.lists.values()].map((list) => list.read());
-    return libraryCodeReaches({ held: this.held(), lists, signs: code });
+    // A file that the service lost helps nobody who begins from the code.
+    const rows = this.#rows(
+      ({ file, row }) => this.service.rows.get(row)?.has(file.number) === true,
+    );
+    return libraryCodeReaches({ held: { ...this.held(), rows }, lists, signs: code });
   }
 
   /** Takes the keys that it is given in files that count, and says whether there was a new one. */
@@ -286,9 +290,10 @@ export class Computer {
     };
   }
 
-  #rows(): ReadonlyArray<LibraryRow> {
+  #rows(isThere: (stored: StoredFile) => boolean = () => true): ReadonlyArray<LibraryRow> {
     const lists = [...this.service.lists.values()].map((list) => list.read());
-    return [...this.cache].flatMap(([row, stored]) => {
+    return [...this.cache].flatMap(([row, all]) => {
+      const stored = new Map([...all].filter(([, one]) => isThere(one)));
       const files = new Map<number, LibraryFile>();
       const shut = new Map<number, "no-key" | "broken">();
       const locks = new Set([...stored.values()].flatMap(({ locked }) => locked ?? []));
@@ -472,7 +477,8 @@ export class Computer {
       ring,
       rings,
       file: {
-        ...place,
+        number: place.number,
+        previous: keys.previous,
         digest: digestOf(keys),
         list: keys.list,
         holds: { kind: "keys", keys, ...(code === undefined ? {} : { code }) },

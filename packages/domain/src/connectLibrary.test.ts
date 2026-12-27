@@ -204,7 +204,7 @@ describe("taking a computer off", () => {
     b.sync({ entries: 3 });
     home.settle([a, b]);
     for (const each of [a, b]) {
-      expect(each.stand().rows.get(c.row ?? "")?.reach.kind).toBe("end");
+      expect(each.stand().rows.get(c.row ?? "")?.reach.kind).toBe("left");
       expect(texts(each, c.row)).toBe(counted);
     }
   });
@@ -300,6 +300,17 @@ describe("a row that nobody adds to", () => {
     expect(row?.entry).toBe(c.own);
     expect(row?.files.has(9)).toBe(false);
     expect(row?.shut?.get(9)).toBe("broken");
+
+    // Nor is one right that names a later one as the one before it.
+    const [own] = [...(theirs?.files.values() ?? [])];
+    if (own?.holds.kind !== "keys") throw new Error("A row begins with a key file.");
+    const later = { ...own.holds.keys, previousKeys: { number: 12, digest: "later" } };
+    files.set(11, { ...own, number: 11, holds: { kind: "keys", keys: later } });
+    const again = libraryRowOf({ row: c.row ?? "", lists: [held.list], files });
+    expect([...(again?.shut ?? [])]).toEqual([
+      [9, "broken"],
+      [11, "broken"],
+    ]);
   });
 });
 
@@ -339,7 +350,9 @@ describe("what a computer had read", () => {
     const less = new Map(standing.rows);
     less.set(row, { ...less.get(row)!, counts: counts.slice(0, 2) });
     const next = libraryProgress(a.read, { ...standing, rows: less });
-    expect(next.get(row)).toEqual(extent);
+    // Should those between be lost as well, nothing but this leads to the first two.
+    expect(next.get(row)).toEqual({ ...extent, below: [libraryExtentOf(counts.slice(0, 2))] });
+    expect(libraryProgress(next, standing).get(row)).toEqual(extent);
   });
 
   it("says itself which files were there in a row that has stopped", () => {
@@ -499,7 +512,10 @@ describe("when the list is started over", () => {
 
 describe("every order of steps", () => {
   /** Orders that no rule here was right for at first, among very many more. */
-  const HARD = [4971, 12072, 12809];
+  const HARD = [
+    4971, 12072, 12809, 801274, 801861, 802153, 802495, 802851, 814172, 814960, 815335, 831092,
+    1118175, 1501799, 1504337, 1702007,
+  ];
 
   it.each([
     ["honest", "alone"],

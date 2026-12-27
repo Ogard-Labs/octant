@@ -77,7 +77,7 @@ export type ConnectLibraryFilePoint = typeof ConnectLibraryFilePoint.Type;
 /** A file by its number and digest. Number 0, with a digest of zeros, is none. */
 const PointOrNone = Schema.Struct({ number: WholeNumber, digest: Digest });
 
-/** How far a row counts, and its newest key file up to there. */
+/** A file that a row counts to, and its newest key file up to there. */
 export const ConnectLibraryReach = Schema.Struct({
   row: ReplicaInstanceId,
   ...PointOrNone.fields,
@@ -141,7 +141,12 @@ export const ConnectLibraryKeyFile = Schema.Struct({
   ).check(Schema.isMaxLength(300)),
   /** Every computer it knows, by its list entry, also one that has no row. */
   knows: Schema.Array(Digest).check(Schema.isMaxLength(CONNECT_LIBRARY_MOST.knows)),
-  /** Each row that no longer goes on, and how far it counts. */
+  /**
+   * Each row that no longer goes on, and how far it counts. A row where files
+   * are lost stands here more than once: the highest number is how far it goes,
+   * and each other one is the last file before a place that nothing leads back
+   * past. For an end the key files there are certain as well.
+   */
   stopped: Schema.Array(
     Schema.Struct({ ...ConnectLibraryReach.fields, kind: Schema.Literals(["end", "reading"]) }),
   ).check(Schema.isMaxLength(CONNECT_LIBRARY_MOST.rows)),

@@ -11,6 +11,7 @@ import { LIBRARY_FIRST } from "./connectLibraryForms";
 import {
   libraryExtentOf,
   libraryListPoint,
+  libraryStretchesOf,
   type LibraryExtent,
   type LibraryFile,
   type LibraryGap,
@@ -19,6 +20,7 @@ import {
   type LibraryReach,
   type LibraryRow,
   type LibraryRowStanding,
+  type LibraryStretch,
 } from "./connectLibraryRows";
 
 type Places<T> = Map<string, Map<number, T>>;
@@ -54,8 +56,8 @@ interface Speaker {
 interface Gone {
   /** What may stand at the place before it. */
   readonly before: Set<string>;
-  /** It is certain which file was there, and so there is only one that came before it. */
-  readonly isFixed: boolean;
+  /** Those of them that came before a file which is known to have been there. No other stands then. */
+  readonly named: Set<string>;
 }
 
 /** A row that stopped, on the way back from the last place that is known. */
@@ -65,12 +67,19 @@ interface Walk {
   readonly speaker: Speaker;
   /** Nothing past this counts. */
   readonly most: number;
+  /** What the end of the row names, or what this computer had come to. No other file stands there. */
+  readonly certain: ReadonlyMap<number, string>;
   readonly counts: Map<number, LibraryFile>;
   readonly gone: Map<number, Gone>;
-  /** Its key files, by what the row says itself, or its end. A note never names one of those. */
+  /** Its key files, by what the row says itself. A note never names one of those. */
   readonly keyFiles: Map<number, Set<string>>;
-  /** Those that the end of the row names, and each of them the one before it. No other stands there. */
-  readonly endKeys: Map<number, string>;
+  /**
+   * Those that the end of the row names, or somebody whose word is enough had
+   * read, and each of them the one before it.
+   */
+  readonly sureKeys: Map<number, Set<string>>;
+  /** Key files between two that the end of the row fixes, so whoever signed them did that later. */
+  readonly passedOver: ReadonlySet<string>;
   /** Places to look at again. */
   readonly due: Set<number>;
   /** How often what stands at a place has changed. */
@@ -171,23 +180,32 @@ class Counting {
     for (const row of rows) {
       const reach = reaches.get(row.row);
       if (reach === undefined || reach.kind === "whole") continue;
+      const stretches = reach.kind === "reading" ? [] : libraryStretchesOf(reach.to);
+      // What one says of itself when it goes takes nothing from what others had read.
+      const fixed = reach.kind === "left" ? [] : stretches;
       const walk: Walk = {
         row,
         reach,
         speaker: speakerOf(row, false),
         most: reach.kind === "reading" ? Infinity : reach.to.number,
+        certain: new Map(
+          fixed
+            .flatMap(({ keys, ...point }) => [keys, point])
+            .map(({ digest, number }) => [number, digest]),
+        ),
         counts: new Map(),
         gone: new Map(),
         keyFiles: new Map(),
-        endKeys: new Map(),
+        sureKeys: new Map(),
+        passedOver: passedOver(row, fixed),
         due: new Set(),
         turns: new Map(),
         later: new Waiting(),
       };
       this.#walks.set(row.row, walk);
-      if (reach.kind !== "reading") {
-        this.#look(walk, reach.to.number);
-        this.#names(walk, reach.to.keys, true);
+      for (const { keys, number } of stretches) {
+        this.#look(walk, number);
+        this.#names(walk, keys, true);
       }
       for (const places of [this.#told.digests, this.#told.doubtful, this.#told.deleted]) {
         for (const number of places.get(row.row)?.keys() ?? []) this.#look(walk, number);
@@ -196,9 +214,11 @@ class Counting {
     }
     this.#settle();
     const itself: Speaker = { row: "", isSure: true, isHeard: true };
-    for (const [row, { keys, ...point }] of read) {
-      this.#says(itself, { row, ...point });
-      this.#says(itself, { row, ...keys });
+    for (const [row, come] of read) {
+      for (const { digest, keys, number } of libraryStretchesOf(come)) {
+        this.#says(itself, { row, digest, number });
+        this.#says(itself, { row, ...keys });
+      }
     }
     for (const row of rows) {
       if (reaches.get(row.row)?.kind !== "whole") continue;
@@ -208,6 +228,8 @@ class Counting {
       standing.set(row.row, {
         reach: { kind: "whole" },
         counts,
+        breaks: new Set(),
+        beforeDeleted: new Set(),
         copied,
         missing: [],
         ahead: aheadOf(counts, lists),
@@ -215,23 +237,27 @@ class Counting {
     }
     this.#settle();
     for (const row of rows) {
+      const notes = this.#told.deleted.get(row.row);
       const whole = standing.get(row.row);
       if (whole !== undefined) {
-        const gone = goneFrom(this.#told.deleted.get(row.row), whole.counts);
-        const missing = whole.copied ? [] : this.#missing(row, whole.counts, gone, Infinity);
-        standing.set(row.row, { ...whole, missing });
+        const missing = whole.copied ? [] : this.#missing(row, { counts: whole.counts });
+        standing.set(row.row, { ...whole, ...breaksOf(whole.counts, notes), missing });
         continue;
       }
       const walk = this.#walks.get(row.row);
       if (walk === undefined) continue;
+      const { certain, most, reach, sureKeys } = walk;
       const counts = [...walk.counts.values()].sort((one, other) => one.number - other.number);
+      const { beforeDeleted, breaks } = breaksOf(counts, notes);
       standing.set(row.row, {
         reach:
-          walk.reach.kind === "reading"
-            ? { kind: "reading", to: libraryExtentOf(counts) }
-            : walk.reach,
+          reach.kind === "reading"
+            ? { kind: "reading", to: libraryExtentOf(counts, breaks) }
+            : reach,
         counts,
-        missing: this.#missing(row, counts, walk.gone.keys(), walk.most),
+        breaks,
+        beforeDeleted,
+        missing: this.#missing(row, { counts, certain, most, sureKeys }),
         copied: false,
         ahead: aheadOf(counts, lists),
       });
@@ -260,31 +286,38 @@ class Counting {
     this.#queue.length = 0;
   }
 
-  /** The one file that can stand at a place, where the end of the row or the file after it says so. */
-  #fixed({ counts, endKeys, gone, reach }: Walk, number: number): string | undefined {
-    if (reach.kind !== "whole" && reach.kind !== "reading" && reach.to.number === number) {
-      return reach.to.digest;
-    }
-    const named = endKeys.get(number) ?? counts.get(number + 1)?.previous;
-    const after = gone.get(number + 1);
-    const [before] = after?.isFixed === true ? after.before : [];
-    return named ?? before;
+  /**
+   * Whether the end of the row or one after a place says that this file was
+   * there, or without one to ask for, that any was. Its own computer may name
+   * two for one place. Either is as good then, and takes nothing from the other.
+   */
+  #isNamed(walk: Walk, number: number, digest?: string): boolean {
+    const { certain, counts, gone, sureKeys } = walk;
+    const sure = certain.get(number);
+    if (sure !== undefined) return digest === undefined || digest === sure;
+    const after = counts.get(number + 1)?.previous;
+    if (after !== undefined && (digest === undefined || digest === after)) return true;
+    const sets = [gone.get(number + 1)?.named, isEnded(walk) ? sureKeys.get(number) : undefined];
+    return sets.some((set) => (digest === undefined ? (set?.size ?? 0) > 0 : set?.has(digest)));
   }
 
   /**
-   * Whether somebody whose word is enough had read this file, in a row with no
-   * end. Whatever else comes to light of the row then takes nothing from that.
+   * Whether somebody whose word is enough had read this file, in a row that
+   * nobody ended. Whatever else comes to light of the row takes nothing from that.
    */
-  #wasRead({ reach, row }: Walk, number: number, digest: string): boolean {
+  #wasRead(walk: Walk, number: number, digest: string): boolean {
+    if (isEnded(walk)) return false;
     return (
-      reach.kind === "reading" && this.#told.digests.get(row.row)?.get(number)?.has(digest) === true
+      walk.sureKeys.get(number)?.has(digest) === true ||
+      this.#told.digests.get(walk.row.row)?.get(number)?.has(digest) === true
     );
   }
 
   /** Whether a file stands at a place, when it is there. */
-  #stands(walk: Walk, number: number, digest: string, fixed = this.#fixed(walk, number)): boolean {
-    if (fixed === undefined) return this.#mayStand(walk, number, digest);
-    return digest === fixed || this.#wasRead(walk, number, digest);
+  #stands(walk: Walk, number: number, digest: string): boolean {
+    if (this.#isKnown(walk, number, digest)) return true;
+    if (walk.passedOver.has(digest) || this.#isNamed(walk, number)) return false;
+    return this.#mayStand(walk, number, digest);
   }
 
   /** Whether a file may stand at a place where nothing says for certain which one does. */
@@ -299,31 +332,56 @@ class Counting {
 
   #one(walk: Walk, number: number, digest: string): void {
     const { counts, gone, row } = walk;
-    if (counts.has(number)) return;
+    const file = counts.get(number);
+    if (file !== undefined) {
+      if (file.digest === digest) this.#leads(walk, file);
+      return;
+    }
     if (!this.#stands(walk, number, digest)) return;
-    const there = gone.get(number);
-    const before = this.#told.deleted.get(row.row)?.get(number)?.get(digest);
-    const isHere = row.files.get(number)?.digest === digest;
-    if (isHere) this.#look(walk, number);
-    if (isHere || before === undefined || there?.before.has(before) === true) return;
-    if (there === undefined || there.isFixed) {
+    if (row.files.get(number)?.digest === digest) {
       this.#look(walk, number);
       return;
     }
+    const there = gone.get(number);
+    const before = this.#beforeDeleted(walk, number, digest);
+    if (before === undefined) return;
+    const isKnown = this.#isKnown(walk, number, digest);
+    // What stood before that place by some other word may not stand any more.
+    if (there === undefined || (isKnown && there.named.size === 0)) {
+      this.#look(walk, number);
+      return;
+    }
+    if (there.before.has(before) && (!isKnown || there.named.has(before))) return;
+    // One more takes nothing from the others, so it is no change of what is there.
     there.before.add(before);
+    if (isKnown) there.named.add(before);
     this.#hear(walk, number - 1, before);
   }
 
-  /** What notes say came before a place, of the files that can stand there. */
-  #gone(walk: Walk, number: number, fixed: string | undefined): Gone {
+  /** What came before a file that somebody says was deleted. A note never names a key file. */
+  #beforeDeleted(walk: Walk, number: number, digest: string): string | undefined {
+    const isKeyFile =
+      walk.keyFiles.get(number)?.has(digest) === true ||
+      walk.sureKeys.get(number)?.has(digest) === true;
     const files = this.#told.deleted.get(walk.row.row)?.get(number);
-    if (files === undefined || walk.keyFiles.has(number) || walk.endKeys.has(number)) {
-      return { before: new Set(), isFixed: false };
+    return isKeyFile ? undefined : files?.get(digest);
+  }
+
+  /** Whether a file was there for certain. Of others that somebody names, nobody knows it. */
+  #isKnown(walk: Walk, number: number, digest: string): boolean {
+    return this.#isNamed(walk, number, digest) || this.#wasRead(walk, number, digest);
+  }
+
+  /** What notes say came before a place, of the files that can stand there. */
+  #gone(walk: Walk, number: number): Gone {
+    const all: Gone = { before: new Set(), named: new Set() };
+    for (const digest of this.#told.deleted.get(walk.row.row)?.get(number)?.keys() ?? []) {
+      const before = this.#beforeDeleted(walk, number, digest);
+      if (before === undefined || !this.#stands(walk, number, digest)) continue;
+      all.before.add(before);
+      if (this.#isKnown(walk, number, digest)) all.named.add(before);
     }
-    const standing = [...files].filter(([digest]) => this.#stands(walk, number, digest, fixed));
-    const before = new Set(standing.map(([, previous]) => previous));
-    // Of others that somebody says were read there, nobody knows whether they ever were.
-    return { before, isFixed: before.size === 1 && files.has(fixed ?? "") };
+    return all;
   }
 
   /** Whether the file at a place stands, or was deleted, or neither. The one before may follow. */
@@ -332,19 +390,13 @@ class Counting {
     due.delete(number);
     const turn = (turns.get(number) ?? 0) + 1;
     if (turn > MOST_TURNS) return;
-    const fixed = this.#fixed(walk, number);
     const file = row.files.get(number);
-    const stands = file !== undefined && this.#stands(walk, number, file.digest, fixed);
+    const stands = file !== undefined && this.#stands(walk, number, file.digest);
     const had = gone.get(number);
     const hadFile = counts.has(number);
     if (stands && hadFile) return;
-    const { before, isFixed } = this.#gone(walk, number, fixed);
-    const isSame =
-      had === undefined
-        ? before.size === 0
-        : had.isFixed === isFixed &&
-          had.before.size === before.size &&
-          [...before].every((each) => had.before.has(each));
+    const now = this.#gone(walk, number);
+    const isSame = isAsMany(now.before, had?.before) && isAsMany(now.named, had?.named);
     if (!stands && !hadFile && isSame) return;
     turns.set(number, turn);
     counts.delete(number);
@@ -353,24 +405,32 @@ class Counting {
     // Whatever would be there next would not be there for long.
     if (turn === MOST_TURNS) return;
     if (!stands) {
-      if (before.size > 0) gone.set(number, { before, isFixed });
+      if (now.before.size > 0) gone.set(number, now);
       return;
     }
     counts.set(number, file);
-    const { holds } = file;
-    if (holds.kind === "keys" && holds.keys.previousKeys.number < number) {
-      this.#names(walk, holds.keys.previousKeys, walk.endKeys.get(number) === file.digest);
-    }
+    this.#leads(walk, file);
     this.#tell(speaker, file);
   }
 
-  /** A key file names the one before it, past files that do not open. */
-  #names(walk: Walk, { digest, number }: LibraryPoint, isEnd: boolean): void {
-    if (number === 0) return;
-    const { endKeys, keyFiles } = walk;
-    if (isEnd) endKeys.set(number, digest);
-    else keyFiles.set(number, (keyFiles.get(number) ?? new Set()).add(digest));
+  /** A key file that counts names the one before it, past files that do not open. */
+  #leads(walk: Walk, { digest, holds, number }: LibraryFile): void {
+    if (holds.kind !== "keys") return;
+    const isSure =
+      walk.certain.get(number) === digest ||
+      walk.sureKeys.get(number)?.has(digest) === true ||
+      this.#wasRead(walk, number, digest);
+    this.#names(walk, holds.keys.previousKeys, isSure);
+  }
+
+  #names(walk: Walk, { digest, number }: LibraryPoint, isSure: boolean): void {
+    const keyFiles = isSure ? walk.sureKeys : walk.keyFiles;
+    const had = keyFiles.get(number) ?? new Set();
+    if (number === 0 || had.has(digest)) return;
+    keyFiles.set(number, had.add(digest));
     this.#look(walk, number);
+    // One that counted before it was sure is sure now, and so is what it names.
+    this.#hear(walk, number, digest);
   }
 
   #says(
@@ -422,13 +482,43 @@ class Counting {
     }
   }
 
+  /**
+   * Where files of a row were deleted. Only a note of the very file that stood
+   * there shows that: a note of any other would pass off a loss as something
+   * that the person wished for. Where nothing after a place says which one that
+   * was, it has to be every one that somebody had read there.
+   */
+  #deletedIn(row: string, { certain, counts, sureKeys }: Counted): ReadonlySet<number> {
+    const { deleted, digests, doubtful } = this.#told;
+    const gone = new Set<number>();
+    const keyFiles = keyFilesNamed(counts);
+    const named = new Map<number, ReadonlySet<string>>();
+    for (const { number, previous } of counts) named.set(number - 1, new Set([previous]));
+    for (const [number, digest] of certain ?? []) named.set(number, new Set([digest]));
+    const notes = [...(deleted.get(row) ?? [])].sort(([one], [other]) => other - one);
+    for (const [number, files] of notes) {
+      const were =
+        named.get(number) ??
+        new Set([
+          ...(digests.get(row)?.get(number) ?? []),
+          ...(doubtful.get(row)?.get(number) ?? []),
+        ]);
+      const isKeyFile = (digest: string) =>
+        keyFiles.get(number)?.has(digest) === true || sureKeys?.get(number)?.has(digest) === true;
+      const before = [...were].flatMap((digest) =>
+        isKeyFile(digest) ? [] : (files.get(digest) ?? []),
+      );
+      if (were.size === 0 || before.length < were.size) continue;
+      gone.add(number);
+      if (!named.has(number - 1)) named.set(number - 1, new Set(before));
+    }
+    return gone;
+  }
+
   /** What is not there and was not deleted, up to the last that counts or that somebody waits for. */
-  #missing(
-    { row, shut }: LibraryRow,
-    counts: ReadonlyArray<LibraryFile>,
-    gone: Iterable<number>,
-    most: number,
-  ): ReadonlyArray<LibraryGap> {
+  #missing({ row, shut }: LibraryRow, counted: Counted): ReadonlyArray<LibraryGap> {
+    const { counts, most = Infinity } = counted;
+    const gone = this.#deletedIn(row, counted);
     const top = Math.max(
       counts.at(-1)?.number ?? 0,
       Math.min(most, this.#told.awaited.get(row) ?? 0),
@@ -448,29 +538,98 @@ class Counting {
   }
 }
 
-/**
- * Where files of a whole row were deleted. Where the one after a place is known,
- * only a note of the very file that it names shows that: a note of any other
- * would pass off a loss as something that the person wished for.
- */
-function goneFrom(
-  notes: ReadonlyMap<number, ReadonlyMap<string, string>> | undefined,
-  counts: ReadonlyArray<LibraryFile>,
-): ReadonlySet<number> {
-  const gone = new Set<number>();
-  if (notes === undefined) return gone;
-  const named = new Map(counts.map(({ number, previous }) => [number - 1, previous]));
-  const keyFiles = new Set(
-    counts.flatMap(({ holds }) => (holds.kind === "keys" ? [holds.keys.previousKeys.number] : [])),
-  );
-  for (const [number, files] of [...notes].sort(([one], [other]) => other - one)) {
-    const digest = named.get(number);
-    if (keyFiles.has(number) || (digest !== undefined && !files.has(digest))) continue;
-    gone.add(number);
-    const previous = files.get(digest ?? "");
-    if (previous !== undefined && !named.has(number - 1)) named.set(number - 1, previous);
+/** The key files here that are none of those which the end of the row leads back to. */
+function passedOver(
+  { files }: LibraryRow,
+  stretches: ReadonlyArray<LibraryStretch>,
+): ReadonlySet<string> {
+  const keyFiles = [...files.values()]
+    .filter(({ holds }) => holds.kind === "keys")
+    .sort((one, other) => one.number - other.number);
+  const passed = new Set<string>();
+  for (const { keys } of stretches) {
+    let named = keys;
+    // Down from there, as long as each names the one before it and that one is here.
+    for (const { digest, holds, number } of [...keyFiles].reverse()) {
+      if (number > named.number) {
+        if (number < keys.number) passed.add(digest);
+        continue;
+      }
+      if (digest !== named.digest || holds.kind !== "keys") break;
+      named = holds.keys.previousKeys;
+    }
   }
-  return gone;
+  return passed;
+}
+
+/** What counts of a row, first to last, once nothing new is said. */
+interface Counted {
+  readonly counts: ReadonlyArray<LibraryFile>;
+  readonly certain?: Walk["certain"];
+  readonly most?: number;
+  readonly sureKeys?: ReadonlyMap<number, ReadonlySet<string>>;
+}
+
+/** The key files that those which count name, each the one before it. */
+function keyFilesNamed(
+  counts: ReadonlyArray<LibraryFile>,
+): ReadonlyMap<number, ReadonlySet<string>> {
+  const named = new Map<number, Set<string>>();
+  for (const { holds } of counts) {
+    if (holds.kind !== "keys") continue;
+    const { digest, number } = holds.keys.previousKeys;
+    named.set(number, (named.get(number) ?? new Set()).add(digest));
+  }
+  return named;
+}
+
+/** Whether two sets are the same, where nothing is as good as none. */
+const isAsMany = (one: ReadonlySet<string>, other: ReadonlySet<string> = new Set()): boolean =>
+  one.size === other.size && [...one].every((each) => other.has(each));
+
+/** Whether the end of a row fixes what counts, so that no other word takes anything from it. */
+const isEnded = ({ reach }: Walk): boolean => reach.kind === "end" || reach.kind === "waits";
+
+/**
+ * The files that count and that nothing after them leads back to: the one
+ * between is missing, or the next one names another. Whoever says how far the
+ * row goes names them too, or an end would take away what everybody had read.
+ * So this goes by the same as a row that has an end does: by the file after a
+ * place, through those that were deleted, and by the key files. A key file has
+ * to be named by the next key file, or by an end or a reading that names the
+ * newest one, as somebody may have no key to what is between.
+ */
+function breaksOf(
+  counts: ReadonlyArray<LibraryFile>,
+  notes: ReadonlyMap<number, ReadonlyMap<string, string>> | undefined,
+): Pick<LibraryRowStanding, "beforeDeleted" | "breaks"> {
+  const keyFiles = keyFilesNamed(counts);
+  /** Which file stands before one, as far down as this place. */
+  const before = (next: LibraryFile, to: number): string | undefined => {
+    let digest: string | undefined = next.previous;
+    for (let number = next.number - 1; number > to && digest !== undefined; number -= 1) {
+      const isKeyFile: boolean = keyFiles.get(number)?.has(digest) === true;
+      digest = isKeyFile ? undefined : notes?.get(number)?.get(digest);
+    }
+    return digest;
+  };
+  const breaks = new Set<number>();
+  const beforeDeleted = new Set<number>();
+  let next: LibraryFile | undefined;
+  let isNewestNamed = true;
+  for (const file of [...counts].reverse()) {
+    const { digest, holds, number } = file;
+    const isKeyFile = holds.kind === "keys";
+    if (next !== undefined && keyFiles.get(number)?.has(digest) !== true) {
+      if (isKeyFile ? !isNewestNamed : before(next, number) !== digest) {
+        breaks.add(number);
+        isNewestNamed = true;
+      } else if (next.number > number + 1) beforeDeleted.add(number);
+    }
+    next = file;
+    if (isKeyFile) isNewestNamed = false;
+  }
+  return { beforeDeleted, breaks };
 }
 
 /** Says whether it was not there already. */
@@ -495,15 +654,34 @@ function wholeRow(
   list: LibraryList,
   read: LibraryExtent | undefined,
 ): { readonly counts: ReadonlyArray<LibraryFile>; readonly copied: boolean } {
-  // What this computer had come to fixes what is before it, whatever it is handed later.
-  let after = files.get(read?.number ?? 0);
-  if (after?.digest !== read?.digest) after = undefined;
+  // What this computer had come to fixes what is before it, whatever it is handed
+  // later. The key files lead on from there, past files that are not here.
+  const come = new Map<number, string>();
+  const leads = new Map<number, string>();
+  for (const { digest, keys, number } of read === undefined ? [] : libraryStretchesOf(read)) {
+    come.set(number, digest).set(keys.number, keys.digest);
+    leads.set(number, digest);
+    for (let point = keys; point.number > 0 && !leads.has(point.number);) {
+      leads.set(point.number, point.digest);
+      const { digest, holds } = files.get(point.number) ?? {};
+      if (digest !== point.digest || holds?.kind !== "keys") break;
+      point = holds.keys.previousKeys;
+    }
+  }
   const isSwapped = new Set<number>();
-  for (; after !== undefined; after = files.get(after.number - 1)) {
-    const before = files.get(after.number - 1);
-    if (before === undefined || before.digest === after.previous) continue;
-    isSwapped.add(before.number);
-    break;
+  const isWalked = new Set<number>();
+  for (const [number, digest] of leads) {
+    let after = files.get(number);
+    if (after?.digest !== digest) continue;
+    for (; after !== undefined; after = files.get(after.number - 1)) {
+      if (isWalked.has(after.number)) break;
+      isWalked.add(after.number);
+      const before = files.get(after.number - 1);
+      if (before === undefined || before.digest === after.previous) continue;
+      if (before.digest === come.get(before.number)) continue;
+      isSwapped.add(before.number);
+      break;
+    }
   }
   const counts: LibraryFile[] = [];
   for (const file of [...files.values()].sort((one, other) => one.number - other.number)) {
