@@ -24,7 +24,7 @@ import { connectEntryIsIdle } from "@octant/domain/octant-connect-policy";
 import { Admissions, ADMISSION_TABLES } from "./admissions.ts";
 import { keyFingerprint, sha256Hex } from "./keys.ts";
 import { LibraryDisk } from "./libraryDisk.ts";
-import { LIBRARY_TABLES, LibraryRecords } from "./libraryRecords.ts";
+import { LIBRARY_ACCOUNTS, LIBRARY_TABLES, LibraryRecords } from "./libraryRecords.ts";
 import type { Clock } from "./limits.ts";
 import { Operators, OPERATOR_TABLES } from "./operators.ts";
 import type { NewPasskey, PasskeyAlgorithm } from "./webauthn.ts";
@@ -1118,7 +1118,9 @@ export class ConnectStore {
    * Puts a backup's accounts, links, profiles, circles and address list in place of
    * what is here, and brings no key or passkey back: everyone signs in again,
    * so a device signed out since the backup stays out. What this service has
-   * of the circles since then is kept, and sign-up is closed.
+   * of the circles since then is kept, and sign-up is closed. An account that
+   * came since is kept when it has an artifact library, which nobody else may
+   * have. Whoever runs this lists its address again to let that person in.
    */
   restore(path: string): RestoreOutcome {
     if (!existsSync(path)) return { status: "refused", reason: "There is no such file." };
@@ -1147,12 +1149,23 @@ export class ConnectStore {
       this.#db.transaction(() => {
         const known = this.#db.query<CircleRow, []>(NAMED_CIRCLES).all().map(namedCircleOf);
         this.#db.exec("CREATE TEMP TABLE kept_order AS SELECT * FROM main.circle_order");
+        this.#db.exec(
+          `CREATE TEMP TABLE kept_accounts AS SELECT * FROM main.accounts
+           WHERE account_id IN (${LIBRARY_ACCOUNTS})`,
+        );
         const library = this.library.setAside();
         for (const table of ALL_DATA_TABLES) this.#db.exec(`DELETE FROM main.${table}`);
         const optional = RESTORED_IF_THERE.filter((table) => tables.has(table));
         for (const table of [...RESTORED_TABLES, ...optional]) {
           this.#db.exec(`INSERT INTO main.${table} SELECT * FROM backup.${table}`);
         }
+        // One address has one account: the backup's was deleted since, or this one would not be here.
+        this.#db.exec(
+          `DELETE FROM main.accounts WHERE EXISTS (SELECT 1 FROM kept_accounts AS kept
+             WHERE kept.email = accounts.email AND kept.account_id <> accounts.account_id)`,
+        );
+        this.#db.exec("INSERT OR IGNORE INTO main.accounts SELECT * FROM kept_accounts");
+        this.#db.exec("DROP TABLE kept_accounts");
         // A block here stands, and one from the backup joins it. Neither is let back in.
         if (tables.has("blocked_addresses")) {
           this.#db.exec(

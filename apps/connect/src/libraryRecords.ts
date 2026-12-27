@@ -48,6 +48,8 @@ export const LIBRARY_TABLES = `
   ) STRICT;
 `;
 
+/** The accounts that have a library here. */
+export const LIBRARY_ACCOUNTS = "SELECT account_id FROM main.library_rows";
 const LIBRARY_NAMES = [
   "library_rows",
   "library_files",

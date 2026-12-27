@@ -679,7 +679,8 @@ that: it has a right to the rows of all that gave it their keys as it is.
   the operator's privacy text says how long that is.
 - **A restore adds and never takes away.** What came since the backup stays, and so does
   what was deleted since: a file that was dropped is not put back, and a row that is
-  over stays over.
+  over stays over. An account that is newer than the backup stays when it has rows, with
+  its lists, and lets nobody in before the operator adds its address again.
 - The service looks its disk over once a day. A place whose file is lost there counts as
   empty from then on, so that a computer hands it back. A disk that does not answer has
   lost nothing. What the service does not know of goes, unless it came within the hour,
