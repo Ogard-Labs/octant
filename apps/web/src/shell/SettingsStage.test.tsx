@@ -377,6 +377,7 @@ describe("SettingsPages", () => {
     const name = screen.getByRole("textbox", { name: "Name" });
     await user.type(name, "Ada");
     rerender(<Pages page="text" />);
+    expect(answers).toHaveLength(1);
     expect(name).not.toBeVisible();
     // Back before the answer: the field in front is not taken away.
     rerender(<Pages page="name" />);
@@ -385,6 +386,7 @@ describe("SettingsPages", () => {
 
     await user.type(name, " Example");
     rerender(<Pages page="text" />);
+    expect(answers).toHaveLength(2);
     expect(name).toBeInTheDocument();
     await act(async () => answers[1]?.resolve(true));
     expect(name).not.toBeInTheDocument();
