@@ -25,12 +25,8 @@ import { useInboxCount } from "../inbox/useInboxCount";
 import { SidebarChecks, useThreadChecks } from "../inbox/useThreadSelection";
 import { ThreadChangeResult } from "../inbox/ThreadUndo";
 import { ActionMenu } from "../ui/ActionMenu";
-import {
-  shownArrangement,
-  threadArrangementChoices,
-  type MobileThreadArrangement,
-} from "../inbox/threadArrangement";
-import { useThreadFolders } from "../inbox/useThreadFolders";
+import { shownArrangement, type MobileThreadArrangement } from "../inbox/threadArrangement";
+import { useThreadArrangementChoice, useThreadFolders } from "../inbox/useThreadFolders";
 import type { ThreadRoleFilter } from "../inbox/threadFilters";
 import { THREAD_ROLE_OPTIONS, ThreadsScreen } from "../inbox/ThreadsScreen";
 import { PullsAndIssuesScreen } from "../issues/PullsAndIssuesScreen";
@@ -223,7 +219,8 @@ export function PadWorkbench(props: PadWorkbenchProps) {
   // The page's actions first, then how the sidebar's threads are narrowed
   // and arranged, then the destinations kept off the rail.
   const foldersOn = useThreadFolders().on;
-  const { pageActions, role, arrangement, onSelectRole, onSelectArrangement, onQuickOpen } = props;
+  const { pageActions, role, arrangement, onSelectRole, onQuickOpen } = props;
+  const arrangementChoice = useThreadArrangementChoice(props.onSelectArrangement);
   // What the list opens takes the stage, which the search field's keyboard would cover.
   const leaveSearch = useCallback(() => searchInputRef.current?.blur(), []);
   const { onOpenThread } = props;
@@ -294,11 +291,11 @@ export function PadWorkbench(props: PadWorkbenchProps) {
               title: MOBILE_COPY.arrangement,
               icon: "layers-outline" as const,
               folded: true,
-              items: threadArrangementChoices(foldersOn).map((option) => ({
+              items: arrangementChoice.options.map((option) => ({
                 id: option.id,
                 label: option.label,
                 checked: shownArrangement(arrangement, foldersOn) === option.id,
-                onPress: () => onSelectArrangement(option.id),
+                onPress: () => arrangementChoice.select(option.id),
               })),
             },
           ]

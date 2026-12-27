@@ -1,7 +1,7 @@
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { threadRowState } from "./threadRowState";
 import { mobileThreadShelf } from "./threadShelf";
-import type { PhoneFolder, PhoneFolders } from "./threadFolders";
+import type { JoinedThreadFolder, JoinedThreadFolders } from "@octant/domain/thread-folder-catalog";
 import { t } from "../language/translate";
 export { mobileThreadShelf, mobileThreadWoke } from "./threadShelf";
 
@@ -9,8 +9,8 @@ export { mobileThreadShelf, mobileThreadWoke } from "./threadShelf";
  * The desktop sidebar's arrangements of one mode's threads
  * (docs/design/workspace.md › Sidebar): Status, the default, shown as List,
  * groups by what a thread needs from the person; Projects groups by Project;
- * Folders by the person's own folders, while a computer has them on. All hold
- * the same threads.
+ * Folders, shown as Groups, by the person's own groups, while a computer has
+ * them on. All hold the same threads.
  */
 export type MobileThreadArrangement = "status" | "projects" | "folders";
 
@@ -23,11 +23,11 @@ export const MOBILE_THREAD_ARRANGEMENTS: ReadonlyArray<{
   { id: "projects", label: t("Projects") },
 ];
 
-const FOLDERS_ARRANGEMENT = { id: "folders", label: t("Folders") } as const;
+const FOLDERS_ARRANGEMENT = { id: "folders", label: t("Groups") } as const;
 
-/** What the person may choose: Folders only while a computer has Thread folders on. */
-export function threadArrangementChoices(foldersOn: boolean): typeof MOBILE_THREAD_ARRANGEMENTS {
-  return foldersOn
+/** What the person may choose: Groups only where a computer can keep them. */
+export function threadArrangementChoices(offersGroups: boolean): typeof MOBILE_THREAD_ARRANGEMENTS {
+  return offersGroups
     ? [...MOBILE_THREAD_ARRANGEMENTS, FOLDERS_ARRANGEMENT]
     : MOBILE_THREAD_ARRANGEMENTS;
 }
@@ -52,7 +52,7 @@ export interface MobileThreadGroup {
 }
 
 export interface FolderGroup {
-  readonly folder: PhoneFolder;
+  readonly folder: JoinedThreadFolder;
   /** A thread in it waits on the person. */
   readonly needsYou: boolean;
   /** A thread of it runs, and so stands under Working until it is done. */
@@ -163,14 +163,14 @@ const waitsOnPerson = (row: MobileInboxRow, now: Date): boolean => {
 function byFolder(
   rows: ReadonlyArray<MobileInboxRow>,
   now: Date,
-  folders: PhoneFolders,
+  folders: JoinedThreadFolders,
   showEmpty: boolean,
 ): ReadonlyArray<MobileThreadGroup> {
   const pinned: MobileInboxRow[] = [];
   const working: MobileInboxRow[] = [];
   const unfiled: MobileInboxRow[] = [];
-  const filed = new Map<PhoneFolder, MobileInboxRow[]>();
-  const runs = new Set<PhoneFolder>();
+  const filed = new Map<JoinedThreadFolder, MobileInboxRow[]>();
+  const runs = new Set<JoinedThreadFolder>();
   for (const row of rows) {
     if (row.pinned === true) {
       pinned.push(row);
@@ -208,9 +208,7 @@ function byFolder(
         },
       ];
     }),
-    ...(unfiled.length > 0
-      ? [{ id: NOT_IN_A_FOLDER, label: t("Not in a folder"), rows: unfiled }]
-      : []),
+    ...(unfiled.length > 0 ? [{ id: NOT_IN_A_FOLDER, label: t("Ungrouped"), rows: unfiled }] : []),
     ...(working.length > 0 ? [{ id: "working", label: t("Working"), rows: working }] : []),
   ];
 }
@@ -228,7 +226,7 @@ export function arrangeMobileThreads(input: {
   readonly projectName: (row: MobileInboxRow) => string | undefined;
   readonly isScratchProject?: (row: MobileInboxRow) => boolean;
   /** The person's folders, for Folders. */
-  readonly folders?: PhoneFolders;
+  readonly folders?: JoinedThreadFolders;
   /** Whether nothing narrows the list, so a folder with no threads may stand in it. */
   readonly whole?: boolean;
   readonly now?: Date;

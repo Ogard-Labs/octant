@@ -12,7 +12,7 @@ import { ListRow, ListSection } from "../ui/NativeChrome";
 import { Text, TextInput } from "../ui/Text";
 import { ToolButton } from "../ui/ToolButton";
 import { FolderMark } from "./FolderMark";
-import type { FolderChoice } from "./threadFolders";
+import type { ThreadFolderChoice } from "@octant/domain/thread-folder-catalog";
 import { useThreadFolders } from "./useThreadFolders";
 
 /**
@@ -39,7 +39,7 @@ export function MoveToFolderSheet(props: {
   const naming = name !== undefined || current.folders.length === 0;
   const typed = (name ?? "").trim();
 
-  const move = async (choice: FolderChoice, said: string) => {
+  const move = async (choice: ThreadFolderChoice, said: string) => {
     if (busy) return;
     setBusy(true);
     setFailure(undefined);
@@ -69,8 +69,8 @@ export function MoveToFolderSheet(props: {
       testID="mobile-move-to-folder"
       title={
         only !== undefined && rows.length === 1
-          ? t("Move to folder")
-          : t`Move ${rows.length} threads to folder`
+          ? t("Move to group")
+          : t`Move ${rows.length} threads to group`
       }
       visible={visible}
     >
@@ -134,13 +134,13 @@ export function MoveToFolderSheet(props: {
           <ListSection
             footer={
               current.folders.length === 0
-                ? t("A folder holds threads of any kind, from any Project and computer.")
+                ? t("A group holds threads of any kind, from any Project and computer.")
                 : undefined
             }
-            title={t("New folder")}
+            title={t("New group")}
           >
             <TextInput
-              accessibilityLabel={t("Folder name")}
+              accessibilityLabel={t("Group name")}
               autoFocus={name !== undefined}
               editable={!busy}
               maxLength={MAX_THREAD_FOLDER_NAME_LENGTH}
@@ -172,7 +172,7 @@ export function MoveToFolderSheet(props: {
               <ListRow
                 accessory="none"
                 icon="add"
-                label={t("New folder")}
+                label={t("New group")}
                 last={!filed}
                 onPress={() => setName("")}
                 testID="mobile-move-to-new-folder"
@@ -183,9 +183,9 @@ export function MoveToFolderSheet(props: {
                 accessory="none"
                 disabled={busy}
                 icon="close"
-                label={t("Take out of folder")}
+                label={t("Take out of group")}
                 last
-                onPress={() => void move({ kind: "none" }, t("Taken out of the folder"))}
+                onPress={() => void move({ kind: "none" }, t("Taken out of the group"))}
                 testID="mobile-move-out-of-folder"
               />
             ) : null}

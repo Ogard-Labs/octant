@@ -177,6 +177,7 @@
     "./use-connection-status": "./src/useConnectionStatus.ts",
     "./theme-client": "./src/themeClient.ts",
     "./thread-folder-client": "./src/threadFolderClient.ts",
+    "./thread-folder-filing": "./src/threadFolderFiling.ts",
     "./continue-on-desktop": "./src/continueOnDesktop.ts",
     "./thread-read-position-client": "./src/threadReadPositionClient.ts",
     "./thread-read-outbox": "./src/threadReadOutbox.ts",

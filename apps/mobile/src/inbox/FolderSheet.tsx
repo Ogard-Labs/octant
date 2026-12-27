@@ -16,13 +16,20 @@ import { ListRow, ListSection } from "../ui/NativeChrome";
 import { Text, TextInput } from "../ui/Text";
 import { ToolButton } from "../ui/ToolButton";
 import { FOLDER_COLOUR_LABELS, FOLDER_ICONS, folderHue, FolderMark } from "./FolderMark";
-import { folderNameKey, type FolderPart, type PhoneFolder } from "./threadFolders";
+import {
+  threadFolderNameKey,
+  type ThreadFolderPart,
+  type JoinedThreadFolder,
+} from "@octant/domain/thread-folder-catalog";
 import { useThreadFolders, type FolderChange } from "./useThreadFolders";
 
-const shareKey = ({ hostId, folder }: FolderPart) => `${hostId}:${folder.id}`;
+const shareKey = ({ hostId, folder }: ThreadFolderPart) => `${hostId}:${folder.id}`;
 
 /** A folder's name, icon and colour, whether it is pinned, and its deletion. */
-export function FolderSheet(props: { readonly folder: PhoneFolder; readonly onClose: () => void }) {
+export function FolderSheet(props: {
+  readonly folder: JoinedThreadFolder;
+  readonly onClose: () => void;
+}) {
   const { colors } = useTheme();
   const { change, current } = useThreadFolders();
   const { folder } = props;
@@ -42,7 +49,7 @@ export function FolderSheet(props: { readonly folder: PhoneFolder; readonly onCl
   // Two folders of one name would show as one here and stay two on a computer.
   const taken = current.folders.some(
     (entry) =>
-      folderNameKey(entry.name) === folderNameKey(typed) &&
+      threadFolderNameKey(entry.name) === threadFolderNameKey(typed) &&
       entry.parts.some((part) => !own.has(shareKey(part))),
   );
   const edited = typed !== folder.name || icon !== folder.icon || colour !== folder.colour;
@@ -62,7 +69,7 @@ export function FolderSheet(props: { readonly folder: PhoneFolder; readonly onCl
     hapticSuccess();
     setVisible(false);
   };
-  const told = taken ? t("Another folder has this name.") : failure;
+  const told = taken ? t("Another group has this name.") : failure;
 
   return (
     <BottomSheet
@@ -83,7 +90,7 @@ export function FolderSheet(props: { readonly folder: PhoneFolder; readonly onCl
           <View style={styles.named}>
             <FolderMark colour={colour} icon={icon} size={30} />
             <TextInput
-              accessibilityLabel={t("Folder name")}
+              accessibilityLabel={t("Group name")}
               editable={!busy}
               maxLength={MAX_THREAD_FOLDER_NAME_LENGTH}
               onChangeText={setName}
@@ -176,12 +183,12 @@ export function FolderSheet(props: { readonly folder: PhoneFolder; readonly onCl
             testID="mobile-folder-save"
           />
         </View>
-        <ListSection footer={t("Deleting a folder keeps its threads.")}>
+        <ListSection footer={t("Deleting a group keeps its threads.")}>
           <ListRow
             accessory="none"
             disabled={busy}
             icon={folder.pinned ? "pin" : "pin-outline"}
-            label={folder.pinned ? t("Unpin folder") : t("Pin folder to the top")}
+            label={folder.pinned ? t("Unpin group") : t("Pin group to the top")}
             onPress={() => void run({ kind: "pin", pinned: !folder.pinned })}
             testID="mobile-folder-pin"
           />
@@ -189,15 +196,15 @@ export function FolderSheet(props: { readonly folder: PhoneFolder; readonly onCl
             accessory="none"
             disabled={busy}
             icon="trash-outline"
-            label={t("Delete folder")}
+            label={t("Delete group")}
             labelTone={colors.danger}
             last
             onPress={() =>
               askFirst({
                 title: t`Delete “${label}”?`,
-                body: t("Its threads stay in the list, in no folder."),
+                body: t("Its threads stay in the list, in no group."),
                 cancel: t("Cancel"),
-                confirm: t("Delete folder"),
+                confirm: t("Delete group"),
                 onConfirm: () => void run({ kind: "delete" }),
               })
             }

@@ -1,5 +1,4 @@
-import type { MobileInboxRow } from "@octant/client-runtime";
-import type { OctantMode } from "@octant/contracts";
+import type { OctantMode } from "@octant/contracts/modes";
 import {
   DEFAULT_THREAD_FOLDER_COLOUR,
   DEFAULT_THREAD_FOLDER_ICON,
@@ -8,47 +7,64 @@ import {
   type ThreadFolderIcon,
   type ThreadFolderState,
 } from "@octant/contracts/thread-folders";
-import { sortThreadFolders } from "@octant/domain/thread-folder-policy";
+import { sortThreadFolders } from "./threadFolderPolicy";
+
+/*
+ * A person sees one set of groups. A computer keeps them as thread folders, in
+ * a list for each kind of thread, and each computer keeps its own. This joins
+ * the lists for the desktop's sidebar and the phone, and splits what the
+ * person asks for into what each list is told.
+ */
+
+/** Where a thread is: its computer, its kind and its id. */
+export interface ThreadFolderPlace {
+  readonly hostId: string;
+  readonly mode: OctantMode;
+  readonly threadId: string;
+}
 
 /** One computer's folders: a list for Chat and Work, and one for Code. */
-export interface ComputerFolders {
+export interface ComputerThreadFolders {
   readonly hostId: string;
   readonly lists: ReadonlyArray<ThreadFolderState>;
 }
 
 /** Where a computer keeps its share of a folder. */
-export interface FolderPart {
+export interface ThreadFolderPart {
   readonly hostId: string;
   readonly mode: OctantMode;
   readonly folder: ThreadFolder;
 }
 
 /**
- * A folder as the phone shows it. A computer keeps the folders of its Code
- * threads apart from the others, and the phone's list holds every thread from
- * every computer, so folders of one name are one folder here.
+ * A folder as the person sees it. A computer keeps the folders of its Code
+ * threads apart from the others, and a list of threads holds every kind (the
+ * phone's, from every computer), so folders of one name are one folder here.
  */
-export interface PhoneFolder {
+export interface JoinedThreadFolder {
   readonly key: string;
   readonly name: string;
   readonly icon: ThreadFolderIcon;
   readonly colour: ThreadFolderColour;
   readonly pinned: boolean;
-  readonly parts: ReadonlyArray<FolderPart>;
+  readonly parts: ReadonlyArray<ThreadFolderPart>;
 }
 
-export interface PhoneFolders {
+export interface JoinedThreadFolders {
   /** Pinned folders first, then in the order the computers keep them. */
-  readonly folders: ReadonlyArray<PhoneFolder>;
-  readonly folderOf: (
-    row: Pick<MobileInboxRow, "hostId" | "mode" | "threadId">,
-  ) => PhoneFolder | undefined;
+  readonly folders: ReadonlyArray<JoinedThreadFolder>;
+  readonly folderOf: (thread: ThreadFolderPlace) => JoinedThreadFolder | undefined;
 }
 
-export const folderNameKey = (name: string): string => name.trim().normalize().toLowerCase();
+export const threadFolderNameKey = (name: string): string => name.trim().normalize().toLowerCase();
+
+/** The lists a computer keeps. */
+export const THREAD_FOLDER_LISTS = ["work", "code"] as const satisfies ReadonlyArray<OctantMode>;
+export type ThreadFolderList = (typeof THREAD_FOLDER_LISTS)[number];
 
 /** The list a computer files a thread in. Chat threads are filed with Work, as its sidebar lists them. */
-const listOf = (mode: OctantMode): OctantMode => (mode === "code" ? "code" : "work");
+export const threadFolderList = (mode: OctantMode): ThreadFolderList =>
+  mode === "code" ? "code" : "work";
 
 const memberKey = (hostId: string, mode: OctantMode, threadId: string) =>
   `${hostId}:${mode}:${threadId}`;
@@ -58,9 +74,10 @@ const memberKey = (hostId: string, mode: OctantMode, threadId: string) =>
  * far down as any list has it, and the older of two on one place goes first,
  * so a folder new to one list does not jump over those the person had.
  */
-function byPlace(left: PhoneFolder, right: PhoneFolder): number {
-  const place = ({ parts }: PhoneFolder) => Math.max(...parts.map(({ folder }) => folder.order));
-  const made = ({ parts }: PhoneFolder) =>
+function byPlace(left: JoinedThreadFolder, right: JoinedThreadFolder): number {
+  const place = ({ parts }: JoinedThreadFolder) =>
+    Math.max(...parts.map(({ folder }) => folder.order));
+  const made = ({ parts }: JoinedThreadFolder) =>
     parts.reduce(
       (oldest, { folder }) => (folder.createdAt < oldest ? folder.createdAt : oldest),
       parts[0]?.folder.createdAt ?? "",
@@ -72,8 +89,10 @@ function byPlace(left: PhoneFolder, right: PhoneFolder): number {
   );
 }
 
-export function phoneFolders(computers: ReadonlyArray<ComputerFolders>): PhoneFolders {
-  const parts = new Map<string, FolderPart[]>();
+export function joinThreadFolders(
+  computers: ReadonlyArray<ComputerThreadFolders>,
+): JoinedThreadFolders {
+  const parts = new Map<string, ThreadFolderPart[]>();
   const keyOfFolder = new Map<string, string>();
   const partKey = (hostId: string, folderId: string) => `${hostId}:${folderId}`;
   for (const { hostId, lists } of computers) {
@@ -82,7 +101,7 @@ export function phoneFolders(computers: ReadonlyArray<ComputerFolders>): PhoneFo
       // so the second is not folded into the first.
       const seen = new Map<string, number>();
       for (const folder of sortThreadFolders(folders)) {
-        const name = folderNameKey(folder.name);
+        const name = threadFolderNameKey(folder.name);
         const nth = (seen.get(name) ?? 0) + 1;
         seen.set(name, nth);
         const key = `folder:${nth}:${name}`;
@@ -93,7 +112,7 @@ export function phoneFolders(computers: ReadonlyArray<ComputerFolders>): PhoneFo
       }
     }
   }
-  const folders = [...parts].flatMap(([key, held]): ReadonlyArray<PhoneFolder> => {
+  const folders = [...parts].flatMap(([key, held]): ReadonlyArray<JoinedThreadFolder> => {
     const [first] = held;
     if (first === undefined) return [];
     const { name, icon, colour } = first.folder;
@@ -102,7 +121,7 @@ export function phoneFolders(computers: ReadonlyArray<ComputerFolders>): PhoneFo
     ];
   });
   const byKey = new Map(folders.map((folder) => [folder.key, folder]));
-  const members = new Map<string, PhoneFolder>();
+  const members = new Map<string, JoinedThreadFolder>();
   for (const { hostId, lists } of computers) {
     for (const { mode, memberships } of lists) {
       for (const { threadId, folderId } of memberships) {
@@ -113,17 +132,17 @@ export function phoneFolders(computers: ReadonlyArray<ComputerFolders>): PhoneFo
   }
   return {
     folders: [...folders].sort(byPlace),
-    folderOf: (row) => members.get(memberKey(row.hostId, listOf(row.mode), row.threadId)),
+    folderOf: (row) => members.get(memberKey(row.hostId, threadFolderList(row.mode), row.threadId)),
   };
 }
 
-export type FolderChoice =
-  | { readonly kind: "folder"; readonly folder: PhoneFolder }
+export type ThreadFolderChoice =
+  | { readonly kind: "folder"; readonly folder: JoinedThreadFolder }
   | { readonly kind: "new"; readonly name: string }
   | { readonly kind: "none" };
 
 /** What one computer is asked to do to file its share of the threads, one step for each list. */
-export interface FilingStep {
+export interface ThreadFolderFilingStep {
   readonly hostId: string;
   readonly mode: OctantMode;
   readonly threadIds: ReadonlyArray<string>;
@@ -144,25 +163,30 @@ export interface FilingStep {
  * there is left alone, so filing it again does not turn a rule's choice into
  * the person's.
  */
-export function filingSteps(
-  rows: ReadonlyArray<Pick<MobileInboxRow, "hostId" | "mode" | "threadId">>,
-  choice: FolderChoice,
-  current: PhoneFolders,
-): ReadonlyArray<FilingStep> {
+export function threadFolderFilingSteps(
+  rows: ReadonlyArray<ThreadFolderPlace>,
+  choice: ThreadFolderChoice,
+  current: JoinedThreadFolders,
+): ReadonlyArray<ThreadFolderFilingStep> {
   // A new folder of a name already in use joins it, as it would be shown.
   const folder =
     choice.kind === "folder"
       ? choice.folder
       : choice.kind === "new"
-        ? current.folders.find((entry) => folderNameKey(entry.name) === folderNameKey(choice.name))
+        ? current.folders.find(
+            (entry) => threadFolderNameKey(entry.name) === threadFolderNameKey(choice.name),
+          )
         : undefined;
-  const steps = new Map<string, { step: Omit<FilingStep, "threadIds">; threadIds: string[] }>();
+  const steps = new Map<
+    string,
+    { step: Omit<ThreadFolderFilingStep, "threadIds">; threadIds: string[] }
+  >();
   for (const row of rows) {
     const now = current.folderOf(row);
     if (choice.kind === "none" ? now === undefined : folder !== undefined && now === folder) {
       continue;
     }
-    const mode = listOf(row.mode);
+    const mode = threadFolderList(row.mode);
     const key = `${row.hostId}:${mode}`;
     const held = steps.get(key);
     if (held !== undefined) {
@@ -170,7 +194,7 @@ export function filingSteps(
       continue;
     }
     const part = folder?.parts.find((entry) => entry.hostId === row.hostId && entry.mode === mode);
-    const into: FilingStep["into"] =
+    const into: ThreadFolderFilingStep["into"] =
       choice.kind === "none"
         ? { kind: "none" }
         : part !== undefined
@@ -187,4 +211,18 @@ export function filingSteps(
     });
   }
   return [...steps.values()].map(({ step, threadIds }) => ({ ...step, threadIds }));
+}
+
+/**
+ * A name none of the folders has: the wanted one, or it with the next number.
+ * Folders of one name are drawn as one, so a new one needs a name of its own.
+ */
+export function unusedThreadFolderName(
+  wanted: string,
+  folders: ReadonlyArray<Pick<JoinedThreadFolder, "name">>,
+): string {
+  const taken = new Set(folders.map((folder) => threadFolderNameKey(folder.name)));
+  let name = wanted;
+  for (let next = 2; taken.has(threadFolderNameKey(name)); next += 1) name = `${wanted} ${next}`;
+  return name;
 }

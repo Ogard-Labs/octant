@@ -10,7 +10,7 @@ import { MOBILE_COPY } from "../copy";
 import { useTheme } from "../../design-system";
 import { FolderMark } from "./FolderMark";
 import { FolderSheet } from "./FolderSheet";
-import type { PhoneFolder } from "./threadFolders";
+import type { JoinedThreadFolder } from "@octant/domain/thread-folder-catalog";
 import { ThreadRow } from "./ThreadRow";
 import { ThreadSelectionFooter, ThreadSelectionHeader } from "./ThreadSelectionBar";
 import type { ThreadSelection } from "./useThreadSelection";
@@ -74,7 +74,7 @@ export function ThreadList(props: {
   const onScroll = usePageScroll(scroll.onScroll);
   const settleAll = useSettleAll();
   const { colors } = useTheme();
-  const [openFolder, setOpenFolder] = useState<PhoneFolder>();
+  const [openFolder, setOpenFolder] = useState<JoinedThreadFolder>();
   const settleable = useSettleableRows();
   const drawn = useRef<ReactElement | undefined>(undefined);
   const renderItem = useCallback(

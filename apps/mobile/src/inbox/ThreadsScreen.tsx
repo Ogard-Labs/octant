@@ -24,7 +24,7 @@ import { ThreadViewsSheet } from "./ThreadViewsSheet";
 import { ADD_PROJECT_COPY } from "../projects/addProjectCopy";
 import { AddProjectSheet } from "../projects/AddProjectSheet";
 import { useProjectComputers } from "../projects/useProjectComputers";
-import { useThreadFolders } from "./useThreadFolders";
+import { useThreadArrangementChoice, useThreadFolders } from "./useThreadFolders";
 import { useThreadViews } from "./useThreadViews";
 import { ChoicePill } from "../ui/ChoicePill";
 import { FILTER_WORD, filterLine } from "../ui/filterLine";
@@ -48,7 +48,6 @@ import {
   flattenThreadGroups,
   foldsGroup,
   shownArrangement,
-  threadArrangementChoices,
   threadRowKey,
   type ThreadListItem,
   type MobileThreadArrangement,
@@ -110,6 +109,7 @@ export function ThreadsScreen(props: {
   const projectComputers = useProjectComputers();
   const shared = useThreadViews();
   const threadFolders = useThreadFolders();
+  const arrangementChoice = useThreadArrangementChoice(props.onSelectArrangement);
   const arrangement = shownArrangement(props.arrangement, threadFolders.on);
   const { rows, restricted, ready } = shared.focus;
   const [actionsOpen, setActionsOpen] = useState(false);
@@ -611,8 +611,8 @@ export function ThreadsScreen(props: {
                 {showArrangementPill ? (
                   <ChoicePill
                     look="filter"
-                    onSelect={props.onSelectArrangement}
-                    options={threadArrangementChoices(threadFolders.on)}
+                    onSelect={arrangementChoice.select}
+                    options={arrangementChoice.options}
                     selected={arrangement}
                     testID="mobile-home-arrangement"
                     title={MOBILE_COPY.arrangement}
@@ -658,7 +658,7 @@ export function ThreadsScreen(props: {
                 icon="folder-outline"
                 last
                 testID="mobile-threads-first-folder"
-                text={t("Hold a thread and choose Move to folder to make your first folder.")}
+                text={t("Hold a thread and choose Move to group to make your first group.")}
               />
             ) : null}
             <AwayRecap onOpenThread={props.onOpenThread} />

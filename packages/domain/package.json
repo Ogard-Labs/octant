@@ -211,6 +211,7 @@
     "./extension-tool-grant-policy": "./src/extensionToolGrantPolicy.ts",
     "./thread-work-policy": "./src/threadWorkPolicy.ts",
     "./thread-folder-policy": "./src/threadFolderPolicy.ts",
+    "./thread-folder-catalog": "./src/threadFolderCatalog.ts",
     "./github-capability-policy": "./src/githubCapabilityPolicy.ts",
     "./github-repository-read-policy": "./src/githubRepositoryReadPolicy.ts",
     "./forge-remote-identity": "./src/forgeRemoteIdentity.ts",

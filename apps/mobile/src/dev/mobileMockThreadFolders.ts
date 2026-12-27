@@ -130,7 +130,7 @@ export function createMockThreadFolders(input: {
     if (state === undefined || result === undefined) {
       return refuse(400, "invalid", "The demo cannot do this.");
     }
-    if (!result.ok) return refuse(404, "not-found", "That folder is no longer there.");
+    if (!result.ok) return refuse(404, "not-found", "That group is no longer there.");
     const saved = decodeThreadFolderState({ ...result.state, version: state.version + 1 });
     lists.set(command.mode, saved);
     return json(saved);

@@ -234,7 +234,7 @@ describe("a folder's own sheet", () => {
     });
     await openFolder();
     await type("mobile-folder-name", "reading");
-    expect(find("mobile-folder-failure")?.textContent).toBe("Another folder has this name.");
+    expect(find("mobile-folder-failure")?.textContent).toBe("Another group has this name.");
     expect(find("mobile-folder-save")?.getAttribute("aria-disabled")).toBe("true");
   });
 

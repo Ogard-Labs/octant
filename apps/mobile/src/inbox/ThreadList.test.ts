@@ -5,7 +5,7 @@ import type { MobileInboxRow } from "@octant/client-runtime";
 import { afterEach, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../../design-system/theme";
 import { flattenThreadGroups } from "./threadArrangement";
-import type { PhoneFolder } from "./threadFolders";
+import type { JoinedThreadFolder } from "@octant/domain/thread-folder-catalog";
 import { ThreadList } from "./ThreadList";
 import type { ThreadSelection } from "./useThreadSelection";
 
@@ -121,7 +121,7 @@ it("says what waits inside a folded folder, and opens the folder's own sheet fro
     colour: "purple",
     pinned: false,
     parts: [],
-  } as unknown as PhoneFolder;
+  } as unknown as JoinedThreadFolder;
   const standing = { folder, needsYou: true, working: true };
   const drawnFolder = (folded: boolean) =>
     draw([row("a")], { id: "folder:launch", label: "Launch", folded, folder: standing });
