@@ -95,6 +95,12 @@ export interface LiveActivityChannelTransport {
    * not at hand is not, so a card the host started is taken back on it.
    */
   readonly stopped: () => boolean;
+  /**
+   * Whether this host still sends the way the channel was made: with its own
+   * key, or through that one service. A card it can update no more after the
+   * person chose another way is taken back.
+   */
+  readonly follows: (channel: LiveActivityChannelRef) => boolean;
   readonly create: () => Promise<
     | { readonly kind: "created"; readonly channel: LiveActivityChannelRef }
     | { readonly kind: "failed"; readonly retryable: boolean; readonly category: string }

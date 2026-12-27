@@ -92,6 +92,7 @@ export function createServicePushDeliveryTransport(
       return address !== undefined && client.knownPlatforms(address)?.ios !== false;
     },
     stopped: () => !pushSender.enabled(),
+    follows: (channel) => "service" in channel && channel.service === pushSender.serviceAddress(),
     // The card's channel is made with its start. Here only its secret is, once
     // the service has said that it can send to iPhones.
     async create() {

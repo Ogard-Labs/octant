@@ -42,6 +42,7 @@ export function createDirectPushDeliveryTransport(
   const liveActivityChannels: LiveActivityChannelTransport = {
     available: () => options.pushSender.enabled() && options.pushSender.hasCredentialSync("ios"),
     stopped: () => !options.pushSender.enabled(),
+    follows: (channel) => !("service" in channel),
     async create() {
       if (!options.pushSender.enabled()) return off;
       const made = await channels.create();

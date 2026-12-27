@@ -546,6 +546,7 @@ describe("a Live Activity the computer starts by push", () => {
     const liveActivityChannels: LiveActivityChannelTransport = {
       available: () => world.available && !world.stopped,
       stopped: () => world.stopped,
+      follows: () => true,
       create: async () => {
         calls.push("create");
         if (world.create !== undefined) return world.create();

@@ -1583,8 +1583,8 @@ is selected.
   push keys no person can hold for their own computer. **Send through** names the
   service this version of Octant comes with, once there is one, or an Octant
   Connect at an address the person types. The host needs no account there and
-  keeps no key. It asks the service which phones it sends to when a phone's own
-  person looks at notifications, at most every ten minutes, and never at
+  keeps no key. It asks the service which phones it sends to when a phone asks
+  whether it can be notified, keeps the answer for ten minutes, and never asks at
   start-up. [Octant Connect](octant-connect.md#phone-notifications) owns what the
   service may read, keep and refuse.
 - **With the person's own keys.** For a phone app they built under their own app

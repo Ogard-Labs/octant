@@ -32,6 +32,7 @@ export function createRoutedPushDeliveryTransport(
     liveActivityChannels: {
       available: () => channels().available(),
       stopped: () => channels().stopped(),
+      follows: (channel) => channels().follows(channel),
       create: () => channels().create(),
       remove: (channel) => madeBy(channel).remove(channel),
       end: (input) => madeBy(input.channel).end(input),

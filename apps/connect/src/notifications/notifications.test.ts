@@ -55,7 +55,11 @@ interface Answer {
 }
 
 /** Apple, both where a push goes and where a channel is made and deleted. */
-async function apple(reply: (seen: Seen) => Answer | "silence" | undefined = () => undefined) {
+async function apple(
+  reply: (seen: Seen) => Answer | "silence" | undefined = () => undefined,
+  /** Holds an answer back until it settles. */
+  held: (seen: Seen) => Promise<void> | undefined = () => undefined,
+) {
   const seen: Seen[] = [];
   const channels = new Set<string>();
   let made = 0;
@@ -63,7 +67,7 @@ async function apple(reply: (seen: Seen) => Answer | "silence" | undefined = () 
   server.on("stream", (stream: ServerHttp2Stream, headers) => {
     const chunks: Buffer[] = [];
     stream.on("data", (chunk: Buffer) => chunks.push(chunk));
-    stream.on("end", () => {
+    stream.on("end", async () => {
       const request: Seen = {
         method: String(headers[":method"]),
         path: String(headers[":path"]),
@@ -71,6 +75,7 @@ async function apple(reply: (seen: Seen) => Answer | "silence" | undefined = () 
         body: Buffer.concat(chunks).toString("utf8"),
       };
       seen.push(request);
+      await held(request);
       const stated = reply(request);
       if (stated === "silence") return;
       let answer = stated;
@@ -331,6 +336,26 @@ describe("a card", () => {
     expect(
       await post(PATHS.cardUpdates, { version: 1, card, liveStatus: liveStatus("update") }),
     ).toEqual(refusal(410, "card-gone"));
+  });
+
+  it("is ended by an end that comes while it is still being started", async () => {
+    let answer = () => {};
+    const channelMade = new Promise<void>((resolve) => (answer = resolve));
+    const at = await apple(undefined, ({ method, path }) =>
+      method === "POST" && path.endsWith("/channels") ? channelMade : undefined,
+    );
+    const { post } = service({ apple: at });
+    const card = newCard();
+    const started = post(PATHS.cards, { version: 1, card, token, liveStatus: liveStatus("start") });
+    while (at.seen.length === 0) await new Promise((resolve) => setTimeout(resolve, 5));
+    const ended = post(PATHS.cardUpdates, { version: 1, card, liveStatus: liveStatus("end") });
+    // Long enough for the end to arrive, and well within the wait for Apple.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    answer();
+    expect(await started).toEqual(accepted);
+    expect(await ended).toEqual(accepted);
+    expect(at.pushes()).toHaveLength(1);
+    expect(at.broadcasts()).toHaveLength(1);
   });
 
   it("gives its channel back at once when Apple refuses the start", async () => {

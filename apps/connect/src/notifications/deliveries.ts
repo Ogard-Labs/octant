@@ -91,7 +91,8 @@ export class Deliveries {
   readonly #phoneUpdates: WindowCounter;
   readonly #phoneCards: WindowCounter;
   readonly #cardUpdates: WindowCounter;
-  readonly #starting = new Set<string>();
+  /** The cards being started now. */
+  readonly #starting = new Map<string, Promise<Outcome>>();
   readonly #said = new Map<string, number>();
 
   constructor(options: DeliveriesOptions) {
@@ -137,8 +138,8 @@ export class Deliveries {
    * up none of the channels Apple allows the app.
    */
   async startCard(request: PhoneNotificationCardRequestV1, client: string): Promise<Outcome> {
-    const { card, token, liveStatus } = request;
-    const { cards, clock, platforms, sender } = this.#options;
+    const { card, token } = request;
+    const { cards, platforms } = this.#options;
     if (!platforms.ios) return refused("not-offered");
     const wait = Math.max(
       this.#networkCards.take(networkKey(client)),
@@ -150,37 +151,44 @@ export class Deliveries {
       this.#tell("cards-full", "No room for more cards. New ones are refused until some end.");
       return refused("too-many", HOUR_MS);
     }
-    this.#starting.add(card);
+    const start = this.#start(request);
+    this.#starting.set(card, start);
     try {
-      const made = await sender.liveActivityChannels.create();
-      if (made.outcome === "unavailable") return refused("not-offered");
-      if (made.outcome === "failed") {
-        // Nothing was sent to the phone, so no answer here is no card there.
-        return made.reason === "platform-unreachable"
-          ? refused("failed")
-          : this.#failed(made.reason);
-      }
-      cards.add(card, made.channel, clock() + LIVE_STATUS_CARD_REACH_MS);
-      const sent = await sender.liveActivityChannels.start({
-        token,
-        channel: made.channel,
-        message: checked({ type: "live-status", liveStatus }),
-      });
-      if (sent.outcome === "accepted") return ACCEPTED;
-      if (sent.outcome === "failed" && sent.reason === "platform-unreachable") {
-        return this.#failed(sent.reason);
-      }
-      cards.letGo(card);
-      await this.sweep();
-      if (sent.outcome === "failed") return this.#failed(sent.reason);
-      return refused(sent.outcome === "destination-gone" ? "destination-gone" : "failed");
+      return await start;
     } finally {
       this.#starting.delete(card);
     }
   }
 
+  async #start({ card, token, liveStatus }: PhoneNotificationCardRequestV1): Promise<Outcome> {
+    const { cards, clock, sender } = this.#options;
+    const made = await sender.liveActivityChannels.create();
+    if (made.outcome === "unavailable") return refused("not-offered");
+    if (made.outcome === "failed") {
+      // Nothing was sent to the phone, so no answer here is no card there.
+      return made.reason === "platform-unreachable" ? refused("failed") : this.#failed(made.reason);
+    }
+    cards.add(card, made.channel, clock() + LIVE_STATUS_CARD_REACH_MS);
+    const sent = await sender.liveActivityChannels.start({
+      token,
+      channel: made.channel,
+      message: checked({ type: "live-status", liveStatus }),
+    });
+    if (sent.outcome === "accepted") return ACCEPTED;
+    if (sent.outcome === "failed" && sent.reason === "platform-unreachable") {
+      return this.#failed(sent.reason);
+    }
+    cards.letGo(card);
+    await this.sweep();
+    if (sent.outcome === "failed") return this.#failed(sent.reason);
+    return refused(sent.outcome === "destination-gone" ? "destination-gone" : "failed");
+  }
+
   async updateCard({ card, liveStatus }: PhoneNotificationCardUpdateRequestV1): Promise<Outcome> {
     const { cards, sender } = this.#options;
+    // The computer may have lost the answer to a start that is still under way.
+    // Its end then waits for the card, which would otherwise stay up.
+    await this.#starting.get(card)?.catch(() => undefined);
     const channel = cards.find(card);
     if (channel === undefined) return refused("card-gone");
     // An end takes the card back, so it is never the one update too many.

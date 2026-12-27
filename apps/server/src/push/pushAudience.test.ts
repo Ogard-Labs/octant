@@ -202,6 +202,42 @@ describe("host phone audience", () => {
     expect(send).not.toHaveBeenCalled();
     expect(hand).not.toHaveBeenCalled();
   });
+  it("sends no live status to a service chosen after it was written", async () => {
+    const { service } = setup();
+    let passesService = false;
+    const send = vi.fn(async () => ({ kind: "delivered" }) as const);
+    const transport = createHubPushDeliveryTransport({
+      audience: service.audience,
+      direct: {
+        providerDelivery: () => "available",
+        send,
+        liveStatusPassesService: () => passesService,
+      },
+      handoff: () => ({
+        granted: () => true,
+        // The person chooses a service while the hub is being asked.
+        hand: async () => {
+          passesService = true;
+          return { status: "unreachable" };
+        },
+      }),
+    });
+    const written = buildLiveStatusPushMessage({
+      ...base,
+      event: "update",
+      staleAt: base.occurredAt,
+      counts: { needsYou: 0, failed: 0, working: 1, done: 0 },
+      rows: [],
+      threadTitles: false,
+    });
+    expect(await transport.send({ destination, message: written })).toMatchObject({
+      kind: "failed",
+      retryable: true,
+    });
+    expect(send).not.toHaveBeenCalled();
+    // The next one is written for the service, and reaches it.
+    expect(await transport.send({ destination, message: written })).toEqual({ kind: "delivered" });
+  });
   it("keeps Live Activity channels this host's own: closed to a pilot, never handed to a hub, and always taken back", async () => {
     const channel = {
       id: "Y2hhbm5lbA==",
@@ -222,6 +258,7 @@ describe("host phone audience", () => {
       const direct = {
         available: vi.fn(() => true),
         stopped: vi.fn(() => false),
+        follows: vi.fn(() => true),
         create: vi.fn(async () => ({ kind: "created", channel }) as const),
         remove: vi.fn(async () => true),
         end: vi.fn(async () => ({ kind: "delivered" }) as const),

@@ -46,7 +46,14 @@ const preferences = {
  * One computer as the server wires it, with Apple and Google replaced by a
  * sender that writes down what it is asked, and services at two addresses.
  */
-function setup(options: { readonly builtIn?: boolean; readonly setting?: unknown } = {}) {
+function setup(
+  options: {
+    readonly builtIn?: boolean;
+    readonly setting?: unknown;
+    /** False where this computer holds no push key of its own. */
+    readonly ownKey?: boolean;
+  } = {},
+) {
   const dataDirectory = mkdtempSync(join(tmpdir(), "octant-service-push-"));
   onTestFinished(() => rmSync(dataDirectory, { recursive: true, force: true }));
   const settingFile = join(dataDirectory, PUSH_SENDER_SETTING_FILE);
@@ -108,8 +115,8 @@ function setup(options: { readonly builtIn?: boolean; readonly setting?: unknown
     ownKey: createDirectPushDeliveryTransport({
       pushSender: {
         enabled: () => pushSender.enabled(),
-        hasAnyCredentialSync: () => true,
-        hasCredentialSync: () => true,
+        hasAnyCredentialSync: () => options.ownKey !== false,
+        hasCredentialSync: () => options.ownKey !== false,
       },
       sender: {
         sendDetailed: async ({ message }) => {
@@ -420,8 +427,8 @@ describe("a card through a notification service", () => {
     rows: [],
   };
 
-  function withCard(options: { readonly threadTitles?: boolean } = {}) {
-    const computer = setup();
+  function withCard(options: { readonly threadTitles?: boolean; readonly ownKey?: boolean } = {}) {
+    const computer = setup(options.ownKey === undefined ? {} : { ownKey: options.ownKey });
     const { world, store, transport } = computer;
     const live = new LiveStatusDeliveryService({
       registrations: store,
@@ -560,6 +567,26 @@ describe("a card through a notification service", () => {
     expect(apple).toContain("broadcast end");
     expect(cardsAt(otherService)).toEqual([`start ${[...otherService.cards][0]}`]);
     expect(cardsAt(service)).toHaveLength(2);
+  });
+
+  it("ends a card where it was started when the way chosen instead reaches no iPhone", async () => {
+    const noKey = withCard({ ownKey: false });
+    await noKey.enter();
+    await noKey.change(working);
+    const [first] = noKey.service.cards;
+    await noKey.pushSender.setRoute({ route: "own-key" }, window);
+    await noKey.change(waiting, 60_000);
+    expect(noKey.cardsAt(noKey.service)).toEqual([`start ${first}`, `end ${first}`]);
+
+    const androidOnly = withCard();
+    await androidOnly.enter();
+    await androidOnly.change(working);
+    const [second] = androidOnly.service.cards;
+    androidOnly.otherService.world.platforms = { ios: false, android: true };
+    await androidOnly.pushSender.setRoute({ route: "service", address: other }, window);
+    await androidOnly.change(waiting, 60_000);
+    expect(androidOnly.cardsAt(androidOnly.service)).toEqual([`start ${second}`, `end ${second}`]);
+    expect(androidOnly.cardsAt(androidOnly.otherService)).toEqual([]);
   });
 
   it("takes its card back when phone notifications are turned off", async () => {

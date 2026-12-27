@@ -287,7 +287,7 @@ export class LiveStatusDeliveryService {
           }
         }
       } else {
-        await this.#takeBackCardsWhileStopped();
+        await this.#takeBackUnmovedCards();
       }
       // A channel is taken back with phone notifications off too.
       await this.#takeBackRetiredChannels();
@@ -315,7 +315,7 @@ export class LiveStatusDeliveryService {
         return;
       }
       if (this.#transport.providerDelivery() !== "available") {
-        await this.#takeBackCardsWhileStopped(destination);
+        await this.#takeBackUnmovedCards(destination);
         return;
       }
       const snapshot = this.#readSnapshot();
@@ -544,9 +544,10 @@ export class LiveStatusDeliveryService {
 
     // A card this host started is taken back when the phone's registration no
     // longer asks the host to start one (the phone reports its own, or it was
-    // told the host does not start it), and when this host is told to stop
-    // sending. A host that only has no key at hand keeps the card on record
-    // and picks it up when it has.
+    // told the host does not start it), when this host is told to stop sending,
+    // and when the person chose another way that reaches no iPhone. A host that
+    // only has no key at hand keeps the card on record and picks it up when it
+    // has.
     const asksForStart =
       record.activityToken === undefined &&
       record.startsByPush === true &&
@@ -554,7 +555,9 @@ export class LiveStatusDeliveryService {
     if (
       record.platform === "ios" &&
       record.remoteActivityStartedAt !== undefined &&
-      (!asksForStart || this.#transport.liveActivityChannels?.stopped() === true)
+      (!asksForStart ||
+        this.#transport.liveActivityChannels?.stopped() === true ||
+        (address === undefined && this.#leftBehind(record)))
     ) {
       record = await this.#takeBackStartedCard(record);
       if (record === undefined) {
@@ -1044,20 +1047,30 @@ export class LiveStatusDeliveryService {
     });
   }
 
+  /** Whether this device's card was started in a way the host no longer sends. */
+  #leftBehind(record: LiveStatusTokenRecord): boolean {
+    const channel = record.broadcastChannel;
+    return (
+      channel !== undefined && this.#transport.liveActivityChannels?.follows(channel) === false
+    );
+  }
+
   /**
-   * With phone notifications off or the audience closed, nothing moves a card
-   * this host started, so each is ended rather than left to go out of date.
-   * A host that only has no key at hand is not stopped, and keeps its cards.
+   * With phone notifications off, the audience closed, or another way chosen
+   * than the one a card was started in, nothing moves that card, so it is ended
+   * rather than left to go out of date. A host that only has no key at hand is
+   * not stopped, and keeps its cards.
    */
-  async #takeBackCardsWhileStopped(only?: {
+  async #takeBackUnmovedCards(only?: {
     readonly hostId: string;
     readonly deviceId: string;
   }): Promise<void> {
-    if (this.#transport.liveActivityChannels?.stopped() !== true) return;
+    const stopped = this.#transport.liveActivityChannels?.stopped() === true;
     const records = only === undefined ? this.#registrations.listLiveStatusDestinations() : [only];
     for (const listed of records) {
       const record = this.#registrations.getLiveStatus(listed);
       if (record?.platform !== "ios" || record.remoteActivityStartedAt === undefined) continue;
+      if (!stopped && !this.#leftBehind(record)) continue;
       this.#clearState(deviceKeyOf(record.hostId, record.deviceId));
       await this.#takeBackStartedCard(record);
     }

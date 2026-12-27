@@ -82,6 +82,7 @@ export function createHubPushDeliveryTransport(
       : {
           available: () => open() && directChannels.available(),
           stopped: () => !open() || directChannels.stopped(),
+          follows: directChannels.follows,
           create: async () => (open() ? directChannels.create() : closed),
           remove: directChannels.remove,
           end: directChannels.end,
@@ -119,6 +120,8 @@ export function createHubPushDeliveryTransport(
       const port = pilot ? undefined : options.handoff();
       if (input.current?.() === false) return withdrawn;
       if (port === undefined || !port.granted()) return options.direct.send(input);
+      const passesService = () => options.direct.liveStatusPassesService?.() === true;
+      const builtForService = passesService();
       const handed = await port.hand(
         {
           version: 2,
@@ -136,6 +139,11 @@ export function createHubPushDeliveryTransport(
       // A late answer stops fallback. It cannot prove a missing hub reply was a cancellation.
       if (input.current?.() === false) {
         return handed.status === "unreachable" ? unconfirmed : withdrawn;
+      }
+      // A live status names this computer only where no service reads it. One
+      // built before the person chose a service is not sent there: the next is.
+      if (message.type === "live-status" && passesService() !== builtForService) {
+        return { kind: "failed", retryable: true, category: "provider-unavailable" };
       }
       if (options.direct.providerDelivery() === "available") {
         return options.direct.send(input);

@@ -329,7 +329,9 @@ and shares no data with Connect.
 4. **Start it** with its own Compose file, and use both files from then on:
 
    ```sh
-   docker compose -f apps/connect/compose.yaml -f apps/connect/compose.notifications.yaml up -d --build
+   alias compose='docker compose -f apps/connect/compose.yaml -f apps/connect/compose.notifications.yaml'
+   compose up -d --build
+   compose up -d --force-recreate proxy     # a proxy that ran before does not know the new address yet
    curl --fail https://octant.example.com/notifications/v1/about
    ```
 
