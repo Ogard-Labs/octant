@@ -89,6 +89,7 @@ export const STATUS_GLYPH_ICONS: Readonly<Record<StillStatusGlyph, MobileIconNam
   "pull-request-draft": "git-pull-request-outline",
   "pull-request-merged": "git-merge-outline",
   "pull-request-closed": "git-pull-request-outline",
+  "pull-request-queued": "git-pull-request-outline",
   plus: "add",
   minus: "remove",
   "arrow-right": "arrow-forward",

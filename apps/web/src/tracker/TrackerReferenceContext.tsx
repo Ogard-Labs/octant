@@ -89,30 +89,16 @@ export interface TrackerReferenceResolutionView {
 const EMPTY_SPANS: ReadonlyArray<TrackerReferenceSpan> = [];
 
 /**
- * Recognize tracker tags in `text` and resolve them through the provider
- * ports. Results are cached by identity so a transcript with the same tag
- * does not re-hit Linear/GitHub on every paint.
+ * What the connected trackers say of `references`, by identity. Results are
+ * cached for as long as the caller is mounted; the caller keeps `references`
+ * stable. A changed `revision` reads them again, for a caller that knows the
+ * issues were written to.
  */
-export function useTrackerReferenceResolutions(
-  text: string,
-  options?: { readonly computeSpans?: boolean },
-): TrackerReferenceResolutionView {
-  const computeSpans = options?.computeSpans !== false;
+export function useResolvedTrackerReferences(
+  references: ReadonlyArray<TrackerReference>,
+  revision = "",
+): ReadonlyMap<string, TrackerReferenceDisplay> {
   const ports = useTrackerReferencePorts();
-  // Spans for rendering must track `text` immediately so slice offsets stay
-  // aligned while typing or streaming. Only settled debounced copies populate
-  // the LRU so transient streaming prefixes never evict settled messages.
-  const debouncedText = useDebouncedValue(text, RESOLVE_DEBOUNCE_MS);
-  const resolveSpans = useMemo(() => recognizeCached(debouncedText, true), [debouncedText]);
-  const spans = useMemo(
-    () =>
-      !computeSpans
-        ? EMPTY_SPANS
-        : text === debouncedText
-          ? resolveSpans
-          : recognizeCached(text, false),
-    [computeSpans, debouncedText, resolveSpans, text],
-  );
   const cacheRef = useRef(new Map<string, TrackerReferenceDisplay>());
   const [byIdentity, setByIdentity] = useState(() => new Map<string, TrackerReferenceDisplay>());
   const portsRef = useRef(ports);
@@ -129,13 +115,18 @@ export function useTrackerReferenceResolutions(
   }, [githubAvailable, linearAvailable, linearAccountRef]);
 
   useEffect(() => {
+    // Read again, and keep what is shown until the new reading is here.
+    cacheRef.current = new Map();
+  }, [revision]);
+
+  useEffect(() => {
     const activePorts = portsRef.current;
-    if (activePorts === undefined || resolveSpans.length === 0) {
+    if (activePorts === undefined || references.length === 0) {
       setByIdentity(keepUnchanged(new Map()));
       return;
     }
 
-    const unique = uniqueReferences(resolveSpans.map((span) => span.reference));
+    const unique = uniqueReferences(references);
     const missing = unique.filter((reference) => {
       return !cacheRef.current.has(trackerReferenceIdentity(reference));
     });
@@ -162,7 +153,37 @@ export function useTrackerReferenceResolutions(
     return () => {
       cancelled = true;
     };
-  }, [resolveSpans, ports, githubAvailable, linearAvailable]);
+  }, [references, revision, ports, githubAvailable, linearAvailable]);
+
+  return byIdentity;
+}
+
+/**
+ * Recognize tracker tags in `text` and resolve them through the provider
+ * ports. Results are cached by identity so a transcript with the same tag
+ * does not re-hit Linear/GitHub on every paint.
+ */
+export function useTrackerReferenceResolutions(
+  text: string,
+  options?: { readonly computeSpans?: boolean },
+): TrackerReferenceResolutionView {
+  const computeSpans = options?.computeSpans !== false;
+  // Spans for rendering must track `text` immediately so slice offsets stay
+  // aligned while typing or streaming. Only settled debounced copies populate
+  // the LRU so transient streaming prefixes never evict settled messages.
+  const debouncedText = useDebouncedValue(text, RESOLVE_DEBOUNCE_MS);
+  const resolveSpans = useMemo(() => recognizeCached(debouncedText, true), [debouncedText]);
+  const spans = useMemo(
+    () =>
+      !computeSpans
+        ? EMPTY_SPANS
+        : text === debouncedText
+          ? resolveSpans
+          : recognizeCached(text, false),
+    [computeSpans, debouncedText, resolveSpans, text],
+  );
+  const references = useMemo(() => resolveSpans.map((span) => span.reference), [resolveSpans]);
+  const byIdentity = useResolvedTrackerReferences(references);
 
   return useMemo(() => ({ spans, byIdentity }), [spans, byIdentity]);
 }

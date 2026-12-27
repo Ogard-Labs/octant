@@ -22,6 +22,7 @@ import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import { ArrowUpRight, Ellipsis } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantMenu } from "../ui/base/OctantMenu";
+import { DiffStat } from "../ui/DiffStat";
 
 type Summary = ThreadBoardPullRequestSummaries["items"][number];
 
@@ -86,30 +87,23 @@ const NEXT_STEP_LABEL: Readonly<Record<ThreadPullRequestNextStep["kind"], string
 };
 
 /**
- * An open pull request on its way in says so instead of "Open": "Merging" while
- * it sits in the merge queue, "Merges when ready" while auto-merge waits on its
- * requirements. Only an open one can be merging; a draft never is.
+ * The state a row shows: the pull request's own, or that it sits in the merge
+ * queue. Only an open one can be queued; a draft never is.
  */
-function mergingWord(summary: Summary): string | undefined {
-  if (summary.state !== "open") return undefined;
-  if (summary.merging === "queued") return "Merging";
-  if (summary.merging === "auto-merge") return "Merges when ready";
-  return undefined;
-}
-
-function stateWord(summary: Summary): string | undefined {
-  if (summary.state === "unknown") return undefined;
-  return mergingWord(summary) ?? pullRequestStateMark(summary.state).label;
+function shownMark(summary: Summary) {
+  return pullRequestStateMark(
+    summary.state === "open" && summary.merging === "queued" ? "queued" : summary.state,
+  );
 }
 
 /**
- * The leading mark: the pull request's own state, the same glyph and ink the
- * sidebar and Home give it. A queued or auto-merging pull request is still
- * open, and its "Merging" word says the rest; amber was spent on the queue
- * once, which read as waiting on the person.
+ * The state in a word: "Queued" in the merge queue, and "Merges when ready"
+ * for an open one whose auto-merge waits on its requirements.
  */
-function leadingMark(summary: Summary) {
-  return pullRequestStateMark(summary.state);
+function stateWord(summary: Summary): string | undefined {
+  if (summary.state === "unknown") return undefined;
+  if (summary.state === "open" && summary.merging === "auto-merge") return "Merges when ready";
+  return shownMark(summary).label;
 }
 
 /** "19/26" while a pull request that can still merge has checks not yet passed. */
@@ -127,14 +121,15 @@ function checkCountWords(
 
 function lineCounts(
   summary: Summary,
-): { readonly added: string; readonly removed: string; readonly spoken: string } | undefined {
-  if (summary.additions === undefined || summary.deletions === undefined) return undefined;
-  const added = summary.additions.toLocaleString("en");
-  const removed = summary.deletions.toLocaleString("en");
+): { readonly additions: number; readonly deletions: number; readonly spoken: string } | undefined {
+  const { additions, deletions } = summary;
+  if (additions === undefined || deletions === undefined) return undefined;
+  const added = additions.toLocaleString("en");
+  const removed = deletions.toLocaleString("en");
   return {
-    added,
-    removed,
-    spoken: `${added} ${summary.additions === 1 ? "line" : "lines"} added, ${removed} removed`,
+    additions,
+    deletions,
+    spoken: `${added} ${additions === 1 ? "line" : "lines"} added, ${removed} removed`,
   };
 }
 
@@ -157,6 +152,10 @@ const CHECKS_WORD: Readonly<Record<Exclude<Summary["checks"], "unknown">, string
 
 function checksSaid(checks: Exclude<Summary["checks"], "unknown">): string {
   return CHECKS_WORD[checks];
+}
+
+function sentenceWord(word: string): string {
+  return `${word.charAt(0).toUpperCase()}${word.slice(1)}`;
 }
 
 function staleWord(summary: Summary): string | undefined {
@@ -190,46 +189,32 @@ function reviewWord(summary: Summary): string | undefined {
   return summary.review === "unknown" ? undefined : REVIEW_PRESENTATION[summary.review].label;
 }
 
-function RowMeta(props: { readonly summary: Summary }) {
+/**
+ * The words of the second line: the state in its colour, then the place in a
+ * stack and the review. "No review" is left to the row's name, one in the merge
+ * queue has had its review, and a row whose next step is Merge says it with
+ * that button.
+ */
+function RowMeta(props: { readonly summary: Summary; readonly offersMerge: boolean }) {
   const summary = props.summary;
   const words = [
     summary.stack === undefined ? undefined : stackPlaceWords(summary.stack),
     summary.stack?.parent === undefined ? undefined : `on top of #${String(summary.stack.parent)}`,
-    reviewWord(summary),
-    summary.readyToMerge ? "Ready to merge" : undefined,
+    props.offersMerge || summary.review === "none" || shownMark(summary).tone === "queued"
+      ? undefined
+      : reviewWord(summary),
+    summary.readyToMerge && !props.offersMerge ? "Ready to merge" : undefined,
     staleWord(summary),
   ]
     .filter((part): part is string => part !== undefined)
     .join(" \u00b7 ");
-  const lines = lineCounts(summary);
   return (
-    <span className="environment-thread-pr__meta">
-      <span className="environment-thread-pr__words">
-        <span data-forge-state={summary.state}>{stateWord(summary) ?? "Status unknown"}</span>
-        {words === "" ? null : ` · ${words}`}
+    // The row's name says all of this in one sentence.
+    <span aria-hidden="true" className="environment-thread-pr__meta">
+      <span data-forge-state={shownMark(summary).tone}>
+        {stateWord(summary) ?? "Status unknown"}
       </span>
-      {lines === undefined ? null : (
-        <>
-          {" "}
-          <span className="environment-thread-pr__diffstat">
-            {/* A zero side keeps the muted ink: a red "−0" read as lines removed. */}
-            <span
-              {...(summary.additions === 0
-                ? {}
-                : { className: "environment-thread-pr__insertions" })}
-            >
-              {`+${lines.added}`}
-            </span>{" "}
-            <span
-              {...(summary.deletions === 0
-                ? {}
-                : { className: "environment-thread-pr__deletions" })}
-            >
-              {`\u2212${lines.removed}`}
-            </span>
-          </span>
-        </>
-      )}
+      {words === "" ? null : ` \u00b7 ${words}`}
     </span>
   );
 }
@@ -245,8 +230,9 @@ async function copyText(text: string): Promise<void> {
 /**
  * Rows shown before the list folds. A thread that worked through dozens of
  * pull requests would otherwise push every other Environment row out of view.
+ * One row past it stays: folding a single row away saves no room.
  */
-const FOLDED_PULL_REQUESTS = 10;
+const FOLDED_PULL_REQUESTS = 5;
 
 /**
  * The thread's own pull requests over its life (open, draft, merged, closed),
@@ -256,7 +242,7 @@ export function EnvironmentThreadPullRequests(props: EnvironmentThreadPullReques
   const [showingAll, setShowingAll] = useState(false);
   const summaries = props.summaries;
   if (summaries === undefined || summaries.items.length === 0) return null;
-  const folds = summaries.items.length > FOLDED_PULL_REQUESTS;
+  const folds = summaries.items.length > FOLDED_PULL_REQUESTS + 1;
   const shown =
     folds && !showingAll ? summaries.items.slice(0, FOLDED_PULL_REQUESTS) : summaries.items;
   return (
@@ -311,7 +297,7 @@ function ThreadPullRequestRow(props: {
   const pullRequestActions = usePullRequestActions();
   const summary = props.summary;
   const number = String(summary.identity.number);
-  const { Icon, tone, statusTone, glyph } = leadingMark(summary);
+  const { Icon, tone, statusTone, glyph } = shownMark(summary);
   const checks = checksWord(summary);
   const counts = checkCountWords(summary);
   const checkRuns =
@@ -353,21 +339,12 @@ function ThreadPullRequestRow(props: {
       >
         <Icon size={16} />
       </span>
-      <span className="environment-thread-pr__text">
-        <span className="environment-thread-pr__title-line">
-          <span
-            className="environment-thread-pr__number"
-            data-forge-state={tone}
-          >{`#${number}`}</span>
-          <span className="environment-thread-pr__title">{summary.title}</span>
-        </span>
-        <RowMeta summary={summary} />
-      </span>
+      <span className="environment-thread-pr__number">{`#${number}`}</span>
+      <span className="environment-thread-pr__title">{summary.title}</span>
     </>
   );
   // A checks popover and the next step are independent of opening the PR.
   // The rollup still names the result when the host sent no individual runs.
-  const checksLabel = checks === undefined ? checkInfo?.pillLabel : `Checks ${checksSaid(checks)}`;
   const checkState =
     checks === undefined
       ? checkInfo?.triggerState
@@ -376,16 +353,28 @@ function ThreadPullRequestRow(props: {
         : checks === "failing"
           ? "failure"
           : "pending";
+  // "1 of 54 running" and "2 failing" where the runs are known and agree with
+  // the rollup; its word and count otherwise. The mark says they are checks.
+  const countsRuns = checkInfo !== undefined && checkInfo.triggerState === checkState;
+  const checksLabel =
+    countsRuns && checkState === "pending"
+      ? checkInfo.summary
+      : checkState === "success"
+        ? "Passing"
+        : countsRuns || checks === undefined
+          ? checkInfo?.pillLabel
+          : sentenceWord(checksSaid(checks));
   const checksContent =
     checkState === undefined ? null : (
       <>
         <PullRequestCheckStatusIcon size={16} state={checkState} />
         <span>{checksLabel}</span>
-        {counts === undefined ? null : (
+        {countsRuns || counts === undefined ? null : (
           <span className="environment-thread-pr__check-count">{counts.short}</span>
         )}
       </>
     );
+  const lines = lineCounts(summary);
   const showStep =
     step !== undefined &&
     (step.kind === "merge" ? onOpen !== undefined : props.onOpenExternal !== undefined);
@@ -407,58 +396,69 @@ function ThreadPullRequestRow(props: {
           {content}
         </OctantButton>
       )}
-      {checksContent === null && !showStep ? null : (
-        <div className="environment-thread-pr__readiness">
-          {checkRuns !== undefined && checkInfo !== undefined ? (
-            <PullRequestChecksPopover
-              align="start"
-              allChecksUrl={checksUrl === undefined ? undefined : `${checksUrl}/checks`}
-              checkCounts={summary.checkCounts}
-              checks={checkRuns}
-              onOpenExternal={props.onOpenExternal}
-              side="bottom"
-              stale={summary.freshness !== "fresh"}
-              truncated={summary.checkRunsTruncated}
-              trigger={checksContent}
-              triggerClassName="pr-checks-trigger"
-              triggerDataAttributes={{ "data-tone": checkInfo.tone }}
-              triggerLabel={`Checks for pull request #${number}: ${checkInfo.summary}`}
-            />
-          ) : checks === undefined ? null : (
-            <span
-              aria-hidden="true"
-              className="environment-thread-pr__checks"
-              data-tone={CHECK_PRESENTATION[checks].tone}
-            >
-              {checksContent}
-            </span>
-          )}
-          {!showStep ? null : (
-            <OctantButton
-              aria-label={`${NEXT_STEP_LABEL[step.kind]} pull request #${number}${step.kind === "merge" ? "" : " on GitHub"}`}
-              className="environment-thread-pr__step window-no-drag"
-              data-step={step.kind}
-              onClick={() => {
-                if (step.kind === "merge") onOpen?.(summary.identity);
-                else props.onOpenExternal?.(step.url);
-              }}
-              size="sm"
-              title={
-                step.kind === "resolve"
-                  ? "Resolve the conflicts on GitHub"
-                  : step.kind === "fix"
-                    ? "See the failing checks on GitHub"
-                    : "Open the pull request to merge it"
-              }
-              type="button"
-              variant="ghost"
-            >
-              {NEXT_STEP_LABEL[step.kind]}
-              {step.kind === "merge" ? null : <ArrowUpRight aria-hidden="true" size={12} />}
-            </OctantButton>
-          )}
-        </div>
-      )}
+      {/* Beside the row's button, not in it: the checks and the next step are
+          controls of their own. The button's hit area lies under them, so the
+          whole row opens the pull request. */}
+      <div className="environment-thread-pr__line">
+        <RowMeta offersMerge={showStep && step.kind === "merge"} summary={summary} />
+        {checkRuns !== undefined && checkInfo !== undefined ? (
+          <PullRequestChecksPopover
+            align="start"
+            allChecksUrl={checksUrl === undefined ? undefined : `${checksUrl}/checks`}
+            checkCounts={summary.checkCounts}
+            checks={checkRuns}
+            onOpenExternal={props.onOpenExternal}
+            side="bottom"
+            stale={summary.freshness !== "fresh"}
+            truncated={summary.checkRunsTruncated}
+            trigger={checksContent}
+            triggerClassName="pr-checks-trigger"
+            triggerDataAttributes={{ "data-tone": checkInfo.tone }}
+            triggerLabel={`Checks for pull request #${number}: ${checkInfo.summary}`}
+          />
+        ) : checks === undefined ? null : (
+          <span
+            aria-hidden="true"
+            className="environment-thread-pr__checks"
+            data-tone={CHECK_PRESENTATION[checks].tone}
+          >
+            {checksContent}
+          </span>
+        )}
+        {lines === undefined && !showStep ? null : (
+          <span className="environment-thread-pr__end">
+            {lines === undefined ? null : (
+              <span aria-hidden="true" className="environment-diffstat">
+                <DiffStat additions={lines.additions} deletions={lines.deletions} />
+              </span>
+            )}
+            {!showStep ? null : (
+              <OctantButton
+                aria-label={`${NEXT_STEP_LABEL[step.kind]} pull request #${number}${step.kind === "merge" ? "" : " on GitHub"}`}
+                className="environment-thread-pr__step window-no-drag"
+                data-step={step.kind}
+                onClick={() => {
+                  if (step.kind === "merge") onOpen?.(summary.identity);
+                  else props.onOpenExternal?.(step.url);
+                }}
+                size="sm"
+                title={
+                  step.kind === "resolve"
+                    ? "Resolve the conflicts on GitHub"
+                    : step.kind === "fix"
+                      ? "See the failing checks on GitHub"
+                      : "Open the pull request to merge it"
+                }
+                type="button"
+                variant="ghost"
+              >
+                {NEXT_STEP_LABEL[step.kind]}
+                {step.kind === "merge" ? null : <ArrowUpRight aria-hidden="true" size={12} />}
+              </OctantButton>
+            )}
+          </span>
+        )}
+      </div>
       {/* A sibling of the row, never inside it: a control inside a button is
           not reachable as its own control. It keeps its room at rest. */}
       <span className="environment-thread-pr__more">

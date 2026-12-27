@@ -86,6 +86,7 @@ import {
   gear16,
   gitBranch16,
   gitMerge16,
+  gitMergeQueue16,
   gitPullRequest16,
   gitPullRequest24,
   gitPullRequestClosed16,
@@ -354,6 +355,7 @@ export const Gauge = /* @__PURE__ */ makeIcon("gauge", { 16: meter16 });
 export const GitBranch = /* @__PURE__ */ makeIcon("git-branch", { 16: gitBranch16 });
 export const GitFork = /* @__PURE__ */ makeIcon("git-fork", { 16: repoForked16 });
 export const GitMerge = /* @__PURE__ */ makeIcon("git-merge", { 16: gitMerge16 });
+export const GitMergeQueue = /* @__PURE__ */ makeIcon("git-merge-queue", { 16: gitMergeQueue16 });
 export const GitPullRequest = /* @__PURE__ */ makeIcon("git-pull-request", {
   16: gitPullRequest16,
   24: gitPullRequest24,

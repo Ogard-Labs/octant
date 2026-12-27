@@ -162,9 +162,10 @@ accent in both.
 | Selection              | `--octant-selection`         | `#2a2b32` | `#e9ebf0` | The row the pointer or keyboard is on in a scrolling picker (opaque so it never shifts); a chosen row is a check, never this fill                                   |
 | Scrim                  | `--octant-scrim`             | `#000000` | `#000000` | Opaque by contract; mixed to a wash where used                                                                                                                      |
 
-**Pull-request roles.** `--oct-pr-open`, `--oct-pr-merged`, `--oct-pr-closed`,
-`--oct-pr-draft` and `--oct-link` are defined once in `octant.css` as the
-host's own green, purple, red, grey and blue, a dark and a light value each, so
+**Pull-request roles.** `--oct-pr-open`, `--oct-pr-queued`, `--oct-pr-merged`,
+`--oct-pr-closed`, `--oct-pr-draft` and `--oct-link` are defined once in
+`octant.css` as the host's own green, amber (the merge queue's), purple, red,
+grey and blue, a dark and a light value each, so
 a state reads as it does on the host; the theme's success and danger inks are
 tuned to sit quietly in a sentence and read weak as a state. A state has no
 fill, with one exception: at the head of a request or an issue, on its page and on
@@ -3054,8 +3055,10 @@ nothing to say in it (a subagent's).
   The empty prompt is one of those lines and grows as the person writes, to
   180px, then scrolls. When a follow-up
   suggestion is shown, its first line stands on the prompt's first line in the
-  placeholder ink, led by the 16px suggestion mark (sparkles, in the muted ink)
-  and cut at its end; 8px after its last word the hint says what the key does,
+  muted ink, faded to 4.5:1 with its mark and its hint so it cannot be taken for
+  a draft (maintainer request, 2026-12-27: in the placeholder's ink, 8.6:1, it
+  read as words already written; increased contrast shows it unfaded). It is led
+  by the 16px suggestion mark (sparkles) and cut at its end; 8px after its last word the hint says what the key does,
   "1/3" when there are several, the `Tab` cap and "to accept" in the detail
   role, and a click on the hint takes the suggestion as Tab does. Below 320px
   of line the hint drops "to accept" (maintainer decision, 2026-12-20: grey

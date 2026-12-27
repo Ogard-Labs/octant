@@ -209,6 +209,16 @@ button.environment-link:active {
    the basis and a large shrink factor, the name still gave up a fraction of a
    pixel, and an ellipsis needs a whole letter's room. Mono wherever the panel
    shows one, one step under the value beside it. */
+.environment-row__aside {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .environment-row__path {
   flex: 1 1 0;
   min-width: 0;
@@ -346,14 +356,6 @@ button.environment-link:active {
   display: inline-flex;
   gap: var(--oct-space-1);
   margin-inline-start: 2px;
-}
-
-.environment-diffstat > [data-diff-kind="addition"] {
-  color: var(--oct-success-fg);
-}
-
-.environment-diffstat > [data-diff-kind="deletion"] {
-  color: var(--oct-danger-fg);
 }
 
 .environment-servers__alert {
@@ -880,8 +882,9 @@ button.environment-link:active {
   font-size: var(--oct-text-xs);
 }
 
-/* The title and menu share the first row. Checks and their action have
-   the whole width underneath, including on a narrow sheet. */
+/* Two lines: the state's glyph, the number and the title on the first, cut at
+   the end; the state in words, the checks, the lines and the next step on the
+   second. The second breaks when the panel is narrow rather than lose a word. */
 .environment-thread-prs {
   display: grid;
   min-width: 0;
@@ -898,36 +901,58 @@ button.environment-link:active {
 .environment-thread-pr {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
   min-width: 0;
   padding-block: var(--oct-space-1);
+  border-radius: var(--oct-radius-sm);
 }
 
 .environment-thread-pr > .environment-thread-pr__open {
+  position: static;
   display: flex;
   width: 100%;
   min-width: 0;
   height: auto;
-  min-height: var(--environment-row-h);
-  align-items: flex-start;
+  min-height: 0;
+  align-items: center;
   gap: var(--oct-space-2);
-  padding: var(--oct-space-1) var(--environment-row-inset);
+  padding: 2px var(--environment-row-inset);
   text-align: left;
+}
+
+/* The whole row opens it: the button's hit area lies under both lines, and
+   the controls of the second line and the "…" stand above it. */
+.environment-thread-pr > button.environment-thread-pr__open::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  content: "";
+}
+
+.environment-thread-pr:has(> button.environment-thread-pr__open):hover {
+  background: var(--octant-control-hover);
+}
+
+.environment-thread-pr > button.environment-thread-pr__open:is(:hover, :active) {
+  background: transparent;
+}
+
+.environment-thread-pr:has(> button.environment-thread-pr__open:active) {
+  background: var(--octant-control-pressed);
 }
 
 .environment-thread-pr:has(.environment-thread-pr__more:not(:empty))
   > .environment-thread-pr__open {
-  padding-inline-end: var(--oct-space-1);
-}
-
-.environment-thread-pr__state {
-  margin-block-start: 2px;
+  padding-inline-end: calc(var(--environment-action-inset) + var(--oct-rail-button-h));
 }
 
 /* The state's colour is its token; the words carry it too, so colour is never
    the only signal. */
 .environment-thread-pr__state[data-pr-state="open"] {
   color: var(--oct-pr-open);
+}
+
+.environment-thread-pr__state[data-pr-state="queued"] {
+  color: var(--oct-pr-queued);
 }
 
 .environment-thread-pr__state[data-pr-state="merged"] {
@@ -943,52 +968,17 @@ button.environment-link:active {
   color: var(--oct-pr-draft);
 }
 
-.environment-thread-pr__text {
-  display: grid;
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.environment-thread-pr__meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 var(--oct-space-1);
-  color: var(--oct-meta);
-  font-size: var(--oct-type-meta);
-  font-variant-numeric: tabular-nums;
-  line-height: var(--oct-line-meta);
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-/* Mono, because the row it stands in already has a run of small words. */
-.environment-thread-pr__diffstat {
-  display: inline-flex;
-  gap: var(--oct-space-2);
-  margin-inline-start: auto;
-  font-family: var(--oct-font-mono);
-}
-
-.environment-thread-pr__insertions {
-  color: var(--oct-success-fg);
-}
-
-.environment-thread-pr__deletions {
-  color: var(--oct-danger-fg);
-}
-
-.environment-thread-pr__title-line {
-  display: flex;
-  min-width: 0;
-  align-items: baseline;
-  gap: var(--oct-space-1);
+.environment-thread-pr__number,
+.environment-thread-pr__title {
+  font-size: var(--oct-type-row-label);
+  font-weight: var(--oct-weight-medium);
+  line-height: 1.35;
 }
 
 .environment-thread-pr__number {
   flex: none;
+  margin-inline-end: calc(-1 * var(--oct-space-1));
   color: var(--oct-meta);
-  font-size: var(--oct-type-meta);
   font-variant-numeric: tabular-nums;
 }
 
@@ -997,9 +987,20 @@ button.environment-link:active {
   min-width: 0;
   overflow: hidden;
   color: var(--oct-fg);
-  font-size: var(--oct-type-row-label);
-  font-weight: var(--oct-weight-medium);
-  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* An issue has no number before its title, and is read by it: two lines. */
+.environment-thread-pr[data-kind="issue"] > .environment-thread-pr__open {
+  align-items: flex-start;
+}
+
+.environment-thread-pr[data-kind="issue"] .environment-thread-pr__state {
+  margin-block-start: 1px;
+}
+
+.environment-thread-pr[data-kind="issue"] .environment-thread-pr__title {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -1007,8 +1008,43 @@ button.environment-link:active {
   overflow-wrap: anywhere;
 }
 
+/* The second line starts under the title. */
+.environment-thread-pr__line {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--oct-space-2);
+  padding-inline: calc(
+      var(--environment-row-inset) + var(--environment-icon-size) + var(--oct-space-2)
+    )
+    var(--environment-row-inset);
+}
+
+.environment-thread-pr__meta {
+  min-width: 0;
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--oct-line-meta);
+  overflow-wrap: anywhere;
+}
+
+/* Lines, then the next step, kept together at the end of the line. */
+.environment-thread-pr__end {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--oct-space-1);
+  margin-inline-start: auto;
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--oct-line-meta);
+}
+
 /* A layer and the one it is based on are joined glyph to glyph. Each row draws
-   its own half, so a title on two lines never breaks the line. */
+   its own half, so a second line that breaks never breaks the join. */
 .environment-thread-pr:is([data-stack-join="previous"], [data-stack-join="both"])::before,
 .environment-thread-pr:is([data-stack-join="next"], [data-stack-join="both"])::after {
   position: absolute;
@@ -1032,41 +1068,56 @@ button.environment-link:active {
   bottom: 0;
 }
 
-.environment-thread-pr__readiness {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
+.environment-thread-pr__checks,
+.environment-thread-pr__line .pr-checks-trigger {
+  display: inline-flex;
   align-items: center;
   gap: var(--oct-space-1);
-  min-height: var(--environment-row-h);
-  padding-inline: calc(
-      var(--environment-row-inset) + var(--environment-icon-size) + var(--oct-space-2)
-    )
-    var(--environment-row-inset);
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--oct-meta);
   font-size: var(--oct-type-meta);
   font-variant-numeric: tabular-nums;
+  line-height: var(--oct-line-meta);
+  white-space: nowrap;
 }
 
-.environment-thread-pr__checks,
-.environment-thread-pr__readiness .pr-checks-trigger {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--oct-icon-gap);
-  height: auto;
-  white-space: normal;
+/* The mark has the colour; only a failure colours its words too. */
+.environment-thread-pr__line [data-tone="negative"] {
+  color: var(--oct-pr-closed);
 }
 
-.environment-thread-pr__check-count {
-  color: var(--oct-meta);
-  font-variant-numeric: tabular-nums;
+.environment-thread-pr__line .pr-checks-trigger {
+  position: relative;
+  z-index: 1;
+}
+
+.environment-thread-pr__line .pr-checks-trigger:is(:hover, [aria-expanded="true"]) {
+  background: transparent;
+  color: var(--oct-fg);
 }
 
 .environment-thread-pr__step {
-  margin-inline-start: auto;
+  position: relative;
+  z-index: 1;
   gap: 2px;
-  min-height: var(--oct-rail-button-h);
+  height: auto;
+  min-height: 0;
+  margin-inline-end: calc(-1 * var(--oct-space-1));
+  padding: 0 var(--oct-space-1);
   font-size: var(--oct-type-meta);
+  line-height: var(--oct-line-meta);
+}
+
+/* A finger needs the room the text does not. */
+@media (pointer: coarse) {
+  .environment-thread-pr__line .pr-checks-trigger,
+  .environment-thread-pr__step {
+    min-height: 44px;
+  }
 }
 
 /* The "…" keeps its room always and shows on row hover or focus, and while its
@@ -1076,13 +1127,11 @@ button.environment-link:active {
 }
 
 .environment-thread-pr__more {
-  grid-area: 1 / 2;
-  align-self: start;
+  position: absolute;
+  z-index: 1;
+  top: 2px;
+  inset-inline-end: var(--environment-action-inset);
   display: inline-flex;
-  width: var(--oct-rail-button-h);
-  flex: none;
-  align-items: center;
-  margin-inline-end: var(--environment-action-inset);
   opacity: 0;
 }
 
@@ -1096,6 +1145,35 @@ button.environment-link:active {
   .environment-thread-pr__more {
     opacity: 1;
   }
+}
+
+/* The dialog that links and unlinks a thread's issues. */
+.linked-issues__list {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.linked-issues__row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-2);
+  padding-block: var(--oct-space-1);
+}
+
+.linked-issues__text {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.linked-issues__meta {
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
 }
 
 .environment-thread-prs__fold {

@@ -8,6 +8,8 @@ import type { IssueForgeState } from "../ui/forgeState";
 /** Retain a closure reason for colour without changing the two-state reference or its wording. */
 export type TrackerReferenceDisplay = TrackerReferenceResolution & {
   readonly issueState?: IssueForgeState;
+  /** The state in the tracker's own words, such as a team's "In Review". */
+  readonly stateName?: string;
 };
 
 /**
@@ -38,6 +40,7 @@ export type TrackerReferenceLookup =
       readonly url: string;
       readonly state: "open" | "closed";
       readonly issueState?: IssueForgeState;
+      readonly stateName?: string;
     }
   | {
       readonly kind: "unavailable";
@@ -124,6 +127,7 @@ function mapLookup(
       url,
       state: lookup.state,
       ...(lookup.issueState === undefined ? {} : { issueState: lookup.issueState }),
+      ...(lookup.stateName === undefined ? {} : { stateName: lookup.stateName }),
     };
   }
   if (lookup.kind === "not-found") {

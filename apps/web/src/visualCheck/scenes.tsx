@@ -68,6 +68,7 @@ import { PermissionModePicker } from "../code/PermissionModePicker";
 import { PullRequestActionsContext, type PullRequestActions } from "../code/PullRequestActionsMenu";
 import { ComposerAttachButton } from "../composer/ComposerAttachButton";
 import { ComposerMark } from "../composer/ComposerMark";
+import type { ComposerSuggestionOffer } from "../composer/useComposerSuggestionInput";
 import { ComposerPlace } from "../composer/ComposerPlace";
 import { ThreadComposer, type ThreadComposerRow } from "../composer/ThreadComposer";
 import { CodeThreadEnvironment } from "../environment/CodeThreadEnvironment";
@@ -111,7 +112,10 @@ import {
   CODE_PROJECT,
   CODE_SOURCES,
   CODE_TAB,
+  CODE_LINKED_ISSUES,
   CODE_THREAD_PULL_REQUESTS,
+  CODE_TOUCHED_ISSUES,
+  CODE_TRACKER_PORTS,
   FIELD_NOTES,
   FIRST_RUN_READINESS,
   FIRST_RUN_SETUP,
@@ -155,6 +159,7 @@ import { requestThreadControl } from "../composer/threadControlNavigation";
 import { approvalReason } from "../transcript/approvalReason";
 import { PendingRequests } from "../transcript/PendingRequests";
 import { ProviderApprovalPrompt } from "../transcript/ProviderApprovalPrompt";
+import { TrackerReferenceProvider } from "../tracker/TrackerReferenceContext";
 import type { TurnActivity } from "../transcript/turnActivity";
 import { TurnActivityRows } from "../transcript/TurnActivityRows";
 import { groundRenderers } from "./groundScenes";
@@ -571,6 +576,8 @@ function ThreadScene(props: {
   readonly picker?: ReactNode;
   readonly asks?: ReactNode;
   readonly prompt?: string;
+  /** The reply's suggested next message, in the empty prompt. */
+  readonly suggestion?: ComposerSuggestionOffer;
   /** What the composer holds above its prompt: an attachment strip. */
   readonly chips?: ReactNode;
   /** What the sent message carried under its words. */
@@ -647,6 +654,8 @@ function ThreadScene(props: {
             className="composer-input"
             onChange={noop}
             placeholder="Reply…"
+            suggestion={props.suggestion}
+            data-suggested={props.suggestion === undefined ? undefined : "true"}
             value={props.prompt ?? ""}
           />
         }
@@ -1114,36 +1123,43 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
       return (
         <Pane>
           <div style={{ width: 320 }}>
-            <PullRequestActionsContext.Provider value={pullRequestActions}>
-              <ThreadSubagentsContext value={subagentsRead(SUBAGENT_TRAY_ENTRIES)}>
-                <CodeThreadEnvironment
-                  active
-                  agentRunClient={SCENE_SUBAGENTS_CLIENT}
-                  automationClient={threadRoutinesClient()}
-                  environmentOpen
-                  onExecute={async () => undefined}
-                  onOpenAgents={noop}
-                  onOpenChanges={noop}
-                  onOpenGit={noop}
-                  onOpenPullRequests={noop}
-                  onOpenRoutine={noop}
-                  onOpenThreadPullRequest={noop}
-                  onOpenUsageDashboard={noop}
-                  onCreatePullRequest={noop}
-                  project={CODE_PROJECT}
-                  projectClient={codeProjectClient()}
-                  pullRequestReviewClient={pullRequestReviewClient()}
-                  sourceClient={codeSourceClient()}
-                  sources={CODE_SOURCES}
-                  tab={CODE_TAB}
-                  threadMove={{ hostName: "Studio", isThisComputer: true }}
-                  threadPullRequests={CODE_THREAD_PULL_REQUESTS}
-                  usageDashboardClient={threadUsageClient()}
-                >
-                  {null}
-                </CodeThreadEnvironment>
-              </ThreadSubagentsContext>
-            </PullRequestActionsContext.Provider>
+            <TrackerReferenceProvider ports={CODE_TRACKER_PORTS}>
+              <PullRequestActionsContext.Provider value={pullRequestActions}>
+                <ThreadSubagentsContext value={subagentsRead(SUBAGENT_TRAY_ENTRIES)}>
+                  <CodeThreadEnvironment
+                    active
+                    agentRunClient={SCENE_SUBAGENTS_CLIENT}
+                    automationClient={threadRoutinesClient()}
+                    environmentOpen
+                    onExecute={async () => undefined}
+                    onOpenAgents={noop}
+                    onOpenChanges={noop}
+                    onOpenGit={noop}
+                    onOpenPullRequests={noop}
+                    onOpenRoutine={noop}
+                    onOpenThreadPullRequest={noop}
+                    onOpenUsageDashboard={noop}
+                    onCreatePullRequest={noop}
+                    project={CODE_PROJECT}
+                    projectClient={codeProjectClient()}
+                    pullRequestReviewClient={pullRequestReviewClient()}
+                    sourceClient={codeSourceClient()}
+                    sources={CODE_SOURCES}
+                    tab={CODE_TAB}
+                    threadMove={{ hostName: "Studio", isThisComputer: true }}
+                    linkedIssues={CODE_LINKED_ISSUES}
+                    onLinkIssue={async () => undefined}
+                    onOpenThreadPage={noop}
+                    onUnlinkIssue={async () => undefined}
+                    threadIssues={CODE_TOUCHED_ISSUES}
+                    threadPullRequests={CODE_THREAD_PULL_REQUESTS}
+                    usageDashboardClient={threadUsageClient()}
+                  >
+                    {null}
+                  </CodeThreadEnvironment>
+                </ThreadSubagentsContext>
+              </PullRequestActionsContext.Provider>
+            </TrackerReferenceProvider>
           </div>
         </Pane>
       );

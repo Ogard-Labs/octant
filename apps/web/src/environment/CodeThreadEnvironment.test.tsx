@@ -667,6 +667,38 @@ describe("CodeThreadEnvironment", () => {
     expect(screen.getByTestId("code-workspace-content")).toBeVisible();
   });
 
+  it("says what is left to commit before what is left to push once the changes count the whole branch", async () => {
+    const branchChanges = {
+      baseRef: "origin/main",
+      changedFileCount: 14,
+      insertions: 368,
+      deletions: 234,
+    };
+    const environment = (observation: CodeEnvironmentObservation) => (
+      <CodeThreadEnvironment
+        environmentOpen
+        project={codeProject()}
+        projectClient={projectClient(observation)}
+        tab={codeTab()}
+      >
+        <div />
+      </CodeThreadEnvironment>
+    );
+    const first = render(
+      environment({ ...readyObservation(), branchChanges, changedFileCount: 3, commitsAhead: 2 }),
+    );
+    await openEnvironment();
+    expect(await screen.findByText("3 to commit")).toBeVisible();
+    expect(screen.queryByText("2 to push")).toBeNull();
+    expect(screen.getByTitle(/, 3 to commit, 2 to push$/)).toBeVisible();
+    first.unmount();
+    render(
+      environment({ ...readyObservation(), changes: "clean", branchChanges, commitsAhead: 2 }),
+    );
+    await openEnvironment();
+    expect(await screen.findByText("2 to push")).toBeVisible();
+  });
+
   it("shows the command directory even without edit permission and copies each checkout location separately", async () => {
     const user = userEvent.setup();
     const observation = {

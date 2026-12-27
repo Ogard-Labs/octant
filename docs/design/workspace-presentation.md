@@ -1880,7 +1880,8 @@ technology.
      the worktree.
    - The **branch's row** names the branch, or `Detached` and the commit's first
      seven characters with the whole of it in the tooltip and the spoken name.
-     It says `N to push` when the branch is ahead, and ends with **Commit or
+     It says `N to commit` while files are not committed, else `N to push` when
+     the branch is ahead, both in the tooltip, and ends with **Commit or
      push** (for changes or a named branch) and **More Git actions**, a "…"
      menu holding what a person does now and then: the branch's own actions,
      New thread in this Project, Delivery destinations, and the Project's pull
@@ -1891,14 +1892,22 @@ technology.
      for credentials, a time-out or a missing remote
      ([Background fetch and pull](code-worktrees.md#background-fetch-and-pull)).
      Both only when true.
-   - **Changes** opens Review and says what is uncommitted: `4 files +128 −34`,
-     with a real minus sign, the added side in the passing ink, the removed side
-     in the failing ink and a side with nothing on it muted. The files and lines
-     are those a turn's own list of changes counts: the lines of files not yet
-     added to Git are in the total, and a new folder counts as the files in it.
-     A binary file has no lines, so where files changed and both sides are zero,
-     or no lines were counted, the row says `4 files` and never "+0 −0"; with
-     neither files nor lines counted it says **Uncommitted**. To keep the
+   - **Changes** opens Review and says what the thread's branch changed against
+     its base, committed and uncommitted together: `Changes vs origin/main
+     +368 −234`, with a real minus sign, the added side in the host's green, the
+     removed side in its red and a side with nothing on it muted (maintainer
+     request, 2026-12-27: a thread that commits as it goes read "None" while its
+     work was all there). The base is the branch the thread's pull request would
+     propose; the host counts from where the two parted, with local Git alone,
+     and prefers the remote's copy of it as the background fetch left it. Where
+     no base is known, on an older host, and where the edits undo the commits,
+     the row says what is uncommitted instead: `4 files +128 −34`. The files and
+     lines are those a turn's own list of changes counts: the lines of files not
+     yet added to Git are in the total, and a new folder counts as the files in
+     it. A binary file has no lines, so where files changed and both sides are
+     zero, or no lines were counted, the row says `4 files` and never "+0 −0";
+     with neither files nor lines counted it says **Uncommitted**, and a branch
+     that changed nothing says **None** and opens nothing. To keep the
      reading quick the host counts the lines of at most 200 new files, 2 MB each
      and 8 MB in all, reads a binary one only far enough to know it is binary,
      and gives a second to list the files in new folders; a folder it could not
@@ -1906,14 +1915,15 @@ technology.
      could not be read, a muted line under the row says **Lines not counted ·
      Some new files**, with the bound in its tooltip. The row reads the
      checkout's one Git status observation, on opening the thread and after each
-     settled turn. Its name says all of it in words ("Changes, 4 files, 128
-     lines added, 34 lines removed. Open Review"). While the host is still
+     settled turn. Its name says all of it in words ("Changes, 14 files, 368
+     lines added, 234 lines removed against origin/main, 3 files not committed.
+     Open Review"). While the host is still
      reconnecting the checkout after a restart the row says
      `Connecting repository…`, and it keeps `Repository unavailable`, with the
      reason in words, for a checkout that cannot be read.
    - The thread's **pull requests**, then **Create pull request** where it is
      offered (a named branch with no open request of its own), then the thread's
-     **issues**, its **Linked issues** and, in Code, its **Sources**: the image
+     **issues** and, in Code, its **Sources**: the image
      attachments behind a count, one 20px thumbnail and filename per line. A
      Chat shows its counts here (Turns, Attachments, Sources) and leaves out one
      whose value is none; **Memory** appears only when unavailable.
@@ -2127,22 +2137,29 @@ settle before it dispatches.
 **The thread's pull requests.** After Changes come
 up to 50 requests linked to this thread, open and draft first, then merged, then closed.
 Each group runs newest first. A [stack](#pull-requests-and-issues) keeps its
-layers together, bottom first, joined by a line. Past ten, the rest fold
-behind **Show more (n)**, which becomes **Show less**.
+layers together, bottom first, joined by a line. Past five, the rest fold
+behind **Show more (n)**, which becomes **Show less**; a sixth alone stays,
+since folding one row away saves no room.
 
-Each row leads with the state glyph, the full number and up to two title
-lines. The metadata wraps to keep the state, stack position and parent,
-review, readiness, freshness and added and removed line counts readable.
-A queued request reads **Merging** and an auto-merging one **Merges when
-ready**. Both keep the open glyph.
+Each row is two lines (maintainer request, 2026-12-27). The first leads with
+the state's own glyph in the host's colour, the number in the meta ink and the
+title, cut at its end; the second says the state in a word in that colour, the
+place in a stack and its parent, the review, the checks, and at its end the
+added and removed lines and the next action. The states are the host's: open
+green, draft grey, merged purple, closed red, and **Queued** in amber with the
+merge queue's glyph for one in the queue. An auto-merging one keeps the open
+glyph and reads **Merges when ready**. The second line breaks when the panel is
+narrow rather than lose a word. What a row's own button says is not said again:
+one that offers **Merge** leaves out "Approved" and "Ready to merge", and one in
+the queue leaves out its review. "No review" is only in the row's name.
 
-An open or draft request gets a separate line for its checks and the next
-action. Show one checks glyph and the result in words. When individual runs
-are available, this opens their popover. Show passed/total in tabular digits
-until all counted checks pass, excluding skipped, neutral and cancelled
-checks. Allow the action to wrap before clipping the reading. The row's name
-says the state, the checks, the counts and the lines in words, so colour is
-never the only sign. The host sends each of these facts only when its refresh
+An open or draft request shows one checks glyph and the result in words:
+**Passing**, `2 failing`, or `1 of 54 running`. When individual runs are
+available, this opens their popover. Without them, show passed/total in tabular
+digits until all counted checks pass, excluding skipped, neutral and cancelled
+checks. The whole row opens the request; the checks, the next action and the "…"
+menu are controls of their own above it. The row's name says the state, the
+checks, the counts and the lines in words, so colour is never the only sign. The host sends each of these facts only when its refresh
 read it: the line counts and checks come with the list read, auto-merge with it
 and with the single-pull-request read, and the merge queue from one read-only
 GraphQL query per refreshed repository through the same `gh`, on the same
@@ -2182,17 +2199,29 @@ one offers no step (maintainer decision, 2026-11-24).
 The Project's own open pull requests stay under Delivery (maintainer request,
 2026-11-16).
 **The thread's issues.** Under its pull requests come
-every GitHub and Linear issue the thread's tool calls created, commented on,
-edited, closed or reopened, open ones first, then finished ones (closed, done,
-canceled), each newest first, in the same row recipe: an open or finished mark,
-the title, then the repository or "Linear", the reference (#3, ENG-991) and the
-state the latest call reported. Past ten the rest fold behind "Show more (n)".
+the issues the thread is linked to, then every other GitHub and Linear issue its
+tool calls created, commented on, edited, closed or reopened, open ones first,
+then finished ones (closed, done, canceled), each newest first. The row is the
+pull request's two lines: the host's issue glyph (an open circle in green, a
+checked one in purple once completed, a struck one in grey when it was not
+planned), up to two lines of title, then the state in its colour, the reference
+(#3, ENG-991), the repository and **Linked**. An issue both linked and written
+to is one row. Past five the rest fold as pull requests do.
+A link holds no title or state, so the window asks the connected tracker for
+each linked issue, at most ten, through the same reading the chips in a message
+use, when the card opens and again after a tool call wrote to an issue
+(maintainer request, 2026-12-27; the count behind a **Linked issues** row said
+neither what they were nor how they stood). Until it answers, and where no
+tracker is connected, the row says the reference alone. An issue on another
+GitHub host is never asked for on github.com. The others say what the latest
+call reported and ask nothing. A linked row's "…" menu holds **Linked issues…**,
+the dialog that links and unlinks; **Link an issue…** stands under Add….
 A row opens the issue's page outside Octant: a GitHub address is built from the
 repository and number, and a Linear one is the address the call's result gave,
 so a Linear issue without one is a plain row. The host lists a GitHub issue only
 in the thread's own repository or one the window's pull-request reading already
 covers and only while GitHub is not revoked, and a Linear issue only while
-Linear is switched on and connected on this host, which it reads locally; the
+Linear is switched on and connected on this host, which it reads locally; that
 list reaches no forge (maintainer decisions, 2026-11-23 and 2026-11-24).
 
 On the phone, a thread's header button (Views and panes) is the one way to
@@ -3082,13 +3111,15 @@ Git cleanup.
 ## What's new card and announcement
 
 After an update the person chose finishes applying, the full sidebar shows one
-small flat card at its foot, above the profile row where one shows. A 64px band carries the Octant
-aperture on a soft wash of the theme's ink with a hint of the accent, so the
-card is depth and not an accent banner. Under it sit a "New · v{version}" line,
-the notes' first line as a one-line strong headline, the next paragraph as a
-muted two-line summary, and a quiet "Find out what's new" button with a
-trailing arrow that opens the notes dialog. A "Dismiss" icon button sits top
-right. Either one acknowledges
+small card at its foot, above the profile row where one shows. It has three
+lines: "New in Octant" in the accent text ink, the notes' first line as a strong
+headline, and how many changes the notes list ("5 changes", or "See what's new"
+for notes without a list) with an arrow. The accent glows from the card's lower
+corner, where a large Octant aperture is cut off by its edges. Pressing the card
+anywhere opens the notes dialog; a "Dismiss" icon button sits top right. It
+shows no version and no summary (maintainer decision, 2026-12-27: a picture band
+with a cut-off paragraph under it was twice as tall and said less). Either
+answer acknowledges
 the update, so the card shows once. Octant remembers which notes were
 acknowledged as well as the version, and an update that brings the same notes
 shows no card: "New" over words already read taught people to dismiss it. A
@@ -3105,8 +3136,7 @@ with Octant and reading them contacts no network, and an outline Close stands
 16px under it, as in every dialog. The name once stood as a second bold
 heading under the title, every gap was 12px, and the sentence about how notes
 arrive stood among the release's own words, so the dialog read as five loose
-lines. The notes are the release's own text and are never fetched; a card
-reads a list as its items one after another.
+lines. The notes are the release's own text and are never fetched.
 
 A release may bundle announcements beside its notes: one to five, shown in a
 row. They replace the card as a modal dialog laid out as a poster: a 200px

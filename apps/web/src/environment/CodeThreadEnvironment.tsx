@@ -792,7 +792,6 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
       />
     ),
   ].filter((row) => row !== null);
-  const linkedIssueCount = props.linkedIssues?.length ?? 0;
   const sourceCount = props.sources?.length ?? 0;
 
   return (
@@ -810,6 +809,13 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                   <BranchRow
                     branch={readyObservation.branch}
                     commitsAhead={commitsAhead}
+                    filesToCommit={
+                      // An older host's Changes row already counts them.
+                      readyObservation.branchChanges === undefined ||
+                      readyObservation.changes === "clean"
+                        ? undefined
+                        : readyObservation.changedFileCount
+                    }
                     menu={gitMenuButton}
                     onCommitOrPush={
                       offersCommitOrPush || commitsAhead !== undefined ? props.onOpenGit : undefined
@@ -903,16 +909,14 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
                 )}
               </>
             )}
-            <EnvironmentThreadIssues issues={props.threadIssues} onOpen={props.onOpenThreadPage} />
-            {linkedIssueCount > 0 && props.onLinkIssue !== undefined ? (
-              <EnvironmentRow
-                ariaLabel={`Linked issues, ${String(linkedIssueCount)}`}
-                detail={String(linkedIssueCount)}
-                icon={Link}
-                label="Linked issues"
-                onClick={() => setLinkedIssuesOpen(true)}
-              />
-            ) : null}
+            <EnvironmentThreadIssues
+              issues={props.threadIssues}
+              linkedIssues={props.linkedIssues}
+              onManageLinked={
+                props.onLinkIssue === undefined ? undefined : () => setLinkedIssuesOpen(true)
+              }
+              onOpen={props.onOpenThreadPage}
+            />
             {sourceCount === 0 ? null : (
               <EnvironmentGroup icon={Paperclip} summary={String(sourceCount)} title="Sources">
                 <CodeAttachmentGallery
@@ -1127,21 +1131,28 @@ function branchLabel(branch: CheckoutBranch): string {
 function BranchRow(props: {
   readonly branch: CheckoutBranch;
   readonly commitsAhead: number | undefined;
+  /** Files not committed yet: they come before any push, so the row says them first. */
+  readonly filesToCommit: number | undefined;
   readonly menu: ReactNode;
   readonly onCommitOrPush: (() => void) | undefined;
 }) {
-  const { branch, commitsAhead } = props;
+  const { branch, commitsAhead, filesToCommit } = props;
   const label = branchLabel(branch);
-  const toPush = commitsAhead === undefined ? undefined : `${String(commitsAhead)} to push`;
+  const next = [
+    ...(filesToCommit === undefined || filesToCommit === 0
+      ? []
+      : [`${filesToCommit.toLocaleString("en")} to commit`]),
+    ...(commitsAhead === undefined ? [] : [`${String(commitsAhead)} to push`]),
+  ];
   const name = branch.kind === "named" ? `Branch ${label}` : `Detached HEAD at ${branch.oid}`;
   return (
     <EnvironmentItem group="branch">
       <EnvironmentRow
         icon={GitBranch}
         label={label}
-        title={branch.kind === "named" ? label : name}
+        title={[branch.kind === "named" ? label : name, ...next].join(", ")}
         {...(branch.kind === "named" ? {} : { spoken: `, ${name}` })}
-        {...(toPush === undefined ? {} : { detail: toPush })}
+        {...(next[0] === undefined ? {} : { detail: next[0] })}
       />
       {props.onCommitOrPush === undefined && props.menu === null ? null : (
         <div className="environment-item__actions">

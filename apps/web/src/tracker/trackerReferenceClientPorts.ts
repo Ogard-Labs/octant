@@ -103,6 +103,7 @@ export function createTrackerReferenceClientPorts(
                       url: detail.url,
                       state: linearStateToChipState(detail.state.type),
                       issueState: issueForgeState(detail.state.type),
+                      stateName: detail.state.name,
                     };
                   } catch (error) {
                     if (
@@ -130,6 +131,7 @@ export function createTrackerReferenceClientPorts(
                   url: row.url,
                   state: linearStateToChipState(row.state.type),
                   issueState: issueForgeState(row.state.type),
+                  stateName: row.state.name,
                 };
               } catch (error) {
                 if (error instanceof IntegrationClientFailure) {

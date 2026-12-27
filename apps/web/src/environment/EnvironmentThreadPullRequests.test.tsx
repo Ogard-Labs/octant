@@ -35,7 +35,7 @@ function summaries(
   return decodeThreadBoardPullRequestSummaries({ items, hiddenCount });
 }
 
-/** The state, review and changed lines read together, independently of checks. */
+/** The state, stack and review read together, apart from the checks and the lines. */
 function meta(text: string): HTMLElement {
   return screen.getByText(
     (_, element) =>
@@ -93,8 +93,10 @@ describe("EnvironmentThreadPullRequests", () => {
         name: "Pull request 1, Change 1, open, checks passing, ready to merge",
       }),
     ).toBeVisible();
-    expect(screen.getByText("Checks passing")).toBeVisible();
-    expect(meta("Open · Ready to merge")).toBeVisible();
+    expect(screen.getByText("Passing")).toBeVisible();
+    // The Merge button says it is ready; the words do not say it again.
+    expect(meta("Open")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Merge pull request #1" })).toBeVisible();
     expect(
       screen.getByRole("button", { name: "Pull request 2, Change 2, draft, checks failing" }),
     ).toBeVisible();
@@ -157,7 +159,7 @@ describe("EnvironmentThreadPullRequests", () => {
     expect(screen.queryByText(/more not shown/)).not.toBeInTheDocument();
   });
 
-  it("folds a thread's pull requests past ten behind Show more and back behind Show less", async () => {
+  it("folds a thread's pull requests past five behind Show more and back behind Show less", async () => {
     const user = userEvent.setup();
     const many = decodeThreadNavigationPullRequestSummaries({
       items: Array.from({ length: 16 }, (_, index) => summary(index + 1)),
@@ -165,13 +167,23 @@ describe("EnvironmentThreadPullRequests", () => {
     });
     render(<EnvironmentThreadPullRequests summaries={many} />);
 
-    expect(screen.getAllByRole("listitem")).toHaveLength(10);
+    expect(screen.getAllByRole("listitem")).toHaveLength(5);
     expect(screen.queryByText(/more not shown/)).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Show more (6)" }));
+    await user.click(screen.getByRole("button", { name: "Show more (11)" }));
     expect(screen.getAllByRole("listitem")).toHaveLength(16);
     expect(screen.getByText("2 more not shown")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Show less" }));
-    expect(screen.getAllByRole("listitem")).toHaveLength(10);
+    expect(screen.getAllByRole("listitem")).toHaveLength(5);
+  });
+
+  it("shows a sixth pull request rather than fold one row behind one row", () => {
+    const six = decodeThreadNavigationPullRequestSummaries({
+      items: Array.from({ length: 6 }, (_, index) => summary(index + 1)),
+      hiddenCount: 0,
+    });
+    render(<EnvironmentThreadPullRequests summaries={six} />);
+    expect(screen.getAllByRole("listitem")).toHaveLength(6);
+    expect(screen.queryByRole("button", { name: /^Show/ })).toBeNull();
   });
 
   it("offers each pull request's one next step: Resolve before Fix, Merge only when ready, none once merged", async () => {
@@ -331,13 +343,15 @@ describe("EnvironmentThreadPullRequests", () => {
         ])}
       />,
     );
-    expect(meta("Open +2,173 \u2212296")).toBeVisible();
-    expect(meta("Merged +0 \u22120")).toBeVisible();
+    const rows = screen.getAllByRole("listitem");
+    const lines = rows.map((row) => row.querySelector(".environment-diffstat"));
+    expect(lines[0]).toHaveTextContent("+2,173 \u2212296");
+    expect(lines[1]).toHaveTextContent("+0 \u22120");
     // A zero side keeps the muted ink; only a count with lines in it is coloured.
-    expect(meta("Merged +0 \u22120").querySelector("[class$='__deletions']")).toBeNull();
-    expect(meta("Open +2,173 \u2212296").querySelector("[class$='__deletions']")).not.toBeNull();
+    expect(lines[0]?.querySelector('[data-diff-kind="deletion"]')).not.toBeNull();
+    expect(lines[1]?.querySelector("[data-diff-kind]")).toBeNull();
     // Absent is not zero: nothing is drawn.
-    expect(meta("Open")).toBeVisible();
+    expect(lines[2]).toBeNull();
     expect(
       screen.getByRole("button", {
         name: "Pull request 1, Change 1, open, 2,173 lines added, 296 removed",
@@ -370,7 +384,7 @@ describe("EnvironmentThreadPullRequests", () => {
     expect(screen.getByRole("button", { name: "Pull request 3, Change 3, merged" })).toBeVisible();
   });
 
-  it("says Merging or Merges when ready instead of Open, in the row and its name", () => {
+  it("says Queued or Merges when ready instead of Open, in the row and its name", () => {
     render(
       <EnvironmentThreadPullRequests
         onOpen={vi.fn()}
@@ -381,9 +395,9 @@ describe("EnvironmentThreadPullRequests", () => {
         ])}
       />,
     );
-    expect(meta("Merging")).toBeVisible();
+    expect(meta("Queued")).toBeVisible();
     expect(meta("Merges when ready")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Pull request 1, Change 1, merging" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Pull request 1, Change 1, queued" })).toBeVisible();
     expect(
       screen.getByRole("button", { name: "Pull request 2, Change 2, merges when ready" }),
     ).toBeVisible();
@@ -391,7 +405,7 @@ describe("EnvironmentThreadPullRequests", () => {
     expect(meta("Merged")).toBeVisible();
   });
 
-  it("marks a queued or auto-merging pull request as open, leaving Merging to its word", () => {
+  it("gives a queued pull request the merge queue's own mark, and an auto-merging one the open mark", () => {
     const { container } = render(
       <EnvironmentThreadPullRequests
         summaries={summaries([
@@ -401,9 +415,10 @@ describe("EnvironmentThreadPullRequests", () => {
       />,
     );
     const marks = container.querySelectorAll(".environment-thread-pr__state");
-    expect(marks[0]?.getAttribute("data-pr-state")).toBe("open");
-    expect(marks[0]?.getAttribute("data-glyph")).toBe("pull-request");
+    expect(marks[0]?.getAttribute("data-pr-state")).toBe("queued");
+    expect(marks[0]?.getAttribute("data-glyph")).toBe("pull-request-queued");
     expect(marks[1]?.getAttribute("data-pr-state")).toBe("open");
+    expect(marks[1]?.getAttribute("data-glyph")).toBe("pull-request");
   });
 
   it("says one line added, not one lines", () => {
@@ -418,7 +433,7 @@ describe("EnvironmentThreadPullRequests", () => {
     ).toBeVisible();
   });
 
-  it("gives the checks and next step their own line without repeating status in the title", () => {
+  it("keeps the checks and the next step beside the row's button, not in it", () => {
     render(
       <EnvironmentThreadPullRequests
         onOpen={vi.fn()}
@@ -431,13 +446,13 @@ describe("EnvironmentThreadPullRequests", () => {
         ])}
       />,
     );
-    const failed = screen.getByText("Checks failing");
+    const failed = screen.getByText("Failing");
     expect(failed.closest("button")).toBeNull();
     expect(screen.getByText("3/9")).toBeVisible();
-    expect(screen.getAllByText("Checks passing")).toHaveLength(1);
+    expect(screen.getAllByText("Passing")).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Merge pull request #2" })).toBeVisible();
-    expect(screen.getByRole("button", { name: /^Pull request 2,/ })).not.toHaveTextContent(
-      "Checks passing",
+    expect(screen.getByRole("button", { name: /^Pull request 2,/ })).toHaveTextContent(
+      /^#2\s*Change 2$/,
     );
   });
 
@@ -478,8 +493,7 @@ describe("EnvironmentThreadPullRequests", () => {
     );
     expect(container.querySelectorAll("button button")).toHaveLength(0);
 
-    expect(screen.getByText("23/25")).toBeVisible();
-    expect(screen.getAllByText("Checks running")).toHaveLength(1);
+    expect(screen.getByText("2 of 25 running")).toBeVisible();
     await user.click(
       screen.getByRole("button", { name: "Checks for pull request #431: 2 of 25 running" }),
     );
