@@ -101,7 +101,7 @@ export function decideCoordinatorRole(input: {
   if (!input.thread.projectActive) {
     return {
       status: "refused",
-      message: "Only a thread of an active Code Project can coordinate.",
+      message: "Choose a thread in an active Project that supports coordinators.",
     };
   }
   if (input.thread.startedByCoordinator) {
@@ -114,7 +114,7 @@ export function decideCoordinatorRole(input: {
   if (input.coordinatorsInProject >= limit) {
     return {
       status: "refused",
-      message: `A Code Project may have at most ${String(limit)} coordinators, the number set in Settings.`,
+      message: `A Project may have at most ${String(limit)} coordinators, the number set in Settings.`,
     };
   }
   return { status: "allowed" };

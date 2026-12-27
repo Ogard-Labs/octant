@@ -464,7 +464,9 @@ describe("continuing a thread on the account it was handed to", () => {
         work: { listTurns: () => [stoppedWorkTurn(), stoppedWorkTurn(ids.session)] },
       }),
     ).toBe("A newer message took the thread's next turn.");
-    expect(await detail(workStop, { workEnabled: false })).toBe("Work is turned off on this host.");
+    expect(await detail(workStop, { workEnabled: false })).toBe(
+      "Folder threads are turned off on this host.",
+    );
     expect(
       await detail(workStop, {
         work: { readThread: () => workThread({ completionConfirmed: true }) },
@@ -517,7 +519,7 @@ describe("continuing a thread on the account it was handed to", () => {
             state: "failed",
             failure: {
               category: "unauthorized",
-              message: "Code turn admission is no longer current.",
+              message: "Turn admission is no longer current.",
             },
           }
         : {

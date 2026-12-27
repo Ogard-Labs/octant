@@ -1266,15 +1266,15 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
     ) => {
       const thread = persistence.readCodeThread(threadId);
       if (thread === undefined || !(await canAccessCodeProject(windowId, thread.projectId))) {
-        throw new Error("Code checkout is unauthorized.");
+        throw new Error("Checkout is unauthorized.");
       }
       const reach = threadReachesCheckout(thread, checkoutId, "git-and-review");
       if (!reach.reachable) {
-        throw new Error("Code checkout is not reachable from this thread.");
+        throw new Error("Checkout is not reachable from this thread.");
       }
       const checkout = persistence.readCodeCheckout(checkoutId);
       if (checkout === undefined || String(checkout.repositoryId) !== String(reach.repositoryId)) {
-        throw new Error("Code checkout is unavailable.");
+        throw new Error("Checkout is unavailable.");
       }
       const root = await roots.resolve(
         windowId,
@@ -1284,7 +1284,7 @@ export function wireCodeTooling(deps: CodeToolingDependencies) {
         signal,
       );
       if (root === undefined) {
-        throw new Error("Code checkout root is unavailable.");
+        throw new Error("Checkout root is unavailable.");
       }
       const memberReceipt =
         checkout.kind === "managed-worktree"

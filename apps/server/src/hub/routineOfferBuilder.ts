@@ -114,7 +114,7 @@ export function createRoutineOfferAuthor(deps: RoutineOfferDependencies) {
           revisionId: deps.uuid(),
           revision: 1,
           mode: "work",
-          summary: `A new Work thread in ${project.name} for each run, from a routine offered by the hub.`,
+          summary: `Each run of this routine from the hub starts a new thread in ${project.name}.`,
           confirmed: true,
           confirmedBy: deps.actorId,
           confirmedAt: now,

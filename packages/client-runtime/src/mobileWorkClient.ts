@@ -1,3 +1,4 @@
+import { NEW_THREAD_TITLE } from "@octant/domain/thread-type-labels";
 import type { MobileCodeProjectOption } from "./mobileCodeCreateClient";
 import { postWithTypedClaim } from "./typedClaim";
 import {
@@ -89,7 +90,7 @@ function workRow(hostId: string, thread: WorkThread, coordinator?: boolean): Mob
 
 function titleFromPrompt(prompt: string): string {
   const line = prompt.replace(/\s+/g, " ").trim();
-  if (line.length === 0) return "New work";
+  if (line.length === 0) return NEW_THREAD_TITLE;
   if (line.length <= 72) return line;
   return `${line.slice(0, 71).trimEnd()}…`;
 }
@@ -262,7 +263,7 @@ export async function createMobileScratchProject(
   input: MobileScratchInput & { readonly projectType?: "code" },
 ): Promise<MobileScratchProjectCreateResult<MobileCodeProjectOption | MobileWorkProjectOption>> {
   const trimmed = input.title.replace(/\s+/g, " ").trim();
-  const title = trimmed.length === 0 ? "New work" : trimmed.slice(0, 200);
+  const title = trimmed.length === 0 ? NEW_THREAD_TITLE : trimmed.slice(0, 200);
   const projectId = decodeProjectId(input.projectId ?? globalThis.crypto.randomUUID());
   const command = decodeProjectCommand({
     kind: "create-scratch-project",
@@ -445,7 +446,7 @@ export async function fetchMobileWorkProjects(
   if (!response.ok) {
     throw new MobileInboxFailure(
       response.status === 403 ? "rejected" : "unavailable",
-      "Could not load Work projects from the host.",
+      "Could not load Projects from the host.",
     );
   }
   let local: ReadonlyArray<MobileWorkProjectOption>;
@@ -514,24 +515,24 @@ export async function loadMobileWorkThread(
   });
   if (single.status !== 404) {
     if (single.status === 400) {
-      throw new MobileInboxFailure("unavailable", "Work thread is not available on this host.");
+      throw new MobileInboxFailure("unavailable", "This thread is not available on this host.");
     }
     return (
       await decodeJson(
         single,
         decodeHostAnswer(WorkThreadView),
-        "Could not load the Work thread from the host.",
+        "Could not load the thread from the host.",
       )
     ).thread;
   }
   const bootstrap = await decodeJson(
     await transport.authenticatedFetch({ method: "GET", path: "/api/work/threads/bootstrap" }),
     decodeHostAnswer(WorkThreadBootstrap),
-    "Could not load Work threads from the host.",
+    "Could not load threads from the host.",
   );
   const thread = bootstrap.threads.find((entry) => String(entry.id) === threadId);
   if (thread === undefined) {
-    throw new MobileInboxFailure("unavailable", "Work thread is not available on this host.");
+    throw new MobileInboxFailure("unavailable", "This thread is not available on this host.");
   }
   return thread;
 }
@@ -547,10 +548,13 @@ export async function loadMobileWorkTranscript(
       path: `/api/work/turns/transcript/${encodeURIComponent(threadId)}`,
     }),
     decodeHostAnswer(WorkThreadTranscript),
-    "Could not load the Work transcript from the host.",
+    "Could not load the transcript from the host.",
   );
   if (String(transcript.threadId) !== threadId) {
-    throw new MobileInboxFailure("unavailable", "Work transcript identity mismatch.");
+    throw new MobileInboxFailure(
+      "unavailable",
+      "The host returned the transcript for a different thread.",
+    );
   }
   return transcript;
 }
@@ -602,10 +606,13 @@ export async function loadMobileWorkTurns(
   const window = await decodeJson(
     response,
     decodeHostAnswer(WorkThreadTranscriptWindow),
-    "Could not load the Work transcript from the host.",
+    "Could not load the transcript from the host.",
   );
   if (String(window.threadId) !== threadId) {
-    throw new MobileInboxFailure("unavailable", "Work transcript identity mismatch.");
+    throw new MobileInboxFailure(
+      "unavailable",
+      "The host returned the transcript for a different thread.",
+    );
   }
   return {
     turns: window.turns,
@@ -650,7 +657,7 @@ export async function followMobileWorkTurns(input: {
   if (!response.ok) {
     throw new MobileInboxFailure(
       response.status === 403 ? "rejected" : "unavailable",
-      "Could not follow the Work turn on the host.",
+      "Could not follow the turn on the host.",
     );
   }
   input.onHeard?.();
@@ -696,7 +703,7 @@ export async function sendMobileWorkTurn(input: {
   if (input.thread.bindingRevisionId === undefined) {
     throw new MobileInboxFailure(
       "unavailable",
-      "This Work thread has no bound folder; continue it on the host.",
+      "This thread has no linked folder. Continue it on the host.",
     );
   }
   let command: StartWorkThreadTurnCommand;
@@ -732,7 +739,7 @@ export async function sendMobileWorkTurn(input: {
         : { computerUseDestination: input.computerUseDestination }),
     });
   } catch {
-    throw new MobileInboxFailure("unavailable", "The Work turn could not be prepared.");
+    throw new MobileInboxFailure("unavailable", "The turn could not be prepared.");
   }
   const response = await postWithTypedClaim(command, (body) =>
     input.transport.authenticatedFetch({
@@ -755,16 +762,16 @@ export async function sendMobileWorkTurn(input: {
     }
     throw new MobileInboxFailure(
       response.status === 403 ? "rejected" : "unavailable",
-      "The Work turn could not be started on the host.",
+      "The turn could not be started on the host.",
     );
   }
   const result = await decodeJson(
     response,
     decodeHostAnswer(WorkTurnLookupResult),
-    "The Work turn could not be started on the host.",
+    "The turn could not be started on the host.",
   );
   if (result.kind !== "accepted") {
-    throw new MobileInboxFailure("unavailable", "The host did not accept the Work turn.");
+    throw new MobileInboxFailure("unavailable", "The host did not accept the turn.");
   }
   return result.turn;
 }
@@ -800,7 +807,7 @@ async function createWorkThreadOnHost(input: {
 }): Promise<WorkThread> {
   const title = input.title.trim();
   if (title.length === 0) {
-    throw new MobileInboxFailure("unavailable", "Work title is required.");
+    throw new MobileInboxFailure("unavailable", "Enter a thread title.");
   }
   const threadId = input.threadId ?? globalThis.crypto.randomUUID();
   const response = await input.transport.authenticatedFetch({
@@ -826,7 +833,7 @@ async function createWorkThreadOnHost(input: {
   if (!response.ok) {
     throw new MobileInboxFailure(
       response.status === 403 ? "rejected" : "unavailable",
-      "Could not create a Work thread on the host.",
+      "Could not create a thread on the host.",
     );
   }
   let result: WorkThreadCommandResult;
@@ -835,14 +842,17 @@ async function createWorkThreadOnHost(input: {
   } catch {
     throw new MobileInboxFailure(
       "unavailable",
-      "Work create returned an invalid response from the host.",
+      "The host returned an invalid response when creating the thread.",
     );
   }
   if ("category" in result) {
     throw new MobileInboxFailure("unavailable", result.message);
   }
   if (result.kind !== "thread-created") {
-    throw new MobileInboxFailure("unavailable", "Host did not confirm Work thread creation.");
+    throw new MobileInboxFailure(
+      "unavailable",
+      "The host did not confirm that the thread was created.",
+    );
   }
   return result.thread;
 }
@@ -939,7 +949,7 @@ export async function createMobileWorkFromPrompt(input: {
   } catch (cause) {
     throw new MobileInboxFailure(
       cause instanceof MobileInboxFailure ? cause.category : "unavailable",
-      "The Work thread was created, but its first turn could not start. Open it and send again.",
+      "The thread was created, but its first turn could not start. Open it and send again.",
     );
   }
   return row;
@@ -971,7 +981,7 @@ export async function listMobileWorkRequests(
   const list = await decodeJson(
     asked.status === 400 ? await read(false) : asked,
     decodeHostAnswer(WorkRequestList),
-    "Could not load the Work thread's requests from the host.",
+    "Could not load the thread's requests from the host.",
   );
   return list.requests.filter(
     (request) => request.status === "pending" && String(request.threadId) === thread.threadId,
@@ -1056,7 +1066,7 @@ async function sendWorkRequestCommand(
   } catch {
     // Work request text refuses paths and links, so a typed answer holding
     // one is refused before it is sent, in words the person can act on.
-    return { status: "refused", message: "The answer contains text that Work cannot deliver." };
+    return { status: "refused", message: "The answer contains text that cannot be sent." };
   }
   const response = await transport.authenticatedFetch({
     method: "POST",
@@ -1104,7 +1114,7 @@ export async function loadMobileWorkCoordinator(
       path: `/api/work/coordinator/${encodeURIComponent(String(validated))}`,
     }),
     decodeHostAnswer(WorkCoordinatorViewSchema),
-    "Work coordinator state could not be loaded from the host.",
+    "Could not load the coordinator from the host.",
   );
 }
 
@@ -1146,7 +1156,7 @@ export async function designateMobileWorkCoordinator(
       contentType: "application/json",
     }),
     decodeHostAnswer(WorkCoordinatorCommandOutcomeSchema),
-    "Work coordinator designation could not be updated on the host.",
+    "Could not update the coordinator on the host.",
   );
 }
 

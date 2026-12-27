@@ -1730,7 +1730,7 @@ export class AgentPluginMcpSessionManager {
       target.scope.projectId !== null &&
       target.scope.threadId !== null;
     if (editor && (!documentTurn || !target.userAdded)) {
-      throw new Error("Google document tools require a connected Work or Code Project.");
+      throw new Error("Google document tools require a connected Project with a folder.");
     }
     const withSecrets =
       target.userAdded && this.#resolveUserAddedSecrets !== undefined

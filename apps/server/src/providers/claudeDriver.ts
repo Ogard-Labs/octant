@@ -856,7 +856,7 @@ export function claudeArtifactCallRefusal(input: {
     // would; only the login keychain folder is never the model's to name.
     const action = typeof input.input.action === "string" ? input.input.action : "publish";
     if (input.readOnly === true && !CLAUDE_ARTIFACT_READ_ACTIONS.has(action)) {
-      return "Chat and Plan only read Claude artifacts; publishing one needs a Work or Code thread outside Plan.";
+      return "This thread can only read Claude artifacts. Publishing or deleting them requires folder access outside Plan.";
     }
     const filePath = input.input.file_path;
     if (typeof filePath === "string" && claudeToolPathIsInKeychainFolder(filePath)) {
@@ -1470,7 +1470,7 @@ export const CLAUDE_ATTACHMENTS_READ_ONLY =
 
 /** Claude's message when Chat or Plan refuses a write into its own memory. */
 export const CLAUDE_MEMORY_WRITE_REFUSAL =
-  "Claude's memory is read-only in Chat and Plan. Save a memory from a Work or Code thread outside Plan.";
+  "To save a Claude memory, use a thread with folder access outside Plan.";
 
 /**
  * Why a file write into Claude's own memory is refused: in Chat and Plan the

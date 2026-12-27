@@ -139,7 +139,7 @@ export function presentAppleSimulatorLiveFrame(
     return {
       status: "setup",
       title: "Setting up Simulator",
-      message: "Discovering Xcode and Simulator destinations for this Code thread.",
+      message: "Finding Xcode and Simulator destinations for this thread.",
     };
   }
   if (
@@ -150,7 +150,7 @@ export function presentAppleSimulatorLiveFrame(
       status: "unavailable",
       reason: "thread-mismatch",
       title: "Simulator belongs to another thread",
-      message: "This live frame is bound to a different Code thread and checkout.",
+      message: "This live frame belongs to another thread and checkout.",
     };
   }
   const destination = selectLiveDestination(
@@ -185,7 +185,7 @@ export function presentAppleSimulatorLiveFrame(
       reason: "toolchain-missing",
       title: "Simulator is unavailable",
       message:
-        "Install or select Xcode and an iOS Simulator runtime on the Mac that owns this Code thread, then retry.",
+        "Install or select Xcode and an iOS Simulator runtime on the Mac that owns this thread, then retry.",
     };
   }
   if (destination?.state === "booting") {
@@ -231,7 +231,7 @@ export function presentAppleSimulatorLiveFrame(
     status: "unavailable",
     reason: "no-destination",
     title: "Simulator is unavailable",
-    message: "Boot a Simulator destination for this Code thread to open a live frame.",
+    message: "Boot a Simulator for this thread to open a live frame.",
   };
 }
 

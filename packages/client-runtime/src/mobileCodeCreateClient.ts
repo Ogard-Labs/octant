@@ -180,7 +180,7 @@ export async function fetchMobileCodeProjects(
     requireJson(
       await transport.authenticatedFetch({ method: "GET", path: "/api/projects/bootstrap" }),
       decodeHostAnswer(ProjectBootstrap),
-      "Could not load Code projects from the host.",
+      "Could not load Projects from the host.",
     ),
     serverProjectsRead ?? fetchMobileServerProjects(transport),
   ]);
@@ -225,7 +225,7 @@ async function executeCodeCommand(
       body: JSON.stringify(command),
     }),
     decodeHostAnswer(CodeCommandResult),
-    "Could not create the Code task on the host.",
+    "Could not create the thread on the host.",
   );
 }
 
@@ -236,7 +236,7 @@ function checkoutBaseBranch(checkout: CodeCheckoutIdentity): string {
   }
   throw new MobileInboxFailure(
     "unavailable",
-    "Select a repository branch on the host before starting a Code task.",
+    "Select a repository branch on the host before starting the thread.",
   );
 }
 
@@ -288,7 +288,7 @@ async function findCodeThreadForRetry(
         path: `/api/code/threads/${encodeURIComponent(threadId)}`,
       }),
       decodeHostAnswer(CodeThreadView),
-      "Could not reconcile the existing Code task.",
+      "Could not confirm the state of the existing thread.",
     );
   } catch (cause) {
     if (cause instanceof MobileInboxFailure && cause.category === "unavailable") return undefined;
@@ -309,7 +309,7 @@ async function findCodeOperationResultForRetry(input: {
     if (response.status === 404) return { started: false };
     throw new MobileInboxFailure(
       response.status === 403 ? "rejected" : "unavailable",
-      "Could not reconcile the existing Code operation.",
+      "Could not confirm the state of the existing operation.",
     );
   }
   const body = await response.text();
@@ -326,16 +326,13 @@ async function findCodeOperationResultForRetry(input: {
     try {
       frame = decodeLine(JSON.parse(trimmed));
     } catch {
-      throw new MobileInboxFailure(
-        "unavailable",
-        "The host returned invalid Code operation evidence.",
-      );
+      throw new MobileInboxFailure("unavailable", "The host returned invalid operation details.");
     }
     if (frame === undefined) continue;
     if (frame.threadId !== input.threadId || frame.operationId !== input.operationId) {
       throw new MobileInboxFailure(
         "unavailable",
-        "The host returned mismatched Code operation evidence.",
+        "The host returned details for a different operation.",
       );
     }
     if (frame.event.kind === "conversation-turn-started") started = true;
@@ -357,7 +354,7 @@ function codeCreationFailure(
   }
   return new MobileCodeCreationFailure(
     "unavailable",
-    "The Code task was created, but the next step could not complete.",
+    "The thread was created, but the next step could not complete.",
     retry,
   );
 }
@@ -378,10 +375,10 @@ function issueContextFields(input: {
 function requireCodePrompt(text: string): string {
   const prompt = text.trim();
   if (prompt.length === 0) {
-    throw new MobileInboxFailure("unavailable", "Describe the Code task before starting it.");
+    throw new MobileInboxFailure("unavailable", "Enter a message before starting the thread.");
   }
   if (new TextEncoder().encode(prompt).byteLength > MAX_CODE_OPERATION_TEXT_BYTES) {
-    throw new MobileInboxFailure("rejected", "Code prompts must be at most 64 KiB.");
+    throw new MobileInboxFailure("rejected", "Prompts must be at most 64 KiB.");
   }
   return prompt;
 }
@@ -419,7 +416,7 @@ async function openCodeThread(
   const settings = await requireJson(
     settingsRead.response,
     settingsRead.decode,
-    "Could not load Code settings from the host.",
+    "Could not load settings from the host.",
   );
   let thread: CodeThread | undefined;
   let checkout: CodeCheckoutIdentity | undefined;
@@ -433,7 +430,7 @@ async function openCodeThread(
       String(existing.thread.providerInstanceId) !== input.providerInstanceId ||
       String(existing.thread.modelId) !== input.modelId
     ) {
-      throw new MobileInboxFailure("rejected", "The existing Code task does not match this draft.");
+      throw new MobileInboxFailure("rejected", "The existing thread does not match this draft.");
     }
     thread = existing.thread;
     checkout = existing.checkout;
@@ -594,7 +591,10 @@ async function openCodeThread(
       checkout = prepared.checkout;
     } else {
       throw codeCreationFailure(
-        new MobileInboxFailure("unavailable", "The host did not confirm Code task creation."),
+        new MobileInboxFailure(
+          "unavailable",
+          "The host did not confirm that the thread was created.",
+        ),
         retry,
       );
     }
@@ -709,7 +709,7 @@ export async function createMobileCodeFromPrompt(input: {
       ) {
         throw new MobileCodeCreationFailure(
           "unavailable",
-          "The existing Code provider turn did not complete successfully.",
+          "The existing turn did not complete successfully.",
           retry,
         );
       }
@@ -718,7 +718,7 @@ export async function createMobileCodeFromPrompt(input: {
     if (reconciled.started) {
       throw new MobileCodeCreationFailure(
         "unavailable",
-        "The existing Code provider turn is still being reconciled on the host.",
+        "The host is still checking the existing turn.",
         retry,
       );
     }
@@ -736,7 +736,7 @@ export async function createMobileCodeFromPrompt(input: {
         contentType: "text/plain; charset=utf-8",
       }),
       decodeHostAnswer(CodeEvidenceReference),
-      "The Code task was created, but its prompt could not be staged.",
+      "The thread was created, but the message could not be prepared.",
     );
     const attachmentIds =
       input.attach === undefined
@@ -765,12 +765,12 @@ export async function createMobileCodeFromPrompt(input: {
           }),
       ),
       decodeHostAnswer(CodeOperationResult),
-      "The Code task was created, but its first turn could not start.",
+      "The thread was created, but its first turn could not start.",
     );
     if (started.kind !== "provider-turn-state" || started.state !== "running") {
       throw new MobileInboxFailure(
         "unavailable",
-        "The Code task was created, but the provider did not start working.",
+        "The thread was created, but the provider did not start working.",
       );
     }
   } catch (cause) {

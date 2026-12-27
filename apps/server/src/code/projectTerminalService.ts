@@ -599,7 +599,7 @@ export class ProjectTerminalService {
           )
             return refused(
               "unavailable",
-              "Work server actions do not accept interactive terminal input.",
+              "Actions on this server do not accept interactive terminal input.",
             );
           // Every view of a shell answers a program's questions to the
           // terminal by itself. The shell gets the answer of whoever typed
@@ -653,10 +653,7 @@ export class ProjectTerminalService {
   ): Promise<ProjectTerminalResult> {
     const authority = this.#authority(windowId, command.projectId);
     if (authority.kind !== "allowed" || authority.project.type !== "code")
-      return refused(
-        "unauthorized",
-        "Child source review requires this Code Project's local window.",
-      );
+      return refused("unauthorized", "Child source review requires this Project's local window.");
     const checkout = await this.#options
       .resolveActionCheckout?.(windowId, command.projectId, command.thread)
       .catch(() => undefined);
@@ -1155,7 +1152,7 @@ export class ProjectTerminalService {
       command.program === "provider" &&
       (action !== undefined || command.workThreadId === undefined)
     )
-      return refused("unavailable", "A provider terminal opens only for a Work thread.");
+      return refused("unavailable", "A provider terminal is available only in a folder thread.");
     if (command.program === "provider" && authority.kind === "allowed-on-server")
       return refused(
         "unavailable",
@@ -1518,7 +1515,7 @@ export class ProjectTerminalService {
     if (work && !serverWorkShellAllowed(authority.server))
       return refused(
         "unavailable",
-        "Under Strict, turn on this Work Project's Developer tools to open your terminal.",
+        "Under Strict, turn on Developer tools for this Project to open its terminal.",
       );
     if (command.folder !== undefined || (work && command.workThreadId !== undefined)) {
       return refused("unavailable", "That folder is not one of this Project's folders.");
@@ -1544,7 +1541,7 @@ export class ProjectTerminalService {
     if (!deviceStillCurrent())
       return refused("authority-revoked", "This device session is no longer current.");
     if (work && !current())
-      return refused("authority-revoked", "This Work Project's server or window binding changed.");
+      return refused("authority-revoked", "This Project's server or window binding changed.");
     const login = authority.server.login();
     if (login === undefined) {
       return refused(
@@ -1858,7 +1855,7 @@ export class ProjectTerminalService {
       return {
         kind: "refused",
         reason: "unavailable",
-        message: "Only a Work or Code Project has a Project terminal.",
+        message: "A Project needs a folder to open a terminal.",
       };
     }
     if (project.lifecycle !== "active") {

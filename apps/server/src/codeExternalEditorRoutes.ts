@@ -345,8 +345,5 @@ function positive(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 }
 function failure(category: string, status: number): Response {
-  return Response.json(
-    { category, message: "Code external editor target is unavailable." },
-    { status },
-  );
+  return Response.json({ category, message: "External editor target is unavailable." }, { status });
 }

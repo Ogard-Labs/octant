@@ -1061,7 +1061,7 @@ describe("Chat routes", () => {
     // refused by the attachment's own read before anything is drawn.
     read.mockClear();
     readAttachment.mockRejectedValueOnce(
-      new ChatServiceError({ category: "invalid", message: "Chat attachment is not available." }),
+      new ChatServiceError({ category: "invalid", message: "Attachment is not available." }),
     );
     expect((await ask("?size=small"))?.status).toBe(400);
     expect(read).not.toHaveBeenCalled();
@@ -1424,7 +1424,7 @@ describe("Chat routes", () => {
     const readWindow = vi.fn(() => {
       throw new ChatServiceError({
         category: "stale",
-        message: "That Chat message is no longer part of this conversation.",
+        message: "That message is no longer part of this conversation.",
       });
     });
     const route = routeFixture({ readWindow });

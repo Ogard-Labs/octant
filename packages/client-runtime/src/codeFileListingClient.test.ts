@@ -133,7 +133,7 @@ describe("code file listing client", () => {
   it("returns a typed failure result rather than throwing", async () => {
     const failed = {
       status: "failed",
-      failure: { category: "unavailable", message: "Code file listing is unavailable." },
+      failure: { category: "unavailable", message: "File listing is unavailable." },
     };
     const result = await client(
       vi.fn(async () => Response.json(failed)) as unknown as typeof globalThis.fetch,

@@ -1026,7 +1026,7 @@ describe("Work thread routes", () => {
       throw {
         failure: {
           category: "stale",
-          message: "Work thread changed; reload and retry.",
+          message: "Thread changed. Reload and try again.",
         },
       };
     });
@@ -1048,7 +1048,7 @@ describe("Work thread routes", () => {
     expect(response?.status).toBe(409);
     expect(await response?.json()).toEqual({
       category: "stale",
-      message: "Work thread changed; reload and retry.",
+      message: "Thread changed. Reload and try again.",
     });
   });
 

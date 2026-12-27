@@ -92,7 +92,7 @@ describe("Linear project mapping and agent read policy", () => {
     });
     expect(() =>
       changeProjectLinearTarget(chat, TARGET, decodeUtcTimestamp("2026-11-24T12:05:00.000Z")),
-    ).toThrow(/Chat Projects/);
+    ).toThrow(/This Project cannot be linked to a Linear team/);
   });
 
   it("authorizes octant_linear only for active Code threads with a bound target and fresh ready capability", () => {

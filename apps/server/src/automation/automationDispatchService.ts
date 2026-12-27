@@ -389,8 +389,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
           definition,
           run,
           "unsupported-mode",
-          this.#work.unavailableReason ??
-            "Work first-turn runtime is unavailable for Automation dispatch.",
+          this.#work.unavailableReason ?? "This host cannot start the automation’s first turn.",
         );
         return;
       }
@@ -399,7 +398,7 @@ export class AutomationDispatchService implements AutomationDispatchPort {
           definition,
           run,
           "unsupported-mode",
-          "Chat first-turn runtime is unavailable for Automation dispatch.",
+          "This host cannot start the automation’s first turn.",
         );
         return;
       }

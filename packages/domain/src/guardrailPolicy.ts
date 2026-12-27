@@ -211,7 +211,7 @@ export const WINDOWS_STRICT_REFUSAL =
 
 /** Why Chat under Strict refuses on a Windows host. */
 export const WINDOWS_STRICT_CHAT_REFUSAL =
-  "Windows Strict does not support Chat yet. Turn Strict off for this thread, or run it on a Mac or Linux host.";
+  "Windows Strict does not support text conversations yet. Turn Strict off for this thread, or run it on a Mac or Linux host.";
 
 /** Why a legacy Full-access-only sandbox record without canonical Strict refuses on Windows. */
 export const WINDOWS_KEPT_SANDBOX_REFUSAL =

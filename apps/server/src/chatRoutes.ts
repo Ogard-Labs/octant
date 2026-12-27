@@ -597,7 +597,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
           command = decodeChatRouteCommand(commandBody.value);
         } catch {
           return failureResponse(
-            { category: "invalid", message: "Chat command is invalid." },
+            { category: "invalid", message: "Thread command is invalid." },
             400,
             origin,
           );
@@ -791,7 +791,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
             {
               status: "refused",
               reason: "person-only",
-              message: "Only this computer's own person can open a file from a Chat reply.",
+              message: "Only this computer's own person can open a file from a reply.",
             },
             origin,
           );
@@ -803,7 +803,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
             {
               status: "refused",
               reason: "strict",
-              message: "Strict is on, and Chat threads have no bound folders.",
+              message: "Strict is on and this thread has no linked folder.",
             },
             origin,
           );
@@ -815,7 +815,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
               status: "refused",
               reason: "no-folder",
               message:
-                "Chat threads have no bound folder, so only a full path on this computer can open here.",
+                "This thread has no linked folder. To open a file here, use its full path on this computer.",
             },
             origin,
           );
@@ -850,7 +850,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
             const content = citedHostContent.put(authenticatedWindowId, read.bytes);
             if (content === undefined) {
               return failureResponse(
-                { category: "unavailable", message: "Chat cited file content is unavailable." },
+                { category: "unavailable", message: "Cited file content is unavailable." },
                 503,
                 origin,
               );
@@ -872,7 +872,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
             const content = citedHostContent.put(authenticatedWindowId, read.bytes);
             if (content === undefined) {
               return failureResponse(
-                { category: "unavailable", message: "Chat cited file content is unavailable." },
+                { category: "unavailable", message: "Cited file content is unavailable." },
                 503,
                 origin,
               );
@@ -938,7 +938,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
         }
         if (content.status === "unavailable") {
           return failureResponse(
-            { category: "unavailable", message: "Chat cited file content is unavailable." },
+            { category: "unavailable", message: "Cited file content is unavailable." },
             404,
             origin,
           );
@@ -1095,7 +1095,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
         }
         if (dependencies.attachmentPictures === undefined) {
           return failureResponse(
-            { category: "unavailable", message: "Chat attachment pictures are unavailable." },
+            { category: "unavailable", message: "Attachment pictures are unavailable." },
             503,
             origin,
           );
@@ -1133,7 +1133,7 @@ export function createChatRouteHandler(dependencies: ChatRouteDependencies) {
       }
       if (error instanceof ChatServiceError) return failureResponse(error.failure, origin);
       return failureResponse(
-        { category: "unavailable", message: "Octant Chat service is unavailable." },
+        { category: "unavailable", message: "The thread service is unavailable." },
         503,
         origin,
       );

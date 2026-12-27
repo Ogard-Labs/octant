@@ -132,7 +132,7 @@ export async function loadMobileCodeFilePreview(input: {
         status: "unavailable",
         message:
           result.reason === "binary"
-            ? "Binary files cannot be opened from a Code checkout on this phone."
+            ? "Binary files cannot be opened from a checkout on this phone."
             : "This file is too large to preview on this phone.",
       };
     }
@@ -389,7 +389,7 @@ export async function loadMobileSentAttachmentPreview(input: {
   if (input.mode === "code") {
     return {
       status: "unavailable",
-      message: "Open this Code attachment on your computer.",
+      message: "Open this attachment on your computer.",
     };
   }
   try {

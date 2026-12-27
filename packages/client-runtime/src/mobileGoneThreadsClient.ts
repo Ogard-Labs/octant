@@ -1,6 +1,7 @@
 import { CodeNavigation, decodeHostAnswer, WorkThreadBootstrap } from "@octant/contracts";
 import { Schema } from "effect";
 import type { MobileInboxMode, MobileRemoteTransport } from "./mobileInboxClient";
+import { CHAT_THREAD_DELETING, CHAT_THREAD_MISSING } from "./threadFailureWords";
 
 const decodeWork = decodeHostAnswer(WorkThreadBootstrap);
 const decodeCode = decodeHostAnswer(CodeNavigation);
@@ -10,10 +11,7 @@ const decodeArchived = decodeHostAnswer(
 // The host answers a deleted or missing Chat thread with these words and no
 // code of its own (`assertReadableChatThread` in the server's chatService).
 // Other words leave the draft in place, so new wording only keeps drafts longer.
-const CHAT_GONE: ReadonlySet<unknown> = new Set([
-  "Chat thread was not found.",
-  "Chat thread is being deleted.",
-]);
+const CHAT_GONE: ReadonlySet<unknown> = new Set([CHAT_THREAD_MISSING, CHAT_THREAD_DELETING]);
 
 export interface MobileThreadRef {
   readonly mode: MobileInboxMode;

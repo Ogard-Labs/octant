@@ -610,7 +610,7 @@ describe("WorkRequestRuntime", () => {
         runtime.subscribe({ connection, projectId, threadId, providerInstanceId, sessionId }),
       ),
     ).rejects.toMatchObject({
-      message: expect.stringContaining("Work request could not be recorded"),
+      message: expect.stringContaining("Could not record the request"),
     });
     expect(interrupt).toHaveBeenCalledWith(sessionId);
   });
@@ -646,7 +646,7 @@ describe("WorkRequestRuntime", () => {
         runtime.subscribe({ connection, projectId, threadId, providerInstanceId, sessionId }),
       ),
     ).rejects.toMatchObject({
-      message: expect.stringContaining("Work request could not be recorded"),
+      message: expect.stringContaining("Could not record the request"),
     });
     expect(record).not.toHaveBeenCalled();
     expect(interrupt).toHaveBeenCalledWith(sessionId);

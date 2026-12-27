@@ -152,7 +152,7 @@ export function evaluateBrowserProfileUse(input: {
   }
   if (input.authority !== undefined) {
     if (input.authority.mode === "chat") {
-      return refused("profile-unavailable", "Chat has no Browser profiles.");
+      return refused("profile-unavailable", "This thread has no Browser profiles.");
     }
     if (
       stored.kind === "project" &&

@@ -90,7 +90,7 @@ export class WorkMessageWake {
       }
       if (sent.senderRunId !== undefined || sent.recipientRunId !== undefined) continue;
       void this.#maybeWake(String(sent.recipientThreadId), String(sent.senderThreadId)).catch(
-        (error: unknown) => this.#ports.onError?.("A Work wake turn failed to start.", error),
+        (error: unknown) => this.#ports.onError?.("The thread could not start a wake turn.", error),
       );
     }
   }

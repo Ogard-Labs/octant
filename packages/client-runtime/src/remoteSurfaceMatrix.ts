@@ -4,6 +4,7 @@ import {
   type DeviceAccessLevel,
 } from "@octant/contracts";
 import { authorizePrincipalAction } from "@octant/domain";
+import { THREAD_TYPE_LABELS } from "@octant/domain/thread-type-labels";
 
 /**
  * What the host says an authenticated session is. A session that acts as the
@@ -120,22 +121,22 @@ export interface RemoteShellSurfaceDescriptor {
 const REMOTE_SHELL_SURFACES: ReadonlyArray<RemoteShellSurfaceDescriptor> = [
   {
     id: "chat",
-    label: "Chat",
-    description: "Send turns and read project overview over the remote session.",
+    label: THREAD_TYPE_LABELS.chat,
+    description: "Send messages and read the Project overview remotely.",
     availability: "remote",
     catalogAction: "chat.send-turn",
   },
   {
     id: "work",
-    label: "Work",
-    description: "Use Work threads and authorized document surfaces remotely.",
+    label: THREAD_TYPE_LABELS.work,
+    description: "Use threads and the documents you have permission to edit remotely.",
     availability: "remote",
     catalogAction: "work.update-document",
   },
   {
     id: "code",
-    label: "Code",
-    description: "Plan turns and read Code bootstrap remotely.",
+    label: THREAD_TYPE_LABELS.code,
+    description: "Plan turns and read thread details remotely.",
     availability: "remote",
     catalogAction: "code.plan-turn",
   },
@@ -384,16 +385,14 @@ const REMOTE_THREAD_SURFACES: ReadonlyArray<RemoteThreadSurfaceDescriptor> = [
   {
     id: "simulator",
     label: "Simulator",
-    description:
-      "A Code thread's Simulator: its live screen, and its input under the thread's access.",
+    description: "View the Simulator and control it when the thread allows.",
     observeAction: "simulator.observe",
     interactAction: "simulator.operate",
   },
   {
     id: "android",
     label: "Android",
-    description:
-      "A Code thread's Android emulator: its live screen, and its input under the thread's access.",
+    description: "View the Android emulator and control it when the thread allows.",
     // Discovery and snapshot use POST /api/android/toolchain (simulator.operate),
     // so read-only devices cannot load the Android emulator view until a
     // read-only discovery path exists.

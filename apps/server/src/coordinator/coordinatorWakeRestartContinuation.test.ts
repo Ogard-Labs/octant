@@ -321,7 +321,7 @@ describe("coordinator wakes after a restart", () => {
       [{ optedOut: () => true }, [{ reason: "opted-out" }]],
       [
         { modeEnabled: () => false },
-        [{ reason: "refused", detail: expect.stringContaining("Code is turned off") }],
+        [{ reason: "refused", detail: expect.stringContaining("General threads are turned off") }],
       ],
       [{ heldByCode: new Set([COORDINATOR]) }, []],
     ] as const) {

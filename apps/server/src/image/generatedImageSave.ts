@@ -36,7 +36,7 @@ export async function saveGeneratedCodeImage(
   }
   const root = await roots.resolve(input.windowId, thread, checkout, relativePath);
   if (root?.current === undefined) {
-    return { status: "refused", reason: "The Code checkout is unavailable." };
+    return { status: "refused", reason: "The checkout is unavailable." };
   }
   return await saveGeneratedImageUnder({
     root: root.rootPath,

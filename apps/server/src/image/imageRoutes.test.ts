@@ -102,7 +102,7 @@ function setup(
   const cancel = vi.fn(async () => ({ ...queuedJob(), status: "cancelled" as const }));
   const saveToProject = vi.fn(async () => ({
     status: "refused" as const,
-    reason: "Chat artifacts grant no filesystem authority.",
+    reason: "These artifacts do not grant access to files.",
   }));
   const authorizeScope = vi.fn(async () => options.authorized !== false);
   let uuid = 0;
@@ -347,7 +347,7 @@ describe("image routes", () => {
     expect(response?.status).toBe(403);
     expect(saveToProject).toHaveBeenCalled();
     const body = (await response!.json()) as { readonly reason: string };
-    expect(body.reason).toMatch(/no filesystem authority/i);
+    expect(body.reason).toBe("These artifacts do not grant access to files.");
   });
 
   it("does not disclose jobs for a thread the window cannot open", async () => {

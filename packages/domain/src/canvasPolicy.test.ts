@@ -1527,7 +1527,7 @@ describe("design frames", () => {
     expect(work(file("screens/home.png"))).toBe("accepted");
     expect(work(file("screens/home.png"), "code")).toBe("accepted");
     expect(work(file("screens/home.png"), "chat")).toMatch(
-      /^design-asset-refused: .*a Chat Project has no folder/,
+      /^design-asset-refused: .*This Project has no folder/,
     );
     for (const path of ["../secrets.png", "screens/../../x.png", "/etc/hosts", "a\\b.png"]) {
       expect(work(file(path))).toMatch(/^design-asset-refused: .*stay inside it/);
@@ -1743,8 +1743,10 @@ describe("design frames", () => {
     expect(shown(kept)).toBe("accepted");
     expect(shown(kept, "code")).toBe("accepted");
     expect(shown(capture, "code")).toBe("accepted");
-    expect(shown(kept, "chat")).toMatch(/^image-source-refused: .*a Chat Project has no folder/);
-    expect(shown(capture, "chat")).toMatch(/^image-source-refused: .*Chat keeps no captures/);
+    expect(shown(kept, "chat")).toMatch(/^image-source-refused: .*This Project has no folder/);
+    expect(shown(capture, "chat")).toMatch(
+      /^image-source-refused: .*This thread keeps no captures/,
+    );
     expect(() =>
       validateCanvasDefinition({
         ...baseDefinition,

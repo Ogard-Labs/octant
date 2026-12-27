@@ -3394,7 +3394,8 @@ describe("ChatService", () => {
     ).rejects.toMatchObject({
       failure: {
         category: "unavailable",
-        message: "Configure a default Chat provider and model before creating a conversation.",
+        message:
+          "Choose a default provider and model for text conversations before starting a conversation.",
       },
     });
   });
@@ -4794,7 +4795,7 @@ describe("ChatService", () => {
     ).rejects.toMatchObject({
       failure: {
         category: "unsupported",
-        message: expect.stringMatching(/^bundle\.zip is not text.*Work or Code thread/),
+        message: expect.stringMatching(/^bundle\.zip is not text.*thread with folder access/),
       },
     });
     expect(service.read(created.thread.id).turns).toEqual([]);
@@ -8095,7 +8096,7 @@ describe("ChatService", () => {
     ).rejects.toMatchObject({
       failure: {
         category: "unsupported",
-        message: expect.stringContaining("active tail"),
+        message: expect.stringContaining("Only the last message can be retried"),
       },
     });
     expect(fakeDriver.resumeInputs).toHaveLength(resumeCount);
@@ -8155,7 +8156,7 @@ describe("ChatService", () => {
     ).rejects.toMatchObject({
       failure: {
         category: "unsupported",
-        message: expect.stringContaining("active tail"),
+        message: expect.stringContaining("Only the last message can be resumed"),
       },
     });
     expect(fakeDriver.resumeInputs).toHaveLength(resumeCount);
@@ -13665,7 +13666,9 @@ describe("pinning a Chat thread to the sidebar", () => {
     });
     const before = service.read(thread.id).thread;
     vi.spyOn(persistence, "readProject").mockReturnValue(undefined);
-    await expect(setPin(service, thread.id, true)).rejects.toThrow(/project membership/i);
+    await expect(setPin(service, thread.id, true)).rejects.toThrow(
+      "This Project is unavailable for this thread.",
+    );
     expect(persistence.readChatThread(thread.id)).toEqual(before);
   });
 
@@ -15804,7 +15807,7 @@ describe("handing a Chat conversation to a new provider session", () => {
         expectedVersion: fixture.service.read(threadId).thread.version,
         prompt: "Use the new tools",
       }),
-    ).rejects.toThrow("submission identity");
+    ).rejects.toThrow("This submission ID was already used for a different message");
     expect(fixture.fakeDriver.startedSessionIds).toHaveLength(2);
   });
 
@@ -17062,7 +17065,7 @@ describe("handing a Chat conversation to a new provider session", () => {
           attemptId: stopped.id,
         }),
       ).rejects.toMatchObject({
-        failure: { message: expect.stringContaining("native session cannot be recovered") },
+        failure: { message: expect.stringContaining("cannot resume this thread’s session") },
       });
       expect(fixture.fakeDriver.startedSessionIds).toHaveLength(sessionsBefore);
       expect(fixture.fakeDriver.resumeInputs).toEqual([]);

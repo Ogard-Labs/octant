@@ -154,9 +154,7 @@ describe("createWorkThreadClient", () => {
 
     const missing = vi
       .fn()
-      .mockResolvedValue(
-        answers(400, { category: "invalid", message: "Work thread was not found." }),
-      );
+      .mockResolvedValue(answers(400, { category: "invalid", message: "Thread was not found." }));
     expect(
       await findWorkThread(
         createWorkThreadClient({ baseUrl, fetch: missing, windowCapability: capability }),

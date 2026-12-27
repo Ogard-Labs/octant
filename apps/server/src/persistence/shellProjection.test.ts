@@ -352,7 +352,7 @@ describe("ShellProjection", () => {
       kind: "welcome",
       id: work.surface.id,
       mode: "work",
-      title: "Welcome to Work",
+      title: "New thread",
     });
   });
 
@@ -541,7 +541,7 @@ describe("ShellProjection", () => {
       kind: "welcome",
       id: chat.surface.id,
       mode: "chat",
-      title: "Welcome to Chat",
+      title: "New thread",
     });
   });
 
@@ -1393,7 +1393,7 @@ describe("ShellProjection", () => {
         kind: "welcome",
         id: unsupported.layouts.code.tabs[0]!.id,
         mode: "code",
-        title: "New task",
+        title: "New thread",
       },
     });
     connection.close();
@@ -1578,7 +1578,7 @@ describe("ShellProjection", () => {
       // title can never enter renderer state.
       expect(readWindowWorkspace(connection, ids.window)?.workspace.layouts.code).toMatchObject({
         kind: "pane",
-        surface: { kind: "welcome", title: "New task" },
+        surface: { kind: "welcome", title: "New thread" },
       });
       connection.close();
     },

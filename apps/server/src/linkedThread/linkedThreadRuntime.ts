@@ -93,7 +93,7 @@ export function createLinkedThreadRuntime(
             targetIndex: target.targetIndex,
             label: target.label,
             status: "rejected" as const,
-            reason: "Parallel review execution is currently available for Chat threads only.",
+            reason: "Parallel reviews are available only in text conversations.",
           }));
         }
         const projectId =
@@ -153,7 +153,7 @@ export function createLinkedThreadRuntime(
               ...(createdThreadId === undefined
                 ? {}
                 : { resultRefId: `chat-thread:${String(createdThreadId)}` }),
-              reason: "The linked Chat review thread could not be started.",
+              reason: "The linked review thread could not be started.",
             });
           }
         }
@@ -163,7 +163,7 @@ export function createLinkedThreadRuntime(
     selectRoute: (command) => {
       const resolved = routeFor(command);
       if (resolved === undefined) {
-        return { kind: "denied", reason: "The source Chat thread route is unavailable or stale." };
+        return { kind: "denied", reason: "The source thread is unavailable or changed." };
       }
       return selectLinkedThreadRoute({
         requestedAuthority: command.requestedAuthority,
@@ -180,7 +180,7 @@ export function createLinkedThreadRuntime(
     routingReceiptFor: (command): LinkedThreadRoutingReceipt => {
       const resolved = routeFor(command);
       if (resolved === undefined) {
-        throw new Error("The source Chat thread route is unavailable or stale.");
+        throw new Error("The source thread is unavailable or changed.");
       }
       const providerInstanceId = resolved.source.providerInstanceId as ProviderInstanceId;
       const modelId = resolved.source.modelId as ProviderModelId;

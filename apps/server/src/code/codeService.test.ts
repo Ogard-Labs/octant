@@ -658,9 +658,7 @@ describe("CodeService reads", () => {
   it("says Unavailable, not Waiting, when the Project's folder cannot be observed at restart", async () => {
     const waiting = decodeCodeCheckoutIdentity({ ...checkout, availability: "waiting" });
     const fixture = serviceFixture({ threads: [thread()], checkout: waiting });
-    fixture.checkouts.observe.mockRejectedValueOnce(
-      new Error("Code Project binding is unavailable."),
-    );
+    fixture.checkouts.observe.mockRejectedValueOnce(new Error("Project binding is unavailable."));
 
     const result = await fixture.service.bootstrap(ids.window);
 
@@ -733,9 +731,7 @@ describe("CodeService reads", () => {
       checkout: waiting,
       clock: () => new Date(at).toISOString(),
     });
-    fixture.checkouts.observe.mockRejectedValueOnce(
-      new Error("Code Project binding is unavailable."),
-    );
+    fixture.checkouts.observe.mockRejectedValueOnce(new Error("Project binding is unavailable."));
     const first = await fixture.service.bootstrap(ids.window);
     expect(first.checkouts).toContainEqual(
       expect.objectContaining({ id: ids.checkout, availability: "unavailable" }),
@@ -766,9 +762,7 @@ describe("CodeService reads", () => {
       clock: () => new Date(at).toISOString(),
     });
     // A window just looked and the folder was still gone.
-    fixture.checkouts.observe.mockRejectedValueOnce(
-      new Error("Code Project binding is unavailable."),
-    );
+    fixture.checkouts.observe.mockRejectedValueOnce(new Error("Project binding is unavailable."));
     await fixture.service.bootstrap(ids.window);
     expect(fixture.checkouts.observe).toHaveBeenCalledTimes(1);
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
@@ -1649,7 +1643,7 @@ describe("CodeService reads", () => {
       ],
     });
     await expect(fixture.service.searchTranscript(ids.window, "x".repeat(201))).rejects.toThrow(
-      "Code transcript search query is too long.",
+      "Transcript search query is too long.",
     );
   });
 
@@ -6845,7 +6839,7 @@ describe("CodeService commands", () => {
     ).rejects.toEqual(
       new CodeServiceError({
         category: "unavailable",
-        message: "Selected Code provider is not ready.",
+        message: "Selected provider is not ready.",
       }),
     );
     expect(probeProvider).toHaveBeenCalledWith(ids.provider, {
@@ -6903,7 +6897,7 @@ describe("CodeService commands", () => {
         lifecycle: "archived",
       }),
     ).rejects.toEqual(
-      new CodeServiceError({ category: "stale", message: "Code state changed; reload and retry." }),
+      new CodeServiceError({ category: "stale", message: "State changed. Reload and try again." }),
     );
   });
 });
@@ -9343,7 +9337,7 @@ describe("a server Project's file browser and tests", () => {
         checkoutId: serverCheckout.id,
         relativePath: "README.md" as never,
       }),
-    ).rejects.toThrow("Code file authority is unavailable.");
+    ).rejects.toThrow("File authority is unavailable.");
     expect(fixture.roots.resolve).not.toHaveBeenCalled();
   });
 });
@@ -9428,7 +9422,7 @@ describe("CodeService.listFiles", () => {
     });
     expect(result).toEqual({
       status: "failed",
-      failure: { category: "unavailable", message: "Code file listing is unavailable." },
+      failure: { category: "unavailable", message: "File listing is unavailable." },
     });
   });
 
@@ -11393,7 +11387,7 @@ describe("completing and snoozing a Code thread", () => {
         expectedVersion: 1,
       }),
     ).rejects.toMatchObject({
-      failure: { category: "unauthorized", message: "Only a person can mark a Code thread Done." },
+      failure: { category: "unauthorized", message: "Only a person can mark a thread Done." },
     });
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
   });

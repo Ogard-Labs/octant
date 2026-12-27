@@ -1862,7 +1862,7 @@ export class CanvasService {
         return {
           kind: "denied",
           denialCode: "unavailable",
-          message: "This Chat thread cannot hold a Canvas of its own.",
+          message: "This thread cannot hold a Canvas of its own.",
         };
       }
     } else if (

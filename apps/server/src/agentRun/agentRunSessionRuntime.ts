@@ -1974,7 +1974,7 @@ function runSessionTurn(
       return yield* Effect.fail({
         category: "unsupported",
         message:
-          "This helper cannot inherit the parent's sandbox boundary. Delegate to a Work or Code helper in the same Project.",
+          "This helper cannot inherit the parent's sandbox boundary. Delegate to a helper with folder access in the same Project.",
       } satisfies ProviderFailure);
     const sandboxAdmission =
       sandboxProjectId === undefined || sandboxMode === "chat"

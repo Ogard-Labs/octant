@@ -32,7 +32,7 @@ export function makeExternalOpenCodeProcess(
           return yield* Effect.fail(
             refused(
               "unauthorized",
-              "External OpenCode requires trusted Work or Code with native setup, outside Strict, Plan and the local sandbox.",
+              "External OpenCode requires a trusted folder and native setup outside Strict, Plan and the local sandbox.",
             ),
           );
         }

@@ -1,4 +1,6 @@
+import { NEW_THREAD_TITLE } from "@octant/domain/thread-type-labels";
 import { postWithTypedClaim } from "./typedClaim";
+import { threadFailureWords } from "./threadFailureWords";
 import {
   type ChatEventFrame,
   type ChatThread,
@@ -311,7 +313,7 @@ export class MobileInboxFailure extends Error {
     | "tools-changed";
 
   constructor(category: MobileInboxFailure["category"], message: string) {
-    super(message);
+    super(threadFailureWords(message));
     this.name = "MobileInboxFailure";
     this.category = category;
   }
@@ -593,7 +595,7 @@ export async function fetchMobileCodeBoard(
       body: JSON.stringify({ version: 1 }),
     }),
     decodeHostAnswer(CodeBoardView),
-    "Code Board state could not be loaded from the host.",
+    "Could not load the Board from the host.",
   );
 }
 
@@ -629,12 +631,12 @@ async function fetchMobileInboxBootstrapRows(
   const chat = await decodeBootstrap(
     settled[0],
     decodeHostAnswer(ChatBootstrap),
-    "Chat bootstrap failed over the remote session.",
+    "Could not load text conversations from the host.",
   );
   const work = await decodeBootstrap(
     settled[1],
     decodeHostAnswer(WorkThreadBootstrap),
-    "Work bootstrap failed over the remote session.",
+    "Could not load folder threads from the host.",
   );
   // A host that predates the navigation read answers 404, and its bootstrap
   // carries the same fields.
@@ -647,7 +649,7 @@ async function fetchMobileInboxBootstrapRows(
   const code = await decodeBootstrap(
     codeSettled,
     decodeHostAnswer(CodeNavigation),
-    "Code threads failed over the remote session.",
+    "Could not load general threads from the host.",
   );
 
   // The run state and position of each Chat, which its bootstrap leaves out. A
@@ -1376,7 +1378,7 @@ export async function loadMobileChatThread(
     headers: { accept: HARNESS_QUESTION_FILES_MEDIA_TYPE },
     path: `/api/chat/threads/${encodeURIComponent(threadId)}`,
   });
-  return decodeJson(response, decodeHostAnswer(ChatThreadView), "Chat thread load failed.");
+  return decodeJson(response, decodeHostAnswer(ChatThreadView), "Could not load the thread.");
 }
 
 /** How many Chat turns the phone asks for per window; the host answers at most 50. */
@@ -1403,7 +1405,7 @@ async function readChatWindow(
   });
   // An older host has no window route and answers its plain 404 page.
   if (response.status === 404) return undefined;
-  return decodeJson(response, decodeHostAnswer(ChatThreadWindow), "Chat thread load failed.");
+  return decodeJson(response, decodeHostAnswer(ChatThreadWindow), "Could not load the thread.");
 }
 
 /**
@@ -1448,7 +1450,7 @@ export async function loadMobileEarlierChatTurns(
 
 function titleFromPrompt(prompt: string): string {
   const line = prompt.replace(/\s+/g, " ").trim();
-  if (line.length === 0) return "New chat";
+  if (line.length === 0) return NEW_THREAD_TITLE;
   if (line.length <= 72) return line;
   return `${line.slice(0, 71).trimEnd()}…`;
 }
@@ -1464,7 +1466,7 @@ export async function createMobileChatThread(input: {
 }): Promise<ChatThread> {
   const title = input.title.trim();
   if (title.length === 0) {
-    throw new MobileInboxFailure("unavailable", "Chat title is required.");
+    throw new MobileInboxFailure("unavailable", "Enter a thread title.");
   }
   const response = await input.transport.authenticatedFetch({
     method: "POST",
@@ -1478,7 +1480,7 @@ export async function createMobileChatThread(input: {
   if (!response.ok) {
     throw new MobileInboxFailure(
       response.status === 403 ? "rejected" : "unavailable",
-      "Could not create a Chat thread on the host.",
+      "Could not create a thread on the host.",
     );
   }
   let result: ChatCommandResult;
@@ -1487,11 +1489,14 @@ export async function createMobileChatThread(input: {
   } catch {
     throw new MobileInboxFailure(
       "unavailable",
-      "Chat create returned an invalid response from the host.",
+      "The host returned an invalid response when creating the thread.",
     );
   }
   if (result.kind !== "thread-created") {
-    throw new MobileInboxFailure("unavailable", "Host did not confirm Chat thread creation.");
+    throw new MobileInboxFailure(
+      "unavailable",
+      "The host did not confirm that the thread was created.",
+    );
   }
   return result.thread;
 }
@@ -1527,7 +1532,7 @@ export async function changeMobileChatProvider(input: {
       response.status === 403 ? "rejected" : "unavailable",
       response.status === 409
         ? "Thread changed on the host. Refresh and try again."
-        : "Could not change the Chat model on the host.",
+        : "Could not change the model on the host.",
     );
   }
   let result: ChatCommandResult;
@@ -1536,11 +1541,11 @@ export async function changeMobileChatProvider(input: {
   } catch {
     throw new MobileInboxFailure(
       "unavailable",
-      "Chat provider change returned an invalid response from the host.",
+      "The host returned an invalid response when changing providers.",
     );
   }
   if (result.kind !== "thread-updated") {
-    throw new MobileInboxFailure("unavailable", "Host did not confirm the Chat model change.");
+    throw new MobileInboxFailure("unavailable", "The host did not confirm the model change.");
   }
   return result.thread;
 }
@@ -1692,7 +1697,7 @@ export async function sendMobileChatTurn(input: {
       response.status === 403 ? "rejected" : "unavailable",
       response.status === 409
         ? "Thread changed on the host. Refresh and try again."
-        : "Chat follow-up was rejected by the host.",
+        : "The host rejected the follow-up.",
     );
   }
 }
@@ -1743,7 +1748,7 @@ export async function interruptMobileChatTurn(input: {
       turnId: input.turnId,
       attemptId: input.attemptId,
     },
-    rejectedMessage: "Could not stop the Chat turn on the host.",
+    rejectedMessage: "Could not stop the turn on the host.",
   });
 }
 
@@ -1765,7 +1770,7 @@ export async function retryMobileChatTurn(input: {
       attemptId: input.attemptId,
     },
     headers: ANSWER_AT_ACCEPTANCE,
-    rejectedMessage: "Could not retry the Chat turn on the host.",
+    rejectedMessage: "Could not retry the turn on the host.",
   });
 }
 
@@ -1793,7 +1798,7 @@ export async function* subscribeMobileChatEvents(input: {
   if (!response.ok) {
     throw new MobileInboxFailure(
       response.status === 403 ? "rejected" : "unavailable",
-      "Could not subscribe to Chat events on the host.",
+      "Could not subscribe to thread updates on the host.",
     );
   }
   try {

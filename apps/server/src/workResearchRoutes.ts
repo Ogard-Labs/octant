@@ -19,7 +19,7 @@ const HEADERS = "content-type, x-octant-window-capability";
 const COMMANDS_PATH = "/api/work/research/commands";
 const BRIEFS_PATH = "/api/work/research/briefs";
 const UNREBUILT_MESSAGE =
-  "Work research is unavailable on this host until its projection is rebuilt from the journal.";
+  "Research is unavailable on this host until its records are rebuilt from the journal.";
 
 export interface WorkResearchRouteDependencies {
   readonly service: {
@@ -115,7 +115,7 @@ async function handleBriefs(
     if (error instanceof WorkResearchRouteRejected) {
       return failure(error.message, error.status, origin);
     }
-    return failure("Octant Work research service is unavailable.", 503, origin);
+    return failure("Octant research service is unavailable.", 503, origin);
   }
 
   if (!dependencies.projectionRebuilt()) {
@@ -183,7 +183,7 @@ async function handleCommand(
     if (error instanceof WorkResearchRouteRejected) {
       return failure(error.message, error.status, origin);
     }
-    return failure("Octant Work research service is unavailable.", 503, origin);
+    return failure("Octant research service is unavailable.", 503, origin);
   }
 }
 
@@ -212,11 +212,11 @@ async function assertAccessibleWorkProject(
   const bootstrap = await dependencies.projects.bootstrap(authenticatedWindowId);
   const accessible = bootstrap.active.find((candidate) => candidate.id === projectId);
   if (accessible === undefined || accessible.type !== "work" || accessible.lifecycle !== "active") {
-    throw new WorkResearchRouteRejected("Work Project is unavailable for this window.", 404);
+    throw new WorkResearchRouteRejected("Project is unavailable for this window.", 404);
   }
   const project = dependencies.persistence.readProject(projectId);
   if (project === undefined || project.type !== "work" || project.lifecycle !== "active") {
-    throw new WorkResearchRouteRejected("Work Project is unavailable for this window.", 404);
+    throw new WorkResearchRouteRejected("Project is unavailable for this window.", 404);
   }
 }
 

@@ -46,10 +46,10 @@ export function createWorkPromotionCodeThreadPort(
         projectId: input.targetCodeProjectId,
       });
       if (prepared.kind !== "checkout-prepared") {
-        throw new Error("Code checkout could not be prepared for promotion approval.");
+        throw new Error("Checkout could not be prepared for promotion approval.");
       }
       if (prepared.checkout.head.kind !== "branch") {
-        throw new Error("Code checkout must be on a branch before promotion approval.");
+        throw new Error("Checkout must be on a branch before promotion approval.");
       }
 
       const now = options.clock();
@@ -77,10 +77,10 @@ export function createWorkPromotionCodeThreadPort(
         thread,
       });
       if (created.kind !== "thread-created") {
-        throw new Error("Linked Code thread could not be created.");
+        throw new Error("Linked thread could not be created.");
       }
       if (created.thread.executionPolicy !== "approval-gated") {
-        throw new Error("Promoted Code thread must start approval-gated.");
+        throw new Error("Promoted thread must start approval-gated.");
       }
       return { codeThreadId: threadId };
     },
@@ -122,7 +122,7 @@ function promotionThreadTitle(summary: string): string {
 
 function assertApprovalGated(policy: string): void {
   if (policy !== "approval-gated") {
-    throw new Error("Promoted Code thread must remain approval-gated.");
+    throw new Error("Promoted thread must remain approval-gated.");
   }
 }
 
@@ -142,11 +142,11 @@ function assertNoAuthorityLeakage(
       probe,
     )
   ) {
-    throw new Error("Work promotion must not carry filesystem authority into Code.");
+    throw new Error("The new thread cannot inherit file access from the original thread.");
   }
   const repository = thread.deliveryTarget.proposedBaseRepository;
   if (/^(?:file|https?):/i.test(repository) || /^[\\/]/.test(repository)) {
-    throw new Error("Work promotion must not carry filesystem authority into Code.");
+    throw new Error("The new thread cannot inherit file access from the original thread.");
   }
 }
 

@@ -181,11 +181,11 @@ async function assertAccessibleCodeProject(
   const bootstrap = await dependencies.projects.bootstrap(authenticatedWindowId);
   const accessible = bootstrap.active.find((candidate) => candidate.id === projectId);
   if (accessible === undefined || accessible.type !== "code" || accessible.lifecycle !== "active") {
-    throw new LocalServerRouteRejected("Code Project is unavailable for this window.", 404);
+    throw new LocalServerRouteRejected("Project is unavailable for this window.", 404);
   }
   const project = dependencies.persistence.readProject(projectId);
   if (project === undefined || project.type !== "code" || project.lifecycle !== "active") {
-    throw new LocalServerRouteRejected("Code Project is unavailable for this window.", 404);
+    throw new LocalServerRouteRejected("Project is unavailable for this window.", 404);
   }
 }
 

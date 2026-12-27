@@ -270,7 +270,7 @@ export function createPreviewRouteHandler(dependencies: PreviewRouteDependencies
       if (route === "code-file") {
         const principal = readPrincipalRouteContext(request)?.principal;
         if (principal !== undefined && principal.kind !== "local-window") {
-          return failureResponse("Code document previews require a local window.", 403, origin);
+          return failureResponse("Document previews require a local window.", 403, origin);
         }
         const body = decodePreviewCodeFileRequest(decoded.value);
         const active = await dependencies.activeContextResolver(authenticatedWindowId);

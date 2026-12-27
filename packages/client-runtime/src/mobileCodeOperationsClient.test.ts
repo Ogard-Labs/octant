@@ -992,15 +992,12 @@ describe("mobile Code follow-through", () => {
   it("fails the read when the host gives none of the text, but not over the one piece still lost", async () => {
     const all = [1, 2, 3].flatMap((turn) => [0, 1, 2].map((part) => contentId(turn, part)));
     const refusal = () =>
-      jsonResponse(
-        { category: "unavailable", message: "Octant Code service is unavailable." },
-        503,
-      );
+      jsonResponse({ category: "unavailable", message: "The thread service is unavailable." }, 503);
     await expect(
       loadMobileCodeConversation(threadWithLostText(all, refusal).port, threadId),
     ).rejects.toMatchObject({
       category: "unavailable",
-      message: "Could not load the Code conversation text from the host.",
+      message: "Could not load the conversation text from the host.",
     });
 
     const { port, batchSizes } = threadWithLostText([contentId(2, 2)], refusal);
@@ -1061,7 +1058,7 @@ describe("mobile Code follow-through", () => {
       },
     };
     await expect(loadMobileCodeConversation(port, threadId)).rejects.toThrow(
-      "Could not load the Code conversation text",
+      "Could not load the conversation text",
     );
     expect(asked).toBeLessThanOrEqual(40);
   });
@@ -1110,7 +1107,7 @@ describe("mobile Code follow-through", () => {
     };
     await expect(loadMobileCodeConversation(port, threadId)).rejects.toMatchObject({
       category: "unavailable",
-      message: "Code conversation identity mismatch.",
+      message: "The host returned a different conversation.",
     });
   });
 
@@ -1149,7 +1146,7 @@ describe("mobile Code follow-through", () => {
     };
     await expect(loadMobileCodeConversation(port, threadId)).rejects.toMatchObject({
       category: "unavailable",
-      message: "Code evidence identity mismatch.",
+      message: "The host returned details for a different turn.",
     });
   });
 
@@ -1645,12 +1642,12 @@ describe("revokeMobileTerminalBrowserGrant", () => {
       transport: transportReturning((operationId) => ({
         kind: "operation-failed",
         operationId,
-        failure: { category: "unauthorized", message: "Code thread is unauthorized." },
+        failure: { category: "unauthorized", message: "Thread is unauthorized." },
       })),
       thread,
       terminalId,
     });
-    expect(failed).toEqual({ status: "refused", message: "Code thread is unauthorized." });
+    expect(failed).toEqual({ status: "refused", message: "Thread is unauthorized." });
 
     const notLocal = await revokeMobileTerminalBrowserGrant({
       transport: transportReturning((operationId) => ({

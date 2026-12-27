@@ -168,7 +168,7 @@ function run(
 }
 
 const MESSAGES: Readonly<Record<ToolEgressCommandRefusalReason, string>> = {
-  "not-a-code-thread": "Network rules belong to Code threads.",
+  "not-a-code-thread": "Network rules apply to general threads.",
   "thread-tainted":
     "This thread has read outside content, so a host can be allowed only for one command you confirm.",
   "needs-local-window": "A Project rule needs you at this computer.",

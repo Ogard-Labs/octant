@@ -1165,7 +1165,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           requireMethodAndEmptyQuery(request, url, "GET");
           if (dependencies.readCodeToolchains === undefined) {
             return failureResponse(
-              { category: "unavailable", message: "Code toolchains are unavailable." },
+              { category: "unavailable", message: "Toolchains are unavailable." },
               503,
               origin,
             );
@@ -1188,7 +1188,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           }
           if (dependencies.service.searchTranscript === undefined) {
             return failureResponse(
-              { category: "unavailable", message: "Code message search is unavailable." },
+              { category: "unavailable", message: "Message search is unavailable." },
               503,
               origin,
             );
@@ -1223,7 +1223,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           const request_ = archivedPageRequest(request, url);
           if (dependencies.service.archivedThreads === undefined) {
             return failureResponse(
-              { category: "unavailable", message: "Archived Code threads are unavailable." },
+              { category: "unavailable", message: "Archived threads are unavailable." },
               503,
               origin,
             );
@@ -1479,7 +1479,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               {
                 category: "unauthorized",
                 message:
-                  "Code language servers and debug adapters are configured from a window on this computer.",
+                  "Configure language servers and debug adapters from a window on this computer.",
               },
               403,
               origin,
@@ -1684,11 +1684,11 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           try {
             operation = decodeCodeOperationCommand(value);
           } catch {
-            throw new CodeRouteRejected("Code command is invalid.", 400);
+            throw new CodeRouteRejected("Thread command is invalid.", 400);
           }
           if (dependencies.service.executeOperation === undefined) {
             return failureResponse(
-              { category: "unavailable", message: "Code operations are unavailable." },
+              { category: "unavailable", message: "Operations are unavailable for this thread." },
               503,
               origin,
             );
@@ -1784,7 +1784,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             }),
           );
           if (operationResult.operationId !== operation.operationId) {
-            throw new CodeRouteRejected("Code operation response is unavailable.", 503);
+            throw new CodeRouteRejected("Operation response is unavailable.", 503);
           }
           return jsonResponse(operationResult, 200, origin);
         }
@@ -1849,7 +1849,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           }
           if (dependencies.language === undefined) {
             return failureResponse(
-              { category: "unavailable", message: "Code language services are unavailable." },
+              { category: "unavailable", message: "Language services are unavailable." },
               503,
               origin,
             );
@@ -1904,7 +1904,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           }
           if (dependencies.debug === undefined) {
             return failureResponse(
-              { category: "unavailable", message: "Code debugging is unavailable." },
+              { category: "unavailable", message: "Debugging is unavailable." },
               503,
               origin,
             );
@@ -2033,7 +2033,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           requireJsonContentType(request);
           if (dependencies.language === undefined) {
             return failureResponse(
-              { category: "unavailable", message: "Code language services are unavailable." },
+              { category: "unavailable", message: "Language services are unavailable." },
               503,
               origin,
             );
@@ -2135,7 +2135,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           requireJsonContentType(request);
           if (dependencies.service.inspectTerminal === undefined) {
             return failureResponse(
-              { category: "unavailable", message: "Code terminal inspection is unavailable." },
+              { category: "unavailable", message: "Terminal inspection is unavailable." },
               503,
               origin,
             );
@@ -2264,7 +2264,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
         }
         case "conversation": {
           if (request.method !== "GET" || dependencies.service.conversation === undefined) {
-            throw new CodeRouteRejected("Code conversation is unavailable.", 503);
+            throw new CodeRouteRejected("Conversation is unavailable.", 503);
           }
           const threadId = decodePathThreadId(route.threadId);
           const answersRead = approvalAnswersRead(url, request);
@@ -2286,7 +2286,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
         }
         case "conversation-window": {
           if (request.method !== "GET" || dependencies.service.conversationWindow === undefined) {
-            throw new CodeRouteRejected("Code conversation is unavailable.", 503);
+            throw new CodeRouteRejected("Conversation is unavailable.", 503);
           }
           const threadId = decodePathThreadId(route.threadId);
           const answersRead = approvalAnswersRead(url, request);
@@ -2299,7 +2299,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           if (read.status === "anchor-not-found") {
             // The client drops its earlier pages and reads the newest again.
             return failureResponse(
-              { category: "stale", message: "That Code turn is no longer in this thread." },
+              { category: "stale", message: "That turn is no longer in this thread." },
               409,
               origin,
             );
@@ -2314,7 +2314,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
         }
         case "operation-steps": {
           if (request.method !== "GET" || dependencies.service.turnSteps === undefined) {
-            throw new CodeRouteRejected("Code turn steps are unavailable.", 503);
+            throw new CodeRouteRejected("Turn steps are unavailable.", 503);
           }
           const threadId = decodePathThreadId(route.threadId);
           const operationId = decodePathOperationId(route.operationId);
@@ -2326,7 +2326,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           );
           if (read.status === "not-found") {
             return failureResponse(
-              { category: "stale", message: "That Code turn is no longer in this thread." },
+              { category: "stale", message: "That turn is no longer in this thread." },
               409,
               origin,
             );
@@ -2341,7 +2341,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             requireMethodAndEmptyQuery(request, url, "GET");
             if (dependencies.service.readFollowUp === undefined) {
               return failureResponse(
-                { category: "unavailable", message: "Code follow-up is unavailable." },
+                { category: "unavailable", message: "Follow-up is unavailable." },
                 503,
                 origin,
               );
@@ -2358,7 +2358,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           requireJsonContentType(request);
           if (dependencies.service.executeFollowUp === undefined) {
             return failureResponse(
-              { category: "unavailable", message: "Code follow-up is unavailable." },
+              { category: "unavailable", message: "Follow-up is unavailable." },
               503,
               origin,
             );
@@ -2443,7 +2443,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           requireJsonContentType(request);
           if (dependencies.service.queryBoard === undefined) {
             return failureResponse(
-              { category: "unavailable", message: "Code Thread Board is unavailable." },
+              { category: "unavailable", message: "The Board is unavailable." },
               503,
               origin,
             );
@@ -2457,7 +2457,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           try {
             query = decodeCodeBoardQuery(value);
           } catch {
-            throw new CodeRouteRejected("Code board query is invalid.", 400);
+            throw new CodeRouteRejected("Board query is invalid.", 400);
           }
           return jsonResponse(
             decodeCodeBoardView(
@@ -2600,7 +2600,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           requireJsonContentType(request);
           if (dependencies.service.queryProjectPullRequests === undefined) {
             return failureResponse(
-              { category: "unavailable", message: "Code project pull requests are unavailable." },
+              { category: "unavailable", message: "The Project’s pull requests are unavailable." },
               503,
               origin,
             );
@@ -2612,7 +2612,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           try {
             query = decodeCodeProjectPullRequestQuery(value);
           } catch {
-            throw new CodeRouteRejected("Code project pull-request query is invalid.", 400);
+            throw new CodeRouteRejected("Project pull-request query is invalid.", 400);
           }
           return jsonResponse(
             decodeCodeProjectPullRequestView(
@@ -2627,7 +2627,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           requireJsonContentType(request);
           if (dependencies.service.refreshProjectPullRequests === undefined) {
             return failureResponse(
-              { category: "unavailable", message: "Code project pull requests are unavailable." },
+              { category: "unavailable", message: "The Project’s pull requests are unavailable." },
               503,
               origin,
             );
@@ -2639,7 +2639,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           try {
             command = decodeCodeProjectPullRequestRefreshCommand(value);
           } catch {
-            throw new CodeRouteRejected("Code project pull-request refresh is invalid.", 400);
+            throw new CodeRouteRejected("Project pull-request refresh is invalid.", 400);
           }
           return jsonResponse(
             decodeCodeProjectPullRequestView(
@@ -2660,7 +2660,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             return failureResponse(
               {
                 category: "unavailable",
-                message: "Code project pull-request detail is unavailable.",
+                message: "The Project’s pull request details are unavailable.",
               },
               503,
               origin,
@@ -2673,7 +2673,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           try {
             query = decodeCodeProjectPullRequestDetailQuery(value);
           } catch {
-            throw new CodeRouteRejected("Code project pull-request detail query is invalid.", 400);
+            throw new CodeRouteRejected("Project pull-request detail query is invalid.", 400);
           }
           return jsonResponse(
             decodeCodeProjectPullRequestDetailView(
@@ -2693,7 +2693,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             return failureResponse(
               {
                 category: "unavailable",
-                message: "Code project pull-request detail refresh is unavailable.",
+                message: "The Project’s pull request details could not be refreshed.",
               },
               503,
               origin,
@@ -2706,10 +2706,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           try {
             command = decodeCodeProjectPullRequestDetailRefreshCommand(value);
           } catch {
-            throw new CodeRouteRejected(
-              "Code project pull-request detail refresh is invalid.",
-              400,
-            );
+            throw new CodeRouteRejected("Project pull-request detail refresh is invalid.", 400);
           }
           return jsonResponse(
             decodeCodeProjectPullRequestDetailView(
@@ -2740,7 +2737,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           try {
             command = decodeCodeProjectPullRequestMergeCommand(value);
           } catch {
-            throw new CodeRouteRejected("Code project pull-request merge is invalid.", 400);
+            throw new CodeRouteRejected("Project pull-request merge is invalid.", 400);
           }
           const unlockRefused = ownerUnlockRefusal(body);
           if (unlockRefused !== undefined) {
@@ -2932,7 +2929,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           try {
             command = decodeCodeProjectPullRequestActionCommand(value);
           } catch {
-            throw new CodeRouteRejected("Code project pull-request action is invalid.", 400);
+            throw new CodeRouteRejected("Project pull-request action is invalid.", 400);
           }
           return jsonResponse(
             decodeCodeProjectPullRequestActionOutcome(
@@ -3130,7 +3127,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             return failureResponse(
               {
                 category: "unauthorized",
-                message: "Code Home activity belongs to the person's own scope.",
+                message: "Only the owner can see this activity on Home.",
               },
               403,
               origin,
@@ -3138,7 +3135,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           }
           if (dependencies.homeActivity === undefined) {
             return failureResponse(
-              { category: "unavailable", message: "Code Home activity is unavailable." },
+              { category: "unavailable", message: "Home activity is unavailable." },
               503,
               origin,
             );
@@ -3230,7 +3227,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
         case "operation-content": {
           requireMethodAndEmptyQuery(request, url, "GET");
           if (dependencies.service.readOperationContent === undefined) {
-            throw new CodeRouteRejected("Code operation evidence is unavailable.", 503);
+            throw new CodeRouteRejected("Operation evidence is unavailable.", 503);
           }
           const threadId = decodePathThreadId(route.threadId);
           const operationId = decodePathOperationId(route.operationId);
@@ -3261,7 +3258,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           try {
             text = fatalUtf8.decode(body);
           } catch {
-            throw new CodeRouteRejected("Code file content must be valid UTF-8.", 400);
+            throw new CodeRouteRejected("File content must be valid UTF-8.", 400);
           }
           const result = await dependencies.service.saveFile(
             authenticatedWindowId,
@@ -3414,7 +3411,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           }
           if (dependencies.service.listFiles === undefined) {
             return failureResponse(
-              { category: "unavailable", message: "Code file listing is unavailable." },
+              { category: "unavailable", message: "File listing is unavailable." },
               503,
               origin,
             );
@@ -3437,7 +3434,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           }
           if (dependencies.service.searchFiles === undefined) {
             return failureResponse(
-              { category: "unavailable", message: "Code search is unavailable." },
+              { category: "unavailable", message: "Search is unavailable." },
               503,
               origin,
             );
@@ -3460,7 +3457,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           }
           if (dependencies.service.watchFiles === undefined) {
             return failureResponse(
-              { category: "unavailable", message: "Code file watching is unavailable." },
+              { category: "unavailable", message: "File watching is unavailable." },
               503,
               origin,
             );
@@ -3483,7 +3480,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           }
           if (dependencies.service.listTests === undefined) {
             return failureResponse(
-              { category: "unavailable", message: "Code repository test listing is unavailable." },
+              { category: "unavailable", message: "Repository test listing is unavailable." },
               503,
               origin,
             );
@@ -3505,7 +3502,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           }
           if (dependencies.service.readRepositoryTestStatus === undefined) {
             return failureResponse(
-              { category: "unavailable", message: "Code repository test status is unavailable." },
+              { category: "unavailable", message: "Repository test status is unavailable." },
               503,
               origin,
             );
@@ -3526,7 +3523,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           requireTextContentType(request);
           if (dependencies.service.stageEvidence === undefined) {
             return failureResponse(
-              { category: "unavailable", message: "Code evidence staging is unavailable." },
+              { category: "unavailable", message: "Evidence staging is unavailable." },
               503,
               origin,
             );
@@ -3593,7 +3590,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             service.discardAttachment === undefined
           ) {
             return failureResponse(
-              { category: "unavailable", message: "Code attachments are unavailable." },
+              { category: "unavailable", message: "Attachments are unavailable." },
               503,
               origin,
             );
@@ -3649,7 +3646,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
             dependencies.attachmentPictures === undefined
           ) {
             return failureResponse(
-              { category: "unavailable", message: "Code attachments are unavailable." },
+              { category: "unavailable", message: "Attachments are unavailable." },
               503,
               origin,
             );
@@ -3742,7 +3739,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
       const serviceFailure = serviceFailureFrom(error);
       if (serviceFailure !== undefined) return failureResponse(serviceFailure, origin);
       return failureResponse(
-        { category: "unavailable", message: "Octant Code service is unavailable." },
+        { category: "unavailable", message: "The thread service is unavailable." },
         503,
         origin,
       );
@@ -4121,7 +4118,7 @@ function contentResponse(content: CodeContentRead, origin: string | null): Respo
     content.byteLength < 0 ||
     content.byteLength > MAX_CODE_OPERATION_EVIDENCE_BYTES
   ) {
-    throw new CodeRouteRejected("Code content is unavailable.", 503);
+    throw new CodeRouteRejected("Content is unavailable.", 503);
   }
   const contentDigest = decodeDigest(content.digest);
   return new Response(Buffer.from(content.bytes), {
@@ -4159,7 +4156,7 @@ function decodePathContentId(value: string): string {
     if (!UUID_PATTERN.test(decoded)) throw new Error("invalid content id");
     return decodeContentId(decoded);
   } catch {
-    throw new CodeRouteRejected("Code content ID is invalid.", 400);
+    throw new CodeRouteRejected("Content ID is invalid.", 400);
   }
 }
 
@@ -4170,7 +4167,7 @@ function decodeThreadEventsQuery(url: URL): {
   const wait = url.searchParams.get("wait");
   if (wait === null) return { afterSequence: decodeReplayCursor(url), waits: true };
   if (wait !== "0" || url.searchParams.size !== 2) {
-    throw new CodeRouteRejected("Code replay cursor is invalid.", 400);
+    throw new CodeRouteRejected("Replay cursor is invalid.", 400);
   }
   return {
     afterSequence: decodeReplayCursorValue(url.searchParams.get("afterSequence")),
@@ -4180,19 +4177,19 @@ function decodeThreadEventsQuery(url: URL): {
 
 function decodeReplayCursor(url: URL): number {
   if (url.searchParams.size !== 1) {
-    throw new CodeRouteRejected("Code replay cursor is invalid.", 400);
+    throw new CodeRouteRejected("Replay cursor is invalid.", 400);
   }
   return decodeReplayCursorValue(url.searchParams.get("afterSequence"));
 }
 
 function decodeReplayCursorValue(value: string | null): number {
   if (value === null || !/^(?:0|[1-9]\d*)$/.test(value)) {
-    throw new CodeRouteRejected("Code replay cursor is invalid.", 400);
+    throw new CodeRouteRejected("Replay cursor is invalid.", 400);
   }
   try {
     return decodeGlobalSequence(Number(value));
   } catch {
-    throw new CodeRouteRejected("Code replay cursor is invalid.", 400);
+    throw new CodeRouteRejected("Replay cursor is invalid.", 400);
   }
 }
 
@@ -4631,7 +4628,7 @@ function worktreeCreationResponse(
           kind: "failure",
           failure: serviceFailureFrom(error) ?? {
             category: "unavailable",
-            message: "Octant Code service is unavailable.",
+            message: "The thread service is unavailable.",
           },
         });
       } finally {
@@ -4703,7 +4700,7 @@ async function readOperationEventBatch(input: {
       frame.operationId !== operationId ||
       frame.cursor !== cursor + 1
     ) {
-      throw new CodeRouteRejected("Code operation replay requires a snapshot.", 409);
+      throw new CodeRouteRejected("Operation replay requires a snapshot.", 409);
     }
     cursor = frame.cursor;
     frames.push(frame);

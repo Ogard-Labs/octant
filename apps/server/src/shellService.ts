@@ -904,7 +904,7 @@ export class ShellService implements ShellServiceApi {
           ) {
             throw new ShellServiceError({
               category: "invalid",
-              message: "Canvas surface requires a Chat Canvas owned by its thread.",
+              message: "This Canvas must belong to its thread.",
             });
           }
         } else {

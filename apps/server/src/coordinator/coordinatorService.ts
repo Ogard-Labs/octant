@@ -1257,7 +1257,7 @@ export class CoordinatorService {
     if (caller === undefined) return refusedAnswer("unauthorized", "The caller is unavailable.");
     const project = this.#ports.readProject(caller.projectId);
     if (project?.type !== "code" || project.lifecycle !== "active") {
-      return refusedAnswer("unavailable", "The coordinator's Code Project is not active.");
+      return refusedAnswer("unavailable", "The coordinator's Project is not active.");
     }
     const named = this.#flowNamed(call, {
       projectId: String(caller.projectId),

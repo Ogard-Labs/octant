@@ -825,7 +825,7 @@ export class CodeTurnRunner {
                 // keeps running, as the tool-step limit it follows says.
                 if (strict && handledEvents > maxEvents) {
                   yield* interrupt;
-                  return yield* fail("failed", "Code turn exceeded the bounded event budget.");
+                  return yield* fail("failed", "Turn exceeded the bounded event budget.");
                 }
                 if (
                   (event.kind === "text-delta" || event.kind === "reasoning-delta") &&
@@ -841,7 +841,7 @@ export class CodeTurnRunner {
                     ),
                   );
                   yield* interrupt;
-                  return yield* fail("failed", "Code turn exceeded its streamed output budget.");
+                  return yield* fail("failed", "Turn exceeded its streamed output budget.");
                 }
 
                 const boundedEvent = boundProviderEventInput(event);
@@ -1202,7 +1202,7 @@ export class CodeTurnRunner {
           "interrupted",
           result.kind === "cancelled"
             ? "Code turn was cancelled."
-            : "Code turn timed out after provider inactivity.",
+            : "Turn timed out after provider inactivity.",
         );
       }
       if (!providerCompleted && outcome === undefined) {

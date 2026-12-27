@@ -218,7 +218,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
     const project = this.#options.readProject(projectId);
     if (project === undefined || project.type !== "work") {
       throw new WorkCoordinatorServiceError(
-        decodeWorkThreadFailure({ category: "invalid", message: "Work Project was not found." }),
+        decodeWorkThreadFailure({ category: "invalid", message: "Project was not found." }),
       );
     }
     this.#assertWindowAccess(authenticatedWindowId, projectId);
@@ -428,7 +428,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
       return {
         status: "refused",
         reason: "creation-not-started",
-        message: "The Work Project is not active.",
+        message: "The Project is not active.",
       };
     }
     const submittedId = command.creation.threadId;
@@ -739,7 +739,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
     if (decision.status === "refused") return refusedAnswer(decision.reason, decision.message);
     if (caller === undefined) return refusedAnswer("unauthorized", "The caller is unavailable.");
     if (project?.type !== "work" || project.lifecycle !== "active") {
-      return refusedAnswer("unavailable", "The coordinator's Work Project is not active.");
+      return refusedAnswer("unavailable", "The coordinator's Project is not active.");
     }
     if (input.linked !== undefined) {
       const linked = input.linked;
@@ -749,7 +749,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
       if (call.workingFolderId !== undefined || call.workingDirectory !== undefined)
         return refusedAnswer(
           "policy",
-          "A linked Work worker uses the other Project's folder; omit workingFolderId and workingDirectory.",
+          "A linked worker uses the other Project’s folder. Omit workingFolderId and workingDirectory.",
         );
       if ((call.providerInstanceId === undefined) !== (call.modelId === undefined)) {
         return refusedAnswer("policy", "Name a provider and a model together, or neither.");
@@ -805,7 +805,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
     }
     const latestBinding = project.bindingHistory.at(-1);
     if (latestBinding === undefined || project.binding.canonicalRoot.trim() === "") {
-      return refusedAnswer("unavailable", "The Work Project folder is unavailable.");
+      return refusedAnswer("unavailable", "The Project folder is unavailable.");
     }
     if ((call.providerInstanceId === undefined) !== (call.modelId === undefined)) {
       return refusedAnswer("policy", "Name a provider and a model together, or neither.");
@@ -850,14 +850,14 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
       call.workingDirectory ?? caller.workingDirectory ?? decodeThreadWorkingDirectory(".");
     const folderRoot = approvedWorkingFolderRoot(project, workingFolderId);
     if (folderRoot === undefined) {
-      return refusedAnswer("policy", "That working folder is not part of this Work Project.");
+      return refusedAnswer("policy", "That working folder is not part of this Project.");
     }
     try {
       await this.#options.resolveWorkingDirectory(folderRoot, workingDirectory);
     } catch {
       return refusedAnswer(
         "policy",
-        "The worker working directory must stay inside this Work Project's folder.",
+        "The worker’s working directory must stay inside this Project’s folder.",
       );
     }
 
@@ -1017,7 +1017,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
     ) {
       return refusedAnswer(
         "unavailable",
-        "This Work Project already has the maximum number of unresolved worker proposals.",
+        "This Project already has the maximum number of unresolved worker proposals.",
       );
     }
     const proposal = decodeWorkCoordinatorProposal({
@@ -1034,7 +1034,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
     try {
       this.#appendProposal(proposal, 0, this.#agentActor(caller.id));
     } catch {
-      return refusedAnswer("unavailable", "Work coordinator storage is unavailable.");
+      return refusedAnswer("unavailable", "Coordinator storage is unavailable.");
     }
     return {
       result: {
@@ -1391,7 +1391,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
       throw new WorkCoordinatorServiceError(
         decodeWorkThreadFailure({
           category: "unauthorized",
-          message: "Window cannot access this Work Project.",
+          message: "Window cannot access this Project.",
         }),
       );
     }
@@ -1401,7 +1401,7 @@ export class WorkCoordinatorService implements CoordinatorToolPort {
     return new WorkCoordinatorServiceError(
       decodeWorkThreadFailure({
         category: "unavailable",
-        message: "Work coordinator storage is unavailable.",
+        message: "Coordinator storage is unavailable.",
       }),
     );
   }
@@ -1415,7 +1415,7 @@ function designationChanged(): WorkCoordinatorCommandOutcome {
   return {
     status: "refused",
     reason: "designation-changed",
-    message: "The Work coordinator designation changed; reload and retry.",
+    message: "The Project’s coordinator changed. Reload and try again.",
   };
 }
 

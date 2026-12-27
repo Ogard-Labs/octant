@@ -97,7 +97,10 @@ export class BrowserFlowRuns {
         : this.#options.bindTask(windowId, projectId, selected, actor);
     const saved = this.#options.readFlow(projectId, name);
     if (bound === undefined || selected === undefined)
-      return refused("task-unavailable", "Choose an available Work or Code task in this Project.");
+      return refused(
+        "task-unavailable",
+        "Choose an available thread with folder access in this Project.",
+      );
     if (saved === undefined) return refused("not-found", "That flow no longer exists.");
     if (this.#runs.size >= maxRuns) {
       const oldest = [...this.#runs].find(([, run]) => !active(run));

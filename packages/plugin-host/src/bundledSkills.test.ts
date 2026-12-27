@@ -44,6 +44,7 @@ describe("bundled skills", () => {
   it("ships the writing-workflows skill to Work and Code turns with its instructions", () => {
     const record = writingWorkflowsSkillRecord();
     expect(record.skill.name).toBe("writing-workflows");
+    expect(record.description).toContain("a Project with a folder");
     expect(record.skill.sourceKind).toBe("bundled");
     expect(record.source).toEqual({ kind: "bundled", sourceRef: "app:writing-workflows" });
     expect(record.effectiveState).toEqual({ kind: "effective" });

@@ -1048,7 +1048,7 @@ export class AgentAccessService {
       }
     }
     if (scope.projects.length === 0 && scope.modes.some((mode) => mode !== "chat")) {
-      return "Work and Code need at least one Project in the grant.";
+      return "Grant access to at least one Project to include folder or general threads.";
     }
     return undefined;
   }

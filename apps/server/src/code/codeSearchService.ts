@@ -110,20 +110,20 @@ export class CodeSearchService {
       return failed("invalid", "Code search query is invalid.");
     }
     if (!isAbsolutePosixPath(request.rootPath)) {
-      return failed("invalid", "Code checkout root is invalid.");
+      return failed("invalid", "Checkout root is invalid.");
     }
 
     let root: { readonly canonical: string; readonly stat: CodeDirectoryStat };
     try {
       const canonical = await this.#directory.realpath(request.rootPath);
       const stat = await this.#directory.stat(canonical);
-      if (!stat.isDirectory) return failed("unavailable", "Code checkout root is not a directory.");
+      if (!stat.isDirectory) return failed("unavailable", "Checkout root is not a directory.");
       root = { canonical, stat };
     } catch {
-      return failed("unavailable", "Code checkout root is unavailable.");
+      return failed("unavailable", "Checkout root is unavailable.");
     }
     if (classifyPathContainment(root.canonical, root.canonical) === "escapes-root") {
-      return failed("invalid", "Code checkout root is not a confinable directory.");
+      return failed("invalid", "Checkout root is not a confinable directory.");
     }
 
     const state: SearchState = {

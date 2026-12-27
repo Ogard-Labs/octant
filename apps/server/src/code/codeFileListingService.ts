@@ -88,7 +88,7 @@ export class CodeFileListingService {
 
   async list(request: CodeFileListingRequest): Promise<CodeFileListingResult> {
     if (!isAbsolutePosixPath(request.rootPath)) {
-      return failed("invalid", "Code checkout root is invalid.");
+      return failed("invalid", "Checkout root is invalid.");
     }
 
     let root: ResolvedDirectory;
@@ -96,16 +96,16 @@ export class CodeFileListingService {
       const canonical = await this.#directory.realpath(request.rootPath);
       const stat = await this.#directory.stat(canonical);
       if (!stat.isDirectory) {
-        return failed("unavailable", "Code checkout root is not a directory.");
+        return failed("unavailable", "Checkout root is not a directory.");
       }
       root = { canonical, stat };
     } catch {
-      return failed("unavailable", "Code checkout root is unavailable.");
+      return failed("unavailable", "Checkout root is unavailable.");
     }
     const canonicalRoot = root.canonical;
     if (classifyPathContainment(canonicalRoot, canonicalRoot) === "escapes-root") {
       // A filesystem-root binding would classify every path as contained.
-      return failed("invalid", "Code checkout root is not a confinable directory.");
+      return failed("invalid", "Checkout root is not a confinable directory.");
     }
 
     const start =
@@ -116,7 +116,7 @@ export class CodeFileListingService {
             joinCodePath(canonicalRoot, String(request.directory)),
           );
     if (start === undefined) {
-      return failed("not-found", "Code directory is unavailable inside this checkout.");
+      return failed("not-found", "Directory is unavailable inside this checkout.");
     }
 
     const entries: CodeFileListingEntry[] = [];

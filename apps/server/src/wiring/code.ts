@@ -586,14 +586,14 @@ function unavailableCheckoutMessage(
         return `Git ${observation.git.version} found; Octant needs Git ${MINIMUM_GIT_VERSION} or newer on the host.`;
       }
       const detail = observation.git.stderr === "" ? "" : ` (${observation.git.stderr})`;
-      return `Git could not inspect the bound Code folder: \`git ${observation.git.command}\` failed${detail}. Octant needs Git ${MINIMUM_GIT_VERSION} or newer on the host.`;
+      return `Git could not inspect the Project folder. \`git ${observation.git.command}\` failed${detail}. Octant needs Git ${MINIMUM_GIT_VERSION} or newer on the host.`;
     }
-    return "The bound Code folder could not be inspected. Check that Octant still has access to it.";
+    return "The bound folder could not be inspected. Check that Octant still has access to it.";
   }
   if (observation.status === "unavailable") {
     return observation.reason === "not-repository"
-      ? "This folder is not a Git repository. Run git init in it, choose another Project, or turn off the Git requirement in Code settings."
-      : "The bound Code folder is missing or has moved. Rebind the Project to its current location.";
+      ? "This folder is not a Git repository. Run git init in it, choose another Project, or turn off Require a Git repository in Settings."
+      : "The bound folder is missing or has moved. Rebind the Project to its current location.";
   }
   switch (observation.reason) {
     case "bare":
@@ -636,7 +636,7 @@ export function createExistingWorktreeCodeCheckoutObservation(options: {
         summary.binding.canonicalRoot !== project.binding.canonicalRoot ||
         revision.currentBinding.canonicalRoot !== project.binding.canonicalRoot
       ) {
-        throw new Error("Code Project binding is unavailable.");
+        throw new Error("Project binding is unavailable.");
       }
 
       const root = project.binding.canonicalRoot;
@@ -735,7 +735,7 @@ export function createExistingWorktreeCodeCheckoutObservation(options: {
         observation.checkout.locked !== undefined ||
         observation.checkout.prunable !== undefined
       ) {
-        throw new Error("Code Project checkout is unavailable.");
+        throw new Error("Project checkout is unavailable.");
       }
       const head = observation.checkout.detached
         ? { kind: "detached" as const, oid: observation.checkout.head }
@@ -746,7 +746,7 @@ export function createExistingWorktreeCodeCheckoutObservation(options: {
               oid: observation.checkout.head,
             }
           : undefined;
-      if (head === undefined) throw new Error("Code Project branch is unavailable.");
+      if (head === undefined) throw new Error("Project branch is unavailable.");
 
       const checkout = decodeCodeCheckoutIdentity({
         id: deriveExistingWorktreeCheckoutId({
@@ -1372,7 +1372,7 @@ export function wireCode(deps: CodeDependencies) {
       statIdentity: async (path) => {
         const metadata = await lstat(path, { bigint: true });
         if (metadata.isSymbolicLink() || !metadata.isDirectory()) {
-          throw new Error("Code Project root is unavailable.");
+          throw new Error("Project root is unavailable.");
         }
         return { device: metadata.dev.toString(10), inode: metadata.ino.toString(10) };
       },
@@ -1568,7 +1568,7 @@ export function wireCode(deps: CodeDependencies) {
         summary.binding.canonicalRoot !== project.binding.canonicalRoot ||
         revision.currentBinding.canonicalRoot !== project.binding.canonicalRoot
       ) {
-        throw new Error("Code Project binding is unavailable.");
+        throw new Error("Project binding is unavailable.");
       }
       return await discoverProjectRepositories(
         {

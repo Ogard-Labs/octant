@@ -1698,7 +1698,7 @@ describe("octant_projects, octant_environment, octant_theme, and octant_html", (
           cmd.kind === "change-code-project-new-thread-workspace" &&
           cmd.newThreadWorkspace === currentWorkspace
         ) {
-          throw new Error("Code Project new-thread workspace is already selected");
+          throw new Error("Project new-thread workspace is already selected");
         }
         lifecycleOrder.push(
           cmd.kind === "change-project-lifecycle" ? `${cmd.kind}:${cmd.lifecycle}` : cmd.kind,

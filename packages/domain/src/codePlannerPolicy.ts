@@ -62,10 +62,7 @@ function requireActiveCodeProject(
     return refusal("project-unavailable", "The Project was not found.");
   }
   if (project.type !== "code") {
-    return refusal(
-      "project-unavailable",
-      "Only a Code Project can designate a coordinator for board surveys.",
-    );
+    return refusal("project-unavailable", "Board coordinators are unavailable for this Project.");
   }
   if (project.lifecycle !== "active") {
     return refusal(
@@ -133,7 +130,7 @@ export function decideCodePlannerDesignation(input: {
   ) {
     return refusal(
       "coordinator-limit-reached",
-      `This designation counts toward the limit of ${String(coordinatorLimit)} coordinators per Code Project in Settings.`,
+      `This designation counts toward the limit of ${String(coordinatorLimit)} coordinators per Project in Settings.`,
     );
   }
   return { status: "designate" };

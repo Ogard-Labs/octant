@@ -61,9 +61,9 @@ const HOLD_DETAIL = {
 } as const;
 
 const MODE_OFF_DETAIL = {
-  chat: "Chat is turned off on this host, so this subagent waits for you.",
-  work: "Work is turned off on this host, so this subagent waits for you.",
-  code: "Code is turned off on this host, so this subagent waits for you.",
+  chat: "Text conversations are turned off on this host, so this subagent is waiting for you.",
+  work: "Folder threads are turned off on this host, so this subagent is waiting for you.",
+  code: "General threads are turned off on this host, so this subagent is waiting for you.",
 } as const;
 
 /** The crash-loop count's key: one row per run, beside the thread rows. */

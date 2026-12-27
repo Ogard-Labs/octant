@@ -631,7 +631,7 @@ describe("mobileInboxClient", () => {
       }),
     ).rejects.toMatchObject({
       category: "unavailable",
-      message: "Code Board state could not be loaded from the host.",
+      message: "Could not load the Board from the host.",
     });
   });
 

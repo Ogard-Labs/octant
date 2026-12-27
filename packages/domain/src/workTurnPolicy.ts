@@ -41,35 +41,35 @@ export function decideWorkTurnAuthority(input: {
     return {
       kind: "deny",
       category: "unauthorized",
-      message: "Work turn host is not authorized.",
+      message: "This computer cannot start this turn.",
     };
   }
   if (input.authority.confinementPosture !== "project-root-confined") {
     return {
       kind: "deny",
       category: "unsupported",
-      message: "Work turn requires project-root confinement.",
+      message: "This turn requires confinement to the Project folder.",
     };
   }
   if (input.project === undefined || input.project.type !== "work") {
     return {
       kind: "deny",
       category: "unauthorized",
-      message: "Work Project is unavailable for this turn.",
+      message: "The Project is unavailable for this turn.",
     };
   }
   if (input.project.lifecycle !== "active") {
     return {
       kind: "deny",
       category: "unauthorized",
-      message: "Work Project is not active.",
+      message: "The Project is not active.",
     };
   }
   if (input.project.binding.canonicalRoot.trim() === "") {
     return {
       kind: "deny",
       category: "invalid",
-      message: "Work Project root is unavailable.",
+      message: "The Project folder is unavailable.",
     };
   }
   const latestBinding = input.project.bindingHistory.at(-1);
@@ -80,21 +80,21 @@ export function decideWorkTurnAuthority(input: {
     return {
       kind: "deny",
       category: "stale",
-      message: "Work Project binding changed; reload and retry.",
+      message: "The Project folder changed. Reload and try again.",
     };
   }
   if (input.thread === undefined || input.thread.lifecycle !== "active") {
     return {
       kind: "deny",
       category: "invalid",
-      message: "Work thread was not found.",
+      message: "Thread was not found.",
     };
   }
   if (String(input.thread.projectId) !== String(input.authority.projectId)) {
     return {
       kind: "deny",
       category: "unauthorized",
-      message: "Work turn Project does not match the thread.",
+      message: "This turn belongs to a different Project than the thread.",
     };
   }
   if (
@@ -104,14 +104,14 @@ export function decideWorkTurnAuthority(input: {
     return {
       kind: "deny",
       category: "stale",
-      message: "Work thread binding changed; reload and retry.",
+      message: "The thread’s folder changed. Reload and try again.",
     };
   }
   if (input.thread.workingFolderId !== input.authority.workingFolderId) {
     return {
       kind: "deny",
       category: "stale",
-      message: "Work working folder changed; reload and retry.",
+      message: "The working folder changed. Reload and try again.",
     };
   }
   if (
@@ -121,7 +121,7 @@ export function decideWorkTurnAuthority(input: {
     return {
       kind: "deny",
       category: "stale",
-      message: "Work working directory changed; reload and retry.",
+      message: "The working directory changed. Reload and try again.",
     };
   }
   if (
@@ -131,7 +131,7 @@ export function decideWorkTurnAuthority(input: {
     return {
       kind: "deny",
       category: "stale",
-      message: "Work provider or model changed; reload and retry.",
+      message: "The provider or model changed. Reload and try again.",
     };
   }
   return { kind: "allow" };

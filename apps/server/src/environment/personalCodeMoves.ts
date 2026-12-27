@@ -413,10 +413,11 @@ export function personalCodeMoves(options: {
         !idle(id, source.version)
       )
         return {
-          error: "Finish work, approvals and terminals before moving an independent Code thread.",
+          error:
+            "Only independent threads can move. Finish pending work, resolve approvals and close terminals first.",
         } as const;
       const root = await service.moveRoot(windowId, source);
-      if (!root) return { error: "Choose a Code thread with its own available checkout." } as const;
+      if (!root) return { error: "Choose a thread with its own available checkout." } as const;
       const local = await cleanMoveCheckout(root, undefined, selection);
       if ("reason" in local) return { error: movePreflightMessage(local.reason) } as const;
       const { exported, turns: localTurns } = await options.exporter.codeForMove(
@@ -430,7 +431,7 @@ export function personalCodeMoves(options: {
         !idle(id, source.version)
       )
         return {
-          error: "The complete text history of this Code thread could not be moved.",
+          error: "The complete text history of this thread could not be moved.",
         } as const;
       const entries = exported.bundle.transcript.entries;
       if (
@@ -440,7 +441,7 @@ export function personalCodeMoves(options: {
             turn.status !== "completed" || turn.steeredMessages?.length || turn.describedImages,
         )
       )
-        return { error: "Only completed, portable Code turns can move." } as const;
+        return { error: "Each turn must be complete and contain only supported content." } as const;
       const previous = history.read(id);
       const turns = [...(previous?.turns ?? [])];
       const files = await moveAttachments(
@@ -457,7 +458,9 @@ export function personalCodeMoves(options: {
         const user = entries[index];
         const answer = entries[index + 1];
         if (user?.role !== "user" || answer?.role !== "assistant")
-          return { error: "Only completed Code conversations can move." } as const;
+          return {
+            error: "Each message needs a completed reply before this thread can move.",
+          } as const;
         turns.push({
           ...files.forTurn(index / 2),
           userText: user.text,

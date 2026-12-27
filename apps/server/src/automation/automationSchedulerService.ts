@@ -624,7 +624,7 @@ export class AutomationSchedulerService {
       turn.wroteFiles?.truncated === false &&
       turn.wroteFiles.paths.length === 0 &&
       turn.turnId === automationWorkTurnId(run);
-    this.#recordTurnLifecycle(run, lifecycle, "Work", now, unchanged);
+    this.#recordTurnLifecycle(run, lifecycle, now, unchanged);
   }
 
   #observeCodeTurn(run: AutomationRun, now: UtcTimestamp): void {
@@ -683,7 +683,7 @@ export class AutomationSchedulerService {
       turn.changedFiles.files.length === 0 &&
       // File-triggered inputs are copied before Code takes the opening checkpoint.
       automationRunFileSource(run) === undefined;
-    this.#recordTurnLifecycle(run, lifecycle, "Code", now, unchanged);
+    this.#recordTurnLifecycle(run, lifecycle, now, unchanged);
   }
 
   /**
@@ -723,13 +723,12 @@ export class AutomationSchedulerService {
         : outcome === "cancelled" || outcome === "interrupted"
           ? "interrupted"
           : "running";
-    this.#recordTurnLifecycle(run, lifecycle, "Chat", now);
+    this.#recordTurnLifecycle(run, lifecycle, now);
   }
 
   #recordTurnLifecycle(
     run: AutomationRun,
     lifecycle: "running" | "waiting" | "completed" | "failed" | "interrupted",
-    mode: "Work" | "Code" | "Chat",
     now: UtcTimestamp,
     unchanged = false,
   ): void {
@@ -746,7 +745,7 @@ export class AutomationSchedulerService {
           ? {
               failure: {
                 reason: "runtime-failed",
-                message: `The automation's ${mode} turn failed. Open its thread for details.`,
+                message: "The automation's turn failed. Open its thread for details.",
               },
             }
           : {}),

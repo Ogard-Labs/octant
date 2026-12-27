@@ -717,7 +717,7 @@ export class CodeHomeActivityService {
         oldestWitness = witness;
       }
       if (byId.has(fact.identity)) continue;
-      const record = this.#decodeRecord(fact, witness);
+      const record = this.#decodeRecord(fact);
       if (record === undefined) continue;
       byId.set(fact.identity, record);
     }
@@ -768,7 +768,7 @@ export class CodeHomeActivityService {
     return pending;
   }
 
-  #decodeRecord(fact: ActivityFact, witness: ThreadWitness): ActivityRecord | undefined {
+  #decodeRecord(fact: ActivityFact): ActivityRecord | undefined {
     try {
       if (!RUN_IDENTITY.test(fact.identity)) {
         const metadata = decodeDeliveryFactMetadata(JSON.parse(fact.metadataJson));
@@ -810,12 +810,11 @@ export class CodeHomeActivityService {
       }
       const metadata = decodeRunFactMetadata(JSON.parse(fact.metadataJson));
       const projectId = fact.projectId === null ? undefined : decodeProjectId(fact.projectId);
-      const modeName = witness.mode === "chat" ? "Chat" : witness.mode === "work" ? "Work" : "Code";
       return {
         kind: "runs",
         occurredAt: fact.occurredAt as UtcTimestamp,
         id: fact.identity,
-        label: metadata.source === "agent-run" ? `${modeName} agent run` : `${modeName} run`,
+        label: metadata.source === "agent-run" ? "Agent run" : "Thread run",
         source: metadata.source,
         finish: metadata.finish,
         mode: metadata.mode,

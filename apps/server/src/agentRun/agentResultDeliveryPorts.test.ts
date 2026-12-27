@@ -207,7 +207,7 @@ describe("agent result delivery to a Work or Code parent", () => {
 
     expect(await work.port.dispatch([run])).toEqual({
       kind: "deferred",
-      detail: "Work is turned off on this host.",
+      detail: "Folder threads are turned off on this host.",
     });
     expect(work.startFirstTurn).not.toHaveBeenCalled();
   });
@@ -218,7 +218,7 @@ describe("agent result delivery to a Work or Code parent", () => {
 
     expect(await work.port.dispatch([run])).toEqual({
       kind: "deferred",
-      detail: "The parent Work thread is marked Done.",
+      detail: "The parent thread is marked Done.",
     });
     expect(work.startFirstTurn).not.toHaveBeenCalled();
 
@@ -243,7 +243,7 @@ describe("agent result delivery to a Work or Code parent", () => {
 
     expect(await port.dispatch([run])).toEqual({
       kind: "deferred",
-      detail: "The parent Work thread is marked Done.",
+      detail: "The parent thread is marked Done.",
     });
     expect(startFirstTurn).toHaveBeenCalledTimes(1);
   });
@@ -254,7 +254,7 @@ describe("agent result delivery to a Work or Code parent", () => {
 
     expect(await code.port.dispatch([run])).toEqual({
       kind: "deferred",
-      detail: "The parent Code thread's session is being compacted.",
+      detail: "The parent thread's session is being compacted.",
     });
     expect(code.stageEvidence).not.toHaveBeenCalled();
     expect(code.executeOperation).not.toHaveBeenCalled();

@@ -1630,7 +1630,7 @@ describe("CodeOperationService", () => {
       kind: "operation-failed",
       failure: {
         category: "unauthorized",
-        message: "This provider or model is not allowed by this Code Project's provider policy.",
+        message: "This provider or model is not allowed by this Project's provider policy.",
       },
     });
     // The stale turn was never resumed and no checkout work was started.
@@ -3136,7 +3136,7 @@ describe("CodeOperationService", () => {
       kind: "operation-failed",
       failure: {
         category: "unauthorized",
-        message: "This provider or model is not allowed by this Code Project's provider policy.",
+        message: "This provider or model is not allowed by this Project's provider policy.",
       },
     });
     expect(fixture.turns.start).not.toHaveBeenCalled();
@@ -4633,7 +4633,7 @@ describe("CodeOperationService", () => {
       kind: "operation-failed",
       failure: {
         category: "unavailable",
-        message: "Selected extension is unavailable for Code on this host.",
+        message: "This extension is unavailable for this thread on this host.",
       },
     });
     expect(fixture.turns.start).not.toHaveBeenCalled();
@@ -5999,7 +5999,7 @@ describe("CodeOperationService pull", () => {
       waiting.service.execute(ids.window, pullCommand, { initiator: "user" }),
     ).resolves.toMatchObject({
       kind: "operation-failed",
-      failure: { category: "waiting", message: "Code operation requires approval." },
+      failure: { category: "waiting", message: "Operation requires approval." },
     });
     expect(waiting.pull).not.toHaveBeenCalled();
 
@@ -7187,7 +7187,7 @@ describe("CodeOperationService terminal Browser grant", () => {
     });
     const message = result.kind === "operation-failed" ? result.failure.message : "";
     expect(message).not.toContain("/nonexistent");
-    expect(message).not.toBe("Code operation failed.");
+    expect(message).not.toBe("Operation failed.");
   });
 
   it("ends the grant when the terminal it was minted for stops being followed", async () => {

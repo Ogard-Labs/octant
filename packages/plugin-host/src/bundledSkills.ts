@@ -87,7 +87,7 @@ export function writingWorkflowsSkillRecord(): StandaloneSkillRecord {
     skill,
     source: writingWorkflowsSource,
     displayName: "Writing workflows",
-    description: "Write, check and hand over a scripted workflow file for a Work or Code Project.",
+    description: "Write, check and hand over a scripted workflow file for a Project with a folder.",
     instructions: WRITING_WORKFLOWS_SKILL_CONTENT,
     provenance: { reviewed: true, reviewedAt: "2026-12-16T00:00:00.000Z" as never },
     contentBytes: new TextEncoder().encode(WRITING_WORKFLOWS_SKILL_CONTENT).byteLength,

@@ -82,12 +82,12 @@ export function createWorkFileListingClient(
           ...(signal === undefined ? {} : { signal }),
         });
       } catch {
-        throw new WorkFileListingClientFailure("Work files are unavailable.", 0);
+        throw new WorkFileListingClientFailure("Files are unavailable.", 0);
       }
       const body: unknown = await response.json().catch(() => ({}));
       if (!response.ok) {
         throw new WorkFileListingClientFailure(
-          messageFrom(body, "Work files are unavailable."),
+          messageFrom(body, "Files are unavailable."),
           response.status,
         );
       }
@@ -105,12 +105,12 @@ export function createWorkFileListingClient(
           headers: { "x-octant-window-capability": options.windowCapability },
         });
       } catch {
-        throw new WorkFileListingClientFailure("Work files are unavailable.", 0);
+        throw new WorkFileListingClientFailure("Files are unavailable.", 0);
       }
       const body: unknown = await response.json().catch(() => ({}));
       if (!response.ok) {
         throw new WorkFileListingClientFailure(
-          messageFrom(body, "Work files are unavailable."),
+          messageFrom(body, "Files are unavailable."),
           response.status,
         );
       }
@@ -128,12 +128,12 @@ export function createWorkFileListingClient(
           headers: { "x-octant-window-capability": options.windowCapability },
         });
       } catch {
-        throw new WorkFileListingClientFailure("Work files are unavailable.", 0);
+        throw new WorkFileListingClientFailure("Files are unavailable.", 0);
       }
       const body: unknown = await response.json().catch(() => ({}));
       if (!response.ok) {
         throw new WorkFileListingClientFailure(
-          messageFrom(body, "Work files are unavailable."),
+          messageFrom(body, "Files are unavailable."),
           response.status,
         );
       }
@@ -151,12 +151,12 @@ export function createWorkFileListingClient(
           headers: { "x-octant-window-capability": options.windowCapability },
         });
       } catch {
-        throw new WorkFileListingClientFailure("Work cited file content is unavailable.", 0);
+        throw new WorkFileListingClientFailure("The cited file is unavailable.", 0);
       }
       if (!response.ok) {
         const body: unknown = await response.json().catch(() => ({}));
         throw new WorkFileListingClientFailure(
-          messageFrom(body, "Work cited file content is unavailable."),
+          messageFrom(body, "The cited file is unavailable."),
           response.status,
         );
       }
@@ -179,7 +179,7 @@ function validateLoopbackBaseUrl(baseUrl: string): void {
   try {
     url = new URL(baseUrl);
   } catch {
-    throw new WorkFileListingClientFailure("Work file listing base URL is invalid.", 0);
+    throw new WorkFileListingClientFailure("The file listing address is invalid.", 0);
   }
   // `URL.hostname` keeps the brackets on an IPv6 literal, so the bare form
   // never matches and `http://[::1]:5173` was refused as non-loopback.

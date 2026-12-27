@@ -397,8 +397,8 @@ const MANAGED_CREATION_REFUSAL_MESSAGES: Record<string, string> = {
   "repository-mismatch": "The bound repository is unavailable or stale.",
   "location-unavailable":
     "The configured worktree location is unavailable, unmounted, or inside this repository. Update Settings › Worktrees and retry.",
-  "invalid-intent": "Managed Code worktree creation is invalid.",
-  "invalid-grant": "Managed Code worktree creation is invalid.",
+  "invalid-intent": "The request to create a managed worktree is invalid.",
+  "invalid-grant": "The request to create a managed worktree is invalid.",
   "server-unreachable":
     "The connection to the server failed, so whether a worktree was made there is unknown. Nothing ran on this computer.",
   "server-not-registered":
@@ -1617,7 +1617,7 @@ function withoutDoneMark<T extends Pick<CodeThread, "markedDoneAt" | "completion
 const CODE_MOVE_REFUSALS = {
   "checkout-unreadable": "That Project's repository folder cannot be read right now.",
   "checkout-would-not-stay-valid":
-    "This thread's checkout would not stay valid in that Project. A Code thread can only move to a Project bound to the same repository folder.",
+    "This thread’s checkout would not stay valid in that Project. Choose one linked to the same repository folder.",
 } as const;
 
 /** A merged pull request as the put-away pass names it. */
@@ -2100,11 +2100,10 @@ export class CodeService {
     const trimmed = query.trim();
     if (trimmed.length === 0) return { query: "", hits: [], truncated: false };
     if (trimmed.length > MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH) {
-      throw this.#failure("invalid", "Code transcript search query is too long.");
+      throw this.#failure("invalid", "Transcript search query is too long.");
     }
     const search = this.#persistence.searchCodeTranscript;
-    if (search === undefined)
-      throw this.#failure("unavailable", "Code message search is unavailable.");
+    if (search === undefined) throw this.#failure("unavailable", "Message search is unavailable.");
     const threads = new Map(
       (await this.#visibleThreads(authenticatedWindowId, "all")).map(
         (thread) => [String(thread.id), thread] as const,
@@ -3152,10 +3151,10 @@ export class CodeService {
     reads: Readonly<{ worktreeCleanup?: boolean }> = {},
   ): Promise<CodeThreadView> {
     const thread = this.#persistence.readCodeThread(threadId);
-    if (thread === undefined) throw this.#failure("invalid", "Code thread was not found.");
+    if (thread === undefined) throw this.#failure("invalid", "Thread was not found.");
     await this.#authorizeThread(authenticatedWindowId, thread);
     const view = this.#persistence.readCodeThreadView(threadId);
-    if (view === undefined) throw this.#failure("unavailable", "Code thread is unavailable.");
+    if (view === undefined) throw this.#failure("unavailable", "Thread is unavailable.");
     const worktreeCleanup =
       reads.worktreeCleanup === true
         ? await this.#worktreeCleanup?.(view.checkout).catch(() => undefined)
@@ -3186,9 +3185,9 @@ export class CodeService {
     readonly freshFull: boolean;
   }): CodeThread {
     const current = this.#persistence.readCodeThread(input.threadId);
-    if (current === undefined) throw this.#failure("invalid", "Code thread was not found.");
+    if (current === undefined) throw this.#failure("invalid", "Thread was not found.");
     if (current.version !== input.expectedVersion) {
-      throw this.#failure("stale", "Code state changed; reload and unlock again.");
+      throw this.#failure("stale", "State changed. Reload and unlock again.");
     }
     if (input.executionPolicy === "full-access" && !input.freshFull) {
       throw this.#failure(
@@ -3202,7 +3201,7 @@ export class CodeService {
       project.lifecycle !== "active" ||
       current.lifecycle !== "active"
     ) {
-      throw this.#failure("unauthorized", "The Code thread or Project is unavailable.");
+      throw this.#failure("unauthorized", "The thread or Project is unavailable.");
     }
     this.#requireWithinProjectLimit(current.projectId, input);
     const next = this.#withGuardrailStamp(
@@ -3259,9 +3258,9 @@ export class CodeService {
     readonly ownerMemberId: string;
   }): CodeThread {
     const current = this.#persistence.readCodeThread(input.threadId);
-    if (current === undefined) throw this.#failure("invalid", "Code thread was not found.");
+    if (current === undefined) throw this.#failure("invalid", "Thread was not found.");
     if (current.version !== input.expectedVersion) {
-      throw this.#failure("stale", "Code state changed; reload and unlock again.");
+      throw this.#failure("stale", "State changed. Reload and unlock again.");
     }
     const project = this.#persistence.readProject?.(current.projectId);
     if (
@@ -3269,7 +3268,7 @@ export class CodeService {
       project.lifecycle !== "active" ||
       current.lifecycle !== "active"
     ) {
-      throw this.#failure("unauthorized", "The Code thread or Project is unavailable.");
+      throw this.#failure("unauthorized", "The thread or Project is unavailable.");
     }
     const next = this.#coordinatorSwitches(
       current,
@@ -3413,12 +3412,15 @@ export class CodeService {
     }
     const project = this.#persistence.readProject?.(input.projectId);
     if (project?.type !== "code" || project.lifecycle !== "active") {
-      throw this.#failure("unavailable", "The Code Project is unavailable.");
+      throw this.#failure("unavailable", "The Project is unavailable.");
     }
     const settings = this.#persistence.readCodeSettings()?.settings ?? this.#defaultSettings();
     const model = input.model ?? settings.defaultModel;
     if (model === undefined) {
-      throw this.#failure("unavailable", "Choose a default Code model in Settings first.");
+      throw this.#failure(
+        "unavailable",
+        "Choose a default model for general threads in Settings first.",
+      );
     }
     const rootCommand = await this.#projectThreadCommand(authenticatedWindowId, {
       project,
@@ -3486,7 +3488,7 @@ export class CodeService {
       revision === undefined ||
       revision.currentBinding.canonicalRoot !== project.binding.canonicalRoot
     ) {
-      throw this.#failure("unavailable", "The Code Project is unavailable.");
+      throw this.#failure("unavailable", "The Project is unavailable.");
     }
     if (
       this.#isProviderModelAllowed?.({
@@ -3497,7 +3499,7 @@ export class CodeService {
     ) {
       throw this.#failure(
         "unauthorized",
-        "This provider or model is not allowed by this Code Project's provider policy.",
+        "This provider or model is not allowed by this Project's provider policy.",
       );
     }
     const discovered = await this.#discoverExternalLinkedWorktrees(
@@ -3505,7 +3507,7 @@ export class CodeService {
       new AbortController().signal,
     );
     if (discovered.status !== "available") {
-      throw this.#failure("unavailable", "The Code Project's linked worktrees are unavailable.");
+      throw this.#failure("unavailable", "The Project's linked worktrees are unavailable.");
     }
     const matched = discovered.worktrees.find((entry) =>
       sameHostPath(entry.canonicalPath, input.linkedWorktreePath),
@@ -3842,7 +3844,7 @@ export class CodeService {
       try {
         command = decodeCodeCommand(input);
       } catch {
-        throw this.#failure("invalid", "Code command is invalid.");
+        throw this.#failure("invalid", "Thread command is invalid.");
       }
       if (
         "threadId" in command &&
@@ -3909,7 +3911,7 @@ export class CodeService {
       // routine, a planner tool, or a child-run delivery acts as the host,
       // never as the person.
       if (command.kind === "mark-code-thread-done" && isRoutineHostScope(authenticatedWindowId)) {
-        throw this.#failure("unauthorized", "Only a person can mark a Code thread Done.");
+        throw this.#failure("unauthorized", "Only a person can mark a thread Done.");
       }
       if (
         command.kind === "link-code-thread-issue" ||
@@ -3922,7 +3924,7 @@ export class CodeService {
         }
         const linkedThread = this.#persistence.readCodeThread(command.threadId);
         if (linkedThread === undefined) {
-          throw this.#failure("invalid", "Code thread was not found.");
+          throw this.#failure("invalid", "Thread was not found.");
         }
         await this.#authorizeThread(authenticatedWindowId, linkedThread);
         return await this.#changeIssueLinks(linkedThread, command, actor);
@@ -3957,7 +3959,7 @@ export class CodeService {
         );
       }
       const current = this.#persistence.readCodeThread(command.threadId);
-      if (current === undefined) throw this.#failure("invalid", "Code thread was not found.");
+      if (current === undefined) throw this.#failure("invalid", "Thread was not found.");
       await this.#authorizeThread(authenticatedWindowId, current);
       if (isThreadRepositoryCommand(command)) {
         return await this.#repositoryCommand(
@@ -3994,7 +3996,7 @@ export class CodeService {
         throw this.#failure("invalid", "The Project owns this conversation and its lifecycle.");
       }
       if (current.version !== command.expectedVersion) {
-        throw this.#failure("stale", "Code state changed; reload and retry.");
+        throw this.#failure("stale", "State changed. Reload and try again.");
       }
       // Restore takes back an Archive; a thread that is not archived has
       // nothing to restore, and its lifecycle stays the host's own.
@@ -4018,7 +4020,7 @@ export class CodeService {
         current.markedDoneAt !== undefined &&
         isRoutineHostScope(authenticatedWindowId)
       ) {
-        throw this.#failure("unauthorized", "Only a person can reopen a Code thread marked Done.");
+        throw this.#failure("unauthorized", "Only a person can reopen a thread marked Done.");
       }
 
       switch (command.kind) {
@@ -4161,7 +4163,7 @@ export class CodeService {
         checkout.availability !== "available" ||
         checkout.repositoryId !== current.repositoryId
       ) {
-        throw this.#failure("unavailable", "Code thread checkout is unavailable.");
+        throw this.#failure("unavailable", "The checkout for this thread is unavailable.");
       }
       let resolved: string | undefined;
       try {
@@ -4180,7 +4182,7 @@ export class CodeService {
         resolved = undefined;
       }
       if (resolved === undefined) {
-        throw this.#failure("invalid", "Code working directory is unavailable.");
+        throw this.#failure("invalid", "Working directory is unavailable.");
       }
     }
     // A provider change while the latest provider turn is parked on its
@@ -4214,7 +4216,7 @@ export class CodeService {
       ) {
         throw this.#failure(
           "unauthorized",
-          "This provider or model is not allowed by this Code Project's provider policy.",
+          "This provider or model is not allowed by this Project's provider policy.",
         );
       }
     }
@@ -4230,10 +4232,7 @@ export class CodeService {
       command.kind === "change-code-thread-document-delivery" &&
       current.lifecycle === "archived"
     ) {
-      throw this.#failure(
-        "invalid",
-        "An archived Code thread cannot change how it delivers documents.",
-      );
+      throw this.#failure("invalid", "An archived thread cannot change how it delivers documents.");
     }
 
     const requestedNext = decodeCodeThread({
@@ -4554,7 +4553,7 @@ export class CodeService {
     }
     const project = this.#persistence.readProject?.(projectId);
     if (project?.type !== "code" || project.lifecycle !== "active") {
-      throw this.#failure("unavailable", "The Code Project is unavailable.");
+      throw this.#failure("unavailable", "The Project is unavailable.");
     }
     const existing = this.#boundConversation(projectId);
     if (existing !== undefined)
@@ -4567,7 +4566,7 @@ export class CodeService {
     if (model === undefined)
       throw this.#failure(
         "unavailable",
-        "No ready Code model was selected for this Project. Check its provider access and configured models.",
+        "No ready model was selected for this Project. Check its provider access and configured models.",
       );
     const creation = await this.#projectThreadCommand(authenticatedWindowId, {
       project,
@@ -4583,7 +4582,7 @@ export class CodeService {
     command: CommandOf<"merge-code-fork-context">,
   ): Promise<CodeCommandResult> {
     const fork = this.#persistence.readCodeThread(command.threadId);
-    if (fork === undefined) throw this.#failure("invalid", "Code thread was not found.");
+    if (fork === undefined) throw this.#failure("invalid", "Thread was not found.");
     await this.#authorizeThread(authenticatedWindowId, fork);
     const outcome =
       this.#forkMergeBack === undefined
@@ -4635,10 +4634,10 @@ export class CodeService {
     signal: AbortSignal | undefined,
   ): Promise<CodeCommandResult> {
     if (this.#worktreeSourcePreview === undefined) {
-      throw this.#failure("unavailable", "Managed Code worktree source preview is unavailable.");
+      throw this.#failure("unavailable", "Managed worktree source preview is unavailable.");
     }
     if (!(await this.#access.canAccessProject(authenticatedWindowId, command.projectId))) {
-      throw this.#failure("unauthorized", "Code worktree source preview is unauthorized.");
+      throw this.#failure("unauthorized", "Worktree source preview is unauthorized.");
     }
     const preview = await this.#worktreeSourcePreview.preview(
       {
@@ -4661,7 +4660,7 @@ export class CodeService {
     executionContext: CodeServiceExecutionContext | undefined,
   ): Promise<CodeCommandResult> {
     if (!(await this.#access.canAccessProject(authenticatedWindowId, command.projectId))) {
-      throw this.#failure("unauthorized", "Code Project checkout is unauthorized.");
+      throw this.#failure("unauthorized", "Project checkout is unauthorized.");
     }
     const checkScratch = this.#assertScratchStart(
       command.projectId,
@@ -4676,7 +4675,7 @@ export class CodeService {
         "unavailable",
         error instanceof Error && error.message !== ""
           ? error.message
-          : "The bound Code repository is unavailable.",
+          : "The bound repository is unavailable.",
       );
     }
     checkScratch?.();
@@ -4714,7 +4713,7 @@ export class CodeService {
     // default to. Fail closed with empty remotes when the repository is
     // unavailable or has no remotes, so the feature is never fabricated.
     if (!(await this.#access.canAccessProject(authenticatedWindowId, command.projectId))) {
-      throw this.#failure("unauthorized", "Code Project remote facts are unauthorized.");
+      throw this.#failure("unauthorized", "Project remote facts are unauthorized.");
     }
     let prepared;
     try {
@@ -4747,7 +4746,7 @@ export class CodeService {
     // Server-authoritative ref catalog for the composer's branch selector.
     // Fails closed with an empty list when the repository is unavailable.
     if (!(await this.#access.canAccessProject(authenticatedWindowId, command.projectId))) {
-      throw this.#failure("unauthorized", "Code Project refs are unauthorized.");
+      throw this.#failure("unauthorized", "Project refs are unauthorized.");
     }
     if (this.#worktreeRefs === undefined) {
       return { kind: "worktree-refs-listed", projectId: command.projectId, refs: [] };
@@ -4770,7 +4769,7 @@ export class CodeService {
     signal: AbortSignal | undefined,
   ): Promise<CodeCommandResult> {
     if (!(await this.#access.canAccessProject(authenticatedWindowId, command.projectId))) {
-      throw this.#failure("unauthorized", "Code Project branch names are unauthorized.");
+      throw this.#failure("unauthorized", "Project branch names are unauthorized.");
     }
     // Nothing proves a name is free when the host cannot read them all.
     const unknown = {
@@ -4804,7 +4803,7 @@ export class CodeService {
     // A model call is the person's explicit request, from a window that may
     // act on this Project; it never runs because a draft changed.
     if (!(await this.#access.canAccessProject(authenticatedWindowId, command.projectId))) {
-      throw this.#failure("unauthorized", "Code Project branch suggestions are unauthorized.");
+      throw this.#failure("unauthorized", "Project branch suggestions are unauthorized.");
     }
     const declined = (
       reason: Extract<CodeCommandResult, { kind: "worktree-branch-suggestion-declined" }>["reason"],
@@ -4890,7 +4889,7 @@ export class CodeService {
   ): CodeCommandResult {
     const current = this.#persistence.readCodeSettings()?.settings ?? this.#defaultSettings();
     if (current.version !== command.expectedVersion) {
-      throw this.#failure("stale", "Code settings changed; reload and retry.");
+      throw this.#failure("stale", "Settings changed. Reload and try again.");
     }
     // A Project's Review flows choice is a person's. The commands route
     // refuses every caller that is not the host's person; a turn the host
@@ -4915,7 +4914,7 @@ export class CodeService {
     ) {
       throw this.#failure(
         "unauthorized",
-        "Code language servers and debug adapters are configured from a window on this computer.",
+        "Configure language servers and debug adapters from a window on this computer.",
       );
     }
     const cloneEnvFilesProjectIds =
@@ -5062,10 +5061,10 @@ export class CodeService {
   ): Promise<CodeCommandResult> {
     const actor = executionContext?.actor;
     if (this.#managedThreadCreation === undefined) {
-      throw this.#failure("unavailable", "Managed Code worktree creation is unavailable.");
+      throw this.#failure("unavailable", "Managed worktree creation is unavailable.");
     }
     if (!(await this.#access.canAccessProject(authenticatedWindowId, command.projectId))) {
-      throw this.#failure("unauthorized", "Managed Code thread creation is unauthorized.");
+      throw this.#failure("unauthorized", "Managed thread creation is unauthorized.");
     }
     this.#assertScratchStart(command.projectId, authenticatedWindowId);
     if (!heldRatherThanRefused(authenticatedWindowId, executionContext))
@@ -5130,7 +5129,7 @@ export class CodeService {
     ) {
       throw this.#failure(
         "unauthorized",
-        "This provider or model is not allowed by this Code Project's provider policy.",
+        "This provider or model is not allowed by this Project's provider policy.",
       );
     }
     // A detached checkout has no branch, so a launch from it carries the
@@ -5287,7 +5286,7 @@ export class CodeService {
       // Cancellation after creation compensates with a fresh context.
       if (creationSignal.aborted) {
         await this.#managedThreadCreation.cleanup(cleanupInput, new AbortController().signal);
-        throw this.#failure("interrupted", "Managed Code worktree creation was cancelled.");
+        throw this.#failure("interrupted", "Managed worktree creation was cancelled.");
       }
       const observedAt = decodeTimestamp(this.#clock());
       const checkout = decodeCodeCheckoutIdentity(
@@ -5415,7 +5414,7 @@ export class CodeService {
         if (rollback.status !== "removed") {
           throw this.#failure(
             "waiting",
-            "Managed Code worktree was created but could not be bound; it is pending recovery.",
+            "The managed worktree could not be linked after creation. Recovery is pending.",
           );
         }
         if (compensationFailed) {
@@ -5424,14 +5423,14 @@ export class CodeService {
           // is pending; the restart recovery path will compensate the orphan.
           throw this.#failure(
             "waiting",
-            "Managed Code worktree was rolled back but the checkout journal entry is pending recovery.",
+            "The managed worktree was rolled back. Its checkout record still needs recovery.",
           );
         }
         if (bindingError instanceof CodeServiceError) throw bindingError;
         if (bindingError instanceof ThreadIdInUse) throw this.#mapFailure(bindingError);
         throw this.#failure(
           "interrupted",
-          "Managed Code worktree creation was rolled back after a binding failure.",
+          "Managed worktree creation was rolled back after a binding failure.",
         );
       } finally {
         for (const binding of bindingCheckouts) {
@@ -5480,7 +5479,7 @@ export class CodeService {
     if (command.thread.documentDelivery === "native-artifacts") {
       throw this.#failure(
         "unauthorized",
-        "A new Code thread starts with Canvas; choose Claude artifacts for it afterwards.",
+        "New threads start with Canvas. You can choose Claude artifacts afterwards.",
       );
     }
     if (this.#persistence.readCodeThread(command.thread.id) !== undefined) {
@@ -5511,7 +5510,7 @@ export class CodeService {
     ) {
       throw this.#failure(
         "unauthorized",
-        "A new Code thread starts without a coordinator role or wake switches.",
+        "A new thread starts without a coordinator role or wake switches.",
       );
     }
     this.#assertThreadIdFree(command.thread.id);
@@ -5545,7 +5544,7 @@ export class CodeService {
         "unavailable",
         error instanceof Error && error.message !== ""
           ? error.message
-          : "The bound Code repository is unavailable.",
+          : "The bound repository is unavailable.",
       );
     }
     const checkout = this.#persistence.readCodeCheckout(command.thread.checkoutId);
@@ -5558,7 +5557,7 @@ export class CodeService {
       prepared.checkout.id !== command.thread.checkoutId ||
       !sameAvailableCheckout(checkout, prepared.checkout)
     ) {
-      throw this.#failure("stale", "Code thread checkout changed; prepare it again.");
+      throw this.#failure("stale", "The thread’s checkout changed. Prepare it again.");
     }
     if (command.thread.linkedCheckouts !== undefined) {
       const preparedById = new Map(
@@ -5568,7 +5567,7 @@ export class CodeService {
       for (const linked of command.thread.linkedCheckouts) {
         const key = String(linked.checkoutId);
         if (seenLinked.has(key) || key === String(command.thread.checkoutId)) {
-          throw this.#failure("invalid", "Code thread linked checkouts contain a duplicate.");
+          throw this.#failure("invalid", "This thread lists the same checkout twice.");
         }
         seenLinked.add(key);
         const expected = preparedById.get(key);
@@ -5580,7 +5579,7 @@ export class CodeService {
           persistedLinked === undefined ||
           !sameAvailableCheckout(persistedLinked, expected.checkout)
         ) {
-          throw this.#failure("stale", "Code thread linked checkouts changed; prepare them again.");
+          throw this.#failure("stale", "The linked checkouts changed. Prepare them again.");
         }
       }
     }
@@ -5638,7 +5637,7 @@ export class CodeService {
     ) {
       throw this.#failure(
         "unauthorized",
-        "This provider or model is not allowed by this Code Project's provider policy.",
+        "This provider or model is not allowed by this Project's provider policy.",
       );
     }
     if (
@@ -5662,7 +5661,7 @@ export class CodeService {
       const { projectId } = thread;
       const project = this.#persistence.readProject?.(projectId);
       if (project?.lifecycle !== "active")
-        throw this.#failure("unavailable", "The Code Project is unavailable.");
+        throw this.#failure("unavailable", "The Project is unavailable.");
       const journal = this.#persistence.journal;
       if (journal.transaction === undefined)
         throw this.#failure("unavailable", "The Project conversation needs transactional storage.");
@@ -5889,7 +5888,7 @@ export class CodeService {
     const updatedAt = decodeTimestamp(this.#clock());
     const actor = executionContext?.actor;
     if (current.lifecycle !== "active") {
-      throw this.#failure("invalid", "Only an active Code thread can resume at reset.");
+      throw this.#failure("invalid", "Only an active thread can resume at reset.");
     }
     const workflow = this.#workflowOwnerOfOperation?.({
       threadId: String(current.id),
@@ -6508,13 +6507,13 @@ export class CodeService {
     const expected =
       owner ?? (await this.#openedContentAuthority(authenticatedWindowId, String(contentId)));
     if (expected === undefined) {
-      throw this.#failure("unauthorized", "Code content is unauthorized.");
+      throw this.#failure("unauthorized", "Content is unauthorized.");
     }
     try {
       const bytes = this.#content.get(String(contentId));
       const digest = createHash("sha256").update(bytes).digest("hex");
       if (bytes.byteLength !== expected.byteLength || digest !== expected.digest) {
-        throw this.#failure("unavailable", "Code content verification failed.");
+        throw this.#failure("unavailable", "Content verification failed.");
       }
       return { bytes, digest, byteLength: bytes.byteLength };
     } catch (error) {
@@ -6523,7 +6522,7 @@ export class CodeService {
         error instanceof CodeContentStoreError && error.code === "not-found"
           ? "unavailable"
           : "failed",
-        "Code content is unavailable.",
+        "Content is unavailable.",
       );
     }
   }
@@ -6534,7 +6533,7 @@ export class CodeService {
     text: string,
   ): Promise<CodeEvidenceReference> {
     const thread = this.#persistence.readCodeThread(threadId);
-    if (thread === undefined) throw this.#failure("invalid", "Code thread was not found.");
+    if (thread === undefined) throw this.#failure("invalid", "Thread was not found.");
     await this.#authorizeThread(authenticatedWindowId, thread);
     const bytes = Buffer.from(text, "utf8");
     if (bytes.byteLength === 0) {
@@ -6547,7 +6546,7 @@ export class CodeService {
         error instanceof CodeContentStoreError && error.code === "capacity"
           ? "unavailable"
           : "failed",
-        "Code evidence could not be staged.",
+        "Evidence could not be staged.",
       );
     }
   }
@@ -6581,7 +6580,7 @@ export class CodeService {
           : "failed",
         error instanceof CodeAttachmentTooLarge || error instanceof CodeAttachmentInvalid
           ? error.message
-          : "Code attachment could not be staged.",
+          : "Attachment could not be staged.",
       );
     }
   }
@@ -6603,7 +6602,7 @@ export class CodeService {
     try {
       return await attachments.read(threadId, input);
     } catch {
-      throw this.#failure("unavailable", "Code attachment is unavailable.");
+      throw this.#failure("unavailable", "Attachment is unavailable.");
     }
   }
 
@@ -6616,7 +6615,7 @@ export class CodeService {
     try {
       await attachments.discard(threadId, attachmentId);
     } catch {
-      throw this.#failure("failed", "Code attachment could not be discarded.");
+      throw this.#failure("failed", "Attachment could not be discarded.");
     }
   }
 
@@ -6625,11 +6624,11 @@ export class CodeService {
     threadId: CodeThreadId,
   ): Promise<CodeAttachmentStore> {
     const thread = this.#persistence.readCodeThread(threadId);
-    if (thread === undefined) throw this.#failure("invalid", "Code thread was not found.");
+    if (thread === undefined) throw this.#failure("invalid", "Thread was not found.");
     await this.#authorizeThread(authenticatedWindowId, thread);
     const attachments = this.#attachments;
     if (attachments === undefined) {
-      throw this.#failure("unavailable", "Code attachments are unavailable.");
+      throw this.#failure("unavailable", "Attachments are unavailable.");
     }
     return attachments;
   }
@@ -6762,7 +6761,7 @@ export class CodeService {
       authenticatedWindowId,
       input.threadId,
       input.checkoutId,
-      "Code file listing is unauthorized.",
+      "File listing is unauthorized.",
     );
     const thread = authorized.thread;
     const checkout = authorized.checkout;
@@ -6771,7 +6770,7 @@ export class CodeService {
       if (server === undefined) {
         return {
           status: "failed",
-          failure: { category: "unavailable", message: "Code file authority is unavailable." },
+          failure: { category: "unavailable", message: "File authority is unavailable." },
         };
       }
       return await server.list({
@@ -6786,7 +6785,7 @@ export class CodeService {
     if (list === undefined) {
       return {
         status: "failed",
-        failure: { category: "unavailable", message: "Code file listing is unavailable." },
+        failure: { category: "unavailable", message: "File listing is unavailable." },
       };
     }
     const root = await this.#roots.resolve(
@@ -6798,7 +6797,7 @@ export class CodeService {
     if (root === undefined) {
       return {
         status: "failed",
-        failure: { category: "unavailable", message: "Code file authority is unavailable." },
+        failure: { category: "unavailable", message: "File authority is unavailable." },
       };
     }
     return await list({
@@ -6850,13 +6849,13 @@ export class CodeService {
       authenticatedWindowId,
       input.threadId,
       input.checkoutId,
-      "Code search is unauthorized.",
+      "Search is unauthorized.",
     );
     const searcher = this.#searcher;
     if (searcher === undefined) {
       return {
         status: "failed",
-        failure: { category: "unavailable", message: "Code search is unavailable." },
+        failure: { category: "unavailable", message: "Search is unavailable." },
       };
     }
     const root = await this.#roots.resolve(
@@ -6868,7 +6867,7 @@ export class CodeService {
     if (root === undefined) {
       return {
         status: "failed",
-        failure: { category: "unavailable", message: "Code file authority is unavailable." },
+        failure: { category: "unavailable", message: "File authority is unavailable." },
       };
     }
     return await searcher.search({
@@ -6900,7 +6899,7 @@ export class CodeService {
       authenticatedWindowId,
       input.threadId,
       input.checkoutId,
-      "Code file read is unauthorized.",
+      "File read is unauthorized.",
     );
     if (authorized.checkout.kind === "remote-root") {
       const server = this.#serverCheckout?.(authorized.effectiveThread);
@@ -6933,7 +6932,7 @@ export class CodeService {
       windowId,
       input.threadId,
       input.checkoutId,
-      "Code file preview is unauthorized.",
+      "File preview is unauthorized.",
     ).catch(() => undefined);
     if (
       authorized === undefined ||
@@ -7115,7 +7114,7 @@ export class CodeService {
         input.folders.length > 17 ||
         new Set(input.folders).size !== input.folders.length
       )
-        throw this.#failure("invalid", "Code file watch folders are invalid.");
+        throw this.#failure("invalid", "File watch folders are invalid.");
       const abort = new AbortController();
       const signal =
         input.signal === undefined ? abort.signal : AbortSignal.any([input.signal, abort.signal]);
@@ -7126,7 +7125,7 @@ export class CodeService {
       try {
         for (const folder of input.folders) {
           if (folder !== "." && !folder.startsWith("/"))
-            throw this.#failure("invalid", "Code file watch folders are invalid.");
+            throw this.#failure("invalid", "File watch folders are invalid.");
           const stream = await this.watchFiles(authenticatedWindowId, {
             threadId: input.threadId,
             checkoutId: input.checkoutId,
@@ -7145,11 +7144,11 @@ export class CodeService {
       authenticatedWindowId,
       input.threadId,
       input.checkoutId,
-      "Code file watching is unauthorized.",
+      "File watching is unauthorized.",
     );
     const watcher = this.#watcher;
     if (watcher === undefined) {
-      throw this.#failure("unavailable", "Code file watching is unavailable.");
+      throw this.#failure("unavailable", "File watching is unavailable.");
     }
     const root = await this.#roots.resolve(
       authenticatedWindowId,
@@ -7160,7 +7159,7 @@ export class CodeService {
     // A named folder is watched only as a whole: a path inside one, or one the
     // authority placed in the checkout, is not a folder the Project lists.
     if (root === undefined || (input.folder !== undefined && root.folderRoot !== true)) {
-      throw this.#failure("unavailable", "Code file authority is unavailable.");
+      throw this.#failure("unavailable", "File authority is unavailable.");
     }
     const revocation = new AbortController();
     const abort = () => revocation.abort();
@@ -7240,14 +7239,14 @@ export class CodeService {
       authenticatedWindowId,
       input.threadId,
       input.checkoutId,
-      "Code file open is unauthorized.",
+      "File open is unauthorized.",
     );
     let fileId: CodeFileId;
     let opened: CodeFileOpenResult;
     if (authorized.checkout.kind === "remote-root") {
       const server = this.#serverCheckout?.(authorized.effectiveThread);
       if (server === undefined) {
-        throw this.#failure("unavailable", "Code file authority is unavailable.");
+        throw this.#failure("unavailable", "File authority is unavailable.");
       }
       fileId = deriveCodeFileId(
         String(authorized.thread.id),
@@ -7263,7 +7262,7 @@ export class CodeService {
         input.relativePath,
       );
       if (root === undefined) {
-        throw this.#failure("unavailable", "Code file authority is unavailable.");
+        throw this.#failure("unavailable", "File authority is unavailable.");
       }
       fileId = root.fileId;
       opened = await this.#files.open({
@@ -7323,7 +7322,7 @@ export class CodeService {
       authenticatedWindowId,
       input.threadId,
       input.checkoutId,
-      "Code file open is unauthorized.",
+      "File open is unauthorized.",
     );
     const answer = (result: typeof CodeCitedFileResult.Encoded) =>
       decodeCodeCitedFileResultEnvelope({ kind: "code-cited-file-result", result });
@@ -7351,7 +7350,7 @@ export class CodeService {
       input.signal,
     );
     if (root === undefined) {
-      throw this.#failure("unavailable", "Code file authority is unavailable.");
+      throw this.#failure("unavailable", "File authority is unavailable.");
     }
     const located = await locateCitedFile(root.rootPath, input.path);
     if (located.kind === "missing") {
@@ -7405,7 +7404,7 @@ export class CodeService {
         try {
           content = this.#content.put(read.bytes);
         } catch {
-          throw this.#failure("unavailable", "Code content is unavailable.");
+          throw this.#failure("unavailable", "Content is unavailable.");
         }
         this.#stageOpenedFile(authorized.thread.id, content);
         return answer({ status: "host-file", path: located.path, content });
@@ -7415,7 +7414,7 @@ export class CodeService {
         try {
           content = this.#content.put(read.bytes);
         } catch {
-          throw this.#failure("unavailable", "Code content is unavailable.");
+          throw this.#failure("unavailable", "Content is unavailable.");
         }
         this.#stageOpenedFile(authorized.thread.id, content);
         return answer({
@@ -7455,7 +7454,7 @@ export class CodeService {
         authenticatedWindowId,
         input.threadId,
         input.checkoutId,
-        "Code desktop file handoff is unauthorized.",
+        "Desktop file handoff is unauthorized.",
       );
     } catch {
       return undefined;
@@ -7577,7 +7576,7 @@ export class CodeService {
       authenticatedWindowId,
       input.threadId,
       input.checkoutId,
-      "Code repository test listing is unauthorized.",
+      "Repository test listing is unauthorized.",
     );
     if (authorized.checkout.kind === "remote-root") {
       const server = this.#serverCheckout?.(authorized.effectiveThread);
@@ -7639,11 +7638,11 @@ export class CodeService {
     readonly checkout: CodeCheckoutIdentity;
   }> {
     const thread = this.#persistence.readCodeThread(threadId);
-    if (thread === undefined) throw this.#failure("invalid", "Code thread was not found.");
+    if (thread === undefined) throw this.#failure("invalid", "Thread was not found.");
     await this.#authorizeThread(authenticatedWindowId, thread);
     const effectiveThread = this.#sessionAuthority.effectiveThread(authenticatedWindowId, thread);
     if (effectiveThread.checkoutId !== checkoutId) {
-      throw this.#failure("invalid", "Code file checkout is invalid.");
+      throw this.#failure("invalid", "File checkout is invalid.");
     }
     const checkout = this.#persistence.readCodeCheckout(checkoutId);
     if (
@@ -7651,7 +7650,7 @@ export class CodeService {
       checkout.repositoryId !== thread.repositoryId ||
       checkout.availability !== "available"
     ) {
-      throw this.#failure("waiting", "Code checkout is unavailable.");
+      throw this.#failure("waiting", "Checkout is unavailable.");
     }
     const policy = authorizeCodeOperation({
       actor: "local-user",
@@ -7671,11 +7670,11 @@ export class CodeService {
     actor?: EventActor,
   ): Promise<CodeFileSaveResultEnvelope> {
     const thread = this.#persistence.readCodeThread(input.threadId);
-    if (thread === undefined) throw this.#failure("invalid", "Code thread was not found.");
+    if (thread === undefined) throw this.#failure("invalid", "Thread was not found.");
     await this.#authorizeThread(authenticatedWindowId, thread);
     const effectiveThread = this.#sessionAuthority.effectiveThread(authenticatedWindowId, thread);
     if (effectiveThread.lifecycle !== "active" || effectiveThread.checkoutId !== input.checkoutId) {
-      throw this.#failure("invalid", "Code file checkout is invalid.");
+      throw this.#failure("invalid", "File checkout is invalid.");
     }
     const checkout = this.#persistence.readCodeCheckout(input.checkoutId);
     if (
@@ -7683,7 +7682,7 @@ export class CodeService {
       checkout.repositoryId !== thread.repositoryId ||
       checkout.availability !== "available"
     ) {
-      throw this.#failure("waiting", "Code checkout is unavailable.");
+      throw this.#failure("waiting", "Checkout is unavailable.");
     }
     // A manual editor save is the user's own action, not an agent mutation:
     // approval-gated does not prompt for it. Plan mode still denies.
@@ -7697,8 +7696,8 @@ export class CodeService {
       throw this.#failure(
         policy.decision === "prompt" ? "waiting" : "unauthorized",
         policy.decision === "prompt"
-          ? "Code file save requires approval."
-          : "Code file save is unauthorized.",
+          ? "File save requires approval."
+          : "File save is unauthorized.",
       );
     }
     // A server thread's file is saved on its server; no local root resolves it.
@@ -7717,8 +7716,7 @@ export class CodeService {
             checkout,
             input.relativePath,
           );
-    if (root === undefined)
-      throw this.#failure("unavailable", "Code file authority is unavailable.");
+    if (root === undefined) throw this.#failure("unavailable", "File authority is unavailable.");
     return this.#saveResolvedFile(thread, input, root, server, actor);
   }
 
@@ -7735,10 +7733,10 @@ export class CodeService {
       existingFile !== undefined &&
       (existingFile.threadId !== thread.id || existingFile.checkoutId !== input.checkoutId)
     ) {
-      throw this.#failure("invalid", "Code file identity is invalid.");
+      throw this.#failure("invalid", "File identity is invalid.");
     }
     if (existingFile?.state === "saving") {
-      throw this.#failure("waiting", "Code file save is already in progress.");
+      throw this.#failure("waiting", "File save is already in progress.");
     }
     if (this.#moveHeld?.(thread.id))
       throw this.#failure("unavailable", "This thread is moving or has moved to another computer.");
@@ -7918,12 +7916,12 @@ export class CodeService {
     ) {
       throw this.#failure(
         "unauthorized",
-        "This provider or model is not allowed by that Code Project's provider policy.",
+        "This provider or model is not allowed by that Project's provider policy.",
       );
     }
     const held = this.#persistence.readCodeCheckout(current.checkoutId);
     if (held === undefined || held.availability !== "available" || held.kind === "remote-root") {
-      throw this.#failure("unavailable", "Code thread checkout is unavailable.");
+      throw this.#failure("unavailable", "The checkout for this thread is unavailable.");
     }
     if (this.#isExternalLinkedWorktree(current, held)) {
       throw this.#failure("invalid", CODE_MOVE_REFUSALS["checkout-would-not-stay-valid"]);
@@ -8269,7 +8267,7 @@ export class CodeService {
 
   async #authorizeThread(authenticatedWindowId: WindowId, thread: CodeThread): Promise<void> {
     if (!(await this.#access.canAccessProject(authenticatedWindowId, thread.projectId))) {
-      throw this.#failure("unauthorized", "Code thread is unauthorized.");
+      throw this.#failure("unauthorized", "Thread is unauthorized.");
     }
   }
 
@@ -8411,7 +8409,7 @@ export class CodeService {
       },
     });
     if (command.expectedVersion !== current.version) {
-      throw this.#failure("conflict", "Code thread version is stale.");
+      throw this.#failure("conflict", "Thread version is stale.");
     }
     if (current.lifecycle !== "active" || current.completedAt !== undefined) {
       return refused("unavailable");
@@ -9082,12 +9080,12 @@ export class CodeService {
   ): CodeServiceError {
     if (outcome.status !== "refused") {
       return outcome.status === "interrupted"
-        ? this.#failure("interrupted", "Managed Code worktree creation was interrupted.")
-        : this.#failure("unavailable", "Managed Code worktree creation is waiting; retry.");
+        ? this.#failure("interrupted", "Managed worktree creation was interrupted.")
+        : this.#failure("unavailable", "Worktree creation is still in progress. Try again.");
     }
     const message =
       MANAGED_CREATION_REFUSAL_MESSAGES[outcome.reason] ??
-      `Managed Code worktree creation was refused: ${outcome.reason}.`;
+      `Managed worktree creation was refused. ${outcome.reason}.`;
     const category: CodeFailure["category"] =
       outcome.reason === "branch-collision" ||
       outcome.reason === "path-collision" ||
@@ -9161,15 +9159,15 @@ export class CodeService {
       return this.#failure("conflict", THREAD_ID_IN_USE_MESSAGE);
     }
     if (error instanceof ConcurrencyConflict) {
-      return this.#failure("stale", "Code state changed; reload and retry.");
+      return this.#failure("stale", "State changed. Reload and try again.");
     }
     if (error instanceof JournalWriteFailed || error instanceof ProjectionApplicationFailed) {
       return this.#failure(
         "unavailable",
-        persistenceFailureMessage(error, "Code storage is unavailable."),
+        persistenceFailureMessage(error, "Storage is unavailable."),
       );
     }
-    return this.#failure("failed", "Octant Code service failed.");
+    return this.#failure("failed", "The thread service failed.");
   }
 
   async #requireProviderModel(
@@ -9180,14 +9178,14 @@ export class CodeService {
   ): Promise<void> {
     if (this.#probeProvider === undefined) {
       if (Object.keys(modelOptionValues ?? {}).length > 0)
-        throw this.#failure("unavailable", "Selected Code model options cannot be verified.");
+        throw this.#failure("unavailable", "Selected model options cannot be verified.");
       return;
     }
     let probe: ProviderProbeResult;
     try {
       probe = await this.#probeProvider(providerInstanceId, selection);
     } catch {
-      throw this.#failure("unavailable", "Selected Code provider is unavailable.");
+      throw this.#failure("unavailable", "Selected provider is unavailable.");
     }
     const selectedModel = probe.models.find((model) => String(model.id) === String(modelId));
     const modelAvailable = selectedModel !== undefined;
@@ -9198,14 +9196,14 @@ export class CodeService {
           : probe.readiness === "incompatible"
             ? "unsupported"
             : "unavailable",
-        "Selected Code provider is not ready.",
+        "Selected provider is not ready.",
       );
     }
     if (selectedModel === undefined) {
-      throw this.#failure("invalid", "Selected Code model is unavailable.");
+      throw this.#failure("invalid", "Selected model is unavailable.");
     }
     if (unsupportedModelOptionValues(modelOptionValues, selectedModel.options).length > 0) {
-      throw this.#failure("invalid", "Selected Code model does not offer these options.");
+      throw this.#failure("invalid", "Selected model does not offer these options.");
     }
   }
 
@@ -9610,7 +9608,7 @@ export class CodeService {
     readonly files: CodeForkFiles;
   }> {
     if (this.#forkPoints === undefined) {
-      throw this.#failure("unavailable", "Forking a Code thread is unavailable.");
+      throw this.#failure("unavailable", "This thread cannot be forked.");
     }
     const source = this.#persistence.readCodeThread(command.sourceThreadId);
     if (source === undefined) throw this.#failure("invalid", "The thread to fork was not found.");

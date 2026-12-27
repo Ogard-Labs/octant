@@ -406,7 +406,7 @@ export class ProjectService implements ProjectServiceApi {
     ) {
       throw new ProjectServiceError({
         category: "unavailable",
-        message: "This Code Project is unavailable.",
+        message: "This Project is unavailable.",
       });
     }
     const repository = (await this.#observeCodeProjectRepository?.(root))?.connectedRepository;
@@ -730,7 +730,7 @@ export class ProjectService implements ProjectServiceApi {
     ) {
       throw new ProjectServiceError({
         category: "unauthorized",
-        message: "A fresh owner unlock and an active Code Project are required.",
+        message: "A fresh owner unlock and an active Project are required.",
       });
     }
     const project = changeCodeProjectAccess(
@@ -959,7 +959,7 @@ export class ProjectService implements ProjectServiceApi {
         if (prepared.insideGitRepository && type === "code") {
           throw new ProjectServiceError({
             category: "unsupported",
-            message: "Code needs a scratch folder outside an existing Git repository.",
+            message: "Choose a private folder outside an existing Git repository.",
           });
         }
         if (prepared.insideGitRepository && this.#resolveWorkStrictDefault()) {
@@ -1295,7 +1295,7 @@ export class ProjectService implements ProjectServiceApi {
           if (current.type === "chat") {
             throw new ProjectServiceError({
               category: "invalid",
-              message: "Chat Projects have no folders.",
+              message: "This Project has no folder.",
             });
           }
           // The picker resolved the folder's real path when it issued the
@@ -1380,7 +1380,7 @@ export class ProjectService implements ProjectServiceApi {
             throw new ProjectServiceError({
               category: "unsupported",
               message:
-                "After-turn and manual hooks require a Work or Code Project. Before-commit hooks require Code.",
+                "After-turn and manual hooks require a Project with a folder. Before-commit hooks require a Project with checkout support.",
             });
           }
           const workspace = this.#persistence.readWindowWorkspace(authenticatedWindowId)?.workspace;
@@ -1544,7 +1544,7 @@ export class ProjectService implements ProjectServiceApi {
           if (current.type === "chat")
             throw new ProjectServiceError({
               category: "invalid",
-              message: "Chat Projects cannot be relinked.",
+              message: "This Project has no folder to relink.",
             });
           const currentRevision = current.bindingHistory.at(-1);
           if (
@@ -1723,7 +1723,7 @@ export class ProjectService implements ProjectServiceApi {
     ) {
       throw new ProjectServiceError({
         category: "unsupported",
-        message: "Code needs a Git repository, so it cannot start without a Project.",
+        message: "The Git requirement is on. Choose a Project with a Git repository.",
       });
     }
   }

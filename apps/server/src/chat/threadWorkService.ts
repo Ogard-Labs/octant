@@ -162,7 +162,7 @@ export class ThreadWorkService {
       if (changedItems.length === 0) {
         throw new ThreadWorkServiceError({
           category: "invalid",
-          message: "Work command made no changes.",
+          message: "No to-do or follow-up changed.",
         });
       }
 
@@ -345,7 +345,7 @@ export class ThreadWorkService {
     if (String(thread.id) !== String(threadId)) {
       throw new ThreadWorkServiceError({
         category: "invalid",
-        message: "Chat thread identity is inconsistent.",
+        message: "The thread IDs do not match.",
       });
     }
   }
@@ -362,7 +362,7 @@ export class ThreadWorkService {
     if (thread?.lifecycle !== "active") {
       throw new ThreadWorkServiceError({
         category: "invalid",
-        message: `Chat thread is ${thread?.lifecycle ?? "unavailable"}.`,
+        message: `This thread is ${thread?.lifecycle ?? "unavailable"}.`,
       });
     }
   }
@@ -384,7 +384,10 @@ export class ThreadWorkService {
     const settings = this.#persistence.readShellSettings()?.settings ?? defaultShellSettings();
     if (!settings.chatEnabled) {
       throw new ThreadWorkServiceError(
-        decodeChatFailure({ category: "unavailable", message: "Chat mode is disabled." }),
+        decodeChatFailure({
+          category: "unavailable",
+          message: "Text conversations are turned off.",
+        }),
       );
     }
   }

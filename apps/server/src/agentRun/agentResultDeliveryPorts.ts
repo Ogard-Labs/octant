@@ -77,24 +77,24 @@ export function createWorkAgentResultDeliveryPort(
   return {
     inspect: async (run) =>
       input.readThread(decodeWorkThreadId(String(run.parentThreadId))) === undefined
-        ? { kind: "invalid", detail: "The parent Work thread is gone." }
+        ? { kind: "invalid", detail: "The parent thread is gone." }
         : { kind: "ready" },
     dispatch: async (runs) => {
       const run = runs[0];
       if (run === undefined) return { kind: "refused", detail: "No child results were supplied." };
       const delivery = deliveryMark(runs, run);
       if (!input.isEnabled()) {
-        return { kind: "deferred", detail: "Work is turned off on this host." };
+        return { kind: "deferred", detail: "Folder threads are turned off on this host." };
       }
       const thread = input.readThread(decodeWorkThreadId(String(run.parentThreadId)));
       if (thread === undefined || thread.bindingRevisionId === undefined) {
-        return { kind: "refused", detail: "The parent Work thread is gone." };
+        return { kind: "refused", detail: "The parent thread is gone." };
       }
       // A parent a person marked Done takes no turn, but the result is still
       // owed: it waits, readable on the child's run, and lands as a turn once
       // the thread is reopened, whose commit wakes this delivery.
       if (thread.completionConfirmed === true) {
-        return { kind: "deferred", detail: "The parent Work thread is marked Done." };
+        return { kind: "deferred", detail: "The parent thread is marked Done." };
       }
       try {
         const result = await input.startFirstTurn(ROUTINE_HOST_SCOPE_ID, {
@@ -128,12 +128,12 @@ export function createWorkAgentResultDeliveryPort(
             };
       } catch (error) {
         if (error instanceof WorkTurnServiceError && error.failure.category === "stale") {
-          return { kind: "deferred", detail: "The parent Work thread is mid-turn." };
+          return { kind: "deferred", detail: "The parent thread is mid-turn." };
         }
         // Marked Done while the turn was prepared: a refusal here would settle
         // the result as failed, and reopening could no longer deliver it.
         if (input.readThread(thread.id)?.completionConfirmed === true) {
-          return { kind: "deferred", detail: "The parent Work thread is marked Done." };
+          return { kind: "deferred", detail: "The parent thread is marked Done." };
         }
         return { kind: "refused", detail: refusalDetail(error) };
       }
@@ -165,7 +165,7 @@ export function createCodeAgentResultDeliveryPort(
   return {
     inspect: async (run) =>
       input.readThread(decodeCodeThreadId(String(run.parentThreadId))) === undefined
-        ? { kind: "invalid", detail: "The parent Code thread is gone." }
+        ? { kind: "invalid", detail: "The parent thread is gone." }
         : { kind: "ready" },
     dispatch: async (runs) => {
       const run = runs[0];
@@ -177,12 +177,12 @@ export function createCodeAgentResultDeliveryPort(
         input.stageEvidence === undefined ||
         input.executeOperation === undefined
       ) {
-        return { kind: "refused", detail: "The parent Code thread is gone." };
+        return { kind: "refused", detail: "The parent thread is gone." };
       }
       // The result waits the compaction out rather than being spent on a
       // refused turn; it is offered again when the compaction ends.
       if (input.compacting?.(thread.id) === true) {
-        return { kind: "deferred", detail: "The parent Code thread's session is being compacted." };
+        return { kind: "deferred", detail: "The parent thread's session is being compacted." };
       }
       try {
         const prompt = await input.stageEvidence(

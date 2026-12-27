@@ -103,7 +103,7 @@ export function validateAgentResultDelivery(input: {
     ) {
       return {
         kind: "invalid",
-        detail: `A named subagent run does not belong to this ${input.mode} thread.`,
+        detail: "One of the agent runs belongs to another thread or is no longer available.",
       };
     }
     if (agentRunResultGeneration(run) !== member.generation)

@@ -406,6 +406,6 @@ describe("planWorkTurnContext", () => {
     });
     expect(planned.kind).toBe("blocked");
     if (planned.kind !== "blocked") return;
-    expect(planned.message).toContain("input budget");
+    expect(planned.message).toContain("input limit");
   });
 });

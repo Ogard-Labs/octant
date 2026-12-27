@@ -185,7 +185,7 @@ export function createWorkMutationRouteHandler(dependencies: WorkMutationRouteDe
       if (error instanceof WorkMutationRouteRejected) {
         return failureResponse(error.message, error.status, origin);
       }
-      return failureResponse("Octant Work mutation service is unavailable.", 503, origin);
+      return failureResponse("Octant mutation service is unavailable.", 503, origin);
     }
   };
 }
@@ -207,7 +207,7 @@ function mutationPlacement(
       dependencies.readArtifact !== undefined &&
       (artifact === undefined || String(artifact.projectId) !== String(project.id))
     ) {
-      throw new WorkMutationRouteRejected("Work artifact is unavailable for this Project.", 404);
+      throw new WorkMutationRouteRejected("Artifact is unavailable for this Project.", 404);
     }
     return artifact?.workingFolderId === undefined
       ? {}
@@ -227,7 +227,7 @@ function mutationPlacement(
     (thread.bindingRevisionId !== undefined &&
       thread.bindingRevisionId !== project.bindingHistory.at(-1)?.revisionId)
   ) {
-    throw new WorkMutationRouteRejected("Work thread is unavailable for this Project.", 404);
+    throw new WorkMutationRouteRejected("Thread is unavailable for this Project.", 404);
   }
   return {
     workingFolderId: thread.workingFolderId ?? mainId,
@@ -246,11 +246,11 @@ async function loadAccessibleWorkProject(
   const bootstrap = await projects.bootstrap(authenticatedWindowId);
   const accessible = bootstrap.active.find((candidate) => candidate.id === projectId);
   if (accessible === undefined || accessible.type !== "work" || accessible.lifecycle !== "active") {
-    throw new WorkMutationRouteRejected("Work Project is unavailable for this window.", 404);
+    throw new WorkMutationRouteRejected("Project is unavailable for this window.", 404);
   }
   const project = persistence.readProject(projectId);
   if (project === undefined || project.type !== "work" || project.lifecycle !== "active") {
-    throw new WorkMutationRouteRejected("Work Project is unavailable for this window.", 404);
+    throw new WorkMutationRouteRejected("Project is unavailable for this window.", 404);
   }
   return project;
 }

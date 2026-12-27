@@ -90,10 +90,10 @@ export function assertAgentRunRoleAllowedForMode(mode: OctantMode, role: AgentRu
     reject(
       "unsupported-transition",
       mode === "chat"
-        ? "Chat children are limited to the research role."
+        ? "Subagents in this thread can only do research."
         : mode === "code"
-          ? "Code children are limited to implementation or review roles."
-          : "This parent mode cannot admit the requested child role.",
+          ? "Subagents in this thread can only implement or review changes."
+          : "This thread cannot start a subagent in that role.",
     );
   }
 }

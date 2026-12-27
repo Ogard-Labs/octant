@@ -130,7 +130,7 @@ export function createWorkspacePresetRouteHandler(
       if (preset === undefined) return failure("Workspace preset is unknown.", 404, origin);
       const target = await deps.resolveTarget(windowId, body.threadId);
       if (target === undefined) {
-        return failure("This window has no such Code thread open.", 409, origin);
+        return failure("This window has no such thread open.", 409, origin);
       }
       const operations = planWorkspacePreset({
         preset,

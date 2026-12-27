@@ -15,6 +15,7 @@ import {
 } from "@octant/contracts/code-operations";
 import { createProjectHookClient, type ProjectHookClient } from "./projectHookClient";
 import { sendWithTypedClaim } from "./typedClaim";
+import { threadFailureWords } from "./threadFailureWords";
 import type {
   CodeProviderFileReviewRead,
   CodeProviderFileReviewDecisionRequest,
@@ -521,7 +522,7 @@ export class CodeClientFailure extends Error {
   readonly status: number | undefined;
 
   constructor(failure: CodeFailure, status?: number) {
-    super(failure.message);
+    super(threadFailureWords(failure.message));
     this.name = "CodeClientFailure";
     this.category = failure.category;
     this.status = status;
@@ -536,7 +537,7 @@ export class CodeClientSnapshotRequiredError extends Error {
   readonly receivedSequence: number;
 
   constructor(threadId: CodeThreadId, afterSequence: number, receivedSequence: number) {
-    super("Code event replay has a sequence gap; reload the thread snapshot.");
+    super("Some updates are missing. Reload the thread.");
     this.name = "CodeClientSnapshotRequiredError";
     this.threadId = threadId;
     this.afterSequence = afterSequence;
@@ -1283,7 +1284,10 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
       // An older host has no window route and answers its plain 404.
       if (response.status === 404) {
         throw new CodeClientFailure(
-          { category: "unsupported", message: "This host has no Code conversation window read." },
+          {
+            category: "unsupported",
+            message: "This host cannot load a section of the conversation.",
+          },
           404,
         );
       }
@@ -1331,7 +1335,7 @@ export function createCodeClient(options: CodeClientOptions): CodeClient {
       // An older host has no steps route and answers its plain 404.
       if (response.status === 404) {
         throw new CodeClientFailure(
-          { category: "unsupported", message: "This host has no Code turn steps read." },
+          { category: "unsupported", message: "This host cannot show the steps in a turn." },
           404,
         );
       }
@@ -1969,7 +1973,7 @@ async function requestRaw(
 function disconnected(): CodeClientFailure {
   return new CodeClientFailure({
     category: "disconnected",
-    message: "Octant Code service is unavailable.",
+    message: "The thread service is unavailable.",
   });
 }
 
@@ -2158,77 +2162,77 @@ function cleanupOf(value: unknown): {
 }
 
 function invalidCommand(): CodeClientFailure {
-  return new CodeClientFailure({ category: "invalid", message: "Code command is invalid." });
+  return new CodeClientFailure({ category: "invalid", message: "Thread command is invalid." });
 }
 
 function invalidBoardQuery(): CodeClientFailure {
-  return new CodeClientFailure({ category: "invalid", message: "Code board query is invalid." });
+  return new CodeClientFailure({ category: "invalid", message: "Board query is invalid." });
 }
 
 function invalidProjectPullRequestQuery(): CodeClientFailure {
   return new CodeClientFailure({
     category: "invalid",
-    message: "Code project pull-request query is invalid.",
+    message: "Project pull-request query is invalid.",
   });
 }
 
 function invalidProjectPullRequestRefresh(): CodeClientFailure {
   return new CodeClientFailure({
     category: "invalid",
-    message: "Code project pull-request refresh is invalid.",
+    message: "Project pull-request refresh is invalid.",
   });
 }
 
 function invalidProjectPullRequestDetailQuery(): CodeClientFailure {
   return new CodeClientFailure({
     category: "invalid",
-    message: "Code project pull-request detail query is invalid.",
+    message: "Project pull-request detail query is invalid.",
   });
 }
 
 function invalidProjectPullRequestDetailRefresh(): CodeClientFailure {
   return new CodeClientFailure({
     category: "invalid",
-    message: "Code project pull-request detail refresh is invalid.",
+    message: "Project pull-request detail refresh is invalid.",
   });
 }
 
 function invalidProjectPullRequestMerge(): CodeClientFailure {
   return new CodeClientFailure({
     category: "invalid",
-    message: "Code project pull-request merge is invalid.",
+    message: "Project pull-request merge is invalid.",
   });
 }
 
 function invalidProjectPullRequestAction(): CodeClientFailure {
   return new CodeClientFailure({
     category: "invalid",
-    message: "Code project pull-request action is invalid.",
+    message: "Project pull-request action is invalid.",
   });
 }
 
 function invalidProjectPullRequestSwitch(): CodeClientFailure {
   return new CodeClientFailure({
     category: "invalid",
-    message: "Code project pull-request switch command is invalid.",
+    message: "Project pull-request switch command is invalid.",
   });
 }
 
 function invalidSave(): CodeClientFailure {
-  return new CodeClientFailure({ category: "invalid", message: "Code file save is invalid." });
+  return new CodeClientFailure({ category: "invalid", message: "File save is invalid." });
 }
 
 function invalidContent(): CodeClientFailure {
-  return new CodeClientFailure({ category: "invalid", message: "Code content ID is invalid." });
+  return new CodeClientFailure({ category: "invalid", message: "Content ID is invalid." });
 }
 
 function invalidCursor(): CodeClientFailure {
-  return new CodeClientFailure({ category: "invalid", message: "Code replay cursor is invalid." });
+  return new CodeClientFailure({ category: "invalid", message: "Replay cursor is invalid." });
 }
 
 function malformedResponse(): CodeClientFailure {
   return new CodeClientFailure({
     category: "unavailable",
-    message: "Code service returned an invalid response.",
+    message: "The thread service returned an invalid response.",
   });
 }

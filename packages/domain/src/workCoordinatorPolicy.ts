@@ -63,7 +63,7 @@ function requireActiveWorkProject(
     return refusal("project-unavailable", "The Project was not found.");
   }
   if (project.type !== "work") {
-    return refusal("project-unavailable", "Only a Work Project can designate a Work coordinator.");
+    return refusal("project-unavailable", "This Project does not support a folder coordinator.");
   }
   if (project.lifecycle !== "active") {
     return refusal("project-unavailable", "An archived Project cannot change its coordinator.");
@@ -114,11 +114,11 @@ export function decideWorkCoordinatorDesignation(input: {
   if (String(input.thread.projectId) !== String(project.project.id)) {
     return refusal(
       "thread-in-another-project",
-      "A coordinator thread must belong to the Work Project it coordinates.",
+      "A coordinator thread must belong to the Project it coordinates.",
     );
   }
   if (input.thread.lifecycle !== "active") {
-    return refusal("thread-archived", "Only an active Work thread can become a coordinator.");
+    return refusal("thread-archived", "Choose an active thread to coordinate this Project.");
   }
   if (input.thread.coordinatorThreadId !== undefined) {
     return refusal(
@@ -129,7 +129,7 @@ export function decideWorkCoordinatorDesignation(input: {
   if (input.currentDesignation?.kind === "designated" && input.currentCoordinatorActive !== false) {
     return refusal(
       "coordinator-already-designated",
-      "This Work Project already has a coordinator thread. Remove it first.",
+      "This Project already has a coordinator thread. Remove it first.",
     );
   }
   return { status: "designate" };
@@ -148,7 +148,7 @@ export function decideWorkCoordinatorUndesignation(input: {
   if (input.currentDesignation?.kind !== "designated") {
     return refusal(
       "no-coordinator-designated",
-      "This Work Project has no coordinator thread to remove.",
+      "This Project has no coordinator thread to remove.",
     );
   }
   return { status: "undesignate" };
@@ -301,7 +301,7 @@ export function decideWorkCoordinatorProposalResolution(input: {
     ) {
       return refusal(
         "creation-project-mismatch",
-        "A confirmed proposal must create its thread in the proposal's own Work Project.",
+        "A confirmed proposal must create its thread in the same Project.",
       );
     }
     const proposedLevel = input.proposal.workerOptions?.access;

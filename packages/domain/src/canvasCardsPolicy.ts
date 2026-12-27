@@ -102,20 +102,17 @@ export function clampCanvasAuthority(input: {
   ) {
     reject(
       "chat-implicit-authority",
-      "Chat Canvases cannot receive implicit filesystem, shell, or Git authority.",
+      "A Canvas in a text conversation cannot inherit filesystem, shell or Git access.",
     );
   }
   if (workspace.kind === "work-root" && (authority.shell || authority.git)) {
     reject(
       "work-implicit-authority",
-      "Work Canvases cannot receive implicit shell or Git authority outside the confined root.",
+      "This Canvas cannot inherit shell or Git access outside its folder.",
     );
   }
   if (workspace.kind === "code-worktree" && workspace.verified !== true) {
-    reject(
-      "code-worktree-unverified",
-      "A Code Canvas requires a verified worktree before admission.",
-    );
+    reject("code-worktree-unverified", "This Canvas needs a verified worktree.");
   }
   return authority;
 }

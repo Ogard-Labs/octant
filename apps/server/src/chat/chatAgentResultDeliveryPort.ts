@@ -23,7 +23,7 @@ export function createChatAgentResultDeliveryPort(input: {
   return {
     inspect: async (run) =>
       input.readThread(decodeChatThreadId(String(run.parentThreadId))) === undefined
-        ? { kind: "invalid", detail: "The parent Chat thread is gone." }
+        ? { kind: "invalid", detail: "The parent thread is gone." }
         : { kind: "ready" },
     dispatch: async (runs) => {
       const run = runs[0];
@@ -39,7 +39,7 @@ export function createChatAgentResultDeliveryPort(input: {
       };
       const threadId = decodeChatThreadId(String(run.parentThreadId));
       if (input.readThread(threadId) === undefined) {
-        return { kind: "refused", detail: "The parent Chat thread is gone." };
+        return { kind: "refused", detail: "The parent thread is gone." };
       }
       try {
         const thread = input.chat.read(threadId).thread;
@@ -62,7 +62,7 @@ export function createChatAgentResultDeliveryPort(input: {
           error instanceof ChatServiceError &&
           (error.failure.category === "waiting" || error.failure.category === "stale")
         ) {
-          return { kind: "deferred", detail: "The parent Chat thread is mid-turn." };
+          return { kind: "deferred", detail: "The parent thread is mid-turn." };
         }
         return {
           kind: "refused",

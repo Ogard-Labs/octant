@@ -797,7 +797,7 @@ describe("mobile work follow-through", () => {
     };
     await expect(loadMobileWorkTranscript(port, threadId)).rejects.toMatchObject({
       category: "unavailable",
-      message: "Work transcript identity mismatch.",
+      message: "The host returned the transcript for a different thread.",
     });
   });
 
@@ -1187,7 +1187,7 @@ describe("mobile Work questions and refusals", () => {
     });
     expect(result).toEqual({
       status: "refused",
-      message: "The answer contains text that Work cannot deliver.",
+      message: "The answer contains text that cannot be sent.",
     });
     expect(bodies).toEqual([]);
   });

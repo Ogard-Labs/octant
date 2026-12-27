@@ -124,7 +124,7 @@ export function repoLessonRoots(deps: {
           projectId: String(thread.projectId),
           ...(branch === undefined ? {} : { branch }),
           plan,
-          reading: (name) => readingMessage(driver, "Code", name),
+          reading: (name) => readingMessage(driver, name),
           current: () => {
             const latest = persistence.readCodeThread(id);
             if (
@@ -169,7 +169,7 @@ export function repoLessonRoots(deps: {
         binding: String(revision),
         projectId: String(project.id),
         plan,
-        reading: (name) => readingMessage(driver, "Work", name),
+        reading: (name) => readingMessage(driver, name),
         current: () => {
           const latest = deps.workThreads.read(id);
           const active = persistence.readProject(project.id);
@@ -203,13 +203,10 @@ function checkoutHeadBinding(head: CodeCheckoutIdentity["head"]): string {
   }
 }
 
-function readingMessage(
-  driver: ProviderDriverKind | undefined,
-  mode: "Work" | "Code",
-  name: RepoLessonFileName,
-): string {
-  if (driver === "codex" && name === "AGENTS.md") return `Codex reads AGENTS.md in ${mode}.`;
-  if (driver === "claude" && name === "CLAUDE.md") return `Claude Code reads CLAUDE.md in ${mode}.`;
+function readingMessage(driver: ProviderDriverKind | undefined, name: RepoLessonFileName): string {
+  if (driver === "codex" && name === "AGENTS.md") return "Codex reads AGENTS.md in this folder.";
+  if (driver === "claude" && name === "CLAUDE.md")
+    return "Claude Code reads CLAUDE.md in this folder.";
   if (driver === "claude" && name === "AGENTS.md")
     return "Claude Code uses CLAUDE.md for Project instructions.";
   if (driver === "codex" && name === "CLAUDE.md")

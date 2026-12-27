@@ -116,14 +116,14 @@ export async function createFollowUp(
     }
     if (creation.mode === "work") {
       if (creation.projectId === undefined) {
-        return refused("A Work follow-up needs a Project to live in.");
+        return refused("Choose a Project for this follow-up.");
       }
       const project = dependencies.readProject(creation.projectId);
       const binding =
         project !== undefined && "bindingHistory" in project
           ? project.bindingHistory.at(-1)
           : undefined;
-      if (binding === undefined) return refused("The Work Project is unavailable.");
+      if (binding === undefined) return refused("The Project is unavailable.");
       const threadId = dependencies.uuid();
       const result = await dependencies.work.execute(
         windowId,
@@ -140,7 +140,7 @@ export async function createFollowUp(
         inheritedMarkFor(dependencies, view, threadId),
       );
       if (!("kind" in result) || result.kind !== "thread-created") {
-        return refused("The host did not create the Work thread.");
+        return refused("The host did not create the thread.");
       }
       return { kind: "created", created: { ...creation, threadId }, onSuggestingModel: true };
     }
@@ -155,8 +155,7 @@ export async function createFollowUp(
       },
       inheritedMarkFor(dependencies, view, threadId),
     );
-    if (result.kind !== "thread-created")
-      return refused("The host did not create the Chat thread.");
+    if (result.kind !== "thread-created") return refused("The host did not create the thread.");
     // The suggesting model carries over. A provider the new thread cannot
     // take leaves it on its default, still created, and says so.
     const alreadyOnModel =
@@ -195,17 +194,17 @@ async function createCodeThread(
     readonly placement: "checkout" | "worktree";
   },
 ): Promise<FollowUpCreationOutcome> {
-  if (dependencies.code === undefined) return refused("Code is unavailable on this host.");
+  if (dependencies.code === undefined)
+    return refused("General threads are unavailable on this host.");
   const parent = dependencies.readCodeThread(decodeCodeThreadId(input.view.threadId));
-  if (parent === undefined)
-    return refused("The Code thread this follow-up came from is unavailable.");
+  if (parent === undefined) return refused("The thread this follow-up came from is unavailable.");
   const projectId = input.creation.projectId ?? parent.projectId;
   const prepared = await dependencies.code.execute(
     input.windowId,
     decodeCodeCommand({ kind: "prepare-code-project-checkout", projectId }),
   );
   if (prepared.kind !== "checkout-prepared") {
-    return refused("The Code checkout could not be prepared.");
+    return refused("The checkout could not be prepared.");
   }
   const now = dependencies.clock();
   const threadId = dependencies.uuid();
@@ -251,9 +250,7 @@ async function createCodeThread(
     };
   }
   if (prepared.checkout.head.kind !== "branch") {
-    return refused(
-      "Create or select a branch before starting a Code thread in the current checkout.",
-    );
+    return refused("Create or select a branch before starting a thread in the current checkout.");
   }
   const thread = decodeCodeThread({
     id: threadId,
@@ -283,7 +280,7 @@ async function createCodeThread(
     undefined,
     inheritedMarkFor(dependencies, input.view, threadId),
   );
-  if (result.kind !== "thread-created") return refused("The host did not create the Code thread.");
+  if (result.kind !== "thread-created") return refused("The host did not create the thread.");
   return { kind: "created", created: { ...input.creation, threadId }, onSuggestingModel: true };
 }
 

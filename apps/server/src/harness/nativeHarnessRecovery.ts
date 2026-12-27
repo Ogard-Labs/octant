@@ -57,7 +57,7 @@ export async function nativeHarnessRecoveryBlockers(
     // there, and still be the one the Project was bound to.
     const root = project.binding.canonicalRoot;
     if ((await facts.directory(root)) !== root) {
-      blockers.push("The Work Project's folder is missing or has moved.");
+      blockers.push("The Project's folder is missing or has moved.");
     }
   }
   return blockers;

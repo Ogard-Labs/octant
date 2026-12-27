@@ -1925,7 +1925,7 @@ export class CodeOperationEventStore {
         if (scannedEvents > MAX_STREAM_SCAN_EVENTS) {
           throw new CodeOperationEventStoreError(
             "invalid",
-            "Code conversation exceeds the bounded replay window.",
+            "Conversation exceeds the bounded replay window.",
           );
         }
         if (envelope.eventName !== CODE_OPERATION_EVENT_RECORDED || envelope.eventVersion !== 1) {
@@ -2649,7 +2649,7 @@ export class CodeOperationEventStore {
       if (decoded > MAX_STREAM_SCAN_EVENTS) {
         throw new CodeOperationEventStoreError(
           "invalid",
-          "Code conversation exceeds the bounded replay window.",
+          "Conversation exceeds the bounded replay window.",
         );
       }
       return ownFrame(envelope, threadId);

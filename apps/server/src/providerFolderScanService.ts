@@ -621,7 +621,7 @@ export class ProviderFolderScanService implements ProviderFolderScanApi {
           folderId,
           status: "refused",
           reason: "unavailable",
-          message: "That folder could not be imported as a Code Project.",
+          message: "That folder could not be imported as a Project.",
         });
       }
     }

@@ -345,7 +345,7 @@ export class ToolsOffChatService {
       status.integrity !== "ok" ||
       typeof this.#options.recordUsage !== "function"
     ) {
-      refuse("unavailable", "Chat is unavailable.");
+      refuse("unavailable", "Text conversations are unavailable.");
     }
     if (
       localPersonAuthorized(threadId) !== true ||

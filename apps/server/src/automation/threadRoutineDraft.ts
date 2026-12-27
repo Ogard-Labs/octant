@@ -105,7 +105,7 @@ export function buildThreadRoutineDraft(
   // A Chat routine from the thread runs in it; a Chat routine that starts a
   // new thread per run is made in Automation Center.
   if (mode === "chat" && !inThisThread) {
-    return refused("A Chat thread can only set up an automation that runs in it here.");
+    return refused("An automation started here must run in this thread.");
   }
   if (
     proposal.playbookName !== undefined &&
@@ -237,10 +237,10 @@ export function buildThreadRoutineDraft(
           revision: 1,
           mode,
           summary: followUp
-            ? `One follow-up turn in the ${modeName(mode)} thread it was set up from, in ${project.name}.`
+            ? `One follow-up turn in the original thread in ${project.name}.`
             : inThisThread
-              ? `A new turn in the ${modeName(mode)} thread it was set up in, in ${project.name}, for each run.`
-              : `A new ${modeName(mode)} thread in ${project.name} for each run, from an automation proposed in one of its threads.`,
+              ? `Each run continues in the original thread in ${project.name}.`
+              : `Each run starts a new thread in ${project.name}.`,
           confirmed: true,
           confirmedBy: deps.actorId,
           confirmedAt: now,
@@ -278,10 +278,6 @@ function chooseProfile(
       profile.modelConstraints.map(String).includes(thread.modelId));
   const own = profiles.find((profile) => String(profile.id) === thread.profileId);
   return own !== undefined && fits(own) ? own : profiles.find(fits);
-}
-
-function modeName(mode: AutomationMode): string {
-  return mode === "chat" ? "Chat" : mode === "work" ? "Work" : "Code";
 }
 
 function refused(message: string): ThreadRoutineDraftResult {

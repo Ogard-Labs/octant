@@ -619,7 +619,7 @@ describe("listAllHostsMobileInbox", () => {
       expect.objectContaining({
         hostId: "44444444-4444-4444-8444-444444444444",
         category: "unavailable",
-        message: "Code Board state could not be loaded from the host.",
+        message: "Could not load the Board from the host.",
       }),
     ]);
   });

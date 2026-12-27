@@ -824,7 +824,7 @@ describe("CodeOperationRuntime", () => {
     expect(rewind?.message).toBe("Rewind this thread and put the files back?");
     expect(rewind?.detail).toContain("Only files changed during this thread");
     expect(discard?.message).toBe("Discard uncommitted changes?");
-    expect(unstage?.message).toBe("Allow Code unstage operation?");
+    expect(unstage?.message).toBe("Allow unstaging these changes?");
     expect(unstage?.detail).toContain("src/main.ts");
     expect(restore?.message).toBe("Restore the checkout to this checkpoint?");
     // The prompt has to name the loss, not only the point restored to.
@@ -12360,7 +12360,7 @@ describe("CodeOperationRuntime", () => {
               failure: {
                 category: "unavailable",
                 message:
-                  "Local Code evidence storage is full. Back up this Octant profile and clear its local application data before retrying.",
+                  "Local evidence storage is full. Back up this Octant profile and clear its local application data before retrying.",
               },
             },
           }),
@@ -15220,7 +15220,7 @@ describe("managed Code creation approval", () => {
         name: preparation.branchIntent,
         oid: preparation.resolvedHead,
       },
-      message: "Allow full access for this new Code thread?",
+      message: "Allow full access for this new thread?",
     });
     expect(challenge?.detail).toContain(preparation.branchIntent);
     expect(challenge?.detail).not.toContain(preparation.resolvedHead);

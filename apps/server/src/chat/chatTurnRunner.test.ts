@@ -3233,7 +3233,7 @@ describe("ChatTurnRunner", () => {
         },
       );
 
-      expect(outcome).toBe("Chat turn ended before the answer was delivered.");
+      expect(outcome).toBe("Turn ended before the answer was delivered.");
       expect(unhandled).toEqual([]);
     });
   });

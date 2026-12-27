@@ -1,5 +1,6 @@
 import type { CodeNewThreadWorkspace, ProviderModelOptionValues } from "@octant/contracts";
 import { fetchMobileCodeProjects, openMobileCodeThread } from "./mobileCodeCreateClient";
+import { CODE_THREAD_ID_HELD } from "./threadFailureWords";
 import {
   changeMobileChatProvider,
   createMobileChatThread,
@@ -88,11 +89,14 @@ export async function openMobileWaitingThread(input: {
 }
 
 /** What the computer answers for an id it holds; every other conflict is a refusal. */
-const ID_HELD = "Code thread already exists.";
-
 async function saysBeingMade(response: Response): Promise<boolean> {
   const body: unknown = await response.json().catch(() => undefined);
-  return typeof body === "object" && body !== null && "message" in body && body.message === ID_HELD;
+  return (
+    typeof body === "object" &&
+    body !== null &&
+    "message" in body &&
+    body.message === CODE_THREAD_ID_HELD
+  );
 }
 
 async function threadExists(

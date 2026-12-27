@@ -126,7 +126,7 @@ export function gitHandovers(options: {
         source.profileContext ||
         !allowed(source.version)
       )
-        return refused("Choose an idle, independent Code thread with one available checkout.");
+        return refused("Choose an idle, independent thread with one available checkout.");
       const current = () =>
         allowed(source.version) &&
         options.idle(threadId, source.version) &&

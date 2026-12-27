@@ -171,7 +171,7 @@ export class CodeFileService {
     if (this.#listing === undefined) {
       return {
         status: "failed",
-        failure: { category: "unavailable", message: "Code file listing is unavailable." },
+        failure: { category: "unavailable", message: "File listing is unavailable." },
       };
     }
     return await this.#listing.list(request);

@@ -159,7 +159,7 @@ export function createWorkTurnRouteHandler(dependencies: WorkTurnRouteDependenci
     const service = dependencies.service;
     if (service.stageAttachment === undefined || service.discardAttachment === undefined) {
       return failureResponse(
-        { category: "unavailable", message: "Work attachments are unavailable." },
+        { category: "unavailable", message: "Attachments are unavailable." },
         503,
         origin,
       );
@@ -203,7 +203,7 @@ export function createWorkTurnRouteHandler(dependencies: WorkTurnRouteDependenci
     const service = dependencies.service;
     if (service.readAttachment === undefined || dependencies.attachmentPictures === undefined) {
       return failureResponse(
-        { category: "unavailable", message: "Work attachments are unavailable." },
+        { category: "unavailable", message: "Attachments are unavailable." },
         503,
         origin,
       );
@@ -238,7 +238,7 @@ export function createWorkTurnRouteHandler(dependencies: WorkTurnRouteDependenci
     const service = dependencies.service;
     if (service.readAttachment === undefined) {
       return failureResponse(
-        { category: "unavailable", message: "Work attachments are unavailable." },
+        { category: "unavailable", message: "Attachments are unavailable." },
         503,
         origin,
       );
@@ -428,7 +428,7 @@ export function createWorkTurnRouteHandler(dependencies: WorkTurnRouteDependenci
           !Number.isSafeInteger(afterSequence) ||
           afterSequence < 0
         ) {
-          throw new WorkTurnRouteRejected("Work turn stream cursor is invalid.", 400);
+          throw new WorkTurnRouteRejected("Turn stream cursor is invalid.", 400);
         }
         return workTurnStreamResponse({
           subscribe: (signal) =>
@@ -534,7 +534,7 @@ export function createWorkTurnRouteHandler(dependencies: WorkTurnRouteDependenci
         return failureResponse(error.failure, statusFor(error.failure.category), origin);
       }
       return failureResponse(
-        { category: "unavailable", message: "Octant Work turn service is unavailable." },
+        { category: "unavailable", message: "The turn service is unavailable." },
         503,
         origin,
       );

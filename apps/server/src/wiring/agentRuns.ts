@@ -1602,8 +1602,7 @@ export function wireAgentRuns(deps: AgentRunsDependencies) {
         const workspace = run.workspaceReceipt;
         const refused = {
           status: "refused",
-          reason:
-            "The child's managed Code workspace is unavailable or its parent binding changed.",
+          reason: "The helper’s managed workspace is unavailable or its parent’s folder changed.",
         } as const;
         if (workspace.kind !== "code-worktree" || agentRunChildWorktree.current === undefined)
           return refused;

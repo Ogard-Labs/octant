@@ -88,7 +88,7 @@ async function createChatThread(
     return {
       kind: "failed",
       reason: "thread-creation-failed",
-      message: "The Chat thread is unavailable.",
+      message: "The thread is unavailable.",
     };
   }
   if (readThread(options.chat, input.threadId) !== undefined) {
@@ -99,7 +99,7 @@ async function createChatThread(
     return {
       kind: "failed",
       reason: "thread-creation-failed",
-      message: "Chat Automation binding is missing.",
+      message: "Automation binding is missing.",
     };
   }
   try {
@@ -115,7 +115,7 @@ async function createChatThread(
     return {
       kind: "failed",
       reason: "thread-creation-failed",
-      message: "Chat thread creation did not return a thread receipt.",
+      message: "The host did not confirm that the thread was created.",
     };
   } catch (error) {
     if (readThread(options.chat, input.threadId) !== undefined) {
@@ -124,7 +124,7 @@ async function createChatThread(
     return {
       kind: "failed",
       reason: "thread-creation-failed",
-      message: error instanceof Error ? error.message : "Chat thread creation failed.",
+      message: error instanceof Error ? error.message : "Thread creation failed.",
     };
   }
 }
@@ -144,7 +144,7 @@ async function startOrRecover(
       return {
         kind: "failed",
         reason: "recovery-failed",
-        message: "The Chat thread for this run is gone.",
+        message: "The thread for this run is gone.",
       };
     }
     const { providerInstanceId, modelId } = snapshot.executionProfile;
@@ -171,7 +171,7 @@ async function startOrRecover(
         return {
           kind: "failed",
           reason: "recovery-failed",
-          message: "The Chat thread for this run is gone.",
+          message: "The thread for this run is gone.",
         };
       }
     }
@@ -218,7 +218,7 @@ async function startOrRecover(
     return {
       kind: "failed",
       reason: "recovery-failed",
-      message: error instanceof Error ? error.message : "Chat provider turn recovery failed.",
+      message: error instanceof Error ? error.message : "Provider turn recovery failed.",
     };
   }
 }

@@ -1,3 +1,4 @@
+import { THREAD_TYPE_LABELS } from "@octant/domain/thread-type-labels";
 import { browserProfileFromChoice, browserProfileChoiceOf } from "@octant/domain";
 import { createHash } from "node:crypto";
 import {
@@ -437,7 +438,7 @@ export class ProjectBrowserService {
       return {
         kind: "refused",
         reason: "unavailable",
-        message: "Only a Work or Code Project has a Project browser.",
+        message: "A Project needs a folder to use Browser.",
       };
     }
     if (project.lifecycle !== "active") {
@@ -451,7 +452,7 @@ export class ProjectBrowserService {
       return {
         kind: "refused",
         reason: "authority-revoked",
-        message: `${project.type === "work" ? "Work" : "Code"} is turned off, so this Project's page closed.`,
+        message: `${THREAD_TYPE_LABELS[project.type]} are turned off, so this Project's page closed.`,
       };
     }
     if (!this.#options.canAccessProject(windowId, projectId, project.type)) {

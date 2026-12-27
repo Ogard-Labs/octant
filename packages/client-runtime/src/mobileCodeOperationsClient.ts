@@ -92,7 +92,7 @@ export async function loadMobileCodeThreadView(
       path: `/api/code/threads/${encodeURIComponent(threadId)}`,
     }),
     decodeHostAnswer(CodeThreadView),
-    "Could not load the Code thread from the host.",
+    "Could not load the thread from the host.",
   );
   if (
     String(view.thread.id) !== threadId ||
@@ -228,16 +228,16 @@ export async function executeMobileCodeOperation(
     }
     throw new MobileInboxFailure(
       response.status === 403 ? "rejected" : "unavailable",
-      "Code operation failed over the remote session.",
+      "Operation failed over the remote session.",
     );
   }
   const result = await decodeJson(
     response,
     decodeHostAnswer(CodeOperationResult),
-    "Code operation failed over the remote session.",
+    "Operation failed over the remote session.",
   );
   if (result.operationId !== command.operationId) {
-    throw new MobileInboxFailure("unavailable", "Code operation identity mismatch.");
+    throw new MobileInboxFailure("unavailable", "The host returned a different operation.");
   }
   return result;
 }
@@ -638,10 +638,10 @@ export async function readMobileCodeNewestTurn(
   const window = await decodeJson(
     response,
     decodeHostAnswer(CodeConversationWindow),
-    "Could not load the Code conversation from the host.",
+    "Could not load the conversation from the host.",
   );
   if (String(window.threadId) !== threadId) {
-    throw new MobileInboxFailure("unavailable", "Code conversation identity mismatch.");
+    throw new MobileInboxFailure("unavailable", "The host returned a different conversation.");
   }
   const newest = window.turns.at(-1);
   return newest === undefined
@@ -795,7 +795,7 @@ interface EvidenceItem {
   readonly contentId: string;
 }
 
-const EVIDENCE_UNREAD = "Could not load the Code conversation text from the host.";
+const EVIDENCE_UNREAD = "Could not load the conversation text from the host.";
 
 /** How many parts of refused batches are asked for at once, to spare a phone's connection. */
 const EVIDENCE_PARTS_AT_ONCE = 4;
@@ -862,7 +862,7 @@ async function readEvidenceBatch(
     EVIDENCE_UNREAD,
   );
   if (String(batch.threadId) !== threadId) {
-    throw new MobileInboxFailure("unavailable", "Code evidence identity mismatch.");
+    throw new MobileInboxFailure("unavailable", "The host returned details for a different turn.");
   }
   return batch.items;
 }
@@ -926,10 +926,10 @@ async function readCodeTurns(
     const window = await decodeJson(
       response,
       decodeHostAnswer(CodeConversationWindow),
-      "Could not load the Code conversation from the host.",
+      "Could not load the conversation from the host.",
     );
     if (String(window.threadId) !== threadId) {
-      throw new MobileInboxFailure("unavailable", "Code conversation identity mismatch.");
+      throw new MobileInboxFailure("unavailable", "The host returned a different conversation.");
     }
     return { turns: window.turns, hasEarlier: window.hasEarlier, hasLater: window.hasLater };
   }
@@ -944,10 +944,10 @@ async function readCodeTurns(
         query: `?afterCursor=${cursor}&limit=${MAX_CODE_CONVERSATION_PAGE_SIZE}`,
       }),
       decodeHostAnswer(CodeConversationPage),
-      "Could not load the Code conversation from the host.",
+      "Could not load the conversation from the host.",
     );
     if (String(page.threadId) !== threadId) {
-      throw new MobileInboxFailure("unavailable", "Code conversation identity mismatch.");
+      throw new MobileInboxFailure("unavailable", "The host returned a different conversation.");
     }
     listed += page.turns.length;
     turns.push(...page.turns);
@@ -955,7 +955,7 @@ async function readCodeTurns(
     turns.splice(0, Math.max(0, turns.length - MOBILE_CODE_CONVERSATION_TURNS));
     if (!page.hasMore) break;
     if (page.nextCursor <= cursor || pages >= MAX_MOBILE_FORWARD_PAGES) {
-      throw new MobileInboxFailure("unavailable", "The Code conversation did not advance.");
+      throw new MobileInboxFailure("unavailable", "The conversation did not advance.");
     }
     cursor = page.nextCursor;
   }
@@ -990,7 +990,7 @@ export async function sendMobileCodeTurn(input: {
     throw new MobileInboxFailure("unavailable", "Prompt text is required.");
   }
   if (new TextEncoder().encode(prompt).byteLength > MAX_CODE_OPERATION_TEXT_BYTES) {
-    throw new MobileInboxFailure("rejected", "Code prompts must be at most 64 KiB.");
+    throw new MobileInboxFailure("rejected", "Prompts must be at most 64 KiB.");
   }
   const thread = await loadMobileCodeThread(input.transport, input.threadId);
   const evidence = await decodeJson(
@@ -1035,7 +1035,7 @@ export async function sendMobileCodeTurn(input: {
       : { computerUseDestination: input.computerUseDestination }),
   });
   if (started.kind !== "provider-turn-state") {
-    throw new MobileInboxFailure("unavailable", "The host did not start the Code turn.");
+    throw new MobileInboxFailure("unavailable", "The host did not start the turn.");
   }
   return started;
 }
@@ -1439,7 +1439,7 @@ const TERMINAL_BROWSER_GRANT_REFUSALS: Readonly<Record<TerminalBrowserGrantRefus
   {
     "not-local-window":
       "Only the person at a window on this computer can change Browser access for a terminal.",
-    "not-a-code-thread": "Only a Code thread's terminal can use the Browser.",
+    "not-a-code-thread": "This terminal cannot use the Browser.",
     "thread-not-active":
       "This thread is archived or settled, so its terminal cannot change Browser access.",
     "window-cannot-open-thread": "This session cannot open this thread's Project.",
@@ -1544,7 +1544,7 @@ export async function followMobileCodeOperation(input: {
   if (!response.ok) {
     throw new MobileInboxFailure(
       response.status === 403 ? "rejected" : "unavailable",
-      "Could not follow the Code turn on the host.",
+      "Could not follow the turn on the host.",
     );
   }
   input.onHeard?.();
@@ -1587,7 +1587,7 @@ export async function followMobileCodeOperation(input: {
     if (frames.length > 0) input.onFrames(frames);
     if (ending === "snapshot-required") return { status: "snapshot-required" };
     if (ending === "invalid") {
-      throw new MobileInboxFailure("unavailable", "The host returned an invalid Code turn stream.");
+      throw new MobileInboxFailure("unavailable", "The host returned an invalid turn stream.");
     }
   }
   return { status: "closed" };

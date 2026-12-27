@@ -268,20 +268,20 @@ export function buildAgentRunRequestCommand(
     if (request.role !== "research") {
       throw new AgentRunCreationRejected(
         "chat-role-unsupported",
-        "Chat AgentRun children are limited to the research role in this slice.",
+        "Subagents in this thread are limited to the research role.",
       );
     }
   } else if (request.mode === "code") {
     if (request.role !== "implementation" && request.role !== "review") {
       throw new AgentRunCreationRejected(
         "code-role-unsupported",
-        "Code AgentRun children are limited to implementation or review roles in this slice.",
+        "Subagents in this thread are limited to implementation or review roles.",
       );
     }
   } else if (request.mode !== "work") {
     throw new AgentRunCreationRejected(
       "workspace-unsupported",
-      "AgentRun creation supports Chat virtual, Work binding, and verified Code worktree children.",
+      "Subagents require a conversation without a folder, a Project folder or a verified worktree.",
     );
   }
 
@@ -513,7 +513,7 @@ function resolveWorkspaceReceipt(
     if (input.worktreeReceipts === undefined) {
       throw new AgentRunCreationRejected(
         "code-worktree-unsupported",
-        "This host cannot verify managed worktree receipts for Code AgentRun children.",
+        "This host cannot verify a subagent’s managed worktree.",
       );
     }
     const resolved = input.worktreeReceipts.resolveVerifiedIsolation({
@@ -523,7 +523,7 @@ function resolveWorkspaceReceipt(
     if (resolved === undefined) {
       throw new AgentRunCreationRejected(
         "code-worktree-unverified",
-        "Code AgentRun children require a verified isolated worktree receipt.",
+        "Subagents in this thread require a verified isolated worktree.",
       );
     }
     const workspaceReceipt: AgentRunWorkspaceReceipt = {
@@ -539,7 +539,7 @@ function resolveWorkspaceReceipt(
     } catch {
       throw new AgentRunCreationRejected(
         "code-worktree-unverified",
-        "Code AgentRun children require an equal-or-narrower isolated worktree sandbox.",
+        "A subagent’s isolated worktree cannot have broader permissions than its parent.",
       );
     }
     return workspaceReceipt;
@@ -547,7 +547,7 @@ function resolveWorkspaceReceipt(
 
   throw new AgentRunCreationRejected(
     "workspace-unsupported",
-    "AgentRun creation supports Chat virtual, Work binding, and verified Code worktree children.",
+    "Subagents require a conversation without a folder, a Project folder or a verified worktree.",
   );
 }
 

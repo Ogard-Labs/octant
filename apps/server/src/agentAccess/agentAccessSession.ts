@@ -407,7 +407,8 @@ export function guardAgentRequest(input: {
   if (path === "/api/chat/commands") {
     if (kind === "create-chat-thread") {
       if (body["helperModel"] !== undefined) return refused(HELPER_MODEL_STAYS_WITH_PERSON);
-      if (!scope.modes.includes("chat")) return refused("This agent's grant has no Chat.");
+      if (!scope.modes.includes("chat"))
+        return refused("This agent cannot access text conversations.");
       const projectId = body["projectId"];
       if (projectId !== undefined && !projectAllowed(grant, projectId)) {
         return refused("That Project is not in this agent's grant.");
@@ -455,7 +456,7 @@ export function guardAgentRequest(input: {
       if (body["helperModel"] !== undefined) return refused(HELPER_MODEL_STAYS_WITH_PERSON);
       if (body["access"] !== undefined && !workAccessAllowed(scope.highestLevel, body["access"]))
         return refused(`This agent's grant allows at most ${scope.highestLevel}.`);
-      if (!scope.modes.includes("work")) return refused("This agent's grant has no Work.");
+      if (!scope.modes.includes("work")) return refused("This agent cannot access folder threads.");
       if (!projectAllowed(grant, body["projectId"])) {
         return refused("That Project is not in this agent's grant.");
       }
@@ -496,7 +497,8 @@ export function guardAgentRequest(input: {
     return thread(body["threadId"]);
   if (path === "/api/code/commands") {
     if (kind === "prepare-code-project-checkout") {
-      if (!scope.modes.includes("code")) return refused("This agent's grant has no Code.");
+      if (!scope.modes.includes("code"))
+        return refused("This agent cannot access general threads.");
       return projectAllowed(grant, body["projectId"])
         ? { kind: "allowed" }
         : refused("That Project is not in this agent's grant.");
@@ -506,7 +508,8 @@ export function guardAgentRequest(input: {
       if (created["fullAccessRunFlag"] !== undefined)
         return refused("The per-run Full access flag stays with the person.");
       if (created["helperModel"] !== undefined) return refused(HELPER_MODEL_STAYS_WITH_PERSON);
-      if (!scope.modes.includes("code")) return refused("This agent's grant has no Code.");
+      if (!scope.modes.includes("code"))
+        return refused("This agent cannot access general threads.");
       if (!projectAllowed(grant, created["projectId"])) {
         return refused("That Project is not in this agent's grant.");
       }

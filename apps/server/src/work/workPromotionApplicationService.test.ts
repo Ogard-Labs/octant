@@ -222,7 +222,7 @@ describe("WorkPromotionApplicationService", () => {
     ).rejects.toMatchObject({
       failure: {
         code: "unauthorized",
-        message: "Work promotion approval is unauthorized for the target Code Project.",
+        message: "Approving this promotion is not allowed in the target Project.",
       },
     });
   });

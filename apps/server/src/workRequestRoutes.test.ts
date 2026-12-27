@@ -117,7 +117,7 @@ describe("Work request routes", () => {
 
   it("maps request failures to typed HTTP responses", async () => {
     const execute = vi.fn(async () => {
-      throw requestFailure("not-found", "Work request was not found.");
+      throw requestFailure("not-found", "Request was not found.");
     });
     const route = routeFixture({ execute });
     const response = await route(
@@ -134,7 +134,7 @@ describe("Work request routes", () => {
     expect(response?.status).toBe(404);
     expect(await response?.json()).toEqual({
       code: "not-found",
-      message: "Work request was not found.",
+      message: "Request was not found.",
     });
   });
 

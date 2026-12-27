@@ -496,7 +496,7 @@ export class PersonalThreadMoves {
     const { chat } = this.#options;
     const id = decodeChatThreadId(threadId);
     if (readChatThread(this.#options.persistence.connection, id)?.toolsOff === true)
-      return { error: "This Chat cannot be moved." } as const;
+      return { error: "Threads with Tools off cannot move to another computer." } as const;
     const view = chat.read(id);
     const { thread } = view;
     const turns = activeChatTurns(view.turns);
@@ -518,11 +518,11 @@ export class PersonalThreadMoves {
       turns.some((t) => t.originalInputs?.length)
     )
       return {
-        error: "Move a Chat without a Project, linked inputs or to-dos.",
+        error: "Choose a text conversation without a Project, linked inputs or to-dos.",
       } as const;
     const referenced = new Set(view.turns.flatMap((turn) => turn.attachmentIds));
     if (view.attachments.some((file) => file.status !== "purged" && !referenced.has(file.id)))
-      return { error: "Send or remove outstanding attachments before moving this Chat." } as const;
+      return { error: "Send or remove pending attachments before moving this thread." } as const;
     // A previous text-only handoff deliberately excluded older inputs.
     // Never let a fresh provider session silently regain them.
     const firstWithFiles = turns.findIndex((turn) => turn.attachmentIds.length > 0);
@@ -536,7 +536,7 @@ export class PersonalThreadMoves {
       )
     )
       return {
-        error: "This Chat has a text-only continuation. Its earlier attachments must stay here.",
+        error: "This thread can continue with text only. Its earlier attachments must stay here.",
       } as const;
     const files = await moveAttachments(
       turns.map((t) => t.attachmentIds),
@@ -889,7 +889,7 @@ export class PersonalThreadMoves {
         status: "refused" as const,
         message:
           name +
-          " needs an eligible Code Project with the same repository. Adding it separately leaves this thread here until you review and confirm a move.",
+          " needs a Project with the same repository. Adding it separately leaves this thread here until you review and confirm a move.",
         setup: { destination, projectId: snapshot.sourceCodeProject, name },
       };
     }
@@ -942,11 +942,11 @@ export class PersonalThreadMoves {
     )
       return snapshot.work
         ? refuse(
-            "The destination needs a Work Project with the same name, a local folder outside Git and a ready provider.",
+            "The destination needs a Project with the same name, a local folder outside Git and a ready provider.",
           )
         : snapshot.checkout
           ? refuse(
-              "The destination needs a matching Code Project at this commit and an enabled provider.",
+              "The destination needs a Project with the same repository at this commit and an enabled provider.",
             )
           : unavailable;
     const target =

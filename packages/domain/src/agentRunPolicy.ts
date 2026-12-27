@@ -394,12 +394,12 @@ export function assertAgentRunSandboxEqualOrNarrower(input: {
     reject("invalid-workspace", "Unsupported AgentRun workspace sandbox.");
   }
   if (!workspace.verified) {
-    reject("invalid-workspace", "Code worktree must be verified before execution.");
+    reject("invalid-workspace", "Worktree must be verified before execution.");
   }
   if (workspace.worktreeRoot === workspace.checkoutRoot) {
     reject(
       "invalid-workspace",
-      "Code child sandbox must be an isolated worktree, not the parent checkout.",
+      "The subagent needs an isolated worktree separate from the parent checkout.",
     );
   }
   if (
@@ -408,7 +408,7 @@ export function assertAgentRunSandboxEqualOrNarrower(input: {
     workspace.worktreeRoot.includes("\0") ||
     workspace.checkoutRoot.includes("\0")
   ) {
-    reject("invalid-workspace", "Code child sandbox paths are invalid.");
+    reject("invalid-workspace", "Child sandbox paths are invalid.");
   }
 }
 
@@ -567,7 +567,7 @@ export function validateWorkspaceReceipt(
       reject("invalid-workspace", "Code worktree workspace is only valid for code mode.");
     }
     if (!workspace.verified) {
-      reject("invalid-workspace", "Code worktree must be verified before execution.");
+      reject("invalid-workspace", "Worktree must be verified before execution.");
     }
     assertAgentRunSandboxEqualOrNarrower({ childWorkspace: workspace });
   }

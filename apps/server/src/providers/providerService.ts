@@ -2196,7 +2196,7 @@ export class ProviderService implements ProviderServiceApi {
             ? undefined
             : {
                 outcome: "unsupported",
-                message: `${String(modelId)} did not call the test tool, so it stays Chat only.`,
+                message: `${String(modelId)} did not call the test tool. It remains available for conversation only.`,
               },
         );
         // Re-read the current observed state AFTER the driver call so we merge

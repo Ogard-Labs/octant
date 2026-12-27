@@ -86,7 +86,7 @@ export class GoalService {
       if (source === "window" && mode === "code" && command.kind === "record-thread-goal-check") {
         const criterion = current.goal?.criteria?.find((item) => item.id === command.criterionId);
         if (criterion?.check !== undefined || command.evidence.kind !== "user-confirmation") {
-          throw new GoalServiceError("conflict", "Only the host can record a Code check command.");
+          throw new GoalServiceError("conflict", "Only the host can record a check command.");
         }
       }
       const next = applyThreadGoalCommand(current, command, this.#clock() as UtcTimestamp, mode);

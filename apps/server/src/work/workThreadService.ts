@@ -540,9 +540,9 @@ export class WorkThreadService {
   }): WorkThread {
     this.#assertReady();
     const current = this.#projection.read(input.threadId);
-    if (current === undefined) throw this.#failure("invalid", "Work thread was not found.");
+    if (current === undefined) throw this.#failure("invalid", "Thread was not found.");
     if (current.version !== input.expectedVersion)
-      throw this.#failure("stale", "Work state changed; reload and unlock again.");
+      throw this.#failure("stale", "State changed. Reload and unlock again.");
     if (input.access === "full-access" && !input.freshFull)
       throw this.#failure(
         "unauthorized",
@@ -554,13 +554,13 @@ export class WorkThreadService {
       project.lifecycle !== "active" ||
       current.lifecycle !== "active"
     )
-      throw this.#failure("unauthorized", "The Work thread or Project is unavailable.");
+      throw this.#failure("unauthorized", "The thread or Project is unavailable.");
     this.#requireWithinProjectLimit(project, input.access);
     if (
       current.bindingRevisionId !== undefined &&
       String(current.bindingRevisionId) !== String(project.bindingHistory.at(-1)?.revisionId)
     )
-      throw this.#failure("stale", "Work Project binding changed; reload and unlock again.");
+      throw this.#failure("stale", "Project binding changed. Reload and unlock again.");
     const updated = decodeWorkThread({
       ...threadAtAccess(current, input.access),
       version: current.version + 1,
@@ -791,7 +791,7 @@ export class WorkThreadService {
         accessible.has(String(found.projectId)) || this.#serverProjects?.holdsThread(found) === true
       )
     ) {
-      throw this.#failure("invalid", "Work thread was not found.");
+      throw this.#failure("invalid", "Thread was not found.");
     }
     return found;
   }
@@ -1255,7 +1255,7 @@ export class WorkThreadService {
     const trimmed = query.trim();
     if (trimmed.length === 0) return { query: "", hits: [], truncated: false };
     if (trimmed.length > MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH) {
-      throw this.#failure("invalid", "Work transcript search query is too long.");
+      throw this.#failure("invalid", "Transcript search query is too long.");
     }
     const needle = normalizeSearchText(trimmed);
     try {
@@ -1431,7 +1431,7 @@ export class WorkThreadService {
       if (command.kind === "update-work-settings") {
         const current = this.#currentSettings();
         if (current.version !== command.expectedVersion) {
-          throw this.#failure("stale", "Work settings changed; reload and retry.");
+          throw this.#failure("stale", "Settings changed. Reload and try again.");
         }
         const settings = decodeWorkSettings({
           ...(command.defaultProviderInstanceId === undefined
@@ -1512,12 +1512,12 @@ export class WorkThreadService {
       }
       if (command.kind === "create-work-thread") {
         if (command.hostId !== "local") {
-          throw this.#failure("unauthorized", "Work thread host is not authorized.");
+          throw this.#failure("unauthorized", "Thread host is not authorized.");
         }
         const serverBinding = this.#serverProjects?.bindingRevisionId(command.projectId);
         if (serverBinding !== undefined) {
           if (executionContext?.commitPersonalMove)
-            throw this.#failure("unauthorized", "Work moves require a local Project.");
+            throw this.#failure("unauthorized", "Moving this thread requires a local Project.");
           return await this.#createServerThread(
             authenticatedWindowId,
             command,
@@ -1581,10 +1581,10 @@ export class WorkThreadService {
           latestBinding === undefined ||
           String(latestBinding.revisionId) !== String(command.bindingRevisionId)
         ) {
-          throw this.#failure("stale", "Work Project binding changed; reload and retry.");
+          throw this.#failure("stale", "The Project folder changed. Reload and try again.");
         }
         if (project.binding.canonicalRoot.trim() === "") {
-          throw this.#failure("invalid", "Work Project root is unavailable.");
+          throw this.#failure("invalid", "The Project folder is unavailable.");
         }
         const workingDirectory = command.workingDirectory ?? ("." as ThreadWorkingDirectory);
         try {
@@ -1592,10 +1592,10 @@ export class WorkThreadService {
           if (root === undefined) throw new Error("Working folder is unavailable");
           await this.#workingDirectories.resolve(root, workingDirectory);
         } catch {
-          throw this.#failure("invalid", "Work working directory is unavailable.");
+          throw this.#failure("invalid", "The working directory is unavailable.");
         }
         if (this.#projection.read(command.threadId) !== undefined) {
-          throw this.#failure("invalid", "Work thread already exists.");
+          throw this.#failure("invalid", "Thread already exists.");
         }
         if (command.issueContext !== undefined && command.linearIssueContext !== undefined) {
           throw this.#failure(
@@ -1772,11 +1772,11 @@ export class WorkThreadService {
         command.kind === "confirm-work-thread-completion" &&
         isRoutineHostScope(authenticatedWindowId)
       ) {
-        throw this.#failure("unauthorized", "Only a person can mark a Work thread Done.");
+        throw this.#failure("unauthorized", "Only a person can mark a thread Done.");
       }
       const current = this.#projection.read(command.threadId);
       if (current === undefined || current.lifecycle === "deleted") {
-        throw this.#failure("invalid", "Work thread was not found.");
+        throw this.#failure("invalid", "Thread was not found.");
       }
       if (
         this.#isProjectConversation(current) &&
@@ -1794,7 +1794,7 @@ export class WorkThreadService {
       ) {
         throw this.#failure(
           "invalid",
-          "The Work Project owns this conversation and its lifecycle.",
+          "This conversation belongs to the Project and follows its lifecycle.",
         );
       }
       // The mark holds queued messages, child results and resumes; a host
@@ -1804,7 +1804,7 @@ export class WorkThreadService {
         current.completionConfirmed === true &&
         isRoutineHostScope(authenticatedWindowId)
       ) {
-        throw this.#failure("unauthorized", "Only a person can reopen a Work thread marked Done.");
+        throw this.#failure("unauthorized", "Only a person can reopen a thread marked Done.");
       }
       // A server thread's binding is the one its Project derives, which
       // `holdsThread` has just matched; it has no local Project to read.
@@ -1827,30 +1827,31 @@ export class WorkThreadService {
         current.bindingRevisionId !== undefined &&
         bindingRevision?.revisionId !== current.bindingRevisionId
       ) {
-        throw this.#failure("stale", "Work Project binding changed; reload and retry.");
+        throw this.#failure("stale", "The Project folder changed. Reload and try again.");
       }
       if (current.version !== command.expectedVersion) {
-        throw this.#failure("stale", "Work thread changed; reload and retry.");
+        throw this.#failure("stale", "Thread changed. Reload and try again.");
       }
       if (command.kind === "pin-work-thread") {
         // Server Projects do not pass through the local Work Project list.
         const settings = this.#persistence.readShellSettings()?.settings ?? defaultShellSettings();
-        if (!settings.workEnabled) throw this.#failure("unavailable", "Work mode is disabled.");
+        if (!settings.workEnabled)
+          throw this.#failure("unavailable", "Folder threads are turned off.");
         if (current.lifecycle === "deleting")
-          throw this.#failure("invalid", "Work thread is being deleted.");
+          throw this.#failure("invalid", "Thread is being deleted.");
         if (
           this.#moveHeld?.(current.id) ||
           (onServer && !this.#serverProjects?.holdsThread(current))
         ) {
-          throw this.#failure("stale", "Work thread moved; reload and retry.");
+          throw this.#failure("stale", "This thread moved. Reload and try again.");
         }
       }
       if (command.kind === "confirm-work-thread-completion") {
         if (current.lifecycle !== "active") {
-          throw this.#failure("invalid", "Only an active Work thread can confirm completion.");
+          throw this.#failure("invalid", "Only an active thread can confirm completion.");
         }
         if (current.completionConfirmed === true) {
-          throw this.#failure("invalid", "Work thread completion was already confirmed.");
+          throw this.#failure("invalid", "Thread completion was already confirmed.");
         }
         if (command.deliveryTarget !== current.title) {
           throw this.#failure(
@@ -2003,7 +2004,7 @@ export class WorkThreadService {
       const usageResumeUpdatedAt = decodeTimestamp(this.#clock());
       if (command.kind === "schedule-work-usage-resume") {
         if (current.lifecycle !== "active") {
-          throw this.#failure("invalid", "Only an active Work thread can resume at reset.");
+          throw this.#failure("invalid", "Only an active thread can resume at reset.");
         }
         const turn = this.#latestTurn(command.threadId);
         if (turn === undefined || String(turn.turnId) !== String(command.turnId)) {
@@ -2228,7 +2229,7 @@ export class WorkThreadService {
         if (current.lifecycle !== "active") {
           throw this.#failure(
             "invalid",
-            "Only an active Work thread can change how it delivers documents.",
+            "Only an active thread can change how it delivers documents.",
           );
         }
         // The choice takes effect when the next turn launches its provider:
@@ -2255,7 +2256,7 @@ export class WorkThreadService {
       }
       if (command.kind === "change-work-thread-access") {
         if (current.lifecycle !== "active") {
-          throw this.#failure("invalid", "Only an active Work thread can change its access.");
+          throw this.#failure("invalid", "Only an active thread can change its access.");
         }
         if (project?.type === "work") {
           this.#requireWithinProjectLimit(project, command.access);
@@ -2380,13 +2381,13 @@ export class WorkThreadService {
           if (root === undefined) throw new Error("Working folder is unavailable");
           await this.#workingDirectories.resolve(root, command.workingDirectory);
         } catch {
-          throw this.#failure("invalid", "Work working directory is unavailable.");
+          throw this.#failure("invalid", "The working directory is unavailable.");
         }
       } else if (
         command.kind === "change-work-thread-lifecycle" &&
         current.lifecycle === command.lifecycle
       ) {
-        throw this.#failure("invalid", "Work thread already has that lifecycle.");
+        throw this.#failure("invalid", "Thread already has that lifecycle.");
       }
       // Completing or snoozing hides the row, so the host decides from the
       // runtime it observes — never from what the renderer believed a moment
@@ -2669,7 +2670,7 @@ export class WorkThreadService {
     try {
       await this.#workingDirectories.resolve(destinationFolder, workingDirectory);
     } catch {
-      throw this.#failure("invalid", "Work working directory is unavailable.");
+      throw this.#failure("invalid", "The working directory is unavailable.");
     }
     // The destination's highest level holds the thread from its first turn
     // there, so a level above it is lowered with the move and recorded.
@@ -2763,7 +2764,7 @@ export class WorkThreadService {
   #assertReady(): void {
     const status = this.#persistence.status();
     if (status.state !== "current" || status.integrity !== "ok") {
-      throw this.#failure("unavailable", "Octant Work thread service is unavailable.");
+      throw this.#failure("unavailable", "The thread service is unavailable.");
     }
   }
 
@@ -2792,7 +2793,7 @@ export class WorkThreadService {
       settings,
     });
     if (String(command.bindingRevisionId) !== String(bindingRevisionId)) {
-      throw this.#failure("stale", "Work Project binding changed; reload and retry.");
+      throw this.#failure("stale", "The Project folder changed. Reload and try again.");
     }
     if (command.workingDirectory !== undefined && String(command.workingDirectory) !== ".") {
       throw this.#failure("unsupported", SERVER_THREAD_STAYS_IN_FOLDER);
@@ -2819,7 +2820,7 @@ export class WorkThreadService {
       command.modelOptionValues,
     );
     if (this.#projection.read(command.threadId) !== undefined) {
-      throw this.#failure("invalid", "Work thread already exists.");
+      throw this.#failure("invalid", "Thread already exists.");
     }
     const created = decodeWorkThread({
       id: command.threadId,
@@ -2967,11 +2968,11 @@ export class WorkThreadService {
   ): Promise<Extract<Project, { readonly type: "work" }>> {
     const activeWorkProjects = await this.#activeWorkProjectIds(authenticatedWindowId);
     if (!activeWorkProjects.has(String(projectId))) {
-      throw this.#failure("unauthorized", "Work Project is unavailable for this window.");
+      throw this.#failure("unauthorized", "Project is unavailable for this window.");
     }
     const project = this.#persistence.readProject(projectId);
     if (project?.type !== "work" || project.lifecycle !== "active") {
-      throw this.#failure("unauthorized", "Work Project is unavailable for this window.");
+      throw this.#failure("unauthorized", "Project is unavailable for this window.");
     }
     return project;
   }
@@ -3039,7 +3040,7 @@ export class WorkThreadService {
 
   async authorizeMove(windowId: WindowId, threadId: WorkThreadId) {
     const source = await this.read(windowId, threadId);
-    if (!source) throw this.#failure("unauthorized", "Work thread is unavailable.");
+    if (!source) throw this.#failure("unauthorized", "Thread is unavailable.");
     await this.#requireAccessibleActiveWorkProject(windowId, source.projectId);
   }
 
@@ -3080,10 +3081,10 @@ export class WorkThreadService {
   ): Promise<void> {
     const provider = this.#persistence.readProviderInstance(providerInstanceId);
     if (provider === undefined || !provider.enabled) {
-      throw this.#failure("unavailable", "Selected Work provider is unavailable.");
+      throw this.#failure("unavailable", "Selected provider is unavailable.");
     }
     if (project !== undefined && project.type !== "work") {
-      throw this.#failure("unauthorized", "Work Project is unavailable for this window.");
+      throw this.#failure("unauthorized", "Project is unavailable for this window.");
     }
     try {
       if (project !== undefined) {
@@ -3101,7 +3102,7 @@ export class WorkThreadService {
     }
     const validateOptions = (model: ProviderModel | undefined) => {
       if (unsupportedModelOptionValues(modelOptionValues, model?.options ?? []).length > 0) {
-        throw this.#failure("invalid", "Selected Work model does not offer those model options.");
+        throw this.#failure("invalid", "Selected model does not offer those model options.");
       }
     };
     if (this.#probeProvider === undefined) {
@@ -3118,7 +3119,7 @@ export class WorkThreadService {
     try {
       probe = await this.#probeProvider(providerInstanceId, selection);
     } catch {
-      throw this.#failure("unavailable", "Selected Work provider is unavailable.");
+      throw this.#failure("unavailable", "Selected provider is unavailable.");
     }
     const selectedModel = probe.models.find((model) => String(model.id) === String(modelId));
     const modelAvailable = selectedModel !== undefined;
@@ -3130,11 +3131,11 @@ export class WorkThreadService {
           : probe.readiness === "incompatible"
             ? "unsupported"
             : "unavailable",
-        "Selected Work provider is not ready.",
+        "Selected provider is not ready.",
       );
     }
     if (!modelAvailable) {
-      throw this.#failure("invalid", "Selected Work model is unavailable.");
+      throw this.#failure("invalid", "Selected model is unavailable.");
     }
     const refreshedProject =
       project === undefined ? undefined : this.#persistence.readProject(project.id);
@@ -3144,7 +3145,7 @@ export class WorkThreadService {
         refreshedProject.lifecycle !== "active" ||
         refreshedProject.version !== project.version)
     ) {
-      throw this.#failure("unauthorized", "Work Project is unavailable for this window.");
+      throw this.#failure("unauthorized", "Project is unavailable for this window.");
     }
     try {
       if (refreshedProject?.type === "work") {
@@ -3163,7 +3164,7 @@ export class WorkThreadService {
     if (
       !hasWorkToolAuthority(provider.driverKind, selectedModel, probe.verifiedToolModelIds ?? [])
     ) {
-      throw this.#failure("unsupported", "Selected Work model has no verified tool authority.");
+      throw this.#failure("unsupported", "Selected model has no verified tool authority.");
     }
     const refreshedProvider = this.#persistence.readProviderInstance(providerInstanceId);
     if (
@@ -3172,7 +3173,7 @@ export class WorkThreadService {
       refreshedProvider.version !== provider.version ||
       refreshedProvider.driverKind !== provider.driverKind
     ) {
-      throw this.#failure("unavailable", "Selected Work provider changed; reload and retry.");
+      throw this.#failure("unavailable", "Selected provider changed. Reload and try again.");
     }
   }
 
@@ -3437,7 +3438,7 @@ export class WorkThreadService {
     actor: EventActor,
   ): Promise<WorkThreadCommandResult> {
     if (isRoutineHostScope(authenticatedWindowId)) {
-      throw this.#failure("unauthorized", "This window cannot open the Work Project conversation.");
+      throw this.#failure("unauthorized", "This window cannot open the Project conversation.");
     }
     const project = await this.#requireAccessibleActiveWorkProject(
       authenticatedWindowId,
@@ -3449,7 +3450,7 @@ export class WorkThreadService {
     if (existingId !== undefined) {
       const existing = this.#projection.read(existingId);
       if (existing === undefined || existing.projectId !== command.projectId) {
-        throw this.#failure("unavailable", "The Work Project conversation could not be recovered.");
+        throw this.#failure("unavailable", "The Project conversation could not be recovered.");
       }
       this.#projection.applyProjectConversationBound({
         projectId: command.projectId,
@@ -3470,12 +3471,12 @@ export class WorkThreadService {
     if (model === undefined) {
       throw this.#failure(
         "unavailable",
-        "No ready Work model was selected for this Project. Check its provider access and configured models.",
+        "No ready model was selected for this Project. Check its provider access and configured models.",
       );
     }
     const latestBinding = project.bindingHistory.at(-1);
     if (latestBinding === undefined || project.binding.canonicalRoot.trim() === "") {
-      throw this.#failure("unavailable", "Work Project root is unavailable.");
+      throw this.#failure("unavailable", "The Project folder is unavailable.");
     }
     const workingDirectory = "." as ThreadWorkingDirectory;
     try {
@@ -3483,7 +3484,7 @@ export class WorkThreadService {
       if (root === undefined) throw new Error("Working folder is unavailable");
       await this.#workingDirectories.resolve(root, workingDirectory);
     } catch {
-      throw this.#failure("invalid", "Work working directory is unavailable.");
+      throw this.#failure("invalid", "The working directory is unavailable.");
     }
     await this.#requireProviderModel(
       model.providerInstanceId,
@@ -3620,7 +3621,7 @@ export class WorkThreadService {
       source.projectId,
     );
     if (this.#projection.read(command.threadId) !== undefined) {
-      throw this.#failure("invalid", "Work thread already exists.");
+      throw this.#failure("invalid", "Thread already exists.");
     }
     const turns = this.#turnProjection.listForThread(source.id);
     const through = turns.findIndex(
@@ -3646,7 +3647,7 @@ export class WorkThreadService {
     }
     const latestBinding = project.bindingHistory.at(-1);
     if (latestBinding === undefined) {
-      throw this.#failure("stale", "Work Project binding changed; reload and retry.");
+      throw this.#failure("stale", "The Project folder changed. Reload and try again.");
     }
     const now = decodeTimestamp(this.#clock());
     const fork = decodeWorkThread({
@@ -3931,15 +3932,15 @@ export class WorkThreadService {
       return this.#failure("invalid", "That thread ID is already in use.");
     }
     if (error instanceof ConcurrencyConflict) {
-      return this.#failure("stale", "Work thread changed; reload and retry.");
+      return this.#failure("stale", "Thread changed. Reload and try again.");
     }
     if (error instanceof JournalWriteFailed || error instanceof ProjectionApplicationFailed) {
       return this.#failure(
         "unavailable",
-        persistenceFailureMessage(error, "Octant Work thread service is unavailable."),
+        persistenceFailureMessage(error, "The thread service is unavailable."),
       );
     }
-    return this.#failure("unavailable", "Octant Work thread service is unavailable.");
+    return this.#failure("unavailable", "The thread service is unavailable.");
   }
 
   #failure(category: WorkThreadFailure["category"], message: string): WorkThreadServiceError {

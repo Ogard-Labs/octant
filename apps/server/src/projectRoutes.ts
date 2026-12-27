@@ -556,7 +556,7 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
         return response(
           {
             category: "unauthorized",
-            message: "A Code Project's access grant is decided on the host.",
+            message: "Access to this Project is decided on the host.",
           },
           403,
           origin,
@@ -613,7 +613,7 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
         return response(
           {
             category: "unauthorized",
-            message: "A Work Project's Developer tools are turned on at the host.",
+            message: "Turn on Developer tools for this Project on the host.",
           },
           403,
           origin,
@@ -630,7 +630,7 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
         return response(
           {
             category: "unauthorized",
-            message: "A Code Project's desktop recipe is set on the host.",
+            message: "Set up the desktop recipe for this Project on the host.",
           },
           403,
           origin,
@@ -713,8 +713,7 @@ export function createProjectRouteHandler(dependencies: ProjectRouteDependencies
         return response(
           {
             category: "unauthorized",
-            message:
-              "Whether a Project takes delegated Code work is set by this computer's person.",
+            message: "Only this computer’s owner can allow the Project to accept delegated work.",
           },
           403,
           origin,

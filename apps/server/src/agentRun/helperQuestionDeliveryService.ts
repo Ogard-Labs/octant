@@ -674,14 +674,14 @@ export function createChatHelperQuestionDeliveryPort(input: {
         parent.lifecycle === "deleting" ||
         parent.lifecycle === "deleted"
       )
-        return { kind: "refused", detail: "The parent Chat thread is gone." };
+        return { kind: "refused", detail: "The parent thread is gone." };
       // A person's Done mark holds the question on its card: a wake now
       // would reopen the thread. An archived thread takes no turn until it is
       // unarchived, and that commit offers the question again.
       if (parent.lifecycle === "archived")
-        return { kind: "held", detail: "The parent Chat thread is archived." };
+        return { kind: "held", detail: "The parent thread is archived." };
       if (parent.completedAt !== undefined)
-        return { kind: "held", detail: "The parent Chat thread is marked Done." };
+        return { kind: "held", detail: "The parent thread is marked Done." };
       try {
         const thread = input.chat.read(threadId).thread;
         const result = await input.chat.execute({
@@ -718,16 +718,16 @@ export function createWorkHelperQuestionDeliveryPort(input: {
     alreadyTold: (parentThreadId, requestId) => told(parentThreadId, [requestId]) === true,
     dispatch: async (parentThreadId, mark, prompt) => {
       if (!input.isEnabled())
-        return { kind: "deferred", detail: "Work is turned off on this host." };
+        return { kind: "deferred", detail: "Folder threads are turned off on this host." };
       const thread = input.readThread(decodeWorkThreadId(parentThreadId));
       if (thread === undefined || thread.lifecycle === "deleting" || thread.lifecycle === "deleted")
-        return { kind: "refused", detail: "The parent Work thread is gone." };
+        return { kind: "refused", detail: "The parent thread is gone." };
       if (thread.lifecycle === "archived")
-        return { kind: "held", detail: "The parent Work thread is archived." };
+        return { kind: "held", detail: "The parent thread is archived." };
       if (thread.completionConfirmed === true)
-        return { kind: "held", detail: "The parent Work thread is marked Done." };
+        return { kind: "held", detail: "The parent thread is marked Done." };
       if (thread.bindingRevisionId === undefined)
-        return { kind: "deferred", detail: "The parent Work thread cannot take a turn now." };
+        return { kind: "deferred", detail: "The parent thread cannot take a turn now." };
       try {
         const result = await input.startFirstTurn(ROUTINE_HOST_SCOPE_ID, {
           kind: "start-work-thread-turn",
@@ -786,24 +786,23 @@ export function createCodeHelperQuestionDeliveryPort(input: {
     alreadyTold: (parentThreadId, requestId) => told(parentThreadId, [requestId]),
     dispatch: async (parentThreadId, mark, prompt) => {
       if (!input.isEnabled())
-        return { kind: "deferred", detail: "Code is turned off on this host." };
+        return { kind: "deferred", detail: "General threads are turned off on this host." };
       const thread = input.readThread(decodeCodeThreadId(parentThreadId));
-      if (thread === undefined)
-        return { kind: "refused", detail: "The parent Code thread is gone." };
+      if (thread === undefined) return { kind: "refused", detail: "The parent thread is gone." };
       // An archived parent takes no turn until the person restores it; the
       // question waits on its card meanwhile.
       if (thread.lifecycle !== "active")
-        return { kind: "held", detail: "The parent Code thread is archived." };
+        return { kind: "held", detail: "The parent thread is archived." };
       // A person's Done mark holds the question on its card: a wake now
       // would reopen the thread.
       if (thread.completedAt !== undefined)
-        return { kind: "held", detail: "The parent Code thread is marked Done." };
+        return { kind: "held", detail: "The parent thread is marked Done." };
       if (
         input.stageEvidence === undefined ||
         input.executeOperation === undefined ||
         input.busy(thread.id)
       )
-        return { kind: "deferred", detail: "The parent cannot take a Code turn right now." };
+        return { kind: "deferred", detail: "The parent cannot take a turn right now." };
       try {
         const staged = await input.stageEvidence(ROUTINE_HOST_SCOPE_ID, thread.id, prompt);
         const result = await input.executeOperation(ROUTINE_HOST_SCOPE_ID, {

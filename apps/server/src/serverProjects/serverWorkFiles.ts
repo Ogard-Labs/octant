@@ -52,7 +52,7 @@ export function createServerWorkFileListing(options: {
         project === undefined ||
         String(project.id) !== String(input.projectId)
       )
-        return failed("This Work thread is not bound to that server Project.");
+        return failed("This thread is not bound to that server Project.");
       let directory: string | undefined;
       try {
         directory =
@@ -84,7 +84,7 @@ export function createServerWorkFileListing(options: {
         !(await options.canOpen(input.windowId, String(input.threadId))) ||
         !current()
       )
-        return failed("This server Work folder is unavailable for this window.");
+        return failed("This server folder is unavailable in this window.");
       const listed = await listServerDirectory(
         {
           connection: options.connection,
@@ -104,9 +104,7 @@ export function createServerWorkFileListing(options: {
         !(await options.canOpen(input.windowId, String(input.threadId))) ||
         !current()
       )
-        return failed(
-          "This server Work folder changed while it was being read. Refresh to try again.",
-        );
+        return failed("The server folder changed while it was being read. Refresh to try again.");
       if (listed.status === "failed") return failed(listed.message);
       const entries: WorkFileListingEntry[] = [];
       let truncated = listed.truncated;

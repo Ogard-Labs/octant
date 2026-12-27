@@ -1128,7 +1128,7 @@ export class ChatTurnRunner {
             // The journal did not take the answered state, so the answerer
             // must not be told it was accepted; the pending failure carries
             // what the turn now settles as.
-            openAnswerAbandon?.("Chat turn ended before the answer was journalled.");
+            openAnswerAbandon?.("Turn ended before the answer was journalled.");
             openAnswerSettle = undefined;
             openAnswerAbandon = undefined;
             return yield* Effect.fail(persisted.failure);
@@ -1160,7 +1160,7 @@ export class ChatTurnRunner {
           // entry has left the map, so only the abandon hook still reaches it.
           openQuestions.delete(String(input.attempt.id));
           forceStops.delete(String(input.attempt.id));
-          openAnswerAbandon?.("Chat turn ended before the answer was delivered.");
+          openAnswerAbandon?.("Turn ended before the answer was delivered.");
           const stopped = yield* connection.stop(input.attempt.providerSessionId).pipe(
             Effect.as(true),
             Effect.catch(() => Effect.succeed(false)),
@@ -1303,7 +1303,7 @@ export class ChatTurnRunner {
       ) {
         return yield* persistProviderFailure({
           category: "stale-resume",
-          message: "Provider did not return the exact resumable Chat session.",
+          message: "Provider did not return the exact resumable session.",
         });
       }
 
@@ -1504,7 +1504,7 @@ export class ChatTurnRunner {
                   return yield* Effect.fail(
                     decodeChatFailure({
                       category: "interrupted",
-                      message: "Chat turn exceeded the bounded event budget.",
+                      message: "This turn exceeded the event limit.",
                     }),
                   );
                 }
@@ -1519,7 +1519,7 @@ export class ChatTurnRunner {
                   return yield* Effect.fail(
                     decodeChatFailure({
                       category: "interrupted",
-                      message: "Chat turn was cancelled.",
+                      message: "Turn was cancelled.",
                     }),
                   );
                 }
@@ -1553,7 +1553,7 @@ export class ChatTurnRunner {
                   return yield* Effect.fail(
                     decodeChatFailure({
                       category: "interrupted",
-                      message: "Chat turn exceeded its streamed output budget.",
+                      message: "Turn exceeded its streamed output budget.",
                     }),
                   );
                 }
@@ -2174,7 +2174,7 @@ export class ChatTurnRunner {
           if (input.signal?.aborted || terminalOutcome !== undefined) {
             yield* cancelOwnedSession();
             return yield* Effect.fail(
-              decodeChatFailure({ category: "interrupted", message: "Chat turn was cancelled." }),
+              decodeChatFailure({ category: "interrupted", message: "Turn was cancelled." }),
             );
           }
           if (input.inputsCurrent?.() === false) {
@@ -2237,7 +2237,7 @@ export class ChatTurnRunner {
           return yield* Effect.fail(
             decodeChatFailure({
               category: "interrupted",
-              message: "Chat turn timed out after provider inactivity.",
+              message: "Turn timed out after provider inactivity.",
             }),
           );
         }
@@ -2261,7 +2261,7 @@ export class ChatTurnRunner {
           return yield* Effect.fail(
             decodeChatFailure({
               category: "interrupted",
-              message: "Chat turn was cancelled.",
+              message: "Turn was cancelled.",
             }),
           );
         }
@@ -2281,7 +2281,7 @@ export class ChatTurnRunner {
         return yield* Effect.fail(
           decodeChatFailure({
             category: "interrupted",
-            message: "Chat turn was cancelled.",
+            message: "Turn was cancelled.",
           }),
         );
       }
@@ -2299,7 +2299,7 @@ export class ChatTurnRunner {
         if (isProviderFailure(error)) return mapProviderFailure(error);
         return decodeChatFailure({
           category: "unavailable",
-          message: "Chat turn failed.",
+          message: "Turn failed.",
         });
       }),
     );

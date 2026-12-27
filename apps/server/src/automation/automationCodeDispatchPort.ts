@@ -173,7 +173,7 @@ async function createManagedThread(
     return {
       kind: "failed",
       reason: "thread-creation-failed",
-      message: "Code Automation binding is missing.",
+      message: "Automation binding is missing.",
     };
   }
   const now = options.clock();
@@ -233,13 +233,13 @@ async function createManagedThread(
     return {
       kind: "failed",
       reason: "thread-creation-failed",
-      message: "Managed Code thread creation did not return a thread receipt.",
+      message: "The host did not confirm that the managed thread was created.",
     };
   } catch (error) {
     return {
       kind: "failed",
       reason: mapCreationFailure(error),
-      message: error instanceof Error ? error.message : "Managed Code thread creation failed.",
+      message: error instanceof Error ? error.message : "Managed thread creation failed.",
     };
   }
 }
@@ -307,7 +307,7 @@ async function startOrRecover(
     return {
       kind: "failed",
       reason: "recovery-failed",
-      message: "The retained Code automation input does not match its dispatch intent.",
+      message: "The saved automation input does not match this run.",
       sentNothing: true,
     };
   const thread = await resolveThread(options, input);
@@ -316,7 +316,7 @@ async function startOrRecover(
     return {
       kind: "failed",
       reason: "provider-launch-failed",
-      message: "Code thread checkout is unavailable for the Automation first turn.",
+      message: "The thread’s checkout is unavailable for the automation’s first turn.",
       sentNothing: true,
     };
   }
@@ -423,7 +423,7 @@ async function startOrRecover(
     const failure = {
       kind: "failed",
       reason: "provider-launch-failed",
-      message: "Code provider turn did not accept the Automation first turn.",
+      message: "The provider did not accept the automation’s first turn.",
     } as const;
     // A recovered turn that completed, or that the person interrupted, was
     // accepted and may have begun steps, so its run stays for the person.
@@ -438,7 +438,7 @@ async function startOrRecover(
     return turnNotAccepted({
       kind: "failed",
       reason: "recovery-failed",
-      message: error instanceof Error ? error.message : "Code provider turn recovery failed.",
+      message: error instanceof Error ? error.message : "Provider turn recovery failed.",
     });
   }
 }

@@ -303,7 +303,7 @@ describe("mobile Code creation", () => {
           updatedAt: now,
         });
       }
-      return new Response("Code Project checkout is unauthorized.", { status: 403 });
+      return new Response("Project checkout is unauthorized.", { status: 403 });
     });
 
     await expect(
@@ -392,7 +392,7 @@ describe("mobile Code creation", () => {
         });
       }
       if (request.method === "POST" && request.path === "/api/code/commands") {
-        return new Response("Code Project checkout is unauthorized.", { status: 403 });
+        return new Response("Project checkout is unauthorized.", { status: 403 });
       }
       return new Response("missing", { status: 404 });
     });
@@ -428,7 +428,7 @@ describe("mobile Code creation", () => {
         });
       }
       if (request.method === "POST" && request.path === "/api/code/commands") {
-        return new Response("The bound Code repository is unavailable.", { status: 409 });
+        return new Response("The bound repository is unavailable.", { status: 409 });
       }
       return new Response("missing", { status: 404 });
     });

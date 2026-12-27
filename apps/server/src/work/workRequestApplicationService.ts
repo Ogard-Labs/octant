@@ -100,7 +100,7 @@ export class WorkRequestApplicationService {
       if (thread === undefined || String(thread.projectId) !== String(projectId)) {
         throw new WorkRequestApplicationError(
           "unauthorized",
-          "Work request list is unauthorized for this thread.",
+          "Request list is unauthorized for this thread.",
         );
       }
       requests = this.#requests
@@ -149,7 +149,7 @@ export class WorkRequestApplicationService {
   ): Promise<WorkRequestCommandResult> {
     const entry = this.#requests.lookup(command.requestId);
     if (entry === undefined) {
-      throw new WorkRequestApplicationError("not-found", "Work request was not found.");
+      throw new WorkRequestApplicationError("not-found", "Request was not found.");
     }
     await this.#assertWorkProjectAccess(windowId, entry.projectId);
     if (
@@ -183,7 +183,7 @@ export class WorkRequestApplicationService {
     if (!isWorkProjectOf(await this.#projects.bootstrap(windowId), projectId)) {
       throw new WorkRequestApplicationError(
         "unauthorized",
-        "Work request access is unauthorized for this Project.",
+        "Request access is unauthorized for this Project.",
       );
     }
   }

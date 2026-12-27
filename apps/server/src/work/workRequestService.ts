@@ -313,27 +313,24 @@ export class WorkRequestService {
   record(input: WorkRequestRecordInput): WorkRequestServiceResult {
     const projectType = this.#projects.projectType(input.projectId);
     if (projectType === "unknown" || projectType !== "work") {
-      return failure("not-found", "Work request Project is unknown.");
+      return failure("not-found", "This request’s Project could not be found.");
     }
     if (!this.#projects.isActiveWorkProject(input.projectId)) {
-      return failure("unauthorized", "Work request Project is archived or unavailable.");
+      return failure("unauthorized", "Request Project is archived or unavailable.");
     }
     const canonicalRoot = this.#projects.workCanonicalRoot(input.projectId);
     if (canonicalRoot === undefined || canonicalRoot.length === 0) {
       return failure(
         "unauthorized",
-        "Work canonical root is unavailable; the request cannot verify confinement authority.",
+        "The Project folder is unavailable. Octant cannot verify that the request stays inside it.",
       );
     }
     const threadProjectId = this.#projects.threadProjectId(input.threadId);
     if (threadProjectId === undefined) {
-      return failure("not-found", "Work request thread is unknown.");
+      return failure("not-found", "Request thread is unknown.");
     }
     if (String(threadProjectId) !== String(input.projectId)) {
-      return failure(
-        "unauthorized",
-        "Work request thread does not belong to the recorded Project.",
-      );
+      return failure("unauthorized", "Request thread does not belong to the recorded Project.");
     }
     const threadProviderInstanceId = this.#projects.threadProviderInstanceId(input.threadId);
     if (
@@ -426,7 +423,7 @@ export class WorkRequestService {
     }
     const entry = this.#projection.lookup(command.requestId);
     if (entry === undefined) {
-      return failure("not-found", "Work request was not found.");
+      return failure("not-found", "Request was not found.");
     }
     if (
       entry.request.detail.kind === "user-input" &&
@@ -443,7 +440,7 @@ export class WorkRequestService {
       ) {
         return ok(entry.request);
       }
-      return failure("conflict", "Only a pending Work request may be resolved.");
+      return failure("conflict", "Only a pending request may be resolved.");
     }
     if (entry.request.detail.kind !== command.resolution.kind) {
       return failure("invalid", "The resolution kind does not match the request's detail kind.");
@@ -548,7 +545,7 @@ export class WorkRequestService {
       // A stale answer changes nothing: the version is checked before the
       // level moves, not only when the delivery is prepared.
       if (entry.request.version !== command.expectedVersion) {
-        return failure("stale", "Work request version is stale.");
+        return failure("stale", "Request version is stale.");
       }
       if (levelChange.to !== "plan" && this.#levelChanges?.verifyPlanApproval !== undefined) {
         const verified = this.#levelChanges.verifyPlanApproval(entry.request.requestId);
@@ -704,7 +701,7 @@ export class WorkRequestService {
     }
     const entry = this.#projection.lookup(command.requestId);
     if (entry === undefined) {
-      return failure("not-found", "Work request was not found.");
+      return failure("not-found", "Request was not found.");
     }
     if (classifyWorkRequestTransition({ currentStatus: entry.request.status }) === "deny") {
       if (
@@ -715,7 +712,7 @@ export class WorkRequestService {
       ) {
         return ok(entry.request);
       }
-      return failure("conflict", "Only a pending Work request may be cancelled.");
+      return failure("conflict", "Only a pending request may be cancelled.");
     }
     if (this.#providerAuthorityDenied(entry.request)) {
       return failure(
@@ -914,7 +911,7 @@ export class WorkRequestService {
   ): WorkRequestServiceResult {
     const entry = this.#projection.lookup(requestId);
     if (entry === undefined) {
-      return failure("not-found", "Work request was not found.");
+      return failure("not-found", "Request was not found.");
     }
     if (classifyWorkRequestTransition({ currentStatus: entry.request.status }) === "deny") {
       if (
@@ -927,7 +924,7 @@ export class WorkRequestService {
       }
       return failure(
         "conflict",
-        `Only a pending Work request may be ${status === "interrupted" ? "interrupted" : "expired"}.`,
+        `Only a pending request may be ${status === "interrupted" ? "interrupted" : "expired"}.`,
       );
     }
     return this.#settle(entry.request, status, {}, this.#systemActor);
@@ -1044,14 +1041,14 @@ export class WorkRequestService {
           return { status: "ok", request: current, deliver: false };
         }
         if (!this.#claimActiveDelivery(current)) {
-          return failure("conflict", "Work request delivery is already in progress.");
+          return failure("conflict", "Request delivery is already in progress.");
         }
         return { status: "ok", request: current, deliver: true };
       }
-      return failure("conflict", "A different Work request delivery is already being reconciled.");
+      return failure("conflict", "A different request delivery is already being reconciled.");
     }
     if (current.version !== expectedVersion) {
-      return failure("stale", "Work request version is stale.");
+      return failure("stale", "Request version is stale.");
     }
     const prepared = decodeWorkRequest({
       ...current,
@@ -1086,7 +1083,7 @@ export class WorkRequestService {
    */
   #confirmDelivery(current: WorkRequest, actor: typeof EventActor.Type): WorkRequestServiceResult {
     if (current.delivery === undefined) {
-      return failure("invalid", "Work request delivery is missing.");
+      return failure("invalid", "Request delivery is missing.");
     }
     if (current.delivery.confirmed === true) return ok(current);
     const confirmed = decodeWorkRequest({
@@ -1107,7 +1104,7 @@ export class WorkRequestService {
     } catch {
       return failure(
         "unavailable",
-        "The provider accepted the Work request delivery, but that acknowledgement could not be journaled.",
+        "The provider accepted the request delivery, but that acknowledgement could not be journaled.",
       );
     }
     this.#projection.apply(frame);
@@ -1139,13 +1136,13 @@ export class WorkRequestService {
     } catch {
       return failure(
         "unavailable",
-        `The provider rejected the Work request ${action}, and delivery recovery could not be journaled.`,
+        `The provider rejected the request ${action}, and delivery recovery could not be journaled.`,
       );
     }
     this.#projection.apply(frame);
     return failure(
       "unavailable",
-      reason ?? `The provider session could not receive the Work request ${action}.`,
+      reason ?? `The provider session could not receive the request ${action}.`,
     );
   }
 

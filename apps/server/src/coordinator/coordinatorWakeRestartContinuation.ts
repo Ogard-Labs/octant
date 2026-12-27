@@ -87,7 +87,10 @@ export async function continueCoordinatorWakesAfterRestart(
       continue;
     }
     if (!ports.modeEnabled()) {
-      hold("refused", "Code is turned off on this host, so this thread's wake waits for you.");
+      hold(
+        "refused",
+        "General threads are turned off on this host, so this thread is waiting for you.",
+      );
       continue;
     }
     // Counted before the turn starts, so a start that takes the host down

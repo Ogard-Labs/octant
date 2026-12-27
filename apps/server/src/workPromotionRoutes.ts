@@ -156,7 +156,7 @@ export function createWorkPromotionRouteHandler(dependencies: WorkPromotionRoute
       const serviceFailure = serviceFailureFrom(error);
       if (serviceFailure !== undefined) return failureResponse(serviceFailure, origin);
       return failureResponse(
-        { code: "unavailable", message: "Octant Work promotion service is unavailable." },
+        { code: "unavailable", message: "Octant promotion service is unavailable." },
         503,
         origin,
       );

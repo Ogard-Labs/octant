@@ -287,7 +287,7 @@ describe("Code file watch route", () => {
         Promise.reject(
           new CodeServiceError({
             category: "unauthorized",
-            message: "Code file watching is unauthorized.",
+            message: "File watching is unauthorized.",
           }),
         ),
     });
@@ -312,7 +312,7 @@ describe("Code file watch route", () => {
         Promise.reject(
           new CodeServiceError({
             category: "unavailable",
-            message: "Code file authority is unavailable.",
+            message: "File authority is unavailable.",
           }),
         ),
     });

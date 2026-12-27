@@ -293,7 +293,7 @@ export function createWorkThreadRouteHandler(dependencies: WorkThreadRouteDepend
         }
         if (dependencies.service.archivedThreads === undefined) {
           return failureResponse(
-            { category: "unavailable", message: "Archived Work threads are unavailable." },
+            { category: "unavailable", message: "Archived threads are unavailable." },
             503,
             origin,
           );
@@ -316,7 +316,7 @@ export function createWorkThreadRouteHandler(dependencies: WorkThreadRouteDepend
         }
         if (dependencies.service.thread === undefined) {
           return failureResponse(
-            { category: "unavailable", message: "Work thread read is unavailable." },
+            { category: "unavailable", message: "Thread read is unavailable." },
             503,
             origin,
           );
@@ -354,7 +354,7 @@ export function createWorkThreadRouteHandler(dependencies: WorkThreadRouteDepend
         }
         if (dependencies.service.readCoordinator === undefined) {
           return failureResponse(
-            { category: "unavailable", message: "Work coordinator is unavailable." },
+            { category: "unavailable", message: "Coordinator is unavailable." },
             503,
             origin,
           );
@@ -373,7 +373,7 @@ export function createWorkThreadRouteHandler(dependencies: WorkThreadRouteDepend
         }
         if (dependencies.service.searchTranscript === undefined) {
           return failureResponse(
-            { category: "unavailable", message: "Work message search is unavailable." },
+            { category: "unavailable", message: "Message search is unavailable." },
             503,
             origin,
           );
@@ -411,7 +411,7 @@ export function createWorkThreadRouteHandler(dependencies: WorkThreadRouteDepend
         }
         if (dependencies.service.executeCoordinator === undefined) {
           return failureResponse(
-            { category: "unavailable", message: "Work coordinator is unavailable." },
+            { category: "unavailable", message: "Coordinator is unavailable." },
             503,
             origin,
           );
@@ -444,7 +444,7 @@ export function createWorkThreadRouteHandler(dependencies: WorkThreadRouteDepend
         }
         if (dependencies.service.executeCoordinatorProposal === undefined) {
           return failureResponse(
-            { category: "unavailable", message: "Work coordinator is unavailable." },
+            { category: "unavailable", message: "Coordinator is unavailable." },
             503,
             origin,
           );
@@ -493,7 +493,7 @@ export function createWorkThreadRouteHandler(dependencies: WorkThreadRouteDepend
       if (isBoard) {
         if (dependencies.service.queryBoard === undefined) {
           return failureResponse(
-            { category: "unavailable", message: "Work Thread Board is unavailable." },
+            { category: "unavailable", message: "The Board is unavailable." },
             503,
             origin,
           );
@@ -718,7 +718,7 @@ export function createWorkThreadRouteHandler(dependencies: WorkThreadRouteDepend
       const serviceFailure = serviceFailureFrom(error);
       if (serviceFailure !== undefined) return failureResponse(serviceFailure, origin);
       return failureResponse(
-        { category: "unavailable", message: "Octant Work thread service is unavailable." },
+        { category: "unavailable", message: "The thread service is unavailable." },
         503,
         origin,
       );
@@ -888,7 +888,7 @@ const RESTART_CONTINUATION_LOCAL_ONLY =
 
 const MESSAGE_WAKE_LOCAL_ONLY = "Wake when a message arrives is set at a window on this computer.";
 const WORK_COORDINATOR_PERSON_ONLY =
-  "Only you, from a window or a device you paired, can manage Work coordinators and worker proposals.";
+  "Only you, from a window or a device you paired, can manage coordinators and worker proposals.";
 
 function refusesWorkCoordinatorAction(request: Request): boolean {
   const principal = readPrincipalRouteContext(request)?.principal;

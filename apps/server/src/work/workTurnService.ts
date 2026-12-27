@@ -1211,10 +1211,7 @@ export class WorkTurnService {
     const refuse = (refusal: ConversationHandoffRefusal): never => {
       throw this.#failure(
         "unavailable",
-        conversationHandoffRefusalMessage(refusal, {
-          thread: "Work task",
-          cause: reason === "branch" ? "branch" : "switch",
-        }),
+        conversationHandoffRefusalMessage(refusal, reason === "branch" ? "branch" : "switch"),
       );
     };
     const select = this.#selectConversationHandoffContext;
@@ -1416,7 +1413,7 @@ export class WorkTurnService {
     if (!isRoutineHostScope(authenticatedWindowId)) {
       throw this.#failure(
         "unauthorized",
-        "Only the host may deliver side-task reports into a Work thread.",
+        "Only the host may deliver side-task reports into a thread.",
       );
     }
     const reports = this.#sideTaskReports?.reportsForParent(String(command.threadId));
@@ -1470,7 +1467,7 @@ export class WorkTurnService {
     if (!isRoutineHostScope(authenticatedWindowId)) {
       throw this.#failure(
         "unauthorized",
-        `Only the host may deliver a ${delivery.noun} into a Work thread.`,
+        `Only the host may deliver a ${delivery.noun} into a thread.`,
       );
     }
     const turns = this.#projection.listForThread(command.threadId);
@@ -1499,7 +1496,7 @@ export class WorkTurnService {
         this.#hostOnlyDelivery(command, windowId);
       if (delivered !== undefined) return delivered;
       if (this.isTurnActive(command.threadId))
-        throw this.#failure("stale", "The Work parent already has an active turn.");
+        throw this.#failure("stale", "The parent already has an active turn.");
       return undefined;
     }
 
@@ -1513,7 +1510,7 @@ export class WorkTurnService {
       latest?.status === "accepted" ||
       latest?.status === "running"
     )
-      throw this.#failure("stale", "This Work thread already has a running turn.");
+      throw this.#failure("stale", "This thread already has a running turn.");
     return undefined;
   }
 
@@ -1553,7 +1550,7 @@ export class WorkTurnService {
         latest.status === "cancelled" ||
         latest.status === "accepted"
       ) {
-        throw this.#failure("unavailable", "Octant could not confirm that the Work turn started.");
+        throw this.#failure("unavailable", "Octant could not confirm that the turn started.");
       }
       return decodeWorkTurnLookupResult({ kind: "accepted", turn: this.#withLive(latest) });
     }
@@ -2093,7 +2090,7 @@ export class WorkTurnService {
     )
       throw this.#failure(
         "stale",
-        "The Work thread, Project or provider changed. Review the thread before sending.",
+        "The thread, Project or provider changed. Review the thread before sending.",
       );
   }
 
@@ -2113,7 +2110,7 @@ export class WorkTurnService {
     const externalInput =
       externalData === undefined ? undefined : workExternalInputReceipt(externalData);
     if (options?.admissionCurrent?.("admission") === false) {
-      throw this.#failure("unauthorized", "Work turn admission is no longer current.");
+      throw this.#failure("unauthorized", "Turn admission is no longer current.");
     }
     const thread = await this.#threads.read(authenticatedWindowId, command.threadId);
     // The level this turn runs at, fixed at admission: a routine run's own
@@ -2188,7 +2185,7 @@ export class WorkTurnService {
               String(project.id) === String(command.authority.projectId),
           );
     if (!accessible) {
-      throw this.#failure("unauthorized", "Work Project is unavailable for this window.");
+      throw this.#failure("unauthorized", "Project is unavailable for this window.");
     }
     this.#requireFirstTurn(command, thread);
     if (server?.status === "refused") throw this.#failure("unavailable", server.message);
@@ -2208,7 +2205,7 @@ export class WorkTurnService {
       if (unsupportedModelOptionValues(thread.modelOptionValues, model?.options ?? []).length > 0) {
         throw this.#failure(
           "invalid",
-          "Selected Work model no longer offers the saved model options. Choose a supported level or Default.",
+          "Selected model no longer offers the saved model options. Choose a supported level or Default.",
         );
       }
       const policyProject = this.#persistence.readProject(thread.projectId);
@@ -2288,7 +2285,7 @@ export class WorkTurnService {
     }
     const project = localProject?.type === "work" ? localProject : undefined;
     if (server === undefined && project === undefined) {
-      throw this.#failure("unauthorized", "Work Project is unavailable for this turn.");
+      throw this.#failure("unauthorized", "The Project is unavailable for this turn.");
     }
 
     const prior = this.#priorTurn(command, authenticatedWindowId, externalInput);
@@ -2299,7 +2296,7 @@ export class WorkTurnService {
     if (server !== undefined) {
       // The folder as the server names it; nothing on this host opens it.
       if (String(command.authority.workingDirectory) !== ".") {
-        throw this.#failure("invalid", "Work working directory is unavailable.");
+        throw this.#failure("invalid", "The working directory is unavailable.");
       }
       projectRoot = server.folder;
     } else {
@@ -2314,7 +2311,7 @@ export class WorkTurnService {
           command.authority.workingDirectory,
         );
       } catch {
-        throw this.#failure("invalid", "Work working directory is unavailable.");
+        throw this.#failure("invalid", "The working directory is unavailable.");
       }
     }
 
@@ -2333,7 +2330,7 @@ export class WorkTurnService {
 
     const provider = this.#persistence.readProviderInstance(command.authority.providerInstanceId);
     if (provider === undefined || !provider.enabled) {
-      throw this.#failure("unavailable", "Selected Work provider is unavailable.");
+      throw this.#failure("unavailable", "Selected provider is unavailable.");
     }
     try {
       if (project !== undefined) {
@@ -2354,7 +2351,7 @@ export class WorkTurnService {
     }
     const driver = this.#resolveDriver(command.authority.providerInstanceId);
     if (driver === undefined) {
-      throw this.#failure("unavailable", "Selected provider cannot start a Work turn.");
+      throw this.#failure("unavailable", "Selected provider cannot start a turn.");
     }
 
     const starting = this.#startingAttachments(command.threadId, command.attachmentIds);
@@ -2480,7 +2477,7 @@ export class WorkTurnService {
       if (resolved === undefined || resolved.kind === "unavailable") {
         throw this.#failure(
           "unavailable",
-          resolved?.message ?? "Selected extension is unavailable for Work on this host.",
+          resolved?.message ?? "This extension is unavailable for this thread on this host.",
         );
       }
       skillContext = resolved.context;
@@ -2725,7 +2722,7 @@ export class WorkTurnService {
       if (sessionDecision.kind === "refuse") {
         throw this.#failure(
           "unavailable",
-          "This Work task's native session cannot be recovered under the current provider, model, and folder. Its history has been preserved.",
+          "The current provider, model and folder cannot resume this thread’s session. Its history is preserved.",
         );
       }
       let continuing: Pick<WorkTurnState, "providerSessionId" | "resumeCursor"> | undefined =
@@ -2764,10 +2761,7 @@ export class WorkTurnService {
         // started anyway would answer as if it had never been given one.
         throw this.#failure(
           "unavailable",
-          conversationHandoffRefusalMessage("thread-unavailable", {
-            thread: "Work task",
-            cause: "switch",
-          }),
+          conversationHandoffRefusalMessage("thread-unavailable", "switch"),
         );
       }
       let handoff =
@@ -3151,7 +3145,7 @@ export class WorkTurnService {
       // session this request was prepared against. Exact retries won above.
       const tail = this.#projection.latestForThread(command.threadId);
       if (tail?.requestId !== latest?.requestId || tail?.version !== latest?.version)
-        throw this.#failure("stale", "This Work thread changed while the turn was being prepared.");
+        throw this.#failure("stale", "This thread changed while the turn was being prepared.");
 
       // Context and attachment reads can outlive the host's queue admission.
       if (!connectorHistoryCurrent())
@@ -3160,7 +3154,7 @@ export class WorkTurnService {
         if (markedWhilePreparing) {
           throw this.#failure("invalid", WORK_THREAD_MARKED_DONE_TURN_REFUSAL);
         }
-        throw this.#failure("unauthorized", "Work turn admission is no longer current.");
+        throw this.#failure("unauthorized", "Turn admission is no longer current.");
       }
       // The extensions were resolved while the turn was prepared, and the person may have
       // changed their trust or enablement since. A claimed turn is refused here, beside
@@ -3294,7 +3288,7 @@ export class WorkTurnService {
           const duplicate = this.#projection.lookup(command.requestId);
           if (duplicate !== undefined)
             return this.#lookupMatching(command, duplicate, externalInput);
-          throw this.#failure("stale", "Work turn already exists.");
+          throw this.#failure("stale", "Turn already exists.");
         }
         throw this.#mapFailure(error);
       }
@@ -3327,7 +3321,7 @@ export class WorkTurnService {
 
       const accepted = this.#projection.lookup(command.requestId);
       if (accepted === undefined)
-        throw this.#failure("unavailable", "Work turn acceptance could not be projected.");
+        throw this.#failure("unavailable", "The accepted turn could not be loaded.");
       if (
         command.delivery === undefined &&
         !isRoutineHostScope(authenticatedWindowId) &&
@@ -3504,7 +3498,7 @@ export class WorkTurnService {
             await preparedTools.close();
             this.#failTurn(command, {
               category: "unavailable",
-              message: "The Work turn stopped unexpectedly.",
+              message: "The turn stopped unexpectedly.",
             });
           } finally {
             finish();
@@ -3520,7 +3514,7 @@ export class WorkTurnService {
       if (!toolsLaunched && releaseTurn !== undefined)
         this.#failTurn(command, {
           category: "unavailable",
-          message: "Could not prepare this Work turn for launch.",
+          message: "Could not prepare this turn for launch.",
         });
       throw error;
     } finally {
@@ -3550,7 +3544,7 @@ export class WorkTurnService {
       throw this.#failure("unavailable", "This thread is moving or has moved to another computer.");
     const thread = await this.#threads.read(authenticatedWindowId, command.threadId);
     if (thread === undefined) {
-      throw this.#failure("unauthorized", "Work thread is unavailable for this window.");
+      throw this.#failure("unauthorized", "Thread is unavailable for this window.");
     }
     const journaled = this.#projection.rewind(String(command.rewindId));
     if (journaled !== undefined) return this.#rewindResult(command, journaled.removedRequestIds);
@@ -3629,7 +3623,7 @@ export class WorkTurnService {
       return decodeWorkTurnLookupResult({
         kind: "not-created",
         requestId,
-        message: "Work turn was not created.",
+        message: "Turn was not created.",
       });
     }
     await this.#assertThreadAccess(authenticatedWindowId, turn.threadId, turn.projectId);
@@ -3664,7 +3658,7 @@ export class WorkTurnService {
     this.#assertReady();
     const command = decodeCancelWorkTurnCommand(input);
     const requested = this.#projection.lookup(command.requestId);
-    if (requested === undefined) throw this.#failure("invalid", "Work turn was not found.");
+    if (requested === undefined) throw this.#failure("invalid", "Turn was not found.");
     await this.#assertThreadAccess(authenticatedWindowId, requested.threadId, requested.projectId);
     // The provider can finish while access is being checked. A late Stop
     // must never replace the terminal event with a cancellation.
@@ -3675,7 +3669,7 @@ export class WorkTurnService {
       turn.turnId !== command.turnId ||
       turn.projectId !== requested.projectId
     ) {
-      throw this.#failure("invalid", "Work turn identity does not match.");
+      throw this.#failure("invalid", "Turn identity does not match.");
     }
     if (turn.status === "completed" || turn.status === "cancelled" || turn.status === "failed") {
       return decodeWorkTurnCancelResult({
@@ -3754,7 +3748,7 @@ export class WorkTurnService {
     this.#assertReady();
     const thread = await this.#threads.read(authenticatedWindowId, threadId);
     if (thread === undefined) {
-      throw this.#failure("unauthorized", "Work thread is unavailable for this window.");
+      throw this.#failure("unauthorized", "Thread is unavailable for this window.");
     }
     return decodeWorkThreadTranscript({
       threadId,
@@ -3779,7 +3773,7 @@ export class WorkTurnService {
     this.#assertReady();
     const thread = await this.#threads.read(authenticatedWindowId, threadId);
     if (thread === undefined) {
-      throw this.#failure("unauthorized", "Work thread is unavailable for this window.");
+      throw this.#failure("unauthorized", "Thread is unavailable for this window.");
     }
     const all = this.#projection.listForThread(threadId);
     let end = all.length;
@@ -3787,7 +3781,7 @@ export class WorkTurnService {
       const before = String(request.before);
       end = all.findIndex((turn) => String(turn.requestId) === before);
       if (end === -1) {
-        throw this.#failure("stale", "That Work turn is no longer in this thread.");
+        throw this.#failure("stale", "That turn is no longer in this thread.");
       }
     }
     const withSender = this.#senderReader(threadId);
@@ -3829,7 +3823,7 @@ export class WorkTurnService {
     this.#assertReady();
     const thread = await this.#threads.read(authenticatedWindowId, threadId);
     if (thread === undefined) {
-      throw this.#failure("unauthorized", "Work thread is unavailable for this window.");
+      throw this.#failure("unauthorized", "Thread is unavailable for this window.");
     }
     return this.#readableTurns(threadId);
   }
@@ -3855,7 +3849,7 @@ export class WorkTurnService {
     this.#assertReady();
     const thread = await this.#threads.read(authenticatedWindowId, threadId);
     if (thread === undefined) {
-      throw this.#failure("unauthorized", "Work thread is unavailable for this window.");
+      throw this.#failure("unauthorized", "Thread is unavailable for this window.");
     }
     yield* this.#liveUpdates.subscribe({ threadId, afterSequence, signal });
   }
@@ -4110,7 +4104,7 @@ export class WorkTurnService {
               finalPlan.manifest.providerInstanceId,
               finalPlan.manifest.modelId,
             ),
-            displayLabel: input.thread?.title ?? "Work task",
+            displayLabel: input.thread?.title ?? "Thread",
             signal: input.signal,
           });
     const providerContext = (published?.context ?? finalPlan.context).filter(
@@ -4134,16 +4128,16 @@ export class WorkTurnService {
     if (input.callerAdmissionCurrent?.() === false) {
       refusal = {
         category: "unauthorized",
-        message: "Work turn admission is no longer current.",
+        message: "Turn admission is no longer current.",
         cause: "admission-withdrawn",
       };
     } else if (input.admissionCurrent?.() === false) {
-      refusal = { category: "unauthorized", message: "Work turn admission is no longer current." };
+      refusal = { category: "unauthorized", message: "Turn admission is no longer current." };
     } else if (published?.snapshot.next.plan.blocked) {
       refusal = {
         category: "invalid",
         message:
-          "The Work request exceeds the selected model's context budget. Remove context or start a new task.",
+          "The request exceeds the selected model’s context limit. Remove context or start a new thread.",
       };
     } else if (
       input.preparedProductFeedback?.context !== undefined &&
@@ -4152,7 +4146,7 @@ export class WorkTurnService {
       refusal = {
         category: "invalid",
         message:
-          "Selected product notes could not fit this Work turn. Review the pending notes before sending again.",
+          "Selected product notes could not fit this turn. Review the pending notes before sending again.",
       };
     } else if (
       !input.signal.aborted &&
@@ -4362,7 +4356,7 @@ export class WorkTurnService {
               onSessionReady: (handle: ProviderSessionHandle) => {
                 const resumeCursor = handle.resumeCursor ?? input.resumeCursor;
                 if (handle.sessionId !== input.providerSessionId || resumeCursor === undefined)
-                  throw new Error("Provider did not return an exact resumable Work session.");
+                  throw new Error("Provider did not return an exact resumable session.");
                 if (pendingLaunch !== undefined) {
                   pendingLaunch = {
                     ...pendingLaunch,
@@ -4371,7 +4365,7 @@ export class WorkTurnService {
                   return;
                 }
                 const latest = this.#projection.lookup(input.command.requestId);
-                if (latest === undefined) throw new Error("Work turn is unavailable.");
+                if (latest === undefined) throw new Error("Turn is unavailable.");
                 this.#append(latest.requestId, latest.version, "work.turn-updated@1", {
                   kind: "turn-updated",
                   requestId: latest.requestId,
@@ -5424,7 +5418,7 @@ export class WorkTurnService {
     )
       throw this.#failure(
         "stale",
-        "External input acceptance is unconfirmed for this Work request. Open the existing task; do not resend automatically.",
+        "Delivery of this input is unconfirmed. Check the existing thread before sending it again. Do not retry automatically.",
       );
     if (
       String(existing.threadId) !== String(command.threadId) ||
@@ -5441,7 +5435,7 @@ export class WorkTurnService {
         JSON.stringify(command.sideChatReturns ?? []) ||
       !sameAttachmentIds(existing.attachments, command.attachmentIds)
     ) {
-      throw this.#failure("stale", "Work turn request identity conflict.");
+      throw this.#failure("stale", "This request ID was already used with different turn details.");
     }
     return decodeWorkTurnLookupResult({ kind: "accepted", turn: existing });
   }
@@ -5475,7 +5469,7 @@ export class WorkTurnService {
           : "failed",
         error instanceof WorkAttachmentTooLarge || error instanceof WorkAttachmentInvalid
           ? error.message
-          : "Work attachment could not be staged.",
+          : "Attachment could not be staged.",
       );
     }
   }
@@ -5489,7 +5483,7 @@ export class WorkTurnService {
     try {
       await attachments.discard(threadId, attachmentId);
     } catch {
-      throw this.#failure("failed", "Work attachment could not be discarded.");
+      throw this.#failure("failed", "Attachment could not be discarded.");
     }
   }
 
@@ -5509,7 +5503,7 @@ export class WorkTurnService {
     try {
       return await attachments.read(threadId, reference);
     } catch {
-      throw this.#failure("invalid", "Work attachment is not available.");
+      throw this.#failure("invalid", "Attachment is not available.");
     }
   }
 
@@ -5520,10 +5514,10 @@ export class WorkTurnService {
     this.#assertReady();
     const thread = await this.#threads.read(authenticatedWindowId, threadId);
     if (thread === undefined) {
-      throw this.#failure("unauthorized", "Work thread is unavailable for this window.");
+      throw this.#failure("unauthorized", "Thread is unavailable for this window.");
     }
     if (this.#attachments === undefined) {
-      throw this.#failure("unavailable", "Work attachments are unavailable.");
+      throw this.#failure("unavailable", "Attachments are unavailable.");
     }
     return this.#attachments;
   }
@@ -5606,7 +5600,7 @@ export class WorkTurnService {
   ): Promise<void> {
     const thread = await this.#threads.read(windowId, threadId);
     if (thread === undefined || String(thread.projectId) !== String(projectId)) {
-      throw this.#failure("unauthorized", "Work turn is unavailable for this window.");
+      throw this.#failure("unauthorized", "Turn is unavailable for this window.");
     }
   }
 
@@ -5641,22 +5635,22 @@ export class WorkTurnService {
   #assertReady(): void {
     const status = this.#persistence.status();
     if (status.state !== "current" || status.integrity !== "ok") {
-      throw this.#failure("unavailable", "Octant Work turn service is unavailable.");
+      throw this.#failure("unavailable", "The turn service is unavailable.");
     }
   }
 
   #mapFailure(error: unknown): WorkTurnServiceError {
     if (error instanceof WorkTurnServiceError) return error;
     if (error instanceof ConcurrencyConflict) {
-      return this.#failure("stale", "Work turn changed; reload and retry.");
+      return this.#failure("stale", "Turn changed. Reload and try again.");
     }
     if (error instanceof JournalWriteFailed || error instanceof ProjectionApplicationFailed) {
       return this.#failure(
         "unavailable",
-        persistenceFailureMessage(error, "Octant Work turn service is unavailable."),
+        persistenceFailureMessage(error, "The turn service is unavailable."),
       );
     }
-    return this.#failure("unavailable", "Octant Work turn service is unavailable.");
+    return this.#failure("unavailable", "The turn service is unavailable.");
   }
 
   #failure(

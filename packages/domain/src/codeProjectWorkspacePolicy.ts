@@ -53,13 +53,13 @@ export function changeCodeProjectNewThreadWorkspace(
   if (project.type !== "code") {
     throw new ProjectPolicyRejected(
       "binding-not-allowed",
-      "Only Code Projects have a new-thread workspace default",
+      "This Project does not support a default workspace for new threads",
     );
   }
   if (resolveCodeNewThreadWorkspace(project) === newThreadWorkspace) {
     throw new ProjectPolicyRejected(
       "invalid-lifecycle",
-      "Code Project new-thread workspace is already selected",
+      "Project new-thread workspace is already selected",
     );
   }
   return {

@@ -25,7 +25,7 @@ export function workProjectConversationId(
   if (event?.eventName !== WORK_PROJECT_CONVERSATION_BOUND_EVENT) return undefined;
   const binding = decodeWorkProjectConversationBound(event.payload);
   if (binding.projectId !== projectId) {
-    throw new Error("The Work conversation binding names a different Project.");
+    throw new Error("The conversation binding names a different Project.");
   }
   return binding.threadId;
 }

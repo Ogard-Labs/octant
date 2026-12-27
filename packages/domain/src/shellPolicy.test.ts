@@ -52,6 +52,7 @@ import {
   resolveWorkspaceContext,
   sameWorkspaceSurface,
   validateWorkspace,
+  workspaceWelcomeTitle,
 } from "./shellPolicy";
 
 const ids = {
@@ -559,6 +560,16 @@ describe("shell settings policy", () => {
 });
 
 describe("workspace validation", () => {
+  it("updates only a saved welcome pane’s own built-in titles for display", () => {
+    expect(workspaceWelcomeTitle("chat", "Welcome to Chat")).toBe("New thread");
+    expect(workspaceWelcomeTitle("work", "Welcome to Work")).toBe("New thread");
+    expect(workspaceWelcomeTitle("code", "Welcome to Code")).toBe("New thread");
+    expect(workspaceWelcomeTitle("code", "New task")).toBe("New thread");
+    expect(workspaceWelcomeTitle("chat", "New task")).toBe("New task");
+    expect(workspaceWelcomeTitle("work", "Welcome to Chat")).toBe("Welcome to Chat");
+    expect(workspaceWelcomeTitle("code", "New task list")).toBe("New task list");
+  });
+
   it("builds independent single-pane welcome layouts for every mode with Chat active", () => {
     const workspace = defaultWindowWorkspace(ids.window);
 
@@ -573,9 +584,9 @@ describe("workspace validation", () => {
     expect(
       Object.entries(workspace.layouts).map(([mode, layout]) => [mode, onlyPane(layout).surface]),
     ).toEqual([
-      ["chat", expect.objectContaining({ kind: "welcome", mode: "chat" })],
-      ["work", expect.objectContaining({ kind: "welcome", mode: "work" })],
-      ["code", expect.objectContaining({ kind: "welcome", mode: "code" })],
+      ["chat", expect.objectContaining({ kind: "welcome", mode: "chat", title: "New thread" })],
+      ["work", expect.objectContaining({ kind: "welcome", mode: "work", title: "New thread" })],
+      ["code", expect.objectContaining({ kind: "welcome", mode: "code", title: "New thread" })],
     ]);
     expect(() => validateWorkspace(workspace)).not.toThrow();
   });
@@ -2444,7 +2455,7 @@ describe("chat environment projection", () => {
       threadHasProject: true,
     });
     expect(projection.identity).toMatchObject({
-      label: "Chat",
+      label: "Thread",
       detail: "Project unavailable",
       status: "unavailable",
     });

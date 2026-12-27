@@ -91,7 +91,7 @@ export async function exerciseRemoteChatSurface(input: {
     method: "GET",
     path: "/api/chat/bootstrap",
   });
-  return assertRemoteResponse("chat", response, "Chat bootstrap failed over the remote session.");
+  return assertRemoteResponse("chat", response, "Could not load text conversations from the host.");
 }
 
 /** Strict Chat mutation via authenticated remote transport. */
@@ -105,7 +105,7 @@ export async function exerciseRemoteChatMutation(input: {
       method: "GET",
       path: "/api/chat/bootstrap",
     }),
-    failureMessage: "Chat bootstrap failed over the remote session.",
+    failureMessage: "Could not load text conversations from the host.",
     decode: decodeHostAnswer(ChatBootstrap),
   });
   const settings = bootstrap.settings;
@@ -128,7 +128,7 @@ export async function exerciseRemoteChatMutation(input: {
         : { providerFallback: settings.providerFallback }),
     }),
   });
-  return assertRemoteResponse("chat", response, "Chat mutation failed over the remote session.");
+  return assertRemoteResponse("chat", response, "Mutation failed over the remote session.");
 }
 
 /** Mode-valid Work read via authenticated remote transport. */
@@ -140,11 +140,7 @@ export async function exerciseRemoteWorkSurface(input: {
     method: "GET",
     path: "/api/work/threads/bootstrap",
   });
-  return assertRemoteResponse(
-    "work",
-    response,
-    "Work thread inventory failed over the remote session.",
-  );
+  return assertRemoteResponse("work", response, "Could not load threads from the remote computer.");
 }
 
 /** Strict Work thread mutation via authenticated remote transport. */
@@ -158,7 +154,7 @@ export async function exerciseRemoteWorkMutation(input: {
       method: "GET",
       path: "/api/work/threads/bootstrap",
     }),
-    failureMessage: "Work thread inventory failed over the remote session.",
+    failureMessage: "Could not load threads from the remote computer.",
     decode: decodeHostAnswer(WorkThreadBootstrap),
   });
   const thread = bootstrap.threads.find((candidate) => candidate.lifecycle === "active");
@@ -179,7 +175,7 @@ export async function exerciseRemoteWorkMutation(input: {
       title: thread.title,
     }),
   });
-  return assertRemoteResponse("work", response, "Work mutation failed over the remote session.");
+  return assertRemoteResponse("work", response, "Mutation failed over the remote session.");
 }
 
 /** Mode-valid Code read via authenticated remote transport. */
@@ -191,7 +187,7 @@ export async function exerciseRemoteCodeSurface(input: {
     method: "GET",
     path: "/api/code/bootstrap",
   });
-  return assertRemoteResponse("code", response, "Code bootstrap failed over the remote session.");
+  return assertRemoteResponse("code", response, "Could not load general threads from the host.");
 }
 
 /** Strict Code mutation via authenticated remote transport. */
@@ -205,7 +201,7 @@ export async function exerciseRemoteCodeMutation(input: {
       method: "GET",
       path: "/api/code/bootstrap",
     }),
-    failureMessage: "Code bootstrap failed over the remote session.",
+    failureMessage: "Could not load general threads from the host.",
     decode: decodeHostAnswer(CodeBootstrap),
   });
   const settings = bootstrap.settings;
@@ -220,7 +216,7 @@ export async function exerciseRemoteCodeMutation(input: {
       ...(settings.externalEditor === undefined ? {} : { externalEditor: settings.externalEditor }),
     }),
   });
-  return assertRemoteResponse("code", response, "Code mutation failed over the remote session.");
+  return assertRemoteResponse("code", response, "Mutation failed over the remote session.");
 }
 
 /** Provider model catalog read (provider.list-models). */

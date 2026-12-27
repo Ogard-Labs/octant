@@ -731,7 +731,7 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
           try: () => input.onSessionReady?.(handle),
           catch: () => ({
             category: "provider-failed" as const,
-            message: "Work session identity could not be saved.",
+            message: "Session identity could not be saved.",
           }),
         });
       }
@@ -1217,7 +1217,7 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
           if (input.signal.aborted || input.admissionCurrent?.() === false)
             return Effect.fail({
               category: "unauthorized" as const,
-              message: "Work turn admission is no longer current.",
+              message: "Turn admission is no longer current.",
             });
           const attach = connection.attachRuntimeTurn;
           if (input.runtimeTurn === true && attach !== undefined) {
@@ -1243,7 +1243,7 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
           if (input.signal.aborted || input.admissionCurrent?.() === false)
             return Effect.fail({
               category: "unauthorized" as const,
-              message: "Work turn admission is no longer current.",
+              message: "Turn admission is no longer current.",
             });
           const context: ReadonlyArray<ProviderContextBlock> = [
             ...(sandboxTurn.summary === ""
@@ -1275,7 +1275,7 @@ export class WorkTurnRuntime implements WorkTurnRuntimePort {
           if (input.onSendAdmitted?.() === false)
             return Effect.fail({
               category: "provider-failed" as const,
-              message: "Work turn admission could not be saved. The message was not sent.",
+              message: "Turn admission could not be saved. The message was not sent.",
             });
           meter.sent();
           // Report the prompt sent only once the provider accepted it: the
@@ -1430,7 +1430,7 @@ function failureOutcome(error: unknown): WorkTurnRuntimeOutcome {
       message: truncateMessage(
         error instanceof Error && error.message.trim() !== ""
           ? error.message
-          : "Work provider turn is unavailable.",
+          : "Provider turn is unavailable.",
       ),
     },
   };

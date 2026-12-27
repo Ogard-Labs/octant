@@ -108,7 +108,7 @@ describe("Work turn attachment routes", () => {
     readAttachment.mockRejectedValueOnce(
       new WorkTurnServiceError({
         category: "unauthorized",
-        message: "Work thread is unavailable for this window.",
+        message: "Thread is unavailable for this window.",
       }),
     );
     expect((await route(request(`${path}&size=small`)))?.status).toBe(401);
@@ -166,7 +166,7 @@ describe("Work turn attachment routes", () => {
     readAttachment.mockRejectedValueOnce(
       new WorkTurnServiceError({
         category: "unauthorized",
-        message: "Work thread is unavailable for this window.",
+        message: "Thread is unavailable for this window.",
       }),
     );
     const unauthorized = await route(request(path));
@@ -178,7 +178,7 @@ describe("Work turn attachment routes", () => {
     readAttachment.mockRejectedValueOnce(
       new WorkTurnServiceError({
         category: "invalid",
-        message: "Work attachment is not available.",
+        message: "Attachment is not available.",
       }),
     );
     expect((await route(request(path)))?.status).toBe(400);
@@ -486,7 +486,7 @@ describe("Work transcript window route", () => {
     const transcriptWindow = vi.fn(async () => {
       throw new WorkTurnServiceError({
         category: "stale",
-        message: "That Work turn is no longer in this thread.",
+        message: "That turn is no longer in this thread.",
       });
     });
     const route = routeFixture({ transcriptWindow });

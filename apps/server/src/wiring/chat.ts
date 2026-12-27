@@ -365,7 +365,7 @@ export function wireChat(deps: ChatDependencies) {
           environmentService.observeThreadChanges(windowId, projectId, threadId),
         conversation: async (windowId, threadId, afterCursor, limit) => {
           const read = routeCodeService.conversation;
-          if (read === undefined) throw new Error("Code conversation is unavailable.");
+          if (read === undefined) throw new Error("Conversation is unavailable.");
           return await read(windowId, threadId, afterCursor, limit);
         },
       },
@@ -1002,12 +1002,12 @@ export function wireChat(deps: ChatDependencies) {
       bootstrap: async (windowId) => await routeCodeService.bootstrap(windowId),
       conversation: async (windowId, threadId, afterCursor, limit) => {
         const read = routeCodeService.conversation;
-        if (read === undefined) throw new Error("Code conversation is unavailable.");
+        if (read === undefined) throw new Error("Conversation is unavailable.");
         return await read(windowId, threadId, afterCursor, limit);
       },
       readEvidence: async (windowId, threadId, operationId, contentId) => {
         const read = routeCodeService.readOperationContent;
-        if (read === undefined) throw new Error("Code operation evidence is unavailable.");
+        if (read === undefined) throw new Error("Operation evidence is unavailable.");
         return await read(windowId, threadId, operationId, contentId);
       },
       projectLabel: projectMentionLabel,

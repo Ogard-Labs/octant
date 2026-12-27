@@ -113,7 +113,7 @@ export class ThreadDialogueService {
       }
       sends += 1;
       let requestedTargetId = firstTarget;
-      let requestedTargetTitle = "Target Chat";
+      let requestedTargetTitle = "Target thread";
       try {
         const request = decodeThreadDialogueMessageInput(JSON.parse(inputJson));
         requestedTargetId = request.targetThreadId;
@@ -141,7 +141,7 @@ export class ThreadDialogueService {
           return {
             result: refusedResult(
               request.targetThreadId,
-              "That Chat thread is not available for dialogue.",
+              "The other thread is unavailable for this conversation.",
             ),
             isError: true,
           };
@@ -149,7 +149,7 @@ export class ThreadDialogueService {
         requestedTargetTitle = target.title;
         const targetThreadId = decodeChatThreadId(String(target.threadId));
         const targetView = this.#options.readChatThread(targetThreadId);
-        const prompt = `Message from Chat thread "${input.sourceTitle}":\n\n${request.message}`;
+        const prompt = `Message from thread "${input.sourceTitle}":\n\n${request.message}`;
         const result = await this.#options.executeChat(
           {
             kind: "send-chat-turn",
@@ -175,7 +175,7 @@ export class ThreadDialogueService {
           return {
             result: failedResult(
               request.targetThreadId,
-              "The target Chat did not accept the message.",
+              "The other thread did not accept the message.",
             ),
             isError: true,
           };
@@ -185,7 +185,7 @@ export class ThreadDialogueService {
           return {
             result: failedResult(
               request.targetThreadId,
-              "The target Chat completed without a readable reply.",
+              "The other thread finished without a readable reply.",
             ),
             isError: true,
           };

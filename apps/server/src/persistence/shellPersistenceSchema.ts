@@ -10,6 +10,7 @@ import {
   WorkspaceLayoutReplaced,
 } from "@octant/contracts";
 import { copySidebarRowLayout, sidebarRowLayoutHasField } from "@octant/domain";
+import { NEW_THREAD_TITLE } from "@octant/domain/thread-type-labels";
 import { Schema, SchemaGetter } from "effect";
 
 const upcast = <S extends Schema.Top>(target: S, decode: (value: unknown) => unknown) =>
@@ -360,15 +361,9 @@ function decodeOrWelcome(value: Record<string, unknown>, fallback: () => unknown
 }
 
 // Persistence upcasts operate on untyped JSON before any schema decode, so the
-// welcome surface is built raw here; the copy mirrors the domain's mode titles.
-const WELCOME_TITLES = {
-  chat: "Welcome to Chat",
-  work: "Welcome to Work",
-  code: "New task",
-} as const;
-
+// welcome surface is built raw here with its original routing information.
 function welcomePersistedSurface(mode: "chat" | "work" | "code", id: unknown): unknown {
-  return { kind: "welcome", id, mode, title: WELCOME_TITLES[mode] };
+  return { kind: "welcome", id, mode, title: NEW_THREAD_TITLE };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

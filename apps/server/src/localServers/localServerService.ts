@@ -389,7 +389,7 @@ export class LocalServerService {
     if (binding === undefined) {
       return this.#rejected(command, {
         category: "not-found",
-        message: "Local servers require a bound Code thread in this Project.",
+        message: "Open a thread linked to this Project’s folder to use local servers.",
       });
     }
     const scope: LocalServerScope = { ...binding, actor: options.actor };
@@ -456,7 +456,7 @@ export class LocalServerService {
     if (binding === undefined) {
       return this.#runningRejected(command, {
         category: "not-found",
-        message: "Running services need an active Code Project in this window.",
+        message: "Open an active Project in this window to run services.",
       });
     }
     // A window with no Code Project has nothing a listener could be attributed

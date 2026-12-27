@@ -219,7 +219,7 @@ describe("linkedThreadPolicy", () => {
           workspace: { kind: "chat-virtual", projectId: ids.project },
         } as never,
       }),
-    ).toThrow(/authority/i);
+    ).toThrow(/cannot receive filesystem, shell or Git access/);
     expect(() =>
       clampLinkedThreadAuthority({
         requestedAuthority: authority,

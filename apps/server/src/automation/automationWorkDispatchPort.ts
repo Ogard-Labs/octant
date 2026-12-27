@@ -138,7 +138,7 @@ async function createWorkThread(
     return {
       kind: "failed",
       reason: "thread-creation-failed",
-      message: "Work Automation binding is missing.",
+      message: "Automation binding is missing.",
     };
   }
   const reach = await options.reachServer?.(input.run);
@@ -170,10 +170,10 @@ async function createWorkThread(
     return {
       kind: "failed",
       reason: "thread-creation-failed",
-      message: "Work thread creation did not return a thread receipt.",
+      message: "The host did not confirm that the thread was created.",
     };
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Work thread creation failed.";
+    const message = error instanceof Error ? error.message : "Thread creation failed.";
     if (/already exists/i.test(message)) {
       const raced = await readThreadIfPresent(options.threads, input.scopeId, input.threadId);
       if (raced) {
@@ -204,7 +204,7 @@ async function startOrRecover(
     return {
       kind: "failed",
       reason: "provider-launch-failed",
-      message: "Work Automation binding is missing for the first turn.",
+      message: "Automation binding is missing for the first turn.",
       sentNothing: true,
     };
   }
@@ -372,7 +372,7 @@ async function startOrRecover(
     return {
       kind: "failed",
       reason: "provider-launch-failed",
-      message: result.message ?? "Work provider turn did not accept the Automation first turn.",
+      message: result.message ?? "The provider did not accept the automation’s first turn.",
     };
   } catch (error) {
     if (error instanceof WorkTurnServiceError) {
@@ -389,7 +389,7 @@ async function startOrRecover(
     return {
       kind: "failed",
       reason: "recovery-failed",
-      message: error instanceof Error ? error.message : "Work provider turn recovery failed.",
+      message: error instanceof Error ? error.message : "Provider turn recovery failed.",
     };
   }
 }
@@ -426,7 +426,7 @@ function unconfirmedFileInput(): Extract<AutomationFirstTurnLaunchOutcome, { kin
     kind: "failed",
     reason: "recovery-failed",
     message:
-      "File input acceptance is unconfirmed for this Work request. Open the existing task; do not resend automatically.",
+      "Open the existing thread to check whether it received the file. Do not send it again automatically.",
   };
 }
 

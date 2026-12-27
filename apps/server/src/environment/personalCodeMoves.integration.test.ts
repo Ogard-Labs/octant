@@ -1029,6 +1029,7 @@ it.each([
             const missing = await run(preview);
             expect(missing).toMatchObject({
               status: "refused",
+              message: expect.stringContaining("Devbox needs a Project with the same repository."),
               setup: { projectId: source.projectId, destination: target.id, name: "Devbox" },
             });
             expect(JSON.stringify(missing)).not.toContain("example.invalid");

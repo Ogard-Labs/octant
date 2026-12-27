@@ -9,6 +9,17 @@ const threadId = "00000000-0000-4000-8000-000000000802";
 const now = "2026-07-19T12:00:00.000Z";
 
 describe("chat client", () => {
+  it.each([
+    ["Chat thread was not found.", "Thread was not found."],
+    ["Chat thread is being deleted.", "Thread is being deleted."],
+  ])("displays a host reply without an internal thread type: %s", (message, display) => {
+    expect(new ChatClientFailure({ category: "invalid", message }, 400)).toMatchObject({
+      category: "invalid",
+      status: 400,
+      message: display,
+    });
+  });
+
   it("posts exact Tools off commands from a local window without downgrading a refusal", async () => {
     const create = decodeChatRouteCommand({
       kind: "create-tools-off-chat-thread",
@@ -49,7 +60,7 @@ describe("chat client", () => {
     const withFiles = { ...send, attachmentIds: [] };
     const withClaim = { ...send, typedByPerson: true as const };
     for (const invalid of [withProject, withFiles, withClaim]) {
-      await expect(client.execute(invalid)).rejects.toThrow("Chat command is invalid.");
+      await expect(client.execute(invalid)).rejects.toThrow("Thread command is invalid.");
     }
     expect(fetch).toHaveBeenCalledTimes(2);
   });
@@ -240,7 +251,7 @@ describe("chat client", () => {
     const fetch = vi.fn(async (_url: string | URL | Request, init?: RequestInit) =>
       String(init?.body).includes("typedByPerson")
         ? Response.json(
-            { category: "invalid", message: "Chat command is invalid." },
+            { category: "invalid", message: "Thread command is invalid." },
             { status: 400 },
           )
         : Response.json({ kind: "turn-created", turn }),

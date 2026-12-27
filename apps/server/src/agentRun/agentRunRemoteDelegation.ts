@@ -275,7 +275,7 @@ function parentWorkAccess(
       return {
         ok: false,
         reason: "level-exceeds-parent",
-        message: "Chat threads can only start read-only research helpers.",
+        message: "This thread can only start read-only research helpers.",
       };
     }
     return { ok: true, level: "plan" };

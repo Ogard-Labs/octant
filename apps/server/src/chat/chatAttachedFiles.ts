@@ -68,21 +68,21 @@ export function chatAttachedFiles(
     if (document === "unreadable") {
       return {
         status: "refused",
-        message: `${attachment.displayName} looks like a document, but Octant could not read its text, and the selected model does not read ${attachment.mediaType} files. Attach it in a Work or Code thread, where the agent opens it from the thread's attachments folder. Nothing was sent.`,
+        message: `${attachment.displayName} looks like a document, but Octant could not read its text, and the selected model does not read ${attachment.mediaType} files. Attach it in a thread with folder access so the agent can open the file. Nothing was sent.`,
       };
     }
     const text = document?.text ?? plain;
     if (text === undefined) {
       return {
         status: "refused",
-        message: `${attachment.displayName} is not text, and the selected model does not read ${attachment.mediaType} files, so Chat cannot give it to the model. Attach it in a Work or Code thread, where the agent opens it from the thread's attachments folder. Nothing was sent.`,
+        message: `${attachment.displayName} is not text, and the selected model does not read ${attachment.mediaType} files. Attach it in a thread with folder access so the agent can open the file. Nothing was sent.`,
       };
     }
     characters += text.length;
     if (characters > MAX_CHAT_ATTACHED_TEXT_CHARACTERS) {
       return {
         status: "refused",
-        message: `The attached text is longer than Chat puts in one message (${String(MAX_CHAT_ATTACHED_TEXT_CHARACTERS)} characters). Attach a shorter excerpt, or attach the file in a Work or Code thread, where the agent reads it from the thread's attachments folder. Nothing was sent.`,
+        message: `The attached text exceeds the limit for one message (${String(MAX_CHAT_ATTACHED_TEXT_CHARACTERS)} characters). Attach a shorter excerpt, or attach the file in a thread with folder access. Nothing was sent.`,
       };
     }
     texts.push(attachedTextBlock(attachment, text, document?.truncated === true));

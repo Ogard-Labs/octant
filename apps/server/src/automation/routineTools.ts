@@ -821,7 +821,7 @@ export function createRoutineTools(input: {
       switch (fields.get("operation")) {
         case "watch-merge": {
           if (mode !== "work" || input.scheduleMerge === undefined) {
-            return refused("unsupported", "This Work thread cannot watch a pull request.");
+            return refused("unsupported", "This thread cannot watch a pull request.");
           }
           if (input.isAutomationOrigin)
             return refused(

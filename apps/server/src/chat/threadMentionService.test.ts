@@ -151,7 +151,8 @@ function chatCommandSurface(): {
       if (command.kind === "change-chat-provider") {
         const existing = threads.get(key);
         if (existing === undefined) throw new Error("Chat thread was not found.");
-        if (!surface.providerReady) throw new Error("Selected provider is not ready for Chat.");
+        if (!surface.providerReady)
+          throw new Error("The selected provider is not ready for this thread.");
         const next = {
           version: existing.version + 1,
           providerInstanceId: String(command.providerInstanceId),
@@ -1369,7 +1370,7 @@ describe("createWorkThreadMentionDirectory", () => {
     const work = createWorkThreadMentionDirectory({
       bootstrap: async () => ({ threads: [] }),
       transcript: async () => {
-        throw new Error("Work thread is unavailable for this window.");
+        throw new Error("Thread is unavailable for this window.");
       },
     });
 

@@ -536,7 +536,7 @@ function sectionModels(
   if (chatOnly.length > 0) {
     sections.push({
       id: "chat-and-analysis-only",
-      label: "Chat and analysis only",
+      label: "Conversation and analysis only",
       models: chatOnly,
     });
   }
@@ -569,15 +569,15 @@ function chatOnlyReason(model: ProviderModel, verifiable: boolean): string {
   if (toolSupport === "unsupported") {
     return verifiable
       ? "This model was reported without tool calling. It can chat and analyze; verify tools to check it yourself."
-      : "This model does not support tool calling. It can chat and analyze, but cannot execute Code or Work tools.";
+      : "This model can chat and analyze, but cannot use tools.";
   }
   if (toolSupport === "unavailable") {
     return verifiable
-      ? "Chat only: tool calling has not been verified for this model. Verify tools to use it for Code or Work."
+      ? "Tool calling has not been verified for this model. Verify tools before using them."
       : "Tool calling has not been verified for this model. Run a capability check before using it for tool work.";
   }
   return verifiable
-    ? "Chat only: tool calling is not verified for this model. Verify tools to use it for Code or Work."
+    ? "Tool calling has not been verified for this model. Verify tools before using them."
     : "Tool calling is not verified for this provider instance. It can chat and analyze only.";
 }
 

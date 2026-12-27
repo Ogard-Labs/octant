@@ -48,13 +48,13 @@ describe("what stands between a restart's recovery and a resume", () => {
     expect(await nativeHarnessRecoveryBlockers(facts(), work)).toEqual([]);
     expect(
       await nativeHarnessRecoveryBlockers(facts({ directory: async () => undefined }), work),
-    ).toEqual(["The Work Project's folder is missing or has moved."]);
+    ).toEqual(["The Project's folder is missing or has moved."]);
     expect(
       await nativeHarnessRecoveryBlockers(
         facts({ directory: async () => "/Users/me/elsewhere" }),
         work,
       ),
-    ).toEqual(["The Work Project's folder is missing or has moved."]);
+    ).toEqual(["The Project's folder is missing or has moved."]);
   });
 
   it("names a model endpoint that was removed or turned off", async () => {

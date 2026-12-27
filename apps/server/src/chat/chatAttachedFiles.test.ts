@@ -66,7 +66,7 @@ describe("what a Chat turn gives the model for each attached file", () => {
     const zip = file("bundle.zip", "application/zip", new Uint8Array([0x50, 0x4b, 3, 4, 0, 0]));
     expect(chatAttachedFiles([zip], nothingNative)).toEqual({
       status: "refused",
-      message: expect.stringMatching(/^bundle\.zip is not text.*Work or Code thread/),
+      message: expect.stringMatching(/^bundle\.zip is not text.*thread with folder access/),
     });
   });
 

@@ -1326,7 +1326,7 @@ describe("routines a person runs in a thread", () => {
         quietWhenNothingToDo: true,
         missedRunPolicy: "skip",
         deliveryTarget: {
-          summary: "A new turn in the Work thread it was set up in, in Reports, for each run.",
+          summary: "Each run continues in the original thread in Reports.",
         },
       },
     });

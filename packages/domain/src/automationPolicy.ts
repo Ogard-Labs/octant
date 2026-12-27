@@ -765,7 +765,7 @@ export function intersectAutomationAuthority(
   const saved = decodeAuthority(input.savedProfile, "Saved profile");
   const provider = decodeAuthority(input.providerCapability, "Provider");
   if (input.mode !== "work" && input.mode !== "code") {
-    return reject("unsupported-mode", "Automation authority requires Work or Code mode.");
+    return reject("unsupported-mode", "This automation requires access to a folder.");
   }
   const ceilings = [host, modeProject, saved, provider];
   const capabilityKeys = ["filesystem", "shell", "git", "network", "tools", "subagents"] as const;

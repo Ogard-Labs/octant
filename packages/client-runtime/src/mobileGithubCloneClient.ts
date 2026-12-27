@@ -221,8 +221,8 @@ export async function createMobileCodeProject(
     },
     decodeHostAnswer(ProjectCommandResult),
     {
-      refused: "This computer did not permit creating a Code Project from this phone.",
-      unavailable: "Cloned the repository, but this computer could not add the Code Project.",
+      refused: "This computer did not allow this phone to create a Project.",
+      unavailable: "Cloned the repository, but this computer could not add the Project.",
     },
   );
   if (outcome.status !== "ready") return outcome;

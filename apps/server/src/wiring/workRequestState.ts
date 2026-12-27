@@ -100,7 +100,7 @@ export function wireWorkRequestState(deps: WorkRequestStateDependencies) {
       change: (input) =>
         workLevelChangeHolder.port?.change(input) ?? {
           status: "refused",
-          message: "Work is not ready to change the thread's level.",
+          message: "The thread is not ready for an access change.",
         },
       endTurn: (threadId) => workLevelChangeHolder.port?.endTurn(threadId),
       enteredPlanInPlace: (threadId) => workLevelChangeHolder.port?.enteredPlanInPlace?.(threadId),

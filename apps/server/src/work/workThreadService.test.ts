@@ -1516,7 +1516,7 @@ describe("WorkThreadService", () => {
     ).rejects.toEqual(
       new WorkThreadServiceError({
         category: "unauthorized",
-        message: "Work Project is unavailable for this window.",
+        message: "Project is unavailable for this window.",
       }),
     );
 
@@ -1547,7 +1547,7 @@ describe("WorkThreadService", () => {
     ).rejects.toEqual(
       new WorkThreadServiceError({
         category: "unavailable",
-        message: "Selected Work provider is unavailable.",
+        message: "Selected provider is unavailable.",
       }),
     );
   });
@@ -1586,7 +1586,7 @@ describe("WorkThreadService", () => {
     ).rejects.toEqual(
       new WorkThreadServiceError({
         category: "unsupported",
-        message: "Selected Work model has no verified tool authority.",
+        message: "Selected model has no verified tool authority.",
       }),
     );
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
@@ -1761,7 +1761,7 @@ describe("WorkThreadService", () => {
     await expect(creating).rejects.toEqual(
       new WorkThreadServiceError({
         category: "unauthorized",
-        message: "Work Project is unavailable for this window.",
+        message: "Project is unavailable for this window.",
       }),
     );
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
@@ -1821,7 +1821,7 @@ describe("WorkThreadService", () => {
     await expect(creating).rejects.toEqual(
       new WorkThreadServiceError({
         category: "unavailable",
-        message: "Selected Work provider changed; reload and retry.",
+        message: "Selected provider changed. Reload and try again.",
       }),
     );
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
@@ -2457,7 +2457,7 @@ describe("WorkThreadService", () => {
     ).rejects.toEqual(
       new WorkThreadServiceError({
         category: "stale",
-        message: "Work thread changed; reload and retry.",
+        message: "Thread changed. Reload and try again.",
       }),
     );
   });
@@ -2504,7 +2504,7 @@ describe("WorkThreadService", () => {
     ).rejects.toEqual(
       new WorkThreadServiceError({
         category: "invalid",
-        message: "Work thread completion was already confirmed.",
+        message: "Thread completion was already confirmed.",
       }),
     );
   });
@@ -2742,7 +2742,7 @@ describe("WorkThreadService", () => {
     ).rejects.toEqual(
       new WorkThreadServiceError({
         category: "unauthorized",
-        message: "Only a person can mark a Work thread Done.",
+        message: "Only a person can mark a thread Done.",
       }),
     );
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
@@ -2939,7 +2939,7 @@ describe("WorkThreadService", () => {
     ).rejects.toEqual(
       new WorkThreadServiceError({
         category: "unauthorized",
-        message: "Only a person can reopen a Work thread marked Done.",
+        message: "Only a person can reopen a thread marked Done.",
       }),
     );
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
@@ -2995,7 +2995,7 @@ describe("WorkThreadService", () => {
     ).rejects.toEqual(
       new WorkThreadServiceError({
         category: "invalid",
-        message: "Work thread already has that lifecycle.",
+        message: "Thread already has that lifecycle.",
       }),
     );
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
@@ -3206,7 +3206,7 @@ it("validates the target before journaling an unavailable provider", async () =>
   ).rejects.toEqual(
     new WorkThreadServiceError({
       category: "unavailable",
-      message: "Selected Work provider is not ready.",
+      message: "Selected provider is not ready.",
     }),
   );
   expect(probeProvider).toHaveBeenCalledWith(ids.provider, {
@@ -4256,7 +4256,7 @@ describe("pinning a Work thread to the sidebar", () => {
     ]) {
       fixture.persistence.readShellSettings.mockReturnValue({ settings: { workEnabled: false } });
       await expect(fixture.service.execute(ids.window, pin(true))).rejects.toThrow(
-        "Work mode is disabled",
+        "Folder threads are turned off",
       );
       expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
     }
@@ -4329,18 +4329,18 @@ describe("pinning a Work thread to the sidebar", () => {
     await expect(elsewhere.service.execute(ids.window, pin(true))).rejects.toMatchObject({
       failure: {
         category: "unauthorized",
-        message: "Work Project is unavailable for this window.",
+        message: "Project is unavailable for this window.",
       },
     });
 
     const moved = serviceFixture({ threads: [thread()] });
     await expect(moved.service.execute(ids.window, pin(true, 4))).rejects.toMatchObject({
-      failure: { category: "stale", message: "Work thread changed; reload and retry." },
+      failure: { category: "stale", message: "Thread changed. Reload and try again." },
     });
 
     const gone = serviceFixture({ threads: [] });
     await expect(gone.service.execute(ids.window, pin(true))).rejects.toMatchObject({
-      failure: { category: "invalid", message: "Work thread was not found." },
+      failure: { category: "invalid", message: "Thread was not found." },
     });
 
     for (const fixture of [elsewhere, moved, gone]) {
@@ -5269,7 +5269,7 @@ describe("searching Work message text", () => {
     expect(capped.truncated).toBe(true);
     expect((await fixture.service.searchTranscript(ids.window, "_")).hits).toHaveLength(0);
     await expect(fixture.service.searchTranscript(ids.window, "x".repeat(201))).rejects.toThrow(
-      "Work transcript search query is too long.",
+      "Transcript search query is too long.",
     );
     await expect(fixture.service.searchTranscript(ids.window, "   ")).resolves.toEqual({
       query: "",
@@ -5909,7 +5909,7 @@ describe("open-work-project-conversation", () => {
       ).rejects.toMatchObject({
         failure: {
           category: "invalid",
-          message: "The Work Project owns this conversation and its lifecycle.",
+          message: "This conversation belongs to the Project and follows its lifecycle.",
         },
       });
       await expect(
@@ -5921,7 +5921,7 @@ describe("open-work-project-conversation", () => {
       ).rejects.toMatchObject({
         failure: {
           category: "invalid",
-          message: "The Work Project owns this conversation and its lifecycle.",
+          message: "This conversation belongs to the Project and follows its lifecycle.",
         },
       });
       await expect(
@@ -5934,7 +5934,7 @@ describe("open-work-project-conversation", () => {
       ).rejects.toMatchObject({
         failure: {
           category: "invalid",
-          message: "The Work Project owns this conversation and its lifecycle.",
+          message: "This conversation belongs to the Project and follows its lifecycle.",
         },
       });
     } finally {

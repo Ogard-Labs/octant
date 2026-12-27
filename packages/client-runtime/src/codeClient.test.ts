@@ -79,6 +79,16 @@ function frame(sequence: number) {
 }
 
 describe("code client", () => {
+  it("keeps the conflict status while displaying a thread creation refusal", () => {
+    expect(
+      new CodeClientFailure({ category: "conflict", message: "Code thread already exists." }, 409),
+    ).toMatchObject({
+      category: "conflict",
+      status: 409,
+      message: "Thread already exists.",
+    });
+  });
+
   it("sends only the selected Code message and bounds the returned comparison", async () => {
     const query = decodeCodeChangesSinceMessageQuery({
       threadId: ids.thread,
@@ -233,7 +243,7 @@ describe("code client", () => {
 
     await expect(client.bootstrap()).rejects.toMatchObject({
       category: "disconnected",
-      message: "Octant Code service is unavailable.",
+      message: "The thread service is unavailable.",
     });
   });
 
@@ -263,7 +273,7 @@ describe("code client", () => {
     // An older host omits the list; the reader then knows of no planner.
     expect(await client.bootstrap()).not.toHaveProperty("plannerThreadIds");
     await expect(client.bootstrap()).rejects.toMatchObject({
-      message: "Code service returned an invalid response.",
+      message: "The thread service returned an invalid response.",
     });
   });
 
@@ -1508,7 +1518,7 @@ describe("code client", () => {
       .fn()
       .mockResolvedValue(
         Response.json(
-          { category: "stale", message: "Code operation replay requires a snapshot." },
+          { category: "stale", message: "Operation replay requires a snapshot." },
           { status: 409 },
         ),
       );
@@ -1820,7 +1830,7 @@ describe("code client", () => {
       .fn()
       .mockResolvedValue(
         Response.json(
-          { category: "unauthorized", message: "Code file open is unauthorized." },
+          { category: "unauthorized", message: "File open is unauthorized." },
           { status: 401 },
         ),
       );

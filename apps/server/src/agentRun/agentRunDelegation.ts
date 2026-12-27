@@ -1344,7 +1344,7 @@ export function isAgentRunTargetEligible(
 
 /** A follow-up keeps the admitted route and workspace; it cannot create a new child. */
 export const REVIEWER_UNAVAILABLE_MESSAGE =
-  "No reviewer can answer this helper's prompts at Auto on the runtime it would run on: Octant Shield reviews a Code helper in its own worktree only, and only where Shield can run on that runtime.";
+  "No reviewer can answer this helper's prompts at Auto. Octant Shield can only review a helper in its own worktree on a runtime that supports Shield.";
 
 /**
  * A helper that recorded Shield as its reviewer runs again only where Shield

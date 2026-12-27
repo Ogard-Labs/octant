@@ -317,7 +317,7 @@ const REFUSAL_NOTES: Readonly<Record<ThreadSecretFailure, string>> = {
   "invalid-reference": "That reference does not name one secret.",
   "refused-by-strict": "Strict does not allow this here.",
   "lifetime-not-offered": "That lifetime is not offered for this secret.",
-  "unsupported-mode": "Chat runs no commands, so it takes no secrets.",
+  "unsupported-mode": "This thread cannot run commands, so it cannot use secrets.",
   "other-purpose": "That secret was asked for another use. Ask for it again.",
   "origin-mismatch": "That secret is bound to another site. Ask for it for this site.",
 };

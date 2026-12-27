@@ -291,7 +291,7 @@ export function applyThreadGoalCommand(
       if (current.status === "complete")
         reject("goal-already-complete", "Goal is already complete.");
       if (mode === "code" && current.criteria?.length && !threadGoalCriteriaMet(current)) {
-        reject("criteria-not-met", "Every Code goal criterion must be met before completion.");
+        reject("criteria-not-met", "Meet every goal criterion before marking the goal complete.");
       }
       const evidence: ReadonlyArray<ThreadGoalEvidenceRef> = [
         ...current.evidence,

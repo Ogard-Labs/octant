@@ -315,7 +315,7 @@ export function personalWorkMoves(options: {
         project.bindingHistory.at(-1)?.revisionId !== source.bindingRevisionId ||
         !(await plainFolder(project.binding.canonicalRoot))
       )
-        return { error: "Choose a Work thread in a single local folder outside Git." } as const;
+        return { error: "Choose a thread in a single local folder outside Git." } as const;
       const scratch = project.origin === "scratch";
       const documents = scratch ? await scratchDocuments(project.binding.canonicalRoot) : undefined;
       if (scratch && !documents)
@@ -350,7 +350,7 @@ export function personalWorkMoves(options: {
         persistence.readProject(project.id)?.version !== project.version
       )
         return {
-          error: "This Work conversation includes other content or changed during review.",
+          error: "This thread includes unsupported content or changed during review.",
         } as const;
       const previous = history.read(id);
       const turns = [...(previous?.turns ?? [])];
@@ -379,7 +379,7 @@ export function personalWorkMoves(options: {
           turn.prompt !== user.text ||
           (turn.response !== undefined && turn.response !== assistant.text)
         )
-          return { error: "Only complete, portable Work conversations can move." } as const;
+          return { error: "Only complete conversations with supported content can move." } as const;
         turns.push({
           ...files.forTurn(index),
           userText: user.text,

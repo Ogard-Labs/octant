@@ -446,7 +446,7 @@ describe("thread follow-up suggestions", () => {
 
     const refusedCreation = await settle("activate", async () => ({
       kind: "refused",
-      message: "The host did not create the Chat thread.",
+      message: "The host did not create the thread.",
     }));
     expect(refusedCreation).toMatchObject({ status: 409, body: { kind: "follow-up-refused" } });
     expect(store.read(threadId)?.activatedFollowUpIds).toEqual([]);

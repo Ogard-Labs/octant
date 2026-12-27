@@ -117,6 +117,6 @@ describe("createWorkPromotionCodeThreadPort", () => {
         originArtifactRefs: [decodeWorkArtifactRef("artifact-token-a")],
         authenticatedWindowId: windowId,
       }),
-    ).rejects.toThrow(/filesystem authority/i);
+    ).rejects.toThrow("The new thread cannot inherit file access from the original thread.");
   });
 });

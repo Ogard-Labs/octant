@@ -277,7 +277,7 @@ export class CodeFollowUpService {
     const thread = this.#persistence.readCodeThread(threadId);
     if (thread === undefined) {
       throw new CodeFollowUpServiceError(
-        decodeCodeFailure({ category: "invalid", message: "Code thread was not found." }),
+        decodeCodeFailure({ category: "invalid", message: "Thread was not found." }),
       );
     }
   }
@@ -286,14 +286,14 @@ export class CodeFollowUpService {
     const thread = this.#persistence.readCodeThread(threadId);
     if (thread === undefined) {
       throw new CodeFollowUpServiceError(
-        decodeCodeFailure({ category: "invalid", message: "Code thread was not found." }),
+        decodeCodeFailure({ category: "invalid", message: "Thread was not found." }),
       );
     }
     if (thread.lifecycle === "archived") {
       throw new CodeFollowUpServiceError(
         decodeCodeFailure({
           category: "invalid",
-          message: "Code thread is archived.",
+          message: "Thread is archived.",
         }),
       );
     }

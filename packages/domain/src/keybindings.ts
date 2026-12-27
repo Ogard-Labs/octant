@@ -101,7 +101,7 @@ export interface OctantKeybindingAction {
   readonly id: OctantKeybindingActionId;
   readonly label: string;
   /** Where the action lives, so the settings list can group it. */
-  readonly area: "App" | "Composer" | "Code" | "Review" | "Terminal";
+  readonly area: "App" | "Composer" | "Files" | "Review" | "Terminal";
   /**
    * The default on Apple hardware, and everywhere when no other is given. An
    * action without one ships unbound and answers only once the person records
@@ -207,11 +207,11 @@ export const OCTANT_KEYBINDING_ACTIONS: ReadonlyArray<OctantKeybindingAction> = 
     area: "App",
     defaultChord: "Mod+Alt+[",
   },
-  { id: "code-file-search", label: "Find a file by name", area: "Code", defaultChord: "Mod+P" },
+  { id: "code-file-search", label: "Find a file by name", area: "Files", defaultChord: "Mod+P" },
   {
     id: "code-content-search",
     label: "Find text across the repository",
-    area: "Code",
+    area: "Files",
     defaultChord: "Mod+Shift+F",
   },
   {

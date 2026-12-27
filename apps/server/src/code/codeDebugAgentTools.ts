@@ -984,7 +984,7 @@ const REFUSAL_MESSAGES: Readonly<Record<CodeDebugRefusalReason, string>> = {
   "checkout-unavailable": "This thread's checkout is unavailable right now.",
   "no-debug-adapter": "No debug adapter that is installed and switched on runs this configuration.",
   "unsupported-platform": "This operation cannot run inside the Windows sandbox yet.",
-  "mode-prohibited": "Only a Code thread debugs a program.",
+  "mode-prohibited": "Debugging is unavailable for this thread.",
   "plan-read-only": "Plan access is read-only, so it runs and debugs no program.",
   "local-host-required": "Only this host's own windows and this thread's agent debug a program.",
   "approval-required":

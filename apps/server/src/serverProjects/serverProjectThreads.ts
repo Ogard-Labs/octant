@@ -226,7 +226,7 @@ export const SERVER_RUNTIME_NOT_HARNESS =
 
 /** Said when a Work thread in a server Project picks a runtime other than the Octant Harness. */
 export const SERVER_WORK_RUNTIME_NOT_HARNESS =
-  "A Work thread in a Project on a server runs on the Octant Harness. This model's runtime acts on this computer's files or runs on the server only in Code. Choose another model.";
+  "This server Project requires the Octant Harness. Choose a model that can use the files on that server.";
 
 /** Said when Strict is on for a thread whose runtime would run on its server. */
 export const SERVER_PLACEMENT_STRICT_REFUSAL =

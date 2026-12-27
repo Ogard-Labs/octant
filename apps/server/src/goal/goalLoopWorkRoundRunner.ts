@@ -121,7 +121,7 @@ export function createGoalLoopWorkRoundRunner(
           detail:
             accepted.kind === "not-created" || accepted.kind === "ambiguous"
               ? accepted.message
-              : "Work turn was not accepted.",
+              : "Turn was not accepted.",
           usageReported: false,
         };
       }
@@ -166,7 +166,7 @@ export function createGoalLoopWorkRoundRunner(
         outcome: "failed",
         tokensSpent: charged?.tokens ?? 0,
         elapsedMs: now() - startedAt,
-        detail: "Work turn ended without a settled state the loop could read.",
+        detail: "Turn ended without a settled state the loop could read.",
         usageReported: charged !== undefined,
       };
     }
@@ -189,7 +189,7 @@ export function createGoalLoopWorkRoundRunner(
         outcome: "failed",
         tokensSpent,
         elapsedMs,
-        detail: "Work turn is waiting for a person to continue it.",
+        detail: "Turn is waiting for a person to continue it.",
         usageReported,
       };
     }
@@ -197,7 +197,7 @@ export function createGoalLoopWorkRoundRunner(
       outcome: "failed",
       tokensSpent,
       elapsedMs,
-      detail: turn.failure === undefined ? `Work turn ${turn.status}.` : turn.failure.message,
+      detail: turn.failure === undefined ? `Turn ${turn.status}.` : turn.failure.message,
       usageReported,
     };
   };

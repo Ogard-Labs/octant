@@ -1817,14 +1817,14 @@ export class ScriptedWorkflowRunDriver {
       return {
         outcome: "failed",
         failure: "thread-purged",
-        reason: "The Code thread was erased.",
+        reason: "The thread was erased.",
       } as const;
     }
     const threadId = decodeCodeThreadId(id);
     if (!this.#pullRequests?.threadInProject(threadId, run.started.projectId)) {
       return {
         outcome: "failed",
-        reason: "The Code thread was archived, moved or deleted.",
+        reason: "The thread was archived, moved or deleted.",
       } as const;
     }
     return threadId;

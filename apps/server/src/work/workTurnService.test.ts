@@ -3910,7 +3910,7 @@ describe("WorkTurnService", () => {
     ).rejects.toMatchObject({
       failure: {
         category: "unavailable",
-        message: "Selected extension is unavailable for Work on this host.",
+        message: "This extension is unavailable for this thread on this host.",
       },
     });
     expect(fixture.acquireInputs).toHaveLength(0);
@@ -4825,7 +4825,7 @@ describe("WorkTurnService", () => {
     await expect(fixture.service.startFirstTurn(ids.window, startCommand())).rejects.toEqual(
       new WorkTurnServiceError({
         category: "stale",
-        message: "Work Project binding changed; reload and retry.",
+        message: "The Project folder changed. Reload and try again.",
       }),
     );
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
@@ -5081,7 +5081,7 @@ describe("WorkTurnService", () => {
             kind: "failed",
             failure: {
               category: "unauthorized",
-              message: "Work turn admission is no longer current.",
+              message: "Turn admission is no longer current.",
             },
           }
         : { kind: "completed", response: "Provider reply" };
@@ -5175,7 +5175,7 @@ describe("WorkTurnService", () => {
     await expect(fixture.service.startFirstTurn(ids.window, startCommand())).rejects.toEqual(
       new WorkTurnServiceError({
         category: "stale",
-        message: "Work turn already exists.",
+        message: "Turn already exists.",
       }),
     );
     expect(admit).toHaveBeenCalledOnce();
@@ -5598,7 +5598,7 @@ describe("WorkTurnService", () => {
       new WorkTurnServiceError({
         category: "invalid",
         message:
-          "Work instructions, mentioned files, and prior context exceed the model's input budget. Remove a file mention or start a new thread.",
+          "Instructions, mentioned files and prior context exceed the model’s input limit. Remove a file mention or start a new thread.",
       }),
     );
     expect(fixture.persistence.journal.append).not.toHaveBeenCalled();
@@ -7205,7 +7205,7 @@ describe("WorkTurnService", () => {
     await fixture.waitForIdle(next.requestId);
     expect(run).toHaveBeenCalledTimes(2);
     await expect(fixture.service.startFirstTurn(ids.window, next)).rejects.toThrow(
-      "identity conflict",
+      "This request ID was already used with different turn details.",
     );
     expect(run).toHaveBeenCalledTimes(2);
     const restored = new WorkTurnProjection();
@@ -7670,7 +7670,7 @@ describe("WorkTurnService", () => {
       });
 
       await expect(fixture.service.startFirstTurn(ids.window, followUpCommand())).rejects.toThrow(
-        "does not belong to this work task",
+        "does not belong to this thread",
       );
       expect(run).toHaveBeenCalledTimes(1);
     });
@@ -8260,7 +8260,7 @@ describe("WorkTurnService", () => {
                 : scenario === "interrupt during startup"
                   ? { category: "interrupted" }
                   : scenario === "invalid cursor"
-                    ? { message: expect.stringContaining("session identity") }
+                    ? { message: expect.stringContaining("Session identity") }
                     : { message: expect.stringContaining("not sent") },
           });
           return;

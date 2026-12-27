@@ -1921,7 +1921,7 @@ export const AutomationThreadRoutineRequest = Schema.Struct({
     (request) =>
       request.mode !== "chat" ||
       (request.targetPolicy === "same-thread" && request.quietWhenNothingToDo === undefined),
-    { message: "A Chat thread's routine runs in that thread." },
+    { message: "A routine from a text conversation runs in that same thread." },
   ),
 );
 export type AutomationThreadRoutineRequest = typeof AutomationThreadRoutineRequest.Type;

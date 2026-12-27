@@ -408,7 +408,7 @@ describe("phone thread panes", () => {
   it("reports an older computer only for a refused filter and never returns a different patch", async () => {
     const scope = { threadId, checkoutId };
     const old = transportAnswering(() =>
-      jsonResponse({ message: "Code command is invalid." }, 400),
+      jsonResponse({ message: "Thread command is invalid." }, 400),
     );
     const fetch = vi.spyOn(old, "authenticatedFetch");
     expect(await loadMobileWorkingTreeFileDiff(old, scope, ["later"])).toEqual({

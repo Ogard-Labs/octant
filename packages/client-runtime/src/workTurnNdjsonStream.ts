@@ -24,7 +24,7 @@ export async function* iterateWorkTurnNdjson(
   },
 ): AsyncGenerator<ReadonlyArray<WorkTurnStreamFrame>> {
   if (response.headers.get("content-type")?.split(";", 1)[0] !== "application/x-ndjson") {
-    throw input.invalid("Work turn stream response is invalid.");
+    throw input.invalid("Turn stream response is invalid.");
   }
   if (!response.body) return;
   let lastSequence = input.afterSequence;
@@ -32,7 +32,7 @@ export async function* iterateWorkTurnNdjson(
   for await (const lines of iterateNdjsonLineBatches(response.body, {
     signal: input.signal,
     maxLineBytes: MAX_WORK_TURN_STREAM_FRAME_BYTES,
-    onLineTooLarge: () => input.invalid("Work turn stream frame is too large."),
+    onLineTooLarge: () => input.invalid("Turn stream frame is too large."),
     ...(input.onBytes === undefined ? {} : { onBytes: input.onBytes }),
   })) {
     const frames: WorkTurnStreamFrame[] = [];
@@ -43,13 +43,13 @@ export async function* iterateWorkTurnNdjson(
       try {
         frame = decodeFrame(JSON.parse(line));
       } catch {
-        refused = "Work turn stream frame is invalid.";
+        refused = "Turn stream frame is invalid.";
         break;
       }
       const cursorRegressed =
         frame.kind === "snapshot-required" ? false : frame.sequence <= lastSequence;
       if (String(frame.threadId) !== input.threadId || cursorRegressed) {
-        refused = "Work turn stream cursor is invalid.";
+        refused = "Turn stream cursor is invalid.";
         break;
       }
       lastSequence = frame.sequence;

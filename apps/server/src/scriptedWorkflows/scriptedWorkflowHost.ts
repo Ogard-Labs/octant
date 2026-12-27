@@ -410,7 +410,7 @@ export function createScriptedWorkflowCodeReceiver(
     return id === undefined ? undefined : deps.readThread(id);
   };
   const runtimeOnly = <T>(member: T | undefined): T => {
-    if (member === undefined) throw new Error("Code turns are unavailable on this host.");
+    if (member === undefined) throw new Error("Turns are unavailable on this host.");
     return member;
   };
   return {

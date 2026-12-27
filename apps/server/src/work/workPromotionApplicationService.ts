@@ -53,7 +53,7 @@ export class WorkPromotionApplicationService {
     if (originProjectId !== undefined && !projectIsAccessible(accessible.work, originProjectId)) {
       throw new WorkPromotionApplicationError(
         "unauthorized",
-        "Work promotion list is unauthorized for this Project.",
+        "Promotion list is unauthorized for this Project.",
       );
     }
     const proposals: Array<WorkPromotionProposal> = [];
@@ -115,7 +115,7 @@ export class WorkPromotionApplicationService {
       ) {
         throw new WorkPromotionApplicationError(
           "unauthorized",
-          "Work promotion proposal is unauthorized for these Projects.",
+          "Promotion proposal is unauthorized for these Projects.",
         );
       }
       return;
@@ -127,7 +127,7 @@ export class WorkPromotionApplicationService {
     if (!projectIsAccessible(accessible.work, entry.proposal.originProjectId)) {
       throw new WorkPromotionApplicationError(
         "unauthorized",
-        "Work promotion command is unauthorized for this Project.",
+        "Promotion command is unauthorized for this Project.",
       );
     }
     if (
@@ -136,7 +136,7 @@ export class WorkPromotionApplicationService {
     ) {
       throw new WorkPromotionApplicationError(
         "unauthorized",
-        "Work promotion approval is unauthorized for the target Code Project.",
+        "Approving this promotion is not allowed in the target Project.",
       );
     }
   }

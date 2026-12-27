@@ -763,7 +763,7 @@ export function dockResearch(
   }
   if (research !== null && "sourceContext" in research) {
     if (research.sourceContext.threadKind === "chat") {
-      reject("invalid-source-context", "A Chat thread has no browsing context to dock.");
+      reject("invalid-source-context", "This thread has no browser to dock.");
     }
   } else if (research !== null) {
     validateLocalHost(research.project.hostId, localHostId);

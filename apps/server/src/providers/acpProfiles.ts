@@ -1814,7 +1814,7 @@ const fxProfile: AcpProviderProfile = {
   reasoningOptionId: "effort",
   refuses: (mode, policy) => {
     if (mode === "chat" || policy === "plan") {
-      return "fx always advertises runtime tools and cannot run read-only; use Work or Code with approval-gated or full access.";
+      return "fx always advertises runtime tools and cannot run read-only. Choose a thread with folder access and Ask first or Full access.";
     }
     return undefined;
   },

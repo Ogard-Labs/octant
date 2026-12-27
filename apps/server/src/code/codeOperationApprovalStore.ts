@@ -59,7 +59,7 @@ export interface CodeOperationApprovalStoreOptions {
 /** A recoverable host-time condition, distinct from an invalid approval. */
 export class CodeOperationApprovalUnavailableError extends Error {
   constructor() {
-    super("Code operation approval is unavailable while host time recovery is required.");
+    super("Operation approval is unavailable while host time recovery is required.");
     this.name = "CodeOperationApprovalUnavailableError";
   }
 }

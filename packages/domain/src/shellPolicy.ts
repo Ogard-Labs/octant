@@ -95,6 +95,7 @@ import { browserProfileKey, resolveRememberedBrowserProfileSites } from "./brows
 import { trimTrailingSlashes } from "./trimTrailing";
 import { resolveAvailableMode } from "./modePolicy";
 import { DEFAULT_SETTLE_AFTER_INACTIVE_DAYS } from "./threadCompletionPolicy";
+import { NEW_THREAD_TITLE } from "./threadTypeLabels";
 
 export const MAX_LAYOUT_DEPTH = 6;
 export const MAX_WORKSPACE_PANES = 8;
@@ -140,12 +141,6 @@ const DEFAULT_IDS = {
   },
 } as const;
 
-const MODE_TITLES: Record<OctantMode, string> = {
-  chat: "Welcome to Chat",
-  work: "Welcome to Work",
-  code: "New task",
-};
-
 export function defaultContextKey(mode: OctantMode): WorkspaceContextKey {
   return {
     host: LOCAL_HOST_ID,
@@ -188,7 +183,18 @@ function defaultLayout(mode: OctantMode): WorkspacePane {
  * keeps a stable identity instead of presenting a dead view with a Retry.
  */
 export function workspaceWelcomeSurface(mode: OctantMode, id: WorkspaceTabId): WorkspaceTab {
-  return { kind: "welcome", id, mode, title: MODE_TITLES[mode] };
+  return { kind: "welcome", id, mode, title: NEW_THREAD_TITLE };
+}
+
+const LEGACY_WELCOME_TITLES: Readonly<Record<OctantMode, ReadonlyArray<string>>> = {
+  chat: ["Welcome to Chat"],
+  work: ["Welcome to Work"],
+  code: ["Welcome to Code", "New task"],
+};
+
+/** Display the current name for a built-in welcome pane without rewriting a saved layout. */
+export function workspaceWelcomeTitle(mode: OctantMode, title: string): string {
+  return LEGACY_WELCOME_TITLES[mode].includes(title) ? NEW_THREAD_TITLE : title;
 }
 
 /**
@@ -382,7 +388,7 @@ export function filterEnvironmentSections(
   if (mode === "chat") {
     const hasAuthoritativeContext = capabilities.hasAuthoritativeContext ?? true;
     const hasProjectMemory = capabilities.hasProjectMemory ?? true;
-    const contextUnavailableReason = "Chat context is unavailable.";
+    const contextUnavailableReason = "Thread context is unavailable.";
     return [
       section(
         "project-context",
@@ -395,7 +401,7 @@ export function filterEnvironmentSections(
         "Memory",
         hasAuthoritativeContext && hasProjectMemory,
         hasAuthoritativeContext
-          ? "File this thread in a Chat Project to use shared memory."
+          ? "File this thread in a Project to use shared memory."
           : contextUnavailableReason,
       ),
       section("attachments", "Attachments", hasAuthoritativeContext, contextUnavailableReason),
@@ -536,7 +542,7 @@ function deriveChatEnvironmentIdentity(
   if (input.controllerStatus === "disconnected") {
     return buildCompactIdentity({
       host: LOCAL_HOST_ID,
-      label: input.projectName ?? "Chat",
+      label: input.projectName ?? "Thread",
       detail: "Reconnecting",
       status: "disconnected",
     });
@@ -544,7 +550,7 @@ function deriveChatEnvironmentIdentity(
   if (input.controllerStatus === "loading") {
     return buildCompactIdentity({
       host: LOCAL_HOST_ID,
-      label: "Chat",
+      label: "Thread",
       detail: "Loading context",
       status: "recovery",
     });
@@ -552,7 +558,7 @@ function deriveChatEnvironmentIdentity(
   if (input.controllerStatus === "conflict-reload") {
     return buildCompactIdentity({
       host: LOCAL_HOST_ID,
-      label: input.projectName ?? "Chat",
+      label: input.projectName ?? "Thread",
       detail: "Refreshing context",
       status: "recovery",
     });
@@ -560,7 +566,7 @@ function deriveChatEnvironmentIdentity(
   if (!input.hasAuthoritativeThread) {
     return buildCompactIdentity({
       host: LOCAL_HOST_ID,
-      label: "Chat",
+      label: "Thread",
       detail: "Context unavailable",
       status: "unavailable",
     });
@@ -568,7 +574,7 @@ function deriveChatEnvironmentIdentity(
   if (input.threadHasProject && input.projectName === undefined) {
     return buildCompactIdentity({
       host: LOCAL_HOST_ID,
-      label: "Chat",
+      label: "Thread",
       detail: "Project unavailable",
       status: "unavailable",
     });
@@ -1607,9 +1613,7 @@ export function resolveWorkspaceContext(
   }
 
   if (tab.kind === "browser" && tab.threadId === undefined) {
-    throw new WorkspaceContextRejected(
-      "Browser requires one exact owning thread. Open it from a Work or Code thread.",
-    );
+    throw new WorkspaceContextRejected("Open Browser from a thread with access to a folder.");
   }
 
   if (tab.kind === "preview") {

@@ -1429,7 +1429,7 @@ export class RepositoryBootstrapService {
     if (project === undefined || project.type !== "code") {
       return refusedResult({
         code: "not-found",
-        message: "Code Project was not found.",
+        message: "Project was not found.",
       });
     }
     return okResult(project);
@@ -1442,14 +1442,14 @@ export class RepositoryBootstrapService {
       if (!info.isDirectory()) {
         return refusedResult({
           code: "unavailable",
-          message: "The Code Project folder is not accessible.",
+          message: "The Project folder is not accessible.",
         });
       }
       return okResult(canonical);
     } catch {
       return refusedResult({
         code: "unavailable",
-        message: "The Code Project folder is not accessible.",
+        message: "The Project folder is not accessible.",
       });
     }
   }

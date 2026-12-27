@@ -162,35 +162,34 @@ export type ConversationHandoffRefusal =
 
 export function conversationHandoffRefusalMessage(
   reason: ConversationHandoffRefusal,
-  subject: { readonly thread: "Chat" | "Work task"; readonly cause: "switch" | "branch" },
+  cause: "switch" | "branch",
 ): string {
-  const noun = subject.thread === "Chat" ? "This Chat" : "This Work task";
   const recovery =
-    subject.cause === "branch"
+    cause === "branch"
       ? "Send the message from the original conversation instead."
-      : `Switch back to the previous provider or start a new ${subject.thread === "Chat" ? "Chat" : "task"}.`;
-  const target = subject.cause === "branch" ? "the branch's provider" : "the new provider";
+      : "Switch back to the previous provider or start a new thread.";
+  const target = cause === "branch" ? "the branch's provider" : "the new provider";
   switch (reason) {
     case "unsupported":
       return `This host cannot hand a conversation to ${target}. ${recovery}`;
     case "nothing-to-hand-over":
-      return `${noun} has no finished reply to hand to ${target}, so its provider could not continue it. ${recovery}`;
+      return `This thread has no finished reply to hand to ${target}, so its provider could not continue it. ${recovery}`;
     case "thread-unavailable":
-      return `${noun} is no longer available, so its conversation cannot be handed to ${target}.`;
+      return `This thread is no longer available, so its conversation cannot be handed to ${target}.`;
     case "foreign-thread":
-      return `The conversation read for the handoff does not belong to ${noun.toLowerCase()}, so nothing was handed over. ${recovery}`;
+      return `The conversation read for the handoff does not belong to this thread, so nothing was handed over. ${recovery}`;
     case "foreign-project":
-      return `The conversation read for the handoff does not belong to ${noun.toLowerCase()}'s Project, so nothing was handed over. ${recovery}`;
+      return `The conversation read for the handoff does not belong to this thread's Project, so nothing was handed over. ${recovery}`;
     case "source-point-unavailable":
-      return `${noun} has no recorded conversation to hand to ${target}. ${recovery}`;
+      return `This thread has no recorded conversation to hand to ${target}. ${recovery}`;
     case "source-empty":
-      return `${noun} has no readable messages to hand to ${target}; earlier messages may have been removed. ${recovery}`;
+      return `This thread has no readable messages to hand to ${target}. Earlier messages may have been removed. ${recovery}`;
     case "source-changed":
-      return `${noun}'s conversation changed while it was being read for the handoff. Send the message again.`;
+      return `This thread's conversation changed while it was being read for the handoff. Send the message again.`;
     case "source-unavailable":
     case "invalid-page":
-      return `${noun}'s conversation could not be read for the handoff. Send the message again, or ${recovery.charAt(0).toLowerCase()}${recovery.slice(1)}`;
+      return `This thread's conversation could not be read for the handoff. Send the message again, or ${recovery.charAt(0).toLowerCase()}${recovery.slice(1)}`;
     case "history-window-exceeded":
-      return `${noun}'s history is too long to choose recent messages to hand over. ${recovery}`;
+      return `This thread's history is too long to choose recent messages to hand over. ${recovery}`;
   }
 }

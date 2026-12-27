@@ -479,7 +479,7 @@ const GIT_STANDIN_TARGET = "/usr/bin/false";
  * 2.x has to start `git` to serve a work tree.
  */
 export const OPENCODE_CHAT_PLAN_REFUSAL =
-  "OpenCode 2 runs on this host only in Work and Code outside Plan: Chat and Plan allow no process here, and OpenCode 2 cannot serve a Git work tree without starting one. Use Work or Code at Ask first or above, or another provider for Chat and Plan.";
+  "OpenCode 2 needs to start a process to serve a Git working tree. Use a thread with folder access at Ask first or above, or choose another provider.";
 
 /**
  * Whether this launch is one the host's confinement cannot give OpenCode:

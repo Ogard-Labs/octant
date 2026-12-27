@@ -386,7 +386,7 @@ describe("a launch refused or deferred by the receiving service", () => {
     vi.spyOn(WorkTurnService.prototype, "startHostTurn").mockRejectedValueOnce(
       new WorkTurnServiceError({
         category: "stale",
-        message: "Work Project binding changed; reload and retry.",
+        message: "The Project folder changed. Reload and try again.",
       }),
     );
     const refused = await startAgent(changed, "[fx:stale]");

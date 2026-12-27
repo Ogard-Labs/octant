@@ -1407,7 +1407,7 @@ describe("createPhase1RuntimeRegistries", () => {
       ).toMatchObject({
         workspace: {
           layouts: {
-            code: { kind: "pane", surface: { kind: "welcome", title: "New task" } },
+            code: { kind: "pane", surface: { kind: "welcome", title: "New thread" } },
           },
         },
       });

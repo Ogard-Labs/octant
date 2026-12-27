@@ -169,7 +169,7 @@ export const SUPPORT_BUNDLE_SECTIONS: ReadonlyArray<SectionDescription> = [
     id: "confinement",
     title: "Confinement and guardrails",
     includes:
-      "The default guardrail level, how many Code threads run at each, and the sandbox tools found.",
+      "The default guardrail level, how many general threads run at each level and which sandbox tools are available.",
     file: "confinement.json",
   },
   {

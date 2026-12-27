@@ -831,7 +831,7 @@ function openCodeCapabilities(
  * OpenCode treats the failing `git` as fatal, the probe fails closed here.
  */
 const GIT_WORKTREE_REFUSAL_MESSAGE =
-  "OpenCode cannot resolve a Git project inside the Chat and Plan jail, so turns are not offered.";
+  "OpenCode cannot resolve a Git project without folder access or in the Plan sandbox, so turns are unavailable.";
 
 const LISTING_ONLY_CAPABILITIES = {
   streaming: "unsupported",

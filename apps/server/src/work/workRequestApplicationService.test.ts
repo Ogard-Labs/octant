@@ -63,7 +63,7 @@ function fixture(
       if (found === undefined) {
         throw new WorkThreadServiceError({
           category: "invalid",
-          message: "Work thread was not found.",
+          message: "Thread was not found.",
         });
       }
       return { title: "", ...found };

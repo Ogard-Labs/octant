@@ -35,6 +35,7 @@ import {
   weekdayList,
 } from "./routineSchedule";
 import { inEnglish, type LabelLanguage, type Say } from "./say";
+import { THREAD_TYPE_LABELS } from "./threadTypeLabels";
 
 /**
  * Pure presentation and form policy for the Automation Center. Everything the
@@ -108,7 +109,7 @@ export function automationRunResultLabel(outcome: AutomationRunResultOutcome): s
 }
 
 export function automationModeLabel(mode: AutomationMode): string {
-  return mode === "chat" ? "Chat" : mode === "work" ? "Work" : "Code";
+  return THREAD_TYPE_LABELS[mode];
 }
 
 export function automationMissedRunPolicyLabel(policy: AutomationMissedRunPolicy): string {
@@ -129,7 +130,7 @@ const blockReasonLabels: Record<AutomationBlockReason, string> = {
   "delivery-target-invalid": "Review the automation and confirm its settings again.",
   "full-access-ineligible":
     "An earlier rule kept automations from Full access, so this run did not start.",
-  "unsupported-mode": "This mode is not supported for automations.",
+  "unsupported-mode": "Automations are unavailable for this thread.",
   "automation-recursion": "Automation-created work cannot manage automations.",
   "thread-unavailable":
     "The follow-up did not run: its thread was gone, archived, or in another Project.",
@@ -439,8 +440,7 @@ export type AutomationDraftBuildResult =
 export const MAX_AUTOMATION_NAME_LENGTH = 255;
 export const MAX_AUTOMATION_PROMPT_LENGTH = 8_192;
 
-const CONTRACT_ISSUE =
-  "The selection does not satisfy the automation contract. Match computer, mode, and Project across every choice.";
+const CONTRACT_ISSUE = "Choose matching settings for the same computer, Project and thread.";
 
 function isStrictUtcInstant(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)) return false;
@@ -543,7 +543,7 @@ export function buildAutomationDraft(input: AutomationDraftFormInput): Automatio
     issues.push(...automationTriggerIssues(input.trigger));
   }
   if (input.trigger.kind === "file-arrival" && input.mode === "chat")
-    issues.push("File arrivals start Work or Code automations, not Chat automations.");
+    issues.push("File arrivals require a Project with a folder.");
   if (!input.runConfirmed) issues.push("Confirm the run settings before saving.");
 
   if (issues.length > 0) return { kind: "invalid", issues: dedupe(issues) };
@@ -570,8 +570,8 @@ export function buildAutomationDraft(input: AutomationDraftFormInput): Automatio
       // destination the person chose, without inferring a goal from the task.
       summary:
         targetPolicy === "same-thread"
-          ? `Each run continues in the selected ${automationModeLabel(input.mode)} thread.`
-          : `Each run starts a new ${automationModeLabel(input.mode)} thread.`,
+          ? "Each run continues in the selected thread."
+          : "Each run starts a new thread.",
       confirmed: true,
       confirmedBy: input.actorId,
       confirmedAt: input.now,

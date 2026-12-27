@@ -628,7 +628,10 @@ export function wireWork(deps: WorkDependencies) {
     // starts by itself later is opened through the thread's ordinary
     // admission, below, once the turn service exists.
     let startWorkRuntimeTurn: RuntimeTurnStarter = () =>
-      Promise.resolve({ status: "refused", message: "Work turns are unavailable on this host." });
+      Promise.resolve({
+        status: "refused",
+        message: "This host cannot start a turn in this thread.",
+      });
     // The live tasks each thread's kept session runs, kept by the host so the
     // thread's next turn after a restart hears which ones it cut off. Rows
     // the last run left are marked cut off before this run records any.
@@ -2925,12 +2928,12 @@ export function wireWork(deps: WorkDependencies) {
         },
         conversation: async (windowId, threadId, afterCursor, limit) => {
           const read = routeCodeService.conversation;
-          if (read === undefined) throw new Error("Code conversation is unavailable.");
+          if (read === undefined) throw new Error("Conversation is unavailable.");
           return await read(windowId, threadId, afterCursor, limit);
         },
         readEvidence: async (windowId, threadId, operationId, contentId) => {
           const read = routeCodeService.readOperationContent;
-          if (read === undefined) throw new Error("Code operation evidence is unavailable.");
+          if (read === undefined) throw new Error("Operation evidence is unavailable.");
           return await read(windowId, threadId, operationId, contentId);
         },
       },
@@ -2992,7 +2995,7 @@ export function wireWork(deps: WorkDependencies) {
               codeService instanceof CodeService
                 ? codeService.readForHostExport(threadId)
                 : persistence.readCodeThread(threadId);
-            if (thread === undefined) throw new Error("Code thread is unavailable.");
+            if (thread === undefined) throw new Error("Thread is unavailable.");
             return codeBoardEventStore.conversation({
               threadId,
               afterCursor,
@@ -3003,7 +3006,7 @@ export function wireWork(deps: WorkDependencies) {
           },
           readEvidence: async (threadId, operationId, contentId) => {
             const read = deps.codeOperationRuntime?.readEvidenceForHostExport;
-            if (read === undefined) throw new Error("Code operation evidence is unavailable.");
+            if (read === undefined) throw new Error("Operation evidence is unavailable.");
             return await read(threadId, operationId, decodeCodeEvidenceContentId(contentId));
           },
         },
@@ -3252,7 +3255,7 @@ export function wireWork(deps: WorkDependencies) {
         command: ({ threadId, objective }) => {
           const thread = workThreadProjection.read(threadId as never);
           if (thread === undefined) {
-            throw new Error("The Work thread this goal loop runs in is unavailable.");
+            throw new Error("The thread this goal loop runs in is unavailable.");
           }
           return {
             kind: "start-work-thread-turn",
@@ -3492,7 +3495,7 @@ export function wireWork(deps: WorkDependencies) {
         }
         if (project.type === "code") {
           if (codeService.startProjectThread === undefined) {
-            return notStarted("Starting a Code thread is unavailable.");
+            return notStarted("This host cannot start a new thread here.");
           }
           const defaultModel = persistence.readCodeSettings()?.settings.defaultModel;
           const providerInstanceId = input.providerInstanceId ?? defaultModel?.providerInstanceId;
@@ -3538,7 +3541,7 @@ export function wireWork(deps: WorkDependencies) {
             ? settings?.defaultModelId
             : decodeProviderModelId(input.modelId);
         if (providerInstanceId === undefined || modelId === undefined) {
-          return notStarted("Choose a default Work model in Settings first.");
+          return notStarted("Choose a default model for folder threads in Settings first.");
         }
         const binding = project.bindingHistory.at(-1);
         if (binding === undefined) return notStarted("That Project has no folder yet.");
@@ -4165,11 +4168,11 @@ export function wireWork(deps: WorkDependencies) {
             persistence.readShellSettings()?.settings ?? defaultShellSettings(),
           ).includes("work")
         ) {
-          return { status: "refused", message: "Work is turned off on this host." };
+          return { status: "refused", message: "Folder threads are turned off on this host." };
         }
         const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
         if (thread === undefined || thread.bindingRevisionId === undefined) {
-          return { status: "refused", message: "The Work thread is unavailable." };
+          return { status: "refused", message: "The thread is unavailable." };
         }
         const requestId = submissionId ?? randomUUID();
         if (
@@ -4218,13 +4221,13 @@ export function wireWork(deps: WorkDependencies) {
     // starting or running is busy, and the keeper asks again shortly.
     startWorkRuntimeTurn = async (key) => {
       if (!key.startsWith("work:"))
-        return { status: "refused", message: "That session is not a Work thread's." };
+        return { status: "refused", message: "That provider session belongs to another thread." };
       if (
         !enabledModes(persistence.readShellSettings()?.settings ?? defaultShellSettings()).includes(
           "work",
         )
       )
-        return { status: "refused", message: "Work is turned off on this host." };
+        return { status: "refused", message: "Folder threads are turned off on this host." };
       let thread: ReturnType<typeof workThreadProjection.read>;
       try {
         thread = workThreadProjection.read(decodeWorkThreadId(key.slice("work:".length)));
@@ -4232,7 +4235,7 @@ export function wireWork(deps: WorkDependencies) {
         thread = undefined;
       }
       if (thread === undefined || thread.bindingRevisionId === undefined)
-        return { status: "refused", message: "The Work thread is unavailable." };
+        return { status: "refused", message: "The thread is unavailable." };
       if (workTurnService.isTurnActive(thread.id) || workTurnService.isTurnStarting(thread.id))
         return { status: "busy" };
       try {
@@ -4330,7 +4333,7 @@ export function wireWork(deps: WorkDependencies) {
     > => {
       const thread = workThreadProjection.read(decodeWorkThreadId(threadId));
       if (thread === undefined || thread.bindingRevisionId === undefined) {
-        return { status: "refused", message: "The Work thread is unavailable." };
+        return { status: "refused", message: "The thread is unavailable." };
       }
       const requestId = randomUUID();
       // The host starts the turn as itself, as a routine's run is started;

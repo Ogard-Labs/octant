@@ -103,7 +103,7 @@ export class CodeEnvironmentService implements CodeEnvironmentServiceApi {
     if (project.type !== "code" || project.lifecycle !== "active")
       throw new ProjectServiceError({
         category: "invalid",
-        message: "Environment inspection requires an active Code Project.",
+        message: "Choose an active Project to inspect its environment.",
       });
 
     const result = await waitForGitObservation(
@@ -160,13 +160,13 @@ export class CodeEnvironmentService implements CodeEnvironmentServiceApi {
     if (code === undefined)
       throw new ProjectServiceError({
         category: "unavailable",
-        message: "Code thread environment authority is unavailable.",
+        message: "This window cannot inspect the thread environment.",
       });
     const thread = code.readThread(threadId);
     if (thread === undefined || thread.projectId !== projectId)
       throw new ProjectServiceError({
         category: "not-found",
-        message: "Code thread was not found.",
+        message: "Thread was not found.",
       });
 
     const bootstrap = await this.options.projects.bootstrap(windowId);
@@ -181,7 +181,7 @@ export class CodeEnvironmentService implements CodeEnvironmentServiceApi {
     if (project.type !== "code" || project.lifecycle !== "active")
       throw new ProjectServiceError({
         category: "invalid",
-        message: "Environment inspection requires an active Code Project.",
+        message: "Choose an active Project to inspect its environment.",
       });
 
     const checkout = code.readCheckout(thread.checkoutId);
@@ -192,13 +192,13 @@ export class CodeEnvironmentService implements CodeEnvironmentServiceApi {
     )
       throw new ProjectServiceError({
         category: "unavailable",
-        message: "The Code thread checkout is unavailable.",
+        message: "This thread’s checkout is unavailable.",
       });
     const root = await code.resolveCheckoutRoot(windowId, thread, checkout, signal);
     if (root === undefined)
       throw new ProjectServiceError({
         category: "unavailable",
-        message: "The Code thread checkout is unavailable.",
+        message: "This thread’s checkout is unavailable.",
       });
 
     signal?.throwIfAborted();
@@ -264,8 +264,8 @@ export class CodeEnvironmentService implements CodeEnvironmentServiceApi {
         status: result.status,
         reason:
           result.status === "unavailable"
-            ? "Git is not initialized or the Code thread checkout is unavailable."
-            : "Octant could not inspect the Code thread checkout.",
+            ? "Git is not initialized or this thread’s checkout is unavailable."
+            : "Octant could not inspect this thread’s checkout.",
       }),
     };
   }

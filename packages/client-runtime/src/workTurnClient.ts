@@ -127,7 +127,7 @@ export function createWorkTurnClient(options: WorkTurnClientOptions): WorkTurnCl
             "/api/work/turns",
             sent,
             decodeHostAnswer(WorkTurnLookupResult),
-            "Work turn start failed.",
+            "Turn start failed.",
           ),
         (error) => error instanceof WorkTurnClientFailure && error.status === 400,
       );
@@ -144,7 +144,7 @@ export function createWorkTurnClient(options: WorkTurnClientOptions): WorkTurnCl
         options,
         `/api/work/turns/${validated}`,
         decodeHostAnswer(WorkTurnLookupResult),
-        "Work turn lookup failed.",
+        "Turn lookup failed.",
       );
     },
     async cancelFirstTurn(command) {
@@ -160,7 +160,7 @@ export function createWorkTurnClient(options: WorkTurnClientOptions): WorkTurnCl
         "/api/work/turns/cancel",
         validated,
         decodeHostAnswer(WorkTurnCancelResult),
-        "Work turn cancel failed.",
+        "Turn cancel failed.",
       );
     },
     async rewindThread(command) {
@@ -176,7 +176,7 @@ export function createWorkTurnClient(options: WorkTurnClientOptions): WorkTurnCl
         "/api/work/turns/rewind",
         validated,
         decodeHostAnswer(WorkThreadRewindResult),
-        "Work rewind failed.",
+        "Rewind failed.",
       );
     },
     async transcript(threadId, signal) {
@@ -185,7 +185,7 @@ export function createWorkTurnClient(options: WorkTurnClientOptions): WorkTurnCl
         options,
         `/api/work/turns/transcript/${threadId}`,
         decodeHostAnswer(WorkThreadTranscript),
-        "Work transcript lookup failed.",
+        "Transcript lookup failed.",
         signal,
       );
     },
@@ -204,7 +204,7 @@ export function createWorkTurnClient(options: WorkTurnClientOptions): WorkTurnCl
         options,
         `/api/work/turns/window/${encodeURIComponent(threadId)}?${query.toString()}`,
         decodeHostAnswer(WorkThreadTranscriptWindow),
-        "Work transcript lookup failed.",
+        "Transcript lookup failed.",
         signal,
       );
     },
@@ -213,7 +213,7 @@ export function createWorkTurnClient(options: WorkTurnClientOptions): WorkTurnCl
         decodeWorkThreadId(threadId);
         if (!Number.isSafeInteger(afterSequence) || afterSequence < 0) throw new Error("cursor");
       } catch {
-        return rejectedWorkStream(new WorkTurnClientFailure("Work turn stream is invalid.", 0));
+        return rejectedWorkStream(new WorkTurnClientFailure("Turn stream is invalid.", 0));
       }
       const url = new URL(
         `/api/work/turns/stream/${encodeURIComponent(threadId)}`,
@@ -259,19 +259,19 @@ export function createWorkTurnClient(options: WorkTurnClientOptions): WorkTurnCl
           body: input.bytes as unknown as BodyInit,
         });
       } catch {
-        throw new WorkTurnClientFailure("Work turn service is unavailable.", 0);
+        throw new WorkTurnClientFailure("Turn service is unavailable.", 0);
       }
       const payload: unknown = await response.json().catch(() => ({}));
       if (!response.ok) {
         throw new WorkTurnClientFailure(
-          responseMessage(payload, "Work attachment upload failed."),
+          responseMessage(payload, "Attachment upload failed."),
           response.status,
         );
       }
       try {
         return decodeHostAnswer(WorkAttachmentReference)(payload);
       } catch {
-        throw new WorkTurnClientFailure("Work turn service returned an invalid response.", 0);
+        throw new WorkTurnClientFailure("Turn service returned an invalid response.", 0);
       }
     },
     async attachmentPicture(threadId, reference, size) {
@@ -289,10 +289,10 @@ export function createWorkTurnClient(options: WorkTurnClientOptions): WorkTurnCl
           headers: { "x-octant-window-capability": options.windowCapability },
         });
       } catch {
-        throw new WorkTurnClientFailure("Work attachment picture is unavailable.", 0);
+        throw new WorkTurnClientFailure("Attachment picture is unavailable.", 0);
       }
       if (!response.ok) {
-        throw new WorkTurnClientFailure("Work attachment picture is unavailable.", response.status);
+        throw new WorkTurnClientFailure("Attachment picture is unavailable.", response.status);
       }
       return response.blob();
     },
@@ -309,10 +309,10 @@ export function createWorkTurnClient(options: WorkTurnClientOptions): WorkTurnCl
           headers: { "x-octant-window-capability": options.windowCapability },
         });
       } catch {
-        throw new WorkTurnClientFailure("Work attachment is unavailable.", 0);
+        throw new WorkTurnClientFailure("Attachment is unavailable.", 0);
       }
       if (!response.ok) {
-        throw new WorkTurnClientFailure("Work attachment is unavailable.", response.status);
+        throw new WorkTurnClientFailure("Attachment is unavailable.", response.status);
       }
       return response.blob();
     },
@@ -333,12 +333,12 @@ export function createWorkTurnClient(options: WorkTurnClientOptions): WorkTurnCl
           headers: { "x-octant-window-capability": options.windowCapability },
         });
       } catch {
-        throw new WorkTurnClientFailure("Work turn service is unavailable.", 0);
+        throw new WorkTurnClientFailure("Turn service is unavailable.", 0);
       }
       if (!response.ok) {
         const payload: unknown = await response.json().catch(() => ({}));
         throw new WorkTurnClientFailure(
-          responseMessage(payload, "Work attachment discard failed."),
+          responseMessage(payload, "Attachment discard failed."),
           response.status,
         );
       }
@@ -357,10 +357,9 @@ async function* parseWorkTurnStream(
     response = await responsePromise;
   } catch {
     if (signal.aborted) return;
-    throw new WorkTurnClientFailure("Work turn stream is unavailable.", 0);
+    throw new WorkTurnClientFailure("Turn stream is unavailable.", 0);
   }
-  if (!response.ok)
-    throw new WorkTurnClientFailure("Work turn stream is unavailable.", response.status);
+  if (!response.ok) throw new WorkTurnClientFailure("Turn stream is unavailable.", response.status);
   for await (const frames of iterateWorkTurnNdjson(response, {
     threadId: String(threadId),
     afterSequence,
@@ -395,7 +394,7 @@ async function postJson<T>(
       body: JSON.stringify(body),
     });
   } catch {
-    throw new WorkTurnClientFailure("Work turn service is unavailable.", 0);
+    throw new WorkTurnClientFailure("Turn service is unavailable.", 0);
   }
   const payload: unknown = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -408,7 +407,7 @@ async function postJson<T>(
   try {
     return decode(payload);
   } catch {
-    throw new WorkTurnClientFailure("Work turn service returned an invalid response.", 0);
+    throw new WorkTurnClientFailure("Turn service returned an invalid response.", 0);
   }
 }
 
@@ -428,7 +427,7 @@ async function getJson<T>(
       ...(signal === undefined ? {} : { signal }),
     });
   } catch {
-    throw new WorkTurnClientFailure("Work turn service is unavailable.", 0);
+    throw new WorkTurnClientFailure("Turn service is unavailable.", 0);
   }
   const payload: unknown = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -441,7 +440,7 @@ async function getJson<T>(
   try {
     return decode(payload);
   } catch {
-    throw new WorkTurnClientFailure("Work turn service returned an invalid response.", 0);
+    throw new WorkTurnClientFailure("Turn service returned an invalid response.", 0);
   }
 }
 

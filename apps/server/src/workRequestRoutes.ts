@@ -182,7 +182,7 @@ export function createWorkRequestRouteHandler(dependencies: WorkRequestRouteDepe
       const serviceFailure = serviceFailureFrom(error);
       if (serviceFailure !== undefined) return failureResponse(serviceFailure, origin);
       return failureResponse(
-        { code: "unavailable", message: "Octant Work request service is unavailable." },
+        { code: "unavailable", message: "Octant request service is unavailable." },
         503,
         origin,
       );

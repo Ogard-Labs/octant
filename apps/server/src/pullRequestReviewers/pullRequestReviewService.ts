@@ -848,7 +848,7 @@ export class PullRequestReviewService {
       return {
         status: "refused",
         reason: "not-authorized",
-        message: "This window cannot access that Code Project.",
+        message: "This window cannot access that Project.",
       };
     }
     return {
@@ -878,7 +878,7 @@ export class PullRequestReviewService {
       return {
         status: "refused",
         reason: "not-authorized",
-        message: "This window cannot access that Code Project.",
+        message: "This window cannot access that Project.",
       };
     }
     const existing = this.#projectSettingsFor(command.projectId);
@@ -949,13 +949,13 @@ export class PullRequestReviewService {
   ): Promise<PullRequestReviewSettingResult<PullRequestReviewThreadView>> {
     const thread = this.#threads.readThread(threadId);
     if (thread === undefined) {
-      return { status: "refused", reason: "not-found", message: "Code thread was not found." };
+      return { status: "refused", reason: "not-found", message: "Thread was not found." };
     }
     if (!(await this.#authority.canAccessProject(windowId, thread.projectId))) {
       return {
         status: "refused",
         reason: "not-authorized",
-        message: "This window cannot access that Code thread's Project.",
+        message: "This window cannot access that thread's Project.",
       };
     }
     const latestReview = this.#latestByThread.get(String(threadId));
@@ -987,13 +987,13 @@ export class PullRequestReviewService {
     }
     const thread = this.#threads.readThread(command.threadId);
     if (thread === undefined) {
-      return { status: "refused", reason: "not-found", message: "Code thread was not found." };
+      return { status: "refused", reason: "not-found", message: "Thread was not found." };
     }
     if (!(await this.#authority.canAccessProject(windowId, thread.projectId))) {
       return {
         status: "refused",
         reason: "not-authorized",
-        message: "This window cannot access that Code thread's Project.",
+        message: "This window cannot access that thread's Project.",
       };
     }
     const existing = this.#threadOverrideFor(command.threadId);

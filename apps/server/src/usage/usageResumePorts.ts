@@ -259,7 +259,7 @@ function chatPort(deps: UsageResumePortDependencies): UsageResumeModePort {
       const threadId = decodeChatThreadId(record.threadId);
       const thread = deps.chat.readThread(threadId);
       if (thread === undefined || thread.lifecycle !== "active") {
-        return invalid("The Chat thread is no longer active.");
+        return invalid("The thread is no longer active.");
       }
       if (String(thread.providerInstanceId) !== String(record.providerInstanceId)) {
         return invalid("The thread's provider changed.");
@@ -367,7 +367,7 @@ export async function resendWorkStoppedTurn(
   // to stand in for it (no window opens on a disabled mode). The host
   // has no such stand-in, so it asks the switch itself.
   if (!deps.work.isEnabled()) {
-    return refused("Work is turned off on this host.");
+    return refused("Folder threads are turned off on this host.");
   }
   const thread = deps.work.readThread(decodeWorkThreadId(stop.threadId));
   const turn = deps.work.listTurns(decodeWorkThreadId(stop.threadId)).at(-1);
@@ -416,7 +416,7 @@ export async function resendWorkStoppedTurn(
     // Marked Done after inspection passed: defer, so the next inspection
     // ends the opt-in as invalidated with its note rather than as failed.
     if (deps.work.readThread(thread.id)?.completionConfirmed === true) {
-      return { kind: "deferred", detail: "The Work thread was marked Done." };
+      return { kind: "deferred", detail: "The thread was marked Done." };
     }
     return refused(refusalDetail(error));
   }
@@ -430,13 +430,13 @@ function workPort(deps: UsageResumePortDependencies): UsageResumeModePort {
       const threadId = decodeWorkThreadId(record.threadId);
       const thread = deps.work.readThread(threadId);
       if (thread === undefined || thread.lifecycle !== "active") {
-        return invalid("The Work thread is no longer active.");
+        return invalid("The thread is no longer active.");
       }
       // The opt-in was to continue at the reset. Held until the person
       // reactivates the thread, it would run at a time they never chose, so
       // it ends here with a note they see on the thread.
       if (thread.completionConfirmed === true) {
-        return invalid("The Work thread was marked Done.");
+        return invalid("The thread was marked Done.");
       }
       if (String(thread.providerInstanceId) !== String(record.providerInstanceId)) {
         return invalid("The thread's provider changed.");
@@ -665,7 +665,7 @@ function codePort(deps: UsageResumePortDependencies): UsageResumeModePort {
       const threadId = decodeCodeThreadId(record.threadId);
       const thread = deps.code.readThread(threadId);
       if (thread === undefined || thread.lifecycle !== "active") {
-        return invalid("The Code thread is no longer active.");
+        return invalid("The thread is no longer active.");
       }
       if (String(thread.providerInstanceId) !== String(record.providerInstanceId)) {
         return invalid("The thread's provider changed.");

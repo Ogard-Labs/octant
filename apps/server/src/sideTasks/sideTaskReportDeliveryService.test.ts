@@ -209,7 +209,7 @@ describe("SideTaskReportDeliveryService", () => {
     await f.flush();
     expect(f.service.heldFor(parent)).toBe(false);
 
-    result = { kind: "deferred", detail: "The parent Work thread is marked Done." };
+    result = { kind: "deferred", detail: "The parent thread is marked Done." };
     f.timers.at(-1)?.fire();
     await f.flush();
     expect(f.service.heldFor(parent)).toBe(true);

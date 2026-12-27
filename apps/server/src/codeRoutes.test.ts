@@ -1770,8 +1770,7 @@ describe("Code routes", () => {
       );
       expect(response?.status).toBe(403);
       expect(await response?.json()).toMatchObject({
-        message:
-          "Code language servers and debug adapters are configured from a window on this computer.",
+        message: "Configure language servers and debug adapters from a window on this computer.",
       });
     }
     expect(
@@ -4278,7 +4277,7 @@ describe("Code routes", () => {
     expect(response?.status).toBe(409);
     await expect(response?.json()).resolves.toEqual({
       category: "stale",
-      message: "Code operation replay requires a snapshot.",
+      message: "Operation replay requires a snapshot.",
     });
   });
 
@@ -4631,7 +4630,7 @@ describe("Code routes", () => {
   it("passes an absolute path in an extra folder to the service and still rejects an escape from it", async () => {
     const openFile = vi.fn(async () => {
       throw Object.assign(new Error("unavailable"), {
-        failure: { category: "unavailable", message: "Code file authority is unavailable." },
+        failure: { category: "unavailable", message: "File authority is unavailable." },
       });
     });
     const route = routeFixture({ openFile });
@@ -4657,7 +4656,7 @@ describe("Code routes", () => {
   it("maps an unauthorized open to the shared failure envelope", async () => {
     const openFile = vi.fn(async () => {
       throw Object.assign(new Error("unauthorized"), {
-        failure: { category: "unauthorized", message: "Code file open is unauthorized." },
+        failure: { category: "unauthorized", message: "File open is unauthorized." },
       });
     });
     const route = routeFixture({ openFile });
@@ -4671,7 +4670,7 @@ describe("Code routes", () => {
     expect(response?.status).toBe(401);
     expect(await response!.json()).toEqual({
       category: "unauthorized",
-      message: "Code file open is unauthorized.",
+      message: "File open is unauthorized.",
     });
   });
 

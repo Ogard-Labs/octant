@@ -291,7 +291,7 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
       if (input.threadKind === "chat-thread") {
         return {
           status: "refused",
-          reason: "Chat artifacts grant no filesystem authority.",
+          reason: "These artifacts do not grant access to files.",
         } satisfies ImageGenerationSaveResult;
       }
       try {
@@ -311,7 +311,7 @@ export function wireWorkFiles(deps: WorkFilesDependencies) {
           if (project === undefined || project.type !== "work" || project.lifecycle !== "active") {
             return {
               status: "refused",
-              reason: "The Work Project is unavailable.",
+              reason: "The Project is unavailable.",
             } satisfies ImageGenerationSaveResult;
           }
           return await saveGeneratedImageUnder({

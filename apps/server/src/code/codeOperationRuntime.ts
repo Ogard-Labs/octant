@@ -2812,7 +2812,7 @@ export function createCodeOperationRuntime(
       if (account.modelId === undefined)
         unavailable.set(
           String(account.instance.id),
-          "Choose a Code model for this provider first, so its sessions have one to start with.",
+          "Choose a model for this provider before starting a session.",
         );
     }
     const projects: Array<{
@@ -2906,8 +2906,7 @@ export function createCodeOperationRuntime(
       .firstRunSessionAccounts?.()
       .find((candidate) => String(candidate.instance.id) === String(request.providerInstanceId));
     if (account === undefined) return refusedAll("This provider account cannot bring in sessions.");
-    if (account.modelId === undefined)
-      return refusedAll("Choose a Code model for this provider first.");
+    if (account.modelId === undefined) return refusedAll("Choose a model for this provider first.");
     const model = { providerInstanceId: account.instance.id, modelId: account.modelId };
     const listTarget = instanceTargetLister(account.instance.id, account.nativeSessions);
     const results: ImportCodeNativeSessionResult[] = [];
@@ -3069,7 +3068,7 @@ export function createCodeOperationRuntime(
           checkoutHead: source.checkoutHead,
         };
         directPrompt = {
-          message: "Allow full access for this new Code thread?",
+          message: "Allow full access for this new thread?",
           detail: `Create managed worktree from ${source.checkoutHead.kind === "branch" ? source.checkoutHead.name : "detached source"} · ${persistenceLabel(command.permissionPersistence)}`,
         };
       } else {
@@ -3097,7 +3096,7 @@ export function createCodeOperationRuntime(
           contextDigest: approvalContextDigest(directContext),
           projectId: directContext.projectId,
           threadId: directContext.threadId,
-          threadTitle: directThreadTitle ?? "Code thread",
+          threadTitle: directThreadTitle ?? "Thread",
           checkoutId: directContext.checkoutId,
           repositoryId: directContext.repositoryId,
           checkoutHead: directContext.checkoutHead,
@@ -3230,7 +3229,7 @@ export function createCodeOperationRuntime(
           throw new CodeServiceError(
             decodeCodeFailure({
               category: "unauthorized",
-              message: "Code operation is unauthorized.",
+              message: "Operation is unauthorized.",
             }),
           );
         }
@@ -3268,8 +3267,7 @@ export function createCodeOperationRuntime(
           throw new CodeServiceError(
             decodeCodeFailure({
               category: "unauthorized",
-              message:
-                "This provider or model is not allowed by this Code Project's provider policy.",
+              message: "This provider or model is not allowed by this Project's provider policy.",
             }),
           );
         }
@@ -3288,7 +3286,7 @@ export function createCodeOperationRuntime(
               decodeCodeFailure({
                 category: "unavailable",
                 message:
-                  "Selected Code model options cannot be verified. Check the provider before sending.",
+                  "Selected model options cannot be verified. Check the provider before sending.",
               }),
             );
           }
@@ -3300,7 +3298,7 @@ export function createCodeOperationRuntime(
               decodeCodeFailure({
                 category: "unsupported",
                 message:
-                  "Selected Code model no longer offers these options. Choose an available option before sending.",
+                  "Selected model no longer offers these options. Choose an available option before sending.",
               }),
             );
           }
@@ -4010,13 +4008,13 @@ function terminalLiveFailure(error: unknown): Error {
 function codeEvidenceReadFailure(error: unknown): Error {
   const category =
     error instanceof CodeOperationServiceError ? error.category : ("unavailable" as const);
-  return Object.assign(new Error("Code operation evidence is unavailable."), {
+  return Object.assign(new Error("Operation evidence is unavailable."), {
     failure: {
       category,
       message:
         category === "unauthorized"
-          ? "Code operation evidence is unauthorized."
-          : "Code operation evidence is unavailable.",
+          ? "Operation evidence is unauthorized."
+          : "Operation evidence is unavailable.",
     },
   });
 }
@@ -4147,17 +4145,17 @@ function approvalWording(
   let message: string;
   let effectDetail: string;
   if (effect.kind === "create-thread-full-access") {
-    message = "Allow full access for this Code thread?";
+    message = "Allow full access for this thread?";
     effectDetail = `Full repository and shell access · ${persistenceLabel(effect.thread.permissionPersistence)}`;
   } else if (effect.kind === "create-managed-code-thread-full-access") {
-    message = "Allow full access for this new Code thread?";
+    message = "Allow full access for this new thread?";
     const source = effect.source;
     effectDetail =
       source === undefined
         ? `Create managed worktree · ${persistenceLabel(effect.command.permissionPersistence)}`
         : `Create managed worktree from ${source.checkoutHead.kind === "branch" ? source.checkoutHead.name : "detached source"} · ${persistenceLabel(effect.command.permissionPersistence)}`;
   } else if (effect.kind === "change-thread-full-access") {
-    message = "Elevate this Code thread to full access?";
+    message = "Elevate this thread to full access?";
     effectDetail = `Full repository and shell access · ${persistenceLabel(effect.permissionPersistence)}`;
   } else if (effect.kind === "apple-action") {
     // Allow input is approved once per Simulator, not once per tap, and the
@@ -4245,11 +4243,11 @@ function approvalWording(
         effectDetail = `${command.kind === "reverse-git-hunks" ? "Selected uncommitted changes are lost. Other hunks and the index are kept.\n" : "Working files are kept.\n"}${hunkDetail}`;
         break;
       case "stage-git":
-        message = "Allow Code stage operation?";
+        message = "Allow staging these changes?";
         effectDetail = command.paths.join("\n");
         break;
       case "unstage-git":
-        message = "Allow Code unstage operation?";
+        message = "Allow unstaging these changes?";
         effectDetail = `These files leave the index:\n${command.paths.join("\n")}`;
         break;
       case "restore-git-checkpoint":
@@ -4295,7 +4293,7 @@ function approvalWording(
         effectDetail = `These files lose their uncommitted changes:\n${command.paths.join("\n")}`;
         break;
       case "commit-git":
-        message = "Allow Code commit operation?";
+        message = "Allow committing these changes?";
         effectDetail = `${command.message}\n\n${command.stagedSummary.map(({ path }) => path).join("\n")}`;
         break;
       case "switch-git-branch":
@@ -4323,7 +4321,7 @@ function approvalWording(
         ].join("\n");
         break;
       case "push-git":
-        message = "Allow Code push operation?";
+        message = "Allow pushing these changes?";
         effectDetail = [
           `${command.remote}: ${command.localRef} → ${command.remoteRef}`,
           ...(command.force === undefined
@@ -5375,7 +5373,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
         admission: "refused" as const,
         failure: {
           category: "unauthorized" as const,
-          message: "Code turn admission is no longer current.",
+          message: "Turn admission is no longer current.",
         },
       };
     };
@@ -11471,7 +11469,7 @@ function evidenceCapacityFailure(error: unknown): CodeOperationFailure | undefin
   return {
     category: "unavailable",
     message:
-      "Local Code evidence storage is full. Back up this Octant profile and clear its local application data before retrying.",
+      "Local evidence storage is full. Back up this Octant profile and clear its local application data before retrying.",
   };
 }
 

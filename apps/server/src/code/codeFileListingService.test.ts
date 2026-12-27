@@ -392,7 +392,7 @@ describe("CodeFileListingService", () => {
       status: "failed",
       failure: {
         category: "not-found",
-        message: "Code directory is unavailable inside this checkout.",
+        message: "Directory is unavailable inside this checkout.",
       },
     });
   });

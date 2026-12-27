@@ -151,17 +151,17 @@ export function createWorkSideTaskReportDeliveryPort(input: {
       }
       const delivery = reportMark(reports);
       if (!input.isEnabled()) {
-        return { kind: "deferred", detail: "Work is turned off on this host." };
+        return { kind: "deferred", detail: "Folder threads are turned off on this host." };
       }
       const thread = input.readThread(decodeWorkThreadId(parentThreadId));
       if (thread === undefined || threadIsGone(thread)) {
-        return { kind: "refused", detail: "The parent Work thread is gone." };
+        return { kind: "refused", detail: "The parent thread is gone." };
       }
       if (thread.bindingRevisionId === undefined) {
-        return { kind: "deferred", detail: "The parent has no current Work binding." };
+        return { kind: "deferred", detail: "The parent thread no longer has a linked folder." };
       }
       if (thread.completionConfirmed === true) {
-        return { kind: "deferred", detail: "The parent Work thread is marked Done." };
+        return { kind: "deferred", detail: "The parent thread is marked Done." };
       }
       try {
         const result = await input.startFirstTurn(ROUTINE_HOST_SCOPE_ID, {
@@ -194,12 +194,12 @@ export function createWorkSideTaskReportDeliveryPort(input: {
         if (error instanceof WorkTurnServiceError && error.failure.category === "stale") {
           return {
             kind: "deferred",
-            detail: "The parent Work thread is mid-turn.",
+            detail: "The parent thread is mid-turn.",
             parentRunning: true,
           };
         }
         if (input.readThread(thread.id)?.completionConfirmed === true) {
-          return { kind: "deferred", detail: "The parent Work thread is marked Done." };
+          return { kind: "deferred", detail: "The parent thread is marked Done." };
         }
         return { kind: "deferred", detail: refusalDetail(error) };
       }
@@ -241,17 +241,17 @@ export function createCodeSideTaskReportDeliveryPort(input: {
       const delivery = reportMark(reports);
       const thread = input.readThread(decodeCodeThreadId(parentThreadId));
       if (thread === undefined) {
-        return { kind: "refused", detail: "The parent Code thread is gone." };
+        return { kind: "refused", detail: "The parent thread is gone." };
       }
       if (
         input.stageEvidence === undefined ||
         input.executeOperation === undefined ||
         input.busy(thread.id)
       ) {
-        return { kind: "deferred", detail: "The parent cannot take a Code turn right now." };
+        return { kind: "deferred", detail: "The parent cannot take a turn right now." };
       }
       if (input.compacting?.(thread.id) === true) {
-        return { kind: "deferred", detail: "The parent Code thread's session is being compacted." };
+        return { kind: "deferred", detail: "The parent thread's session is being compacted." };
       }
       try {
         const prompt = await input.stageEvidence(
@@ -316,7 +316,7 @@ export function createChatSideTaskReportDeliveryPort(input: {
       const threadId = decodeChatThreadId(parentThreadId);
       const parent = input.readThread(threadId);
       if (parent === undefined || threadIsGone(parent)) {
-        return { kind: "refused", detail: "The parent Chat thread is gone." };
+        return { kind: "refused", detail: "The parent thread is gone." };
       }
       try {
         const thread = input.chat.read(threadId).thread;
@@ -337,7 +337,7 @@ export function createChatSideTaskReportDeliveryPort(input: {
         if (error instanceof ChatServiceError && error.failure.category === "stale") {
           return {
             kind: "deferred",
-            detail: "The parent Chat thread changed; trying again.",
+            detail: "The parent thread changed. Trying again.",
             parentRunning: true,
           };
         }

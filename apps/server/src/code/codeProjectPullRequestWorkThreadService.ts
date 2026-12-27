@@ -341,7 +341,7 @@ export class CodeProjectPullRequestWorkThreadService {
       return {
         status: "refused",
         reason: "no-model",
-        message: "Connect a model on this computer before starting a Code thread.",
+        message: "Connect a model on this computer before starting a thread.",
       };
     }
 

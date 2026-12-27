@@ -428,7 +428,7 @@ describe("usage-resume ports", () => {
 
     await expect(ports.work.dispatch(record())).resolves.toEqual({
       kind: "refused",
-      detail: "Work is turned off on this host.",
+      detail: "Folder threads are turned off on this host.",
     });
     expect(startFirstTurn).not.toHaveBeenCalled();
   });
@@ -455,7 +455,7 @@ describe("usage-resume ports", () => {
 
     await expect(ports.work.inspect(record())).resolves.toEqual({
       kind: "invalid",
-      detail: "The Work thread was marked Done.",
+      detail: "The thread was marked Done.",
     });
     markedDone = false;
     await expect(ports.work.inspect(record())).resolves.toEqual({ kind: "ready" });
@@ -477,7 +477,7 @@ describe("usage-resume ports", () => {
 
     await expect(ports.work.dispatch(record())).resolves.toEqual({
       kind: "deferred",
-      detail: "The Work thread was marked Done.",
+      detail: "The thread was marked Done.",
     });
   });
 

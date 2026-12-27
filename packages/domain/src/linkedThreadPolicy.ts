@@ -113,7 +113,7 @@ function scopeProjectId(scope: LinkedThreadScope): string | null | undefined {
 
 function assertScopeIsExecutable(scope: LinkedThreadScope): void {
   if (scope.workspace.kind === "code-worktree" && !scope.workspace.verified) {
-    reject("invalid-scope", "A linked Code worktree must be verified before admission.");
+    reject("invalid-scope", "A linked worktree must be verified before admission.");
   }
 }
 
@@ -255,11 +255,11 @@ function assertModeAuthorityCeiling(authority: AgentRunAuthority, scope: LinkedT
   if (scope.mode === "chat" && (authority.filesystem || authority.shell || authority.git)) {
     reject(
       "authority-widening",
-      "Chat linked threads cannot receive filesystem, shell, or Git authority.",
+      "A linked text conversation cannot receive filesystem, shell or Git access.",
     );
   }
   if (scope.mode === "work" && (authority.shell || authority.git)) {
-    reject("authority-widening", "Work linked threads cannot receive shell or Git authority.");
+    reject("authority-widening", "Linked folder threads cannot receive shell or Git access.");
   }
   if (
     workspace.kind === "chat-virtual" &&
@@ -268,7 +268,7 @@ function assertModeAuthorityCeiling(authority: AgentRunAuthority, scope: LinkedT
   ) {
     reject(
       "authority-widening",
-      "Unprojected Chat linked threads cannot persist permissions at Project scope.",
+      "A thread outside a Project cannot save permissions for a Project.",
     );
   }
 }

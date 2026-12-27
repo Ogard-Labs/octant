@@ -1046,7 +1046,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     // watch) outlives its turn; a turn the runtime starts by itself later is
     // opened through the thread's ordinary admission, below.
     let startCodeRuntimeTurn: RuntimeTurnStarter = () =>
-      Promise.resolve({ status: "refused", message: "Code turns are unavailable on this host." });
+      Promise.resolve({ status: "refused", message: "Turns are unavailable on this host." });
     const runtimeStartedCodeTurns = new Set<string>();
     const projectHookRounds = new Map<string, number>();
     // The live tasks each thread's kept session runs, kept by the host so the
@@ -1779,7 +1779,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
               executeCodeOperation: async (targetWindowId, command, context) => {
                 const execute = boardRouteCodeService.executeOperation;
                 if (execute === undefined) {
-                  throw new Error("Code operation execution is unavailable.");
+                  throw new Error("Operation execution is unavailable.");
                 }
                 return await execute(targetWindowId, command, context);
               },
@@ -1837,7 +1837,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
                         if (stage === undefined || execute === undefined) {
                           return {
                             status: "refused",
-                            message: "Code operation execution is unavailable.",
+                            message: "Operation execution is unavailable.",
                           };
                         }
                         const pending =
@@ -3463,7 +3463,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
               return {
                 status: "refused",
                 reason: "planner-unavailable",
-                message: "The Code Thread Board is unavailable on this host.",
+                message: "The Board is unavailable on this host.",
               };
             }
             // The planner reads the same server-authoritative board read-model
@@ -4445,7 +4445,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
           baseRouteCodeService.stageEvidence === undefined ||
           baseRouteCodeService.executeOperation === undefined
         ) {
-          return { status: "refused", message: "Code turns are unavailable on this host." };
+          return { status: "refused", message: "Turns are unavailable on this host." };
         }
         const staged = await baseRouteCodeService.stageEvidence(
           ROUTINE_HOST_SCOPE_ID,
@@ -4737,7 +4737,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
         baseRouteCodeService.stageEvidence === undefined ||
         baseRouteCodeService.executeOperation === undefined
       ) {
-        return { status: "refused", message: "Code turns are unavailable on this host." };
+        return { status: "refused", message: "Turns are unavailable on this host." };
       }
       const priorId = continuation?.submissionId;
       if (
@@ -4823,7 +4823,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
     // wake-up's; its prompt is never sent, it records why the turn exists.
     startCodeRuntimeTurn = async (key) => {
       if (!key.startsWith("code:")) {
-        return { status: "refused", message: "That session is not a Code thread's." };
+        return { status: "refused", message: "That provider session belongs to another thread." };
       }
       const outcome = await startHostCodeTurn(
         key.slice("code:".length),
@@ -5598,7 +5598,7 @@ export function wireCodeRuntime(deps: CodeRuntimeDependencies) {
       readOperationEvidence: async (windowId, threadId, operationId, contentId) => {
         const read = boardRouteCodeService.readOperationContent;
         if (read === undefined) {
-          throw new Error("Code operation evidence is unavailable.");
+          throw new Error("Operation evidence is unavailable.");
         }
         const evidence = await read(windowId, threadId, operationId, contentId);
         return { text: new TextDecoder().decode(evidence.bytes) };

@@ -1,4 +1,5 @@
 import { sendWithTypedClaim } from "./typedClaim";
+import { threadFailureWords } from "./threadFailureWords";
 import {
   HARNESS_QUESTION_FILES_MEDIA_TYPE,
   decodeChatCitedFileRequest,
@@ -110,7 +111,7 @@ export class ChatClientFailure extends Error {
   readonly status: number | undefined;
 
   constructor(failure: ChatFailure, status?: number) {
-    super(failure.message);
+    super(threadFailureWords(failure.message));
     this.name = "ChatClientFailure";
     this.category = failure.category;
     this.status = status;
@@ -189,7 +190,7 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
       } catch {
         throw new ChatClientFailure({
           category: "invalid",
-          message: "Chat window request is invalid.",
+          message: "The request for this section of the conversation is invalid.",
         });
       }
       const url = new URL(
@@ -209,7 +210,10 @@ export function createChatClient(options: ChatClientOptions): ChatClient {
       // An older host has no window route and answers its plain 404 page.
       if (response.status === 404) {
         throw new ChatClientFailure(
-          { category: "unsupported", message: "This host has no Chat window read." },
+          {
+            category: "unsupported",
+            message: "This host cannot load a section of the conversation.",
+          },
           404,
         );
       }
@@ -457,17 +461,17 @@ function decodeThreadArray(value: unknown): ReadonlyArray<ChatBootstrap["threads
 function unavailable(): ChatClientFailure {
   return new ChatClientFailure({
     category: "unavailable",
-    message: "Octant Chat service is unavailable.",
+    message: "The thread service is unavailable.",
   });
 }
 
 function invalidCommand(): ChatClientFailure {
-  return new ChatClientFailure({ category: "invalid", message: "Chat command is invalid." });
+  return new ChatClientFailure({ category: "invalid", message: "Thread command is invalid." });
 }
 
 function malformedResponse(): ChatClientFailure {
   return new ChatClientFailure({
     category: "unavailable",
-    message: "Chat service returned an invalid response.",
+    message: "The thread service returned an invalid response.",
   });
 }

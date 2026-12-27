@@ -91,7 +91,7 @@ export function createWorkThreadClient(options: WorkThreadClientOptions): WorkTh
     const body: unknown = await response.json().catch(() => ({}));
     if (!response.ok) {
       throw new WorkThreadClientFailure(
-        responseMessage(body, "Work thread bootstrap failed."),
+        responseMessage(body, "Could not load threads."),
         response.status,
       );
     }
@@ -100,7 +100,7 @@ export function createWorkThreadClient(options: WorkThreadClientOptions): WorkTh
       return decodeHostAnswer(WorkThreadBootstrap)(body);
     } catch {
       throw new WorkThreadClientFailure(
-        "Work thread service returned an invalid bootstrap response.",
+        "Thread service returned an invalid bootstrap response.",
         0,
       );
     }
@@ -114,14 +114,14 @@ export function createWorkThreadClient(options: WorkThreadClientOptions): WorkTh
       const body: unknown = await response.json().catch(() => ({}));
       if (!response.ok) {
         throw new WorkThreadClientFailure(
-          responseMessage(body, "Work settings unavailable."),
+          responseMessage(body, "Thread settings are unavailable."),
           response.status,
         );
       }
       try {
         return decodeHostAnswer(WorkSettings)(body);
       } catch {
-        throw new WorkThreadClientFailure("Work thread service returned invalid settings.", 0);
+        throw new WorkThreadClientFailure("Thread service returned invalid settings.", 0);
       }
     },
 
@@ -142,7 +142,7 @@ export function createWorkThreadClient(options: WorkThreadClientOptions): WorkTh
           const body: unknown = await response.json().catch(() => ({}));
           if (!response.ok) {
             throw new WorkThreadClientFailure(
-              responseMessage(body, "Work thread navigation failed."),
+              responseMessage(body, "Could not load thread navigation."),
               response.status,
             );
           }
@@ -150,7 +150,7 @@ export function createWorkThreadClient(options: WorkThreadClientOptions): WorkTh
             return decode(body);
           } catch {
             throw new WorkThreadClientFailure(
-              "Work thread service returned an invalid navigation response.",
+              "Thread service returned an invalid navigation response.",
               0,
             );
           }
@@ -170,12 +170,12 @@ export function createWorkThreadClient(options: WorkThreadClientOptions): WorkTh
           headers: { "x-octant-window-capability": options.windowCapability },
         });
       } catch {
-        throw new WorkThreadClientFailure("Work thread service is unavailable.", 0);
+        throw new WorkThreadClientFailure("Thread service is unavailable.", 0);
       }
       const body: unknown = await response.json().catch(() => ({}));
       if (!response.ok) {
         throw new WorkThreadClientFailure(
-          responseMessage(body, "Archived Work threads failed to load."),
+          responseMessage(body, "Archived threads failed to load."),
           response.status,
         );
       }
@@ -183,7 +183,7 @@ export function createWorkThreadClient(options: WorkThreadClientOptions): WorkTh
         return decodeHostAnswer(WorkArchivedThreads)(body);
       } catch {
         throw new WorkThreadClientFailure(
-          "Work thread service returned an invalid archive response.",
+          "Thread service returned an invalid archive response.",
           0,
         );
       }
@@ -201,22 +201,19 @@ export function createWorkThreadClient(options: WorkThreadClientOptions): WorkTh
           },
         );
       } catch {
-        throw new WorkThreadClientFailure("Work thread service is unavailable.", 0);
+        throw new WorkThreadClientFailure("Thread service is unavailable.", 0);
       }
       const body: unknown = await response.json().catch(() => ({}));
       if (!response.ok) {
         throw new WorkThreadClientFailure(
-          responseMessage(body, "Work thread failed to load."),
+          responseMessage(body, "Could not load the thread."),
           response.status,
         );
       }
       try {
         return decodeHostAnswer(WorkThreadView)(body).thread;
       } catch {
-        throw new WorkThreadClientFailure(
-          "Work thread service returned an invalid thread response.",
-          0,
-        );
+        throw new WorkThreadClientFailure("Thread service returned an invalid thread response.", 0);
       }
     },
 
@@ -239,13 +236,13 @@ export function createWorkThreadClient(options: WorkThreadClientOptions): WorkTh
           body: JSON.stringify(validated),
         });
       } catch {
-        throw new WorkThreadClientFailure("Work thread service is unavailable.", 0);
+        throw new WorkThreadClientFailure("Thread service is unavailable.", 0);
       }
 
       const body: unknown = await response.json().catch(() => ({}));
       if (!response.ok) {
         throw new WorkThreadClientFailure(
-          responseMessage(body, "Work thread command failed."),
+          responseMessage(body, "Thread command failed."),
           response.status,
         );
       }
@@ -254,7 +251,7 @@ export function createWorkThreadClient(options: WorkThreadClientOptions): WorkTh
         return decodeHostAnswer(WorkThreadCommandResult)(body);
       } catch {
         throw new WorkThreadClientFailure(
-          "Work thread service returned an invalid command response.",
+          "Thread service returned an invalid command response.",
           0,
         );
       }
@@ -270,13 +267,13 @@ export function createWorkThreadClient(options: WorkThreadClientOptions): WorkTh
           headers: { "x-octant-window-capability": options.windowCapability },
         });
       } catch {
-        throw new WorkThreadClientFailure("Work thread service is unavailable.", 0);
+        throw new WorkThreadClientFailure("Thread service is unavailable.", 0);
       }
 
       const body: unknown = await response.json().catch(() => ({}));
       if (!response.ok) {
         throw new WorkThreadClientFailure(
-          responseMessage(body, "Work message search is unavailable."),
+          responseMessage(body, "Message search is unavailable."),
           response.status,
         );
       }
@@ -285,7 +282,7 @@ export function createWorkThreadClient(options: WorkThreadClientOptions): WorkTh
         return decodeHostAnswer(WorkTranscriptSearch)(body);
       } catch {
         throw new WorkThreadClientFailure(
-          "Work thread service returned an invalid message search response.",
+          "Thread service returned an invalid message search response.",
           0,
         );
       }
@@ -310,13 +307,13 @@ export function createWorkThreadClient(options: WorkThreadClientOptions): WorkTh
           body: JSON.stringify(validated),
         });
       } catch {
-        throw new WorkThreadClientFailure("Work thread service is unavailable.", 0);
+        throw new WorkThreadClientFailure("Thread service is unavailable.", 0);
       }
 
       const body: unknown = await response.json().catch(() => ({}));
       if (!response.ok) {
         throw new WorkThreadClientFailure(
-          responseMessage(body, "Work Thread Board is unavailable."),
+          responseMessage(body, "The Board is unavailable."),
           response.status,
         );
       }
@@ -324,10 +321,7 @@ export function createWorkThreadClient(options: WorkThreadClientOptions): WorkTh
       try {
         return decodeHostAnswer(WorkBoardView)(body);
       } catch {
-        throw new WorkThreadClientFailure(
-          "Work thread service returned an invalid board response.",
-          0,
-        );
+        throw new WorkThreadClientFailure("Thread service returned an invalid board response.", 0);
       }
     },
 
@@ -352,13 +346,13 @@ export function createWorkThreadClient(options: WorkThreadClientOptions): WorkTh
           },
         );
       } catch {
-        throw new WorkThreadClientFailure("Work coordinator service is unavailable.", 0);
+        throw new WorkThreadClientFailure("Coordinator service is unavailable.", 0);
       }
 
       const body: unknown = await response.json().catch(() => ({}));
       if (!response.ok) {
         throw new WorkThreadClientFailure(
-          responseMessage(body, "Work coordinator state could not be loaded."),
+          responseMessage(body, "Coordinator state could not be loaded."),
           response.status,
         );
       }
@@ -366,10 +360,7 @@ export function createWorkThreadClient(options: WorkThreadClientOptions): WorkTh
       try {
         return decodeHostAnswer(WorkCoordinatorView)(body);
       } catch {
-        throw new WorkThreadClientFailure(
-          "Work coordinator service returned an invalid response.",
-          0,
-        );
+        throw new WorkThreadClientFailure("Coordinator service returned an invalid response.", 0);
       }
     },
 
@@ -395,13 +386,13 @@ export function createWorkThreadClient(options: WorkThreadClientOptions): WorkTh
           },
         );
       } catch {
-        throw new WorkThreadClientFailure("Work coordinator service is unavailable.", 0);
+        throw new WorkThreadClientFailure("Coordinator service is unavailable.", 0);
       }
 
       const body: unknown = await response.json().catch(() => ({}));
       if (!response.ok) {
         throw new WorkThreadClientFailure(
-          responseMessage(body, "Work coordinator command failed."),
+          responseMessage(body, "Coordinator command failed."),
           response.status,
         );
       }
@@ -410,7 +401,7 @@ export function createWorkThreadClient(options: WorkThreadClientOptions): WorkTh
         return decodeHostAnswer(WorkCoordinatorCommandOutcome)(body);
       } catch {
         throw new WorkThreadClientFailure(
-          "Work coordinator service returned an invalid command response.",
+          "Coordinator service returned an invalid command response.",
           0,
         );
       }
@@ -438,13 +429,13 @@ export function createWorkThreadClient(options: WorkThreadClientOptions): WorkTh
           },
         );
       } catch {
-        throw new WorkThreadClientFailure("Work coordinator service is unavailable.", 0);
+        throw new WorkThreadClientFailure("Coordinator service is unavailable.", 0);
       }
 
       const body: unknown = await response.json().catch(() => ({}));
       if (!response.ok) {
         throw new WorkThreadClientFailure(
-          responseMessage(body, "Work coordinator proposal command failed."),
+          responseMessage(body, "Coordinator proposal command failed."),
           response.status,
         );
       }
@@ -453,7 +444,7 @@ export function createWorkThreadClient(options: WorkThreadClientOptions): WorkTh
         return decodeHostAnswer(WorkCoordinatorProposalOutcome)(body);
       } catch {
         throw new WorkThreadClientFailure(
-          "Work coordinator service returned an invalid proposal response.",
+          "Coordinator service returned an invalid proposal response.",
           0,
         );
       }
@@ -471,7 +462,7 @@ function responseMessage(body: unknown, fallback: string): string {
 }
 
 function unavailable(): WorkThreadClientFailure {
-  return new WorkThreadClientFailure("Work thread service is unavailable.", 0);
+  return new WorkThreadClientFailure("Thread service is unavailable.", 0);
 }
 
 function validateLoopbackBaseUrl(baseUrl: string): void {

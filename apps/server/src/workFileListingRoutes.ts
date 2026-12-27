@@ -148,7 +148,7 @@ export function createWorkFileListingRouteHandler(dependencies: WorkFileListingR
     } catch (error) {
       if (error instanceof WindowAuthorityError) {
         return failureResponse(
-          { category: "unauthorized", message: "Work file listing is unauthorized." },
+          { category: "unauthorized", message: "File listing is unauthorized." },
           401,
           origin,
         );
@@ -204,14 +204,14 @@ export function createWorkFileListingRouteHandler(dependencies: WorkFileListingR
       const content = citedHostContent.read(authenticatedWindowId, contentId);
       if (content.status === "unauthorized") {
         return failureResponse(
-          { category: "unauthorized", message: "Work cited file content is unauthorized." },
+          { category: "unauthorized", message: "Cited file content is unauthorized." },
           403,
           origin,
         );
       }
       if (content.status === "unavailable") {
         return failureResponse(
-          { category: "not-found", message: "Work cited file content is unavailable." },
+          { category: "not-found", message: "The cited file is unavailable." },
           404,
           origin,
         );
@@ -242,7 +242,7 @@ export function createWorkFileListingRouteHandler(dependencies: WorkFileListingR
             return failureResponse(
               {
                 category: "unauthorized",
-                message: "Server Work files are read only by the host's own person.",
+                message: "Only the owner can read files on this server.",
               },
               403,
               origin,
@@ -268,10 +268,7 @@ export function createWorkFileListingRouteHandler(dependencies: WorkFileListingR
           dependencies.readThread !== undefined &&
           (thread === undefined || String(thread.projectId) !== String(projectId))
         ) {
-          throw new WorkFileListingRouteRejected(
-            "Work thread is unavailable for this window.",
-            404,
-          );
+          throw new WorkFileListingRouteRejected("Thread is unavailable for this window.", 404);
         }
         const workingRoot =
           thread?.workingFolderId === undefined
@@ -370,7 +367,7 @@ export function createWorkFileListingRouteHandler(dependencies: WorkFileListingR
             const content = citedHostContent.put(authenticatedWindowId, read.bytes);
             if (content === undefined) {
               return failureResponse(
-                { category: "unavailable", message: "Work cited file content is unavailable." },
+                { category: "unavailable", message: "The cited file is unavailable." },
                 503,
                 origin,
               );
@@ -392,7 +389,7 @@ export function createWorkFileListingRouteHandler(dependencies: WorkFileListingR
             const content = citedHostContent.put(authenticatedWindowId, read.bytes);
             if (content === undefined) {
               return failureResponse(
-                { category: "unavailable", message: "Work cited file content is unavailable." },
+                { category: "unavailable", message: "The cited file is unavailable." },
                 503,
                 origin,
               );
@@ -421,7 +418,7 @@ export function createWorkFileListingRouteHandler(dependencies: WorkFileListingR
           );
         }
         return failureResponse(
-          { category: "unavailable", message: "Work cited file resolution is unavailable." },
+          { category: "unavailable", message: "Cited file resolution is unavailable." },
           503,
           origin,
         );
@@ -444,7 +441,7 @@ export function createWorkFileListingRouteHandler(dependencies: WorkFileListingR
             return failureResponse(
               {
                 category: "unauthorized",
-                message: "Server Work files are read only by the host's own person.",
+                message: "Only the owner can read files on this server.",
               },
               403,
               origin,
@@ -485,7 +482,7 @@ export function createWorkFileListingRouteHandler(dependencies: WorkFileListingR
           );
         }
         return failureResponse(
-          { category: "unavailable", message: "Work file listing is unavailable." },
+          { category: "unavailable", message: "File listing is unavailable." },
           503,
           origin,
         );
@@ -507,7 +504,7 @@ export function createWorkFileListingRouteHandler(dependencies: WorkFileListingR
           return failureResponse(
             {
               category: "unauthorized",
-              message: "Server Work files are read only by the host's own person.",
+              message: "Only the owner can read files on this server.",
             },
             403,
             origin,
@@ -550,7 +547,7 @@ export function createWorkFileListingRouteHandler(dependencies: WorkFileListingR
         });
         if (!current())
           return failureResponse(
-            { category: "unauthorized", message: "Work file listing authority changed." },
+            { category: "unauthorized", message: "File listing authority changed." },
             403,
             origin,
           );
@@ -581,7 +578,7 @@ export function createWorkFileListingRouteHandler(dependencies: WorkFileListingR
         );
       }
       return failureResponse(
-        { category: "unavailable", message: "Work file listing is unavailable." },
+        { category: "unavailable", message: "File listing is unavailable." },
         503,
         origin,
       );
@@ -598,11 +595,11 @@ async function loadAccessibleWorkProject(
   const bootstrap = await projects.bootstrap(authenticatedWindowId);
   const accessible = bootstrap.active.find((candidate) => candidate.id === projectId);
   if (accessible === undefined || accessible.type !== "work" || accessible.lifecycle !== "active") {
-    throw new WorkFileListingRouteRejected("Work Project is unavailable for this window.", 404);
+    throw new WorkFileListingRouteRejected("Project is unavailable for this window.", 404);
   }
   const project = persistence.readProject(projectId);
   if (project === undefined || project.type !== "work" || project.lifecycle !== "active") {
-    throw new WorkFileListingRouteRejected("Work Project is unavailable for this window.", 404);
+    throw new WorkFileListingRouteRejected("Project is unavailable for this window.", 404);
   }
   return project;
 }

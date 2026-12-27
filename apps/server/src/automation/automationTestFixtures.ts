@@ -306,7 +306,7 @@ export function automationRunFixture(
  * instead.
  */
 export function unavailableAutomationWorkDispatchPort(
-  reason = "Work first-turn runtime is unavailable for Automation dispatch.",
+  reason = "This host cannot start the automation’s first turn.",
 ): AutomationWorkDispatchPort {
   return {
     available: false,

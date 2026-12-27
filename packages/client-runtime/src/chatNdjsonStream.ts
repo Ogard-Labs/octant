@@ -79,5 +79,5 @@ export async function* iterateChatEventNdjsonBatches(
 }
 
 function malformedNdjson(): ChatNdjsonFailure {
-  return new ChatNdjsonFailure("unavailable", "Chat service returned an invalid response.");
+  return new ChatNdjsonFailure("unavailable", "The thread service returned an invalid response.");
 }

@@ -86,7 +86,7 @@ export function revalidateAutomationAuthority(input: {
   if (snapshot.mode === "code" && !input.facts.codeBindingMatches) {
     return blocked(
       "binding-mismatch",
-      "Code Project binding, checkout, or worktree no longer matches the definition.",
+      "The Project folder, checkout or worktree no longer matches the automation.",
     );
   }
   // Every Work turn holds the shell and Git at its level, and no turn can
@@ -105,11 +105,11 @@ export function revalidateAutomationAuthority(input: {
   ) {
     return blocked(
       "authority-mismatch",
-      "This Work automation was saved without the shell and Git every Work turn now holds. Edit it and choose a profile that grants them to run it again.",
+      "This automation needs shell and Git access. Edit it and choose a profile that grants both to run it again.",
     );
   }
   if (snapshot.mode === "work" && !input.facts.workBindingMatches) {
-    return blocked("binding-mismatch", "Work Project binding no longer matches the definition.");
+    return blocked("binding-mismatch", "The Project folder no longer matches the automation.");
   }
   if (!input.facts.executionProfileMatches) {
     return blocked(

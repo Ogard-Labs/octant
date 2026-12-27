@@ -106,7 +106,7 @@ export function createWorkOverviewRouteHandler(dependencies: WorkOverviewRouteDe
     const bootstrap = await dependencies.projects.bootstrap(authenticatedWindowId);
     const project = bootstrap.active.find((candidate) => candidate.id === projectId);
     if (project === undefined || project.type !== "work") {
-      return failureResponse("Work Project is unavailable for this window.", 404, origin);
+      return failureResponse("Project is unavailable for this window.", 404, origin);
     }
 
     const workflowSource = dependencies.workflows;

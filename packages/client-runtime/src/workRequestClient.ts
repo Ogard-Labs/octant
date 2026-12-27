@@ -113,7 +113,7 @@ async function request<T>(
     response = await fetch(url, init);
   } catch (error) {
     if (init.signal?.aborted === true || isAbortError(error)) throw error;
-    throw unavailable("Octant Work request service is unavailable.");
+    throw unavailable("Octant request service is unavailable.");
   }
   let body: unknown;
   try {
@@ -171,7 +171,7 @@ function invalidCommand(): WorkRequestClientFailure {
 function malformedResponse(): WorkRequestClientFailure {
   return new WorkRequestClientFailure({
     code: "unavailable",
-    message: "Work request service returned an invalid response.",
+    message: "Request service returned an invalid response.",
   });
 }
 

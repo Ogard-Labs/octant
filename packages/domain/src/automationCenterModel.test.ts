@@ -4,6 +4,7 @@ import {
   automationAuthoritySummary,
   automationBlockReasonLabel,
   automationLifecycleLabel,
+  automationModeLabel,
   automationNextRunLabel,
   automationRunStatusLabel,
   automationRunThreadTarget,
@@ -21,6 +22,14 @@ import {
 } from "./automationFixtures";
 
 const definition = automationDefinitionFixture();
+
+it("names the scope of automation settings without asking people to choose a mode", () => {
+  expect((["chat", "work", "code"] as const).map(automationModeLabel)).toEqual([
+    "Text conversations",
+    "Folder threads",
+    "General threads",
+  ]);
+});
 
 function validFormInput(): AutomationDraftFormInput {
   return {
@@ -286,7 +295,7 @@ describe("buildAutomationDraft", () => {
     if (result.kind !== "valid") return;
     expect(result.draft.displayName).toBe("Weekly summary");
     expect(result.draft.deliveryTarget.confirmed).toBe(true);
-    expect(result.draft.deliveryTarget.summary).toBe("Each run starts a new Work thread.");
+    expect(result.draft.deliveryTarget.summary).toBe("Each run starts a new thread.");
     expect(result.draft.deliveryTarget.confirmedBy).toBe(AUTOMATION_UI_TEST_IDS.actor);
     expect(result.draft.deliveryTarget.confirmedAt).toBe(AUTOMATION_UI_TEST_NOW);
     expect(result.draft.deliveryTarget.revision).toBe(1);
@@ -303,9 +312,7 @@ describe("buildAutomationDraft", () => {
     expect(result.kind).toBe("valid");
     if (result.kind !== "valid") return;
     expect(result.draft.deliveryTarget.revision).toBe(4);
-    expect(result.draft.deliveryTarget.summary).toBe(
-      "Each run continues in the selected Work thread.",
-    );
+    expect(result.draft.deliveryTarget.summary).toBe("Each run continues in the selected thread.");
   });
 
   it("refuses a Work routine under a profile without the shell and Git every Work turn holds", () => {
@@ -419,7 +426,7 @@ describe("buildAutomationDraft", () => {
     expect(result.kind).toBe("invalid");
     if (result.kind !== "invalid") return;
     expect(result.issues).toContain(
-      "The selection does not satisfy the automation contract. Match computer, mode, and Project across every choice.",
+      "Choose matching settings for the same computer, Project and thread.",
     );
   });
 });

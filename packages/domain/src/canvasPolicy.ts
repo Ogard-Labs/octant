@@ -1587,8 +1587,8 @@ function validateDesign(
       reject(
         "design-asset-refused",
         asset.source.kind === "project-file"
-          ? `Canvas design ${block.blockId} asset ${id} names a Project file; a Chat Project has no folder, so use a generated image.`
-          : `Canvas design ${block.blockId} asset ${id} names a captured page; Chat keeps no captures for a design, so use a generated image.`,
+          ? `Canvas design ${block.blockId} asset ${id} names a Project file. This Project has no folder. Use a generated image.`
+          : `Canvas design ${block.blockId} asset ${id} names a captured page. This thread keeps no captures. Use a generated image.`,
       );
     }
     if (asset.source.kind === "browser-capture") continue;
@@ -1719,13 +1719,13 @@ function validateImageSource(
   if (block.keptImage !== undefined) {
     reject(
       "image-source-refused",
-      `Canvas image ${block.blockId} names a picture kept from a folder; a Chat Project has no folder, so use a generated image.`,
+      `Canvas image ${block.blockId} names a picture kept from a folder. This Project has no folder. Use a generated image.`,
     );
   }
   if (block.browserCaptureId !== undefined) {
     reject(
       "image-source-refused",
-      `Canvas image ${block.blockId} names a captured page; Chat keeps no captures, so use a generated image.`,
+      `Canvas image ${block.blockId} names a captured page. This thread keeps no captures. Use a generated image.`,
     );
   }
 }

@@ -677,7 +677,7 @@ describe("createAutomationWorkDispatchPort", () => {
   it("maps thread creation failures to typed unavailable/unauthorized/conflict reasons", async () => {
     const threads = createThreads({
       execute: vi.fn(async () => {
-        throw new Error("Work thread host is not authorized.");
+        throw new Error("Thread host is not authorized.");
       }),
     });
     const port = createAutomationWorkDispatchPort({

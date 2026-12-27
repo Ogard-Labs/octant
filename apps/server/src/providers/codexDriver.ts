@@ -213,7 +213,7 @@ export function codexReviewRequest(prompt: string): CodexReviewTarget | undefine
 /** Codex's `/review`, listed among the provider's commands in every composer. */
 const CODEX_REVIEW_COMMAND = {
   name: "review",
-  description: "Codex reviews this checkout and reports its findings (Work and Code)",
+  description: "Codex reviews this checkout and reports its findings",
   argumentHint: "[what to review]",
 } as const;
 
@@ -3313,7 +3313,7 @@ function makeConnection(
       Effect.gen(function* () {
         if (mode === "chat") {
           return yield* Effect.fail(
-            failure("unsupported", "Codex's review runs in Work and Code, which have a Project."),
+            failure("unsupported", "Choose a thread with a Project folder to run a Codex review."),
           );
         }
         const reviewStart = client.reviewStart;

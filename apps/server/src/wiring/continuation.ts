@@ -1203,7 +1203,7 @@ export async function continueWorkTurns(deps: WorkRestartContinuationDependencie
     if (thread?.restartContinuationOff === true) return held("opted-out", HOLD_DETAIL["opted-out"]);
     if (deps.quitByPerson) return held("quit", QUIT_HOLD_DETAIL);
     if (crashLooping.has(threadId)) return held("crash-loop", LOOP_CRASH_LOOP_DETAIL);
-    if (!deps.modeEnabled()) return held("refused", "Work is turned off on this host.");
+    if (!deps.modeEnabled()) return held("refused", "Folder threads are turned off on this host.");
     return undefined;
   };
   const continued: Array<HostRestartRecovery["continued"][number]> = [];
@@ -1273,7 +1273,7 @@ function continueCutOffWorkTurns(deps: WorkRestartContinuationDependencies) {
     uncertainToolCall: (turn) => deps.uncertainToolCall(turn),
     dispatch: async (turn, continuation, prompt) => {
       if (!deps.modeEnabled())
-        return { kind: "refused", detail: "Work is turned off on this host." };
+        return { kind: "refused", detail: "Folder threads are turned off on this host." };
       if (deps.goalLoops.continueAfterRestart(turn.threadId)) return { kind: "dispatched" };
       const thread = deps.readThread(decodeWorkThreadId(turn.threadId));
       if (thread?.bindingRevisionId === undefined)
@@ -1480,7 +1480,7 @@ export function continueCodeTurns(
         routeCodeService.stageEvidence === undefined ||
         routeCodeService.executeOperation === undefined
       )
-        return refused("Code turns are unavailable on this host.");
+        return refused("Turns are unavailable on this host.");
       try {
         const staged = await routeCodeService.stageEvidence(
           ROUTINE_HOST_SCOPE_ID,

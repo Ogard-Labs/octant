@@ -548,7 +548,7 @@ export class CodeOperationSnapshotRequiredError extends Error {
   override readonly name = "CodeOperationSnapshotRequiredError";
   readonly failure: CodeFailure = {
     category: "stale",
-    message: "Code operation replay requires a snapshot.",
+    message: "Operation replay requires a snapshot.",
   };
 
   constructor(
@@ -557,7 +557,7 @@ export class CodeOperationSnapshotRequiredError extends Error {
       { readonly status: "snapshot-required" }
     >["reason"],
   ) {
-    super("Code operation snapshot is required.");
+    super("Operation snapshot is required.");
   }
 }
 
@@ -565,7 +565,7 @@ export class CodeOperationServiceError extends Error {
   override readonly name = "CodeOperationServiceError";
 
   constructor(readonly category: "invalid" | "unauthorized" | "unavailable") {
-    super(`Code operation is ${category}.`);
+    super(`Operation is ${category}.`);
   }
 }
 
@@ -2730,7 +2730,7 @@ export class CodeOperationService {
       return this.#failed(
         command.operationId,
         "unauthorized",
-        "This provider or model is not allowed by this Code Project's provider policy.",
+        "This provider or model is not allowed by this Project's provider policy.",
       );
     }
 
@@ -2738,7 +2738,7 @@ export class CodeOperationService {
       return this.#failed(
         command.operationId,
         "unauthorized",
-        "Code turn admission is no longer current.",
+        "Turn admission is no longer current.",
         "refused",
       );
     }
@@ -2767,9 +2767,7 @@ export class CodeOperationService {
       result = this.#failed(
         command.operationId,
         gate,
-        gate === "waiting"
-          ? "Code operation requires approval."
-          : "Code operation is unauthorized.",
+        gate === "waiting" ? "Operation requires approval." : "Operation is unauthorized.",
       );
       if (gate === "waiting") {
         const alreadyWaiting = replay.frames.some(
@@ -2802,7 +2800,7 @@ export class CodeOperationService {
         result = this.#failed(
           command.operationId,
           "unavailable",
-          "Code checkout authority is unavailable.",
+          "Checkout authority is unavailable.",
         );
       else {
         if (hunkCommand)
@@ -2914,7 +2912,7 @@ export class CodeOperationService {
                 this.#failed(
                   command.operationId,
                   "unauthorized",
-                  "Code turn admission is no longer current.",
+                  "Turn admission is no longer current.",
                   "refused",
                 );
               // A start stopped while it waited for a restore captures no
@@ -3204,7 +3202,7 @@ export class CodeOperationService {
                 console.warn(
                   `Octant code operation ${command.kind} failed unexpectedly: ${(error instanceof Error ? error.message : String(error)).slice(0, 400)}`,
                 );
-                result = this.#failed(command.operationId, category, "Code operation failed.");
+                result = this.#failed(command.operationId, category, "Operation failed.");
               }
               // The refusal came from the person stopping the turn, not from
               // lost authority, so the start reads as a stopped turn.
@@ -3240,7 +3238,7 @@ export class CodeOperationService {
                   result = this.#failed(
                     command.operationId,
                     "unauthorized",
-                    "Code turn admission is no longer current.",
+                    "Turn admission is no longer current.",
                     "refused",
                   );
                 startingTurn.journaled = true;
@@ -3355,25 +3353,19 @@ export class CodeOperationService {
       return this.#failed(
         command.operationId,
         "unauthorized",
-        "This provider or model is not allowed by this Code Project's provider policy.",
+        "This provider or model is not allowed by this Project's provider policy.",
       );
     }
     const root = await this.#options.authority.resolveCheckoutRoot(windowId, thread, checkout);
     if (root === undefined) {
-      return this.#failed(
-        command.operationId,
-        "unavailable",
-        "Code checkout authority is unavailable.",
-      );
+      return this.#failed(command.operationId, "unavailable", "Checkout authority is unavailable.");
     }
     const gate = await this.#authorize(windowId, command, thread, checkout);
     if (gate !== "allow") {
       return this.#failed(
         command.operationId,
         gate === "waiting" ? "waiting" : "unauthorized",
-        gate === "waiting"
-          ? "Code operation requires approval."
-          : "Code operation is unauthorized.",
+        gate === "waiting" ? "Operation requires approval." : "Operation is unauthorized.",
       );
     }
     // A recovered start prepares in the runtime like a new one, so it holds
@@ -3437,7 +3429,7 @@ export class CodeOperationService {
         this.#journalStoppedStart(startingTurn);
         return stopped;
       }
-      return this.#failed(command.operationId, "failed", "Code provider turn recovery failed.");
+      return this.#failed(command.operationId, "failed", "Provider turn recovery failed.");
     } finally {
       if (startingTurn !== undefined) this.#startingTurns.delete(startingTurn);
     }
@@ -5316,10 +5308,10 @@ export class CodeOperationService {
       thread.id !== command.threadId ||
       thread.checkoutId !== command.checkoutId
     ) {
-      return this.#failed(command.operationId, "invalid", "Code thread or checkout is invalid.");
+      return this.#failed(command.operationId, "invalid", "Thread or checkout is invalid.");
     }
     if (!(await this.#options.authority.canAccessProject(windowId, thread.projectId))) {
-      return this.#failed(command.operationId, "unauthorized", "Code thread is unauthorized.");
+      return this.#failed(command.operationId, "unauthorized", "Thread is unauthorized.");
     }
     const replay = this.#replay(command.threadId, command.operationId, 0, 256);
     const recorded = replay.frames.find(
@@ -5388,9 +5380,9 @@ export class CodeOperationService {
       thread.id !== command.threadId ||
       thread.checkoutId !== command.checkoutId
     )
-      return this.#failed(command.operationId, "invalid", "Code thread or checkout is invalid.");
+      return this.#failed(command.operationId, "invalid", "Thread or checkout is invalid.");
     if (!(await this.#options.authority.canAccessProject(windowId, thread.projectId)))
-      return this.#failed(command.operationId, "unauthorized", "Code thread is unauthorized.");
+      return this.#failed(command.operationId, "unauthorized", "Thread is unauthorized.");
     const replay = this.#replay(command.threadId, command.operationId, 0, 256);
     const recorded = replay.frames.find(
       (
@@ -5459,12 +5451,11 @@ export class CodeOperationService {
         ? undefined
         : (this.#options.authority.effectiveThread?.(windowId, storedThread) ?? storedThread);
     if (thread === undefined || thread.id !== command.threadId)
-      return { failure: "invalid", message: "Code thread or checkout is invalid." };
+      return { failure: "invalid", message: "Thread or checkout is invalid." };
     const reach = threadReachesCheckout(thread, command.checkoutId, reachScope);
-    if (!reach.reachable)
-      return { failure: "invalid", message: "Code thread or checkout is invalid." };
+    if (!reach.reachable) return { failure: "invalid", message: "Thread or checkout is invalid." };
     if (!(await this.#options.authority.canAccessProject(windowId, thread.projectId)))
-      return { failure: "unauthorized", message: "Code thread is unauthorized." };
+      return { failure: "unauthorized", message: "Thread is unauthorized." };
     const checkout = this.#options.authority.readCheckout(command.checkoutId);
     if (
       checkout !== undefined &&
@@ -5483,7 +5474,7 @@ export class CodeOperationService {
       checkout.availability !== "available" ||
       thread.lifecycle !== "active"
     )
-      return { failure: "waiting", message: "Code checkout is unavailable." };
+      return { failure: "waiting", message: "Checkout is unavailable." };
     return { thread, checkout };
   }
 
@@ -5814,11 +5805,7 @@ export class CodeOperationService {
           String(this.#options.authority.readThread(thread.id)?.checkoutId) !== String(checkout.id)
         ) {
           this.#options.terminalBrowserGrants?.abandon(command.terminalId);
-          return this.#failed(
-            command.operationId,
-            "invalid",
-            "Code thread or checkout is invalid.",
-          );
+          return this.#failed(command.operationId, "invalid", "Thread or checkout is invalid.");
         }
         const owner: TerminalOwner = {
           windowId: String(windowId),
@@ -9123,7 +9110,7 @@ export class CodeOperationService {
         return this.#failed(
           command.operationId,
           "unavailable",
-          resolved?.message ?? "Selected extension is unavailable for Code on this host.",
+          resolved?.message ?? "This extension is unavailable for this thread on this host.",
           "refused",
         );
       }
@@ -9267,7 +9254,7 @@ export class CodeOperationService {
       return this.#failed(
         command.operationId,
         "unauthorized",
-        "Code turn admission is no longer current.",
+        "Turn admission is no longer current.",
         "refused",
       );
     }
@@ -9367,7 +9354,7 @@ export class CodeOperationService {
         return this.#failed(
           command.operationId,
           "unauthorized",
-          "Code turn admission is no longer current.",
+          "Turn admission is no longer current.",
           "refused",
         );
       }
@@ -10014,7 +10001,7 @@ export class CodeOperationService {
       return this.#failed(
         command.operationId,
         "unauthorized",
-        "Only the host may deliver side-task reports into a Code thread.",
+        "Only the host may deliver side-task reports into a thread.",
       );
     }
     const reports = this.#options.sideTaskReports;
@@ -10114,7 +10101,7 @@ export class CodeOperationService {
         return this.#failed(
           command.operationId,
           "waiting",
-          "The Code parent already has an active turn.",
+          "The parent already has an active turn.",
         );
       return undefined;
     }
@@ -10162,7 +10149,7 @@ export class CodeOperationService {
       return this.#failed(
         command.operationId,
         "unauthorized",
-        `Only the host may deliver a ${delivery.noun} into a Code thread.`,
+        `Only the host may deliver a ${delivery.noun} into a thread.`,
       );
     }
     const history = this.#options.events.historyForThread(command.threadId);
@@ -10212,7 +10199,7 @@ export class CodeOperationService {
         return this.#failed(
           command.operationId,
           "waiting",
-          "The Code parent already has an active turn.",
+          "The parent already has an active turn.",
         );
       // Read again here, after the checkpoint's wait too: a Done mark the
       // person set meanwhile holds the result, where admitting it would
@@ -10221,7 +10208,7 @@ export class CodeOperationService {
         return this.#failed(
           command.operationId,
           "waiting",
-          `The Code thread is marked Done; a ${delivery.noun} waits until it is reopened.`,
+          `This thread is marked Done. Reopen it to receive the ${delivery.noun}.`,
         );
       return undefined;
     }
@@ -10284,7 +10271,7 @@ export class CodeOperationService {
       return this.#failed(
         command.operationId,
         "unauthorized",
-        "Only the host may deliver side-task reports into a Code thread.",
+        "Only the host may deliver side-task reports into a thread.",
       );
     }
     const reports = this.#options.sideTaskReports;
@@ -10367,7 +10354,7 @@ export class CodeOperationService {
         return this.#failed(
           command.operationId,
           "waiting",
-          "The Code parent already has an active turn.",
+          "The parent already has an active turn.",
         );
       return undefined;
     }

@@ -234,7 +234,7 @@ export class WorkPromotionService {
     if (canonicalRoot === undefined || canonicalRoot.length === 0) {
       return failure(
         "unauthorized",
-        "Work canonical root is unavailable; promotion cannot verify context authority.",
+        "The Project folder is unavailable. Octant cannot check access before promotion.",
       );
     }
     const leakage = validatePromotionContextAuthority({
@@ -251,7 +251,7 @@ export class WorkPromotionService {
     if (authority === "deny") {
       return failure(
         "unauthorized",
-        "Promotion authority denied; origin must be Work, target must be Code, Code starts approval-gated, and no Work authority may leak.",
+        "Choose a source folder and a destination that supports checkouts. The new thread must start at Ask first without inheriting file access.",
       );
     }
 
@@ -262,7 +262,7 @@ export class WorkPromotionService {
     if (resolvedRefs.length !== command.selectedContext.artifactRefs.length) {
       return failure(
         "unauthorized",
-        "Selected artifact refs must all resolve to the origin Work Project.",
+        "Selected artifact refs must all resolve to the origin Project.",
       );
     }
 
@@ -316,7 +316,7 @@ export class WorkPromotionService {
       entry.proposal.targetCodeProjectId,
     );
     if (authoritativeDeliveryTarget === undefined) {
-      return failure("unavailable", "The target Code Project has no available Git branch.");
+      return failure("unavailable", "The target Project has no available Git branch.");
     }
     if (!sameDeliveryTarget(authoritativeDeliveryTarget, command.deliveryTarget)) {
       return failure("stale", "The Git branch or remote changed. Reload the project details.");
@@ -345,7 +345,7 @@ export class WorkPromotionService {
     } catch {
       return failure(
         "unavailable",
-        "Linked Code thread could not be created through the authoritative flow.",
+        "Linked thread could not be created through the authoritative flow.",
       );
     }
 

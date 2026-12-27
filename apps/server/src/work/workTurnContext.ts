@@ -114,7 +114,7 @@ export function planWorkTurnContext(input: {
         conversation: "Earlier conversation",
         "current-request": "Current request",
         "workspace-context": "Workspace context",
-        "octant-policy": "Work instructions",
+        "octant-policy": "Thread instructions",
         "person-instructions": "Your instructions",
         "project-instructions": "Project instructions",
         "orchestration-instructions": "Orchestration",
@@ -239,7 +239,7 @@ export function includeWorkToolDefinitions(input: {
         referenceId: policy.referenceId,
       },
       category: "octant-policy",
-      label: "Work instructions",
+      label: "Thread instructions",
       eligibility: {
         providerInstanceId: input.plan.manifest.providerInstanceId,
         status: "eligible",
@@ -328,7 +328,7 @@ function reduceWorkContext(
     return {
       kind: "blocked",
       message:
-        "Work instructions, mentioned files, and prior context exceed the model's input budget. Remove a file mention or start a new thread.",
+        "Instructions, mentioned files and prior context exceed the model’s input limit. Remove a file mention or start a new thread.",
     };
   }
   const included = new Set(reduction.includedEntryIds.map((id) => String(id)));

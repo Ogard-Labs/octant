@@ -225,7 +225,7 @@ describe("createGoalLoopWorkRoundRunner", () => {
 
     expect(outcome).toMatchObject({
       outcome: "failed",
-      detail: "Work turn ended without a settled state the loop could read.",
+      detail: "Turn ended without a settled state the loop could read.",
     });
   });
 
@@ -253,7 +253,7 @@ describe("createGoalLoopWorkRoundRunner", () => {
         // asks the admission predicate again just before admitting.
         workOn = false;
         if (options?.admissionCurrent?.() === false) {
-          throw new Error("Work turn admission is no longer current.");
+          throw new Error("Turn admission is no longer current.");
         }
         return acceptedTurn("77777777-0000-4000-8000-000000000001", "completed");
       }),
@@ -263,7 +263,7 @@ describe("createGoalLoopWorkRoundRunner", () => {
 
     expect(outcome).toMatchObject({
       outcome: "failed",
-      detail: "Work turn admission is no longer current.",
+      detail: "Turn admission is no longer current.",
     });
   });
 

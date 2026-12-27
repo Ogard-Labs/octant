@@ -59,7 +59,7 @@ const SECRET_FAILURE_MESSAGES: Readonly<Record<ThreadSecretFailure, string>> = {
   "invalid-reference": "That secret reference is invalid.",
   "refused-by-strict": "Strict does not allow that secret's lifetime here.",
   "lifetime-not-offered": "That secret's lifetime is not allowed here.",
-  "unsupported-mode": "Chat threads do not hold thread secrets.",
+  "unsupported-mode": "This thread cannot hold secrets.",
   "other-purpose": "That secret was asked for another use. Ask for it again.",
   "origin-mismatch": "That secret is bound to another site.",
 };
@@ -870,8 +870,7 @@ export function createComputerUseToolService(options: {
         "unsupported",
         "Typing a thread secret is not supported on disposable desktops.",
       );
-    if (owner.mode === "chat")
-      return refused("unsupported", "Chat threads do not hold thread secrets.");
+    if (owner.mode === "chat") return refused("unsupported", "This thread cannot hold secrets.");
     const authority = options.authority(owner);
     if (
       !options.settings().enabled ||

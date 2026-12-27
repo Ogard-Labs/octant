@@ -214,9 +214,9 @@ describe("AggregateHeadsProjection", () => {
       }
       expect(failure).toBeInstanceOf(JournalWriteFailed);
       expect(failure).toMatchObject({ reason: "disk-full" });
-      expect(
-        persistenceFailureMessage(failure, "Chat persistence is temporarily unavailable."),
-      ).toBe(DISK_FULL_MESSAGE);
+      expect(persistenceFailureMessage(failure, "Thread storage is temporarily unavailable.")).toBe(
+        DISK_FULL_MESSAGE,
+      );
       expect(DISK_FULL_MESSAGE).toContain("disk is full");
       for (const table of [
         "event_journal",

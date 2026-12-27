@@ -115,7 +115,7 @@ function workspaceKindFor(
   if (role !== "implementation" && role !== "review") {
     throw new AgentRunControlRefused(
       "unsupported",
-      "Code children are limited to implementation or review roles.",
+      "Subagents in this thread can only implement or review changes.",
     );
   }
   return "code-worktree";

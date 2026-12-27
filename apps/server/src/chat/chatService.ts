@@ -2202,7 +2202,7 @@ export class ChatService {
     if (trimmed.length > MAX_CHAT_TRANSCRIPT_SEARCH_QUERY_LENGTH) {
       throw new ChatServiceError({
         category: "invalid",
-        message: "Chat transcript search query is too long.",
+        message: "Transcript search query is too long.",
       });
     }
     const hidden = new Set(this.#hiddenThreadIds());
@@ -2301,7 +2301,7 @@ export class ChatService {
     if (read.kind === "stale") {
       throw new ChatServiceError({
         category: "stale",
-        message: "That Chat message is no longer part of this conversation.",
+        message: "That message is no longer part of this conversation.",
       });
     }
     return {
@@ -2648,7 +2648,7 @@ export class ChatService {
         default:
           throw new ChatServiceError({
             category: "invalid",
-            message: "Chat command is not supported.",
+            message: "This thread does not support that command.",
           });
       }
     } catch (error) {
@@ -2689,7 +2689,7 @@ export class ChatService {
     if (existing !== undefined && String(existing.thread_id) !== String(threadId)) {
       throw new ChatServiceError({
         category: "invalid",
-        message: "Chat attachment ID is already owned by another thread.",
+        message: "Attachment ID is already owned by another thread.",
       });
     }
     // The same file again under the same id is one upload whose answer was
@@ -2765,14 +2765,14 @@ export class ChatService {
     if (row === undefined) {
       throw new ChatServiceError({
         category: "invalid",
-        message: "Chat attachment was not found.",
+        message: "Attachment was not found.",
       });
     }
     const metadata = decodeChatAttachment(JSON.parse(row.attachment_json));
     if (String(metadata.threadId) !== String(threadId) || metadata.status !== "finalized") {
       throw new ChatServiceError({
         category: "invalid",
-        message: "Chat attachment is not available.",
+        message: "Attachment is not available.",
       });
     }
     const bytes = await this.#attachmentStore.read({
@@ -2808,14 +2808,14 @@ export class ChatService {
       if (row === undefined) {
         throw new ChatServiceError({
           category: "invalid",
-          message: "Chat attachment was not found.",
+          message: "Attachment was not found.",
         });
       }
       const attachment = decodeChatAttachment(JSON.parse(row.attachment_json));
       if (String(attachment.threadId) !== String(threadId)) {
         throw new ChatServiceError({
           category: "invalid",
-          message: "Chat attachment is not available.",
+          message: "Attachment is not available.",
         });
       }
       if (attachment.status === "purged") return attachment;
@@ -2829,7 +2829,7 @@ export class ChatService {
         throw new ChatServiceError({
           category: "invalid",
           message:
-            "Sent Chat attachments are durable conversation evidence and cannot be discarded.",
+            "Attachments to sent messages are part of the conversation and cannot be discarded.",
         });
       }
       const purged = decodeChatAttachment({ ...attachment, status: "purged" });
@@ -2937,7 +2937,7 @@ export class ChatService {
     if (thread.lifecycle !== "deleting") {
       throw new ChatServiceError({
         category: "invalid",
-        message: "Chat thread is not awaiting purge.",
+        message: "Thread is not awaiting purge.",
       });
     }
     const pending = this.#persistence.readPendingChatPurges();
@@ -3484,7 +3484,7 @@ export class ChatService {
         if (instance === undefined || !instance.enabled) {
           throw new ChatServiceError({
             category: "unavailable",
-            message: "The default Chat provider is unavailable.",
+            message: "The default provider for text conversations is unavailable.",
           });
         }
         const probe = await this.#probeProvider(
@@ -3500,14 +3500,14 @@ export class ChatService {
           if (!modelAvailable) {
             throw new ChatServiceError({
               category: probe.readiness === "unauthenticated" ? "unauthorized" : "unavailable",
-              message: "The default Chat provider is not ready.",
+              message: "The default provider for text conversations is not ready.",
             });
           }
         }
         if (!probe.models.some((model) => model.id === selectedModelId)) {
           throw new ChatServiceError({
             category: "invalid",
-            message: "The default Chat model is unavailable.",
+            message: "The default model for text conversations is unavailable.",
           });
         }
         selectedProbe = probe;
@@ -3515,7 +3515,8 @@ export class ChatService {
       if (command.defaultResearchEnabled && selectedProbe === undefined) {
         throw new ChatServiceError({
           category: "unavailable",
-          message: "Configure a default Chat provider and model before enabling research.",
+          message:
+            "Choose a default provider and model for text conversations before enabling research.",
         });
       }
       const webSearchReady = this.#webSearchReady(searxngBaseUrl);
@@ -3538,7 +3539,7 @@ export class ChatService {
                 route.reason === "native-research-unsupported"
                   ? "unsupported"
                   : "unavailable",
-              message: "Default Chat research is unavailable for the selected routing.",
+              message: "The selected provider cannot use the default research settings.",
             }),
           );
         }
@@ -3551,7 +3552,7 @@ export class ChatService {
         if (fallbackInstance === undefined || !fallbackInstance.enabled) {
           throw new ChatServiceError({
             category: "unavailable",
-            message: "The Chat fallback provider is unavailable.",
+            message: "The fallback provider is unavailable.",
           });
         }
         // Reuse a probe already taken for this instance (the default provider)
@@ -3568,7 +3569,7 @@ export class ChatService {
         ) {
           throw new ChatServiceError({
             category: "invalid",
-            message: "The Chat fallback model is unavailable.",
+            message: "The fallback model is unavailable.",
           });
         }
       }
@@ -3783,7 +3784,7 @@ export class ChatService {
                   : targetProbe.readiness === "incompatible"
                     ? "unsupported"
                     : "unavailable",
-              message: "Selected provider is not ready for Chat.",
+              message: "The selected provider is not ready for this thread.",
             }),
           );
         }
@@ -3925,7 +3926,7 @@ export class ChatService {
     } else {
       throw new ChatServiceError({
         category: "invalid",
-        message: "Chat command is not supported.",
+        message: "This thread does not support that command.",
       });
     }
     this.#persistence.journal.append({
@@ -4077,7 +4078,7 @@ export class ChatService {
               decodeChatFailure({
                 category: "invalid",
                 message:
-                  "Chat submission identity was reused for a different message, continuation choice or Side Chat reference.",
+                  "This submission ID was already used for a different message, continuation choice or Side Chat reference.",
               }),
             );
           }
@@ -4202,7 +4203,7 @@ export class ChatService {
         await prepared.appManagedTools?.close?.().catch(() => undefined);
         throw new ChatServiceError({
           category: "unauthorized",
-          message: "Queued Chat admission was revoked during preparation.",
+          message: "This message lost permission to run while it was being prepared.",
         });
       }
       // A person sending a new turn moves past any orphaned waiting question
@@ -4315,7 +4316,7 @@ export class ChatService {
         throw new ChatServiceError(
           decodeChatFailure({
             category: "unsupported",
-            message: "This host does not deliver subagent results into Chat.",
+            message: "This host cannot deliver subagent results to this thread.",
           }),
         );
       }
@@ -4538,7 +4539,7 @@ export class ChatService {
           throw new ChatServiceError(
             decodeChatFailure({
               category: "unsupported",
-              message: "This host does not deliver side-task reports into Chat.",
+              message: "This host cannot deliver side-task reports to this thread.",
             }),
           );
         }
@@ -4586,8 +4587,7 @@ export class ChatService {
           throw new ChatServiceError(
             decodeChatFailure({
               category: "waiting",
-              message:
-                "The Chat thread is marked Done; a helper's question waits until it is reopened.",
+              message: "This thread is marked Done. Reopen it to answer the helper’s question.",
             }),
           );
         if (questions?.pending(String(command.threadId), command.requests) !== true)
@@ -4794,7 +4794,7 @@ export class ChatService {
       throw new ChatServiceError(
         decodeChatFailure({
           category: "unsupported",
-          message: "This host does not deliver side-task reports into Chat.",
+          message: "This host cannot deliver side-task reports to this thread.",
         }),
       );
     }
@@ -4867,7 +4867,7 @@ export class ChatService {
     if (first === undefined) {
       throw new ChatServiceError({
         category: "invalid",
-        message: "Chat turn is not part of the active conversation.",
+        message: "Turn is not part of the active conversation.",
       });
     }
     const timestamp = decodeTimestamp(this.#clock());
@@ -4927,7 +4927,7 @@ export class ChatService {
     if (carried === undefined) {
       throw new ChatServiceError({
         category: "invalid",
-        message: "Chat turn is not part of the active conversation.",
+        message: "Turn is not part of the active conversation.",
       });
     }
     const branchThreadId = command.branchThreadId ?? decodeChatThreadId(this.#uuid());
@@ -4954,7 +4954,7 @@ export class ChatService {
       if (userContent === undefined) {
         throw new ChatServiceError({
           category: "unavailable",
-          message: "Chat turn content is unavailable.",
+          message: "Turn content is unavailable.",
         });
       }
       const originalInputs = [
@@ -5404,11 +5404,10 @@ export class ChatService {
     readonly record: Exclude<ChatAttemptHandoff, AccountMoveSessionHandoff>;
     readonly selection: Extract<AgentRunParentContextSelection, { readonly status: "available" }>;
   } {
-    const subject = { thread: "Chat", cause: reason === "branch" ? "branch" : "switch" } as const;
     const refuse = (why: ConversationHandoffRefusal): never => {
       throw new ChatServiceError({
         category: "unavailable",
-        message: conversationHandoffRefusalMessage(why, subject),
+        message: conversationHandoffRefusalMessage(why, reason === "branch" ? "branch" : "switch"),
       });
     };
     let selection: AgentRunParentContextSelection;
@@ -5562,7 +5561,7 @@ export class ChatService {
       if (turn === undefined || attempt === undefined) {
         throw new ChatServiceError({
           category: "invalid",
-          message: "Chat attempt was not found.",
+          message: "Attempt was not found.",
         });
       }
       if (chatTurnsThrough(view.turns, command.turnId) === undefined) {
@@ -5570,7 +5569,7 @@ export class ChatService {
         // already replaced, against a conversation that no longer leads to it.
         throw new ChatServiceError({
           category: "invalid",
-          message: "Chat turn is not part of the active conversation.",
+          message: "Turn is not part of the active conversation.",
         });
       }
       let providerOwned = false;
@@ -5596,7 +5595,7 @@ export class ChatService {
         throw new ChatServiceError({
           category: "unsupported",
           message:
-            "This provider-owned Chat task can only retry its active tail. Send a correction as a new message to keep the same session.",
+            "Only the last message can be retried in this provider session. Send a correction as a new message to keep the same session.",
         });
       }
       if (
@@ -5618,7 +5617,7 @@ export class ChatService {
         throw new ChatServiceError(
           decodeChatFailure({
             category: "unavailable",
-            message: "Chat turn content is unavailable.",
+            message: "Turn content is unavailable.",
           }),
         );
       }
@@ -5768,7 +5767,7 @@ export class ChatService {
     if (turn === undefined || attempt === undefined) {
       throw new ChatServiceError({
         category: "invalid",
-        message: "Chat attempt was not found.",
+        message: "Attempt was not found.",
       });
     }
     const latestTurn = view.turns.at(-1);
@@ -5979,13 +5978,13 @@ export class ChatService {
       if (turn === undefined || attempt === undefined) {
         throw new ChatServiceError({
           category: "invalid",
-          message: "Chat attempt was not found.",
+          message: "Attempt was not found.",
         });
       }
       if (chatTurnsThrough(view.turns, command.turnId) === undefined) {
         throw new ChatServiceError({
           category: "invalid",
-          message: "Chat turn is not part of the active conversation.",
+          message: "Turn is not part of the active conversation.",
         });
       }
       let providerOwned = false;
@@ -6006,7 +6005,7 @@ export class ChatService {
         throw new ChatServiceError({
           category: "unsupported",
           message:
-            "This provider-owned Chat task can only resume its active tail. Send a correction as a new message to keep the same session.",
+            "Only the last message can be resumed in this provider session. Send a correction as a new message to keep the same session.",
         });
       }
       if (attempt.outcome !== "waiting" && attempt.outcome !== "interrupted") {
@@ -6021,7 +6020,7 @@ export class ChatService {
         throw new ChatServiceError(
           decodeChatFailure({
             category: "invalid",
-            message: "Chat attempt has no provider resume cursor.",
+            message: "Attempt has no provider resume cursor.",
           }),
         );
       }
@@ -6051,7 +6050,7 @@ export class ChatService {
         throw new ChatServiceError(
           decodeChatFailure({
             category: "unavailable",
-            message: "Chat turn content is unavailable.",
+            message: "Turn content is unavailable.",
           }),
         );
       }
@@ -6209,7 +6208,7 @@ export class ChatService {
     if (attempt === undefined) {
       throw new ChatServiceError({
         category: "invalid",
-        message: "Chat attempt was not found.",
+        message: "Attempt was not found.",
       });
     }
     const controller = this.#turns.current(thread.id, command.attemptId);
@@ -6253,12 +6252,12 @@ export class ChatService {
       String(command.attemptId),
     );
     if (attempt === undefined) {
-      throw new ChatServiceError({ category: "invalid", message: "Chat attempt was not found." });
+      throw new ChatServiceError({ category: "invalid", message: "Attempt was not found." });
     }
     if (attempt.outcome !== "queued" && attempt.outcome !== "streaming") {
       throw new ChatServiceError({
         category: "invalid",
-        message: "Only a running Chat turn can be force-stopped.",
+        message: "Only a running turn can be force-stopped.",
       });
     }
     const attemptId = String(command.attemptId);
@@ -6374,7 +6373,7 @@ export class ChatService {
       ) {
         throw new ChatServiceError({
           category: "invalid",
-          message: "Chat attempt has no open question by that identity.",
+          message: "Attempt has no open question by that identity.",
         });
       }
       if (
@@ -7033,7 +7032,7 @@ export class ChatService {
         throw new ChatServiceError({
           category: "unavailable",
           message:
-            "This Chat task's native session cannot be recovered under the selected provider and model. Its history has been preserved.",
+            "The selected provider and model cannot resume this thread’s session. Its history is preserved.",
         });
       }
       let nativeSession = sessionDecision.kind === "continue-session" ? sessionPrevious : undefined;
@@ -7935,7 +7934,8 @@ export class ChatService {
     ) {
       throw new ChatServiceError({
         category: "unavailable",
-        message: "Configure a default Chat provider and model before creating a conversation.",
+        message:
+          "Choose a default provider and model for text conversations before starting a conversation.",
       });
     }
     return projected.settings as ConfiguredChatSettings;
@@ -8183,20 +8183,20 @@ export class ChatService {
       if (row === undefined) {
         throw new ChatServiceError({
           category: "invalid",
-          message: "Chat attachment was not found.",
+          message: "Attachment was not found.",
         });
       }
       const metadata = decodeChatAttachment(JSON.parse(row.attachment_json));
       if (String(metadata.threadId) !== String(threadId)) {
         throw new ChatServiceError({
           category: "invalid",
-          message: "Chat attachment is not available.",
+          message: "Attachment is not available.",
         });
       }
       if (metadata.status !== "finalized") {
         throw new ChatServiceError({
           category: "invalid",
-          message: "Chat attachment is not available.",
+          message: "Attachment is not available.",
         });
       }
       const bytes = await this.#attachmentStore.read({
@@ -8378,7 +8378,7 @@ export class ChatService {
           researchRoute.reason === "native-research-unsupported"
             ? "unsupported"
             : "unavailable",
-        message: "Chat research is unavailable for the selected routing.",
+        message: "Research is unavailable for the selected routing.",
       }),
     );
   }
@@ -8423,7 +8423,7 @@ export class ChatService {
       throw new ChatServiceError(
         decodeChatFailure({
           category: "unavailable",
-          message: "Selected Chat model is unavailable.",
+          message: "Selected model is unavailable.",
         }),
       );
     }
@@ -8436,7 +8436,7 @@ export class ChatService {
       throw new ChatServiceError(
         decodeChatFailure({
           category: "unsupported",
-          message: `Selected Chat model no longer offers ${unsupported
+          message: `The selected model no longer offers ${unsupported
             .map(({ optionId, value }) => `${optionId}=${value}`)
             .join(", ")}. Choose an available option before sending.`,
         }),
@@ -8567,7 +8567,7 @@ export class ChatService {
       if (content === undefined) {
         throw new ChatServiceError({
           category: "unavailable",
-          message: "Chat context content is unavailable.",
+          message: "The context for this thread is unavailable.",
         });
       }
       return content;
@@ -9461,7 +9461,7 @@ export class ChatService {
                   catch: () =>
                     decodeChatFailure({
                       category: "unavailable",
-                      message: "Chat attempt persistence failed.",
+                      message: "This attempt could not be saved.",
                     }),
                 }),
               persistAppendedResponse: (attempt, responseRef) =>
@@ -9470,7 +9470,7 @@ export class ChatService {
                   catch: () =>
                     decodeChatFailure({
                       category: "unavailable",
-                      message: "Chat attempt persistence failed.",
+                      message: "This attempt could not be saved.",
                     }),
                 }),
               persistToolStep: (attempt, step) =>
@@ -9479,7 +9479,7 @@ export class ChatService {
                   catch: () =>
                     decodeChatFailure({
                       category: "unavailable",
-                      message: "Chat attempt persistence failed.",
+                      message: "This attempt could not be saved.",
                     }),
                 }),
               persistLoopNotice: (attempt, notice) =>
@@ -9488,7 +9488,7 @@ export class ChatService {
                   catch: () =>
                     decodeChatFailure({
                       category: "unavailable",
-                      message: "Chat attempt persistence failed.",
+                      message: "This attempt could not be saved.",
                     }),
                 }),
               persistStallNotice: (attempt, notice) =>
@@ -9497,7 +9497,7 @@ export class ChatService {
                   catch: () =>
                     decodeChatFailure({
                       category: "unavailable",
-                      message: "Chat attempt persistence failed.",
+                      message: "This attempt could not be saved.",
                     }),
                 }),
               toolStepLimit,
@@ -9507,7 +9507,7 @@ export class ChatService {
                   catch: () =>
                     decodeChatFailure({
                       category: "unavailable",
-                      message: "Chat provider failure could not be persisted.",
+                      message: "The provider error could not be saved.",
                     }),
                 }),
               persistResponse: (text) =>
@@ -9520,7 +9520,7 @@ export class ChatService {
                   catch: () =>
                     decodeChatFailure({
                       category: "failed",
-                      message: "Chat transcript content is invalid.",
+                      message: "The transcript content is invalid.",
                     }),
                 }),
               persistCitation: (event, backend) =>
@@ -9570,7 +9570,7 @@ export class ChatService {
                   catch: () =>
                     decodeChatFailure({
                       category: "unavailable",
-                      message: "Chat citation persistence failed.",
+                      message: "The citation could not be saved.",
                     }),
                 }),
             }),
@@ -10165,7 +10165,7 @@ export class ChatService {
     if (thread.lifecycle !== "active") {
       throw new ChatServiceError({
         category: "invalid",
-        message: `Chat thread is ${thread.lifecycle}.`,
+        message: `This thread is ${thread.lifecycle}.`,
       });
     }
     const aggregateVersion = readAggregateVersion(
@@ -10431,7 +10431,7 @@ export class ChatService {
     if (hasAttemptInFlight(view) || this.#turns.active.has(String(threadId))) {
       throw new ChatServiceError({
         category: "waiting",
-        message: "A Chat response is already running for this thread.",
+        message: "A response is already running for this thread.",
       });
     }
   }
@@ -10541,7 +10541,7 @@ export class ChatService {
       throw new ChatServiceError(
         decodeChatFailure({
           category: "stale",
-          message: "Chat thread changed; reload and retry.",
+          message: "Thread changed. Reload and try again.",
         }),
       );
     }
@@ -10556,7 +10556,7 @@ export class ChatService {
     if (!this.#isActiveChatProject(projectId)) {
       throw new ChatServiceError({
         category: "invalid",
-        message: "Chat project membership is invalid.",
+        message: "This Project is unavailable for this thread.",
       });
     }
   }
@@ -10589,7 +10589,7 @@ export class ChatService {
     if (!settings.chatEnabled) {
       throw new ChatServiceError({
         category: "unavailable",
-        message: "Chat mode is disabled.",
+        message: "Text conversations are turned off.",
       });
     }
   }
@@ -10682,7 +10682,7 @@ export class ChatService {
       return new ChatServiceError(
         decodeChatFailure({
           category: "stale",
-          message: "Chat thread changed; reload and retry.",
+          message: "Thread changed. Reload and try again.",
         }),
       );
     }
@@ -10690,14 +10690,14 @@ export class ChatService {
       return new ChatServiceError(
         decodeChatFailure({
           category: "unavailable",
-          message: persistenceFailureMessage(error, "Chat persistence is temporarily unavailable."),
+          message: persistenceFailureMessage(error, "Thread storage is temporarily unavailable."),
         }),
       );
     }
     return new ChatServiceError(
       decodeChatFailure({
         category: "unavailable",
-        message: "Chat service is unavailable.",
+        message: "The thread service is unavailable.",
       }),
     );
   }
@@ -10706,7 +10706,7 @@ export class ChatService {
     return new ChatServiceError(
       decodeChatFailure({
         category: "unavailable",
-        message: "Chat service is unavailable.",
+        message: "The thread service is unavailable.",
       }),
     );
   }

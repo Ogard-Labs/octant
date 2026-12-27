@@ -247,7 +247,7 @@ export class WorkRequestRuntime {
               return this.#interruptProviderWait(input.sessionId).pipe(
                 Effect.andThen(
                   Effect.fail(
-                    requestRuntimeFailure(`Work request could not be recorded: ${result.message}`),
+                    requestRuntimeFailure(`Could not record the request. ${result.message}`),
                   ),
                 ),
               );
@@ -262,9 +262,7 @@ export class WorkRequestRuntime {
         if (result.status === "ok") return Effect.void;
         return this.#interruptProviderWait(input.sessionId).pipe(
           Effect.andThen(
-            Effect.fail(
-              requestRuntimeFailure(`Work request could not be recorded: ${result.message}`),
-            ),
+            Effect.fail(requestRuntimeFailure(`Could not record the request. ${result.message}`)),
           ),
         );
       }),
@@ -462,7 +460,7 @@ export class WorkRequestRuntime {
     if (sessionId === undefined) {
       return {
         status: "unavailable",
-        message: "No active Work provider session is available to review the proposed plan.",
+        message: "No active provider session is available to review the proposed plan.",
       };
     }
     if (input.signal?.aborted) return { status: "cancelled" };
@@ -795,7 +793,7 @@ export class WorkRequestRuntime {
 
   #connection(sessionId: ProviderSessionId): RequestConnection {
     const connection = this.#connections.get(String(sessionId));
-    if (connection === undefined) throw new Error("Work provider session is unavailable.");
+    if (connection === undefined) throw new Error("Provider session is unavailable.");
     return connection;
   }
 
