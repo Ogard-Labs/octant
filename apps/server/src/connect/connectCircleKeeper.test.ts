@@ -854,6 +854,69 @@ describe("a computer that waits to be let in", () => {
   });
 });
 
+describe("whose digits a computer matched", () => {
+  const digestsOf = async (entries: ReadonlyArray<ConnectCircleEntry> | undefined) =>
+    (await readConnectCircle(entries ?? [], connectCircleCrypto))?.digests ?? [];
+
+  it("is remembered by the entry that let another computer in, and not for a phone", async () => {
+    const me = person();
+    const entries = await circleOf(me);
+    const [mac, phone] = [
+      await asks(me, entries, { member: person().member, role: "computer", platform: "macos" }),
+      await asks(me, entries),
+    ];
+    const { kept, made, service } = keeper(me, entries);
+    service.state = { ...service.state, entries, joins: [mac.join, phone.join] };
+    await made.sync();
+    await made.accept(phone.code);
+    expect(kept().matched).toBeUndefined();
+    service.state = { ...service.state, entries: kept().circle ?? [] };
+    for (let twice = 0; twice < 2; twice += 1) {
+      expect(await made.accept(mac.code)).toMatchObject({ accepted: { computer: true } });
+      expect(kept().matched).toEqual((await digestsOf(kept().circle)).slice(2));
+    }
+  });
+
+  it("is remembered where the person typed them, though another computer signed it", async () => {
+    const [me, other] = [person(), person()];
+    const entries = await circleOf(me, other.member);
+    const { member } = person();
+    const asked = await asks(me, entries, { member, role: "computer", platform: "macos" });
+    const { kept, made, service } = keeper(me, entries);
+    service.state = { ...service.state, entries, joins: [asked.join] };
+    await made.sync();
+    const accepted = await after(entries, other.key, { kind: "accept", member });
+    service.state = { ...service.state, entries: accepted, joins: [] };
+    await made.sync();
+    expect(kept().matched).toBeUndefined();
+    await made.accept(asked.code);
+    expect(kept().matched).toEqual((await digestsOf(accepted)).slice(2));
+  });
+
+  it("is remembered on the new computer once its person said they typed them there", async () => {
+    const [me, first, other] = [person(), person(), person()];
+    // The one that accepts was off for a while, and is known as it is in now.
+    let entries = await circleOf(first, other.member);
+    const remove = { kind: "remove", member: other.key.fingerprint } as const;
+    entries = await after(entries, first.key, remove);
+    entries = await after(entries, first.key, { kind: "accept", member: other.member });
+    const circleId = (await digestsOf(entries))[0] ?? "";
+    const code = { circleId, member: me.member, nonce: RANDOM, random: RANDOM };
+    const joinId = randomUUID();
+    const { kept, made, service } = keeper(me, undefined, {
+      joining: { joinId, nonce: RANDOM, answered: { circleId, random: RANDOM } },
+    });
+    entries = await after(entries, other.key, { kind: "accept", member: me.member });
+    service.state = { ...service.state, entries };
+    await made.sync();
+    expect(made.standing.kind).toBe("confirm");
+    expect(kept().matched).toBeUndefined();
+    await made.confirm(await connectJoinCode(code, connectCircleCrypto));
+    expect(made.standing).toEqual({ kind: "in" });
+    expect(kept().matched).toEqual([(await digestsOf(entries))[3]]);
+  });
+});
+
 describe("a computer that starts a list over", () => {
   it("does it in one write when it is the only one there and lost its own copy", async () => {
     const me = person();

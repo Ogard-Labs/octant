@@ -35,6 +35,8 @@ const Uuid = Schema.String.check(
   Schema.isPattern(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i),
 );
 
+const CircleDigest = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/));
+
 const ConnectHostSignedIn = Schema.Struct({
   address: ConnectAddress,
   /** Names the key in the credential broker. */
@@ -99,6 +101,14 @@ const ConnectHostState = Schema.Struct({
     Schema.Array(Schema.Number).check(Schema.isMaxLength(CONNECT_CODES_SHOWN)),
   ),
   other: Schema.optional(ConnectHostOther),
+  /**
+   * The list entries of computers whose eight digits its person matched here,
+   * newest last. The artifact library goes by these, also when it is turned on
+   * later. One from a list that is gone says nothing any more.
+   */
+  matched: Schema.optional(
+    Schema.Array(CircleDigest).check(Schema.isMaxLength(CONNECT_CIRCLE_MAX_ENTRIES)),
+  ),
   added: Schema.optional(Schema.Array(ConnectHostAdded).check(Schema.isMaxLength(1_000))),
   /** A pending first choice survives a restart without reviving a deleted copy. */
   threadSettings: Schema.optional(
