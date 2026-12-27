@@ -128,6 +128,22 @@ export class LibrarySync {
     return this.#state;
   }
 
+  /** How many places of the rows that it reads it has asked for, of all there are. */
+  get progress(): { readonly done: number; readonly total: number } {
+    let done = 0;
+    let total = 0;
+    for (const { entry, newest, row } of this.#state?.rows ?? []) {
+      if (this.#computer.isGone(row) || !this.#computer.knows(entry)) continue;
+      total += newest;
+      done += Math.min(newest, this.#asked.get(row) ?? 0);
+    }
+    return { done, total };
+  }
+
+  /** Whether the service has a file at that place, as far as it said last. */
+  isThere = (row: string, number: number): boolean =>
+    this.#state?.rows.some((head) => head.row === row && head.newest >= number) === true;
+
   /** Whether the service keeps a library for this account, or would begin one. */
   get isOffered(): boolean {
     return this.#state !== undefined && (this.#state.takes || this.#state.rows.length > 0);

@@ -40,8 +40,11 @@ export class LibraryVault {
     this.#mark = kept.mark;
   }
 
-  static async make(credentials: ProviderCredentialStore): Promise<LibraryVault> {
-    const vault = new LibraryVault(credentials, randomUUID(), { key: randomBytes(32) });
+  static async make(
+    credentials: ProviderCredentialStore,
+    ref: string = randomUUID(),
+  ): Promise<LibraryVault> {
+    const vault = new LibraryVault(credentials, ref, { key: randomBytes(32) });
     await vault.#save();
     return vault;
   }

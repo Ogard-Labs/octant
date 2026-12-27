@@ -57,6 +57,10 @@ const REFUSALS: Readonly<Record<ConnectHostRefusalKind, string>> = {
   "still-accepted": "Your other computers may still accept it. Take it off on one of them.",
   "service-older":
     "This Octant Connect is older than this app and cannot do that yet. Update it where it runs.",
+  "library-no-end":
+    "This computer cannot say where that one's part of the artifact library ends. Another computer that has the library can.",
+  "library-short-end":
+    "This computer has not been given all the keys to what that one wrote. Another computer that has the library can take it off more exactly.",
 };
 
 export function connectRefusalWords(kind: ConnectHostRefusalKind): string {

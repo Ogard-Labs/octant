@@ -315,6 +315,7 @@ import type { CodeToolingWiring } from "./codeTooling";
 import type { WorkWiring } from "./work";
 import type { CanvasWiring } from "./canvas";
 import type { AutomationWiring } from "./automation";
+import type { ReplicaWiring } from "./replica";
 import type { RoutesWiring } from "./routes";
 import {
   HUB_ACT_WITHDRAWN_REASON,
@@ -352,6 +353,7 @@ export type RemoteDependencies = {
   /** The workflow engine, when one is attached: a purge quiets its runs before removal. */
   readonly scriptedWorkflows?: Pick<ScriptedWorkflowAttachment, "quiesce">;
 } & Pick<ServerStart, "options" | "persistence" | "serve" | "startedAt" | "version"> &
+  Pick<ReplicaWiring, "connectLibrary"> &
   Pick<
     HarnessWiring,
     | "observeEveryTurnEnd"
@@ -1797,6 +1799,7 @@ export function wireRemote(deps: RemoteDependencies) {
       };
     },
     displayName: hostname,
+    library: deps.connectLibrary,
     platform:
       process.platform === "darwin" ? "macos" : process.platform === "win32" ? "windows" : "linux",
     devices: {
@@ -1881,10 +1884,12 @@ export function wireRemote(deps: RemoteDependencies) {
   scheduleBackgroundTimeout(() => connect.start(), 0);
   scheduleBackgroundInterval(() => void connect.look().catch(() => undefined), WEBHOOK_LOOK_MS);
   backgroundStops.push(() => connect.stop());
+  backgroundStops.push(() => deps.connectLibrary.stop());
   const connectHostRoutes = createConnectHostRouteHandler({
     desktopBridgeSecret: options.desktopBridgeSecret,
     windowAuthorityStore,
     connect,
+    library: deps.connectLibrary,
   });
   const forwardRelay = createForwardRelayToActingHub({
     state: hubStateStore,
@@ -3370,6 +3375,7 @@ export function wireRemote(deps: RemoteDependencies) {
     forgetCanvases: (canvasIds) => {
       persistence.canvasProjection.evict(canvasIds);
       persistence.replicaArtifactProjection.evict(canvasIds);
+      deps.connectLibrary.forgetArtifacts(canvasIds);
       // The erase took its comments and the agent's suggestions from the
       // journal; what the services hold of them goes too.
       deps.canvasCommentService.forget(canvasIds);

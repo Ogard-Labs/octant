@@ -3007,6 +3007,7 @@ export function startOctantServer(
     });
     const {
       artifactSyncService,
+      connectLibrary,
       replicaMembershipRoutes,
       replicaMembershipService,
       replicaStoreSettingsRoutes,
@@ -3021,6 +3022,7 @@ export function startOctantServer(
       folderBrowseService,
       options,
       persistence,
+      providerDataDirectory,
       replicaArtifactSync,
       resolveCanvasWorkspace,
       windowAuthorityStore,
@@ -4120,6 +4122,7 @@ export function startOctantServer(
       remoteHost,
       stopBackgroundTimers: stopRemoteBackgroundTimers,
     } = wireRemote({
+      connectLibrary,
       readWindowReach,
       observeEveryTurnEnd,
       navigatorThreadId: () => navigatorAssistantBindings.read(),

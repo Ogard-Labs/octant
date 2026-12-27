@@ -750,6 +750,21 @@ export class LibraryComputer {
     }
   }
 
+  /**
+   * The person deleted these artifacts here for good, so what they said goes.
+   * That the files were there stays, and so do the other computers' own copies.
+   */
+  forgetArtifacts(canvasIds: ReadonlySet<string>): void {
+    this.#store.together(() => {
+      for (const [row, files] of this.#store.rows) {
+        for (const [number, kept] of files) {
+          const isOne = kept.kind === "locked" && canvasIds.has(kept.about?.canvasId ?? "");
+          if (isOne) this.#store.forgetText(row, number);
+        }
+      }
+    });
+  }
+
   // What is not here.
 
   /**

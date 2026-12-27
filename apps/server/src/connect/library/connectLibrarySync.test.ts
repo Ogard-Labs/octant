@@ -3,15 +3,18 @@
 // service is put right without anybody losing or gaining anything.
 
 import { randomUUID } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { libraryCodeKeys, makeLibraryCode } from "./connectLibraryKeys";
 import {
+  forgetTestFolders,
   library,
   settle,
   TestComputer,
   TestService,
   type TestComputer as Computer,
 } from "./connectLibrarySync.test-support";
+
+afterEach(forgetTestFolders);
 
 const DAY_MS = 24 * 60 * 60_000;
 type Three = readonly [Computer, Computer, Computer];

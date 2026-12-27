@@ -12,10 +12,15 @@ import {
   decodeConnectHostLookRequest,
   decodeConnectHostOpenRequest,
 } from "@octant/contracts/octant-connect";
+import {
+  CONNECT_LIBRARY_HOST_ROUTES,
+  decodeConnectLibraryHostCommand,
+} from "@octant/contracts/connect-library-host";
 import { decodeConnectHostAddRequest } from "@octant/contracts/octant-connect-circle";
 import { isLoopbackHostname } from "../shellRoutes";
 import type { WindowAuthorityStore } from "../windowAuthorityStore";
 import type { ConnectHostService } from "./connectHostService";
+import type { ConnectLibraryService } from "./library/connectLibraryService";
 
 const MAX_BODY_BYTES = 64 * 1_024;
 
@@ -26,16 +31,20 @@ export interface ConnectHostRouteOptions {
     ConnectHostService,
     "status" | "command" | "lookAt" | "account" | "open" | "addComputer"
   >;
+  readonly library: Pick<ConnectLibraryService, "status" | "command">;
   readonly now?: () => number;
 }
 
-const ROUTES: ReadonlySet<string> = new Set(Object.values(CONNECT_HOST_ROUTES));
+const ROUTES: ReadonlySet<string> = new Set([
+  ...Object.values(CONNECT_HOST_ROUTES),
+  ...Object.values(CONNECT_LIBRARY_HOST_ROUTES),
+]);
 
 export function createConnectHostRouteHandler(
   options: ConnectHostRouteOptions,
 ): (request: Request) => Promise<Response | undefined> {
   const now = options.now ?? Date.now;
-  const { connect } = options;
+  const { connect, library } = options;
   return async (request) => {
     const url = new URL(request.url);
     if (!ROUTES.has(url.pathname)) return undefined;
@@ -63,6 +72,7 @@ export function createConnectHostRouteHandler(
     if (request.method === "GET") {
       if (url.pathname === CONNECT_HOST_ROUTES.status) return answer(connect.status());
       if (url.pathname === CONNECT_HOST_ROUTES.account) return answer(await connect.account());
+      if (url.pathname === CONNECT_LIBRARY_HOST_ROUTES.status) return answer(library.status());
       return failure("invalid", 400);
     }
     if (request.method !== "POST") return failure("invalid", 400);
@@ -90,6 +100,11 @@ export function createConnectHostRouteHandler(
         case CONNECT_HOST_ROUTES.addComputer: {
           const wanted = decodeConnectHostAddRequest(body);
           act = () => connect.addComputer(wanted);
+          break;
+        }
+        case CONNECT_LIBRARY_HOST_ROUTES.command: {
+          const command = decodeConnectLibraryHostCommand(body);
+          act = () => library.command(command);
           break;
         }
         default:

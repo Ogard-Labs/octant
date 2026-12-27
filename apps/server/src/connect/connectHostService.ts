@@ -73,7 +73,7 @@ import {
   type ConnectAccepted,
   type ConnectComputerIdentity,
 } from "./connectCircleKeeper";
-import { ConnectClient, type ConnectFetch } from "./connectClient";
+import { ConnectClient, type ConnectBytes, type ConnectFetch } from "./connectClient";
 import { ConnectContact, type ConnectWebSocketConstructor } from "./connectContact";
 import {
   ConnectIntroductions,
@@ -85,6 +85,7 @@ import { ConnectThreadSettingsSync, type ThreadSettingsPort } from "./connectThr
 import { ConnectKey } from "./connectKey";
 import { openConnectReturn, type ConnectReturn, type ConnectReturned } from "./connectReturn";
 import { SIGNED_OUT, type ConnectHostState, type ConnectStatePort } from "./connectState";
+import type { ConnectLibraryService } from "./library/connectLibraryService";
 
 export interface ConnectHostServiceOptions {
   readonly state: ConnectStatePort;
@@ -103,6 +104,11 @@ export interface ConnectHostServiceOptions {
   readonly remoteAccess: () => ConnectHostStatus["remoteAccess"];
   readonly serve: (stream: Duplex, facts: RequestTransportFacts) => boolean;
   readonly threadSettings?: ThreadSettingsPort;
+  /** The artifact library, which goes by this sign-in and its list. */
+  readonly library?: Pick<
+    ConnectLibraryService,
+    "attach" | "leaving" | "listens" | "look" | "soon" | "takingOff"
+  >;
   readonly profile: {
     readonly read: () => UserProfile;
     /** False when the profile, or its picture, cannot be used here. */
@@ -242,7 +248,10 @@ export class ConnectHostService {
           this.#save(change);
         }
       },
-      changed: (circle) => this.#introductions.settle(circle),
+      changed: (circle) => {
+        this.#introductions.settle(circle);
+        options.library?.soon();
+      },
       takenOut: ({ endsSignIn }) => this.#takenOut(endsSignIn),
       now: this.#now,
     });
@@ -267,6 +276,25 @@ export class ConnectHostService {
       keepAdded: (added) => this.#save({ added }),
       reachChanged: () => this.#contact?.reachChanged(),
       now: this.#now,
+    });
+    options.library?.attach({
+      account: () => {
+        const { signedIn } = this.#state;
+        if (signedIn === undefined) return undefined;
+        const { address, email, ended } = signedIn;
+        return { address, email, ended: ended === true };
+      },
+      ask: (request) => this.#askLibrary(request),
+      circle: async () => (this.#isOnList() ? await this.#circle.held() : undefined),
+      circleIsNewer: () => this.#later(() => this.#readCircle()),
+      matched: () => this.#state.matched ?? [],
+      identity: options.computer,
+      entryOf: (member) => [...this.#circle.members].find(([, theirs]) => theirs === member)?.[0],
+      ended: () => {
+        const { signedIn } = this.#state;
+        if (signedIn !== undefined && signedIn.ended !== true) this.#markEnded(signedIn);
+      },
+      keepsChanged: () => this.#contact?.reachChanged(),
     });
   }
 
@@ -569,7 +597,7 @@ export class ConnectHostService {
         if (NOT_ON_LIST.has(this.#circle.standing.kind)) return "not-allowed";
         // This computer signs itself out by signing out, never by this.
         if (command.member === this.#options.computer().identityFingerprint) return "not-allowed";
-        return await this.#circle.remove(command.member);
+        return await this.#takeOff(command.member, command.anyway === true);
       case "let-back-in": {
         const read = await this.#circle.sync();
         const member = this.#circle.members.get(command.entryId);
@@ -615,7 +643,8 @@ export class ConnectHostService {
           // Out of the circle first: signed out but still accepted, it would go
           // on reaching every computer directly.
           const member = this.#circle.members.get(command.entryId);
-          const kept = member === undefined ? read : await this.#circle.remove(member);
+          const kept =
+            member === undefined ? read : await this.#takeOff(member, command.anyway === true);
           if (kept !== undefined) return kept;
         }
         const refusal = await this.#asked(CONNECT_ROUTES.signOut, {
@@ -629,6 +658,11 @@ export class ConnectHostService {
       }
       case "sign-out-everywhere": {
         if (NOT_ON_LIST.has(this.#circle.standing.kind)) return "not-allowed";
+        const own = this.#options.computer().identityFingerprint;
+        const others = (await this.#computersOnList()).filter((member) => member !== own);
+        // Nobody is left who could read on, so nothing about it is asked.
+        await this.#options.library?.takingOff(others, { anyway: true });
+        await this.#options.library?.leaving();
         const kept = await this.#circle.removeEveryone();
         if (kept !== undefined) return kept;
         const refusal = await this.#asked(CONNECT_ROUTES.signOut, { kind: "all" });
@@ -653,6 +687,25 @@ export class ConnectHostService {
   #isIn(): boolean {
     const { kind } = this.#circle.standing;
     return kind === "in" || kind === "service-older";
+  }
+
+  /** Whether what this computer signs counts: it is on the list that stands, and signed in. */
+  #isOnList(): boolean {
+    return this.#circle.standing.kind === "in" && this.#state.signedIn?.ended !== true;
+  }
+
+  async #computersOnList(): Promise<ReadonlyArray<string>> {
+    const members = [...((await this.#circle.held())?.members ?? [])];
+    return members.flatMap(([member, { role }]) => (role === "computer" ? [member] : []));
+  }
+
+  /** The others are first told where that one's part of the artifact library ends. */
+  async #takeOff(member: string, anyway: boolean): Promise<Refusal> {
+    if ((await this.#computersOnList()).includes(member)) {
+      const unsure = await this.#options.library?.takingOff([member], { anyway });
+      if (unsure !== undefined) return unsure;
+    }
+    return await this.#circle.remove(member);
   }
 
   /** Whoever took this computer out meant to sign it out, so it does that itself at once. */
@@ -983,6 +1036,7 @@ export class ConnectHostService {
 
   /** What accepting gave here goes with the sign-in; what the person paired with a code stays. */
   async #leaveCircle(signedIn: NonNullable<ConnectHostState["signedIn"]>): Promise<Refusal> {
+    await this.#options.library?.leaving();
     const refusal = signedIn.ended === true ? undefined : await this.#circle.leave();
     this.#save({ circle: undefined, joining: undefined, other: undefined });
     this.#introductions.settle(undefined);
@@ -1098,6 +1152,18 @@ export class ConnectHostService {
     return reply;
   }
 
+  /** The artifact library reads the answers itself: some are files, and some say to wait. */
+  async #askLibrary(
+    request: Omit<Parameters<ConnectClient["askLibrary"]>[0], "address" | "key">,
+  ): Promise<ConnectBytes | ConnectHostRefusalKind> {
+    const { signedIn } = this.#state;
+    if (signedIn === undefined || signedIn.ended === true) return "no-sign-in";
+    const key = await this.#signingKey();
+    if (key === undefined) return "no-key-storage";
+    const { address } = signedIn;
+    return (await this.#client.askLibrary({ ...request, address, key })) ?? "unreachable";
+  }
+
   async #asked(path: string, body: unknown): Promise<Refusal> {
     const reply = await this.#signed({ method: "POST", path, body, decode: decodeConnectDone });
     return reply.status === "ok" ? undefined : reply.kind;
@@ -1156,8 +1222,11 @@ export class ConnectHostService {
 
   /** Every device paired with this computer: a device is let in by its pairing key, never by Connect's word. */
   #reach(): ConnectReach {
-    // A service that has never heard of circles would refuse the word.
-    const reads = this.#circle.service === "keeps-circles" ? { circle: true as const } : {};
+    // A service that has never heard of circles, or of a library, would refuse the word.
+    const reads = {
+      ...(this.#circle.service === "keeps-circles" ? { circle: true as const } : {}),
+      ...(this.#options.library?.listens === true ? { library: true as const } : {}),
+    };
     if (!this.#takesDevices()) return { reachable: false, fingerprints: [], ...reads };
     const active = this.#options.devices.list().filter(({ state }) => state === "active");
     return {
@@ -1197,6 +1266,7 @@ export class ConnectHostService {
       if (waits || owesAnswer || asking.length > 0 || this.#unread) await this.#readCircle();
     }
     if (this.#now() >= this.#profileDueAt) await this.#syncProfile();
+    this.#options.library?.look();
     await this.#threadSettings?.look();
   }
 
@@ -1235,6 +1305,7 @@ export class ConnectHostService {
         }),
       ended: () => this.#markEnded(signedIn),
       circleChanged: () => this.#later(() => this.#readCircle()),
+      libraryChanged: () => this.#options.library?.soon(),
       answer: (introduction) => this.#next(() => this.#introductions.answer(introduction)),
       serve: this.#options.serve,
       ...(this.#options.timing === undefined ? {} : { timing: this.#options.timing }),

@@ -319,6 +319,8 @@ export const ReplicaStoreRefusalReason = Schema.Literals([
   "credential-store-unavailable",
   "not-configured",
   "member-of-replica",
+  /** Artifacts already sync through Octant Connect here, and only one of the two is on at a time. */
+  "connect-library-on",
 ]);
 export type ReplicaStoreRefusalReason = typeof ReplicaStoreRefusalReason.Type;
 

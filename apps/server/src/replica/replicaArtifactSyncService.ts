@@ -433,7 +433,7 @@ export interface ReplicaArtifactSyncPorts {
   > &
     Partial<Pick<ReplicaMembershipService, "flushPending">>;
   /** The store sync uses; `not-configured` while sync is off or none is chosen. */
-  readonly store: () => ReplicaStoreSelection;
+  readonly store: () => Pick<ReplicaStoreSelection, "status">;
   readonly membershipState: () => ReplicaMembershipState;
   readonly artifactState: () => ReplicaArtifactState;
   readonly journal: ReplicaMembershipJournal;
@@ -444,6 +444,8 @@ export interface ReplicaArtifactSyncPorts {
   ) =>
     | { readonly currentVersion: CanvasVersion; readonly versions: ReadonlyArray<CanvasVersion> }
     | undefined;
+  /** Every Canvas this host holds, for what was made before a library was turned on. */
+  readonly canvasIds?: () => Iterable<CanvasId>;
   /** The name of a Project this host holds. */
   readonly projectName: (projectId: string) => string | undefined;
   /** Whether the thread that owns this version is read-only. */
@@ -457,6 +459,14 @@ export interface ReplicaArtifactSyncPorts {
    * thread here takes a later version another computer wrote on top of it.
    */
   readonly afterPull?: () => void;
+}
+
+interface HeldVersion {
+  readonly canvasId: CanvasId;
+  readonly createdAt: string;
+  readonly sequence: number;
+  readonly parents: ReadonlyArray<string>;
+  readonly version: CanvasVersion | ArtifactBundle;
 }
 
 export class ReplicaArtifactSyncService {
@@ -900,6 +910,112 @@ export class ReplicaArtifactSyncService {
         }
       }
     }
+  }
+
+  /**
+   * The versions this computer holds and may send, with the parents each is
+   * published under: those of its own Canvases and those another computer
+   * wrote. A deleted artifact has none but what a person restored since.
+   */
+  *#held(lacks: (versionId: string, createdAt: string) => boolean): Generator<HeldVersion> {
+    const state = this.#ports.artifactState();
+    const canvasIds = new Set([
+      ...[...(this.#ports.canvasIds?.() ?? [])].map(String),
+      ...state.artifacts.map(({ canvasId }) => String(canvasId)),
+    ]);
+    for (const id of canvasIds) {
+      const canvasId = id as CanvasId;
+      const canvas = this.#ports.canvas(canvasId);
+      const synced = state.artifact(canvasId);
+      if (canvas !== undefined && !this.#publicationAllowed(canvas.currentVersion)) continue;
+      const heads = new Set(
+        synced === undefined || synced.tombstones.length === 0
+          ? []
+          : replicaArtifactHeads(synced).flatMap((head) =>
+              head.kind === "version" ? [String(head.versionId)] : [],
+            ),
+      );
+      const isSent = (versionId: string, createdAt: string) =>
+        lacks(versionId, createdAt) &&
+        ((synced?.tombstones.length ?? 0) === 0 || heads.has(versionId));
+      const known = new Set(synced?.versions.map(({ versionId }) => String(versionId)));
+      for (const { bundle, parentVersionIds, versionId } of synced?.versions ?? []) {
+        const { createdAt, sequence } = bundle.octant;
+        if (!isSent(String(versionId), createdAt)) continue;
+        const parents = parentVersionIds.map(String);
+        yield { canvasId, createdAt, parents, sequence, version: bundle };
+      }
+      const versions = (canvas?.versions ?? []).toSorted((a, b) => a.sequence - b.sequence);
+      for (const [at, version] of versions.entries()) {
+        const { createdAt, sequence, versionId } = version;
+        if (version.definition.provenance.projectId === null) continue;
+        if (known.has(String(versionId)) || !isSent(String(versionId), createdAt)) continue;
+        const previous = versions[at - 1];
+        const parents = previous === undefined ? [] : [String(previous.versionId)];
+        yield { canvasId, createdAt, parents, sequence, version };
+      }
+    }
+  }
+
+  /** How large a version is as it is sent, or nothing when it stays on this computer. */
+  #sentBytes(version: HeldVersion["version"]): number | undefined {
+    if (!replicaArtifactTextLeavesSafely(version.definition)) return undefined;
+    const bundle = "octant" in version ? version : bundleFor(version, "local" as HostId);
+    const bytes = Buffer.byteLength(encodeArtifactBundle(bundle), "utf8");
+    return bytes > MAX_ARTIFACT_BUNDLE_BYTES ? undefined : bytes;
+  }
+
+  /** What there is to send when a person turns a library on for everything made so far. */
+  countHeld(): { readonly versions: number; readonly bytes: number } {
+    let bytes = 0;
+    let versions = 0;
+    for (const { version } of this.#held(() => true)) {
+      const size = this.#sentBytes(version);
+      if (size === undefined) continue;
+      versions += 1;
+      bytes += size;
+    }
+    return { versions, bytes };
+  }
+
+  /**
+   * Queue versions that are here and not in the store, oldest first and only
+   * so many at a time, and answer how many. Comments written before stay here.
+   */
+  queueHeld(input: {
+    readonly inStore: ReadonlySet<string>;
+    readonly since?: string | undefined;
+    readonly most: number;
+  }): number {
+    if (!this.#queues()) return 0;
+    const { inStore, most, since } = input;
+    const waiting = new Set(
+      this.#ports
+        .artifactState()
+        .outbox.flatMap((entry) =>
+          entry.kind === "artifact-version" ? [String(entry.bundle.octant.versionId)] : [],
+        ),
+    );
+    const held = [
+      ...this.#held(
+        (versionId, createdAt) =>
+          !inStore.has(versionId) &&
+          !waiting.has(versionId) &&
+          (since === undefined || createdAt > since),
+      ),
+    ].sort(
+      (one, other) =>
+        (one.createdAt < other.createdAt ? -1 : one.createdAt > other.createdAt ? 1 : 0) ||
+        one.sequence - other.sequence,
+    );
+    let queued = 0;
+    for (const { canvasId, parents, version } of held) {
+      if (queued === most) break;
+      if (this.#sentBytes(version) === undefined) continue;
+      const result = this.#queue({ kind: "artifact-version", canvasId, version, parents });
+      if (result.status === "queued") queued += 1;
+    }
+    return queued;
   }
 
   /**

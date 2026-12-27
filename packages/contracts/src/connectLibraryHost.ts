@@ -1,0 +1,199 @@
+import { Schema } from "effect";
+import { ConnectLibraryCodeGone } from "./connectLibrary";
+import { UtcTimestamp } from "./events";
+import { ConnectEntryId, ConnectHostRefusalKind, ConnectMemberKey } from "./octantConnect";
+import { NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
+
+// What a window on this computer, or `octant connect library` there, asks its
+// own host about the artifact library on Octant Connect, and what the host
+// answers. A recovery code is in an answer once, for the person's eyes, and in
+// no status. Rules: docs/design/connect-artifact-library.md, "Where it appears".
+
+/** What a computer calls itself in what it wrote. */
+const ComputerName = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200));
+
+export const ConnectLibraryStanding = Schema.Literals([
+  "off",
+  /** On here, while this computer is not signed in, or not on the person's list. */
+  "signed-out",
+  "reading",
+  "sending",
+  "in-step",
+  /** The service, or this computer's credential store, did not do what was asked. */
+  "trouble",
+  /** Another computer has the library, and nothing says that their eight digits matched. */
+  "needs-digits",
+  /** Another computer has not given this one its keys yet. */
+  "needs-keys",
+  /** Somebody it knows had more of the signed list than this computer was given. */
+  "needs-list",
+  "full",
+  /** The operator lets no new versions in. */
+  "paused",
+  /** Something that should be there has been missing for a while. */
+  "missing",
+]);
+export type ConnectLibraryStanding = typeof ConnectLibraryStanding.Type;
+
+export const ConnectLibraryHostComputer = Schema.Struct({
+  member: ConnectMemberKey,
+  /** Its sign-in, which has the name that the person gave it. */
+  entryId: Schema.optional(ConnectEntryId),
+  name: Schema.optional(ComputerName),
+  own: Schema.optional(Schema.Literal(true)),
+  /** `none` for one that has no library. */
+  standing: Schema.Literals(["in-step", "needs-digits", "needs-keys", "none"]),
+  sentAt: Schema.optional(UtcTimestamp),
+  /** Something it wrote is missing. */
+  missing: Schema.optional(Schema.Literal(true)),
+  /** Two different files stand for one place in what it wrote, so its key was copied. */
+  copied: Schema.optional(Schema.Literal(true)),
+});
+export type ConnectLibraryHostComputer = typeof ConnectLibraryHostComputer.Type;
+
+export const ConnectLibraryHostCode = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("none"),
+    /** There was one, and why it no longer stands. */
+    gone: Schema.optional(ConnectLibraryCodeGone),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("stands"),
+    /** The computer it was made on, and when this one first saw it. */
+    on: Schema.optional(ComputerName),
+    here: Schema.optional(Schema.Literal(true)),
+    at: Schema.optional(UtcTimestamp),
+    /** Whether it would bring back what this computer has. */
+    reaches: Schema.Boolean,
+  }),
+]);
+export type ConnectLibraryHostCode = typeof ConnectLibraryHostCode.Type;
+
+export const ConnectLibraryHostStatus = Schema.Struct({
+  standing: ConnectLibraryStanding,
+  /** Whether the service keeps a library for this account. Absent until it was asked. */
+  offered: Schema.optional(Schema.Boolean),
+  problem: Schema.optional(ConnectHostRefusalKind),
+  /** The Connect address, once signed in. */
+  address: Schema.optional(Schema.String),
+  lookedAt: Schema.optional(UtcTimestamp),
+  /** Changes made here that the service does not have yet. */
+  waiting: NonNegativeInt,
+  reading: Schema.optional(Schema.Struct({ done: NonNegativeInt, total: NonNegativeInt })),
+  space: Schema.optional(Schema.Struct({ bytes: NonNegativeInt, mostBytes: NonNegativeInt })),
+  computers: Schema.Array(ConnectLibraryHostComputer).check(Schema.isMaxLength(300)),
+  code: ConnectLibraryHostCode,
+  /** Rows from an earlier list that this computer cannot read. They take up room. */
+  earlier: NonNegativeInt,
+  /** Somebody deleted the library, which turned it off here. */
+  deleted: Schema.optional(
+    Schema.Struct({
+      at: UtcTimestamp,
+      by: Schema.optional(ConnectMemberKey),
+      here: Schema.optional(Schema.Literal(true)),
+      on: Schema.optional(ComputerName),
+      /** By none of the person's computers of today, so perhaps not by the person. */
+      doubted: Schema.optional(Schema.Literal(true)),
+    }),
+  ),
+  /** All of it goes at this time, unless somebody stops it. */
+  goesAt: Schema.optional(UtcTimestamp),
+});
+export type ConnectLibraryHostStatus = typeof ConnectLibraryHostStatus.Type;
+export const decodeConnectLibraryHostStatus = Schema.decodeUnknownSync(
+  ConnectLibraryHostStatus,
+  STRICT_DECODE_OPTIONS,
+);
+
+/** As the person typed it, with whatever they put between the groups. */
+const TypedCode = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(100));
+
+export const ConnectLibraryHostCommand = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("look") }),
+  /** How many versions are here already, and how large they are. */
+  Schema.Struct({ kind: Schema.Literal("count") }),
+  Schema.Struct({
+    kind: Schema.Literal("turn-on"),
+    send: Schema.Literals(["new", "everything"]),
+  }),
+  Schema.Struct({ kind: Schema.Literal("turn-off") }),
+  /** Makes a recovery code, which is not in use before `keep-code`. */
+  Schema.Struct({ kind: Schema.Literal("make-code") }),
+  /** The last two groups of it, typed back. */
+  Schema.Struct({ kind: Schema.Literal("keep-code"), typed: TypedCode }),
+  Schema.Struct({
+    kind: Schema.Literal("use-code"),
+    code: TypedCode,
+    /** Whom the person had after somebody took them off. Absent until they were asked. */
+    had: Schema.optional(Schema.Array(ConnectMemberKey).check(Schema.isMaxLength(300))),
+  }),
+  /** Goes on without the entries of the signed list that somebody else had. */
+  Schema.Struct({ kind: Schema.Literal("go-on") }),
+  Schema.Struct({ kind: Schema.Literal("delete-everything") }),
+  /** Every row after seven days, for a person with no computer that has a right to them. */
+  Schema.Struct({ kind: Schema.Literal("order-deletion") }),
+  Schema.Struct({ kind: Schema.Literal("stop-deletion") }),
+]);
+export type ConnectLibraryHostCommand = typeof ConnectLibraryHostCommand.Type;
+export const decodeConnectLibraryHostCommand = Schema.decodeUnknownSync(
+  ConnectLibraryHostCommand,
+  STRICT_DECODE_OPTIONS,
+);
+
+export const ConnectLibraryHostRefusalKind = Schema.Union([
+  ConnectHostRefusalKind,
+  Schema.Literals([
+    /** This computer is in a replica in a folder or a bucket, and has to leave that first. */
+    "other-store",
+    /** The library is not on here. */
+    "library-off",
+    /** It is still reading, so ask again in a moment. */
+    "library-busy",
+    "library-full",
+    /** The operator lets nothing new in. */
+    "library-paused",
+    /** It cannot be written yet, since something else has to be there first. */
+    "library-waits",
+    /** What was typed is no recovery code, or not the end of the one that was shown. */
+    "code-mistyped",
+    /** No library here was opened with that code. */
+    "code-unknown",
+  ]),
+]);
+export type ConnectLibraryHostRefusalKind = typeof ConnectLibraryHostRefusalKind.Type;
+
+/** A computer that somebody took off a list, and that the person may have had afterwards. */
+export const ConnectLibraryHostQuestion = Schema.Struct({
+  member: ConnectMemberKey,
+  name: Schema.optional(ComputerName),
+  offAt: Schema.optional(UtcTimestamp),
+  offBy: Schema.optional(ComputerName),
+});
+export type ConnectLibraryHostQuestion = typeof ConnectLibraryHostQuestion.Type;
+
+export const ConnectLibraryHostAnswer = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("ok"),
+    library: ConnectLibraryHostStatus,
+    count: Schema.optional(Schema.Struct({ versions: NonNegativeInt, bytes: NonNegativeInt })),
+    /** Shown once. */
+    code: Schema.optional(Schema.String.check(Schema.isMaxLength(100))),
+    asks: Schema.optional(Schema.Array(ConnectLibraryHostQuestion).check(Schema.isMaxLength(300))),
+  }),
+  Schema.Struct({
+    status: Schema.Literal("refused"),
+    kind: ConnectLibraryHostRefusalKind,
+    library: ConnectLibraryHostStatus,
+  }),
+]);
+export type ConnectLibraryHostAnswer = typeof ConnectLibraryHostAnswer.Type;
+export const decodeConnectLibraryHostAnswer = Schema.decodeUnknownSync(
+  ConnectLibraryHostAnswer,
+  STRICT_DECODE_OPTIONS,
+);
+
+/** Beside the routes of Octant Connect itself, for a window on this computer only. */
+export const CONNECT_LIBRARY_HOST_ROUTES = {
+  status: "/api/desktop/connect/library",
+  command: "/api/desktop/connect/library/command",
+} as const;

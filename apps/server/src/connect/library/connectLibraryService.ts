@@ -1,0 +1,1037 @@
+// The artifact library on Octant Connect as this computer has it: whether the
+// person turned it on here, what stands in its way, and everything they can do
+// about it. It holds one library at a time, that of the account that is signed
+// in, and does one thing at a time with it.
+//
+// The Connect sign-in hands it what only that has: signed requests, the signed
+// list and the host identity. Artifact sync asks it the same things that it
+// asks a folder or a bucket. It never waits for either of them while one of
+// them waits for it. docs/design/connect-artifact-library.md owns the rules.
+
+import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import type {
+  ConnectLibraryHostAnswer,
+  ConnectLibraryHostCommand,
+  ConnectLibraryHostRefusalKind,
+  ConnectLibraryHostStatus,
+} from "@octant/contracts/connect-library-host";
+import type { ConnectLibraryState } from "@octant/contracts/connect-library-store";
+import type { ConnectEntryId, ConnectHostRefusalKind } from "@octant/contracts/octant-connect";
+import type { ReplicaInstanceId } from "@octant/contracts/replica-entry";
+import { isLibraryCodeEnd } from "@octant/domain/connect-library-forms";
+import { libraryListOf } from "@octant/domain/connect-library-rows";
+import { connectEmailKey } from "@octant/domain/octant-connect-policy";
+import type { ConnectCircle } from "@octant/domain/octant-connect-circle";
+import { publicKeyFingerprint } from "../../hub/hubCrypto";
+import type { ProviderCredentialStore } from "../../providers/credentialBrokerClient";
+import { REPLICA_ARTIFACT_EVENT_NAMES } from "../../replica/replicaArtifactEvents";
+import type { ReplicaArtifactState } from "../../replica/replicaArtifactProjection";
+import type { ReplicaArtifactSyncPorts } from "../../replica/replicaArtifactSyncService";
+import {
+  REPLICA_MEMBERSHIP_EVENT_NAMES,
+  type ReplicaMembershipJournal,
+  type ReplicaMembershipState,
+} from "../../replica/replicaMembershipProjection";
+import type {
+  ReplicaArtifactPublishOutcome,
+  ReplicaArtifactReconciler,
+} from "../../replica/replicaMembershipService";
+import { ConnectLibraryClient, type LibraryAsk } from "./connectLibraryClient";
+import { LibraryComputer } from "./connectLibraryComputer";
+import { libraryCodeKeys, makeLibraryCode } from "./connectLibraryKeys";
+import {
+  libraryMembership,
+  libraryReads,
+  libraryShown,
+  libraryUnread,
+  libraryVersions,
+  libraryWritingKey,
+  type LibraryLocal,
+  type LibraryShown,
+  type LibraryView,
+} from "./connectLibraryReplica";
+import {
+  isLibraryOwnStop,
+  libraryHostStatus,
+  libraryNames,
+  libraryQuestions,
+  type LibraryOwnStop,
+} from "./connectLibraryStatus";
+import { LibraryStore } from "./connectLibraryStore";
+import { LibrarySync, type LibraryService, type LibraryStop } from "./connectLibrarySync";
+import { LibraryVault } from "./connectLibraryVault";
+
+/** What only the Connect sign-in on this computer has. */
+export interface ConnectLibraryHost {
+  readonly account: () =>
+    | { readonly address: string; readonly email: string; readonly ended: boolean }
+    | undefined;
+  readonly ask: LibraryAsk;
+  /** The signed list, while this computer is in on it and on no other. */
+  readonly circle: () => Promise<ConnectCircle | undefined>;
+  readonly circleIsNewer: () => void;
+  readonly matched: () => Iterable<string>;
+  readonly identity: () => {
+    readonly publicKey: string;
+    readonly sign: (text: string) => string;
+  };
+  readonly entryOf: (member: string) => ConnectEntryId | undefined;
+  /** Connect no longer knows this sign-in. */
+  readonly ended: () => void;
+  /** Whether Connect may be told that a library is kept here changed. */
+  readonly keepsChanged: () => void;
+}
+
+/** What artifact sync has, and what it is asked to do. */
+export interface ConnectLibraryArtifacts {
+  readonly state: () => ReplicaArtifactState;
+  readonly membership: () => ReplicaMembershipState;
+  readonly journal: ReplicaMembershipJournal;
+  readonly reconciler: ReplicaArtifactReconciler;
+  readonly sync: () => Promise<void>;
+  readonly drain: () => Promise<void>;
+  readonly restoring: () => { readonly done: number; readonly total: number } | undefined;
+  /** What is held here that `inStore` does not name, and how much of it was queued now. */
+  readonly countHeld: () => { readonly versions: number; readonly bytes: number };
+  readonly queueHeld: (given: {
+    readonly inStore: ReadonlySet<string>;
+    readonly since?: string | undefined;
+    readonly most: number;
+  }) => number;
+}
+
+export interface ConnectLibraryServiceOptions {
+  /** Where each account's library lies, in a file of its own. */
+  readonly folder: string;
+  readonly credentials: ProviderCredentialStore | undefined;
+  readonly displayName: () => string;
+  /** The folder or bucket that sync can use instead: one of them at a time. */
+  readonly otherStore: {
+    readonly isMember: () => boolean;
+    readonly turnOff: () => Promise<void>;
+  };
+  readonly artifacts: ConnectLibraryArtifacts;
+  readonly now?: () => number;
+  /** Only tests shorten the one, and have a service of their own for the other. */
+  readonly patienceMs?: number;
+  readonly client?: (ask: LibraryAsk) => LibraryClient;
+}
+/** What the service is asked. */
+export type LibraryClient = LibraryService & Pick<ConnectLibraryClient, "order">;
+
+/** That the person turned it on here, and what of the versions made before is still to be sent. */
+interface On {
+  readonly at: string;
+  /** All of it, or what was made since. Nothing once that is done. */
+  readonly sends?: { readonly since?: string };
+}
+
+const NAMES = {
+  on: "on",
+  vault: "vault",
+  row: "row",
+  deleted: "deleted",
+  /** When each recovery code was first seen here. */
+  codes: "codes-seen",
+  /** What each computer called itself, which goes on after what it wrote was deleted. */
+  names: "names",
+} as const;
+
+interface Engine {
+  readonly computer: LibraryComputer;
+  readonly sync: LibrarySync;
+  readonly client: LibraryClient;
+}
+
+interface Opened {
+  readonly path: string;
+  readonly store: LibraryStore;
+  on: On | undefined;
+  engine?: Engine;
+  lookedAt?: number;
+  why?: LibraryStop | undefined;
+}
+
+interface Memo<A> {
+  readonly of: ReadonlyArray<unknown>;
+  readonly value: A;
+}
+const isOf = (memo: Memo<unknown> | undefined, of: ReadonlyArray<unknown>): boolean =>
+  memo !== undefined && of.every((each, at) => each === memo.of[at]);
+
+type Done = Omit<Extract<ConnectLibraryHostAnswer, { status: "ok" }>, "library" | "status">;
+type Unsure = "library-no-end" | "library-short-end";
+type Outcome = Done | ConnectLibraryHostRefusalKind;
+
+/** Somebody waits for it, so what is still being read must not keep them. */
+const PATIENCE_MS = 30_000;
+/** Several ask at once, and one look answers all of them. */
+const LOOKED_JUST_NOW_MS = 5_000;
+/** So that each one that is sent can be read again before more are put in the queue. */
+const HELD_AT_ONCE = 20;
+/** How many changes are taken in before anything else on this computer gets its turn. */
+const READS_AT_ONCE = 50;
+/** A code that was shown and never typed back is forgotten. */
+const CODE_LASTS_MS = 60 * 60_000;
+
+/** Reading went as far as there was anything, and only what this computer writes has to wait. */
+const ONLY_WRITING: ReadonlySet<LibraryStop> = new Set([
+  "off",
+  "full",
+  "not-next",
+  "broken",
+  "too-large",
+  "waits",
+  "new-row",
+] satisfies ReadonlyArray<LibraryStop>);
+
+const REFUSALS: Readonly<Record<LibraryOwnStop, ConnectLibraryHostRefusalKind>> = {
+  off: "library-paused",
+  full: "library-full",
+  over: "library-off",
+  "not-next": "library-waits",
+  broken: "library-waits",
+  "too-large": "library-waits",
+  waits: "library-waits",
+  "new-row": "library-waits",
+};
+const refusalOf = (why: LibraryStop): ConnectLibraryHostRefusalKind =>
+  isLibraryOwnStop(why) ? REFUSALS[why] : why;
+/** Nothing was read, so what is known here is from before. */
+const isNotRead = (why: LibraryStop | undefined): why is LibraryStop =>
+  why !== undefined && !ONLY_WRITING.has(why);
+/** Connect itself would not take anybody off now either. */
+const TAKES_NOBODY_OFF: ReadonlySet<LibraryStop> = new Set([
+  "unreachable",
+  "no-sign-in",
+  "not-signed-in",
+  "not-allowed",
+] satisfies ReadonlyArray<LibraryStop>);
+
+const turnOver = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+export class ConnectLibraryService {
+  readonly #options: ConnectLibraryServiceOptions;
+  readonly #now: () => number;
+  #host: ConnectLibraryHost | undefined;
+  #opened: Opened | undefined;
+  /** An account that has no library here, so that its file is not looked for each time. */
+  #hasNone: string | undefined;
+  #turn: Promise<unknown> = Promise.resolve();
+  #isDue = false;
+  #syncing: Promise<void> | undefined;
+  /** Made and shown, and not in use before the person typed its end back. */
+  #made: { readonly code: string; readonly at: number } | undefined;
+  #shown: Memo<LibraryShown> | undefined;
+  #membership: Memo<ReplicaMembershipState> | undefined;
+  /** What the service said last to a computer that has no library here. */
+  #there:
+    | { readonly path: string; readonly state: ConnectLibraryState; readonly earlier: number }
+    | undefined;
+  #stopped = false;
+
+  constructor(options: ConnectLibraryServiceOptions) {
+    this.#options = options;
+    this.#now = options.now ?? Date.now;
+  }
+
+  /** The Connect sign-in is there, which knows whose library this is. */
+  attach(host: ConnectLibraryHost): void {
+    this.#host = host;
+  }
+
+  stop(): void {
+    this.#stopped = true;
+    this.#close();
+  }
+
+  /** Once nothing is being read, written or synced for it any more. */
+  async idle(): Promise<void> {
+    for (;;) {
+      const turn = this.#turn;
+      await turn;
+      await this.#syncing;
+      // What came after the turn is over begins a moment later.
+      await turnOver();
+      if (turn === this.#turn && this.#syncing === undefined) return;
+    }
+  }
+
+  // Whose library it is, and what is kept of it.
+
+  #close(): void {
+    this.#opened?.store.close();
+    this.#opened = undefined;
+    this.#membership = undefined;
+    this.#made = undefined;
+  }
+
+  #open(options: { readonly make?: true } = {}): Opened | undefined {
+    const account = this.#stopped ? undefined : this.#host?.account();
+    const path = account === undefined ? undefined : this.#pathOf(account);
+    if (this.#opened !== undefined && this.#opened.path !== path) this.#close();
+    if (path === undefined || this.#opened !== undefined) return this.#opened;
+    if (options.make !== true) {
+      if (this.#hasNone === path) return undefined;
+      this.#hasNone = existsSync(path) ? undefined : path;
+      if (this.#hasNone !== undefined) return undefined;
+    }
+    this.#hasNone = undefined;
+    const store = new LibraryStore(path);
+    this.#opened = { path, store, on: store.read<On>(NAMES.on) };
+    return this.#opened;
+  }
+
+  #pathOf({ address, email }: { readonly address: string; readonly email: string }): string {
+    const name = createHash("sha256")
+      .update(`${address}|${connectEmailKey(email)}`)
+      .digest("hex");
+    return join(this.#options.folder, `${name.slice(0, 32)}.sqlite`);
+  }
+
+  #client({ ask }: ConnectLibraryHost): LibraryClient {
+    return this.#options.client?.(ask) ?? new ConnectLibraryClient({ ask });
+  }
+
+  async #engine(opened: Opened): Promise<Engine | ConnectHostRefusalKind> {
+    if (opened.engine !== undefined) return opened.engine;
+    const { store } = opened;
+    const { credentials } = this.#options;
+    const host = this.#host;
+    if (credentials === undefined) return "no-key-storage";
+    if (host === undefined) return "no-sign-in";
+    let vault: LibraryVault;
+    try {
+      let ref = store.read<string>(NAMES.vault);
+      if (ref !== undefined && !(await credentials.has(ref))) {
+        // Its own keys are gone for good, and what it wrote with them stays. It begins anew.
+        store.together(() => {
+          store.forgetSecrets();
+          store.write(NAMES.row, undefined);
+          store.write(NAMES.vault, undefined);
+        });
+        ref = undefined;
+      }
+      if (ref === undefined) {
+        ref = crypto.randomUUID();
+        // Written down first, so no key is left there that nothing here names.
+        store.write(NAMES.vault, ref);
+        vault = await LibraryVault.make(credentials, ref);
+      } else {
+        vault = await LibraryVault.open(credentials, ref);
+      }
+    } catch {
+      return "no-key-storage";
+    }
+    const client = this.#client(host);
+    const computer = await LibraryComputer.open({ store, vault, identity: host.identity() });
+    const sync = new LibrarySync({
+      computer,
+      store,
+      vault,
+      client,
+      circle: host.circle,
+      circleIsNewer: host.circleIsNewer,
+      matched: host.matched,
+      now: this.#now,
+    });
+    opened.engine = { computer, sync, client };
+    this.#membership = undefined;
+    return opened.engine;
+  }
+
+  // One thing at a time.
+
+  #next<A>(run: () => Promise<A>): Promise<A | "unavailable"> {
+    const result = this.#turn.then(async () => {
+      try {
+        return await run();
+      } catch {
+        // What is in memory may be ahead of the disk now, so it is read anew.
+        this.#close();
+        return "unavailable" as const;
+      }
+    });
+    this.#turn = result;
+    return result;
+  }
+
+  /** What a person waits for. It does not begin any more once `late` was the answer. */
+  async #inTime<A, B>(late: B, run: () => Promise<A>): Promise<A | B | "unavailable"> {
+    let begun = false;
+    let isLate = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const waited = new Promise<B>((resolve) => {
+      timer = setTimeout(() => {
+        if (begun) return;
+        isLate = true;
+        resolve(late);
+      }, this.#options.patienceMs ?? PATIENCE_MS);
+    });
+    const done = this.#next(async () => {
+      if (isLate) return late;
+      begun = true;
+      return await run();
+    });
+    try {
+      return await Promise.race([done, waited]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** Something changed: at the service, on the signed list, or here. */
+  soon(): void {
+    if (this.#isDue || this.#stopped) return;
+    this.#isDue = true;
+    void this.#next(async () => {
+      this.#isDue = false;
+      await this.#look();
+    }).then(() => this.#sync());
+  }
+
+  /** The regular look. While artifact sync goes on by itself here, that looks instead. */
+  look(): void {
+    const opened = this.#open();
+    const syncs = opened?.on !== undefined && opened.engine?.computer.row !== undefined;
+    if (opened !== undefined && !syncs) this.soon();
+  }
+
+  async #look(options: { readonly unlessJustNow?: true } = {}): Promise<LibraryStop | undefined> {
+    const opened = this.#open();
+    if (opened === undefined) return undefined;
+    const { store } = opened;
+    const account = this.#host?.account();
+    if (account?.ended !== false) return "no-sign-in";
+    // One without a row has nothing to tell the others while it is off.
+    const begins = opened.on !== undefined;
+    if (!begins && store.read(NAMES.row) === undefined) return undefined;
+    const isFresh = this.#now() - (opened.lookedAt ?? -Infinity) < LOOKED_JUST_NOW_MS;
+    if (options.unlessJustNow === true && isFresh && opened.why === undefined) return undefined;
+    const engine = await this.#engine(opened);
+    if (typeof engine === "string") return (opened.why = engine);
+    const had = engine.computer.row;
+    return this.#heard(opened, engine, await engine.sync.look({ begins }), had);
+  }
+
+  /** What came of asking the service. */
+  #heard(
+    opened: Opened,
+    { computer, sync }: Engine,
+    why: LibraryStop | undefined,
+    had: string | undefined,
+  ): LibraryStop | undefined {
+    const isFirst = opened.lookedAt === undefined;
+    opened.why = why;
+    if (!isNotRead(why)) opened.lookedAt = this.#now();
+    if (why === "not-signed-in") this.#host?.ended();
+    this.#there = undefined;
+    if (sync.deleted !== undefined && opened.on !== undefined) this.#turnOff(opened, had);
+    if (computer.list !== undefined) {
+      this.#noteCodes(opened, computer);
+      this.#noteNames(opened, computer);
+    }
+    if (isFirst && opened.lookedAt !== undefined) this.#host?.keepsChanged();
+    return why;
+  }
+
+  #noteCodes({ store }: Opened, computer: LibraryComputer): void {
+    const seen = store.read<Readonly<Record<string, string>>>(NAMES.codes) ?? {};
+    const news = computer.stand().codes.filter(({ signs }) => !Object.hasOwn(seen, signs));
+    if (news.length === 0) return;
+    const at = new Date(this.#now()).toISOString();
+    store.write(NAMES.codes, {
+      ...seen,
+      ...Object.fromEntries(news.map(({ signs }) => [signs, at])),
+    });
+  }
+
+  #noteNames({ store }: Opened, computer: LibraryComputer): void {
+    const had = this.#namesIn(store);
+    const names = new Map([...had, ...libraryNames({ computer, store })]);
+    const isSame = [...names].every(([member, name]) => had.get(member) === name);
+    if (!isSame) store.write(NAMES.names, [...names]);
+  }
+
+  #namesIn(store: LibraryStore | undefined): ReadonlyMap<string, string> {
+    return new Map(store?.read<ReadonlyArray<readonly [string, string]>>(NAMES.names));
+  }
+
+  /** Whether Connect tells this computer that something is new. Only one that answered may be told. */
+  get listens(): boolean {
+    const opened = this.#open();
+    return opened?.lookedAt !== undefined && this.#isKeptHere(opened);
+  }
+
+  #hasRow({ engine, store }: Opened): boolean {
+    return (engine?.computer.row ?? store.read(NAMES.row)) !== undefined;
+  }
+
+  /** Whether this computer has a part in the library, also while it is off here. */
+  #isKeptHere(opened = this.#open()): opened is Opened {
+    return opened !== undefined && (opened.on !== undefined || this.#hasRow(opened));
+  }
+
+  // As artifact sync has it.
+
+  get isOn(): boolean {
+    return this.#open()?.on !== undefined;
+  }
+
+  get address(): string | undefined {
+    return this.#host?.account()?.address;
+  }
+
+  #local({ engine, store }: Opened): LibraryLocal | undefined {
+    const row = engine?.computer.row ?? store.read<{ readonly row: string }>(NAMES.row)?.row;
+    const writingKey = row === undefined ? undefined : libraryWritingKey(store, row);
+    if (row === undefined || writingKey === undefined) return undefined;
+    return { row, writingKey, displayName: this.#options.displayName() };
+  }
+
+  #view({ engine, store }: Opened): LibraryView | undefined {
+    if (engine?.computer.list === undefined || !engine.computer.isRowOwn) return undefined;
+    return { computer: engine.computer, store, sync: engine.sync };
+  }
+
+  /** Worked out once for as long as nothing was read or written. Artifact sync asks for each change. */
+  #shownNow(view: LibraryView): LibraryShown {
+    const { computer, sync } = view;
+    const heldBack = sync.heldBack();
+    const of = [computer.stand(), sync.state, heldBack.join()];
+    if (this.#shown === undefined || !isOf(this.#shown, of)) {
+      this.#shown = { of, value: libraryShown(view, new Set(heldBack)) };
+    }
+    return this.#shown.value;
+  }
+
+  /**
+   * Who shares the library, for artifact sync, or nothing while it is off here.
+   * Before its keys were read this computer has its name only: what is made
+   * then waits in the queue.
+   */
+  membership(): ReplicaMembershipState | undefined {
+    const opened = this.#open();
+    if (opened?.on === undefined) return undefined;
+    const local = this.#local(opened);
+    if (local === undefined) return undefined;
+    const view = this.#view(opened);
+    const shown = view === undefined ? undefined : this.#shownNow(view);
+    const projection = this.#options.artifacts.membership();
+    const of = [projection, shown, local.row, local.displayName];
+    if (this.#membership === undefined || !isOf(this.#membership, of)) {
+      this.#membership = { of, value: libraryMembership(projection, local, shown) };
+    }
+    return this.#membership.value;
+  }
+
+  /** What artifact sync asks a replica in a folder or a bucket for. */
+  readonly replica: ReplicaArtifactSyncPorts["membership"] = {
+    execute: async (command) => {
+      if (command.kind !== "pull" || !this.isOn) return notConfigured();
+      const read = await this.#next(async () => {
+        const why = await this.#look({ unlessJustNow: true });
+        const taken = await this.#takeIn();
+        return { why, ...taken };
+      });
+      if (read === "unavailable" || isNotRead(read.why)) {
+        return {
+          kind: "refused",
+          reason: "store-unavailable",
+          message: "Octant Connect cannot be read right now.",
+        };
+      }
+      return {
+        kind: "pulled",
+        applied: 0,
+        refused: read.refused,
+        artifacts: read.kept,
+        joinRequests: [],
+      };
+    },
+    restoreListing: async () => {
+      if (!this.isOn) return { status: "not-configured" };
+      const listing = await this.#next(async () => {
+        const why = await this.#look({ unlessJustNow: true });
+        const view = this.#viewNow();
+        if (view === undefined || isNotRead(why)) return undefined;
+        return { listed: this.#shownNow(view).listed, unread: this.#unread(view) };
+      });
+      return listing === undefined || listing === "unavailable"
+        ? { status: "unavailable" }
+        : { status: "listed", ...listing };
+    },
+    restoreRead: async ({ listed, slots }) => {
+      if (!this.isOn) return { status: "not-configured" };
+      const read = await this.#next(async () => {
+        const view = this.#viewNow();
+        if (view === undefined) return undefined;
+        const reads = libraryReads(view.store, slots);
+        await turnOver();
+        return this.#options.artifacts.reconciler.reconcile({ reads, listed, restoring: true });
+      });
+      return read === undefined || read === "unavailable"
+        ? { status: "unavailable" }
+        : { status: "read", ...read };
+    },
+    publishArtifact: async ({ build, queueId }) => {
+      if (!this.isOn) return { status: "not-configured" };
+      const sent = await this.#next(async () => await this.#publish(queueId, build));
+      return sent === "unavailable" ? { status: "failed", reason: "not-connected" } : sent;
+    },
+  };
+
+  #viewNow(): LibraryView | undefined {
+    const opened = this.#open();
+    return opened === undefined ? undefined : this.#view(opened);
+  }
+
+  #unread(view: LibraryView) {
+    const { membership, state } = this.#options.artifacts;
+    const queued = new Set(state().queue.map(({ queueId }) => queueId));
+    return libraryUnread(view, { holds: membership().holds, queued });
+  }
+
+  /** Takes in what is new, some at a time, and again for as long as that brings any. */
+  async #takeIn(): Promise<ReturnType<ReplicaArtifactReconciler["reconcile"]>> {
+    const { reconciler } = this.#options.artifacts;
+    const kept = new Map<
+      string,
+      ReturnType<ReplicaArtifactReconciler["reconcile"]>["kept"][number]
+    >();
+    let refused: ReturnType<ReplicaArtifactReconciler["reconcile"]>["refused"] = [];
+    for (;;) {
+      const view = this.#viewNow();
+      const unread = view === undefined ? [] : this.#unread(view);
+      if (view === undefined || unread.length === 0) break;
+      const listed = this.#shownNow(view).listed;
+      const before = kept.size;
+      const all: Array<(typeof refused)[number]> = [];
+      for (let from = 0; from < unread.length; from += READS_AT_ONCE) {
+        const reads = libraryReads(view.store, unread.slice(from, from + READS_AT_ONCE));
+        const done = reconciler.reconcile({ reads, listed });
+        for (const each of done.kept) kept.set(`${each.instanceId}/${String(each.sequence)}`, each);
+        all.push(...done.refused);
+        await turnOver();
+      }
+      refused = all;
+      if (kept.size === before || unread.length <= READS_AT_ONCE) break;
+    }
+    return { kept: [...kept.values()], refused };
+  }
+
+  async #publish(
+    queueId: string,
+    build: Parameters<ReplicaArtifactSyncPorts["membership"]["publishArtifact"]>[0]["build"],
+  ): Promise<ReplicaArtifactPublishOutcome> {
+    const opened = this.#open();
+    const engine = opened === undefined ? "no-sign-in" : await this.#engine(opened);
+    if (opened === undefined || typeof engine === "string") {
+      return { status: "failed", reason: "key-unavailable" };
+    }
+    const displayName = this.#options.displayName();
+    const had = engine.computer.row;
+    const sent = await engine.sync.publish({ queueId, displayName, build: build as never });
+    if (typeof sent === "string") {
+      this.#heard(opened, engine, sent, had);
+      if (sent === "no-key-storage") return { status: "failed", reason: "key-unavailable" };
+      if (sent === "not-allowed") return { status: "failed", reason: "not-a-member" };
+      return { status: "failed", reason: isLibraryOwnStop(sent) ? "refused" : "not-connected" };
+    }
+    opened.why = undefined;
+    const { number, row } = sent;
+    const [read] = libraryReads(opened.store, [
+      { instanceId: row as ReplicaInstanceId, sequence: number },
+    ]);
+    if (read === undefined) return { status: "failed", reason: "refused" };
+    this.#options.artifacts.journal.append({
+      eventName: REPLICA_ARTIFACT_EVENT_NAMES.published,
+      payload: {
+        queueId,
+        instanceId: row,
+        displayName: read.entry.origin.displayName,
+        sequence: number,
+        contentHash: read.entry.contentHash,
+      },
+    });
+    return { status: "published", sequence: number };
+  }
+
+  /** Reads and sends through artifact sync, and then what was here before it was turned on. */
+  async #sync(): Promise<void> {
+    if (this.#syncing !== undefined) return await this.#syncing;
+    this.#syncing = this.#syncOnce()
+      .catch(() => undefined)
+      .finally(() => {
+        this.#syncing = undefined;
+      });
+    await this.#syncing;
+  }
+
+  async #syncOnce(): Promise<void> {
+    const { artifacts } = this.#options;
+    if (this.membership() === undefined) return;
+    await artifacts.sync();
+    for (;;) {
+      const opened = this.#open();
+      const sends = opened?.on?.sends;
+      const view = this.#viewNow();
+      if (opened === undefined || sends === undefined || view === undefined) return;
+      if (opened.why !== undefined || artifacts.restoring() !== undefined) return;
+      if (artifacts.state().queue.length === 0) {
+        const inStore = libraryVersions(view);
+        const queued = artifacts.queueHeld({ inStore, since: sends.since, most: HELD_AT_ONCE });
+        if (queued === 0) {
+          this.#setOn(opened, { at: opened.on?.at ?? "" });
+          return;
+        }
+      }
+      const waiting = artifacts.state().queue.length;
+      await artifacts.drain();
+      if (artifacts.state().queue.length >= waiting) return;
+    }
+  }
+
+  // Turning it on and off.
+
+  #setOn(opened: Opened, on: On | undefined): void {
+    opened.on = on;
+    opened.store.write(NAMES.on, on);
+    this.#membership = undefined;
+  }
+
+  #turnOff(opened: Opened, row = this.#local(opened)?.row): void {
+    if (opened.on === undefined) return;
+    this.#setOn(opened, undefined);
+    if (row === undefined) return;
+    // What waits in the queue was for this library, and would otherwise go to the next store.
+    this.#options.artifacts.journal.append({
+      eventName: REPLICA_MEMBERSHIP_EVENT_NAMES.left,
+      payload: { instanceId: row, toldStore: false },
+    });
+  }
+
+  async #turnOn(send: "new" | "everything"): Promise<Outcome> {
+    if (this.#options.otherStore.isMember()) return "other-store";
+    if (this.#options.credentials === undefined) return "no-key-storage";
+    const ready = await this.#ready({ make: true });
+    if (typeof ready === "string") return ready;
+    const { engine, opened } = ready;
+    if (opened.on !== undefined) return {};
+    const state = await engine.client.state();
+    if (state.status === "refused") return this.#refusedBy(state.kind);
+    if (!state.value.takes && state.value.rows.length === 0) return "not-offered";
+    await this.#options.otherStore.turnOff();
+    engine.sync.forgetDeleted();
+    const at = new Date(this.#now()).toISOString();
+    this.#setOn(opened, { at, sends: send === "new" ? { since: at } : {} });
+    this.soon();
+    return {};
+  }
+
+  /** Its keys are open, and this computer is in on the signed list. */
+  async #ready(
+    options: { readonly make?: true } = {},
+  ): Promise<{ readonly opened: Opened; readonly engine: Engine } | ConnectHostRefusalKind> {
+    const account = this.#host?.account();
+    if (account === undefined || account.ended) return "no-sign-in";
+    if ((await this.#host?.circle()) === undefined) return "not-allowed";
+    const opened = this.#open(options);
+    if (opened === undefined) return "not-found";
+    const engine = await this.#engine(opened);
+    return typeof engine === "string" ? engine : { opened, engine };
+  }
+
+  #refusedBy(kind: ConnectHostRefusalKind): ConnectHostRefusalKind {
+    if (kind === "not-signed-in") this.#host?.ended();
+    return kind;
+  }
+
+  // What the person asks for.
+
+  async command(command: ConnectLibraryHostCommand): Promise<ConnectLibraryHostAnswer> {
+    const done = await this.#do(command);
+    const library = this.status();
+    return typeof done === "string"
+      ? { status: "refused", kind: done, library }
+      : { status: "ok", library, ...done };
+  }
+
+  async #do(command: ConnectLibraryHostCommand): Promise<Outcome> {
+    switch (command.kind) {
+      case "look": {
+        if (this.#isKeptHere()) {
+          this.soon();
+          return {};
+        }
+        return await this.#inTime("library-busy", () => this.#askWhatIsThere());
+      }
+      case "count":
+        return { count: this.#options.artifacts.countHeld() };
+      case "turn-off": {
+        // At once, also while something is being read.
+        const opened = this.#open();
+        if (opened !== undefined) this.#turnOff(opened);
+        return {};
+      }
+      case "make-code": {
+        const opened = this.#open();
+        if (opened?.on === undefined || !this.#hasRow(opened)) return "library-off";
+        this.#made = { code: makeLibraryCode(), at: this.#now() };
+        return { code: this.#made.code };
+      }
+      default:
+        return await this.#inTime("library-busy", () => this.#act(command));
+    }
+  }
+
+  async #act(
+    command: Exclude<
+      ConnectLibraryHostCommand,
+      { readonly kind: "look" | "count" | "turn-off" | "make-code" }
+    >,
+  ): Promise<Outcome> {
+    switch (command.kind) {
+      case "turn-on":
+        return await this.#turnOn(command.send);
+      case "keep-code":
+        return await this.#keepCode(command.typed);
+      case "use-code":
+        return await this.#useCode(command.code, command.had);
+      case "go-on": {
+        const ready = await this.#ready();
+        if (typeof ready === "string") return ready;
+        ready.engine.computer.goOn();
+        this.soon();
+        return {};
+      }
+      case "delete-everything":
+        return await this.#deleteEverything();
+      case "order-deletion":
+      case "stop-deletion": {
+        const host = this.#host;
+        if (host === undefined) return "no-sign-in";
+        const reply = await this.#client(host).order(command.kind === "order-deletion");
+        if (reply.status === "refused") return this.#refusedBy(reply.kind);
+        if (reply.value !== "done")
+          return refusalOf(reply.value === "taken" ? "waits" : reply.value);
+        await this.#readState();
+        return {};
+      }
+    }
+  }
+
+  /** Whether the service keeps libraries at all, for a computer that has none here. */
+  async #askWhatIsThere(): Promise<Outcome> {
+    const host = this.#host;
+    const account = host?.account();
+    if (host === undefined || account?.ended !== false) return "no-sign-in";
+    const circle = await host.circle();
+    if (circle === undefined) return "not-allowed";
+    const state = await this.#client(host).state();
+    if (state.status === "refused") return this.#refusedBy(state.kind);
+    this.#there = {
+      path: this.#pathOf(account),
+      state: state.value,
+      earlier: state.value.rows.filter(({ list }) => list !== circle.id).length,
+    };
+    return {};
+  }
+
+  /** So that what was just changed there shows at once, whether or not the library is on here. */
+  async #readState(): Promise<void> {
+    if (!this.#isKeptHere()) return void (await this.#askWhatIsThere());
+    const ready = await this.#ready();
+    if (typeof ready === "string") return;
+    const { engine, opened } = ready;
+    const had = engine.computer.row;
+    this.#heard(opened, engine, await engine.sync.look({ begins: opened.on !== undefined }), had);
+  }
+
+  async #keepCode(typed: string): Promise<Outcome> {
+    const made = this.#made;
+    if (made === undefined || this.#now() - made.at > CODE_LASTS_MS) return "not-found";
+    if (!isLibraryCodeEnd(made.code, typed)) return "code-mistyped";
+    const newCode = libraryCodeKeys(made.code);
+    const ready = await this.#ready();
+    if (typeof ready === "string") return ready;
+    const { engine, opened } = ready;
+    if (opened.on === undefined) return "library-off";
+    const { computer, sync } = engine;
+    const had = computer.row;
+    const looked = this.#heard(opened, engine, await sync.look({ begins: true }), had);
+    if (isNotRead(looked)) return refusalOf(looked);
+    if (newCode === undefined) return "code-mistyped";
+    // Said once: a second time would be another code of the same letters.
+    let isSaid = false;
+    const why = await sync.say(() => {
+      if (isSaid && computer.stand().codes.some(({ signs }) => signs === newCode.signs.publicKey)) {
+        return;
+      }
+      isSaid = true;
+      computer.writeKeyFile({ newCode });
+    });
+    this.#made = undefined;
+    this.#heard(opened, engine, why, had);
+    // It is in this computer's own row from here on, and goes out with the next look.
+    return {};
+  }
+
+  async #useCode(typed: string, had: ReadonlyArray<string> | undefined): Promise<Outcome> {
+    const code = libraryCodeKeys(typed);
+    if (code === undefined) return "code-mistyped";
+    if (this.#options.otherStore.isMember()) return "other-store";
+    const ready = await this.#ready({ make: true });
+    if (typeof ready === "string") return ready;
+    const { engine, opened } = ready;
+    const { computer, sync } = engine;
+    const row = computer.row;
+    const looked = this.#heard(opened, engine, await sync.look({ begins: false }), row);
+    if (isNotRead(looked)) return refusalOf(looked);
+    const fetched = await sync.fetchEverything();
+    if (fetched !== undefined) return refusalOf(fetched);
+    const found = computer.readWithCode(code, new Set(had));
+    if (found === undefined) return "code-unknown";
+    if (had === undefined && found.asks.length > 0) {
+      return { asks: libraryQuestions({ computer, store: opened.store }, found.asks) };
+    }
+    await this.#options.otherStore.turnOff();
+    sync.forgetDeleted();
+    computer.recover(code, found.standing);
+    this.#setOn(opened, { at: new Date(this.#now()).toISOString() });
+    const why = this.#heard(opened, engine, await sync.look({ begins: true }), computer.row);
+    this.soon();
+    return isNotRead(why) ? refusalOf(why) : {};
+  }
+
+  async #deleteEverything(): Promise<Outcome> {
+    const ready = await this.#ready({ make: true });
+    if (typeof ready === "string") return ready;
+    const { engine, opened } = ready;
+    const had = engine.computer.row;
+    const looked = this.#heard(
+      opened,
+      engine,
+      await engine.sync.look({ begins: opened.on !== undefined }),
+      had,
+    );
+    if (isNotRead(looked)) return refusalOf(looked);
+    const row = engine.computer.row;
+    const why = await engine.sync.deleteAll();
+    this.#heard(opened, engine, why, row);
+    if (why !== undefined) return refusalOf(why);
+    await this.#readState();
+    return {};
+  }
+
+  // Taking computers off, and going itself.
+
+  /**
+   * Before others are taken off the signed list, says where their rows end.
+   * Answers why that is not certain, unless it is to go on `anyway`.
+   */
+  async takingOff(
+    members: ReadonlyArray<string>,
+    { anyway }: { readonly anyway: boolean },
+  ): Promise<Unsure | undefined> {
+    const unsure: Unsure | undefined = anyway ? undefined : "library-no-end";
+    const why = await this.#inTime(unsure, async (): Promise<Unsure | undefined> => {
+      const opened = this.#open();
+      if (!this.#isKeptHere(opened)) {
+        return (await this.#haveRows(members)) ? unsure : undefined;
+      }
+      const engine = await this.#engine(opened);
+      if (typeof engine === "string") return unsure;
+      const had = engine.computer.row;
+      const begins = opened.on !== undefined;
+      const looked = this.#heard(opened, engine, await engine.sync.look({ begins }), had);
+      if (isNotRead(looked)) return TAKES_NOBODY_OFF.has(looked) ? undefined : unsure;
+      const ended = await engine.sync.end(members, { anyway });
+      if (ended === undefined) return undefined;
+      return ended === "short" && !anyway ? "library-short-end" : unsure;
+    });
+    return why === "unavailable" ? unsure : why;
+  }
+
+  /** For a computer that never had the library: whether one that goes does. */
+  async #haveRows(members: ReadonlyArray<string>): Promise<boolean> {
+    const host = this.#host;
+    const circle = await host?.circle();
+    if (host === undefined || circle === undefined) return false;
+    const state = await this.#client(host).state();
+    if (state.status === "refused") return false;
+    const { computers } = libraryListOf(circle, publicKeyFingerprint);
+    const going = new Set(
+      [...computers.values()].flatMap(({ entry, member, off }) =>
+        off === undefined && members.includes(member) ? [entry] : [],
+      ),
+    );
+    return state.value.rows.some(({ entry }) => going.has(entry));
+  }
+
+  /**
+   * Before this computer signs itself out: the others then know how far its own
+   * row goes. Its keys stay here, so it can bring the library along again.
+   */
+  async leaving(): Promise<void> {
+    const opened = this.#open();
+    if (opened === undefined) return;
+    if (this.#hasRow(opened) && this.#host?.account()?.ended === false) {
+      await this.#inTime(undefined, async () => {
+        const engine = await this.#engine(opened);
+        if (typeof engine === "string" || engine.computer.list === undefined) return;
+        await engine.sync.say(() => engine.computer.writeKeyFile({ leaving: true }));
+      });
+    }
+    const now = this.#open();
+    if (now !== undefined) this.#turnOff(now);
+  }
+
+  /** The person deleted these artifacts here for good. */
+  forgetArtifacts(canvasIds: ReadonlyArray<string>): void {
+    if (canvasIds.length === 0 || this.#open() === undefined) return;
+    void this.#next(async () => {
+      const opened = this.#open();
+      const engine = opened === undefined ? undefined : await this.#engine(opened);
+      if (engine === undefined || typeof engine === "string") return;
+      engine.computer.forgetArtifacts(new Set(canvasIds));
+    });
+  }
+
+  // How it stands.
+
+  status(): ConnectLibraryHostStatus {
+    const opened = this.#open();
+    const account = this.#host?.account();
+    const { artifacts } = this.#options;
+    const engine = opened?.engine;
+    const path = account === undefined ? undefined : this.#pathOf(account);
+    return libraryHostStatus({
+      address: account?.address,
+      isSignedIn: account?.ended === false,
+      isOn: opened?.on !== undefined,
+      hasMoreToSend: opened?.on?.sends !== undefined,
+      waiting: artifacts.state().queue.length,
+      takingIn: artifacts.restoring(),
+      lookedAt: opened?.lookedAt,
+      why: opened?.why,
+      deleted: opened?.store.read(NAMES.deleted),
+      names: this.#namesIn(opened?.store),
+      there: this.#there?.path === path ? this.#there : undefined,
+      open:
+        opened === undefined || engine === undefined
+          ? undefined
+          : { ...engine, store: opened.store, codesSeen: opened.store.read(NAMES.codes) ?? {} },
+      entryOf: (member) => this.#host?.entryOf(member),
+    });
+  }
+}
+
+const notConfigured = () =>
+  ({
+    kind: "refused",
+    reason: "not-configured",
+    message: "The artifact library is off on this computer.",
+  }) as const;

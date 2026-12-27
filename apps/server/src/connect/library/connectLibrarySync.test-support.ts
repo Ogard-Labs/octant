@@ -29,7 +29,7 @@ import {
 import { publicKeyFingerprint } from "../../hub/hubCrypto";
 import type { ProviderCredentialStore } from "../../providers/credentialBrokerClient";
 import { connectCircleCrypto } from "../connectCircleKeeper";
-import type { LibraryReply } from "./connectLibraryClient";
+import type { ConnectLibraryClient, LibraryReply } from "./connectLibraryClient";
 import { LibraryComputer, type LibraryOutgoing } from "./connectLibraryComputer";
 import { libraryDigestOf } from "./connectLibraryKeys";
 import { LibraryStore } from "./connectLibraryStore";
@@ -67,9 +67,13 @@ export class TestService {
   isFull = false;
   /** What every request is answered with. */
   down: ConnectHostRefusalKind | undefined;
+  /** Nothing is answered before this is over. */
+  holds: Promise<void> | undefined;
   /** The next file is kept, and its answer does not come back. */
   losesAnswer = false;
   asked = 0;
+  /** Somebody had all of it go after seven days. */
+  goesAt: UtcTimestamp | undefined;
   now = Date.parse("2026-12-27T10:00:00.000Z");
   /** Files that it does not hand out. */
   readonly hides = new Set<string>();
@@ -103,11 +107,12 @@ export class TestService {
   }
 
   /** What it answers one computer, by its host identity key. */
-  for(member: string): LibraryService {
+  for(member: string): LibraryService & Pick<ConnectLibraryClient, "order"> {
     const asking = async <A>(
       answer: (own: string) => LibraryReply<A> | Promise<LibraryReply<A>>,
     ): Promise<LibraryReply<A>> => {
       this.asked += 1;
+      await this.holds;
       if (this.down !== undefined) return refused(this.down);
       const { computers } = libraryListOf(await this.standing(), publicKeyFingerprint);
       const own = [...computers.values()].find(
@@ -129,6 +134,12 @@ export class TestService {
       files: (row, after) => asking(() => this.#files(row, after)),
       send: (file) => asking((own) => this.#add(file, own)),
       over: (said) => asking(() => this.#end(said)),
+      order: (goes) =>
+        asking(() => {
+          const at = this.now + 7 * 24 * 60 * 60_000;
+          this.goesAt = goes ? (new Date(at).toISOString() as UtcTimestamp) : undefined;
+          return ok("done" as const);
+        }),
     };
   }
 
@@ -148,6 +159,7 @@ export class TestService {
         sentAt: at,
       })),
       over: this.over,
+      ...(this.goesAt === undefined ? {} : { goesAt: this.goesAt }),
     };
   }
 
@@ -217,12 +229,23 @@ export class TestService {
   }
 }
 
+const folders: string[] = [];
+const folder = (prefix: string): string => {
+  const made = mkdtempSync(join(tmpdir(), prefix));
+  folders.push(made);
+  return made;
+};
+/** After each test, whatever became of it. */
+export function forgetTestFolders(): void {
+  for (const each of folders.splice(0)) rmSync(each, { recursive: true, force: true });
+}
+
 export class TestComputer {
   readonly #service: TestService;
   readonly #hostKey: KeyObject;
   readonly publicKey: string;
   readonly member: string;
-  readonly #folder = mkdtempSync(join(tmpdir(), "octant-library-"));
+  readonly #folder = folder("octant-library-");
   readonly credentials = new Map<string, string>();
   readonly matched = new Set<string>();
   /** The signed list as far as its host has read it. */
@@ -240,10 +263,18 @@ export class TestComputer {
     this.publicKey = publicKey.export({ type: "spki", format: "der" }).toString("base64url");
     this.member = publicKeyFingerprint(this.publicKey);
   }
+  get identity() {
+    const { publicKey } = this;
+    return { publicKey, sign: (text: string) => exampleHostSignature(this.#hostKey, text) };
+  }
   static async make(service: TestService): Promise<TestComputer> {
     const made = new TestComputer(service);
     await made.open();
     return made;
+  }
+  /** On the signed list only: whoever makes it has the library itself. */
+  static onList(service: TestService): TestComputer {
+    return new TestComputer(service);
   }
 
   // Running.
@@ -264,10 +295,7 @@ export class TestComputer {
     this.computer = await LibraryComputer.open({
       store,
       vault,
-      identity: {
-        publicKey: this.publicKey,
-        sign: (text) => exampleHostSignature(this.#hostKey, text),
-      },
+      identity: this.identity,
     });
     this.sync = new LibrarySync({
       computer: this.computer,
@@ -285,7 +313,7 @@ export class TestComputer {
   }
   /** Its files as they are now, without what its credential store holds. */
   async backup(): Promise<() => Promise<void>> {
-    const copy = mkdtempSync(join(tmpdir(), "octant-library-copy-"));
+    const copy = folder("octant-library-copy-");
     this.close();
     cpSync(this.#folder, copy, { recursive: true });
     await this.open();

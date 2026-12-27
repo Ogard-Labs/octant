@@ -1,8 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { homedir, hostname } from "node:os";
+import { join } from "node:path";
 import { LOCAL_HOST_ID, type OctantMode } from "@octant/contracts";
+import { ConnectLibraryService } from "../connect/library/connectLibraryService";
 import { readHostIdentity } from "../persistence/remoteAccessProjection";
 import {
+  makeConnectKeyBrokerClient,
   makeReplicaDeviceKeyBrokerClient,
   makeReplicaStoreCredentialBrokerClient,
 } from "../providers/credentialBrokerClient";
@@ -33,12 +36,14 @@ import { type ServerStart } from "./serverShape";
 import type { AuthorityWiring } from "./authority";
 import type { AgentRunsWiring } from "./agentRuns";
 import type { FoundationsWiring } from "./foundations";
+import type { ProvidersWiring } from "./providers";
 import type { CodeWiring } from "./code";
 import type { CanvasWiring } from "./canvas";
 
 export type ReplicaDependencies = Pick<ServerStart, "options" | "persistence"> &
   Pick<AuthorityWiring, "windowAuthorityStore"> &
   Pick<FoundationsWiring, "workThreadProjection"> &
+  Pick<ProvidersWiring, "providerDataDirectory"> &
   Pick<CodeWiring, "folderBrowseService"> &
   Pick<AgentRunsWiring, "externalContentIngestionStore"> &
   Pick<
@@ -66,6 +71,7 @@ export function wireReplica(deps: ReplicaDependencies) {
     folderBrowseService,
     options,
     persistence,
+    providerDataDirectory,
     replicaArtifactSync,
     resolveCanvasWorkspace,
     windowAuthorityStore,
@@ -96,6 +102,7 @@ export function wireReplica(deps: ReplicaDependencies) {
     standingOutsideApproval: false,
     // A computer with a founder or joiner identity keeps its replica's store.
     memberOfReplica: () => persistence.replicaMembershipProjection.state().local !== undefined,
+    connectLibraryOn: () => connectLibrary.isOn,
     // A bucket's key pair lives in a credential namespace of its own,
     // reached through the broker's bucket-key routes, so no provider
     // instance or device key with the same UUID can reach it. A host with no
@@ -123,6 +130,67 @@ export function wireReplica(deps: ReplicaDependencies) {
     clock: () => new Date().toISOString(),
     actor: { kind: "local-user", actorId: OCTANT_LOCAL_ACTOR_ID },
   });
+  const artifactImport = new ReplicaArtifactImport({
+    membership: () => syncMembership(),
+    artifacts: () => persistence.replicaArtifactProjection.state(),
+    localCanvasIds: () => [...persistence.canvasProjection.snapshot().keys()],
+    journal: replicaJournal,
+    // A comment another computer wrote joins the Canvas's comments here,
+    // naming that computer.
+    comments: {
+      adopt: ({ canvasId, change, writer }) => {
+        canvasCommentService.adoptReplicaChange({
+          canvasId,
+          change,
+          writer: { instanceId: String(writer.instanceId), displayName: writer.displayName },
+        });
+      },
+    },
+    // A decision-form answer or clear another computer wrote joins the
+    // Canvas's saved answers here.
+    choiceAnswers: {
+      adopt: ({ canvasId, change }) => {
+        canvasChoiceAnswerService.adoptReplicaChange({ canvasId, change });
+      },
+    },
+  });
+  // The artifact library on Octant Connect is the other store that sync can
+  // use, and one of the two is on at a time. It goes by the Connect sign-in,
+  // which is built with remote access further down and attaches itself.
+  const connectLibrary = new ConnectLibraryService({
+    folder: join(providerDataDirectory, "remote", "connect-library"),
+    credentials:
+      options.credentialBrokerUrl === undefined || options.credentialBrokerToken === undefined
+        ? undefined
+        : makeConnectKeyBrokerClient({
+            url: options.credentialBrokerUrl,
+            token: options.credentialBrokerToken,
+          }),
+    displayName: () => replicaComputerName(hostname(), localHostDisplayName()),
+    otherStore: {
+      isMember: () => persistence.replicaMembershipProjection.state().local !== undefined,
+      turnOff: () => replicaStoreSettingsService.turnSyncOff(),
+    },
+    artifacts: {
+      state: () => persistence.replicaArtifactProjection.state(),
+      membership: () => persistence.replicaMembershipProjection.state(),
+      journal: replicaJournal,
+      reconciler: artifactImport,
+      sync: () => artifactSyncService.sync(),
+      drain: () => artifactSyncService.drain(),
+      restoring: () => {
+        const restore = artifactSyncService.restoreProgress();
+        return restore === undefined || restore.state === "finished"
+          ? undefined
+          : { done: restore.done, total: restore.total };
+      },
+      countHeld: () => artifactSyncService.countHeld(),
+      queueHeld: (input) => artifactSyncService.queueHeld(input),
+    },
+  });
+  const syncMembership = () =>
+    connectLibrary.membership() ?? persistence.replicaMembershipProjection.state();
+  replicaArtifactSync.membership = syncMembership;
   const replicaMembershipService = new ReplicaMembershipService({
     store: () => replicaStoreSettingsService.selection(),
     credentials: {
@@ -141,30 +209,7 @@ export function wireReplica(deps: ReplicaDependencies) {
     },
     journal: replicaJournal,
     // A pull reconciles each valid artifact entry and journals what it did.
-    artifacts: new ReplicaArtifactImport({
-      membership: () => persistence.replicaMembershipProjection.state(),
-      artifacts: () => persistence.replicaArtifactProjection.state(),
-      localCanvasIds: () => [...persistence.canvasProjection.snapshot().keys()],
-      journal: replicaJournal,
-      // A comment another computer wrote joins the Canvas's comments here,
-      // naming that computer.
-      comments: {
-        adopt: ({ canvasId, change, writer }) => {
-          canvasCommentService.adoptReplicaChange({
-            canvasId,
-            change,
-            writer: { instanceId: String(writer.instanceId), displayName: writer.displayName },
-          });
-        },
-      },
-      // A decision-form answer or clear another computer wrote joins the
-      // Canvas's saved answers here.
-      choiceAnswers: {
-        adopt: ({ canvasId, change }) => {
-          canvasChoiceAnswerService.adoptReplicaChange({ canvasId, change });
-        },
-      },
-    }),
+    artifacts: artifactImport,
     state: () => persistence.replicaMembershipProjection.state(),
     localHostId: LOCAL_HOST_ID,
     clock: () => Date.now(),
@@ -175,14 +220,23 @@ export function wireReplica(deps: ReplicaDependencies) {
   // Publish and pull for artifacts. With sync off, or no identity in a
   // replica, nothing is queued and no store is called; a Code thread under
   // Plan mode publishes nothing, the same promise the mirror keeps.
-  replicaArtifactSync.service = new ReplicaArtifactSyncService({
-    membership: replicaMembershipService,
-    store: () => replicaStoreSettingsService.selection(),
-    membershipState: () => persistence.replicaMembershipProjection.state(),
+  const syncStore = () => (connectLibrary.isOn ? connectLibrary.replica : replicaMembershipService);
+  const artifactSyncService = new ReplicaArtifactSyncService({
+    membership: {
+      execute: (command) => syncStore().execute(command),
+      publishArtifact: (input) => syncStore().publishArtifact(input),
+      restoreListing: () => syncStore().restoreListing(),
+      restoreRead: (input) => syncStore().restoreRead(input),
+      flushPending: () => replicaMembershipService.flushPending(),
+    },
+    store: () =>
+      connectLibrary.isOn ? { status: "selected" } : replicaStoreSettingsService.selection(),
+    membershipState: syncMembership,
     artifactState: () => persistence.replicaArtifactProjection.state(),
     journal: replicaJournal,
     uuid: randomUUID,
     canvas: (canvasId) => persistence.canvasProjection.getById(canvasId),
+    canvasIds: () => persistence.canvasProjection.snapshot().keys(),
     projectName: (projectId) =>
       persistence.readProjects().find((project) => String(project.id) === projectId)?.name,
     // A Work or Code thread in Plan syncs nothing out; Chat has no Plan.
@@ -194,6 +248,7 @@ export function wireReplica(deps: ReplicaDependencies) {
       return persistence.readCodeThread(provenance.threadId)?.executionPolicy === "plan";
     },
     destination: () => {
+      if (connectLibrary.isOn) return `Octant Connect at ${connectLibrary.address ?? ""}`;
       const store = replicaStoreSettingsService.settings().store;
       if (store.kind === "synced-folder") return store.folder;
       if (store.kind === "s3")
@@ -216,7 +271,7 @@ export function wireReplica(deps: ReplicaDependencies) {
       syncedArtifactService.catchUp();
     },
   });
-  const artifactSyncService = replicaArtifactSync.service;
+  replicaArtifactSync.service = artifactSyncService;
   // Opening, keeping, merging, and restoring synced artifacts. A thread
   // takes one only when the binding policy finds it compatible from the
   // thread's own durable state, and its content enters that thread as
@@ -299,7 +354,7 @@ export function wireReplica(deps: ReplicaDependencies) {
   };
   const syncedArtifactService = new SyncedArtifactService({
     artifacts: () => persistence.replicaArtifactProjection.state(),
-    membership: () => persistence.replicaMembershipProjection.state(),
+    membership: syncMembership,
     sync: artifactSyncService,
     localCanvas: (canvasId) => {
       const entry = persistence.canvasProjection.getById(canvasId);
@@ -432,7 +487,8 @@ export function wireReplica(deps: ReplicaDependencies) {
       state: persistence.replicaMembershipProjection.state(),
       now: Date.now(),
       computerName: replicaComputerName(hostname(), localHostDisplayName()),
-      restore: replicaArtifactSync.service?.restoreProgress(),
+      // The library on Octant Connect shows its own.
+      restore: connectLibrary.isOn ? undefined : artifactSyncService.restoreProgress(),
       joinRead: replicaMembershipService.joinReadProgress(),
     });
   const replicaSyncStatusRoutes = createReplicaSyncStatusRouteHandler({
@@ -457,6 +513,7 @@ export function wireReplica(deps: ReplicaDependencies) {
   });
   return {
     artifactSyncService,
+    connectLibrary,
     replicaMembershipRoutes,
     replicaMembershipService,
     replicaStoreSettingsRoutes,

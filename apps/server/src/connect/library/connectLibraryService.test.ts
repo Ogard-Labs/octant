@@ -1,0 +1,401 @@
+// The artifact library as a person has it on their computers: turned on and
+// off, brought back with a recovery code, deleted, and left behind. What goes
+// through it is what artifact sync makes of real Canvas versions.
+
+import { randomUUID } from "node:crypto";
+import { afterEach, describe, expect, it } from "vitest";
+import { makeLibraryCode } from "./connectLibraryKeys";
+import { forgetTestFolders } from "./connectLibrarySync.test-support";
+import {
+  settleHosts,
+  stopTestHosts,
+  TestHost,
+  testHosts,
+  type TestHost as Host,
+} from "./connectLibraryService.test-support";
+
+afterEach(async () => {
+  await stopTestHosts();
+  forgetTestFolders();
+});
+
+const EVERYTHING = { kind: "turn-on", send: "everything" } as const;
+const NEW_ONLY = { kind: "turn-on", send: "new" } as const;
+
+/** Computers that all have the library on, and nothing in it. */
+async function on(...names: ReadonlyArray<string>) {
+  const made = await testHosts(...names);
+  for (const host of made.hosts) await host.does(EVERYTHING);
+  await settleHosts(...made.hosts);
+  return made;
+}
+
+describe("turning the library on", () => {
+  it("sends nothing before, and then what the person chose", async () => {
+    const { hosts, service } = await testHosts("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    await studio.write("Old plan");
+    await laptop.write("Old notes");
+    expect(service.asked).toBe(0);
+    expect(studio.standing()).toBe("off");
+    expect((await studio.does({ kind: "count" })).count).toMatchObject({ versions: 1 });
+
+    await studio.does(EVERYTHING);
+    await laptop.does(NEW_ONLY);
+    await settleHosts(studio, laptop);
+    await laptop.write("New notes");
+    await settleHosts(studio, laptop);
+    expect(studio.synced()).toEqual(["New notes", "Old plan"]);
+    expect(laptop.synced()).toEqual(["New notes", "Old plan"]);
+    expect([studio.standing(), laptop.standing()]).toEqual(["in-step", "in-step"]);
+    expect(service.searched()).not.toContain("Old plan");
+  });
+
+  it("sends a history in order, with what each version came from", async () => {
+    const { hosts } = await testHosts("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    const canvasId = randomUUID();
+    const written = [];
+    for (let at = 1; at <= 45; at += 1) {
+      written.push(await studio.write(`Draft ${String(at)}`, { canvasId }));
+    }
+    await studio.does(EVERYTHING);
+    await laptop.does(NEW_ONLY);
+    await settleHosts(studio, laptop);
+    const [artifact] = laptop.artifacts.state().artifacts;
+    expect(artifact?.versions.map(({ versionId }) => versionId)).toEqual(
+      written.map(({ versionId }) => versionId),
+    );
+    expect(artifact?.versions.map(({ parentVersionIds }) => parentVersionIds[0])).toEqual([
+      undefined,
+      ...written.slice(0, -1).map(({ versionId }) => versionId),
+    ]);
+    expect(studio.library.status()).toMatchObject({ standing: "in-step", waiting: 0 });
+  });
+
+  it("is refused beside a replica of the person's own, and turns off a store that is not in one", async () => {
+    const { hosts } = await testHosts("Studio");
+    const [studio] = hosts as [Host];
+    studio.isMemberElsewhere = true;
+    studio.otherStoreIsOn = true;
+    expect(await studio.refusal(EVERYTHING)).toBe("other-store");
+    expect(studio.otherStoreIsOn).toBe(true);
+    studio.isMemberElsewhere = false;
+    await studio.does(EVERYTHING);
+    expect(studio.otherStoreIsOn).toBe(false);
+  });
+
+  it("is refused where the service keeps none, and when it cannot be asked", async () => {
+    const { hosts, service } = await testHosts("Studio");
+    const [studio] = hosts as [Host];
+    service.takes = false;
+    expect((await studio.does({ kind: "look" })).library.offered).toBe(false);
+    expect(await studio.refusal(EVERYTHING)).toBe("not-offered");
+    service.down = "unreachable";
+    expect(await studio.refusal(EVERYTHING)).toBe("unreachable");
+    expect(studio.library.isOn).toBe(false);
+    studio.isSignedIn = false;
+    expect(await studio.refusal(EVERYTHING)).toBe("no-sign-in");
+  });
+
+  it("goes on after a restart, also with what was made before anything was read", async () => {
+    const { hosts, service } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    service.down = "unreachable";
+    studio.restart();
+    await studio.write("Made offline");
+    expect(studio.waiting()).toBe(1);
+    await studio.look();
+    expect(studio.library.status()).toMatchObject({
+      standing: "trouble",
+      problem: "unreachable",
+      waiting: 1,
+    });
+    service.down = undefined;
+    await settleHosts(studio, laptop);
+    expect(laptop.synced()).toEqual(["Made offline"]);
+    expect(studio.waiting()).toBe(0);
+  });
+
+  it("keeps the libraries of two accounts apart", async () => {
+    const { hosts } = await on("Studio");
+    const [studio] = hosts as [Host];
+    const { row } = studio;
+    studio.email = "work@example.com";
+    expect(studio.library.isOn).toBe(false);
+    expect(studio.standing()).toBe("off");
+    studio.email = "Me@example.com";
+    expect(studio.row).toBe(row);
+  });
+});
+
+describe("a library that is on", () => {
+  it("says what stands in its way", async () => {
+    const { hosts, service } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    service.isFull = true;
+    await studio.write("Too much");
+    expect(studio.library.status()).toMatchObject({ standing: "full", waiting: 1 });
+    service.isFull = false;
+    service.takes = false;
+    await studio.look();
+    expect(studio.standing()).toBe("paused");
+    service.takes = true;
+    await settleHosts(studio, laptop);
+    expect(studio.library.status()).toMatchObject({ standing: "in-step", waiting: 0 });
+    expect(laptop.synced()).toEqual(["Too much"]);
+    expect(laptop.library.status().computers).toEqual([
+      expect.objectContaining({ standing: "in-step", name: "Studio" }),
+      expect.objectContaining({ standing: "in-step", own: true }),
+    ]);
+  });
+
+  it("asks for the eight digits of a computer that was let in with six", async () => {
+    const { hosts } = await testHosts("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    laptop.listed.matched.clear();
+    studio.listed.matched.clear();
+    for (const host of [studio, laptop]) await host.does(EVERYTHING);
+    await settleHosts(studio, laptop);
+    await studio.write("Not for everybody");
+    await settleHosts(studio, laptop);
+    expect(laptop.synced()).toEqual([]);
+    expect([studio.standing(), laptop.standing()]).toEqual(["needs-digits", "needs-digits"]);
+  });
+
+  it("sends nothing of a thread in Plan, and nothing that a person deleted", async () => {
+    const { hosts } = await testHosts("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    studio.isPlan = true;
+    await studio.write("Only a plan");
+    await studio.does(EVERYTHING);
+    await laptop.does(EVERYTHING);
+    await settleHosts(studio, laptop);
+    expect(studio.artifacts.state().artifacts).toEqual([]);
+    studio.isPlan = false;
+    const { canvasId } = await studio.write("Short-lived");
+    await settleHosts(studio, laptop);
+    await studio.sync.artifactDeleted(canvasId);
+    await settleHosts(studio, laptop);
+    // Off and on again asks for everything once more, and that is still deleted.
+    await studio.does({ kind: "turn-off" });
+    await studio.does(EVERYTHING);
+    await settleHosts(studio, laptop);
+    const [held] = laptop.artifacts.state().artifacts;
+    expect(held?.tombstones).toHaveLength(1);
+    expect(held?.versions).toHaveLength(1);
+  });
+
+  it("begins anew when its keys are gone from the credential store", async () => {
+    const { hosts } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    await studio.write("Before");
+    await settleHosts(studio, laptop);
+    const { row } = studio;
+    studio.credentials.clear();
+    studio.restart();
+    await settleHosts(studio, laptop);
+    await studio.write("After");
+    await settleHosts(studio, laptop);
+    expect(studio.row).not.toBe(row);
+    expect(laptop.synced()).toEqual(["After", "Before"]);
+    expect(studio.standing()).toBe("in-step");
+  });
+});
+
+describe("turning the library off", () => {
+  it("stops sync at once, and leaves what is here and there", async () => {
+    const { hosts, service } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    await studio.write("Kept");
+    await settleHosts(studio, laptop);
+    service.isFull = true;
+    await studio.write("Waits");
+    await studio.does({ kind: "turn-off" });
+    service.isFull = false;
+    await studio.write("Stays here");
+    await settleHosts(studio, laptop);
+    expect(studio.waiting()).toBe(0);
+    expect(studio.standing()).toBe("off");
+    expect(laptop.synced()).toEqual(["Kept"]);
+    studio.restart();
+    expect(studio.library.isOn).toBe(false);
+
+    await studio.does(EVERYTHING);
+    await settleHosts(studio, laptop);
+    expect(laptop.synced()).toEqual(["Kept", "Stays here", "Waits"]);
+  });
+});
+
+describe("a recovery code", () => {
+  /** Made and kept, as the person does it. */
+  async function kept(host: Host): Promise<string> {
+    const { code = "" } = await host.does({ kind: "make-code" });
+    expect(await host.refusal({ kind: "keep-code", typed: "ABCD-EFGH" })).toBe("code-mistyped");
+    expect(host.library.status().code).toEqual({ kind: "none" });
+    await host.does({ kind: "keep-code", typed: code.slice(-9).toLowerCase() });
+    return code;
+  }
+
+  it("brings the library to a computer when no other is left", async () => {
+    const { hosts, service } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    await studio.write("Lighthouse");
+    await settleHosts(studio, laptop);
+    const code = await kept(studio);
+    await laptop.write("Orchard");
+    await settleHosts(studio, laptop);
+    expect(studio.library.status().code).toMatchObject({ kind: "stands", here: true });
+    expect(laptop.library.status().code).toMatchObject({
+      kind: "stands",
+      on: "Studio",
+      reaches: true,
+    });
+
+    // Both are gone, and the person begins a list with a computer they just bought.
+    const bought = new TestHost(service, "New one");
+    await bought.listed.start();
+    expect(await bought.refusal({ kind: "use-code", code: "not a code" })).toBe("code-mistyped");
+    expect(await bought.refusal({ kind: "use-code", code: makeLibraryCode() })).toBe(
+      "code-unknown",
+    );
+    await bought.does({ kind: "use-code", code });
+    await settleHosts(bought);
+    expect(bought.synced()).toEqual(["Lighthouse", "Orchard"]);
+    expect(bought.standing()).toBe("in-step");
+  });
+
+  it("asks about a computer that somebody took off, before it reads what that one wrote", async () => {
+    const { hosts, service } = await on("Mini", "Studio", "Laptop");
+    const [mini, studio, laptop] = hosts as [Host, Host, Host];
+    const code = await kept(mini);
+    await studio.write("Before it went");
+    await laptop.write("From the laptop");
+    await settleHosts(...hosts);
+    // Whoever had the laptop took the studio off, and was then taken off as well.
+    await laptop.listed.remove(studio.listed);
+    await mini.listed.hear();
+    await mini.listed.remove(laptop.listed);
+    await settleHosts(mini);
+    const bought = new TestHost(service, "New one");
+    await bought.listed.start();
+    const { asks } = await bought.does({ kind: "use-code", code });
+    expect(asks).toEqual([
+      expect.objectContaining({ member: studio.listed.member, offBy: "Laptop" }),
+    ]);
+    expect(bought.library.isOn).toBe(false);
+    await bought.does({ kind: "use-code", code, had: [studio.listed.member] });
+    await settleHosts(bought);
+    expect(bought.synced()).toContain("Before it went");
+  });
+});
+
+describe("deleting the library", () => {
+  it("takes it off the service and turns it off everywhere, and what is on a computer stays", async () => {
+    const { hosts, service } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    await laptop.write("Lighthouse");
+    await settleHosts(studio, laptop);
+    await laptop.does({ kind: "delete-everything" });
+    expect(service.rows.size).toBe(0);
+    await settleHosts(studio, laptop);
+    expect(laptop.library.status()).toMatchObject({ standing: "off", deleted: { here: true } });
+    expect(studio.library.status()).toMatchObject({ standing: "off", deleted: { on: "Laptop" } });
+    expect(studio.synced()).toEqual(["Lighthouse"]);
+
+    await studio.does(EVERYTHING);
+    await laptop.does(NEW_ONLY);
+    await settleHosts(studio, laptop);
+    expect(studio.library.status().deleted).toBeUndefined();
+    expect(service.rows.size).toBe(2);
+    await studio.write("Orchard");
+    await settleHosts(studio, laptop);
+    expect(laptop.synced()).toEqual(["Lighthouse", "Orchard"]);
+  });
+
+  it("orders what this computer has no right to for later, and stops that", async () => {
+    const { service } = await on("Studio");
+    const bought = new TestHost(service, "New one");
+    await bought.listed.start();
+    expect((await bought.does({ kind: "look" })).library).toMatchObject({
+      standing: "off",
+      earlier: 1,
+    });
+    const { library } = await bought.does({ kind: "order-deletion" });
+    expect(library.goesAt).toBe(service.goesAt);
+    expect(service.goesAt).toBeDefined();
+    const stopped = await bought.does({ kind: "stop-deletion" });
+    expect(stopped.library.goesAt).toBeUndefined();
+  });
+});
+
+describe("taking a computer off", () => {
+  it("ends what it wrote where the person took it off", async () => {
+    const { hosts } = await on("Studio", "Laptop", "Mini");
+    const [studio, laptop, mini] = hosts as [Host, Host, Host];
+    await laptop.write("Before");
+    await settleHosts(studio, laptop, mini);
+    const members = [laptop.listed.member];
+    expect(await studio.library.takingOff(members, { anyway: false })).toBeUndefined();
+    await studio.listed.remove(laptop.listed);
+    await mini.listed.hear();
+    await studio.write("After");
+    await settleHosts(studio, mini);
+    expect(mini.synced()).toEqual(["After", "Before"]);
+    expect(await laptop.library.command({ kind: "look" })).toMatchObject({ status: "ok" });
+    await laptop.library.idle();
+    expect(laptop.standing()).toBe("signed-out");
+  });
+
+  it("warns on a computer that cannot say where that is, until the person goes on anyway", async () => {
+    const { hosts, service } = await testHosts("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    const members = [laptop.listed.member];
+    // Nobody has a library, so nothing ends.
+    expect(await studio.library.takingOff(members, { anyway: false })).toBeUndefined();
+    await laptop.does(EVERYTHING);
+    await settleHosts(laptop);
+    expect(await studio.library.takingOff(members, { anyway: false })).toBe("library-no-end");
+    expect(await studio.library.takingOff(members, { anyway: true })).toBeUndefined();
+    // Connect itself would take nobody off now, and says so better.
+    service.down = "unreachable";
+    expect(await studio.library.takingOff(members, { anyway: false })).toBeUndefined();
+  });
+
+  it("says how far its own part goes when it signs itself out, and turns the library off", async () => {
+    const { hosts } = await on("Studio", "Laptop");
+    const [studio, laptop] = hosts as [Host, Host];
+    await laptop.write("Before");
+    await laptop.library.leaving();
+    expect(laptop.library.isOn).toBe(false);
+    await laptop.listed.remove(laptop.listed);
+    laptop.isSignedIn = false;
+    await studio.listed.hear();
+    await settleHosts(studio);
+    expect(studio.synced()).toEqual(["Before"]);
+    expect(studio.standing()).toBe("in-step");
+  });
+});
+
+it("forgets on this computer what a person deleted here for good", async () => {
+  const { hosts } = await on("Studio", "Laptop");
+  const [studio, laptop] = hosts as [Host, Host];
+  const { canvasId } = await studio.write("Not to be found");
+  await settleHosts(studio, laptop);
+  studio.canvases.delete(String(canvasId));
+  studio.artifacts.evict([String(canvasId)]);
+  studio.library.forgetArtifacts([String(canvasId)]);
+  await settleHosts(studio, laptop);
+  expect(studio.synced()).toEqual([]);
+  expect(laptop.synced()).toEqual(["Not to be found"]);
+});
+
+it("does not keep a person waiting behind something that goes on for long", async () => {
+  const { hosts, service } = await on("Studio");
+  const [studio] = hosts as [Host];
+  service.holds = new Promise(() => undefined);
+  studio.library.soon();
+  expect(await studio.refusal({ kind: "delete-everything" })).toBe("library-busy");
+  expect(await studio.refusal({ kind: "turn-off" })).toBeUndefined();
+  expect(studio.library.isOn).toBe(false);
+});
