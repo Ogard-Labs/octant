@@ -97,6 +97,8 @@ interface Written {
 interface Ended {
   readonly row: string;
   readonly by: Computer;
+  /** The acceptance that it had then. The end is of that one, and holds if that one took the other off. */
+  readonly own: string;
   /** The key file that says so. */
   readonly file: string;
   readonly counted: ReadonlyMap<number, string>;
@@ -263,7 +265,7 @@ function endRows(life: Life, each: Computer, other: Computer): ReadonlyArray<End
       const isGone = home.service.dropped.has(digest) || forged.has(digest);
       return number > top || isGone || counted.get(number) === digest ? [] : [number];
     });
-    return { row, by: each, file: file.digest, counted, lost };
+    return { row, by: each, own: each.own, file: file.digest, counted, lost };
   });
   ended.push(...ends);
   return ends;
@@ -463,8 +465,8 @@ function endsOf(home: Home, row: string): ReadonlySet<number> {
 }
 
 /** Whether an end counts for one computer: it knows who set it, and the key file that says so counts. */
-const isTold = ({ knows, rows }: LibraryStanding, { by, file }: Ended): boolean =>
-  knows.has(by.own) &&
+const isTold = ({ knows, rows }: LibraryStanding, { file, own }: Ended): boolean =>
+  knows.has(own) &&
   [...rows.values()].some(({ counts }) => counts.some(({ digest }) => digest === file));
 
 /** Which places of which rows. */
@@ -477,7 +479,7 @@ type Places = (row: string, number: number) => boolean;
  * than its last file, so from the next one that it names on nothing is lost.
  */
 function cutOf(
-  { home }: Life,
+  { ended, forged, home }: Life,
   inside: ReadonlyArray<Computer>,
   unsure: ReadonlySet<string>,
 ): Places {
@@ -500,6 +502,8 @@ function cutOf(
     }
     if (numbers.size > had) due.push(row);
   };
+  /** Files that not everybody counts. */
+  const doubted = [...unsure].flatMap((row) => [...(stored.get(row)?.values() ?? [])]);
   for (const [row, files] of stored) {
     const reaches = standing.flatMap((rows) => rows.get(row)?.reach ?? []);
     const ends = reaches.flatMap((reach) =>
@@ -516,18 +520,36 @@ function cutOf(
     for (let number = last.get(row) ?? 0; number > 0; number -= 1) {
       if (!files.has(number) && !dropped.has(`${row}/${String(number)}`)) lose(row, number);
     }
-    // Who has heard of an end does not go by what stands past it, such as a note about a deleted file.
-    const past = [...files.keys()].filter((number) => number > Math.min(...real));
-    if (past.length > 0) {
+    // Nobody goes by what stands past an end, such as a note about a deleted file.
+    const past = [...files.keys()].filter((number) => number > Math.max(0, ...real));
+    if (named.has(row) && past.length > 0) {
       cut.set(row, new Set([...(cut.get(row) ?? []), ...past]));
       due.push(row);
     }
+    // Where only some have heard of the end, the others still go by that.
+    const first = Math.min(
+      ...reaches.flatMap((reach) => (reach.kind === "end" ? reach.to.number : [])),
+    );
+    doubted.push(...[...files.values()].filter(({ file }) => file.number > first));
   }
-  // Not everybody counts what stands in a row that somebody signed something false in.
-  for (const { file } of [...unsure].flatMap((row) => [...(stored.get(row)?.values() ?? [])])) {
+  // So what came before a deleted file is lost to some of them, when one of those says that it was.
+  for (const { file } of doubted) {
     for (const { number, row } of namedBy(file)) {
       if (dropped.has(`${row}/${String(number)}`)) lose(row, number);
     }
+  }
+  // Whoever set an end may not have been given all that was there.
+  for (const { counted, own, row } of ended) {
+    if (offOf(home, entryOf(home, row))?.by !== own) continue;
+    const top = Math.max(0, ...counted.keys());
+    for (const number of stored.get(row)?.keys() ?? []) {
+      if (number < top && !counted.has(number)) lose(row, number);
+    }
+  }
+  // One that somebody forged takes the place of a real one where the next cannot be read.
+  for (const [row, { counts, reach }] of standing.flatMap((rows) => [...rows])) {
+    if (reach.kind !== "end") continue;
+    for (const { digest, number } of counts) if (forged.has(digest)) lose(row, number);
   }
   const whole = new Set(
     standing.flatMap((rows) =>
@@ -583,12 +605,12 @@ function takesForged({ forged, home }: Life, row: string, standing: LibraryRowSt
  * Whether a computer that was stolen before it said again where it had ended a
  * row said something else then. What it says right after the removal stands.
  */
-function isMoved({ home, stolen }: Life, { by, counted, row }: Ended): boolean {
+function isMoved({ home, stolen }: Life, { by, counted, own, row }: Ended): boolean {
   if (by !== stolen) return false;
   const { after = 0 } = offOf(home, entryOf(home, row)) ?? {};
   const said = [...home.service.rows.values()].flatMap((files) =>
     [...files.values()].flatMap(({ file: { holds, list, number } }) =>
-      holds.kind === "keys" && holds.keys.statement.entry === by.own && list.entries > after
+      holds.kind === "keys" && holds.keys.statement.entry === own && list.entries > after
         ? [{ number, statement: holds.keys.statement.number, stopped: holds.keys.stopped }]
         : [],
     ),
@@ -617,7 +639,7 @@ function troubleEnding(
     ended.flatMap((end) =>
       end.by !== stolen &&
       !unsure.has(end.row) &&
-      offOf(home, entryOf(home, end.row))?.by === end.by.own &&
+      offOf(home, entryOf(home, end.row))?.by === end.own &&
       isTold(standing, end)
         ? [[end.row, end] as const]
         : [],
@@ -638,9 +660,11 @@ function troubleEnding(
     for (let number = Math.max(0, ...counted.keys()); number > 0; number -= 1) {
       const digest = counted.get(number);
       const isThere = home.service.rows.get(row)?.has(number) === true;
-      if (named.has(number) || has.has(number)) isLed = true;
+      const there = has.get(number);
+      const isForged = there !== undefined && forged.has(there);
+      if (named.has(number) || (there !== undefined && !isForged)) isLed = true;
       const isShut = shut?.get(number) === "no-key";
-      if (isShut || (!isThere && !has.has(number))) isLed = false;
+      if (isShut || isForged || (!isThere && there === undefined)) isLed = false;
       if (digest === undefined || !isLed || forged.has(digest)) continue;
       if (has.get(number) !== digest) {
         lost.push(`${each.name} has not ${String(number)} of ${row}, which ${by.name} ended`);
@@ -694,7 +718,7 @@ function troubleRecovering(
   inside: ReadonlyArray<Computer>,
   unsure: ReadonlySet<string>,
 ): ReadonlyArray<string> {
-  const { home, late, stolen, thieves } = life;
+  const { forged, home, late, stolen, thieves } = life;
   const holder = inside.find((each) => each.stand().codes.length > 0);
   const code = holder?.stand().codes[0];
   if (holder === undefined || code === undefined) return [];
@@ -736,7 +760,8 @@ function troubleRecovering(
     const has = new Set(now?.counts.map(({ digest }) => digest));
     for (const { digest, number } of counts) {
       if (now?.reach.kind !== "whole" && isCut(row, number)) continue;
-      if (!has.has(digest) && !home.service.dropped.has(digest)) {
+      const isGone = home.service.dropped.has(digest) || forged.has(digest);
+      if (!has.has(digest) && !isGone) {
         trouble.push(`${code.signs} does not bring back ${String(number)} of ${row}`);
       }
     }
