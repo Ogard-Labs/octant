@@ -230,6 +230,14 @@ describe("phone notifications via an independent computer", () => {
     expect(offered.length).toBeGreaterThan(0);
     expect(JSON.stringify(offered)).not.toMatch(/fixture-phone-token|Review/);
     expect(JSON.stringify(sender.records)).not.toContain(destination.token);
+    // A computer that uses a notification service itself sends for no other one.
+    const service = "https://connect.example";
+    await sender.directPush.setRoute({ route: "service", address: service }, window);
+    expect(await sender.directPush.pushStatusForPhone(false)).toMatchObject({ service });
+    expect(await owner.phoneStatus()).toMatchObject({ status: "unavailable" });
+    expect(await deliver()).toMatchObject({ kind: "failed" });
+    expect(sender.directSent).toHaveLength(1);
+    await sender.directPush.setRoute({ route: "own-key" }, window);
     await enableDirectSender(owner);
     network.stop(sender.address);
     expect(await deliver()).toEqual({ kind: "delivered" });

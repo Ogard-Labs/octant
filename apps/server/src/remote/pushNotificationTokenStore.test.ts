@@ -122,6 +122,31 @@ describe("push registrations on the host", () => {
     expect(JSON.stringify(events)).not.toContain("apns-secret-1");
   });
 
+  it("keeps the phone's key for sealed words across a restart, and follows a change of it", () => {
+    const first = host();
+    const store = first.open();
+    const textKey = "k".repeat(43);
+    const register = (key?: string) =>
+      store.register({
+        hostId,
+        deviceId: phone,
+        platform: "ios",
+        token: "apns-secret-1",
+        preferences: allKinds,
+        ...(key === undefined ? {} : { textKey: key }),
+        now,
+      }).result;
+    const held = () => first.open().get({ hostId, deviceId: phone })?.textKey;
+    expect(register()).toBe("registered");
+    expect(held()).toBeUndefined();
+    expect(register(textKey)).toBe("registered");
+    expect(register(textKey)).toBe("already-registered");
+    expect(held()).toBe(textKey);
+    // An app that sends none cannot open what is sealed to the old key.
+    expect(register()).toBe("registered");
+    expect(held()).toBeUndefined();
+  });
+
   it("clears legacy v1 registrations carrying notificationPublicKey on upgrade as destination-gone", () => {
     const first = host();
     mkdirSync(join(first.dataDirectory, "remote"), { recursive: true, mode: 0o700 });

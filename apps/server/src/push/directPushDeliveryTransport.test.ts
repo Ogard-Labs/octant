@@ -9,6 +9,7 @@ import { buildLiveStatusPushMessage } from "@octant/domain/push-notification-pol
 import { createDirectPushDeliveryTransport } from "./directPushDeliveryTransport";
 import type {
   DirectPushSender,
+  DirectPushSendInput,
   LiveActivityChannelCreateResult,
   LiveActivityChannelRemoveOutcome,
   LiveActivityChannelSendResult,
@@ -50,15 +51,14 @@ function setup(
 ) {
   const switches = { enabled: true, apple: true };
   const sender = {
-    send: vi.fn(async () => "accepted" as const),
-    sendDetailed: vi.fn(async () => ({ outcome: "accepted" }) as const),
+    sendDetailed: vi.fn(async (_input: DirectPushSendInput) => ({ outcome: "accepted" }) as const),
     liveActivityChannels: {
       create: vi.fn(async () => answers.create ?? ({ outcome: "created", channel } as const)),
       remove: vi.fn(async () => answers.remove ?? ("removed" as const)),
       start: vi.fn(async () => answers.sent ?? ({ outcome: "accepted" } as const)),
       broadcast: vi.fn(async () => answers.sent ?? ({ outcome: "accepted" } as const)),
     },
-  } satisfies DirectPushSender;
+  } satisfies Pick<DirectPushSender, "sendDetailed" | "liveActivityChannels">;
   const transport = createDirectPushDeliveryTransport({
     pushSender: {
       enabled: () => switches.enabled,
@@ -69,12 +69,55 @@ function setup(
   });
   const channels = transport.liveActivityChannels;
   if (channels === undefined) throw new Error("the direct transport offers channels");
-  return { switches, sender, channels };
+  return { switches, sender, transport, channels };
 }
 
 const off = { kind: "failed", retryable: false, category: "provider-unavailable" };
 
+describe("an alert sent with the host's own keys", () => {
+  it("is withdrawn before it leaves once the switch is off or the request is settled", async () => {
+    const { switches, sender, transport } = setup();
+    let pending = true;
+    const send = (request: { readonly pendingRequest?: true }) =>
+      transport.send({
+        destination,
+        message: message("update"),
+        current: () => pending,
+        ...request,
+      });
+    const lastCheck = () => sender.sendDetailed.mock.lastCall?.[0].requestCurrent?.();
+
+    await send({ pendingRequest: true });
+    // The sender asks again after it has looked up a key, which takes time.
+    expect(lastCheck()).toBe(true);
+    pending = false;
+    expect(lastCheck()).toBe(false);
+    // An alert that waits for nobody is not withdrawn by a settled request.
+    await send({});
+    expect(lastCheck()).toBe(true);
+    switches.enabled = false;
+    expect(lastCheck()).toBe(false);
+    expect(await send({})).toEqual(off);
+    expect(sender.sendDetailed).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe("the host's own Live Activity channel transport", () => {
+  it("leaves a card of a notification service to the service", async () => {
+    const { sender, channels } = setup();
+    const card = { id: "c2VjcmV0", service: "https://connect.example" } as const;
+    const gone = { kind: "channel-gone" };
+    expect(await channels.start({ destination, channel: card, message: message("start") })).toEqual(
+      gone,
+    );
+    expect(await channels.broadcast({ channel: card, message: message("update") })).toEqual(gone);
+    expect(await channels.end({ channel: card, message: message("end") })).toEqual(gone);
+    expect(await channels.remove(card)).toBe(true);
+    for (const call of Object.values(sender.liveActivityChannels)) {
+      expect(call).not.toHaveBeenCalled();
+    }
+  });
+
   it("is available only with phone notifications on and an Apple key held", () => {
     const { switches, channels } = setup();
     expect(channels.available()).toBe(true);

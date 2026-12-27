@@ -5,8 +5,8 @@
 // checked `LiveStatusV1` payloads through the single branded domain builder
 // (`buildLiveStatusPushMessage`) with the host's held-secret snapshot, enforces
 // per-activity rate limits and staleness/lifetime bounds (`admitLiveStatusUpdate`),
-// and delivers directly via `PushDeliveryTransport` (APNs `liveactivity` push
-// type on iOS; FCM data-only without `collapse_key` on Android).
+// and delivers via `PushDeliveryTransport` (APNs `liveactivity` push type on
+// iOS; FCM data-only without `collapse_key` on Android).
 //
 // An activity is addressed one of three ways:
 // - `activity`: an iPhone started it while Octant was open and registered its
@@ -14,6 +14,8 @@
 // - `channel`: the host starts it by push to the iPhone's push-to-start token
 //   and follows it over an Apple broadcast channel it made for that phone, so
 //   the card appears, moves and goes with the app closed and the phone locked.
+//   Through a notification service the service holds that channel, and this
+//   host the one secret that updates and ends the card.
 // - `notification`: Android's ongoing notification, posted by the first update.
 //
 // Whichever it is, the host ends it once nothing has been working or waiting
@@ -48,11 +50,16 @@ import {
   type HeldSecretSnapshot,
   type LiveStatusRowInput,
 } from "@octant/domain/push-notification-policy";
-import type {
-  LiveActivityChannelRef,
-  LiveActivityChannelSendResult,
-  LiveActivityChannelTransport,
-  PushDeliveryTransport,
+import {
+  LIVE_STATUS_CARD_REACH_MS,
+  UNNAMED_COMPUTER_LABEL,
+} from "@octant/domain/phone-notification-service-policy";
+import {
+  liveActivityChannelKey as channelKeyOf,
+  type LiveActivityChannelRef,
+  type LiveActivityChannelSendResult,
+  type LiveActivityChannelTransport,
+  type PushDeliveryTransport,
 } from "../automation/pushDeliveryTransport";
 import type {
   LiveStatusTokenRecord,
@@ -125,13 +132,6 @@ const RETIRED_CHANNEL_RETRY_MS = 10 * 60_000;
 const RETIRED_CHANNEL_YIELD_MS = 60_000;
 
 /**
- * How long after its start was sent a card can still be on a phone. Apple
- * holds a start until its state goes out of date, and iOS ends a Live Activity
- * itself eight hours after it started.
- */
-const CARD_REACH_MS = LIVE_STATUS_LIMITS.staleAfterMs + 8 * 60 * 60_000;
-
-/**
  * How long after its start was sent a card can still appear on a phone: Apple
  * holds the start until its state goes out of date, and the phone then takes a
  * moment to follow its channel. An `end` that goes out sooner than this may
@@ -140,10 +140,11 @@ const CARD_REACH_MS = LIVE_STATUS_LIMITS.staleAfterMs + 8 * 60 * 60_000;
 const START_REACH_MS = LIVE_STATUS_LIMITS.staleAfterMs + 60_000;
 
 /**
- * The reason a send carries when Apple gave no answer at all. Every other
- * refusal is Apple's own word that nothing was delivered; this one is not.
+ * The reasons a send carries when Apple, or the notification service on the
+ * way to it, gave no answer at all. Every other refusal says that nothing was
+ * delivered; these do not.
  */
-const UNANSWERED = "platform-unreachable";
+const UNANSWERED: ReadonlySet<string> = new Set(["platform-unreachable", "service-unreachable"]);
 
 /** What this host knows of the `end` it sent on a channel. */
 interface ChannelEnd {
@@ -205,10 +206,6 @@ function addressKeyOf(address: ActivityAddress): string {
   return address.kind === "channel"
     ? `channel\0${address.startToken}`
     : `${address.kind}\0${address.token}`;
-}
-
-function channelKeyOf(channel: LiveActivityChannelRef): string {
-  return `${channel.environment}\0${channel.bundleId}\0${channel.id}`;
 }
 
 function timestampMs(value: string | undefined): number | undefined {
@@ -458,6 +455,17 @@ export class LiveStatusDeliveryService {
     return destination.threadTitles === true;
   }
 
+  /**
+   * What a card calls this computer. A notification service can read a card,
+   * so through one the computer is named only where thread names are on. The
+   * phone puts back the name it knows the computer by.
+   */
+  #computerLabelFor(threadTitles: boolean): string {
+    return !threadTitles && this.#transport.liveStatusPassesService?.() === true
+      ? UNNAMED_COMPUTER_LABEL
+      : this.#computerLabel();
+  }
+
   async #prepareStartByPush(input: {
     readonly hostId: string;
     readonly deviceId: string;
@@ -635,13 +643,14 @@ export class LiveStatusDeliveryService {
     const staleAt = new Date(nowMs + LIVE_STATUS_LIMITS.staleAfterMs).toISOString() as UtcTimestamp;
 
     this.#sequence += 1;
+    const threadTitles = this.#threadTitlesFor(record);
     const candidate = buildLiveStatusPushMessage({
       hostId: record.hostId as StableHostId,
-      computerLabel: this.#computerLabel(),
+      computerLabel: this.#computerLabelFor(threadTitles),
       event: "update",
       counts: snapshot.counts,
       rows: snapshot.rows,
-      threadTitles: this.#threadTitlesFor(record),
+      threadTitles,
       sequence: this.#sequence,
       occurredAt,
       staleAt,
@@ -796,13 +805,14 @@ export class LiveStatusDeliveryService {
     const alert = this.#registrations.get(device);
 
     this.#sequence += 1;
+    const threadTitles = this.#threadTitlesFor(record);
     const message = buildLiveStatusPushMessage({
       hostId: record.hostId as StableHostId,
-      computerLabel: this.#computerLabel(),
+      computerLabel: this.#computerLabelFor(threadTitles),
       event: "start",
       counts: input.snapshot.counts,
       rows: input.snapshot.rows,
-      threadTitles: this.#threadTitlesFor(record),
+      threadTitles,
       sequence: this.#sequence,
       occurredAt: new Date(nowMs).toISOString() as UtcTimestamp,
       staleAt: new Date(nowMs + LIVE_STATUS_LIMITS.staleAfterMs).toISOString() as UtcTimestamp,
@@ -832,7 +842,7 @@ export class LiveStatusDeliveryService {
       this.#report("A Live Activity start failed in the push transport.");
     }
 
-    if (sent === undefined || (sent.kind === "failed" && sent.category === UNANSWERED)) {
+    if (sent === undefined || (sent.kind === "failed" && UNANSWERED.has(sent.category))) {
       // Apple never answered, so the card may be on the phone all the same.
       // The channel is let go as one that carried a card: the end reaches the
       // card if there is one, and the next try starts on a channel of its own.
@@ -945,14 +955,21 @@ export class LiveStatusDeliveryService {
     }
   }
 
-  async #endMessage(hostId: StableHostId): Promise<CheckedPushMessageV2> {
+  async #endMessage(
+    hostId: StableHostId,
+    channel?: LiveActivityChannelRef,
+  ): Promise<CheckedPushMessageV2> {
     const nowMs = this.#now();
     const occurredAt = new Date(nowMs).toISOString() as UtcTimestamp;
     const heldSecrets = await this.#readSecretsSafely();
     this.#sequence += 1;
     return buildLiveStatusPushMessage({
       hostId,
-      computerLabel: this.#computerLabel(),
+      // A card ends the way it started, whichever way the host sends by now.
+      computerLabel:
+        channel !== undefined && "service" in channel
+          ? UNNAMED_COMPUTER_LABEL
+          : this.#computerLabelFor(false),
       event: "end" satisfies LiveStatusEventV1,
       counts: { needsYou: 0, failed: 0, working: 0, done: 0 },
       rows: [],
@@ -989,7 +1006,8 @@ export class LiveStatusDeliveryService {
     if (channels === undefined) return "failed";
     let kind: LiveActivityChannelSendResult["kind"];
     try {
-      kind = (await channels.end({ channel, message: await this.#endMessage(hostId) })).kind;
+      kind = (await channels.end({ channel, message: await this.#endMessage(hostId, channel) }))
+        .kind;
     } catch {
       this.#report("A live status end failed in the push transport.");
       kind = "failed";
@@ -1179,7 +1197,7 @@ export class LiveStatusDeliveryService {
       cardStartedAtMs !== undefined &&
       startArrivesByMs !== undefined &&
       (ended === undefined || (cameEarly(ended) && this.#now() >= startArrivesByMs)) &&
-      this.#now() < cardStartedAtMs + CARD_REACH_MS
+      this.#now() < cardStartedAtMs + LIVE_STATUS_CARD_REACH_MS
     ) {
       const outcome = await this.#sendChannelEnd(retired.hostId as StableHostId, retired.channel);
       ended = this.#channelEnds.get(key);
@@ -1192,7 +1210,9 @@ export class LiveStatusDeliveryService {
     }
     // A channel with no card on record is owed nothing but its deletion.
     const deleteAtMs =
-      cardStartedAtMs === undefined || ended?.gone === true ? 0 : cardStartedAtMs + CARD_REACH_MS;
+      cardStartedAtMs === undefined || ended?.gone === true
+        ? 0
+        : cardStartedAtMs + LIVE_STATUS_CARD_REACH_MS;
     const waitUntilMs =
       startArrivesByMs !== undefined && cameEarly(ended)
         ? Math.min(startArrivesByMs, deleteAtMs)

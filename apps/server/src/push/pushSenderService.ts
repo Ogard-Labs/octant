@@ -1,10 +1,14 @@
-// Direct push sender configuration on ANY Octant host (not only a hub): its
-// enable switch, the Apple environment, and the signing account's Apple and
-// Google credentials. Everything here is a person's act in a local window on
-// this host (`/api/desktop/push-sender*`).
+// How ANY Octant host (not only a hub) sends to its paired phones: the enable
+// switch, whether it goes through a phone notification service or with its own
+// push keys, the Apple environment, and the signing account's Apple and Google
+// credentials. Everything here is a person's act in a local window on this
+// host (`/api/desktop/push-sender*`).
 //
-// The switch and Apple environment live in `remote/push-sender-setting.json`
-// (owner-only 0600, off by default). The credentials live in the host
+// The switch, the way and the Apple environment live in
+// `remote/push-sender-setting.json` (owner-only 0600). A host nobody has set up
+// sends through the service this version comes with, and through nothing where
+// it comes with none. Only a phone whose own person turned notifications on is
+// ever sent anything. The credentials live in the host
 // credential store under the same `DIRECT_PUSH_CREDENTIAL_REFS` a hub used, so
 // existing hubs keep their stored credentials without re-entry. Credentials are
 // never journaled, logged, or returned: status says `stored` or `not-stored`,
@@ -15,13 +19,16 @@ import { chmodSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Schema } from "effect";
 import {
+  ConnectAddress,
   HOST_PUSH_SENDER_EVENT_NAMES,
   HubDirectPushEnvironment,
+  PushSenderRoute,
   decodeHostPushSenderChangedV1,
   type AuditActingPrincipal,
   type HostPushSenderChangeKind,
   type HubDirectPushCredentialRequest,
   type HubDirectPushStatus,
+  type PushSenderRouteRequest,
   type RemotePushPlatform,
   type RemotePushStatusV1,
 } from "@octant/contracts";
@@ -63,27 +70,41 @@ export type PushSenderChangeOutcome =
   | { readonly status: "changed" }
   | {
       readonly status: "refused";
-      readonly kind: "invalid-credential" | "credential-store-unavailable" | "settings-unavailable";
+      readonly kind:
+        | "invalid-credential"
+        | "credential-store-unavailable"
+        | "settings-unavailable"
+        /** This version comes with no service, and no address was given. */
+        | "no-service"
+        /** Nothing at the given address answered as a phone notification service. */
+        | "service-unreachable";
     };
 
 export interface PushSenderSetting {
   readonly enabled: boolean;
   readonly environment: HubDirectPushEnvironment;
+  readonly route: PushSenderRoute;
+  /** The service the person gave the address of; absent for the one Octant comes with. */
+  readonly service?: ConnectAddress | undefined;
 }
 
 const StoredPushSenderSetting = Schema.Struct({
   enabled: Schema.Boolean,
   environment: HubDirectPushEnvironment,
+  // Absent in a file from before there was a choice: that host sent with its own keys.
+  route: Schema.optional(PushSenderRoute),
+  service: Schema.optional(ConnectAddress),
 });
 const decodeStoredPushSenderSetting = Schema.decodeUnknownSync(
   Schema.fromJsonString(StoredPushSenderSetting),
   { onExcessProperty: "error" },
 );
 
-const DEFAULT_SETTING: PushSenderSetting = {
-  enabled: false,
+const defaultSetting = (builtInService: ConnectAddress | undefined): PushSenderSetting => ({
+  enabled: builtInService !== undefined,
   environment: "production",
-};
+  route: builtInService === undefined ? "own-key" : "service",
+});
 
 export interface PushSenderServiceOptions {
   readonly dataDirectory: string;
@@ -94,7 +115,13 @@ export interface PushSenderServiceOptions {
   readonly clock?: () => string;
   readonly hostActorId?: string;
   /** Optional legacy hub-state directPush setting carried over when the new setting file is absent. */
-  readonly legacySetting?: () => PushSenderSetting | undefined;
+  readonly legacySetting?: () => Pick<PushSenderSetting, "enabled" | "environment"> | undefined;
+  /** The service this version of Octant comes with; undefined where it has none. */
+  readonly builtInService?: ConnectAddress | undefined;
+  /** Asks a notification service which phones it can send to; undefined when none answers there. */
+  readonly servicePlatforms?: (
+    address: string,
+  ) => Promise<{ readonly ios: boolean; readonly android: boolean } | undefined>;
   /** Notified whenever a credential is stored or removed so the secret-check cache refreshes. */
   readonly onCredentialChanged?: () => void;
 }
@@ -108,6 +135,8 @@ export class PushSenderService {
   readonly #clock: () => string;
   readonly #hostActorId: string;
   readonly #onCredentialChanged: (() => void) | undefined;
+  readonly #builtInService: ConnectAddress | undefined;
+  readonly #servicePlatforms: NonNullable<PushSenderServiceOptions["servicePlatforms"]>;
   readonly audience: PushAudience;
   #setting: PushSenderSetting;
   #storedPlatforms: { ios: boolean; android: boolean } = { ios: false, android: false };
@@ -122,7 +151,11 @@ export class PushSenderService {
     this.#clock = options.clock ?? (() => new Date().toISOString());
     this.#hostActorId = options.hostActorId ?? OCTANT_LOCAL_ACTOR_ID;
     this.#onCredentialChanged = options.onCredentialChanged;
-    this.#setting = loadSetting(this.#path) ?? options.legacySetting?.() ?? DEFAULT_SETTING;
+    this.#builtInService = options.builtInService;
+    this.#servicePlatforms = options.servicePlatforms ?? (async () => undefined);
+    const stored = loadSetting(this.#path) ?? options.legacySetting?.();
+    this.#setting =
+      stored === undefined ? defaultSetting(this.#builtInService) : { route: "own-key", ...stored };
   }
 
   /** Refreshes the cached platform-credential presence flags from the credential store. */
@@ -139,8 +172,20 @@ export class PushSenderService {
   }
 
   // A forwarded token has no verifiable local pairing, even when this host is a hub.
+  // Another computer's notifications go out with this one's own keys or not at
+  // all: that computer can use a notification service without this one.
   allowsForwarding(): boolean {
-    return this.audience.mode === "on" && this.enabled();
+    return this.audience.mode === "on" && this.enabled() && this.route() === "own-key";
+  }
+
+  route(): PushSenderRoute {
+    return this.#setting.route;
+  }
+
+  /** The notification service this host sends through; undefined with its own keys, or with none to use. */
+  serviceAddress(): ConnectAddress | undefined {
+    if (this.#setting.route !== "service") return undefined;
+    return this.#setting.service ?? this.#builtInService;
   }
 
   environment(): HubDirectPushEnvironment {
@@ -163,8 +208,12 @@ export class PushSenderService {
 
   async status(): Promise<HubDirectPushStatus> {
     await this.refreshCredentialPresence();
+    const service = this.serviceAddress();
     return {
       enabled: this.#setting.enabled,
+      route: this.#setting.route,
+      ...(service === undefined ? {} : { service }),
+      ...(this.#builtInService === undefined ? {} : { builtInService: this.#builtInService }),
       environment: this.#setting.environment,
       ios: this.#storedPlatforms.ios ? "stored" : "not-stored",
       android: this.#storedPlatforms.android ? "stored" : "not-stored",
@@ -174,8 +223,8 @@ export class PushSenderService {
   /**
    * Honest availability for `GET /api/remote/auth/push-token`.
    * If this host is a spoke whose hub grant ticks Push, the hub sends for it.
-   * Otherwise this host sends directly only when switched on and holding at
-   * least one platform credential.
+   * Otherwise this host sends when it is switched on and either its
+   * notification service answers or it holds at least one platform credential.
    */
   async pushStatusForPhone(
     spokePushGranted: boolean,
@@ -190,6 +239,7 @@ export class PushSenderService {
     if (!this.#setting.enabled) {
       return { status: "unavailable", reason: "off" };
     }
+    if (this.#setting.route === "service") return this.#statusThroughService();
     await this.refreshCredentialPresence();
     if (!this.#setting.enabled) return { status: "unavailable", reason: "off" };
     if (!this.#storedPlatforms.ios && !this.#storedPlatforms.android) {
@@ -204,8 +254,61 @@ export class PushSenderService {
     };
   }
 
+  /** What another computer that asks this one to send may count on: this host's own keys. */
+  async statusForOtherComputer(): Promise<RemotePushStatusV1> {
+    return this.allowsForwarding()
+      ? this.pushStatusForPhone(false)
+      : { status: "unavailable", reason: "off" };
+  }
+
+  async #statusThroughService(): Promise<RemotePushStatusV1> {
+    const service = this.serviceAddress();
+    if (service === undefined) return { status: "unavailable", reason: "no-credentials" };
+    const platforms = await this.#servicePlatforms(service);
+    // The person may have changed this while the service answered.
+    if (!this.#setting.enabled) return { status: "unavailable", reason: "off" };
+    if (platforms === undefined) return { status: "unavailable", reason: "service-unreachable" };
+    if (!platforms.ios && !platforms.android) {
+      return { status: "unavailable", reason: "no-credentials" };
+    }
+    return { status: "available", platforms, service };
+  }
+
+  /**
+   * Chooses the way out. An address the person types is kept only once a
+   * notification service has answered there. Switching never turns sending on
+   * or off, and stored credentials stay where they are.
+   */
+  async setRoute(
+    request: PushSenderRouteRequest,
+    principal: AuditActingPrincipal,
+  ): Promise<PushSenderChangeOutcome> {
+    const given =
+      request.route === "service" && request.address !== this.#builtInService
+        ? request.address
+        : undefined;
+    if (request.route === "service") {
+      if (given === undefined && this.#builtInService === undefined) {
+        return { status: "refused", kind: "no-service" };
+      }
+      if (given !== undefined && (await this.#servicePlatforms(given)) === undefined) {
+        return { status: "refused", kind: "service-unreachable" };
+      }
+    }
+    const { service: _previous, ...rest } = this.#setting;
+    const next: PushSenderSetting = {
+      ...rest,
+      route: request.route,
+      ...(given === undefined ? {} : { service: given }),
+    };
+    if (!this.#save(next)) return { status: "refused", kind: "settings-unavailable" };
+    this.#setting = next;
+    this.#journalChange("route-changed", undefined, principal);
+    return { status: "changed" };
+  }
+
   setEnabled(enabled: boolean, principal: AuditActingPrincipal): PushSenderChangeOutcome {
-    const next: PushSenderSetting = { enabled, environment: this.#setting.environment };
+    const next: PushSenderSetting = { ...this.#setting, enabled };
     if (!this.#save(next)) return { status: "refused", kind: "settings-unavailable" };
     this.#setting = next;
     this.#journalChange("switch-changed", undefined, principal);
@@ -216,7 +319,7 @@ export class PushSenderService {
     environment: HubDirectPushEnvironment,
     principal: AuditActingPrincipal,
   ): PushSenderChangeOutcome {
-    const next: PushSenderSetting = { enabled: this.#setting.enabled, environment };
+    const next: PushSenderSetting = { ...this.#setting, environment };
     if (!this.#save(next)) return { status: "refused", kind: "settings-unavailable" };
     this.#setting = next;
     this.#journalChange("environment-changed", undefined, principal);
@@ -390,7 +493,7 @@ export class PushSenderService {
   }
 }
 
-function loadSetting(path: string): PushSenderSetting | undefined {
+function loadSetting(path: string): typeof StoredPushSenderSetting.Type | undefined {
   let text: string;
   try {
     text = readFileSync(path, "utf8");

@@ -179,7 +179,11 @@ import {
   createPushReceivingDevicesSlot,
   createPushSenderRouteHandler,
 } from "../push/pushSenderRoutes";
+import { BUILT_IN_NOTIFICATION_SERVICE } from "../push/builtInNotificationService";
+import { PhoneNotificationServiceClient } from "../push/phoneNotificationServiceClient";
 import { DIRECT_PUSH_CREDENTIAL_REFS, PushSenderService } from "../push/pushSenderService";
+import { createRoutedPushDeliveryTransport } from "../push/routedPushDeliveryTransport";
+import { createServicePushDeliveryTransport } from "../push/servicePushDeliveryTransport";
 import {
   makeCredentialBrokerClient,
   makeProviderKeyReferenceReader,
@@ -412,10 +416,10 @@ export function wireAutomation(deps: AutomationDependencies) {
       store: automationEventStore,
       projection: persistence.automationProjection,
     }) === "ok";
-  // Shared device destinations, direct APNs/FCM sender, host-side secret floor,
-  // and durable delivery receipts. Any host with stored credentials can send
-  // directly; a spoke whose hub grant ticks Push hands checked v2 messages to
-  // its hub first and falls back to its own direct sender if available.
+  // Shared device destinations, the two ways to send (a notification service,
+  // or this host's own APNs/FCM credentials), host-side secret floor, and
+  // durable delivery receipts. A spoke whose hub grant ticks Push hands checked
+  // v2 messages to its hub first and falls back to its own way if available.
   const pushNotificationTokenStore = createPushNotificationTokenStore({
     dataDirectory: persistence.dataDirectory,
     journal: persistence.journal,
@@ -473,6 +477,10 @@ export function wireAutomation(deps: AutomationDependencies) {
           },
         }),
   });
+  const notificationService = new PhoneNotificationServiceClient({
+    fetch: (url, init) => globalThis.fetch(url, init),
+    now: Date.now,
+  });
   const pushSenderService = new PushSenderService({
     dataDirectory: persistence.dataDirectory,
     credentials: pushPlatformCredentials,
@@ -488,6 +496,8 @@ export function wireAutomation(deps: AutomationDependencies) {
       }
     },
     onCredentialChanged: () => heldSecretValues.invalidate(),
+    builtInService: BUILT_IN_NOTIFICATION_SERVICE,
+    servicePlatforms: (address) => notificationService.platforms(address),
   });
   void pushSenderService.refreshCredentialPresence().catch(() => undefined);
   const directPushSender = createDirectPushSender({
@@ -495,9 +505,20 @@ export function wireAutomation(deps: AutomationDependencies) {
     environment: () => pushSenderService.environment(),
     now: Date.now,
   });
-  const directPushDeliveryTransport = createDirectPushDeliveryTransport({
+  const ownPushDeliveryTransport = createRoutedPushDeliveryTransport({
     pushSender: pushSenderService,
-    sender: directPushSender,
+    ownKey: createDirectPushDeliveryTransport({
+      pushSender: pushSenderService,
+      sender: directPushSender,
+    }),
+    service: createServicePushDeliveryTransport({
+      pushSender: pushSenderService,
+      client: notificationService,
+      textKey: ({ token, ...device }) => {
+        const registration = pushNotificationTokenStore.get(device);
+        return registration?.token === token ? registration.textKey : undefined;
+      },
+    }),
   });
   const pushReceivingDevicesSlot = createPushReceivingDevicesSlot();
   const pushSenderRoutes = createPushSenderRouteHandler({
@@ -514,7 +535,7 @@ export function wireAutomation(deps: AutomationDependencies) {
     audience: pushSenderService.audience,
     showLabels: (deviceId, hostId) =>
       pushNotificationTokenStore.get({ hostId, deviceId })?.preferences.threadTitles === true,
-    direct: directPushDeliveryTransport,
+    direct: ownPushDeliveryTransport,
     handoff: hubPushHandoffSlot.current,
   });
   const hasPushStanding = (hostId: string, deviceId: string): boolean =>

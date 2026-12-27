@@ -1265,7 +1265,9 @@ async function handlePushTokenRoute(
         ? {
             status: status.status,
             platforms: status.platforms,
+            ...(status.service === undefined ? {} : { service: status.service }),
             ...(liveStatusClosed ? { liveStatus: false } : {}),
+            takesTextKey: true,
           }
         : { status: status.status, reason: status.reason };
     if (!principalActsAsHostPerson(handoff.principal) || !options.readPushViewIds) {
@@ -1353,6 +1355,7 @@ async function handlePushTokenRoute(
         platform: current.platform,
         token: current.token,
         preferences: current.preferences,
+        textKey: current.textKey,
         viewProfiles: change.viewProfiles,
         now: occurredAt,
       });
@@ -1366,6 +1369,7 @@ async function handlePushTokenRoute(
       platform: body.platform,
       token: body.token,
       preferences: body.preferences,
+      textKey: body.textKey,
       now: occurredAt,
     });
     if (outcome.result === "registered") {

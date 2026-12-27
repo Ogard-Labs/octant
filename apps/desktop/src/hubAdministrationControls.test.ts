@@ -357,16 +357,24 @@ describe("hub administration controls", () => {
     await sendHubAdministrationOperation(controls, "direct-push-credential-remove", {
       platform: "ios",
     });
+    await sendHubAdministrationOperation(controls, "push-sender-route", {
+      route: "service",
+      address: "https://connect.example",
+    });
     expect(calls.map((call) => call.url)).toEqual([
       "http://127.0.0.1:4317/api/desktop/push-sender",
       "http://127.0.0.1:4317/api/desktop/push-sender",
       "http://127.0.0.1:4317/api/desktop/push-sender/environment",
       "http://127.0.0.1:4317/api/desktop/push-sender/credential/remove",
+      "http://127.0.0.1:4317/api/desktop/push-sender/route",
     ]);
 
     for (const [operation, body] of [
       ["direct-push", { enabled: "yes" }],
       ["direct-push-environment", { environment: "staging" }],
+      ["push-sender-route", { route: "hub" }],
+      ["push-sender-route", { route: "service", address: "http://connect.example" }],
+      ["push-sender-route", { route: "own-key", address: "https://connect.example" }],
       ["direct-push-credential", { platform: "android" }],
       ["direct-push-credential", { platform: "android", serviceAccount: "{}", extra: 1 }],
       ["direct-push-credential", { platform: "ios", keyId: "x", teamId: "x", bundleId: "x" }],

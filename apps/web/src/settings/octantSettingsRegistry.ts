@@ -142,7 +142,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Send to paired phones",
           scope: "host",
           keywords:
-            "phone notifications push paired phone mobile lock screen direct apple google firebase apns fcm credentials development sandbox production testflight p8 key id team id bundle id service account json keychain",
+            "phone notifications push paired phone mobile lock screen send through service octant connect self-host address own keys direct apple google firebase apns fcm credentials development sandbox production testflight p8 key id team id bundle id service account json keychain",
         },
         {
           id: settingId("host-automation-notifications"),

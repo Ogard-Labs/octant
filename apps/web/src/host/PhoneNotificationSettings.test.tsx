@@ -144,6 +144,89 @@ describe("PhoneNotificationSettings", () => {
     );
   });
 
+  const throughService = {
+    ...off,
+    enabled: true,
+    route: "service",
+    service: "https://connect.example",
+    builtInService: "https://octant.example",
+  };
+
+  /** Opens "Send through" and picks one of its choices. */
+  async function sendThrough(user: ReturnType<typeof userEvent.setup>, choice: string | RegExp) {
+    await user.click(await screen.findByRole("combobox", { name: "Send through" }));
+    await user.click(await screen.findByRole("option", { name: choice }));
+  }
+
+  it("asks for no key while a service sends, and says what the service can see", async () => {
+    const user = userEvent.setup();
+    const { hub, calls } = makeHub({
+      "push-sender-status": { status: 200, body: { pushSender: throughService } },
+      "push-sender-route": { status: 200, body: { status: "changed" } },
+    });
+    render(<PhoneNotificationSettings hub={hub} />);
+    const choice = await screen.findByRole("combobox", { name: "Send through" });
+    expect(choice.textContent).toContain("connect.example");
+    expect(screen.getByText(/encrypted for your phone/)).toBeTruthy();
+    expect(screen.queryByText("Apple push key")).toBeNull();
+    expect(screen.queryByText("Google service account")).toBeNull();
+    expect(screen.queryByText("Development build")).toBeNull();
+
+    await sendThrough(user, "Octant's service");
+    await waitFor(() =>
+      expect(calls.filter((call) => call.operation === "push-sender-route")).toEqual([
+        { operation: "push-sender-route", body: { route: "service" } },
+      ]),
+    );
+    expect(await screen.findByText("Notifications now go through Octant's service.")).toBeTruthy();
+    await sendThrough(user, "Your own keys");
+    await waitFor(() =>
+      expect(calls.filter((call) => call.operation === "push-sender-route").at(-1)?.body).toEqual({
+        route: "own-key",
+      }),
+    );
+  });
+
+  it("offers no service of Octant's where it comes with none, and the server the person is signed in to", async () => {
+    const user = userEvent.setup();
+    const responses: Parameters<typeof makeHub>[0] = {
+      "push-sender-status": { status: 200, body: { pushSender: off } },
+      "connect-status": { status: 200, body: { address: "https://connect.example" } },
+      "push-sender-route": {
+        status: 503,
+        body: { status: "refused", reason: "service-unreachable" },
+      },
+    };
+    const { hub, calls } = makeHub(responses);
+    render(<PhoneNotificationSettings hub={hub} />);
+    // A computer that sends with its own keys still shows where they go.
+    expect(await screen.findByText("Apple push key")).toBeTruthy();
+    await user.click(screen.getByRole("combobox", { name: "Send through" }));
+    expect(screen.queryByRole("option", { name: "Octant's service" })).toBeNull();
+    await user.click(await screen.findByRole("option", { name: "An Octant Connect server…" }));
+
+    const address = (await screen.findByLabelText("Address")) as HTMLInputElement;
+    await waitFor(() => expect(address.value).toBe("https://connect.example"));
+    const use = screen.getByRole("button", { name: "Use this server" }) as HTMLButtonElement;
+    for (const refused of ["http://connect.example", "https://connect.example/somewhere", " "]) {
+      await user.clear(address);
+      await user.type(address, refused);
+      expect(use.disabled, refused).toBe(true);
+    }
+    await user.clear(address);
+    await user.type(address, "connect.example/");
+    await user.click(use);
+    await waitFor(() =>
+      expect(calls.find((call) => call.operation === "push-sender-route")?.body).toEqual({
+        route: "service",
+        address: "https://connect.example",
+      }),
+    );
+    // The form stays, with what was typed and why it was refused.
+    expect(await screen.findByText(/No notification service answered/)).toBeTruthy();
+    expect(address.value).toBe("connect.example/");
+  });
+
   it("sends a Google service account once, clears the field before the reply, and shows a refusal plainly", async () => {
     const user = userEvent.setup();
     const { hub, calls } = makeHub({

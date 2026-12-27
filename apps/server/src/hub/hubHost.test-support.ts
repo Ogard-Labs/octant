@@ -718,6 +718,8 @@ export async function startHubTestHost(input: {
     uuid: randomUUID,
     clock: isoNow,
     hostActorId: randomUUID(),
+    // Any address answers as a notification service that reaches iPhones.
+    servicePlatforms: async () => ({ ios: true, android: false }),
   });
   const directSent: DirectPushSendInput[] = [];
   const directSender = {

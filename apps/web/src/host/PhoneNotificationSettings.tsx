@@ -3,7 +3,12 @@ import {
   describePushTestResult,
   pushFailureAdvice,
 } from "@octant/client-runtime/push-failure-advice";
-import { decodeRemotePushTestResultV1, type RemotePushTestResultV1 } from "@octant/contracts";
+import {
+  decodeRemotePushTestResultV1,
+  type PushSenderRouteRequest,
+  type RemotePushTestResultV1,
+} from "@octant/contracts";
+import { isConnectAddress } from "@octant/contracts/octant-connect";
 import { failureMessage } from "../lib/failureMessage";
 import { DeviceRow, DeviceRows } from "../remote/DeviceRows";
 import { SettingRow, SettingsSection, SettingsState } from "../settings/primitives";
@@ -13,11 +18,12 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantField, OctantFieldError, OctantFieldLabel } from "../ui/base/OctantField";
 import { OctantInput } from "../ui/base/OctantInput";
+import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
 
 export interface PhoneNotificationSettingsProps {
-  /** Local desktop host bridge for managing this computer's direct push sender. */
+  /** Local desktop host bridge for managing how this computer sends to phones. */
   readonly hub?: HubAdministrationBridge | undefined;
   readonly focusedSetting?: string | undefined;
   /**
@@ -27,15 +33,23 @@ export interface PhoneNotificationSettingsProps {
   readonly onOpenPushSender?: () => void;
 }
 
-/**
- * What the switch means: this computer sends directly to Apple and Google. It
- * carries the section's introduction, which stood loose above the group.
- */
-export const PHONE_NOTIFICATIONS_FACT =
-  "Sent straight from this computer to Apple and Google with your own push keys.";
+const PHONE_NOTIFICATIONS_FACT =
+  "When a thread or automation finishes, fails or needs you. Each phone turns them on for itself.";
 
 const PHONE_NOTIFICATIONS_MORE =
-  "Covers threads and automations. Every label is checked for secrets on this computer before it leaves.";
+  "Every label is checked for secrets on this computer before it leaves.";
+
+/** What each way out means for the person's words, beside the choice between them. */
+const ROUTE_COPY = {
+  service: {
+    fact: "Alert text is encrypted for your phone, so the service can't read it.",
+    more: "The service holds the app's Apple and Google keys. It sees which phone a notification goes to and when, and the status and counts on a lock screen card. It sees names on the card only while that phone has Show thread names on.",
+  },
+  "own-key": {
+    fact: "Straight from this computer to Apple and Google.",
+    more: "For an app you built and signed yourself: Apple and Google take keys only from the app's own developer. They can read the text.",
+  },
+} as const;
 
 /** The published app's own Bundle ID, which Apple takes as the topic of every notification. */
 const APP_BUNDLE_ID = "app.octant.mobile";
@@ -47,10 +61,16 @@ const REFUSAL_COPY: Readonly<Record<string, string>> = {
   "invalid-credential":
     "That is not a key Apple or Google issues. Check the file and try again; nothing was stored.",
   "credential-store-unavailable": "The credential store on this computer is unavailable.",
+  "service-unreachable":
+    "No notification service answered at that address. Check the address, and that the server has phone notifications set up.",
 };
 
 interface PushSenderView {
   readonly enabled: boolean;
+  readonly route: keyof typeof ROUTE_COPY;
+  /** The address of the service in use, unless it is the one Octant comes with. */
+  readonly otherService: string | undefined;
+  readonly hasBuiltInService: boolean;
   readonly development: boolean;
   readonly ios: boolean;
   readonly android: boolean;
@@ -144,13 +164,26 @@ function readPushSenderStatus(body: unknown): PushSenderView | undefined {
   ) {
     return undefined;
   }
+  const service = field(pushSender, "service");
+  const builtIn = field(pushSender, "builtInService");
   return {
     enabled,
+    // A host from before there was a choice sends with its own keys.
+    route: field(pushSender, "route") === "service" ? "service" : "own-key",
+    otherService: typeof service === "string" && service !== builtIn ? service : undefined,
+    hasBuiltInService: typeof builtIn === "string",
     development: environment === "development",
     ios: ios === "stored",
     android: android === "stored",
     audienceSummary: audienceSummary(field(body, "readiness")),
   };
+}
+
+/** The address as a person types or pastes it: with or without https, or a slash at the end. */
+function connectAddressFrom(typed: string): string | undefined {
+  const text = typed.trim();
+  const address = (/^https?:\/\//i.test(text) ? text : `https://${text}`).replace(/\/+$/, "");
+  return isConnectAddress(address) ? address : undefined;
 }
 
 function refusalCopy(body: unknown, fallback: string): string {
@@ -163,9 +196,10 @@ function refusalCopy(body: unknown, fallback: string): string {
 }
 
 /**
- * Settings › Notifications: lets any computer send phone notifications directly to
- * Apple and Google with the person's own push credentials. Present only on a
- * local desktop window; paired browsers and phones see a read-only note.
+ * Settings › Notifications: whether this computer sends phone notifications, and
+ * whether they go through a notification service or straight to Apple and
+ * Google with the person's own push credentials. Present only on a local
+ * desktop window; paired browsers and phones see a read-only note.
  */
 export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps) {
   const { hub, focusedSetting } = props;
@@ -181,13 +215,16 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
     privateKey: "",
   });
   const [googleDraft, setGoogleDraft] = useState("");
+  const [addressDraft, setAddressDraft] = useState("");
   const appleKeyIdId = useId();
   const appleTeamIdId = useId();
   const appleBundleIdId = useId();
   const applePrivateKeyId = useId();
   const googleAccountId = useId();
-  // Each key's form waits behind its row, in the shared Settings form dialog.
-  const [keyForm, setKeyForm] = useState<"ios" | "android">();
+  const serviceAddressId = useId();
+  // Each key's form, and the address's, waits behind its row in the shared Settings form dialog.
+  const [openForm, setOpenForm] = useState<"ios" | "android" | "address">();
+  const routeOpener = useRef<HTMLButtonElement>(null);
   const appleOpener = useRef<HTMLButtonElement>(null);
   const googleOpener = useRef<HTMLButtonElement>(null);
 
@@ -257,14 +294,45 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
         ? "Octant could not turn on phone notifications."
         : "Octant could not turn off phone notifications.",
     );
+    if (ok) setMessage(on ? "Phone notifications are on." : "Phone notifications are off.");
+    await refresh();
+  };
+
+  const setRoute = async (route: PushSenderRouteRequest) => {
+    const ok = await act(
+      "push-sender-route",
+      route,
+      "Octant could not change how phone notifications are sent.",
+    );
     if (ok) {
       setMessage(
-        on
-          ? "Phone notifications are on. This computer sends directly to Apple and Google with your own credentials."
-          : "Phone notifications are off.",
+        route.route === "own-key"
+          ? "This computer now sends with your own keys."
+          : `Notifications now go through ${
+              route.address === undefined ? "Octant's service" : new URL(route.address).host
+            }.`,
       );
+      setOpenForm(undefined);
     }
     await refresh();
+  };
+
+  // Whoever runs their own Octant Connect is most often signed in to it here,
+  // so its address stands ready in the form.
+  const openAddressForm = async (current: string | undefined) => {
+    setProblem(undefined);
+    setAddressDraft(current ?? "");
+    setOpenForm("address");
+    if (current !== undefined) return;
+    try {
+      const reply = await request("connect-status");
+      const signedInTo = field(reply?.body, "address");
+      if (reply?.status === 200 && typeof signedInTo === "string") {
+        setAddressDraft((typed) => (typed === "" ? signedInTo : typed));
+      }
+    } catch {
+      // The person types it.
+    }
   };
 
   const setDevelopment = async (development: boolean) => {
@@ -300,7 +368,7 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
     );
     if (ok) {
       setMessage("Apple key stored.");
-      setKeyForm(undefined);
+      setOpenForm(undefined);
     }
     await refresh();
   };
@@ -315,7 +383,7 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
     );
     if (ok) {
       setMessage("Google service account stored.");
-      setKeyForm(undefined);
+      setOpenForm(undefined);
     }
     await refresh();
   };
@@ -392,80 +460,134 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
             />
           </SettingRow>
           <SettingRow
-            description="For a build installed straight from Xcode, not from TestFlight or the App Store."
-            label="Development build"
+            description={ROUTE_COPY[status.route].fact}
+            more={ROUTE_COPY[status.route].more}
+            label="Send through"
             scope="host"
-            settingId="host-push-development"
-          >
-            <OctantSwitch
-              checked={status.development}
-              disabled={busy}
-              label="Development build"
-              onCheckedChange={(development) => void setDevelopment(development)}
-            />
-          </SettingRow>
-          <SettingRow
-            description={`${status.ios ? "Stored" : "Not stored"}: the .p8 key from your Apple Developer account.`}
-            label="Apple push key"
-            scope="host"
-            settingId="host-push-apple"
+            settingId="host-push-route"
           >
             <span className="host-settings__controls">
-              {status.ios ? (
+              {status.otherService === undefined ? null : (
                 <OctantButton
                   disabled={busy}
-                  onClick={() => void removeCredential("ios")}
+                  onClick={() => void openAddressForm(status.otherService)}
                   size="sm"
                   variant="secondary"
                 >
-                  Remove
+                  Change address…
                 </OctantButton>
-              ) : null}
-              <OctantButton
+              )}
+              <OctantSelectField
+                aria-label="Send through"
                 disabled={busy}
-                onClick={() => {
-                  setProblem(undefined);
-                  setKeyForm("ios");
+                onValueChange={(next) => {
+                  if (next === "address") void openAddressForm(undefined);
+                  else void setRoute({ route: next === "own-key" ? "own-key" : "service" });
                 }}
-                ref={appleOpener}
-                size="sm"
-                variant="secondary"
-              >
-                {status.ios ? "Replace key…" : "Add key…"}
-              </OctantButton>
+                options={[
+                  ...(status.hasBuiltInService
+                    ? [{ id: "built-in", label: "Octant's service" }]
+                    : []),
+                  {
+                    id: "address",
+                    label:
+                      status.otherService === undefined
+                        ? "An Octant Connect server…"
+                        : new URL(status.otherService).host,
+                  },
+                  { id: "own-key", label: "Your own keys" },
+                ]}
+                popupAlign="end"
+                triggerRef={routeOpener}
+                value={
+                  status.route === "own-key"
+                    ? "own-key"
+                    : status.otherService === undefined
+                      ? "built-in"
+                      : "address"
+                }
+              />
             </span>
           </SettingRow>
-          <SettingRow
-            description={`${status.android ? "Stored" : "Not stored"}: the service-account JSON file from your Firebase project.`}
-            label="Google service account"
-            scope="host"
-            settingId="host-push-google"
-          >
-            <span className="host-settings__controls">
-              {status.android ? (
-                <OctantButton
+          {status.route === "service" ? null : (
+            <>
+              <SettingRow
+                description="For a build installed straight from Xcode, not from TestFlight or the App Store."
+                label="Development build"
+                scope="host"
+                settingId="host-push-development"
+              >
+                <OctantSwitch
+                  checked={status.development}
                   disabled={busy}
-                  onClick={() => void removeCredential("android")}
-                  size="sm"
-                  variant="secondary"
-                >
-                  Remove
-                </OctantButton>
-              ) : null}
-              <OctantButton
-                disabled={busy}
-                onClick={() => {
-                  setProblem(undefined);
-                  setKeyForm("android");
-                }}
-                ref={googleOpener}
-                size="sm"
-                variant="secondary"
+                  label="Development build"
+                  onCheckedChange={(development) => void setDevelopment(development)}
+                />
+              </SettingRow>
+              <SettingRow
+                description={`${status.ios ? "Stored" : "Not stored"}: the .p8 key from your Apple Developer account.`}
+                label="Apple push key"
+                scope="host"
+                settingId="host-push-apple"
               >
-                {status.android ? "Replace account…" : "Add account…"}
-              </OctantButton>
-            </span>
-          </SettingRow>
+                <span className="host-settings__controls">
+                  {status.ios ? (
+                    <OctantButton
+                      disabled={busy}
+                      onClick={() => void removeCredential("ios")}
+                      size="sm"
+                      variant="secondary"
+                    >
+                      Remove
+                    </OctantButton>
+                  ) : null}
+                  <OctantButton
+                    disabled={busy}
+                    onClick={() => {
+                      setProblem(undefined);
+                      setOpenForm("ios");
+                    }}
+                    ref={appleOpener}
+                    size="sm"
+                    variant="secondary"
+                  >
+                    {status.ios ? "Replace key…" : "Add key…"}
+                  </OctantButton>
+                </span>
+              </SettingRow>
+              <SettingRow
+                description={`${status.android ? "Stored" : "Not stored"}: the service-account JSON file from your Firebase project.`}
+                label="Google service account"
+                scope="host"
+                settingId="host-push-google"
+              >
+                <span className="host-settings__controls">
+                  {status.android ? (
+                    <OctantButton
+                      disabled={busy}
+                      onClick={() => void removeCredential("android")}
+                      size="sm"
+                      variant="secondary"
+                    >
+                      Remove
+                    </OctantButton>
+                  ) : null}
+                  <OctantButton
+                    disabled={busy}
+                    onClick={() => {
+                      setProblem(undefined);
+                      setOpenForm("android");
+                    }}
+                    ref={googleOpener}
+                    size="sm"
+                    variant="secondary"
+                  >
+                    {status.android ? "Replace account…" : "Add account…"}
+                  </OctantButton>
+                </span>
+              </SettingRow>
+            </>
+          )}
           {pushSenderRow}
           {/* Who receives them is the group's last row in the shared notice,
               as Automation notifications ends its group: a grey box under the
@@ -475,10 +597,41 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
           </OctantAlert>
         </div>
         <SettingsFormDialog
+          description="A server that runs Octant Connect with phone notifications set up."
+          onClose={() => setOpenForm(undefined)}
+          onSubmit={() => {
+            const address = connectAddressFrom(addressDraft);
+            if (address !== undefined) void setRoute({ route: "service", address });
+          }}
+          open={openForm === "address"}
+          pending={busy}
+          problem={
+            problem === undefined ? undefined : <OctantFieldError>{problem}</OctantFieldError>
+          }
+          reason="Enter an address such as https://connect.example.com."
+          restoreFocus={routeOpener}
+          submitDisabled={connectAddressFrom(addressDraft) === undefined}
+          submitLabel="Use this server"
+          title="Octant Connect server"
+        >
+          <OctantField>
+            <OctantFieldLabel htmlFor={serviceAddressId}>Address</OctantFieldLabel>
+            <OctantInput
+              autoComplete="off"
+              id={serviceAddressId}
+              onChange={(event) => setAddressDraft(event.target.value)}
+              placeholder="https://connect.example.com"
+              spellCheck={false}
+              type="url"
+              value={addressDraft}
+            />
+          </OctantField>
+        </SettingsFormDialog>
+        <SettingsFormDialog
           description="The .p8 key from your Apple Developer account. It goes to this computer's credential store and is never shown again."
-          onClose={() => setKeyForm(undefined)}
+          onClose={() => setOpenForm(undefined)}
           onSubmit={() => void storeAppleKey()}
-          open={keyForm === "ios"}
+          open={openForm === "ios"}
           pending={busy}
           problem={
             problem === undefined ? undefined : <OctantFieldError>{problem}</OctantFieldError>
@@ -548,9 +701,9 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
         </SettingsFormDialog>
         <SettingsFormDialog
           description="The service-account JSON file from your Firebase project. It goes to this computer's credential store and is never shown again."
-          onClose={() => setKeyForm(undefined)}
+          onClose={() => setOpenForm(undefined)}
           onSubmit={() => void storeGoogleAccount()}
-          open={keyForm === "android"}
+          open={openForm === "android"}
           pending={busy}
           problem={
             problem === undefined ? undefined : <OctantFieldError>{problem}</OctantFieldError>
@@ -581,7 +734,7 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
     <SettingsSection title="Phone notifications">
       {body}
       {message === undefined ? null : <SettingsState kind="success">{message}</SettingsState>}
-      {problem === undefined || keyForm !== undefined ? null : (
+      {problem === undefined || openForm !== undefined ? null : (
         <SettingsState kind="error">{problem}</SettingsState>
       )}
     </SettingsSection>

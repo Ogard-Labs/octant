@@ -95,6 +95,7 @@ describe("direct push sender administration on any host", () => {
 
     expect(((await before!.json()) as { pushSender: unknown }).pushSender).toEqual({
       enabled: false,
+      route: "own-key",
       environment: "production",
       ios: "not-stored",
       android: "not-stored",
@@ -103,6 +104,7 @@ describe("direct push sender administration on any host", () => {
     expect(await environment?.json()).toEqual({ status: "changed" });
     expect(((await after!.json()) as { pushSender: unknown }).pushSender).toEqual({
       enabled: true,
+      route: "own-key",
       environment: "development",
       ios: "not-stored",
       android: "not-stored",

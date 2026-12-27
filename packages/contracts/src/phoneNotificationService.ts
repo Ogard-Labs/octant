@@ -154,3 +154,9 @@ export const decodePhoneNotificationCardUpdateRequestV1 = Schema.decodeUnknownSy
   PhoneNotificationCardUpdateRequestV1,
   STRICT_DECODE_OPTIONS,
 );
+
+// A computer reads past what a newer service adds to an answer.
+export const decodePhoneNotificationServiceAboutV1 = Schema.decodeUnknownSync(
+  PhoneNotificationServiceAboutV1,
+);
+export const decodePhoneNotificationAnswerV1 = Schema.decodeUnknownSync(PhoneNotificationAnswerV1);

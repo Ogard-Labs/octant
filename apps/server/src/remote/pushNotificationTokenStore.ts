@@ -25,10 +25,12 @@ import { chmodSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { Schema } from "effect";
 import {
+  ConnectAddress,
   HubDirectPushEnvironment,
   REMOTE_PUSH_REGISTRATION_EVENT_NAMES,
   RemotePushPlatform,
   RemotePushPreferencesV1,
+  RemotePushTextKey,
   RemotePushViewProfiles,
   RemotePushTaskFollows,
   type TaskFollowCondition,
@@ -37,6 +39,10 @@ import {
   type RemotePushRegistrationClearReason,
   type RemotePushTokenReceiptV1,
 } from "@octant/contracts";
+import {
+  liveActivityChannelKey,
+  type LiveActivityChannelRef,
+} from "../automation/pushDeliveryTransport";
 import type { Journal } from "../persistence/journal";
 import { writeOwnerOnly } from "./selfMadeListenerCertificate";
 import {
@@ -57,6 +63,8 @@ export interface PushTokenRecord {
   readonly platform: RemotePushPlatform;
   readonly token: string;
   readonly preferences: RemotePushPreferencesV1;
+  /** The phone's public key an alert's words are sealed to when a notification service sends it. */
+  readonly textKey?: RemotePushTextKey | undefined;
   readonly viewProfiles?: RemotePushViewProfiles | undefined;
   readonly taskFollows?: RemotePushTaskFollows | undefined;
   /** The host's own key for this destination's collapse ids, base64url. */
@@ -65,16 +73,13 @@ export interface PushTokenRecord {
 }
 
 /**
- * The Apple broadcast channel this host made for one phone's Live Activity.
- * It is a send right to that card, so it is kept like a token: in the
- * owner-only file, never answered to a phone, never journaled or logged. The
- * environment and bundle it was made under say where it can be deleted.
+ * What one phone's Live Activity follows: the Apple broadcast channel this
+ * host made, or the card it started through a notification service. Either is a
+ * send right to that card, so it is kept like a token: in the owner-only file,
+ * never answered to a phone, never journaled or logged. The environment and
+ * bundle, or the service's address, say where it can be ended.
  */
-export interface LiveStatusBroadcastChannel {
-  readonly id: string;
-  readonly environment: HubDirectPushEnvironment;
-  readonly bundleId: string;
-}
+export type LiveStatusBroadcastChannel = LiveActivityChannelRef;
 
 /**
  * Per-computer Live Activity (iOS) / ongoing live-status (Android) token
@@ -129,6 +134,8 @@ export interface PushNotificationTokenStore {
     readonly platform: RemotePushPlatform;
     readonly token: string;
     readonly preferences: RemotePushPreferencesV1;
+    /** Absent for a phone whose app sends none; one it sent before is then dropped. */
+    readonly textKey?: RemotePushTextKey | undefined;
     readonly viewProfiles?: RemotePushViewProfiles;
     readonly now: string;
   }) => Pick<RemotePushTokenReceiptV1, "result">;
@@ -290,17 +297,21 @@ const StoredRegistrationV2 = Schema.Struct({
   platform: RemotePushPlatform,
   token: Schema.NonEmptyString,
   preferences: RemotePushPreferencesV1,
+  textKey: Schema.optional(RemotePushTextKey),
   viewProfiles: Schema.optional(RemotePushViewProfiles),
   taskFollows: Schema.optional(RemotePushTaskFollows),
   collapseKey: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{43}$/)),
   updatedAt: Schema.Trimmed.check(Schema.isNonEmpty()),
 });
 
-const StoredBroadcastChannel = Schema.Struct({
-  id: Schema.NonEmptyString,
-  environment: HubDirectPushEnvironment,
-  bundleId: Schema.NonEmptyString,
-});
+const StoredBroadcastChannel = Schema.Union([
+  Schema.Struct({
+    id: Schema.NonEmptyString,
+    environment: HubDirectPushEnvironment,
+    bundleId: Schema.NonEmptyString,
+  }),
+  Schema.Struct({ id: Schema.NonEmptyString, service: ConnectAddress }),
+]);
 
 const StoredRetiredChannel = Schema.Struct({
   channel: StoredBroadcastChannel,
@@ -386,14 +397,17 @@ export function createPushNotificationTokenStore(
   ): ReadonlyArray<RetiredLiveStatusChannel> => {
     const kept = new Set<string>();
     for (const record of nextLive.values()) {
-      if (record.broadcastChannel !== undefined) kept.add(channelKeyOf(record.broadcastChannel));
+      if (record.broadcastChannel !== undefined)
+        kept.add(liveActivityChannelKey(record.broadcastChannel));
     }
-    const retired = retiredChannels.filter((entry) => !kept.has(channelKeyOf(entry.channel)));
-    const listed = new Set(retired.map((entry) => channelKeyOf(entry.channel)));
+    const retired = retiredChannels.filter(
+      (entry) => !kept.has(liveActivityChannelKey(entry.channel)),
+    );
+    const listed = new Set(retired.map((entry) => liveActivityChannelKey(entry.channel)));
     for (const record of liveStatusRecords.values()) {
       const channel = record.broadcastChannel;
       if (channel === undefined) continue;
-      const key = channelKeyOf(channel);
+      const key = liveActivityChannelKey(channel);
       if (kept.has(key) || listed.has(key)) continue;
       listed.add(key);
       retired.push({
@@ -419,8 +433,8 @@ export function createPushNotificationTokenStore(
       retiredChannels = [];
       return;
     }
-    const known = new Set(retiredChannels.map((entry) => channelKeyOf(entry.channel)));
-    const grew = nextRetired.some((entry) => !known.has(channelKeyOf(entry.channel)));
+    const known = new Set(retiredChannels.map((entry) => liveActivityChannelKey(entry.channel)));
+    const grew = nextRetired.some((entry) => !known.has(liveActivityChannelKey(entry.channel)));
     mkdirSync(directory, { recursive: true, mode: 0o700 });
     // The host identity key creates the folder first, with the process
     // umask's mode; narrow it to the owner.
@@ -597,6 +611,7 @@ export function createPushNotificationTokenStore(
         existing !== undefined &&
         existing.token === input.token &&
         existing.platform === input.platform &&
+        existing.textKey === input.textKey &&
         samePreferences(existing.preferences, input.preferences) &&
         (viewProfiles === existing.viewProfiles ||
           JSON.stringify(viewProfiles ?? []) === JSON.stringify(existing.viewProfiles ?? []))
@@ -610,6 +625,7 @@ export function createPushNotificationTokenStore(
         platform: input.platform,
         token: input.token,
         preferences: input.preferences,
+        ...(input.textKey === undefined ? {} : { textKey: input.textKey }),
         ...(viewProfiles?.length ? { viewProfiles } : {}),
         // A changed registration keeps its collapse key, so a notification
         // still replaces the one it updates on the phone.
@@ -780,12 +796,15 @@ export function createPushNotificationTokenStore(
       return [...retiredChannels];
     },
     retireLiveStatusChannel(input) {
-      const key = channelKeyOf(input.channel);
+      const key = liveActivityChannelKey(input.channel);
       for (const record of liveStatusRecords.values()) {
-        if (record.broadcastChannel !== undefined && channelKeyOf(record.broadcastChannel) === key)
+        if (
+          record.broadcastChannel !== undefined &&
+          liveActivityChannelKey(record.broadcastChannel) === key
+        )
           return;
       }
-      const listed = retiredChannels.find((entry) => channelKeyOf(entry.channel) === key);
+      const listed = retiredChannels.find((entry) => liveActivityChannelKey(entry.channel) === key);
       if (listed === undefined) {
         const entry: RetiredLiveStatusChannel = {
           channel: input.channel,
@@ -809,8 +828,10 @@ export function createPushNotificationTokenStore(
       );
     },
     forgetRetiredLiveStatusChannel(channel) {
-      const key = channelKeyOf(channel);
-      const remaining = retiredChannels.filter((entry) => channelKeyOf(entry.channel) !== key);
+      const key = liveActivityChannelKey(channel);
+      const remaining = retiredChannels.filter(
+        (entry) => liveActivityChannelKey(entry.channel) !== key,
+      );
       if (remaining.length === retiredChannels.length) return;
       write(records, liveStatusRecords, remaining);
     },
@@ -823,16 +844,12 @@ export function createPushNotificationTokenStore(
   };
 }
 
-function channelKeyOf(channel: LiveStatusBroadcastChannel): string {
-  return `${channel.environment}\0${channel.bundleId}\0${channel.id}`;
-}
-
 function sameChannel(
   left: LiveStatusBroadcastChannel | undefined,
   right: LiveStatusBroadcastChannel | undefined,
 ): boolean {
   if (left === undefined || right === undefined) return left === right;
-  return channelKeyOf(left) === channelKeyOf(right);
+  return liveActivityChannelKey(left) === liveActivityChannelKey(right);
 }
 
 /** The fields of a live record that are the host's own, as a spread. */

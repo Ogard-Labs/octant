@@ -1253,6 +1253,7 @@ const UNLISTED_SETTING_ROWS = new Set([
   // also offers by name.
   "prepare-shutdown",
   // Sub-controls inside Phone notifications (indexed under host-phone-notifications).
+  "host-push-route",
   "host-push-development",
   "host-push-apple",
   "host-push-google",

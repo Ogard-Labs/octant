@@ -21,11 +21,7 @@ import {
   generateKeyPairSync,
   type KeyObject,
 } from "node:crypto";
-import {
-  SEALED_PUSH_TEXT_BYTES,
-  type PushAlertV2,
-  type SealedPushTextV1,
-} from "@octant/contracts";
+import { SEALED_PUSH_TEXT_BYTES, type PushAlertV2, type SealedPushTextV1 } from "@octant/contracts";
 import { sealedPushTextInfo } from "@octant/domain/phone-notification-service-policy";
 
 const KEM_SUITE = Buffer.from([0x4b, 0x45, 0x4d, 0x00, 0x20]); // "KEM" || 0x0020

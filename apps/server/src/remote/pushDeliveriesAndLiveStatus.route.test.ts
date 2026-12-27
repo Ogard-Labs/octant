@@ -268,6 +268,7 @@ describe("push deliveries and live-status token route policy", () => {
     } as unknown as RemoteRequestProofService;
     const happened: Array<string> = [];
     let stored: Record<string, unknown> | undefined;
+    const alerts: Array<Record<string, unknown>> = [];
     const auth = createRemoteHttpAuthentication({
       proofService,
       signNegotiationMetadata: (payload) =>
@@ -297,11 +298,18 @@ describe("push deliveries and live-status token route policy", () => {
           stored = undefined;
           return { result: had ? "cleared" : "already-cleared" };
         },
+        register: ({ now: _now, ...registration }: Record<string, unknown>) => {
+          alerts.push(registration);
+          return { result: "registered" };
+        },
       } as never,
     });
-    const path = "/api/remote/auth/live-status-token";
     let asked = 0;
-    const ask = async (method: "PUT" | "DELETE", body: unknown) => {
+    const ask = async (
+      method: "PUT" | "DELETE",
+      body: unknown,
+      path = "/api/remote/auth/live-status-token",
+    ) => {
       const text = JSON.stringify(body);
       const inspected = policy.inspect(
         makeRequest(path, { method, headers: { "content-type": "application/json" }, body: text }),
@@ -374,7 +382,7 @@ describe("push deliveries and live-status token route policy", () => {
       expect(response.status).toBe(200);
       return response.json();
     };
-    return { ask, readStatus, happened, stored: () => stored, hostId, deviceId };
+    return { ask, readStatus, happened, alerts, stored: () => stored, hostId, deviceId };
   }
 
   const activityToken = "a".repeat(64);
@@ -483,13 +491,22 @@ describe("push deliveries and live-status token route policy", () => {
       },
       pushStatus,
     });
-    expect(await pilot.readStatus()).toEqual({ status: "available", platforms, liveStatus: false });
+    expect(await pilot.readStatus()).toEqual({
+      status: "available",
+      platforms,
+      liveStatus: false,
+      takesTextKey: true,
+    });
     expect((await pilot.ask("PUT", { ...ios, activityToken })).status).toBe(403);
 
     // An open audience, and a host that has none, say nothing: live status is followed.
     for (const open of [{}, { pushAudience: { mode: "on", pilotRequired: false } }] as const) {
       const phone = phoneOnLiveStatusRoute({ ...open, pushStatus });
-      expect(await phone.readStatus()).toEqual({ status: "available", platforms });
+      expect(await phone.readStatus()).toEqual({
+        status: "available",
+        platforms,
+        takesTextKey: true,
+      });
       expect((await phone.ask("PUT", { ...ios, activityToken })).status).toBe(200);
     }
 
@@ -499,6 +516,48 @@ describe("push deliveries and live-status token route policy", () => {
       pushStatus: async () => ({ status: "unavailable", reason: "off" }) as const,
     });
     expect(await off.readStatus()).toEqual({ status: "unavailable", reason: "off" });
+  });
+
+  it("tells a phone which service carries its notifications, and takes the key they are sealed to", async () => {
+    const service = "https://connect.example";
+    const platforms = { ios: true, android: false };
+    const phone = phoneOnLiveStatusRoute({
+      pushStatus: async () => ({ status: "available", platforms, service }) as const,
+    });
+    expect(await phone.readStatus()).toEqual({
+      status: "available",
+      platforms,
+      service,
+      takesTextKey: true,
+    });
+
+    const path = "/api/remote/auth/push-token";
+    const registration = {
+      version: 2,
+      platform: "ios",
+      token: activityToken,
+      preferences: {
+        approvalNeeded: true,
+        waiting: true,
+        completion: true,
+        failure: true,
+        threadTitles: false,
+      },
+    };
+    const textKey = "k".repeat(43);
+    expect((await phone.ask("PUT", { ...registration, textKey }, path)).status).toBe(200);
+    // An app from before there was a key registers as it always has.
+    expect((await phone.ask("PUT", registration, path)).status).toBe(200);
+    expect((await phone.ask("PUT", { ...registration, textKey: "short" }, path)).status).toBe(400);
+    expect(phone.alerts.map((alert) => alert["textKey"])).toEqual([textKey, undefined]);
+
+    const unreachable = phoneOnLiveStatusRoute({
+      pushStatus: async () => ({ status: "unavailable", reason: "service-unreachable" }) as const,
+    });
+    expect(await unreachable.readStatus()).toEqual({
+      status: "unavailable",
+      reason: "service-unreachable",
+    });
   });
 
   it.each([true, false])("tests the signed-in device only (pilot: %s)", async (selected) => {

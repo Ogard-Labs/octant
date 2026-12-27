@@ -38,7 +38,10 @@ const hostOf = (delivery: HubPushHandoffV2) =>
 export function createDirectPush(
   options: DirectServiceLink & {
     readonly links: Pick<DirectComputerLinks, "pushPeer" | "pushSender">;
-    readonly local: Pick<PushSenderService, "pushStatusForPhone" | "enabled">;
+    readonly local: Pick<
+      PushSenderService,
+      "pushStatusForPhone" | "statusForOtherComputer" | "allowsForwarding"
+    >;
     /** Only the plain send: a Live Activity channel is never another computer's to use. */
     readonly sender: Pick<DirectPushSender, "send">;
     readonly legacy: Pick<SpokePushService, "granted" | "hand">;
@@ -122,6 +125,8 @@ export function createDirectPush(
         ios: !!own.platforms?.ios || remote.platforms.ios,
         android: !!own.platforms?.android || remote.platforms.android,
       },
+      // This host's own way is what it falls back to, so the phone is told of it.
+      ...(own.service === undefined ? {} : { service: own.service }),
     };
   }
   async function route(request: Request, facts?: RemoteRouteFacts) {
@@ -161,13 +166,13 @@ export function createDirectPush(
     });
     if (limit.status === "refuse") return new Response(null, { status: 429 });
     recent.set(peer.peer.id, limit.recent);
-    const available = await local.pushStatusForPhone(false);
+    const available = await local.statusForOtherComputer();
     if (!peer.current()) return denied();
     if (command.kind === "status") return response(available);
     if (
       available.status !== "available" ||
       !available.platforms?.[command.platform] ||
-      !local.enabled()
+      !local.allowsForwarding()
     )
       return denied();
     const claim = await sendDirectMessage(
@@ -192,7 +197,7 @@ export function createDirectPush(
     } catch {
       held = { status: "unavailable" };
     }
-    const requestCurrent = () => peer.current() && local.enabled();
+    const requestCurrent = () => peer.current() && local.allowsForwarding();
     if (!requestCurrent()) return denied();
     // A sender always uses its own platform connection. Its chosen sender, if
     // any, has no role in this other computer's notification.
