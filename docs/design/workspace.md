@@ -1967,8 +1967,9 @@ remote resources, macros and formulas are off, and a missing source restores as
 a placeholder, never as another file.
 
 In an active local Work or Code thread with [cloud document access](connectors.md#operation-authority-and-handoff),
-**Document** offers the connected accounts. Choosing one opens its files
-or primary mailbox. A search stays with that account and folder. Mail is plain
+**Document** offers the connected accounts, each with its service and access on
+one line and the account and its route under them. Choosing one opens its files
+or primary mailbox, and a folder's row ends in an arrow. A search stays with that account and folder. Mail is plain
 text, attachments open read-only and a linked attachment requires separate
 Files access. The reader can open a Google paragraph, cell range or slide shape
 and edit that selection where allowed. **Save** applies one change to the
@@ -3314,6 +3315,17 @@ way first. The scheduled time or, when absent, the state then shares one
 column and moves under the name in the smallest panes. The trailing columns
 have fixed widths, so nothing moves when a run
 arrives or the switch flips (maintainer request, 2026-11-17).
+
+An open automation reads in parts under its actions: **Events** for one that
+waits for events (its source and state, how often it is checked, its runs left
+and what was left out), then **Setup**: its schedule when it has one, where it
+runs on one line (Project, mode and computer), its model and access, how a run
+is confirmed and its latest run. Seven loose lines under the deliveries read as
+part of them. Dates follow the interface's locale and a 24-hour clock in every
+part, the row's Next run and its schedule line say a time the same way
+("Mon 9:00", "Weekly on Mon at 9:00"), and **Run now** is an outlined button,
+since the page's New automation is the primary one (maintainer decision,
+2026-12-27).
 
 The Agents List view and the Artifacts list view are tables of the same kind:
 one quiet head of column names over the rows, each row one press that opens the

@@ -631,9 +631,11 @@
   color: var(--oct-fg);
 }
 
-/* A page's description is two short lines, not one stretched across the pane. */
+/* A page's description is two short lines, not one stretched across the pane,
+   and they break evenly: a last line of one word hung under the middle. */
 .surface-empty > .oct-row-detail {
   max-width: 48ch;
+  text-wrap: balance;
 }
 
 /* One mark size whatever glyph a page hands in: two empty pages side by side

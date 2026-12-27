@@ -770,8 +770,8 @@ workers follow them as guidance." The page's contents and controls follow
     is one role. A change here also applies in Trivial, Security, UI."), then
     the role's models as Model roles lists them: each with its place (Main,
     Fallback 1, …), a model chooser, a reasoning level when the model declares
-    one, its tags, and Move up, Move down and Remove, with **Add fallback**
-    under them. It is the same list over the same record, saved through the
+    one, its tags, and a menu with Move up, Move down and Remove, with **Add
+    fallback** under them. It is the same list over the same record, saved through the
     model roles' command, so the two places cannot disagree.
 - **Editing a flow.** A flow's menu holds Rename, Make default, Move up, Move
   down and Delete…. Rename's **Save** waits for a changed name or "when" line. **Add stage** after a step adds a step; **Add beside** on a

@@ -1905,9 +1905,11 @@ workflow client over `/api/workflows`.
   further line for a file, so these words are the whole message. Each file shows its state and its next step as one outlined
   button: Review for a file that needs review or changed since review, Start for
   an enabled one, Review again for a disabled one. The rest (Review, Triggers,
-  **Disable…**) waits in the row's "…" menu, whose place is kept on a row without
-  one so the buttons end on one line (maintainer decision, 2026-12-27: three buttons
-  on a row read before the workflow's name). Review stays available so the person can pick up
+  **Disable…**) waits in the row's "…" menu at the row's end, whose place is kept
+  on a row without one, and the buttons start on one line as the cells before
+  them do (maintainer decision, 2026-12-27: three buttons on a row read before the
+  workflow's name, and buttons that ended before an empty menu's place read as
+  uneven). Review stays available so the person can pick up
   an edited Project action without revoking active runs. Review opens a sheet
   that leads with what the workflow may do, in sentences: its description,
   each kind of call site as a count ("Starts an agent turn from 2 places in
