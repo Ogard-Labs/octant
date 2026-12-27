@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { decodeProviderInstanceId } from "@octant/contracts";
 import type { ConnectorAccessRequest, ExtensionSnapshot } from "@octant/contracts/extension-rpc";
@@ -109,6 +109,28 @@ describe("the library view", () => {
     setMask(false);
     expect(search).toHaveValue("Build Helper");
     expect(screen.getByRole("button", { name: "Build Helper" })).toBeVisible();
+  });
+
+  it("narrows the list from one Filter menu, which counts its choices and resets them", async () => {
+    const user = userEvent.setup();
+    renderLibrary({ items: buildLibrary({ snapshot }) });
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.getByRole("button", { name: "Build Helper" })).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Filter" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: /^Connectors? / }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Build Helper" })).toBeNull());
+
+    await user.click(await screen.findByRole("menuitem", { name: "Reset filters" }));
+    expect(await screen.findByRole("button", { name: "Build Helper" })).toBeVisible();
+  });
+
+  it("says what a connector is on its row, not that it comes from the list", () => {
+    renderLibrary();
+    const row = screen.getByRole("button", { name: "Notion" }).closest("article");
+    const detail = row?.querySelector(".library__row-source");
+    expect(detail?.textContent).not.toBe("");
+    expect(detail).not.toHaveTextContent("Connector catalog");
   });
 
   it("keeps private MCP names and discovery commands out of rows, action labels and dialogs", async () => {

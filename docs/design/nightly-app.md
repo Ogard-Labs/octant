@@ -156,7 +156,10 @@ Octant's.
 Nightly runs a host of its own on data that is never Octant's:
 
 - It is the default on macOS and Linux (maintainer decision, 2026-11-27).
-  Nightly's Settings offers **Data: Nightly's own data** or **Octant's data**.
+  Nightly's Settings › General › Updates has one row, **Nightly's data**, that
+  names what it runs on and opens to **Data in use** (Nightly's own data or
+  Octant's data), **Import from Octant** and **Nightly's own data**. It
+  opens by itself while a change waits for a relaunch.
   The choice is stored in Nightly's window storage and applies on the next
   launch; Nightly says so and offers to relaunch.
 - On its own data, Nightly starts its own host on
@@ -1769,9 +1772,10 @@ and shows no channel switch; Octant's running identity permits `stable` and
 `candidate`. Its Updates section otherwise matches Octant's: the same Version
 row (What's new, Check for updates, Relaunch to update), the same ready and
 refusal notices, the same Automatic checks row and "What a check sends"
-disclosure, and the same copy style. In place of the switch is one quiet line
-saying "Octant Nightly gets a new build every night.", and there
-is no install row. Automatic checks
+disclosure, and the same copy style. In place of the switch the Version row says
+"A new build every night" after the version, and there
+is no install row. What data it runs on is one closed row, **Nightly's data**,
+that names the data in use ([below](#nightlys-own-data)). Automatic checks
 start off until Nightly's own stored choice is read. Invalid or redirected
 preference files leave them off. What's new, its bundled announcement, and its acknowledgement also stay
 in Nightly's own bundled resources and window storage.

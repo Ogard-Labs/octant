@@ -2137,9 +2137,11 @@ export function BrowserWorkspace(props: BrowserWorkspaceProps) {
   const agentNote = agentAvailabilityNote(agentAvailability);
   const idleNote = !activeContext
     ? undefined
-    : snapshot?.waitingForPerson === undefined
-      ? `${Math.ceil((snapshot?.context?.policy.sessionTimeoutMs ?? 600_000) / 60_000)}m idle`
-      : "Person hold";
+    : snapshot?.waitingForPerson !== undefined
+      ? "Person hold"
+      : snapshot?.staysOpen === true
+        ? "open until you close it"
+        : `${Math.ceil((snapshot?.context?.policy.sessionTimeoutMs ?? 600_000) / 60_000)}m idle`;
   // A status icon after the address says who may use the page, who holds it and
   // for how long; the words are its name and tooltip, not a row of text. At
   // rest (no page, nothing loading, the agent not blocked) it is not drawn, and

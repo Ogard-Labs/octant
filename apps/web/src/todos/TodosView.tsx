@@ -582,12 +582,16 @@ function TodoRow(props: TodoRowProps) {
                   {`#${tag}`}
                 </span>
               ))}
-              {todo.projects.map((link) => (
-                <span className="todo-row__project" key={projectKey(link)}>
-                  <ProjectMark name={link.name} projectId={String(link.projectId)} />
-                  <span>{projectLabel(link, props.hostId, props.projects)}</span>
+              {todo.projects.length === 0 ? null : (
+                <span className="todo-row__projects">
+                  {todo.projects.map((link) => (
+                    <span className="todo-row__project" key={projectKey(link)}>
+                      <ProjectMark name={link.name} projectId={String(link.projectId)} />
+                      <span>{projectLabel(link, props.hostId, props.projects)}</span>
+                    </span>
+                  ))}
                 </span>
-              ))}
+              )}
             </span>
           )}
         </OctantButton>

@@ -1,4 +1,5 @@
-/* The repository beside the title gives way before it does. */
+/* The repository stands on the title's line of state, so its words begin
+   where the title's do: the control's own inset hangs outside them. */
 .pr-page .surface-header .work-list__repository-trigger {
   flex: 0 1 auto;
   width: auto;
@@ -6,6 +7,10 @@
   min-width: 0;
   color: var(--oct-fg);
   font-size: var(--oct-text-detail);
+}
+
+.pr-page .surface-header__scope:has(> .work-list__repository-trigger) {
+  margin-inline-start: calc(-1 * var(--oct-space-2));
 }
 
 .github-issue-browser__search input[type="search"] {

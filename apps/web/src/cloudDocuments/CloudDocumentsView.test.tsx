@@ -117,7 +117,7 @@ describe("cloud documents in the Document tool", () => {
       );
       const mounted = render(view(true));
       expect(mounted.container.innerHTML).not.toContain("b!");
-      await user.click(button(/^SharePoint · Account 2/));
+      await user.click(button(/^SharePoint.*Account 2/));
       const item = await screen.findByRole("button", { name: file.title });
       expect(screen.getByRole("heading", { name: "SharePoint" })).toBeVisible();
       expect(mounted.container.innerHTML).not.toMatch(/b!|Lea/);
@@ -248,7 +248,7 @@ describe("cloud documents in the Document tool", () => {
     );
     const mounted = render(view(true));
     expect(mounted.container.innerHTML).not.toContain("Lea");
-    await user.click(button(/Drive · Account 1/));
+    await user.click(button(/Drive.*Account 1/));
     await user.click(await screen.findByRole("button", { name: "Forecast for ••••" }));
     const cell = await screen.findByRole("gridcell", { name: "D8 ••••" });
     await user.click(cell);

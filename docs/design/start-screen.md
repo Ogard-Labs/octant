@@ -571,8 +571,9 @@ From the top, in one order at every width:
    one short strip of real numbers for today and the chosen period. The columns stand side by side
    from 720px and 45rem of the page's own width, never the window's; below that
    the side column goes under the main one. A column with nothing in it is not
-   drawn: the main one alone takes the width, and the side one alone keeps to a
-   column's width, so a meter ends near the name it is of. Reading and keyboard order is the main
+   drawn, and either one alone takes the page's width: the side one's sections then
+   stand side by side, so a morning with no work waiting does not leave half the
+   page empty. Reading and keyboard order is the main
    column, then the side one. Home keeps the list measure every list page has.
 
 **Sections, not cards.** A section is a heading over rows that thin lines

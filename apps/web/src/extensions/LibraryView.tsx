@@ -28,6 +28,7 @@ import { thisComputerName, useHostPlatform } from "../platform";
 import { useHostNames, useSettingsDisplay } from "../privacy/displayMask";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
 import { SettingsEmptyRow, SettingsFold, SettingsSection } from "../settings/primitives";
+import { FilterMenu, FilterMenuGroup } from "../surface/FilterMenu";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -111,8 +112,6 @@ export interface LibraryViewProps {
   readonly disabled: boolean;
   readonly busyExtensionId?: string | undefined;
   readonly onOpen: (target: LibraryHandoff, item: LibraryItem) => void;
-  /** Opens the panel for adding tools to Claude Code and Codex; absent when it is unavailable here. */
-  readonly onOpenAccountTools?: () => void;
   readonly onTrust: (item: LibraryItem, trusted: boolean) => void;
   readonly onPluginDesired: (item: LibraryItem, desired: boolean) => void;
   /** Connects a catalog connector from the list; without it a connector can only be opened. */
@@ -354,7 +353,7 @@ export function LibraryView(props: LibraryViewProps) {
     <div data-setting-id="connectors-catalog">
       <SettingsSection
         className="extensions-settings__section library-section"
-        description="Connect services and MCP servers. Nothing here contacts a service until you connect it."
+        description="Nothing here contacts a service until you connect it."
         title="Curated connectors"
       >
         <div className="library">
@@ -375,56 +374,56 @@ export function LibraryView(props: LibraryViewProps) {
                 value={filter.query}
               />
             </div>
-            <div className="library__selects">
-              <OctantSelectField
-                aria-label="Kind"
-                className="library__select"
-                onValueChange={(value) => {
-                  const kind =
-                    value === "all" ? "all" : KINDS.find((candidate) => candidate === value);
-                  if (kind !== undefined) setFilter((current) => ({ ...current, kind }));
-                }}
+            <FilterMenu
+              count={
+                [
+                  filter.kind !== "all",
+                  filter.state !== "all",
+                  filter.provider !== ALL_PROVIDERS,
+                ].filter(Boolean).length
+              }
+              onReset={() =>
+                setFilter((current) => ({
+                  ...current,
+                  kind: "all",
+                  state: "all",
+                  provider: ALL_PROVIDERS,
+                }))
+              }
+            >
+              <FilterMenuGroup<LibraryFilter["kind"]>
+                label="Kind"
+                onChange={(kind) => setFilter((current) => ({ ...current, kind }))}
                 options={[
-                  { id: "all", label: `Any kind (${props.items.length})` },
+                  { value: "all", label: `Any kind (${props.items.length})` },
                   ...KINDS.map((kind) => ({
-                    id: kind,
+                    value: kind,
                     label: `${LIBRARY_KIND_LABEL[kind]} (${counts[kind]})`,
                   })),
                 ]}
                 value={filter.kind}
               />
-              <OctantSelectField
-                aria-label="State"
-                className="library__select"
-                onValueChange={(value) => {
-                  const state = value as LibraryFilter["state"];
-                  setFilter((current) => ({ ...current, state }));
-                }}
-                options={STATE_FILTERS.map((option) => ({ id: option.value, label: option.label }))}
+              <FilterMenuGroup<LibraryFilter["state"]>
+                label="State"
+                onChange={(state) => setFilter((current) => ({ ...current, state }))}
+                options={STATE_FILTERS}
+                separated
                 value={filter.state}
               />
               {providers.length > 0 ? (
-                <OctantSelectField
-                  aria-label="Provider"
-                  className="library__select"
-                  onValueChange={(provider) => setFilter((current) => ({ ...current, provider }))}
+                <FilterMenuGroup<string>
+                  label="Provider"
+                  onChange={(provider) => setFilter((current) => ({ ...current, provider }))}
                   options={[
-                    { id: ALL_PROVIDERS, label: "Any provider" },
-                    ...providers.map((provider) => ({ id: provider, label: provider })),
+                    { value: ALL_PROVIDERS, label: "Any provider" },
+                    ...providers.map((provider) => ({ value: provider, label: provider })),
                   ]}
+                  separated
                   value={filter.provider}
                 />
               ) : null}
-            </div>
+            </FilterMenu>
           </div>
-          {props.onOpenAccountTools === undefined ? null : (
-            <p className="library__note">
-              Want a tool inside Claude Code or Codex itself?{" "}
-              <OctantButton onClick={props.onOpenAccountTools} type="button" variant="link">
-                Add it to an account
-              </OctantButton>
-            </p>
-          )}
           {props.scanFailed === true ? (
             <p className="library__note" role="status">
               Octant could not look for MCP servers already set up in other agent tools on this
@@ -481,7 +480,6 @@ export function LibraryView(props: LibraryViewProps) {
                     title={FEATURED}
                     titleAs="h3"
                   >
-                    <p className="library__note">Picked for everyday agent work.</p>
                     {renderList("featured", lead, FEATURED)}
                   </SettingsFold>
                 </section>
@@ -610,8 +608,6 @@ interface LibraryRowProps {
   readonly item: LibraryItem;
   /**
    * The fold the row is listed under; its category is not repeated on the row.
-   * Under Featured the row names its source, as the category folds do: the
-   * featured picks are mostly Popular, and the word stood on nearly every row.
    */
   readonly groupTitle: string;
   readonly onOpen: (element: HTMLElement) => void;
@@ -630,14 +626,30 @@ function cardAction(item: LibraryItem): string | undefined {
 }
 
 /**
+ * What a row says after its name: for a connector of the bundled list what the
+ * service is, since "Connector catalog" was the same two words on every row,
+ * and for the rest where it comes from.
+ */
+function rowDetail(item: LibraryItem, groupTitle: string): string {
+  if (item.kind === "connector" && item.state === "available" && item.summary !== undefined)
+    return item.summary;
+  const place =
+    item.category === undefined || item.category === groupTitle || groupTitle === FEATURED
+      ? item.source
+      : item.category;
+  return item.provider === "Every provider" ? place : `${place} · ${item.provider}`;
+}
+
+/**
  * One line per item: its mark, its name (which opens the detail that holds the
- * description, what it can do and what that costs), where it comes from in the
- * meta ink, and at the trailing edge its state or its one next step. Every row
+ * description, what it can do and what that costs), what it is or where it
+ * comes from in the meta ink, and at the trailing edge its state or its one next step. Every row
  * is the same height, so a list of fifty reads as a list.
  */
 function LibraryRow(props: LibraryRowProps) {
   const { item } = props;
   const action = cardAction(item);
+  const detail = rowDetail(item, props.groupTitle);
   return (
     <article
       className="library__row"
@@ -653,13 +665,8 @@ function LibraryRow(props: LibraryRowProps) {
       >
         {item.name}
       </OctantButton>
-      <span className="library__row-source">
-        {item.category === undefined ||
-        item.category === props.groupTitle ||
-        props.groupTitle === FEATURED
-          ? item.source
-          : item.category}
-        {item.provider === "Every provider" ? "" : ` · ${item.provider}`}
+      <span className="library__row-source" title={detail}>
+        {detail}
       </span>
       <span className="library__row-foot">
         {/* Only what asks for a second look is named on a row, in words: a

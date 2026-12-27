@@ -41,7 +41,7 @@ import { useComposerContextMeterScope } from "../context/composerContextMeterSco
 import { OctantBadge } from "../ui/base/OctantBadge";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { ChatOnlyVerify } from "./ChatOnlyVerify";
-import { modelName } from "./providerModelLabel";
+import { modelName, resolvedModelName } from "./providerModelLabel";
 import { OctantKbd } from "../ui/base/OctantKbd";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantListbox, OctantListboxOption } from "../ui/base/OctantListbox";
@@ -1495,7 +1495,9 @@ export function ComposerModelPicker(input: ComposerModelPickerProps) {
                 size={14}
               />
             )}
-            <span className="composer-model-picker__trigger-label">{selectedLabel}</span>
+            <span className="composer-model-picker__trigger-label">
+              {levelHasButton ? resolvedModelName(selectedLabel) : selectedLabel}
+            </span>
             {triggerLevel === undefined || levelHasButton ? null : (
               <span className="composer-model-picker__trigger-level">{` · ${triggerLevel}`}</span>
             )}

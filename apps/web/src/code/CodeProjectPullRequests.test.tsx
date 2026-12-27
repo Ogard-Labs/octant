@@ -658,7 +658,7 @@ describe("CodeProjectPullRequests", () => {
     expect(await screen.findByRole("heading", { name: "Pull requests" })).toBeVisible();
     expect(await screen.findByText("List active pull requests")).toBeVisible();
     expect(screen.getByRole("searchbox", { name: "Search pull requests" })).toBeVisible();
-    expect(screen.getByText("1 pull request")).toBeVisible();
+    expect(screen.getByRole("button", { name: /^All\s*1$/ })).toBeVisible();
     expect(load).toHaveBeenCalledWith({ version: 1 });
     expect(refresh).not.toHaveBeenCalled();
   });
@@ -872,10 +872,12 @@ describe("CodeProjectPullRequests", () => {
     expect(notice).toHaveTextContent("1 Project is not on GitHub");
     await user.click(within(notice).getByText("1 Project is not on GitHub"));
     expect(within(notice).getByText("Local notes")).toBeVisible();
-    // The header carries the title; the count stands under it over the list,
-    // and the toolbar holds only the search.
-    expect(within(screen.getByRole("banner")).queryByText("1 pull request")).toBeNull();
-    expect(screen.getByText("1 pull request")).toHaveClass("pr-page__list-count");
+    // All counts the list, so no second line does; a search's own count has
+    // nowhere else to stand.
+    expect(screen.getByRole("button", { name: /^All\s*1$/ })).toBeVisible();
+    expect(screen.queryByText("1 pull request")).toBeNull();
+    await user.type(screen.getByRole("searchbox", { name: "Search pull requests" }), "active");
+    expect(screen.getByText("1 pull request · 1 match")).toHaveClass("pr-page__list-count");
   });
 
   it("orders the list by update time, least recent first, or by repository", async () => {

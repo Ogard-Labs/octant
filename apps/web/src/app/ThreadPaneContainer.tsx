@@ -633,7 +633,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
         <OctantContextMenuGroup>
           <OctantContextMenuItem
             className="thread-row-context-menu__item"
-            label="Turn into project…"
+            label="Turn into Project…"
             onClick={() =>
               actions.requestPromoteScratchProject({
                 projectId: scratchProject.id,
@@ -641,7 +641,7 @@ export const ThreadPaneContainer = memo(function ThreadPaneContainer(
               })
             }
           >
-            <MenuContent icon={FolderPlus}>Turn into project…</MenuContent>
+            <MenuContent icon={FolderPlus}>Turn into Project…</MenuContent>
           </OctantContextMenuItem>
         </OctantContextMenuGroup>
       );

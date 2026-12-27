@@ -998,12 +998,18 @@ describe("App", () => {
     expect(shell).toHaveClass("shell--wide-context-open");
     expect(screen.getByRole("region", { name: "Environment" })).toBeVisible();
 
-    // Hidden with the card open, the card's button shows the card alone again.
+    // The card is the thread's own: hiding the panel leaves it, and a card the
+    // person closed does not come back with the panel.
     await user.click(screen.getByRole("button", { name: "Hide side panel" }));
-    expect(screen.queryByRole("region", { name: "Environment" })).toBeNull();
-    await user.click(environmentButton());
-    expect(await screen.findByRole("region", { name: "Environment" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Environment" })).toBeVisible();
     expect(shell).not.toHaveClass("shell--wide-context-open");
+    expect(screen.queryByRole("region", { name: "Files" })).toBeNull();
+    await waitFor(() => expect(paneHeaderButton("Show side panel")).toHaveFocus());
+    await user.click(environmentButton());
+    await user.click(paneHeaderButton("Show side panel"));
+    expect(await screen.findByRole("region", { name: "Files" })).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Environment" })).toBeNull();
+    await user.click(paneHeaderButton("Hide side panel"));
     expect(screen.queryByRole("region", { name: "Files" })).toBeNull();
 
     // A tool opened another way asks for the panel, so the hold ends with it.

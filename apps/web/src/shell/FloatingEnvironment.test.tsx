@@ -588,6 +588,61 @@ describe("the floating Environment card", () => {
     }
   });
 
+  it("stands in the margin beside the conversation where that holds it, so opening it moves nothing", async () => {
+    const user = userEvent.setup();
+    const pane = document.createElement("section");
+    pane.className = "workspace-pane";
+    const composer = document.createElement("div");
+    composer.className = "thread-composer";
+    const host = document.createElement("div");
+    host.className = "workspace-pane__environment";
+    pane.append(composer, host);
+    document.body.append(pane);
+    let paneWidth = 1588;
+    vi.spyOn(pane, "getBoundingClientRect").mockImplementation(
+      () => new DOMRect(0, 0, paneWidth, 900),
+    );
+    vi.spyOn(composer, "getBoundingClientRect").mockReturnValue(new DOMRect(394, 780, 800, 80));
+    act(() => setEnvironmentCardHost(host));
+    try {
+      const { rerender } = render(
+        <FloatingEnvironment onClose={vi.fn()}>
+          <p>Checkout facts</p>
+        </FloatingEnvironment>,
+      );
+      const card = within(host).getByRole("region", { name: "Environment" });
+      expect(card).toHaveAttribute("data-placement", "margin");
+      // The thread's Browser cards still have their place under it.
+      expect(host.querySelector(".floating-environment__pictures")).not.toBeNull();
+
+      // Pinned, it is the thread's column by name.
+      await user.click(within(card).getByRole("button", { name: "Pin Environment to thread" }));
+      expect(card).toHaveAttribute("data-placement", "column");
+      await user.click(within(card).getByRole("button", { name: "Unpin Environment" }));
+      expect(card).toHaveAttribute("data-placement", "margin");
+
+      // Another page in the thread's place has no margin to lend, and neither
+      // has a pane too narrow for both.
+      composer.remove();
+      await waitFor(() => expect(card).toHaveAttribute("data-placement", "column"));
+      pane.append(composer);
+      await waitFor(() => expect(card).toHaveAttribute("data-placement", "margin"));
+      paneWidth = 1400;
+      pane.append(document.createElement("i"));
+      await waitFor(() => expect(card).toHaveAttribute("data-placement", "column"));
+
+      rerender(
+        <FloatingEnvironment onClose={vi.fn()} tools="busy">
+          <p>Checkout facts</p>
+        </FloatingEnvironment>,
+      );
+      expect(card).toHaveAttribute("data-placement", "over");
+    } finally {
+      vi.restoreAllMocks();
+      pane.remove();
+    }
+  });
+
   it("floats over the thread beside a tool, pinned or not, where the thread has no column to spare", () => {
     const pane = document.createElement("section");
     pane.className = "workspace-pane";

@@ -53,6 +53,48 @@ export interface IntegrationServiceCardProps {
   readonly children?: ReactNode;
 }
 
+function serviceMark(mark: string): ReactNode {
+  const logo = CONNECTOR_LOGOS[mark];
+  return logo === undefined ? undefined : (
+    <svg focusable="false" height={16} viewBox="0 0 24 24" width={16}>
+      <path d={logo.path} fill="currentColor" />
+    </svg>
+  );
+}
+
+/**
+ * The card before the service has answered, or when it could not: the same
+ * heading and row, holding one line. Without them the first service on the
+ * page was a loose sentence over the next one's card, and the page jumped when
+ * the answer came.
+ */
+export function IntegrationServiceStatus(props: {
+  readonly id: string;
+  readonly name: string;
+  readonly mark: string;
+  readonly action?: ReactNode;
+  readonly children: ReactNode;
+}) {
+  const mark = serviceMark(props.mark);
+  return (
+    <SettingsSection
+      className="integration-card"
+      id={props.id}
+      {...(mark === undefined ? {} : { mark })}
+      title={props.name}
+    >
+      <div className="setgroup">
+        <div className="integration-card__head">
+          <div className="integration-card__text">{props.children}</div>
+          {props.action === undefined ? null : (
+            <div className="integration-card__actions">{props.action}</div>
+          )}
+        </div>
+      </div>
+    </SettingsSection>
+  );
+}
+
 /** Opens the card when a deep link or a search lands on something it holds. */
 function useRevealOpens(
   element: RefObject<HTMLElement | null>,
@@ -97,7 +139,7 @@ export function IntegrationServiceCard(props: IntegrationServiceCardProps) {
   useRevealOpens(danger, props.danger !== undefined, reveal);
   const fold = open ? "open" : "closed";
   const controls = props.danger === undefined ? detailsId : `${detailsId} ${dangerId}`;
-  const logo = CONNECTOR_LOGOS[props.mark];
+  const mark = serviceMark(props.mark);
   const stateWord =
     props.state === undefined ? null : (
       <SettingsStateWord tone={props.state.tone}>{props.state.label}</SettingsStateWord>
@@ -107,15 +149,7 @@ export function IntegrationServiceCard(props: IntegrationServiceCardProps) {
     <SettingsSection
       className="integration-card"
       id={props.id}
-      {...(logo === undefined
-        ? {}
-        : {
-            mark: (
-              <svg focusable="false" height={16} viewBox="0 0 24 24" width={16}>
-                <path d={logo.path} fill="currentColor" />
-              </svg>
-            ),
-          })}
+      {...(mark === undefined ? {} : { mark })}
       title={props.name}
     >
       <div className="setgroup">

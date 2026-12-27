@@ -1121,7 +1121,10 @@ Rename, Refresh, Sign out all other devices and Pause remote access are
 `secondary` buttons, as every row action in Settings is.
 Each pairing request groups the device and host with the comparison code in
 two groups of three digits. **Device key fingerprint** reveals the full
-fingerprint. The device name repeats only in controls' accessible names.
+fingerprint, there and on a new device's alert, which says what to do before it
+offers the key. This computer's own facts are its state, its address and who
+can reach it; every other address, the certificate and its fingerprint wait
+behind **Other addresses and certificate**. The device name repeats only in controls' accessible names.
 
 A paired browser's Computer settings uses the same rows, followed by New
 device and Every device. **Sign out all other devices** and its confirmation
@@ -1839,10 +1842,14 @@ remembered tool approvals), and **Claude and Codex** (each account's own tools)
 using the same segmented control as Usage. **Skills** renders discovered
 `SKILL.md` skills directly above **Skill folders** without sub-tabs or a
 Marketplace view. A connector row names its item at the row label's 14px medium
-weight (15px semibold was the heaviest text in Settings), names its category
-only where it differs from the fold it sits in (under Featured it names its
-source, as the category folds do, since the picks are mostly Popular and the
-word stood on nearly every row), and says **High authority** in words only on
+weight (15px semibold was the heaviest text in Settings) and says after it what the
+service is, from the bundled list's own description, cut at the end with the whole
+line in its tooltip: "Connector catalog" stood on every row and told nothing apart.
+An installed item or a found server says where it comes from instead, or its
+category where that differs from the fold it sits in. The search has one **Filter**
+menu beside it (Kind, State and, with more than one, Provider), as every list page
+has (maintainer decision, 2026-12-27); three selects and a link to the next view
+stood between the switch and the first row. A row says **High authority** in words only on
 an item that has it, the level of the others kept for assistive technology:
 dots with one "High" read as an unexplained rating. A search or filter that
 leaves nothing is the section's empty row, **No tools match.** with **Clear
@@ -2353,7 +2360,12 @@ request, 2026-11-29; they were Provider history, Octant records and
 Diagnostics): **Spending** is the providers' own history on this computer, with
 cost. **Requests** shows the requests and tokens Octant counted itself.
 **Turn health** shows how turns went. Spending and Requests stay separate.
-Their totals are never added. How exact the Requests totals are is one meta line in words ("13
+Their totals are never added. Spending opens on Tokens when no model used in the
+period has a price Octant knows, and says once that the cost is unknown: opened on
+Cost it was a page of "Unavailable" over figures it had. A measure the person
+picks stays. Overview then offers **See plan limits**, which such an account is
+billed by, and a figure no provider reported is a small "Not reported" and never a
+headline. How exact the Requests totals are is one meta line in words ("13
 exact · 1 estimated"), not chips reading "Exact: 13", under **Total requests**,
 the count it qualifies (on a line of its own it read as a stray note); when every
 request was exact it says **All measured exactly**, since "4 exact" alone left the

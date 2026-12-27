@@ -573,9 +573,8 @@ describe("Review flows: a role edited from a stage", () => {
     await user.click(await screen.findByRole("option", { name: "Router Text" }));
     await waitFor(() => expect(routing.updateRouting).toHaveBeenCalledTimes(2));
     expect(await within(models).findByText("Fallback 1")).toBeVisible();
-    expect(within(models).getByRole("button", { name: "Move router-text up" })).toBeEnabled();
     expect(
-      within(models).getByRole("button", { name: "Remove router-text from Reviewer" }),
+      within(models).getByRole("button", { name: "More actions for router-text in Reviewer" }),
     ).toBeEnabled();
     // The role's two choices stay in Model roles.
     expect(within(models).queryByText("Ask before using")).not.toBeInTheDocument();

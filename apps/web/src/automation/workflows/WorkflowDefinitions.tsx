@@ -194,9 +194,7 @@ export function WorkflowDefinitions(props: WorkflowDefinitionsProps) {
                     {next.label}
                   </OctantButton>
                 )}
-                {rest.length === 0 ? (
-                  <span className="workflow-definitions__no-menu" />
-                ) : (
+                {rest.length === 0 ? null : (
                   <OctantMenu
                     actions={rest}
                     align="end"

@@ -60,8 +60,8 @@ export interface ThreadBrowserCardsProps {
 /**
  * A thread's Browser cards: the thread's own, then one for each page that
  * lives in a context of its own, in the order of the page row. One is in
- * front, the page of the thread's session unless the person chose another,
- * and the rest wait behind it: a card each took the thread's whole side. Only
+ * front, the page the person looked at last or chose here, else the page of the
+ * thread's session, and the rest wait behind it: a card each took the thread's whole side. Only
  * the front page is pictured. The card stands at the foot of Environment's
  * column while it is beside this thread, and floats in the thread's stack
  * otherwise, on the same edge and at the same width: at the thread's foot
@@ -76,8 +76,20 @@ export function ThreadBrowserCards(props: ThreadBrowserCardsProps) {
   // The pages with something to show: read, live, not blank and not dismissed.
   const [shownPages, setShownPages] = useState(NONE);
   const [chosen, setChosen] = useState<string>();
-  // A new session is the page the agent went on to, so it comes to the front.
-  useEffect(() => setChosen(undefined), [sessionContext]);
+  // The page the person looked at last, before the panel that showed it was
+  // hidden. The thread's own tab names no context: its page is the session.
+  const viewedPage = listed.find((page) => page.viewed === true);
+  const viewed = viewedPage === undefined ? undefined : (viewedPage.contextId ?? sessionContext);
+  // A session after another is the page the agent went on to, so it comes to
+  // the front. The first one found is where the thread already was.
+  const lastSession = useRef(sessionContext);
+  useEffect(() => {
+    if (sessionContext === lastSession.current) return;
+    if (lastSession.current !== undefined && sessionContext !== undefined) {
+      setChosen(sessionContext);
+    }
+    lastSession.current = sessionContext;
+  }, [sessionContext]);
 
   // Environment's column in this thread's own pane takes the Browser cards. A
   // column standing in another pane describes another thread.
@@ -103,8 +115,9 @@ export function ThreadBrowserCards(props: ThreadBrowserCardsProps) {
     ...pages.map((page) => page.contextId).filter((contextId) => shownPages.has(contextId)),
   ];
   const front =
-    [chosen, sessionContext].find((context) => context !== undefined && deck.includes(context)) ??
-    deck[0];
+    [chosen, viewed, sessionContext].find(
+      (context) => context !== undefined && deck.includes(context),
+    ) ?? deck[0];
   const sharedCardFront = sharedCard !== undefined && front === sessionContext;
   useLayoutEffect(() => {
     onSharedCardDrawn(sharedCardFront);

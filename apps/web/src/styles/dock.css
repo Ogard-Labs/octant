@@ -157,8 +157,11 @@
    nothing arrives behind either. Drawn full height in that track whatever the
    pin said, the two differed by one hairline and read as the same panel. The
    trailing inset comes out of the card's width (FloatingEnvironment), not out
-   of the thread's. */
-.floating-environment[data-placement="column"]:not([data-pinned="true"]) {
+   of the thread's. In the margin it stands at the same edges. */
+.floating-environment:is(
+  [data-placement="column"]:not([data-pinned="true"]),
+  [data-placement="margin"]
+) {
   align-self: start;
   max-height: calc(100% - var(--oct-space-2) - var(--oct-space-3));
   margin: var(--oct-space-2) var(--oct-space-2) var(--oct-space-3) 0;
@@ -181,8 +184,8 @@
       100% - var(--oct-pane-header-h) - var(--oct-space-2) - var(--octant-side-sheet-clearance, 0px)
     )
   );
-  grid-column: 1 / -1;
-  grid-row: 1 / -1;
+  /* The pane is its containing block, not a track of the pane's grid. */
+  grid-area: auto;
   background: var(--octant-float);
   box-shadow: var(--oct-shadow-float);
 }

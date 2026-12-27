@@ -969,7 +969,9 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
               })}
             </div>
           )}
-          {countCopy === undefined ? null : (
+          {/* All already counts a list that is current and not searched. */}
+          {countCopy === undefined ||
+          (scopedRows.length > 0 && !searching && listFreshness?.status === "fresh") ? null : (
             <span className="oct-meta pr-page__list-count">{countCopy}</span>
           )}
         </div>
@@ -1365,18 +1367,19 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
 
   if (dock) return body;
 
-  // Beside the title, what concerns the whole page: which repositories, Saved
-  // views in words and the repositories' settings behind "…".
+  // Under the title, which repositories the page lists; at the header's end,
+  // Saved views in words and the repositories' settings behind "…".
+  const repositoryScope =
+    !ready || firstLoad || (repositoriesSpanned < 2 && repositories.length === 0) ? undefined : (
+      <WorkListRepositoryMenu
+        onChange={chooseRepositories}
+        options={repositoryChoices}
+        selected={repositories}
+      />
+    );
   const listActions =
     ready && !firstLoad ? (
       <>
-        {repositoriesSpanned < 2 && repositories.length === 0 ? null : (
-          <WorkListRepositoryMenu
-            onChange={chooseRepositories}
-            options={repositoryChoices}
-            selected={repositories}
-          />
-        )}
         <SavedPullRequestViewsMenu
           onDelete={(id) => changeSavedViews(savedViews.filter((entry) => entry.id !== id))}
           onOpen={openSavedView}
@@ -1429,7 +1432,18 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
       <div className="pr-page__frame">
         <SurfaceHead>
           <SurfaceHeader
-            actions={bulkBabysit}
+            actions={
+              listActions === null && bulkBabysit === null ? undefined : (
+                <>
+                  {listActions === null ? null : (
+                    <div aria-label="List options" className="pr-page__list-actions" role="group">
+                      {listActions}
+                    </div>
+                  )}
+                  {bulkBabysit}
+                </>
+              )
+            }
             backLabel="Back to pull requests"
             onBack={selectedRow === undefined ? undefined : () => setPickedKey(undefined)}
             {...(ready && !firstLoad
@@ -1454,11 +1468,7 @@ export function CodeProjectPullRequests(props: CodeProjectPullRequestsProps) {
                     },
                   }
                 : {})}
-            scope={
-              <div aria-label="List options" className="pr-page__list-actions" role="group">
-                {listActions}
-              </div>
-            }
+            {...(repositoryScope === undefined ? {} : { scope: repositoryScope })}
             title="Pull requests"
           />
         </SurfaceHead>

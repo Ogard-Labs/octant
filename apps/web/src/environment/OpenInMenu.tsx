@@ -149,9 +149,9 @@ function ApplicationIcon(props: { readonly entry: OpenInApplicationDescriptor })
         alt=""
         className="environment-application-icon"
         draggable={false}
-        height={18}
+        height={22}
         src={entry.icon}
-        width={18}
+        width={22}
       />
     );
   }

@@ -1,68 +1,15 @@
-import type { ThreadBoardPullRequestState } from "@octant/contracts";
 import { WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
 import { useMemo } from "react";
 import { useMinuteNow } from "../../../polling/useMinuteTick";
 import { threadRowShortAge } from "../../../projects/threadRowShortAge";
 import { SCRATCH_PROJECT_GROUP_LABEL } from "../../../projects/scratchProject";
-import type { BoardEntry } from "../../../threadBoard/readThreadBoard";
+import { changedFileCount, finishedOutcome } from "../../../threadBoard/finishedOutcome";
 import { OctantButton } from "../../../ui/base/OctantButton";
-import { homeRowProject, type HomeListFact } from "../../homeListModel";
+import { homeRowProject } from "../../homeListModel";
 import { threadListId } from "../../homeListRows";
 import type { HomeRow, HomeWidgetReading } from "../reading";
 import type { HomeReadSources } from "./sources";
 import { boardEntryRowId } from "./threads";
-
-const numbers = new Intl.NumberFormat();
-
-function counted(count: number, one: string, many: string): string {
-  return `${numbers.format(count)} ${count === 1 ? one : many}`;
-}
-
-/** The state in words before a pull request's number, which its colour repeats. */
-const PULL_REQUEST_WORDS: { readonly [State in ThreadBoardPullRequestState]: string } = {
-  open: "Pull request ",
-  unknown: "Pull request ",
-  draft: "Draft pull request ",
-  merged: "Merged pull request ",
-  closed: "Closed pull request ",
-};
-
-/**
- * What came out of a finished thread, from the facts the host's board already
- * has: the files it changed and its pull request, or what a Work thread made.
- * A stale or an empty reading is left out rather than said as none.
- */
-export function finishedOutcome(card: BoardEntry["card"]): ReadonlyArray<HomeListFact> {
-  if ("binding" in card) {
-    const { count, latestDisplayName } = card.artifacts;
-    if (count === 0) return [];
-    return [
-      count === 1 && latestDisplayName !== undefined
-        ? latestDisplayName
-        : counted(count, "file made", "files made"),
-    ];
-  }
-  const facts: HomeListFact[] = [];
-  const changed = changedFileCount(card);
-  if (changed > 0) facts.push(counted(changed, "file changed", "files changed"));
-  const pullRequest = card.pullRequestSummaries.items[0];
-  if (pullRequest !== undefined) {
-    facts.push({
-      prefix: PULL_REQUEST_WORDS[pullRequest.state],
-      reference: `#${String(pullRequest.identity.number)}`,
-      state: pullRequest.state,
-    });
-  }
-  return facts;
-}
-
-function changedFileCount(card: BoardEntry["card"]): number {
-  return !("binding" in card) &&
-    card.changedFiles.kind === "observed" &&
-    card.changedFiles.freshness === "fresh"
-    ? card.changedFiles.changedPathCount
-    : 0;
-}
 
 /**
  * The threads the sidebar counts as Finished: a turn that ended and that the

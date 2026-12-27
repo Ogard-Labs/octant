@@ -90,6 +90,18 @@ export function OctantPreviewCard(props: OctantPreviewCardProps) {
   useEffect(() => {
     if (menuOpen) menuClosed.current = true;
   }, [menuOpen]);
+  // The list a trigger stands in can leave the window while its card is open, as
+  // the threads do when a search starts. A trigger with no box has no place to
+  // anchor on, and its card went to the window's top corner.
+  useEffect(() => {
+    const element = trigger.current;
+    if (!open || element === null || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (element.getClientRects().length === 0) setOpen(false);
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [open]);
   return (
     <PreviewCard
       open={open && !held}

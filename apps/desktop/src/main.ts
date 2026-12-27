@@ -5393,12 +5393,7 @@ function installIpcHandlers(): void {
   });
   ipcMain.handle(IPC_CHANNELS.appUpdateWhatsNewAck, async (event) => {
     ownedTopLevelWindowContext(event);
-    const options = bundledWhatsNewOptions();
-    await acknowledgeWhatsNew({
-      currentVersion: options.currentVersion,
-      statePath: options.statePath,
-      writeFile: options.writeFile,
-    });
+    await acknowledgeWhatsNew(bundledWhatsNewOptions());
   });
   const sshBrowsers = createSshHostSessionBrowsers();
   ipcMain.handle(IPC_CHANNELS.sshHostSessionBrowserOpen, (event, value: unknown) =>

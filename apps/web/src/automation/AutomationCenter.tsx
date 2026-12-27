@@ -110,6 +110,8 @@ import {
   type AutomationCenterFilter,
 } from "./useAutomationCenterController";
 import { OctantAlert } from "../ui/base/OctantAlert";
+import { PageSection } from "../surface/PageSection";
+import { interfaceLocale } from "../theme/interfaceLocale";
 import type { WorkflowsViewProps } from "./workflows/WorkflowsView";
 import { StatusMark } from "../ui/StatusMark";
 
@@ -240,8 +242,11 @@ export function AutomationCenter(props: AutomationCenterProps) {
   const searching = controller.search.trim().length > 0 || controller.listAnswers === "search";
   const hasActiveFilters = searching || filterCount > 0 || controller.listAnswers === "filters";
   const generateId = props.generateId ?? (() => crypto.randomUUID());
-  const format: AutomationFormatOptions =
-    props.displayTimeZone === undefined ? {} : { timeZone: props.displayTimeZone };
+  // Dates here follow the interface's locale, as every other page's do.
+  const format: AutomationFormatOptions = {
+    ...(interfaceLocale === undefined ? {} : { locale: interfaceLocale }),
+    ...(props.displayTimeZone === undefined ? {} : { timeZone: props.displayTimeZone }),
+  };
   // Read once per render rather than per row, so every row on a page agrees
   // about what "tomorrow" means.
   const nowInstant = (props.now ?? (() => new Date().toISOString()))();
@@ -1193,11 +1198,13 @@ function AutomationDetail(props: {
         <span>
           {automation.trigger.kind === "file-arrival"
             ? "Runs on settled file changes"
-            : automation.trigger.kind === "thread-finished"
-              ? `Runs once when the watched thread ${threadWaitPhrase(automation.trigger.condition)}`
-              : automation.nextDueAt === null
-                ? "Not scheduled"
-                : `Next run: ${automationNextRunLabel(automation.nextDueAt, props.format)}`}
+            : automation.trigger.kind === "integration-event"
+              ? "Runs when an event arrives"
+              : automation.trigger.kind === "thread-finished"
+                ? `Runs once when the watched thread ${threadWaitPhrase(automation.trigger.condition)}`
+                : automation.nextDueAt === null
+                  ? "Not scheduled"
+                  : `Next run: ${automationNextRunLabel(automation.nextDueAt, props.format)}`}
         </span>
       </p>
       {automation.blockedReason === undefined ? null : (
@@ -1250,7 +1257,7 @@ function AutomationDetail(props: {
               )
             }
             type="button"
-            variant={activeRun?.lifecycle === "awaiting-confirmation" ? "outline" : "default"}
+            variant="outline"
           >
             Run now
           </OctantButton>
@@ -1347,6 +1354,7 @@ function AutomationDetail(props: {
             ? {}
             : { webhookDeliveries: props.webhookDeliveries })}
           execute={controller.execute}
+          format={props.format}
           refresh={controller.retryDetail}
         />
       ) : null}
@@ -1403,69 +1411,72 @@ function AutomationDetail(props: {
             );
           })()}
 
-      <dl className="automation-detail__facts">
-        <div>
-          <dt>Schedule</dt>
-          <dd>{automationTriggerSummary(automation.trigger, props.format)}</dd>
-        </div>
-        <div>
-          <dt>Computer</dt>
-          <dd>
-            {String(automation.hostId) === props.localHostId
-              ? "This computer"
-              : props.environmentLabel(String(automation.hostId))}
-          </dd>
-        </div>
-        <div>
-          <dt>Project</dt>
-          <dd>{props.projectNames.get(String(automation.projectId)) ?? "Project"}</dd>
-        </div>
-        <div>
-          <dt>Mode</dt>
-          <dd>{automationModeLabel(automation.mode)}</dd>
-        </div>
-        {automation.playbookName === undefined ? null : (
+      <PageSection label="Setup">
+        <dl className="automation-detail__facts">
+          {/* Its events, or its folder, have a part of their own above. */}
+          {automation.trigger.kind === "integration-event" ? null : (
+            <div>
+              <dt>Schedule</dt>
+              <dd>{automationTriggerSummary(automation.trigger, props.format)}</dd>
+            </div>
+          )}
           <div>
-            <dt>Playbook</dt>
-            <dd>{`Starts ${automation.playbookName} before each run`}</dd>
-          </div>
-        )}
-        <div>
-          <dt>Execution profile</dt>
-          <dd>{`${String(automation.executionProfile.modelId)} · ${accessLevelReceiptName(automation.executionProfile.executionPolicy)}`}</dd>
-        </div>
-        <div>
-          <dt>Run confirmation</dt>
-          <dd>
-            {automation.deliveryTarget.summary}
-            <span className="automation-detail__confirmed">
-              {` Confirmed ${formatAutomationInstant(
-                automation.deliveryTarget.confirmedAt,
-                props.format,
-              )}`}
-            </span>
-          </dd>
-        </div>
-        {latestRun === undefined ? null : (
-          <div>
-            <dt>Latest run</dt>
+            <dt>Runs in</dt>
             <dd>
-              {`${automationRunStatusLabel(latestRun.lifecycle)} · ${formatAutomationInstant(
-                latestRun.claimedAt,
-                props.format,
-              )}`}
-              {latestRun.reportedResult === undefined
-                ? null
-                : ` · ${automationRunResultLabel(latestRun.reportedResult.outcome)}`}
-              <ThreadLink
-                automationName={automation.displayName}
-                {...(props.onOpenThread === undefined ? {} : { onOpenThread: props.onOpenThread })}
-                run={latestRun}
-              />
+              {[
+                props.projectNames.get(String(automation.projectId)) ?? "Project",
+                automationModeLabel(automation.mode),
+                String(automation.hostId) === props.localHostId
+                  ? "This computer"
+                  : props.environmentLabel(String(automation.hostId)),
+              ].join(" · ")}
             </dd>
           </div>
-        )}
-      </dl>
+          {automation.playbookName === undefined ? null : (
+            <div>
+              <dt>Playbook</dt>
+              <dd>{`Starts ${automation.playbookName} before each run`}</dd>
+            </div>
+          )}
+          <div>
+            <dt>Model</dt>
+            <dd>{`${String(automation.executionProfile.modelId)} · ${accessLevelReceiptName(automation.executionProfile.executionPolicy)}`}</dd>
+          </div>
+          <div>
+            <dt>Run confirmation</dt>
+            <dd>
+              {automation.deliveryTarget.summary}
+              <span className="automation-detail__confirmed">
+                {` Confirmed ${formatAutomationInstant(
+                  automation.deliveryTarget.confirmedAt,
+                  props.format,
+                )}`}
+              </span>
+            </dd>
+          </div>
+          {latestRun === undefined ? null : (
+            <div>
+              <dt>Latest run</dt>
+              <dd>
+                {`${automationRunStatusLabel(latestRun.lifecycle)} · ${formatAutomationInstant(
+                  latestRun.claimedAt,
+                  props.format,
+                )}`}
+                {latestRun.reportedResult === undefined
+                  ? null
+                  : ` · ${automationRunResultLabel(latestRun.reportedResult.outcome)}`}
+                <ThreadLink
+                  automationName={automation.displayName}
+                  {...(props.onOpenThread === undefined
+                    ? {}
+                    : { onOpenThread: props.onOpenThread })}
+                  run={latestRun}
+                />
+              </dd>
+            </div>
+          )}
+        </dl>
+      </PageSection>
 
       <OctantCollapsible
         chevron="end"

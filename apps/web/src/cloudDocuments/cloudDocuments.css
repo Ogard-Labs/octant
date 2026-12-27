@@ -65,6 +65,7 @@
   align-items: center;
   justify-content: flex-start;
   gap: var(--oct-space-2);
+  min-height: 36px;
   padding: var(--oct-space-2);
   white-space: normal;
   text-align: start;
@@ -102,9 +103,32 @@
   background: var(--octant-control);
 }
 
+.cloud-document-account__words {
+  display: grid;
+  flex: 1 1 0;
+  min-width: 0;
+  gap: 2px;
+}
+
+/* The service and what may be done there on one line, the account under them. */
+.cloud-document-account__head {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--oct-space-2);
+}
+
 .cloud-document-account__name {
   color: var(--oct-fg);
   font-weight: var(--oct-weight-medium);
+}
+
+/* A row that opens a list of its own ends in the arrow, as Settings' rows do. */
+.cloud-document-list .cloud-document-row__open {
+  flex: none;
+  color: var(--oct-muted);
 }
 
 /* A document's own text: a page to read, each passage a press from its editor.

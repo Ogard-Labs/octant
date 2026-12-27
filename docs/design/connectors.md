@@ -933,8 +933,8 @@ this computer. Search shows a single list.
 Featured and what is installed stand open, since a page of closed folds showed
 nothing to press on a first visit; every other group stays closed until opened
 and opens during a search or filter.
-Each item is one compact row of one height (mark, name, source, authority
-dots, and its state or next step at the trailing edge), in two columns where
+Each item is one compact row of one height (mark, name, what it is or where it
+comes from, and its state or next step at the trailing edge), in two columns where
 the page is wide; a row says its next step, not a repeated state, and its name opens
 the detail. More than ten uninstalled items show the first eight with "Show
 all N"; everything installed is always drawn, and items awaiting a decision

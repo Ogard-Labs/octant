@@ -7,12 +7,13 @@ import {
   MAX_BUNDLED_WHATS_NEW_CHARS,
   acknowledgeWhatsNew,
   decideWhatsNewPresentation,
-  encodeLastShownVersion,
+  encodeLastShown,
   loadBundledWhatsNew,
-  parseLastShownVersion,
+  parseLastShown,
   parseWhatsNewDocument,
   resolveBundledWhatsNewPath,
   resolveWhatsNewStatePath,
+  whatsNewNotesMark,
 } from "./bundledWhatsNew";
 
 describe("bundled What's new", () => {
@@ -50,7 +51,7 @@ describe("bundled What's new", () => {
     expect(
       decideWhatsNewPresentation({
         currentVersion: "0.2.0",
-        lastShownVersion: undefined,
+        lastShown: undefined,
         document: { kind: "notes", text: "Octant 0.2.0" },
       }),
     ).toEqual({ showAfterApply: false, recordOnRead: true });
@@ -60,7 +61,7 @@ describe("bundled What's new", () => {
     expect(
       decideWhatsNewPresentation({
         currentVersion: "0.2.0",
-        lastShownVersion: "0.1.0",
+        lastShown: { version: "0.1.0" },
         document: { kind: "notes", text: "Octant 0.2.0" },
       }),
     ).toEqual({ showAfterApply: true, recordOnRead: false });
@@ -70,14 +71,14 @@ describe("bundled What's new", () => {
     expect(
       decideWhatsNewPresentation({
         currentVersion: "0.2.0",
-        lastShownVersion: "0.2.0",
+        lastShown: { version: "0.2.0" },
         document: { kind: "notes", text: "Octant 0.2.0" },
       }),
     ).toEqual({ showAfterApply: false, recordOnRead: false });
     expect(
       decideWhatsNewPresentation({
         currentVersion: "0.2.0",
-        lastShownVersion: "0.1.0",
+        lastShown: { version: "0.1.0" },
         document: { kind: "empty" },
       }),
     ).toEqual({ showAfterApply: false, recordOnRead: false });
@@ -98,13 +99,15 @@ describe("bundled What's new", () => {
     });
 
     expect(document).toEqual({ kind: "empty", version: "0.1.0", showAfterApply: false });
-    expect(parseLastShownVersion(files.get("/data/octant-whats-new.json") ?? "")).toBe("0.1.0");
+    expect(parseLastShown(files.get("/data/octant-whats-new.json") ?? "")).toEqual({
+      version: "0.1.0",
+    });
   });
 
   it("shows notes after apply and remembers the version once acknowledged", async () => {
     const files = new Map<string, string>([
       ["/app/whats-new.txt", "Octant 0.2.0\n\nThe dock keeps pins."],
-      ["/data/octant-whats-new.json", encodeLastShownVersion("0.1.0")],
+      ["/data/octant-whats-new.json", encodeLastShown({ version: "0.1.0" })],
     ]);
     const readFile = async (path: string) => {
       const contents = files.get(path);
@@ -130,17 +133,49 @@ describe("bundled What's new", () => {
 
     await acknowledgeWhatsNew({
       currentVersion: "0.2.0",
+      notesPath: "/app/whats-new.txt",
       statePath: "/data/octant-whats-new.json",
+      readFile,
       writeFile,
     });
-    expect(parseLastShownVersion(files.get("/data/octant-whats-new.json") ?? "")).toBe("0.2.0");
+    expect(parseLastShown(files.get("/data/octant-whats-new.json") ?? "")).toEqual({
+      version: "0.2.0",
+      notes: whatsNewNotesMark({
+        kind: "notes",
+        text: "Octant 0.2.0\n\nThe dock keeps pins.",
+      }),
+    });
+  });
+
+  it("stays quiet after an update that brings the notes already read, until they change", () => {
+    const read = { kind: "notes", text: "A calmer Browser" } as const;
+    const notes = whatsNewNotesMark(read);
+    if (notes === undefined) throw new Error("Notes always have a mark.");
+    const lastShown = { version: "0.2.0", notes };
+
+    expect(
+      decideWhatsNewPresentation({ currentVersion: "0.2.1", lastShown, document: read }),
+    ).toEqual({ showAfterApply: false, recordOnRead: false });
+    expect(
+      decideWhatsNewPresentation({
+        currentVersion: "0.2.2",
+        lastShown,
+        document: { kind: "notes", text: "Search shows what follows" },
+      }),
+    ).toEqual({ showAfterApply: true, recordOnRead: false });
   });
 
   it("treats a corrupt last-shown record as first launch rather than a prompt", () => {
-    expect(parseLastShownVersion("not json")).toBeUndefined();
+    expect(parseLastShown("not json")).toBeUndefined();
     expect(
-      parseLastShownVersion(JSON.stringify({ schemaVersion: 2, lastShownVersion: "0.1.0" })),
-    ).toBe(undefined);
+      parseLastShown(JSON.stringify({ schemaVersion: 2, lastShownVersion: "0.1.0" })),
+    ).toBeUndefined();
+    // A mark that is not one is dropped; the version still counts.
+    expect(
+      parseLastShown(
+        JSON.stringify({ schemaVersion: 1, lastShownVersion: "0.1.0", lastShownNotes: "x" }),
+      ),
+    ).toEqual({ version: "0.1.0" });
   });
 
   it("ships a local document for the running build without naming a single platform", async () => {

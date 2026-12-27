@@ -234,16 +234,20 @@ function isFileEditToolName(toolName: string): boolean {
   );
 }
 
+/** How many edits the turn made. A denied or failed write changed nothing. */
+export function fileEditsIn(activity: TurnActivity): number {
+  return activity.rows.filter(
+    (row) => row.kind === "tool" && row.state === "completed" && isFileEditToolName(row.toolName),
+  ).length;
+}
+
 /**
  * One quiet line for a settled turn's machinery, e.g. "12 tool calls · 4 files
  * edited". Empty when there is nothing to fold.
  */
 export function settledTurnActivitySummary(activity: TurnActivity): string {
   const toolCalls = activity.rows.filter((row) => row.kind === "tool").length;
-  // A denied or failed write changed nothing, so only a completed call is an edit.
-  const filesEdited = activity.rows.filter(
-    (row) => row.kind === "tool" && row.state === "completed" && isFileEditToolName(row.toolName),
-  ).length;
+  const filesEdited = fileEditsIn(activity);
   const tasks = activity.rows.filter((row) => row.kind === "task").length;
   const thinking = activity.reasoning.trim().length > 0;
   const parts: string[] = [];

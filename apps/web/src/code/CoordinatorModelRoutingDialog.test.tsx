@@ -239,7 +239,10 @@ describe("a coordinator's Model routing dialog", () => {
       modelRoles: [role("default", ["scribe-1", "scribe-2"])],
     });
 
-    await user.click(await screen.findByRole("button", { name: "Remove scribe-2 from Builder" }));
+    await user.click(
+      await screen.findByRole("button", { name: "More actions for scribe-2 in Builder" }),
+    );
+    await user.click(await screen.findByRole("menuitem", { name: "Remove" }));
     expect(onSave).toHaveBeenLastCalledWith({ modelRoles: [role("default", ["scribe-1"])] });
 
     await user.click(await screen.findByRole("checkbox", { name: "Ask before using" }));
@@ -482,9 +485,19 @@ describe("a coordinator's Model routing dialog", () => {
       }),
     );
 
-    const moveDown = await screen.findByRole("button", { name: "Move scribe-1 down" });
-    await waitFor(() => expect(moveDown).toBeEnabled());
-    moveDown.focus();
+    const more = await screen.findByRole("button", {
+      name: "More actions for scribe-1 in Builder",
+    });
+    await waitFor(() => expect(more).toBeEnabled());
+    more.focus();
+    await user.keyboard("{Enter}");
+    const moveDown = await screen.findByRole("menuitem", { name: "Move down" });
+    // The first model cannot move up, so the menu opens on what it can do.
+    expect(screen.getByRole("menuitem", { name: "Move up" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    await waitFor(() => expect(moveDown).toHaveFocus());
     await user.keyboard("{Enter}");
     await waitFor(() =>
       expect(onSave).toHaveBeenLastCalledWith({

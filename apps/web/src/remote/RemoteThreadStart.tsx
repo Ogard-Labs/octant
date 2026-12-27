@@ -558,7 +558,7 @@ export function RemoteCodeThreadStart(props: RemoteCodeThreadStartProps) {
             type="button"
             variant="ghost"
           >
-            Turn into project…
+            Turn into Project…
           </OctantButton>
         )}
         {promotionWarning === undefined ? null : (

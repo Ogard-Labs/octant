@@ -663,8 +663,9 @@ stays the one place the summary's words are, and clicking the row opens it as
 before. A completed call returns to the meta ink.
 
 A Code turn's folder snapshot shows only when it tells the person something:
-a snapshot that is missing, not ready, cut short, or without its final
-comparison. A complete one draws nothing under the answer (a line under every
+a snapshot that is missing after a turn that edited files, not ready, cut short,
+or without its final comparison. A plain chat's folder has no Git to snapshot,
+and a line about that under every reply told the person nothing. A complete one draws nothing under the answer (a line under every
 reply saying the snapshot was taken told the person nothing). When shown, it
 is one quiet, closed line below the reply: a camera icon and "Saved a snapshot
 of the folder" (or "No snapshot of the folder"). The sentences sit inside it,
@@ -2236,7 +2237,9 @@ and an `OctantSwitch`, its tooltip "Faster tokens when available"); any other
 set of tiers is a row and menu like the rest. In the composer the model's button
 says its name and the level has a button of its own after it, named "Reasoning:
 <level>", which opens this menu with the keyboard on the level and takes the
-keyboard back when it closes. A model with no
+keyboard back when it closes. A provider's default entry shows there as the
+model it resolves to, "Opus 5.5" for "Default (Opus 5.5)", so the pair does not
+say Default twice; the list keeps the entry's full name. A model with no
 reasoning levels has no such button (maintainer decision, 2026-12-23). A picker that cannot set options
 (Settings, a role's model) reads "Model · Level" on its one button, and names only a level someone chose. The Access menu and
 the other menus and popovers of the strip open 8px above the composer's top

@@ -43,6 +43,7 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
+  gap: 2px;
   padding-block: var(--oct-space-2);
   padding-inline: var(--oct-nav-inset);
   border-radius: var(--oct-radius-sm);
@@ -173,6 +174,12 @@ html[data-octant-density="compact"] :is(.sidebar-search-result, .sidebar-search-
 .sidebar-search-result__line,
 .sidebar-search-result__more {
   color: var(--oct-meta);
+}
+
+/* What matched stands a step below the thread it was found in: five lines at one
+   pitch read as one block of text. */
+.sidebar-search-result__place + .sidebar-search-result__line {
+  margin-top: var(--oct-space-1);
 }
 
 .sidebar-search-result__source {

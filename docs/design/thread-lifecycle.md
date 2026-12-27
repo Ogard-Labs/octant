@@ -956,7 +956,7 @@ step's run, and only the run continues it:
   ([Scratch folders](workspace.md#scratch-folders)). Access follows
   the thread's guardrail level, rooted at that folder: outside it asks below
   Full access, is allowed at Full access, and is refused in Plan; sibling
-  scratch folders are outside like any other folder. **Turn into project**
+  scratch folders are outside like any other folder. **Turn into Project**
   drops the scratch mark in place and changes neither the binding nor the
   thread's kind, so it is not a move. Chat is not widened.
 - **A bound root that became a link is refused.** A Work or Code turn, its

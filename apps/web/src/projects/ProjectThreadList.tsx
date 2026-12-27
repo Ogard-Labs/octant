@@ -377,7 +377,7 @@ export function ThreadRowActionsGutter(props: ThreadRowTrailingProps) {
       ? [
           {
             icon: <FolderPlus aria-hidden="true" size={16} />,
-            label: "Turn into project…",
+            label: "Turn into Project…",
             value: "turn-into-project",
           } as const,
         ]
@@ -482,7 +482,6 @@ export function ThreadRowActionsGutter(props: ThreadRowTrailingProps) {
               ? []
               : [
                   {
-                    destructive: true,
                     icon: <Archive aria-hidden="true" size={16} />,
                     label: "Archive thread",
                     onSelect: () => props.actions.onArchiveThread?.(threadId),

@@ -790,7 +790,10 @@ describe("the Environment card", () => {
     // Both took the same track at full height, so the pin changed one hairline.
     const card = ruleBody(
       dockStylesheet,
-      '.floating-environment[data-placement="column"]:not([data-pinned="true"])',
+      `.floating-environment:is(
+  [data-placement="column"]:not([data-pinned="true"]),
+  [data-placement="margin"]
+)`,
     );
     expect(card).toMatch(/align-self:\s*start/);
     expect(card).toMatch(

@@ -76,7 +76,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
         },
         {
           id: settingId("app-nightly-data"),
-          label: "Data",
+          label: "Data in use",
           scope: "app",
           keywords: "octant nightly own data separate host test relaunch",
         },

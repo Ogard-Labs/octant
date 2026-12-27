@@ -263,7 +263,12 @@ export function AppUpdateSettings(
     <>
       <SettingRow
         description={
-          state === undefined ? productName : `${productName} ${display.text(state.currentVersion)}`
+          <>
+            {state === undefined
+              ? productName
+              : `${productName} ${display.text(state.currentVersion)}`}
+            {nightly ? " · A new build every night" : null}
+          </>
         }
         focused={props?.focused ?? false}
         label="Version"
@@ -400,14 +405,7 @@ export function AppUpdateSettings(
         </SettingRow>
       ) : null}
 
-      {nightly ? (
-        <p className="app-update__offer-notes">Octant Nightly gets a new build every night.</p>
-      ) : (
-        <NightlyInstallRow bridge={bridge} channel={channel} ring={state?.ring} />
-      )}
-
-      <NightlyDataRow bridge={bridge} />
-      <NightlyOctantImportRow bridge={bridge} />
+      {nightly ? null : <NightlyInstallRow bridge={bridge} channel={channel} ring={state?.ring} />}
 
       <SettingRow
         description={`Off, ${productName} asks the update service only when you check by hand.`}
@@ -427,6 +425,7 @@ export function AppUpdateSettings(
         />
       </SettingRow>
 
+      <NightlyDataFold bridge={bridge} />
       <SettingsFold className="app-update__fold" title="What a check sends">
         <div className="app-update__check-sends">
           <p>
@@ -646,12 +645,14 @@ const NIGHTLY_DATA_REMOVAL_MESSAGES: Readonly<
 };
 
 /**
- * Nightly's Data row: a host of Nightly's own on its own data (the default),
- * or Octant's data through Octant's host. A change applies on the next
- * launch, so the row says so and offers the relaunch. Nightly's own data can
- * be moved to the Trash while Nightly is not running on it.
+ * Which data Nightly runs on, behind one row that says so: a host of
+ * Nightly's own on its own data (the default), or Octant's data through
+ * Octant's host. A change applies on the next launch, so the fold says so and
+ * offers the relaunch, and it opens by itself while one waits. Nightly's own
+ * data can be moved to the Trash while Nightly is not running on it. Three
+ * rows on one subject stood between the version and the checks before.
  */
-function NightlyDataRow(props: { readonly bridge: OctantHostBridge | undefined }) {
+function NightlyDataFold(props: { readonly bridge: OctantHostBridge | undefined }) {
   const display = useSettingsDisplay();
   const read = props.bridge?.readNightlyData;
   const choose = props.bridge?.chooseNightlyData;
@@ -696,15 +697,19 @@ function NightlyDataRow(props: { readonly bridge: OctantHostBridge | undefined }
   const removalMessage =
     data.removal === undefined ? undefined : NIGHTLY_DATA_REMOVAL_MESSAGES[data.removal];
   return (
-    <>
+    <SettingsFold
+      defaultOpen={pending}
+      state={NIGHTLY_DATA_LABELS[data.running]}
+      title="Nightly's data"
+    >
       <SettingRow
         description="Its own data leaves Octant's alone; Octant's data needs a compatible Octant running."
-        label="Data"
+        label="Data in use"
         scope="app"
         settingId="app-nightly-data"
       >
         <OctantToggleGroup<NightlyDataChoice>
-          aria-label="Data"
+          aria-label="Data in use"
           disabled={busy}
           onValueChange={(value) => {
             const selected = value[0];
@@ -750,12 +755,13 @@ function NightlyDataRow(props: { readonly bridge: OctantHostBridge | undefined }
           Octant Nightly uses {NIGHTLY_DATA_LABELS[data.chosen]} after it relaunches.
         </OctantAlert>
       ) : null}
+      <NightlyOctantImportRow bridge={props.bridge} />
       {data.testDataPresent ? (
         <SettingRow
           description={
             data.running === "test-data"
-              ? "Octant Nightly is running on its own data; switch to Octant's data and relaunch before removing it."
-              : "Moves Octant Nightly's own data to the Trash; Octant's data is not touched."
+              ? "In use. Switch to Octant's data and relaunch to remove it."
+              : "Moves it to the Trash; Octant's data is not touched."
           }
           label="Nightly's own data"
           scope="app"
@@ -779,7 +785,7 @@ function NightlyDataRow(props: { readonly bridge: OctantHostBridge | undefined }
             : (failure ?? removalMessage)}
         </OctantAlert>
       )}
-    </>
+    </SettingsFold>
   );
 }
 
