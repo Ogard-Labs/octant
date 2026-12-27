@@ -43,6 +43,7 @@ fun main(args: Array<String>) {
       "{\"body\":${quote(parsed.body)},\"category\":${quote(parsed.category ?: "")},\"deepLink\":${quote(parsed.deepLink)},\"hostId\":${quote(parsed.hostId)},\"kind\":${quote(parsed.kind)},\"status\":\"parsed\",\"title\":${quote(parsed.title)}}"
     )
   }
+  checkOutsideWords()
 }
 
 private fun checkNotificationActions() {
@@ -76,4 +77,34 @@ private fun checkNotificationActions() {
   check(checkNotNull(parser.parse(summary + placeholder)).actions.isEmpty())
   check(parser.parse(summary, setOf("studio")) == null)
   check(parser.parse(thread + ("kind" to "held-summary")) == null)
+}
+
+/** Last, because the words stay in use for as long as the process runs. */
+private fun checkOutsideWords() {
+  val words = OutsideWords
+  check(words.text("{0} waiting", 2) == "2 waiting")
+  check(words.alertBody("Website · On Studio Mac") == "Website · On Studio Mac")
+  val norwegian = """
+    {"v":1,"locale":"nb","words":{"{0} waiting":"{0} venter","{0}/{1} tasks":"{0}/{1} oppgaver","Reply":"Svar"},
+     "alerts":{"Thread completed":"Tråden er ferdig","Test notification":"Testvarsling","On {0}":"På {0}",
+     "{0} more":"{0} til","your paired computer":"den tilkoblede datamaskinen"}}
+  """.trim()
+  check(words.use(norwegian))
+  check(words.text("{0} waiting", 2) == "2 venter")
+  check(words.text("{0}/{1} tasks", 2, 4) == "2/4 oppgaver")
+  check(words.text("Not listed") == "Not listed")
+  check(words.alertTitle("Test notification") == "Testvarsling")
+  check(words.alertTitle("Thread completed: On call: phase 2") == "Tråden er ferdig: On call: phase 2")
+  check(words.alertTitle("Something else") == "Something else")
+  check(words.alertBody("Website · On Studio Mac") == "Website · På Studio Mac")
+  check(words.alertBody("3 more · On Studio Mac") == "3 til · På Studio Mac")
+  check(words.alertBody("Read more · On Studio Mac") == "Read more · På Studio Mac")
+  check(words.alertBody("On call · On Studio Mac") == "On call · På Studio Mac")
+  check(words.alertBody("On your paired computer") == "På den tilkoblede datamaskinen")
+  val alert = mapOf(
+    "v" to "2", "hostId" to "studio", "threadId" to "one", "mode" to "work", "kind" to "waiting", "title" to "One",
+  )
+  check(checkNotNull(DirectNotificationParser.parse(alert)).actions.first().first == "Svar")
+  check(!words.use("""{"v":2}""") && !words.use("{"))
+  check(words.text("Reply") == "Svar") { "Unreadable words replace nothing" }
 }
