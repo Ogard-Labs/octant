@@ -105,12 +105,10 @@ export function StudioAskBar({
     if (busy || request === "") return;
     setBusy(true);
     setStatus(undefined);
-    const outcome = await onSend(request).catch(
-      (): DesignStudioAgentOutcome => ({
-        status: "refused",
-        message: "The thread did not take the message. Try again.",
-      }),
-    );
+    const outcome = await onSend(request).catch((): DesignStudioAgentOutcome => ({
+      status: "refused",
+      message: "The thread did not take the message. Try again.",
+    }));
     setBusy(false);
     if (outcome.status === "sent") {
       setPrompt("");

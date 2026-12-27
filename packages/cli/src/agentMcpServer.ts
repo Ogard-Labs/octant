@@ -519,12 +519,10 @@ async function answerToolCall(
     openSession: ports.openSession,
     signal,
     ...(ports.pollIntervalMs === undefined ? {} : { pollIntervalMs: ports.pollIntervalMs }),
-  }).catch(
-    (error: unknown): ToolAnswer => ({
-      value: `Octant could not finish this call: ${error instanceof Error ? error.message : String(error)}`,
-      isError: true,
-    }),
-  );
+  }).catch((error: unknown): ToolAnswer => ({
+    value: `Octant could not finish this call: ${error instanceof Error ? error.message : String(error)}`,
+    isError: true,
+  }));
   const text =
     typeof answer.value === "string" ? answer.value : JSON.stringify(answer.value, null, 2);
   return result(id, {

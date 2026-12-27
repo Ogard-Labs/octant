@@ -1336,22 +1336,20 @@ function client(options: { readonly bytes?: Uint8Array } = {}): CodeClient {
 function runtime() {
   let options: Parameters<MonacoDiffRuntime["mountDiff"]>[1] | undefined;
   let session: ReturnType<MonacoDiffRuntime["mountDiff"]> | undefined;
-  const loadRuntime = vi.fn(
-    async (): Promise<MonacoDiffRuntime> => ({
-      mountDiff: (_element, value) => {
-        options = value;
-        session = {
-          dispose: vi.fn(),
-          setRenderSideBySide: vi.fn(),
-          setTypography: vi.fn(),
-          setValues: vi.fn(),
-          setIgnoreTrimWhitespace: vi.fn(),
-          setLineAttribution: vi.fn(),
-        };
-        return session;
-      },
-    }),
-  );
+  const loadRuntime = vi.fn(async (): Promise<MonacoDiffRuntime> => ({
+    mountDiff: (_element, value) => {
+      options = value;
+      session = {
+        dispose: vi.fn(),
+        setRenderSideBySide: vi.fn(),
+        setTypography: vi.fn(),
+        setValues: vi.fn(),
+        setIgnoreTrimWhitespace: vi.fn(),
+        setLineAttribution: vi.fn(),
+      };
+      return session;
+    },
+  }));
   return {
     loadRuntime,
     get options() {

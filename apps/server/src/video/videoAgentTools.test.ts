@@ -154,12 +154,10 @@ function harness(options: {
         relativePath,
       })),
   );
-  const recordExternalContentIngestion = vi.fn(
-    (): ExternalContentIngestionResult => ({
-      kind: "recorded",
-      taint: { externalContentIngested: true, ingestedSources: [CREATE_VIDEO_TOOL_NAME] },
-    }),
-  );
+  const recordExternalContentIngestion = vi.fn((): ExternalContentIngestionResult => ({
+    kind: "recorded",
+    taint: { externalContentIngested: true, ingestedSources: [CREATE_VIDEO_TOOL_NAME] },
+  }));
   const set = createVideoAgentTools({
     threadKind: options.threadKind ?? "work-thread",
     scopeId,

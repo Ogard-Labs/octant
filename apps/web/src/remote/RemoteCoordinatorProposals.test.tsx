@@ -99,11 +99,11 @@ describe("a coordinator's proposals on a paired browser", () => {
 
   it("lets a person read a request the card cut off, and offers nothing for one that fits", async () => {
     // jsdom lays nothing out, so report a request taller than its two lines.
-    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(
-      function (this: HTMLElement) {
-        return this.textContent?.startsWith("A long request") === true ? 120 : 40;
-      },
-    );
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.textContent?.startsWith("A long request") === true ? 120 : 40;
+    });
     vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(40);
     const readPlanner = vi.fn(async () =>
       decodeCodePlannerView({

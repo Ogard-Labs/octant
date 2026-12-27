@@ -97,7 +97,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - uses: actions/setup-node@v4
         with:
           node-version: 26
@@ -163,7 +163,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - uses: actions/setup-node@v4
         with:
           node-version: 26
@@ -229,19 +229,19 @@ jobs:
         id: bun-setup
         continue-on-error: true
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - uses: actions/setup-node@v4
         with:
           node-version: 26
       - name: Recover pinned Bun from its integrity-checked official npm artifact
         if: steps.bun-setup.outcome == 'failure'
         run: |
-          $octantBunRoot = Join-Path $env:RUNNER_TEMP 'octant-native-bun-1.4.4'
+          $octantBunRoot = Join-Path $env:RUNNER_TEMP 'octant-native-bun-1.5.0'
           if (Test-Path -LiteralPath $octantBunRoot) { throw 'Pinned Bun fallback directory already exists' }
           [void](New-Item -ItemType Directory -Path $octantBunRoot)
-          $octantBunArchive = Join-Path $octantBunRoot 'bun-windows-x64-1.4.4.tgz'
-          Invoke-WebRequest 'https://registry.npmjs.org/@oven/bun-windows-x64/-/bun-windows-x64-1.4.4.tgz' -OutFile $octantBunArchive
-          $octantBunExpected = '6b72cd72d0553bc3e378fb0565fc0395e17625761fd817d0d6efcf2d19c10cb9c2d918a697ee3e2e02692a3e31446841f762b0786c902393d769390ff6aca931'
+          $octantBunArchive = Join-Path $octantBunRoot 'bun-windows-x64-1.5.0.tgz'
+          Invoke-WebRequest 'https://registry.npmjs.org/@oven/bun-windows-x64/-/bun-windows-x64-1.5.0.tgz' -OutFile $octantBunArchive
+          $octantBunExpected = 'f62097b5c3688747e96e3b6d07a79ed66da7009d913504966cbe205bd0d85b93507e7eb54f0c7fcb71371ede6f9720f978ddc329de4368d263921cbf219dfe16'
           $octantBunActual = (Get-FileHash -LiteralPath $octantBunArchive -Algorithm SHA512).Hash.ToLowerInvariant()
           if ($octantBunActual -ne $octantBunExpected) { throw 'Pinned Bun npm artifact integrity mismatch' }
           $octantBunEntries = @(& tar -tzf $octantBunArchive)
@@ -262,15 +262,15 @@ jobs:
           }
           if ((Get-Item -LiteralPath $octantBunExe).PSIsContainer) { throw 'Pinned Bun executable is not a file' }
           $octantBunVersion = (& $octantBunExe --version).Trim()
-          if ($LASTEXITCODE -ne 0 -or $octantBunVersion -ne '1.4.4') { throw 'Pinned Bun fallback version mismatch' }
+          if ($LASTEXITCODE -ne 0 -or $octantBunVersion -ne '1.5.0') { throw 'Pinned Bun fallback version mismatch' }
           $octantBunPlatform = & $octantBunExe -e 'console.log(process.platform + "/" + process.arch)'
           if ($LASTEXITCODE -ne 0 -or $octantBunPlatform.Trim() -ne 'win32/x64') { throw 'Pinned Bun fallback platform mismatch' }
           Add-Content -LiteralPath $env:GITHUB_PATH -Value $octantBunBin -Encoding utf8
-          Write-Output 'Official npm Bun1.4.4 win32/x64 artifact verified with pinned SHA512; isolated runner binary selected.'
+          Write-Output 'Official npm Bun 1.5.0 win32/x64 artifact verified with pinned SHA512; isolated runner binary selected.'
       - name: Verify the selected pinned Bun runtime
         run: |
           $octantSelectedBun = (bun --version).Trim()
-          if ($LASTEXITCODE -ne 0 -or $octantSelectedBun -ne '1.4.4') { throw 'Selected Bun version differs from the pinned runtime' }
+          if ($LASTEXITCODE -ne 0 -or $octantSelectedBun -ne '1.5.0') { throw 'Selected Bun version differs from the pinned runtime' }
       - name: Install locked workspace dependencies without unused mobile packages
         run: >-
           bun install --frozen-lockfile --ignore-scripts
@@ -478,7 +478,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - name: Install locked dependencies without package scripts
         run: >-
           bun install --frozen-lockfile --ignore-scripts

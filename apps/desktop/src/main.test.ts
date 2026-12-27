@@ -1,5 +1,5 @@
 import { DESKTOP_FLAVOR_IDENTITIES } from "@octant/host-runtime";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("electron", () => ({
   app: {
@@ -2003,8 +2003,8 @@ describe("start-up after a self-update", () => {
   // the whole desktop module graph again. That took 1.2 s on an idle machine
   // and 4.6 s with the processors oversubscribed, and a hosted macOS runner
   // that reported 258 s of import time ran a test past its 5 s limit while
-  // still importing. Each case therefore starts in `beforeAll`, outside any
-  // test's time limit.
+  // still importing. Start in a separately timed `beforeEach` so Vitest
+  // clears mock history before launch and the test sees every lock request.
   async function startWith(replacedProcessId: string | undefined) {
     vi.resetModules();
     const { app } = await import("electron");
@@ -2017,7 +2017,7 @@ describe("start-up after a self-update", () => {
   let app: Awaited<ReturnType<typeof startWith>>;
 
   describe("on an ordinary launch", () => {
-    beforeAll(async () => {
+    beforeEach(async () => {
       app = await startWith(undefined);
     }, 60_000);
 
@@ -2027,9 +2027,10 @@ describe("start-up after a self-update", () => {
   });
 
   describe("on a launch that replaces a running instance", () => {
-    let replacedIsRunning = true;
+    let replacedIsRunning: boolean;
     let kill: { mockRestore(): void };
-    beforeAll(async () => {
+    beforeEach(async () => {
+      replacedIsRunning = true;
       vi.useFakeTimers();
       kill = vi.spyOn(process, "kill").mockImplementation(((pid: number) => {
         if (pid === 424242 && !replacedIsRunning) {
@@ -2039,7 +2040,7 @@ describe("start-up after a self-update", () => {
       }) as typeof process.kill);
       app = await startWith("424242");
     }, 60_000);
-    afterAll(() => {
+    afterEach(() => {
       kill.mockRestore();
       vi.useRealTimers();
     });

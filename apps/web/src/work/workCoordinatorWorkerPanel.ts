@@ -19,16 +19,14 @@ export function workCoordinatorWorkerRows(
         thread.coordinatorThreadId === coordinatorThreadId &&
         thread.projectId !== undefined,
     )
-    .map(
-      (thread): CoordinatorWorkerRow => ({
-        threadId: thread.threadId,
-        title: thread.title,
-        projectId: thread.projectId as ProjectId,
-        state: listedWorkerStanding(thread),
-        modelLabel: modelLabel(thread),
-        ...(thread.updatedAt === undefined ? {} : { updatedAt: thread.updatedAt }),
-        ...(thread.createdAt === undefined ? {} : { createdAt: thread.createdAt }),
-      }),
-    )
+    .map((thread): CoordinatorWorkerRow => ({
+      threadId: thread.threadId,
+      title: thread.title,
+      projectId: thread.projectId as ProjectId,
+      state: listedWorkerStanding(thread),
+      modelLabel: modelLabel(thread),
+      ...(thread.updatedAt === undefined ? {} : { updatedAt: thread.updatedAt }),
+      ...(thread.createdAt === undefined ? {} : { createdAt: thread.createdAt }),
+    }))
     .sort((left, right) => (right.updatedAt ?? "").localeCompare(left.updatedAt ?? ""));
 }

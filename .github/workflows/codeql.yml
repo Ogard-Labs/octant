@@ -162,7 +162,7 @@ jobs:
       - if: matrix.language == 'java-kotlin'
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - if: matrix.language == 'java-kotlin'
         uses: actions/setup-node@v4
         with:
@@ -206,7 +206,7 @@ jobs:
       - if: matrix.language == 'swift'
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - if: matrix.language == 'swift'
         uses: actions/cache@v4
         with:

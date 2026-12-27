@@ -352,13 +352,12 @@ describe("what a block reads from a sheet, and a design's redraw in a new look",
     const from = readers(100, "Spend by team", "Spend");
     const sheetOnly = readers(200, "Spend by team", "Spend", agent);
     const readings = (blocks: ReadonlyArray<CanvasDefinition["blocks"][number]>) =>
-      blocks.flatMap(
-        (block): ReadonlyArray<Readonly<Record<string, unknown>>> =>
-          block.kind === "chart"
-            ? [{ title: block.title, series: block.series }]
-            : block.kind === "table"
-              ? [{ caption: block.figure?.caption, rows: block.rows }]
-              : [],
+      blocks.flatMap((block): ReadonlyArray<Readonly<Record<string, unknown>>> =>
+        block.kind === "chart"
+          ? [{ title: block.title, series: block.series }]
+          : block.kind === "table"
+            ? [{ caption: block.figure?.caption, rows: block.rows }]
+            : [],
       );
     const [chartAt100, tableAt100] = readings(from.blocks);
     const [chartAt200, tableAt200] = readings(sheetOnly.blocks);

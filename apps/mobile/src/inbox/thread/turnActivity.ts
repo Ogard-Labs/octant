@@ -234,19 +234,18 @@ export function codeTurnActivity(turn: MobileCodeConversationTurn, live: boolean
   const calls = turn.steps.flatMap((step) => (step.kind === "tool" ? [step] : []));
   return {
     ...callsAndReviews(
-      turn.steps.map(
-        (step): ActivityEntry =>
-          step.kind === "review"
-            ? { kind: "review", summary: step.summary, decision: step.decision }
-            : {
-                kind: "call",
-                toolCallId: step.toolCallId,
-                name: step.toolName,
-                state: step.state,
-                summary: step.summary,
-                argument: step.argument,
-                timing: step.timing,
-              },
+      turn.steps.map((step): ActivityEntry =>
+        step.kind === "review"
+          ? { kind: "review", summary: step.summary, decision: step.decision }
+          : {
+              kind: "call",
+              toolCallId: step.toolCallId,
+              name: step.toolName,
+              state: step.state,
+              summary: step.summary,
+              argument: step.argument,
+              timing: step.timing,
+            },
       ),
       live,
     ),

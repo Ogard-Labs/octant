@@ -1,8 +1,8 @@
 import { useFocusEffect } from "@react-navigation/native";
 import { recordMobileRecentRepository } from "@octant/client-runtime/mobile-issues-client";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { Pressable, RefreshControl, StyleSheet, View } from "react-native";
-import { space, useTheme, withAlpha } from "../../design-system";
+import { RefreshControl, StyleSheet, View } from "react-native";
+import { space, useTheme } from "../../design-system";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
 import { SIDEBAR_SEARCH_CLEARANCE } from "../navigation/columns";
 import { PageScroll } from "../navigation/pageScroll";
@@ -15,13 +15,11 @@ import { useMobileSession } from "../session/MobileSessionContext";
 import { ChipStrip } from "../ui/ChipStrip";
 import { ChoicePill } from "../ui/ChoicePill";
 import { EmptyPlace } from "../ui/EmptyPlace";
-import { Icon } from "../ui/Icon";
-import { LiquidGlassSurface } from "../ui/LiquidGlassSurface";
 import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
-import { PILL_CHEVRON, PILL_HEIGHT, PILL_TEXT } from "../ui/pillText";
+import { FilterWord } from "../ui/FilterWord";
+import { filterLine } from "../ui/filterLine";
 import { SIDEBAR_ROW } from "../ui/sidebarRow";
 import { SkeletonRows } from "../ui/SkeletonRows";
-import { Text } from "../ui/Text";
 import { CreateIssueSheet } from "./CreateIssueSheet";
 import type { IssueListNotice, IssueRepository } from "./issueList";
 import type { MobileIssueRouteParams } from "./issuePresentation";
@@ -127,27 +125,7 @@ export function IssuesScreen(props: {
           paddingBottom: embedded ? SIDEBAR_SEARCH_CLEARANCE : NEW_BUTTON_CLEARANCE,
           flexGrow: 1,
         },
-        pills: {
-          gap: space.sm,
-          paddingHorizontal: embedded ? SIDEBAR_ROW.edge : space.md,
-          paddingTop: space.xs,
-          paddingBottom: space.sm,
-        },
-        pillRow: { flexGrow: 0, overflow: "visible" },
-        pill: {
-          minHeight: PILL_HEIGHT,
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 5,
-          paddingHorizontal: 13,
-          paddingVertical: 5,
-        },
-        pillLabel: {
-          maxWidth: 200,
-          color: colors.textSecondary,
-          ...PILL_TEXT,
-        },
-        pillLabelOn: { color: colors.textPrimary },
+        filterRow: { flexGrow: 0 },
         notices: { marginHorizontal: embedded ? SIDEBAR_ROW.edge - space.md : 0 },
       }),
     [colors, embedded],
@@ -166,46 +144,6 @@ export function IssuesScreen(props: {
 
   const rows = list.page?.rows ?? [];
   const merged = github && shown.repository === undefined;
-  const pillButton = (input: {
-    readonly icon?: "add";
-    /** Absent on a button that is its icon alone. */
-    readonly label?: string;
-    readonly spoken: string;
-    readonly chevron?: boolean;
-    readonly on?: boolean;
-    readonly onPress: () => void;
-    readonly testID: string;
-  }) => (
-    <Pressable
-      accessibilityLabel={input.spoken}
-      accessibilityRole="button"
-      hitSlop={{ top: 5, bottom: 5, left: 1, right: 1 }}
-      onPress={input.onPress}
-      testID={input.testID}
-    >
-      <LiquidGlassSurface
-        contentStyle={styles.pill}
-        interactive
-        radius={17}
-        tintColor={input.on === true ? withAlpha(colors.accent, 0.14) : undefined}
-      >
-        {input.icon === undefined ? null : (
-          <Icon color={colors.textSecondary} name={input.icon} size={18} />
-        )}
-        {input.label === undefined ? null : (
-          <Text
-            numberOfLines={1}
-            style={[styles.pillLabel, input.on === true ? styles.pillLabelOn : null]}
-          >
-            {input.label}
-          </Text>
-        )}
-        {input.chevron === true ? (
-          <Icon color={colors.textSecondary} name="chevron-down" size={PILL_CHEVRON} />
-        ) : null}
-      </LiquidGlassSurface>
-    </Pressable>
-  );
   const repositoryLabel =
     shown.repository === undefined
       ? ISSUES_COPY.allRepositories
@@ -233,35 +171,41 @@ export function IssuesScreen(props: {
         }
       >
         {props.switcher}
-        <ChipStrip contentContainerStyle={styles.pills} style={styles.pillRow}>
+        <ChipStrip
+          contentContainerStyle={filterLine(embedded)}
+          embedded={embedded}
+          style={styles.filterRow}
+        >
           {/* First, so it never waits past the edge of the strip. */}
-          {allowed && !offline
-            ? pillButton({
-                icon: "add",
-                spoken: ISSUES_COPY.create,
-                onPress: () => setCreating(true),
-                testID: "mobile-issues-create",
-              })
-            : null}
+          {allowed && !offline ? (
+            <FilterWord
+              icon="add"
+              spoken={ISSUES_COPY.create}
+              onPress={() => setCreating(true)}
+              testID="mobile-issues-create"
+            />
+          ) : null}
           <ChoicePill
+            look="filter"
             onSelect={(tracker) => issuesPlace.choose({ tracker })}
             options={TRACKERS}
             selected={shown.tracker}
             testID="mobile-issues-tracker"
             title={ISSUES_COPY.tracker}
           />
-          {github
-            ? pillButton({
-                label: repositoryLabel,
-                spoken: `${ISSUES_COPY.repository}, ${repositoryLabel}`,
-                chevron: true,
-                on: shown.repository !== undefined,
-                onPress: () => setChoosing(true),
-                testID: "mobile-issues-repository",
-              })
-            : null}
+          {github ? (
+            <FilterWord
+              label={repositoryLabel}
+              spoken={`${ISSUES_COPY.repository}, ${repositoryLabel}`}
+              chevron
+              on={shown.repository !== undefined}
+              onPress={() => setChoosing(true)}
+              testID="mobile-issues-repository"
+            />
+          ) : null}
           {!github && list.workspaces.length > 1 ? (
             <ChoicePill
+              look="filter"
               onSelect={(id) =>
                 issuesPlace.choose({ accountRef: id === OWN_WORKSPACE ? undefined : id })
               }
@@ -276,6 +220,7 @@ export function IssuesScreen(props: {
           ) : null}
           {!github && list.teams.length > 0 ? (
             <ChoicePill
+              look="filter"
               neutral={ALL_TEAMS}
               onSelect={(id) => issuesPlace.choose({ teamId: id === ALL_TEAMS ? undefined : id })}
               options={[
@@ -291,6 +236,7 @@ export function IssuesScreen(props: {
             />
           ) : null}
           <ChoicePill
+            look="filter"
             onSelect={(state) => issuesPlace.choose({ state })}
             options={STATES}
             selected={shown.state}
@@ -299,6 +245,7 @@ export function IssuesScreen(props: {
           />
           {hosts.length > 1 && chosenHost !== undefined ? (
             <ChoicePill
+              look="filter"
               onSelect={(hostId) => issuesPlace.choose({ hostId })}
               options={hosts.map((host) => ({ id: String(host.hostId), label: host.label }))}
               selected={chosenHost}
@@ -306,15 +253,15 @@ export function IssuesScreen(props: {
               title={ISSUES_COPY.computer}
             />
           ) : null}
-          {!embedded && query.trim() !== ""
-            ? pillButton({
-                label: `“${query.trim()}” ×`,
-                spoken: ISSUES_COPY.clearSearch(query.trim()),
-                on: true,
-                onPress: () => setQuery(""),
-                testID: "mobile-issues-active-query",
-              })
-            : null}
+          {!embedded && query.trim() !== "" ? (
+            <FilterWord
+              label={`“${query.trim()}” ×`}
+              spoken={ISSUES_COPY.clearSearch(query.trim())}
+              on
+              onPress={() => setQuery("")}
+              testID="mobile-issues-active-query"
+            />
+          ) : null}
         </ChipStrip>
 
         {notices.length === 0 ? null : (

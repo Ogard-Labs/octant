@@ -709,13 +709,11 @@ const ExportUrl = Schema.String.check(
     (value) => {
       try {
         const parsed = new URL(value);
-        if (
-          !(
-            (parsed.protocol === "http:" || parsed.protocol === "https:") &&
-            parsed.username === "" &&
-            parsed.password === ""
-          )
-        ) {
+        if (!(
+          (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+          parsed.username === "" &&
+          parsed.password === ""
+        )) {
           return false;
         }
         for (const key of parsed.searchParams.keys()) {

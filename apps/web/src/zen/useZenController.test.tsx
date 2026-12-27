@@ -73,11 +73,10 @@ function makeZone(space: ZenSpace | null): ZenFocusZone | null {
 function createClient(overrides: Partial<ZenClient> = {}): ZenClient {
   let space: ZenSpace | null = null;
   return {
-    pinTerminal: vi.fn(
-      async (request: ZenTerminalPinRequest): Promise<ZenTerminalPinResult> =>
-        overrides.pinTerminal !== undefined
-          ? await overrides.pinTerminal(request)
-          : Promise.reject(new Error("This window pins no terminals.")),
+    pinTerminal: vi.fn(async (request: ZenTerminalPinRequest): Promise<ZenTerminalPinResult> =>
+      overrides.pinTerminal !== undefined
+        ? await overrides.pinTerminal(request)
+        : Promise.reject(new Error("This window pins no terminals.")),
     ),
     pinProjectTerminal: vi.fn(
       async (request: ZenProjectTerminalPinRequest): Promise<ZenTerminalPinResult> =>
@@ -85,23 +84,20 @@ function createClient(overrides: Partial<ZenClient> = {}): ZenClient {
           ? await overrides.pinProjectTerminal(request)
           : Promise.reject(new Error("This window pins no Project terminals.")),
     ),
-    pinCanvas: vi.fn(
-      async (request: ZenCanvasPinRequest): Promise<ZenCanvasPinResult> =>
-        overrides.pinCanvas !== undefined
-          ? await overrides.pinCanvas(request)
-          : Promise.reject(new Error("This window pins no canvases.")),
+    pinCanvas: vi.fn(async (request: ZenCanvasPinRequest): Promise<ZenCanvasPinResult> =>
+      overrides.pinCanvas !== undefined
+        ? await overrides.pinCanvas(request)
+        : Promise.reject(new Error("This window pins no canvases.")),
     ),
-    dockResearch: vi.fn(
-      async (request: ZenResearchDockRequest): Promise<ZenResearchDockResult> =>
-        overrides.dockResearch !== undefined
-          ? await overrides.dockResearch(request)
-          : Promise.reject(new Error("This window docks no research browser.")),
+    dockResearch: vi.fn(async (request: ZenResearchDockRequest): Promise<ZenResearchDockResult> =>
+      overrides.dockResearch !== undefined
+        ? await overrides.dockResearch(request)
+        : Promise.reject(new Error("This window docks no research browser.")),
     ),
-    space: vi.fn(
-      async (command: ZenFocusZoneCommand): Promise<ZenFocusZoneResult> =>
-        overrides.space !== undefined
-          ? await overrides.space(command)
-          : Promise.reject(new Error("This window holds one space.")),
+    space: vi.fn(async (command: ZenFocusZoneCommand): Promise<ZenFocusZoneResult> =>
+      overrides.space !== undefined
+        ? await overrides.space(command)
+        : Promise.reject(new Error("This window holds one space.")),
     ),
     bootstrap: vi.fn(async (): Promise<ZenBootstrapResponse> => {
       const result =
@@ -1117,13 +1113,11 @@ describe("useZenController", () => {
     });
     const client = createClient({
       bootstrap: vi.fn(async () => ({ space, focusZone: makeZone(space), windowId })),
-      command: vi.fn(
-        async (): Promise<ZenResult> => ({
-          status: "refused",
-          kind: "unknown-element",
-          message: "That card was removed.",
-        }),
-      ),
+      command: vi.fn(async (): Promise<ZenResult> => ({
+        status: "refused",
+        kind: "unknown-element",
+        message: "That card was removed.",
+      })),
     });
     const { result } = renderHook(() => useZenController({ client, windowId }));
 
@@ -1175,13 +1169,11 @@ describe("useZenController", () => {
           focusZone: makeZone(serverSpace),
           windowId,
         }),
-      command: vi.fn(
-        async (): Promise<ZenResult> => ({
-          status: "refused",
-          kind: "stale-version",
-          message: "The space changed elsewhere.",
-        }),
-      ),
+      command: vi.fn(async (): Promise<ZenResult> => ({
+        status: "refused",
+        kind: "stale-version",
+        message: "The space changed elsewhere.",
+      })),
     });
     const { result } = renderHook(() =>
       useZenController({ client, windowId, storage: window.sessionStorage }),

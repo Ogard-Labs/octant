@@ -21,9 +21,9 @@ describe("DataFolderSettings", () => {
     ).toHaveTextContent(/^Octant$/);
     unmount();
 
-    const readUnsupported = vi.fn(
-      async (): Promise<DataFolderState> => ({ status: "unsupported" }),
-    );
+    const readUnsupported = vi.fn(async (): Promise<DataFolderState> => ({
+      status: "unsupported",
+    }));
     const { container } = render(
       <DataFolderSettings bridge={{ readDataFolder: readUnsupported }} />,
     );

@@ -10,12 +10,12 @@ describe("bindFetchPort", () => {
       const bound = bindFetchPort(captured);
       expect(Reflect.get(bound, "marker")).toBe("captured");
       const response = new Response("replacement");
-      const replacement = vi
-        .fn<typeof globalThis.fetch>()
-        .mockImplementation(function (this: unknown) {
-          expect(this).toBe(globalThis);
-          return Promise.resolve(response);
-        });
+      const replacement = vi.fn<typeof globalThis.fetch>().mockImplementation(function (
+        this: unknown,
+      ) {
+        expect(this).toBe(globalThis);
+        return Promise.resolve(response);
+      });
       globalThis.fetch = replacement;
       expect(await bound("http://127.0.0.1/example")).toBe(response);
       expect(captured).not.toHaveBeenCalled();

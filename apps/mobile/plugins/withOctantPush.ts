@@ -36,6 +36,7 @@ const IOS_DEPLOYMENT_TARGET = "16.4";
 const NOTIFICATION_SHARED_SOURCES = [
   "ios/DirectNotification.swift",
   "ios/WidgetSnapshot.swift",
+  "ios/OutsideWords.swift",
 ] as const;
 const NOTIFICATION_EXTENSION_SOURCES = ["notification-service/NotificationService.swift"] as const;
 const WIDGET_SHARED_SOURCES = [
@@ -44,6 +45,7 @@ const WIDGET_SHARED_SOURCES = [
   "ios/WidgetSnapshot.swift",
   "ios/UsageWidgetSnapshot.swift",
   "ios/AgentActivityAttributes.swift",
+  "ios/OutsideWords.swift",
 ] as const;
 const WIDGET_EXTENSION_SOURCES = [
   "status-widget/OctantStatusWidget.swift",

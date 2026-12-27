@@ -2604,12 +2604,10 @@ describe("Agent Plugin MCP session manager", () => {
     }) as typeof fetch;
     const threadId = "17000000-0000-4000-8000-000000000099";
     const correlationId = "17000000-0000-4000-8000-000000000088";
-    const record = vi.fn(
-      (): ExternalContentIngestionResult => ({
-        kind: "recorded",
-        taint: { externalContentIngested: true, ingestedSources: ["mcp-tool"] },
-      }),
-    );
+    const record = vi.fn((): ExternalContentIngestionResult => ({
+      kind: "recorded",
+      taint: { externalContentIngested: true, ingestedSources: ["mcp-tool"] },
+    }));
     const manager = new AgentPluginMcpSessionManager({
       store: {
         contentRoot: () => "/tmp/plugin",
@@ -2958,12 +2956,10 @@ describe("Agent Plugin MCP session manager", () => {
       }) as typeof fetch;
       const record =
         options.record ??
-        vi.fn(
-          (): ExternalContentIngestionResult => ({
-            kind: "recorded",
-            taint: { externalContentIngested: true, ingestedSources: ["mcp-app-call"] },
-          }),
-        );
+        vi.fn((): ExternalContentIngestionResult => ({
+          kind: "recorded",
+          taint: { externalContentIngested: true, ingestedSources: ["mcp-app-call"] },
+        }));
       const manager = new AgentPluginMcpSessionManager({
         store: {
           contentRoot: () => "/tmp/plugin",

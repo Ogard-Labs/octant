@@ -23,25 +23,23 @@ vi.mock("../session/MobileSessionContext", () => ({ useMobileSession: () => sess
 
 const demo = createOfflineMobileDemo();
 let returned = false;
-const transports = demo.transports.map(
-  ({ hostId, authenticatedFetch }): MobileRemoteTransport => ({
-    hostId,
-    authenticatedFetch: async (request) => {
-      if (request.path === "/api/pending-requests" && !returned)
-        return Response.json({ requests: [], asks: [] });
-      const response = await authenticatedFetch(request);
-      if (request.path !== "/api/work/threads/bootstrap") return response;
-      const list = await response.json();
-      return Response.json({
-        ...list,
-        activity: list.threads.map(({ id }: { id: string }) => ({
-          threadId: id,
-          lastSequence: returned ? 2 : 1,
-        })),
-      });
-    },
-  }),
-);
+const transports = demo.transports.map(({ hostId, authenticatedFetch }): MobileRemoteTransport => ({
+  hostId,
+  authenticatedFetch: async (request) => {
+    if (request.path === "/api/pending-requests" && !returned)
+      return Response.json({ requests: [], asks: [] });
+    const response = await authenticatedFetch(request);
+    if (request.path !== "/api/work/threads/bootstrap") return response;
+    const list = await response.json();
+    return Response.json({
+      ...list,
+      activity: list.threads.map(({ id }: { id: string }) => ({
+        threadId: id,
+        lastSequence: returned ? 2 : 1,
+      })),
+    });
+  },
+}));
 const session = { ...demo, transports, environment: { kind: "mock" }, hostsLoaded: true };
 
 it("opens an exact thread on return and lets the person dismiss the recap without reading the result", async () => {

@@ -285,7 +285,7 @@ The provider layer is defined by `@octant/provider-sdk` and implemented in
 - **Registry.** Providers are multi-instance: each instance has a stable id,
   driver kind, configuration, readiness state, model list, capability report,
   and environment policy. A selected model is `{ hostId, providerInstanceId,
-modelId }`, and the model picker is provider-first. Each Claude instance is
+  modelId }`, and the model picker is provider-first. Each Claude instance is
   one account. An account is a provider instance with a display name, an
   accent, an Octant-assigned provider-owned state directory, and a
   sign-in command. Each CLI driver that supports more than one account

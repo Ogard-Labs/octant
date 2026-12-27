@@ -49,7 +49,7 @@ jobs:
         with: *identity-options
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - name: Refuse placeholder author, committer, and co-author addresses
         env:
           GH_TOKEN: ${{ github.token }}
@@ -111,7 +111,7 @@ jobs:
           node-version-file: .node-version
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       # On macOS restoring the 527 MB Bun cache alone took longer than
       # installing directly. Keep the separate pinned Electron cache.
       - run: bun install --frozen-lockfile
@@ -227,7 +227,7 @@ jobs:
           fi
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - run: bun install --frozen-lockfile --ignore-scripts
       - name: Run formatting, lint, and repository gates concurrently
         run: |
@@ -289,7 +289,7 @@ jobs:
       - *retry-checkout
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - run: bun install --frozen-lockfile --ignore-scripts
       # Cap Turbo concurrency so parallel TypeScript 7.0 compilers do not OOM
       # the 16 GB ubuntu-24.04 runner now that `typecheck` no longer serializes behind `^build`.
@@ -305,7 +305,7 @@ jobs:
       - *retry-checkout
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - run: bun install --frozen-lockfile --ignore-scripts
       # Resolves the phone's Expo configuration for each release profile with
       # every config plugin applied, so a broken plugin or manifest change
@@ -573,7 +573,7 @@ jobs:
       - if: steps.slice.outputs.active == 'true'
         uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - if: steps.slice.outputs.active == 'true'
         run: bun install --frozen-lockfile --ignore-scripts
       # scripts tests build the Swift helpers and package the app; they run on the macOS job.
@@ -613,7 +613,7 @@ jobs:
           node-version-file: .node-version
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       # Avoid `actions/cache` on `~/.bun/install/cache` on Windows NTFS (~110s
       # tar extraction + ~145s save) and install only the root runner plus the
       # two pure packages under test.
@@ -640,7 +640,7 @@ jobs:
           node-version-file: .node-version
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
         run: bun install --frozen-lockfile --filter @octant/monorepo --filter @octant/server --filter @octant/desktop --filter @octant/web
@@ -784,7 +784,7 @@ jobs:
           node-version-file: .node-version
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - run: bun install --frozen-lockfile --ignore-scripts
       - if: matrix.shard == 12
         run: bun run --cwd apps/web test -- --project web-app
@@ -811,7 +811,7 @@ jobs:
           node-version-file: .node-version
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - run: bun install --frozen-lockfile
       - env:
           OCTANT_DATA_DIR: ${{ runner.temp }}/octant-ci-data
@@ -844,7 +844,7 @@ jobs:
           node-version: 26.14.0
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - if: matrix.suite == 'web'
         run: bun install --frozen-lockfile --ignore-scripts
       - if: matrix.suite == 'server'
@@ -884,7 +884,7 @@ jobs:
           node-version-file: .node-version
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - run: bun install --frozen-lockfile
       - env:
           OCTANT_DATA_DIR: ${{ runner.temp }}/octant-ci-data
@@ -941,7 +941,7 @@ jobs:
       - *retry-checkout
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - run: bun install --frozen-lockfile
       - name: Read the pinned browser version
         id: playwright
@@ -983,7 +983,7 @@ jobs:
           node-version-file: .node-version
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - run: bun install --frozen-lockfile
       - name: Read the pinned Electron version
         id: electron
@@ -1024,7 +1024,7 @@ jobs:
           node-version-file: .node-version
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - run: bun install --frozen-lockfile
       - if: fromJSON(needs.scope.outputs.macos).server
         run: bun run --cwd apps/server browser:uploads:smoke
@@ -1063,7 +1063,7 @@ jobs:
           node-version-file: .node-version
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - run: bun install --frozen-lockfile
       - name: Read the pinned Electron version
         id: electron
@@ -1159,7 +1159,7 @@ jobs:
           node-version-file: .node-version
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - uses: actions/cache@v4
         with:
           path: ~/.bun/install/cache

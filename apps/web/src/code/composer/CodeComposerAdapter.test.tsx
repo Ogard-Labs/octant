@@ -632,6 +632,7 @@ describe("CodeComposerAdapter", () => {
       second.focus();
       await user.keyboard("{Enter}");
       const modelTwo = await screen.findByRole("option", { name: "Local Codex — Model Two" });
+      await waitFor(() => expect(screen.getByRole("option", { selected: true })).toHaveFocus());
       await user.keyboard("{End}");
       await waitFor(() => expect(modelTwo).toHaveAttribute("data-highlighted"));
       await user.keyboard("{Enter}");

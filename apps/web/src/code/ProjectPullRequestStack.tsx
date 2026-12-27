@@ -109,6 +109,7 @@ export function ProjectPullRequestStack(props: ProjectPullRequestStackProps) {
   const [state, setState] = useState<MergeState>({ step: "idle" });
   const cancelButton = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef<HTMLButtonElement>(null);
   const { layers } = props;
   const bottom = layers[0];
   const isBottom = bottom?.number === props.number;
@@ -119,6 +120,10 @@ export function ProjectPullRequestStack(props: ProjectPullRequestStackProps) {
 
   useEffect(() => {
     if (state.step === "reviewed") cancelButton.current?.focus();
+    if (state.step === "idle") {
+      restoreFocus.current?.focus();
+      restoreFocus.current = null;
+    }
   }, [state.step]);
 
   if (bottom === undefined) return null;
@@ -151,8 +156,10 @@ export function ProjectPullRequestStack(props: ProjectPullRequestStackProps) {
   }
 
   function cancel(): void {
+    // The trigger stays disabled until React removes the confirmation.
+    // Save the actual button before the shared ref switches back to Merge.
+    restoreFocus.current = opener.current;
     setState({ step: "idle" });
-    opener.current?.focus();
   }
 
   async function confirm(

@@ -125,9 +125,8 @@ export function AgentHierarchyPanel(props: {
     () => [
       ...model.working,
       ...model.finished,
-      ...rows.flatMap(
-        (row): ReadonlyArray<AgentRunGraphRow> =>
-          row.kind === "provider-started" ? [providerStartedGraphRow(row)] : [],
+      ...rows.flatMap((row): ReadonlyArray<AgentRunGraphRow> =>
+        row.kind === "provider-started" ? [providerStartedGraphRow(row)] : [],
       ),
     ],
     [model, rows],

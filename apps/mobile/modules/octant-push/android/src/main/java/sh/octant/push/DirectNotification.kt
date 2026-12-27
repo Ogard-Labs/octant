@@ -17,15 +17,15 @@ data class DirectNotification(
   val actions: List<Pair<String, String>>
     get() {
       val primary = when (category) {
-        "review" -> "Review" to "$deepLink?focus=card"
-        "reply" -> "Reply" to "$deepLink?focus=composer"
-        "follow-up" -> "Follow up" to "$deepLink?focus=composer"
-        "activity" -> "View activity" to "octant://activity"
+        "review" -> OutsideWords.text("Review") to "$deepLink?focus=card"
+        "reply" -> OutsideWords.text("Reply") to "$deepLink?focus=composer"
+        "follow-up" -> OutsideWords.text("Follow up") to "$deepLink?focus=composer"
+        "activity" -> OutsideWords.text("View activity") to "octant://activity"
         else -> return emptyList()
       }
       // A thread waiting for a decision or input cannot be snoozed.
       return if (kind == "failure" || kind == "completion") {
-        listOf(primary, "Snooze" to "$deepLink?focus=snooze")
+        listOf(primary, OutsideWords.text("Snooze") to "$deepLink?focus=snooze")
       } else {
         listOf(primary)
       }

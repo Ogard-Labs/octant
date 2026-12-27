@@ -362,7 +362,7 @@ on the host with `--local`. The existing network boundary in AA-11 applies.
 ### Credentials on each request
 
 - **Bridge:** every request carries `x-octant-agent-proof:
-v1.<grant>.<time>.<nonce>.<signature>`, a P-256 signature over the method,
+  v1.<grant>.<time>.<nonce>.<signature>`, a P-256 signature over the method,
   path, body digest, time, nonce, and the host id, with 30-second skew and a
   nonce table, the pattern of `x-octant-hub-link`. MCP requests are few and
   small, so there is no session round.

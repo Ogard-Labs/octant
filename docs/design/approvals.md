@@ -384,7 +384,7 @@ mechanisms are:
       shared Strict control. Explicit Strict preferences take precedence and
       new threads do not rematerialize the old default after Strict is chosen.
       In the terminal: `octant
-settings sandbox on|off [--work]`. Only a window on this host or a device
+      settings sandbox on|off [--work]`. Only a window on this host or a device
       its person paired can turn
       it off for a Full access thread, because that change names Full access,
       which a device the host's own person did not pair cannot.
@@ -1829,7 +1829,7 @@ is granted in place of what was taken away.
   override it (`change-code-project-permission-mode`, journaled
   `project.code-permission-mode-changed@1`, which keeps the older
   `codeAccessPersistence` in step so the Project terminal and `octant project
-access` agree); a thread's own change is journaled as
+  access` agree); a thread's own change is journaled as
   `code.thread-updated@1`. A Project that remembered Full access before
   Project modes existed starts its threads in Full access, as it did. Full
   access needs no native confirmation and is always journaled on the thread:
@@ -1852,7 +1852,7 @@ access` agree); a thread's own change is journaled as
   level through `change-work-thread-access`, Plan included. Because the
   flag saves Full access on the Project rather than only on the new thread,
   the terminal says so and prints the `octant project access <name>
-approval-gated` command that undoes it. The terminal shows no one-time
+  approval-gated` command that undoes it. The terminal shows no one-time
   Full access warning: typing the flag is the explicit choice the warning
   asks for in a window.
   `octant settings access <mode> [--work]` sets the global default new

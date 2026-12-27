@@ -1384,18 +1384,16 @@ export function useCodeController(options: CodeControllerOptions) {
       appliedNavigationRead.current = read;
       const currentBootstrap = bootstrapRef.current;
       if (currentBootstrap !== undefined) {
-        if (
-          !(
-            samePollingData(
-              currentBootstrap.threads,
-              keepArchivedThreads(currentBootstrap.threads, next.threads),
-            ) &&
-            samePollingData(currentBootstrap.activity, next.activity) &&
-            samePollingData(currentBootstrap.runtime, next.runtime) &&
-            samePollingData(currentBootstrap.projectConversationIds, next.projectConversationIds) &&
-            samePollingData(currentBootstrap.plannerThreadIds, next.plannerThreadIds)
-          )
-        ) {
+        if (!(
+          samePollingData(
+            currentBootstrap.threads,
+            keepArchivedThreads(currentBootstrap.threads, next.threads),
+          ) &&
+          samePollingData(currentBootstrap.activity, next.activity) &&
+          samePollingData(currentBootstrap.runtime, next.runtime) &&
+          samePollingData(currentBootstrap.projectConversationIds, next.projectConversationIds) &&
+          samePollingData(currentBootstrap.plannerThreadIds, next.plannerThreadIds)
+        )) {
           bootstrapRef.current = {
             ...withNavigationPlanners(currentBootstrap, next),
             threads: keepArchivedThreads(currentBootstrap.threads, next.threads),

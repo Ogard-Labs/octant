@@ -64,9 +64,8 @@ const BY_EXTENSION: ReadonlyMap<string, FileTreeKindGlyph> = new Map(
       [["sh", "bash", "zsh"], { kind: "shell", glyph: Terminal }],
       [["lock"], { kind: "package", glyph: Box }],
     ] as const satisfies ReadonlyArray<readonly [ReadonlyArray<string>, FileTreeKindGlyph]>
-  ).flatMap(
-    ([extensions, drawn]): ReadonlyArray<[string, FileTreeKindGlyph]> =>
-      extensions.map((extension): [string, FileTreeKindGlyph] => [extension, drawn]),
+  ).flatMap(([extensions, drawn]): ReadonlyArray<[string, FileTreeKindGlyph]> =>
+    extensions.map((extension): [string, FileTreeKindGlyph] => [extension, drawn]),
   ),
 );
 

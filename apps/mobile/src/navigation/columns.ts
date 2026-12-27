@@ -95,7 +95,7 @@ const WORKBENCH_FULL_HEIGHT = 480;
  * controls on wide screens. On unfolded iPhone Duo in landscape the status bar
  * moves to the side so `insets.top` drops to 0 while UIKit's native stack bar
  * still positions its back button and title around a 48pt centerline (24pt
- * from the top edge). Using a 16pt floor aligns the sidebar wordmark, stage
+ * from the top edge). Using a 16pt floor aligns the sidebar's mark, stage
  * header, native pushed bar, and trailing controls onto one baseline.
  */
 export function workbenchTopInset(input: {

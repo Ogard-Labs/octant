@@ -15,13 +15,13 @@ const owner = decodeComputerUseOwner({
 });
 
 function fixture(
-  protectedField: boolean | "driver-marked" = false,
+  field: boolean | "driver-marked" | "editable" = false,
   additionalElements = 0,
   unresolved = false,
 ) {
   let snapshot = 0;
   let clickFailure: string | undefined;
-  const call = vi.fn(async (name: string) => {
+  const call = vi.fn(async (name: string, _args: Readonly<Record<string, unknown>>) => {
     if (name === "click" && clickFailure !== undefined)
       return {
         text: clickFailure,
@@ -51,12 +51,12 @@ function fixture(
                   { element_index: 0, role: "AXWindow", label: "Fixture" },
                   {
                     element_index: 4,
-                    role: protectedField === false ? "AXButton" : "AXTextField",
-                    label: protectedField === "driver-marked" ? "Code" : "Save",
+                    role: field === false ? "AXButton" : "AXTextField",
+                    label: field === "driver-marked" ? "Code" : "Save",
                     parent_index: 0,
-                    ...(protectedField === true
+                    ...(field === true
                       ? { value_description: "contains secure text", value: "masked" }
-                      : protectedField === "driver-marked"
+                      : field === "driver-marked"
                         ? { is_password: true, value: "masked" }
                         : {}),
                     frame: { x: 1, y: 1, w: 30, h: 20 },
@@ -89,7 +89,7 @@ function fixture(
   const host = createComputerUseControlHost({
     runtime: async () => ({
       generation: "generation-1",
-      version: "0.24.0",
+      version: "0.86.0",
       call,
       close: async () => {},
     }),
@@ -224,9 +224,12 @@ describe("Thread-owned computer control", () => {
         elementIndex: 4,
       });
       expect(result.kind).toBe("observation");
+      const session = call.mock.calls.find(([name]) => name === "start_session")?.[1].session;
+      expect(session).toEqual(expect.any(String));
       expect(call).toHaveBeenCalledWith(
         "click",
         expect.objectContaining({
+          session,
           pid: 123,
           window_id: 9,
           element_token: "s00000002:4",
@@ -240,13 +243,64 @@ describe("Thread-owned computer control", () => {
         expect.objectContaining({ element_index: expect.anything() }),
         expect.anything(),
       );
-      expect(call).toHaveBeenCalledWith(
-        "get_window_state",
-        expect.objectContaining({ tree_format: "elements" }),
-        expect.any(AbortSignal),
-      );
+      const reads = call.mock.calls.filter(([name]) => name === "get_window_state");
+      expect(reads).toHaveLength(3);
+      for (const [, args] of reads)
+        expect(args).toEqual({
+          session,
+          pid: 123,
+          window_id: 9,
+          include_screenshot: true,
+          tree_format: "elements",
+          max_image_dimension: 1280,
+          max_elements: 512,
+        });
       if (result.kind === "observation")
         expect(result.observationId).not.toBe(observed.observationId);
+    } finally {
+      await host.close();
+    }
+  });
+
+  it("types literal text and scrolls in the observed window's background session", async () => {
+    const { host, call } = fixture("editable");
+    try {
+      const observed = await host.execute(
+        owner,
+        decodeComputerControlCommand({
+          operation: "observe",
+          appId: "com.example.Fixture",
+          windowId: 9,
+        }),
+      );
+      if (observed.kind !== "observation") throw new Error("Expected an observation.");
+      const session = call.mock.calls.find(([name]) => name === "get_window_state")?.[1].session;
+      expect(session).toEqual(expect.any(String));
+      const text = "example</tool_call>";
+      const typed = await host.execute(owner, {
+        operation: "type",
+        observationId: observed.observationId,
+        elementIndex: 4,
+        text,
+      });
+      if (typed.kind !== "observation") throw new Error("Expected a fresh observation.");
+      const target = { pid: 123, window_id: 9, delivery_mode: "background", session };
+      expect(call).toHaveBeenCalledWith(
+        "type_text",
+        { ...target, element_token: "s00000002:4", text, literal: true },
+        expect.any(AbortSignal),
+      );
+      await host.execute(owner, {
+        operation: "scroll",
+        observationId: typed.observationId,
+        direction: "down",
+        amount: 2,
+      });
+      expect(call).toHaveBeenCalledWith(
+        "scroll",
+        { ...target, direction: "down", amount: 2 },
+        expect.any(AbortSignal),
+      );
     } finally {
       await host.close();
     }
@@ -326,6 +380,25 @@ describe("Thread-owned computer control", () => {
           }),
         ),
       ).toMatchObject({ kind: "refused", reason: "window-owned" });
+      await host.release(owner);
+      const next = await host.execute(other, {
+        operation: "observe",
+        appId: observed.appId,
+        windowId: observed.windowId,
+      });
+      expect(next.kind).toBe("observation");
+      const sessions = call.mock.calls
+        .filter(([name]) => name === "get_window_state")
+        .map(([, args]) => args.session);
+      expect(sessions).toEqual([expect.any(String), expect.any(String)]);
+      expect(sessions[0]).not.toBe(sessions[1]);
+      expect(
+        await host.execute(other, {
+          operation: "click",
+          observationId: observed.observationId,
+          elementIndex: 4,
+        }),
+      ).toMatchObject({ kind: "refused", reason: "stale-observation" });
       expect(call.mock.calls.some(([name]) => name === "click")).toBe(false);
     } finally {
       await host.close();
@@ -472,7 +545,7 @@ describe("Thread-owned computer control", () => {
     const host = createComputerUseControlHost({
       runtime: async () => ({
         generation: "generation-1",
-        version: "0.62.1",
+        version: "0.86.0",
         call,
         close: async () => {},
       }),
@@ -574,6 +647,7 @@ describe("Thread-owned computer control", () => {
           pid: 456,
           window_id: 12,
           delivery_mode: "background",
+          literal: true,
           text: "top-secret-password",
         }),
         expect.any(AbortSignal),

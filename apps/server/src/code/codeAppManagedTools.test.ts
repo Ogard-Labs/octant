@@ -6160,20 +6160,16 @@ describe("watching the thread's own pull request as an agent tool", () => {
 
   function watchTools(threadOverrides: Partial<CodeThread> = {}, scope: WindowId = windowId) {
     const request = vi.fn();
-    const watch = vi.fn(
-      async (): Promise<PullRequestWatchOutcome> => ({
-        status: "watching",
-        target,
-        until: "2026-11-08T10:00:00.000Z",
-        alreadyWatching: false,
-      }),
-    );
-    const unwatch = vi.fn(
-      async (): Promise<PullRequestWatchOutcome> => ({
-        status: "unwatched",
-        target,
-      }),
-    );
+    const watch = vi.fn(async (): Promise<PullRequestWatchOutcome> => ({
+      status: "watching",
+      target,
+      until: "2026-11-08T10:00:00.000Z",
+      alreadyWatching: false,
+    }));
+    const unwatch = vi.fn(async (): Promise<PullRequestWatchOutcome> => ({
+      status: "unwatched",
+      target,
+    }));
     const executeOperation = vi.fn();
     const tools = createCodeAppManagedTools({
       windowId: scope,
@@ -6292,15 +6288,13 @@ describe("reading and rerunning the CI of the thread's own pull request as an ag
       kind: "recorded" as const,
       taint: { externalContentIngested: true, ingestedSources: ["octant_pull_request"] },
     }));
-    const logs = vi.fn(
-      async (): Promise<PullRequestCiLogsOutcome> => ({
-        status: "read",
-        target,
-        headSha: "h2",
-        running: [],
-        logs: [{ check: "test", status: "log", log: "FAIL src/a.test.ts", truncated: true }],
-      }),
-    );
+    const logs = vi.fn(async (): Promise<PullRequestCiLogsOutcome> => ({
+      status: "read",
+      target,
+      headSha: "h2",
+      running: [],
+      logs: [{ check: "test", status: "log", log: "FAIL src/a.test.ts", truncated: true }],
+    }));
     const rerun = vi.fn(
       async (input: {
         readonly confirm?: (

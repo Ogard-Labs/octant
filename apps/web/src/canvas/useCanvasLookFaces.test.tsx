@@ -71,14 +71,12 @@ describe("the faces a look declares", () => {
   });
 
   it("asks the host only when the look declares a face, for the version on screen", async () => {
-    const lookFonts = vi.fn(
-      async (): Promise<CanvasLookFontsOutcome> => ({
-        kind: "ready",
-        canvasId,
-        versionId: "22222222-2222-4222-8222-222222222222" as never,
-        resolvedFonts: [],
-      }),
-    );
+    const lookFonts = vi.fn(async (): Promise<CanvasLookFontsOutcome> => ({
+      kind: "ready",
+      canvasId,
+      versionId: "22222222-2222-4222-8222-222222222222" as never,
+      resolvedFonts: [],
+    }));
     const { rerender } = renderHook(
       (props: { fonts?: ReadonlyArray<never> }) =>
         useCanvasLookFaces(

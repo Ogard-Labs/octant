@@ -86,7 +86,7 @@ describe("accepting a device by its code", () => {
     const { commands, dialog, field, say } = await openDialog({
       answer: accepts("4829 1507", { name: "Android device", computer: false }),
     });
-    // The dialog moves it there a moment after it opened.
+    // The dialog moves focus a frame after it is in the page.
     await waitFor(() => expect(field).toHaveFocus());
     // The code lets a device in, so Settings never keeps it as unsaved text.
     expect(field).toHaveAttribute("data-secret");

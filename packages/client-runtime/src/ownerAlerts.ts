@@ -81,14 +81,12 @@ export async function readOwnerAlerts(
         name: spoke.name,
         ...(spoke.openAt === undefined ? {} : { openAt: spoke.openAt }),
       };
-      const raised = alerts.map(
-        (alert): OwnerAlertRow => ({
-          spoke: where,
-          member: alert,
-          alert,
-          held: heldIds.has(String(alert.memberId)),
-        }),
-      );
+      const raised = alerts.map((alert): OwnerAlertRow => ({
+        spoke: where,
+        member: alert,
+        alert,
+        held: heldIds.has(String(alert.memberId)),
+      }));
       // A held member stays confirmable without an alert: the person may have
       // dismissed it, and a computer keeps only its newest alerts.
       const alerted = new Set(alerts.map((alert) => String(alert.memberId)));

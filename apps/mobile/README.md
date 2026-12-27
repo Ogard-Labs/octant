@@ -56,12 +56,12 @@ this is what lives here.
   require a matching file on the EAS builder. See the [push setup and device
   check](../../docs/mobile-android-internal.md#push-on-android).
 - To compile the iOS side without signing: `OCTANT_MOBILE_PUSH=1 bunx expo
-prebuild --platform ios --no-install`, `pod install` in `ios/`, then
+  prebuild --platform ios --no-install`, `pod install` in `ios/`, then
   `xcodebuild build -workspace Octant.xcworkspace -scheme OctantPush -sdk
-iphonesimulator -destination 'generic/platform=iOS Simulator'
-CODE_SIGNING_ALLOWED=NO` and, for the extension, `xcodebuild build -project
-Octant.xcodeproj -target OctantNotificationService -sdk iphonesimulator
-CODE_SIGNING_ALLOWED=NO`. The `ios-modules` job in **Mobile CI** does this.
+  iphonesimulator -destination 'generic/platform=iOS Simulator'
+  CODE_SIGNING_ALLOWED=NO` and, for the extension, `xcodebuild build -project
+  Octant.xcodeproj -target OctantNotificationService -sdk iphonesimulator
+  CODE_SIGNING_ALLOWED=NO`. The `ios-modules` job in **Mobile CI** does this.
 - The server test `apps/server/src/push/directPushNotification.phone.test.ts`
   verifies direct v2 push payloads with the Swift (on a Mac) and the Kotlin
   (where `kotlinc` and `java` exist) the phone runs.
@@ -139,7 +139,7 @@ sessions keep normal browser-managed cookies.
 ### Android offline host update rehearsal
 
 From the repository root after `bun install --frozen-lockfile`, run the
-portable checks with Bun 1.4.4 and Node 24. The last command generates a
+portable checks with Bun 1.5.0 and Node 24. The last command generates a
 temporary Expo project and checks the Android Hermes bundle for the simulated
 Linux transport. These commands require no emulator.
 

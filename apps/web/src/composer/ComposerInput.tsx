@@ -257,16 +257,14 @@ function chipsOf(
   ];
   const agents = findAgentMentions(value)
     .filter((match) => !overlaps(match, inline))
-    .map(
-      (match): Chip => ({
-        kind: "agent",
-        start: match.start,
-        end: match.end,
-        text: match.text,
-        id: "",
-        match,
-      }),
-    );
+    .map((match): Chip => ({
+      kind: "agent",
+      start: match.start,
+      end: match.end,
+      text: match.text,
+      id: "",
+      match,
+    }));
   return [...inline, ...agents].sort((left, right) => left.start - right.start);
 }
 

@@ -122,7 +122,7 @@ this sense too.
   **Look…** on the head version of a Canvas. It lists Octant's looks
   ([Canvas: Looks](canvas.md#looks)) and, for a Canvas that belongs to a
   Project, the Project's design systems (`GET
-/api/canvas/design-systems`), and switches to one or to none
+  /api/canvas/design-systems`), and switches to one or to none
   (`POST /api/canvas/design-system-apply`, command
   `canvas-design-system-apply` naming a look, a location, or `null`). The host
   reads the chosen file under the Canvas's own Project, never one the window names,
@@ -169,7 +169,7 @@ existing folder, and refuses to replace a file that exists.
 ## Constraints
 
 - **A local window or a paired device.** `GET /api/design-systems`, `GET
-/api/design-systems/file`, and `POST /api/design-systems/file` answer a window on this host or a device the host's own person paired (maintainer decision, 2026-11-12; built), and refuse every other device session. They read and write the person's folder as their own editor would; a save journals nothing.
+  /api/design-systems/file`, and `POST /api/design-systems/file` answer a window on this host or a device the host's own person paired (maintainer decision, 2026-11-12; built), and refuse every other device session. They read and write the person's folder as their own editor would; a save journals nothing.
   The Project must be one the window's bootstrap lists, and the folder one the
   Project lends.
 - **No link is followed.** The search does not descend into a linked
@@ -241,4 +241,4 @@ Work and Code turn is told to follow it and carries the Project's own file as
 keyed standing context; Canvas designs draw with its tokens, which take the
 place of the brand kit when present, and a Canvas that follows it (Canvas
 schema version 28) draws its typed blocks' colours from it. A local window or a device the host's own person paired lists, reads, creates, or saves one (maintainer decision, 2026-11-12), a save replaces only the revision it was opened at, and no read or
-write follows a link. See [Project design systems]() for this product context and [Repository lessons](octant-instructions.md#repository-lessons) for reviewed edits to instruction files.
+write follows a link. See [Project design systems](#project-design-systems) for this product context and [Repository lessons](octant-instructions.md#repository-lessons) for reviewed edits to instruction files.

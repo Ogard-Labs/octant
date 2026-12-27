@@ -179,25 +179,22 @@ export function useServerCodeProjectsSource(
         // A Work Project on a server holds Work threads, never Code ones.
         const next = view.projects
           .filter((project) => project.mode !== "work")
-          .map(
-            (project): ServerCodeProject => ({
-              ...entryOf(project),
-              ...(project.codeBinding === undefined ? {} : { codeBinding: project.codeBinding }),
-            }),
-          );
-        const nextWork = view.projects.flatMap(
-          (project): ReadonlyArray<ServerWorkProject> =>
-            project.mode === "work" && project.workBindingRevisionId !== undefined
-              ? [
-                  {
-                    ...entryOf(project),
-                    bindingRevisionId: project.workBindingRevisionId,
-                    ...(project.developerTools === undefined
-                      ? {}
-                      : { developerToolsEnabled: project.developerTools.enabled }),
-                  },
-                ]
-              : [],
+          .map((project): ServerCodeProject => ({
+            ...entryOf(project),
+            ...(project.codeBinding === undefined ? {} : { codeBinding: project.codeBinding }),
+          }));
+        const nextWork = view.projects.flatMap((project): ReadonlyArray<ServerWorkProject> =>
+          project.mode === "work" && project.workBindingRevisionId !== undefined
+            ? [
+                {
+                  ...entryOf(project),
+                  bindingRevisionId: project.workBindingRevisionId,
+                  ...(project.developerTools === undefined
+                    ? {}
+                    : { developerToolsEnabled: project.developerTools.enabled }),
+                },
+              ]
+            : [],
         );
         const nextAll = view.projects.map((project) => ({
           ...entryOf(project),

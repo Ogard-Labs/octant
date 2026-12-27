@@ -17,7 +17,7 @@ clean() {
 trap clean EXIT
 clean
 
-docker run -d --name "$space" -p "$PORT:3000" oven/bun:1.4.4 \
+docker run -d --name "$space" -p "$PORT:3000" oven/bun:1.5.0 \
   bun -e 'Bun.listen({ hostname: "0.0.0.0", port: 3000, socket: { data() {}, open(socket) { socket.write("hello"); } } })' >/dev/null
 ip netns add "$space"
 ip link add gate-host type veth peer name gate-far netns "$space"

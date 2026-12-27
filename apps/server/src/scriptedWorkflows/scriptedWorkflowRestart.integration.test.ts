@@ -354,30 +354,28 @@ const ROWS: ReadonlyArray<RestartRow> = [
       expect(h.run(ctx.runId).ended?.payload.outcome).toBe("cancelled");
     },
   },
-  ...(["revoked", "suspended"] as const).map(
-    (overlay): RestartRow => ({
-      state: `is ${overlay} with an accepted turn that has ended`,
-      action:
-        "recording the turn's end and settlement while claiming nothing and starting no activation",
-      drive: async (h) => {
-        const { definitionId, runId, requestId } = await runningAgent(h);
-        h.receiver.end(requestId, { kind: "completed" });
-        if (overlay === "revoked") h.disable(definitionId);
-        else h.policy.on = false;
-        return { runId };
-      },
-      expectRecovered: (h, ctx) => {
-        expect(h.names(ctx.runId).slice(-2)).toEqual(["turn-ended", "step-settled"]);
-        expect(h.run(ctx.runId).steps[0]?.attempts[0]?.settled?.payload).toMatchObject({
-          outcome: "done",
-          reply: "All good.",
-        });
-        expect(claimsOf(h, ctx.runId)).toHaveLength(1);
-        expect(h.host.activations.started).toEqual([]);
-        expect(h.driver.overlay(h.run(ctx.runId))).toBe(overlay);
-      },
-    }),
-  ),
+  ...(["revoked", "suspended"] as const).map((overlay): RestartRow => ({
+    state: `is ${overlay} with an accepted turn that has ended`,
+    action:
+      "recording the turn's end and settlement while claiming nothing and starting no activation",
+    drive: async (h) => {
+      const { definitionId, runId, requestId } = await runningAgent(h);
+      h.receiver.end(requestId, { kind: "completed" });
+      if (overlay === "revoked") h.disable(definitionId);
+      else h.policy.on = false;
+      return { runId };
+    },
+    expectRecovered: (h, ctx) => {
+      expect(h.names(ctx.runId).slice(-2)).toEqual(["turn-ended", "step-settled"]);
+      expect(h.run(ctx.runId).steps[0]?.attempts[0]?.settled?.payload).toMatchObject({
+        outcome: "done",
+        reply: "All good.",
+      });
+      expect(claimsOf(h, ctx.runId)).toHaveLength(1);
+      expect(h.host.activations.started).toEqual([]);
+      expect(h.driver.overlay(h.run(ctx.runId))).toBe(overlay);
+    },
+  })),
   {
     state: "is paused at a failed step",
     action: "doing nothing until a person's command",

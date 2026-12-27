@@ -350,15 +350,13 @@ export class CanvasExportService {
         .filter(included)
         .slice(-CANVAS_EXPORT_UNCONFIRMED_NOTICE_MAX)
         .reverse()
-        .map(
-          (record): CanvasExportUnconfirmedNotice => ({
-            exportId: record.exportId,
-            targetId: record.targetId,
-            destinationLabel: record.destinationLabel,
-            format: record.format,
-            sequence: record.sequence,
-          }),
-        ),
+        .map((record): CanvasExportUnconfirmedNotice => ({
+          exportId: record.exportId,
+          targetId: record.targetId,
+          destinationLabel: record.destinationLabel,
+          format: record.format,
+          sequence: record.sequence,
+        })),
     });
   }
 

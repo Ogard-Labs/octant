@@ -579,12 +579,10 @@ describe("machines in the person's cloud account", () => {
   }
 
   it("masks the login, folder, machine and hourly rate without changing the refresh target", async () => {
-    const cloudMachinesCommand = vi.fn(
-      async (): Promise<CloudMachinesCommandResult> => ({
-        kind: "cloud-machines-updated",
-        view: { targets: [TARGET], machines: [MACHINE] },
-      }),
-    );
+    const cloudMachinesCommand = vi.fn(async (): Promise<CloudMachinesCommandResult> => ({
+      kind: "cloud-machines-updated",
+      view: { targets: [TARGET], machines: [MACHINE] },
+    }));
     const client = {
       read: vi.fn(async () => ({ projects: [{ ...SITE, folder: "/home/private/work" }] })),
       command: vi.fn(),

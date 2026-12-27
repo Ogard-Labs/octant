@@ -53,13 +53,11 @@ describe("useWorktreeRemoteFacts", () => {
   });
 
   it("D3: returns undefined when the server returns no remote facts so Start from origin is disabled", async () => {
-    const execute = vi.fn(
-      async (): Promise<CodeCommandResult | undefined> => ({
-        kind: "worktree-remote-facts-retrieved",
-        projectId,
-        facts: { remotes: [] },
-      }),
-    );
+    const execute = vi.fn(async (): Promise<CodeCommandResult | undefined> => ({
+      kind: "worktree-remote-facts-retrieved",
+      projectId,
+      facts: { remotes: [] },
+    }));
 
     const { result } = renderHook(() =>
       useWorktreeRemoteFacts({ execute, projectId, enabled: true }),

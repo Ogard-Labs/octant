@@ -240,12 +240,14 @@ export function createComputerUseControlHost(options: {
                 "This window is no longer available in the application. List the application's windows and observe a current window before retrying.",
             };
           }
+          // Cua binds element tokens and screenshot coordinates to the reading session.
           const response = await call("get_window_state", {
+            session: session.id,
             pid,
             window_id: windowId,
             include_screenshot: includeScreenshot,
             tree_format: "elements",
-            max_dimension: 1280,
+            max_image_dimension: 1280,
             max_elements: 512,
           });
           const backgroundInput = response.data.background_input;
@@ -530,14 +532,12 @@ export function createComputerUseControlHost(options: {
               ...("x" in command ? { x: command.x, y: command.y } : {}),
             });
           else if (command.operation === "type")
-            await call("type_text", { ...address, text: command.text });
+            await call("type_text", { ...address, text: command.text, literal: true });
           else if (command.operation === "press")
             await call("press_key", { ...address, key: command.key });
           else
             await call("scroll", {
-              pid: old.pid,
-              window_id: old.windowId,
-              session: session.id,
+              ...address,
               direction: command.direction,
               amount: command.amount,
             });
@@ -696,6 +696,7 @@ export function createComputerUseControlHost(options: {
           delivery_mode: "background",
           element_token: `${fresh.snapshotId}:${input.elementIndex}`,
           text: input.text,
+          literal: true,
         });
         session.observations.delete(input.observationId);
         return { kind: "typed" };

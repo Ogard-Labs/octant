@@ -225,7 +225,7 @@ describe("buildHeadlessArtifact", () => {
   });
 
   it("carries the Bun the repository pins and nothing else", () => {
-    expect(pinnedBunVersion('{"packageManager":"bun@1.4.4"}')).toBe("1.4.4");
+    expect(pinnedBunVersion('{"packageManager":"bun@1.5.0"}')).toBe("1.5.0");
     expect(() => pinnedBunVersion('{"packageManager":"npm@10.0.0"}')).toThrow(/bun@/);
     expect(() => pinnedBunVersion("{}")).toThrow(/bun@/);
   });

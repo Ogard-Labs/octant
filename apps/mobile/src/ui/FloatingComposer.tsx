@@ -63,6 +63,11 @@ const BUTTON_ROOM = 36;
 const CHIP_ROOM = 112;
 /** A pill's chevron and the space before it. */
 const CHEVRON_ROOM = 17;
+/** The least line a draft is written on beside the controls. */
+const LEAST_LINE = 106;
+/** The system font's usual letter, as a share of its size, and the field's own margins. */
+const LETTER_WIDTH = 0.5;
+const FIELD_MARGINS = 12;
 const pillSlop = { top: (transcriptTarget - 32) / 2, bottom: (transcriptTarget - 32) / 2 };
 
 export interface FloatingComposerProps {
@@ -417,6 +422,13 @@ export function FloatingComposer(props: FloatingComposerProps) {
   // move the controls below the draft before collapsing the model to a mark.
   const identityWidth = thread === undefined ? 0 : 134;
   const remaining = lineWidth - buttonCount * BUTTON_ROOM - chipWidth - identityWidth;
+  // A line too short for the field's own hint wrapped it and grew the box to
+  // two lines with the controls squeezed beside them (New thread, 402 points).
+  const least =
+    Math.max(
+      LEAST_LINE,
+      props.placeholder.length * typography.body.fontSize * LETTER_WIDTH + FIELD_MARGINS,
+    ) * Math.max(1, fontScale);
   const recording = showVoice && props.voice?.state !== "idle";
   const [choice, setChoice] = useState<{ readonly key: string; readonly index: number | null }>();
   const predictions = props.prediction;
@@ -446,15 +458,12 @@ export function FloatingComposer(props: FloatingComposerProps) {
   const tall =
     suggestion !== undefined ||
     (drafted !== "" && (wrapped || drafted.includes("\n"))) ||
-    remaining < 106 * Math.max(1, fontScale) ||
+    remaining < least ||
     recording;
   // Reserve a usable line for a draft. Put the label on the controls row
   // whenever the model and the access control cannot share it with the text.
   const wholeRoom =
-    lineWidth -
-    buttonCount * BUTTON_ROOM -
-    (thread ? chipWidth + 4 : 0) -
-    (tall ? 0 : 106 * Math.max(1, fontScale));
+    lineWidth - buttonCount * BUTTON_ROOM - (thread ? chipWidth + 4 : 0) - (tall ? 0 : least);
   // Two pills on a phone's row leave the model a few letters. Their fill says
   // they open, so the chevrons go before the name does.
   const chevrons = thread === undefined || wholeRoom >= 130;

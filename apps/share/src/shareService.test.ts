@@ -419,17 +419,19 @@ describe("share service", () => {
     };
     const originalCreate = ShareStore.prototype.create;
     let raced = false;
-    const createSpy = spyOn(ShareStore.prototype, "create").mockImplementation(
-      function (this: ShareStore, id, share) {
-        if (!raced && id === shareId) {
-          // Simulate a concurrent identical request winning store.create right
-          // after this request passed its pre-write replayOwned() check.
-          raced = true;
-          expect(originalCreate.call(this, id, share)).toEqual({ status: "created" });
-        }
-        return originalCreate.call(this, id, share);
-      },
-    );
+    const createSpy = spyOn(ShareStore.prototype, "create").mockImplementation(function (
+      this: ShareStore,
+      id,
+      share,
+    ) {
+      if (!raced && id === shareId) {
+        // Simulate a concurrent identical request winning store.create right
+        // after this request passed its pre-write replayOwned() check.
+        raced = true;
+        expect(originalCreate.call(this, id, share)).toEqual({ status: "created" });
+      }
+      return originalCreate.call(this, id, share);
+    });
     try {
       const response = await fetch(`${service?.publicUrl}/api/v1/shares`, {
         method: "POST",

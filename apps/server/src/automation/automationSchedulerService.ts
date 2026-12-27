@@ -1243,14 +1243,12 @@ export class AutomationSchedulerService {
 
     const skipped = dues.slice(0, -1);
     const events: Array<AutomationOccurrenceLedgerEvent> = [
-      ...skipped.map(
-        (scheduledAt): AutomationOccurrenceLedgerEvent => ({
-          kind: "occurrence-skipped",
-          occurrence: this.#scheduledOccurrence(definition, scheduledAt),
-          reason: "missed-run-policy",
-          at: out.now,
-        }),
-      ),
+      ...skipped.map((scheduledAt): AutomationOccurrenceLedgerEvent => ({
+        kind: "occurrence-skipped",
+        occurrence: this.#scheduledOccurrence(definition, scheduledAt),
+        reason: "missed-run-policy",
+        at: out.now,
+      })),
       { kind: "occurrence-claimed", occurrence, runId: run.id, at: out.now },
     ];
     this.#appendLedger(definition.id, events);

@@ -94,12 +94,10 @@ describe("deriveCanvasRefreshRecipe", () => {
 
 describe("CanvasRefreshPanel", () => {
   it("sends the recipe and reports an accepted refresh", async () => {
-    const onRefresh = vi.fn(
-      async (): Promise<CanvasRefreshResult> => ({
-        kind: "accepted",
-        receipt: receipt("ready"),
-      }),
-    );
+    const onRefresh = vi.fn(async (): Promise<CanvasRefreshResult> => ({
+      kind: "accepted",
+      receipt: receipt("ready"),
+    }));
     renderPanel({ onRefresh });
 
     fireEvent.click(screen.getByRole("button", { name: /Refresh canvas/i }));
@@ -113,13 +111,11 @@ describe("CanvasRefreshPanel", () => {
   });
 
   it("shows safe mapped copy for a denial and never the server message", async () => {
-    const onRefresh = vi.fn(
-      async (): Promise<CanvasRefreshResult> => ({
-        kind: "denied",
-        denialCode: "unauthorized",
-        message: "Canvas refresh is not authorized in this workspace.",
-      }),
-    );
+    const onRefresh = vi.fn(async (): Promise<CanvasRefreshResult> => ({
+      kind: "denied",
+      denialCode: "unauthorized",
+      message: "Canvas refresh is not authorized in this workspace.",
+    }));
     renderPanel({ onRefresh });
 
     fireEvent.click(screen.getByRole("button", { name: /Refresh canvas/i }));
@@ -130,12 +126,10 @@ describe("CanvasRefreshPanel", () => {
   });
 
   it("reports a partial refresh in words, not colour alone", async () => {
-    const onRefresh = vi.fn(
-      async (): Promise<CanvasRefreshResult> => ({
-        kind: "accepted",
-        receipt: receipt("partial"),
-      }),
-    );
+    const onRefresh = vi.fn(async (): Promise<CanvasRefreshResult> => ({
+      kind: "accepted",
+      receipt: receipt("partial"),
+    }));
     renderPanel({ onRefresh });
 
     fireEvent.click(screen.getByRole("button", { name: /Refresh canvas/i }));
@@ -155,12 +149,10 @@ describe("CanvasRefreshPanel", () => {
           settle = resolve;
         }),
     );
-    const onCancel = vi.fn(
-      async (): Promise<CanvasRefreshResult> => ({
-        kind: "accepted",
-        receipt: receipt("cancelled"),
-      }),
-    );
+    const onCancel = vi.fn(async (): Promise<CanvasRefreshResult> => ({
+      kind: "accepted",
+      receipt: receipt("cancelled"),
+    }));
     renderPanel({ onRefresh, onCancel });
 
     fireEvent.click(screen.getByRole("button", { name: /Refresh canvas/i }));
@@ -185,12 +177,10 @@ describe("CanvasRefreshPanel", () => {
     const onRefresh = vi.fn(() => new Promise<CanvasRefreshResult>(() => {}));
     // The authoritative cancel receipt says the refresh already completed: a
     // new version exists, so the panel must not claim "Refresh cancelled."
-    const onCancel = vi.fn(
-      async (): Promise<CanvasRefreshResult> => ({
-        kind: "accepted",
-        receipt: receipt("ready"),
-      }),
-    );
+    const onCancel = vi.fn(async (): Promise<CanvasRefreshResult> => ({
+      kind: "accepted",
+      receipt: receipt("ready"),
+    }));
     renderPanel({ onRefresh, onCancel });
 
     fireEvent.click(screen.getByRole("button", { name: /Refresh canvas/i }));
@@ -203,13 +193,11 @@ describe("CanvasRefreshPanel", () => {
 
   it("reports a denied cancel honestly instead of claiming a cancellation", async () => {
     const onRefresh = vi.fn(() => new Promise<CanvasRefreshResult>(() => {}));
-    const onCancel = vi.fn(
-      async (): Promise<CanvasRefreshResult> => ({
-        kind: "denied",
-        denialCode: "unauthorized",
-        message: "Cancellation is not authorized in this workspace.",
-      }),
-    );
+    const onCancel = vi.fn(async (): Promise<CanvasRefreshResult> => ({
+      kind: "denied",
+      denialCode: "unauthorized",
+      message: "Cancellation is not authorized in this workspace.",
+    }));
     renderPanel({ onRefresh, onCancel });
 
     fireEvent.click(screen.getByRole("button", { name: /Refresh canvas/i }));
@@ -236,21 +224,20 @@ describe("CanvasRefreshPanel", () => {
   });
 
   it("offers no skill choice when the host published none", () => {
-    const onRefresh = vi.fn(
-      async (): Promise<CanvasRefreshResult> => ({ kind: "accepted", receipt: receipt("ready") }),
-    );
+    const onRefresh = vi.fn(async (): Promise<CanvasRefreshResult> => ({
+      kind: "accepted",
+      receipt: receipt("ready"),
+    }));
     renderPanel({ onRefresh });
     expect(screen.queryByTestId("canvas-refresh-skill")).toBeNull();
   });
 
   it("names the skill the user chose from the host's published options", async () => {
     const user = userEvent.setup();
-    const onRefresh = vi.fn(
-      async (): Promise<CanvasRefreshResult> => ({
-        kind: "accepted",
-        receipt: receipt("ready"),
-      }),
-    );
+    const onRefresh = vi.fn(async (): Promise<CanvasRefreshResult> => ({
+      kind: "accepted",
+      receipt: receipt("ready"),
+    }));
     render(
       <CanvasRefreshPanel
         recipe={recipe}

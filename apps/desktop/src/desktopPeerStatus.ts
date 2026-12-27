@@ -151,11 +151,10 @@ export function ownDesktopPeerStatus(native: Pick<NativeDesktopPeerStatus, "star
   readonly ready: Promise<DesktopPeerStart>;
   readonly close: () => Promise<DesktopPeerClose>;
 } {
-  const ready = boundedDesktopPeerOperation(() => native.start()).then(
-    (value): DesktopPeerStart =>
-      typeof value === "object" && value !== null && "kind" in value && value.kind === "started"
-        ? { kind: "started" }
-        : refused(value),
+  const ready = boundedDesktopPeerOperation(() => native.start()).then((value): DesktopPeerStart =>
+    typeof value === "object" && value !== null && "kind" in value && value.kind === "started"
+      ? { kind: "started" }
+      : refused(value),
   );
   let closing: Promise<DesktopPeerClose> | undefined;
   return {

@@ -201,16 +201,14 @@ export function mobileChangedFiles(
   }
   const missing = changedPaths
     .filter((path) => !seen.has(path))
-    .map(
-      (path): MobileDiffFile => ({
-        path,
-        additions: 0,
-        deletions: 0,
-        binary: false,
-        lines: [],
-        ...(untracked.has(path) && !tracked.has(path) ? { withoutDiff: true } : {}),
-      }),
-    );
+    .map((path): MobileDiffFile => ({
+      path,
+      additions: 0,
+      deletions: 0,
+      binary: false,
+      lines: [],
+      ...(untracked.has(path) && !tracked.has(path) ? { withoutDiff: true } : {}),
+    }));
   const files = [...diffFiles, ...missing];
   if (!cut) return files;
   return files.map((file, index) => {

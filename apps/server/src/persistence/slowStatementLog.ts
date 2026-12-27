@@ -1,4 +1,4 @@
-import { MIN_STALL_SPAN_MS, stallAttribution, type StallAttribution } from "../stallAttribution";
+import { MIN_STALL_SPAN_MS, stallAttribution, type StallAttribution } from "../stallAttribution.ts";
 import type { SqliteConnection, SqliteStatement } from "./sqlitePort";
 
 /** Statements slower than this are logged unless `OCTANT_SLOW_STATEMENT_MS` says otherwise. */

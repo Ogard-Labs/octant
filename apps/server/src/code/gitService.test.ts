@@ -891,9 +891,10 @@ describe("GitService", () => {
     // to undo and offering one would invite an unnecessary overwrite.
     const rejecting = {
       ...mutationPort(),
-      restoreWorkingTree: vi.fn(
-        async (): Promise<GitMutationResult> => ({ status: "rejected", reason: "invalid-commit" }),
-      ),
+      restoreWorkingTree: vi.fn(async (): Promise<GitMutationResult> => ({
+        status: "rejected",
+        reason: "invalid-commit",
+      })),
     };
     await expect(
       new GitService({ observe: vi.fn(async () => observation) }, rejecting).restoreCheckpoint({

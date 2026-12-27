@@ -22,12 +22,14 @@ function tab(id: number, active = false): ProfileTab {
 function service(tabs: ReadonlyArray<ProfileTab> = [tab(1), tab(2, true)]) {
   const surface = {
     profileTabs: vi.fn(() => tabs),
-    openProfileTab: vi.fn(
-      async (): Promise<ProfileTabResult> => ({ status: "tab", tab: tab(3, true) }),
-    ),
-    updateProfileTab: vi.fn(
-      async (): Promise<ProfileTabResult> => ({ status: "tab", tab: tab(1, true) }),
-    ),
+    openProfileTab: vi.fn(async (): Promise<ProfileTabResult> => ({
+      status: "tab",
+      tab: tab(3, true),
+    })),
+    updateProfileTab: vi.fn(async (): Promise<ProfileTabResult> => ({
+      status: "tab",
+      tab: tab(1, true),
+    })),
   };
   return { surface, tabs: createExtensionTabsService(surface) };
 }

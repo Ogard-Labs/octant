@@ -50,6 +50,7 @@ describe("managed device tool confinement", () => {
       expect(spec).toBeDefined();
       expect(spec?.env.ANDROID_HOME).toBe(sdk);
       expect(spec?.env.ANDROID_SDK_ROOT).toBe(sdk);
+      expect(spec?.env.SERVE_SIM_CONTROL).toBeUndefined();
       expect(spec?.args).toEqual(expect.arrayContaining(["--ro-bind", sdk, sdk]));
     } finally {
       availability.mockReset();
@@ -100,10 +101,11 @@ describe("managed device tool confinement", () => {
         entrypoint: join(f.tool, "serve-sim.js"),
         args: [],
         stateDirectory: f.state,
-        environment: { HOME: "/Users/alice" },
+        environment: { HOME: "/Users/alice", SERVE_SIM_CONTROL: "1" },
         platform: "darwin",
       });
       expect(spec).toBeDefined();
+      expect(spec?.env.SERVE_SIM_CONTROL).toBe("0");
       const profile = spec?.args[1] ?? "";
       expect(profile).toContain(
         '(allow file-read* (subpath "/Users/alice/Applications/Octant.app/Contents/Frameworks"))',

@@ -53,11 +53,9 @@ function changeRequest(overrides: Partial<RoutineChangeRequest> = {}): RoutineCh
 function client(proposals: ReadonlyArray<RoutineAgentRequest>) {
   const fake = {
     listProposals: vi.fn(async () => proposals),
-    decideProposal: vi.fn(
-      async (): Promise<RoutineProposalDecisionResult> => ({
-        kind: "routine-proposal-declined",
-      }),
-    ),
+    decideProposal: vi.fn(async (): Promise<RoutineProposalDecisionResult> => ({
+      kind: "routine-proposal-declined",
+    })),
   };
   return fake as unknown as AutomationClient & typeof fake;
 }

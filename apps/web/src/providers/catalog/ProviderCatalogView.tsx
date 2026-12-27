@@ -121,22 +121,20 @@ export function ProviderCatalogView(props: ProviderCatalogViewProps) {
       probingIds: props.probingIds,
       discovery: snapshot,
     };
-    return listings.map(
-      (listing): CatalogEntry => ({
-        driverKind: listing.entry.driverKind,
-        listing,
-        name: listing.entry.manifest.displayName,
-        state: resolveProviderCatalogState(
-          {
-            driverKind: listing.entry.driverKind,
-            installed: listing.installed,
-            trusted: listing.trusted,
-            available: listing.activation.kind === "effective",
-          },
-          host,
-        ),
-      }),
-    );
+    return listings.map((listing): CatalogEntry => ({
+      driverKind: listing.entry.driverKind,
+      listing,
+      name: listing.entry.manifest.displayName,
+      state: resolveProviderCatalogState(
+        {
+          driverKind: listing.entry.driverKind,
+          installed: listing.installed,
+          trusted: listing.trusted,
+          available: listing.activation.kind === "effective",
+        },
+        host,
+      ),
+    }));
   }, [listings, props.instances, props.observedByInstance, props.probingIds, snapshot]);
   const open = entries.find((entry) => entry.driverKind === openKey);
 

@@ -597,9 +597,10 @@ export class MemberInstallService {
       installId,
       serverId: plan.serverId,
       state: "running",
-      steps: MEMBER_INSTALL_STEPS.map(
-        (step): MemberInstallStepState => ({ step, state: "waiting" }),
-      ),
+      steps: MEMBER_INSTALL_STEPS.map((step): MemberInstallStepState => ({
+        step,
+        state: "waiting",
+      })),
     };
     this.#installs.set(String(installId), install);
     const done = this.#run(install, prepared, build, input.listenAddress, actor).finally(() => {
@@ -775,8 +776,8 @@ export class MemberInstallService {
     };
     for (const step of MEMBER_INSTALL_STEPS) {
       mark(step, { state: "running" });
-      const outcome = await steps[step]().catch(
-        (): StepOutcome => failed("command-failed", "The step stopped unexpectedly."),
+      const outcome = await steps[step]().catch((): StepOutcome =>
+        failed("command-failed", "The step stopped unexpectedly."),
       );
       const recorded = this.#options.journal.recordMemberInstall(
         {

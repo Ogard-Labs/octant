@@ -153,17 +153,15 @@ export function secretGuardEntries(input: {
   const sshKeys = sshPrivateKeyFiles(windows ? win32.join(home, ".ssh") : join(home, ".ssh"))
     .map((path) => (windows ? windowsGuardPath(path) : path))
     .filter((path) => path !== undefined)
-    .map(
-      (path): ResolvedProtectedEntry => ({
-        ruleId: "ssh-private-keys",
-        label: "SSH private keys",
-        channel: "ssh-agent",
-        ownAccountExempt: false,
-        ...(windows ? { foldCase: true as const } : {}),
-        kind: "path",
-        path,
-      }),
-    );
+    .map((path): ResolvedProtectedEntry => ({
+      ruleId: "ssh-private-keys",
+      label: "SSH private keys",
+      channel: "ssh-agent",
+      ownAccountExempt: false,
+      ...(windows ? { foldCase: true as const } : {}),
+      kind: "path",
+      path,
+    }));
   return [...entries, ...sshKeys];
 }
 

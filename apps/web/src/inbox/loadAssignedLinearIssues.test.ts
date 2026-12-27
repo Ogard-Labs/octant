@@ -48,13 +48,11 @@ describe("loadAssignedLinearIssues", () => {
   });
 
   it("stops at the safety cap and reports truncation when more remain", async () => {
-    const listIssues = vi.fn(
-      async (): Promise<LinearIssueListPage> => ({
-        rows: [row("more")],
-        hasNextPage: true,
-        endCursor: "next",
-      }),
-    );
+    const listIssues = vi.fn(async (): Promise<LinearIssueListPage> => ({
+      rows: [row("more")],
+      hasNextPage: true,
+      endCursor: "next",
+    }));
 
     const page = await loadAssignedLinearIssues(listIssues);
 

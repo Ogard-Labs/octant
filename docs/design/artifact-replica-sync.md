@@ -776,7 +776,7 @@ the [member listing](artifact-format.md#member-listing).
 - **Artifact replica sync.** What each entry kind means, the store contract,
   membership derivation, publish, pull, restore, comment sync, synced library,
   binding, and store selection are specified in
-  [Artifact replica sync](), and the bytes of an entry and of a bundle in
+  [Artifact replica sync](#artifact-replica-sync), and the bytes of an entry and of a bundle in
   [Artifact format](artifact-format.md). Their boundaries:
   membership is derived from signed, write-once records and never journaled as
   a fact; only an admitted computer's entries within its cut are imported, and

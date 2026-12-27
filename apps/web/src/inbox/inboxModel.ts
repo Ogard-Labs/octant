@@ -242,17 +242,15 @@ export function inboxWaitingItems(
   return [
     ...asks.map(inboxAskItem),
     ...requests.map((entry) => inboxRequestItem(entry, now)),
-    ...attention.map(
-      (item): InboxWaitingItem => ({
-        kind: "attention",
-        item,
-        key: signalKey(item.signal),
-        projectKey: item.signal.projectId,
-        urgent: false,
-        deferred: false,
-        since: undefined,
-      }),
-    ),
+    ...attention.map((item): InboxWaitingItem => ({
+      kind: "attention",
+      item,
+      key: signalKey(item.signal),
+      projectKey: item.signal.projectId,
+      urgent: false,
+      deferred: false,
+      since: undefined,
+    })),
   ];
 }
 
