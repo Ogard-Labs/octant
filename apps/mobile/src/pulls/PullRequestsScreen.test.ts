@@ -433,7 +433,7 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
     expect(seen("mobile-pr-row-44")?.getAttribute("aria-label")).toContain("Stale");
   });
 
-  it("folds the computers out of reach into one line that opens to each one's notice", async () => {
+  it("marks the computers out of reach at the end of the filters, and says which on a press", async () => {
     context.session = {
       ...(context.session as Record<string, unknown>),
       health: scenario.health,
@@ -441,16 +441,18 @@ describe("the phone's pull requests", { timeout: 30_000 }, () => {
     act(() => root.unmount());
     document.body.replaceChildren();
     await mount();
-    expect(seen("mobile-pr-out-of-reach")?.textContent).toBe(
+    const sign = seen("mobile-pr-out-of-reach");
+    expect(sign?.textContent).toBe("2");
+    expect(sign?.getAttribute("aria-label")).toBe(
       "2 computers out of reach · showing their last pull requests",
     );
-    expect(seen("mobile-pr-notices")?.textContent).not.toContain("Devbox");
+    expect(seen("mobile-pr-notices")?.textContent ?? "").not.toContain("Devbox");
     await press("mobile-pr-out-of-reach");
     const notices = seen("mobile-pr-notices")?.textContent ?? "";
     expect(notices).toContain("Travel MacBook: This computer is out of reach.");
     expect(notices).toContain("Devbox: This computer is out of reach.");
     await press("mobile-pr-out-of-reach");
-    expect(seen("mobile-pr-notices")?.textContent).not.toContain("Devbox");
+    expect(seen("mobile-pr-notices")?.textContent ?? "").not.toContain("Devbox");
   });
 
   it("a saved view restores its search, filters, sort and scope", async () => {

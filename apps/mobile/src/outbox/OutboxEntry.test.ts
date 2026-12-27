@@ -34,6 +34,7 @@ const waiting = (id: string, fields: Partial<WaitingMessage> = {}): WaitingMessa
   ...fields,
 });
 
+const computers = { laptop: "unavailable" };
 const outbox = {
   messages: [] as ReadonlyArray<WaitingMessage>,
   unsaved: false,
@@ -54,7 +55,7 @@ vi.mock("../session/MobileSessionContext", () => ({
     hosts: [studio, laptop],
     health: [
       { hostId: "studio", kind: "ready" },
-      { hostId: "laptop", kind: "unavailable" },
+      { hostId: "laptop", kind: computers.laptop },
     ],
   }),
 }));
@@ -140,6 +141,54 @@ it("shows only a nonempty Outbox, links the exact thread and never retries an un
     await click("mobile-outbox-open-maybe");
     expect(open).toHaveBeenCalledWith(row);
   } finally {
+    act(() => root.unmount());
+  }
+});
+
+it("stands in Inbox only while a message may need the person, and in Activity with all of them", async () => {
+  const node = document.createElement("div");
+  const root = createRoot(node);
+  const shown = async (
+    place: "inbox" | "activity",
+    messages: ReadonlyArray<WaitingMessage>,
+    unsaved = false,
+  ) => {
+    outbox.messages = messages;
+    outbox.unsaved = unsaved;
+    await act(async () =>
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "light",
+          children: createElement(OutboxEntry, {
+            key: `${place}:${messages.map(({ id }) => id).join()}:${unsaved}`,
+            onOpenThread: () => undefined,
+            place,
+          }),
+        }),
+      ),
+    );
+    return node.textContent;
+  };
+  try {
+    expect(await shown("inbox", [waiting("later")])).toBe("");
+    expect(await shown("activity", [waiting("later")])).toContain("Outbox");
+    const start = { projectId: "p" } as unknown as NonNullable<WaitingMessage["start"]>;
+    for (const message of [
+      waiting("refused", { refused: "Queue full." }),
+      waiting("maybe", { attempted: true }),
+      waiting("first", { start }),
+    ])
+      expect(await shown("inbox", [waiting("later"), message])).toContain("Outbox");
+    expect(await shown("inbox", [waiting("later")], true)).toContain("Outbox");
+    const held = [waiting("held", { hostId: "laptop" })];
+    expect(await shown("inbox", held)).toBe("");
+    computers.laptop = "unauthorized";
+    expect(await shown("activity", held)).toContain("Outbox");
+    expect(await shown("inbox", held)).toContain("Outbox");
+  } finally {
+    computers.laptop = "unavailable";
+    outbox.messages = [];
+    outbox.unsaved = false;
     act(() => root.unmount());
   }
 });

@@ -25,6 +25,7 @@ import {
 } from "./computerActivity";
 import { useMobileThreads } from "./MobileThreadsContext";
 import { ThreadList } from "./ThreadList";
+import { runsOnSeveralComputers } from "./threadRowPresentation";
 import { useThreadSelection } from "./useThreadSelection";
 import { ThreadUndo } from "./ThreadUndo";
 import { flattenThreadGroups } from "./threadArrangement";
@@ -140,6 +141,10 @@ export function ActivityScreen(props: {
     selectStatus(undefined);
     selectCollection(undefined);
   };
+  const namesComputer = useMemo(
+    () => runsOnSeveralComputers(activity.groups.flatMap((group) => group.rows)),
+    [activity],
+  );
   const selection = useThreadSelection(items);
   return (
     <ScreenBody style={styles.fill} testID="mobile-activity">
@@ -171,6 +176,7 @@ export function ActivityScreen(props: {
         contentContainerStyle={styles.content}
         hiddenDetails={hidden}
         items={items}
+        namesComputer={namesComputer}
         onOpen={(row) => props.onOpenThread(row)}
         header={
           <>

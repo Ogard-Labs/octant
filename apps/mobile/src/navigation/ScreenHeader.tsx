@@ -13,7 +13,9 @@ import type {
 import type { ParamListBase } from "@react-navigation/native";
 import { MOBILE_COPY } from "../copy";
 import { ActionMenu } from "../ui/ActionMenu";
+import type { MoreMenuSection } from "../ui/MoreMenu";
 import { MoreMenuSheet } from "../ui/MoreMenuSheet";
+import { TitleMenu } from "../ui/TitleMenu";
 import { ToolbarButton } from "../ui/NativeChrome";
 import type { MobileIconName } from "../ui/IconButton";
 import { hasLiquidGlass } from "../ui/systemVersion";
@@ -50,6 +52,14 @@ const TWO_BUTTONS_BAR = 462;
 const TOP_TABS_ROOM = 468;
 const TOP_TABS_LEAST_BAR = 640;
 const BESIDE_BACK = 82;
+
+/** What a list's name opens, in the bar and over the sidebar alike. */
+export interface PlaceTitleMenu {
+  /** What a screen reader hears before the name. */
+  readonly spoken: string;
+  readonly sections: ReadonlyArray<MoreMenuSection>;
+  readonly testID: string;
+}
 
 export interface ScreenHeaderAction {
   readonly label: string;
@@ -126,6 +136,8 @@ export function ScreenHeader(props: {
   /** Set on the first screen of a place. */
   readonly place?: boolean;
   readonly subtitle?: string | undefined;
+  /** What a place's name opens, where the place has more than one list. */
+  readonly titleMenu?: PlaceTitleMenu | undefined;
   readonly actions?: ReadonlyArray<ScreenHeaderAction>;
   readonly selection?: {
     readonly active: boolean;
@@ -148,7 +160,7 @@ export function ScreenHeader(props: {
 }) {
   const navigation = useNavigation<NativeStackNavigationProp<ParamListBase>>();
   const { colors } = useTheme();
-  const { title, subtitle, actions, search } = props;
+  const { title, subtitle, actions, search, titleMenu } = props;
   useRunsUnderBar(search !== undefined);
   const ios = Platform.OS === "ios";
   const leading = props.place === true && hasLiquidGlass();
@@ -214,8 +226,8 @@ export function ScreenHeader(props: {
   // The header keeps its options until what it shows changes. Handing the
   // native search field new ones on each keystroke is needless work, so the
   // handlers are read when they run.
-  const handlers = useRef({ actions, search, selection });
-  handlers.current = { actions: [...select, ...(actions ?? [])], search, selection };
+  const handlers = useRef({ actions, search, selection, titleMenu });
+  handlers.current = { actions: [...select, ...(actions ?? [])], search, selection, titleMenu };
   // The native field keeps its own text. Clearing a search from its pill left
   // the old words in the field, and the next keystroke brought them back, so
   // a text the screen sets is handed to the field through its commands.
@@ -241,6 +253,9 @@ export function ScreenHeader(props: {
     subtitle,
     placeholder: search?.placeholder,
     selecting: selection === undefined ? undefined : selection.active ? selection.count : null,
+    titleMenu: titleMenu?.sections.map((section) =>
+      section.items.map(({ id, label, checked }) => ({ id, label, checked })),
+    ),
     actions: actions?.map(({ label, icon, disabled, testID }) => ({
       label,
       icon,
@@ -266,6 +281,18 @@ export function ScreenHeader(props: {
         )}
       </View>
     );
+    const { titleMenu: opens } = handlers.current;
+    const name =
+      opens === undefined ? undefined : (
+        <TitleMenu
+          maxWidth={room}
+          sections={opens.sections}
+          spoken={opens.spoken}
+          style={styles.place}
+          testID={opens.testID}
+          title={title}
+        />
+      );
     const run = (label: string) =>
       handlers.current.actions?.find((current) => current.label === label)?.onPress();
     const icon = (action: ScreenHeaderAction) => {
@@ -313,7 +340,7 @@ export function ScreenHeader(props: {
                 type: "custom" as const,
                 // A name is not a control, so it stands on no glass of its own.
                 hidesSharedBackground: true,
-                element: (
+                element: name ?? (
                   <Text
                     accessibilityRole="header"
                     maxFontSizeMultiplier={BAR_TEXT_SCALE}
@@ -380,11 +407,14 @@ export function ScreenHeader(props: {
                 },
               ],
             }
-          : subtitle === undefined
-            ? {}
-            : {
-                headerTitle: () => titles,
-              }),
+          : name !== undefined
+            ? // The large title under the bar is the system's own text, which opens nothing.
+              { headerTitle: () => name, headerLargeTitleEnabled: false }
+            : subtitle === undefined
+              ? {}
+              : {
+                  headerTitle: () => titles,
+                }),
       // Named even when there is none: options merge, so a page that takes
       // another's place, such as the first run's, kept its search button.
       ...(search === undefined
@@ -447,7 +477,7 @@ export function ScreenHeader(props: {
       });
     }
     // `shown` stands for every value the options draw, `buttons` and `menu` included.
-  }, [leading, leadingTitles, navigation, shown, styles]);
+  }, [leading, leadingTitles, navigation, room, shown, styles]);
   // iOS lists the folded actions in the bar's own menu and draws nothing here:
   // the system finds the list under its bar only as the screen's first view.
   if (ios || menu.length === 0 || (Platform.OS === "android" && selection)) return null;

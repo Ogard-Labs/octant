@@ -15,6 +15,7 @@ import { useFollowThreadList } from "./useFollowThreadList";
 import { useMinute } from "./useMinute";
 import { ThreadListNotices } from "./ThreadListNotices";
 import { ThreadList } from "./ThreadList";
+import { runsOnSeveralComputers } from "./threadRowPresentation";
 import { useThreadSelection } from "./useThreadSelection";
 import { ThreadUndo } from "./ThreadUndo";
 import { flattenThreadGroups } from "./threadArrangement";
@@ -86,6 +87,7 @@ export function CountedThreadsScreen(props: {
           </>
         }
         items={items}
+        namesComputer={runsOnSeveralComputers(counted)}
         onOpen={props.onOpenThread}
       />
       <ThreadUndo />

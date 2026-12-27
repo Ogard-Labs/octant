@@ -483,6 +483,41 @@ it("shows a quiet thread's age in the same column, with no state beside its plac
   expect(host.textContent).toContain("11m");
 });
 
+it("leaves the computer out where a list runs on one, and says it to a screen reader still", async () => {
+  const oneComputer = async (fields: Partial<MobileInboxRow>) => {
+    await act(async () =>
+      mounted?.root.render(
+        createElement(
+          ThemeProvider,
+          null,
+          createElement(ThreadRow, {
+            row: row(fields),
+            namesComputer: false,
+            last: true,
+            onOpen: session.open,
+          }),
+        ),
+      ),
+    );
+    return mounted?.host as HTMLElement;
+  };
+  await draw(row({}));
+  // A quiet thread is then its title and its age, on one line.
+  const quiet = await oneComputer({});
+  expect(quiet.textContent).not.toContain("Studio Mac");
+  expect(byId(quiet, "mobile-home-thread-row-code-t")?.getAttribute("aria-label")).toContain(
+    "Studio Mac",
+  );
+  // The branch takes the room beside the state.
+  const working = await oneComputer({ live: "working", branch: "feature/sync-worker" });
+  const branch = byId(working, "mobile-thread-row-branch-code-t");
+  expect(branch?.textContent).toBe("feature/sync-worker");
+  expect(
+    branch?.parentElement?.contains(byId(working, "mobile-thread-row-state-code-t") ?? null),
+  ).toBe(true);
+  expect(working.textContent).not.toContain("Studio Mac");
+});
+
 it("keeps the Project visible in the sidebar while the thread is working", async () => {
   const host = await draw(row({ live: "working" }), true);
   expect(host.textContent).toContain("OC");

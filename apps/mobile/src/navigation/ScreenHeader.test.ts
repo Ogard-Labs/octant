@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement, type ReactElement } from "react";
+import { act, createElement, type ComponentProps, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { StyleSheet, type ViewStyle } from "react-native";
 import type {
@@ -9,6 +9,7 @@ import type {
 import { SafeAreaInsetsContext, type EdgeInsets } from "react-native-safe-area-context";
 import { afterEach, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../../design-system/theme";
+import { TitleMenu } from "../ui/TitleMenu";
 import type { ScreenHeader as ScreenHeaderComponent, ScreenHeaderAction } from "./ScreenHeader";
 
 const native = vi.hoisted(() => {
@@ -150,6 +151,47 @@ it("starts a title that leads the bar on the list's own edge, whatever the phone
   expect(titleOutset(await render(place, duo))).toBe(-4);
   act(() => root?.unmount());
   expect(titleOutset(await render(page, duo))).toBe(-4);
+});
+
+it("opens a place's other list from its name, and redraws the name as the choice moves", async () => {
+  const chosen = vi.fn();
+  const menu = (list: string) => ({
+    spoken: "Pull requests or issues",
+    testID: "place-list",
+    sections: [
+      {
+        id: "show",
+        items: ["Pull requests", "Issues"].map((label) => ({
+          id: label,
+          label,
+          checked: label === list,
+          onPress: () => chosen(label),
+        })),
+      },
+    ],
+  });
+  const name = (options: NativeStackNavigationOptions) => {
+    const [item] = options.unstable_headerLeftItems?.(BAR) ?? [];
+    if (item?.type !== "custom") throw new Error("The name is not in the bar.");
+    return item.element as ReactElement<ComponentProps<typeof TitleMenu>>;
+  };
+  const pulls = name(
+    await render({ title: "Pull requests", place: true, titleMenu: menu("Pull requests") }),
+  );
+  expect(pulls.type).toBe(TitleMenu);
+  expect(pulls.props.title).toBe("Pull requests");
+  pulls.props.sections[0]?.items[1]?.onPress();
+  expect(chosen).toHaveBeenCalledExactlyOnceWith("Issues");
+  act(() => root?.unmount());
+  const issues = name(await render({ title: "Issues", place: true, titleMenu: menu("Issues") }));
+  expect(issues.props.sections[0]?.items.map((item) => item.checked)).toEqual([false, true]);
+  act(() => root?.unmount());
+  // The old large title is text of the system's own, so there the bar holds the name.
+  native.platform.Version = "18.5";
+  const older = await render({ title: "Issues", place: true, titleMenu: menu("Issues") });
+  native.platform.Version = "26.1";
+  expect(older.headerLargeTitleEnabled).toBe(false);
+  expect(typeof older.headerTitle).toBe("function");
 });
 
 it("offers Select even on a list with no other actions, then puts the count between Select All and Done", async () => {

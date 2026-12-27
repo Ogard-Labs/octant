@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../../design-system/theme";
 import { PullRequestRow } from "./PullRequestRow";
-import type { MobilePullRequest } from "./pullRequestPresentation";
+import { pullRequestChecks, type MobilePullRequest } from "./pullRequestPresentation";
 
 const phone = vi.hoisted(() => ({ width: 390, height: 844, scale: 3, fontScale: 1 }));
 vi.mock("react-native", async () => ({
@@ -13,7 +13,9 @@ vi.mock("react-native", async () => ({
   useWindowDimensions: () => phone,
 }));
 vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
-vi.mock("./PullRequestChecksDonut", () => ({ PullRequestChecksDonut: () => null }));
+vi.mock("./PullRequestChecksDonut", () => ({
+  PullRequestChecksDonut: () => createElement("i", { "data-testid": "meter" }),
+}));
 vi.mock("../inbox/ThreadRowSwipe", () => ({
   ThreadRowSwipe: (props: { readonly children: unknown }) => props.children,
 }));
@@ -55,28 +57,69 @@ const pullRequest = {
   }),
 } as MobilePullRequest;
 
-const line = async () => {
-  await act(async () =>
+const render = (shown: MobilePullRequest = pullRequest, inset = false) =>
+  act(async () =>
     root.render(
       createElement(
         ThemeProvider,
         null,
         createElement(PullRequestRow, {
-          pullRequest,
+          pullRequest: shown,
           hostLabel: "Studio Mac",
           last: true,
+          inset,
           onOpen: () => undefined,
         }),
       ),
     ),
   );
-  const words = [...host.querySelectorAll("div")].findLast((node) => node.textContent === title);
-  return words?.parentElement?.textContent;
-};
+const said = (words: string) => host.textContent?.split(words).length ?? 0;
 
-it("gives the title the row's width at large text, with its chips below", async () => {
-  expect(await line()).toBe(`${title}Checks fail`);
-  phone.fontScale = 2;
-  expect(await line()).toBe(title);
-  expect(host.textContent).toContain("Checks fail");
+it.each([1, 2])(
+  "gives the title a line of its own at %ix text, with how it stands under it",
+  async (scale) => {
+    phone.fontScale = scale;
+    await render();
+    const body = [...host.querySelectorAll("div")].findLast(
+      (node) => node.textContent === title,
+    )?.parentElement;
+    expect(body?.firstElementChild?.textContent).toBe(title);
+    expect(body?.lastElementChild?.textContent).toBe("Checks fail");
+    expect(said("Checks fail")).toBe(2);
+  },
+);
+
+it("lets the count of its checks say that they fail", async () => {
+  const counted = {
+    ...pullRequest,
+    row: { ...pullRequest.row, checkCounts: { passed: 11, total: 12 } },
+  } as MobilePullRequest;
+  await render(counted);
+  expect(host.textContent).toContain(pullRequestChecks(counted.row).label);
+  expect(host.textContent).not.toContain("Checks fail");
+});
+
+it("still says what stops it beside the count of its checks", async () => {
+  await render({
+    ...pullRequest,
+    row: {
+      ...pullRequest.row,
+      checks: "passing",
+      checkCounts: { passed: 12, total: 12 },
+      review: "changes-requested",
+    },
+  } as MobilePullRequest);
+  expect(host.textContent).toContain("Changes requested");
+});
+
+it("keeps the checks in words in the sidebar, without the meter that takes their line", async () => {
+  const counted = {
+    ...pullRequest,
+    row: { ...pullRequest.row, checkCounts: { passed: 4, total: 6 } },
+  } as MobilePullRequest;
+  await render(counted);
+  expect(host.querySelector('[data-testid="meter"]')).not.toBeNull();
+  await render(counted, true);
+  expect(host.querySelector('[data-testid="meter"]')).toBeNull();
+  expect(host.textContent).toContain("4 of 6 passed");
 });

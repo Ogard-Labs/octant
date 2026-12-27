@@ -30,15 +30,38 @@ function byThread(messages: ReadonlyArray<WaitingMessage>) {
   return [...groups.values()];
 }
 
-/** The phone's queue spans all computers, regardless of the current list filter. */
+/**
+ * The phone's queue spans all computers, regardless of the current list filter.
+ * Inbox lists what waits on the person, so there it stands only while a message
+ * may need them: a message that will go by itself is "To send" on its thread,
+ * and Activity has the whole queue.
+ */
 export function OutboxEntry(props: {
   readonly place?: "inbox" | "activity";
   readonly onOpenThread: (row: MobileInboxRow) => void;
 }) {
   const { messages, openAt, showAt, unsaved } = useOutbox();
   const { colors } = useTheme();
-  if (!messages.length) return null;
+  const { health } = useMobileSession();
   const place = props.place ?? "inbox";
+  const needed =
+    place === "activity" ||
+    openAt === place ||
+    unsaved ||
+    messages.some(
+      ({ attempted, hostId, refused, start }) =>
+        refused !== undefined ||
+        attempted ||
+        // A first message has no thread yet to say that it waits.
+        start !== undefined ||
+        // A computer to pair again or update takes nothing until the person has.
+        health.some(
+          (entry) =>
+            entry.hostId === hostId &&
+            (entry.kind === "unauthorized" || entry.kind === "incompatible"),
+        ),
+    );
+  if (messages.length === 0 || !needed) return null;
   const blocked = messages.filter((message) => message.refused !== undefined).length;
   const detail = unsaved
     ? t("Changes not saved")
@@ -52,9 +75,8 @@ export function OutboxEntry(props: {
       <ListRow
         label={t("Outbox")}
         icon="file-tray-outline"
-        value={String(messages.length)}
-        detail={tShared(detail)}
-        detailTone={unsaved || blocked ? colors.danger : undefined}
+        value={detail === undefined ? String(messages.length) : tShared(detail)}
+        valueTone={unsaved || blocked ? colors.danger : undefined}
         onPress={() => showAt(place)}
         testID="mobile-open-outbox"
       />
