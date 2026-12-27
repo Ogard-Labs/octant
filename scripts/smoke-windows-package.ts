@@ -21,6 +21,13 @@ await access(archive);
 const header = await readFile(executable);
 if (header.subarray(0, 2).toString() !== "MZ") throw new Error("Package executable is not PE.");
 const payload = join(directory, "resources", "app");
+const manifest = JSON.parse(await readFile(join(payload, "package.json"), "utf8")) as {
+  readonly version?: string;
+  readonly octantDesktopFlavor?: string;
+};
+if (manifest.version !== version || manifest.octantDesktopFlavor !== identity.flavor) {
+  throw new Error("Windows package lost its release version or desktop flavor.");
+}
 const nativeDirectory = join(directory, "resources", "native");
 await validateWindowsNativeArtifacts(nativeDirectory);
 const licence = await readFile(join(payload, "LICENSE"), "utf8");

@@ -28,7 +28,7 @@ import {
 } from "../apps/desktop/tsdown.config";
 import { SERVER_INTERNAL_RUNTIME_PATTERN } from "../apps/server/tsdown.config";
 import { describe, expect, it, vi } from "vitest";
-import { desktopIdentity } from "@octant/host-runtime";
+import { desktopIdentity, desktopIdentityForPackage } from "@octant/host-runtime";
 import {
   DESKTOP_PACKAGE_IDENTITY,
   DESKTOP_RUNTIME_PACKAGES,
@@ -376,7 +376,7 @@ describe("desktop packaging boundary", () => {
 
   it.each(["0.1.0-preview.20261108.1", "0.1.0-candidate.20261108.2"])(
     "keeps full runtime identity while supplying numeric Windows PE version metadata (%s)",
-    (version) => {
+    async (version) => {
       const identity = desktopIdentity(version.includes("-preview.") ? "nightly" : "stable");
       const options = createPackagerOptions(
         "/tmp/stage",
@@ -386,10 +386,26 @@ describe("desktop packaging boundary", () => {
         identity,
       );
       expect(options.appVersion).toBe("0.1.0");
-      expect(createDesktopRuntimeManifest(version, identity)).toMatchObject({
-        version,
-        octantDesktopFlavor: identity.flavor,
-      });
+      const buildPath = await mkdtemp(resolve(tmpdir(), "octant-windows-manifest-"));
+      try {
+        const path = resolve(buildPath, "package.json");
+        const manifest = createDesktopRuntimeManifest(version, identity);
+        // Packager copies appVersion into the bundled manifest before afterInitialize.
+        await writeFile(path, JSON.stringify({ ...manifest, version: options.appVersion }));
+        for (const hook of options.afterInitialize ?? []) {
+          await hook({
+            buildPath,
+            electronVersion: ELECTRON_VERSION,
+            platform: "win32",
+            arch: "x64",
+          });
+        }
+        const packaged: unknown = JSON.parse(await readFile(path, "utf8"));
+        expect(packaged).toEqual(manifest);
+        expect(desktopIdentityForPackage(packaged)).toEqual(identity);
+      } finally {
+        await rm(buildPath, { recursive: true, force: true });
+      }
     },
   );
 

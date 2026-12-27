@@ -1,4 +1,8 @@
-import { packager, type Options as PackagerOptions } from "@electron/packager";
+import {
+  packager,
+  type HookFunctionArgs,
+  type Options as PackagerOptions,
+} from "@electron/packager";
 import {
   packageDesktopNodeRuntime,
   resolveElectronPackagerDownload,
@@ -977,8 +981,7 @@ export function createPackagerOptions(
   resolveDesktopPackageFlavor({ OCTANT_PACKAGE_FLAVOR: identity.flavor }, version);
   return {
     appBundleId: identity.bundleId,
-    // Windows PE resources require numeric components; the staged manifest
-    // retains the full preview/candidate version used by the application.
+    // Windows PE resources require numeric components.
     appVersion: target.platform === "win32" ? version.replace(/-.*/, "") : version,
     arch: target.arch,
     // ASAR matches globs containing a slash against the absolute staging path,
@@ -1017,7 +1020,21 @@ export function createPackagerOptions(
         }
       : {}),
     ...(target.platform === "win32"
-      ? { win32metadata: { CompanyName: "Ogard Labs" } }
+      ? {
+          win32metadata: { CompanyName: "Ogard Labs" },
+          // Packager writes the PE appVersion into the copied package.json
+          // after sanitizing it. Restore the preview or candidate suffix
+          // before Electron reads the version and verifies the app's flavor.
+          afterInitialize: [
+            async ({ buildPath }: HookFunctionArgs) => {
+              const path = join(buildPath, "package.json");
+              const manifest = JSON.parse(await readFile(path, "utf8")) as Readonly<
+                Record<string, unknown>
+              >;
+              if (manifest.version !== version) await writeJson(path, { ...manifest, version });
+            },
+          ],
+        }
       : {
           icon: resolve(
             dir,
