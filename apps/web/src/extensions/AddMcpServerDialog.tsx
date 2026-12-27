@@ -241,8 +241,8 @@ function AddMcpServerForm(props: Omit<AddMcpServerDialogProps, "open">) {
               {...display.field(command, setCommand, "secret")}
             />
             <span className="endpoint-flow__hint" id={`${ids}-command-hint`}>
-              A program or launcher on this computer (such as npx, uvx, node, python, or a full
-              path). Under Strict it runs confined offline.
+              Enter a program name or full path. Strict runs supported commands offline. On macOS,
+              Strict blocks launchers such as npx and uvx.
             </span>
           </div>
           <div className="endpoint-flow__field">
@@ -262,6 +262,7 @@ function AddMcpServerForm(props: Omit<AddMcpServerDialogProps, "open">) {
           <div className="endpoint-flow__field">
             <label className="mcp-server-values__secret" htmlFor={`${ids}-allow-network`}>
               <OctantCheckbox
+                aria-describedby={`${ids}-allow-network-hint`}
                 checked={allowNetwork}
                 id={`${ids}-allow-network`}
                 onChange={(event) => setAllowNetwork(event.currentTarget.checked)}
@@ -269,8 +270,8 @@ function AddMcpServerForm(props: Omit<AddMcpServerDialogProps, "open">) {
               <span>Allow outbound network access outside Strict</span>
             </label>
             <span className="endpoint-flow__hint" id={`${ids}-allow-network-hint`}>
-              Off by default. Turn on when the command downloads packages or calls remote services
-              outside Strict. Ignored under Strict, and tool results count as outside content.
+              Off by default. Turn on for downloads or remote services. With network access, tool
+              results count as outside content. Strict ignores this setting.
             </span>
           </div>
         </>

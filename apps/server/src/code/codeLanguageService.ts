@@ -24,6 +24,7 @@ import type {
   CodeCheckoutIdentity,
   CodeFileChangeNotice,
   CodeFileId,
+  CodeLanguageServerPresetId,
   CodeRelativePath,
   CodeThread,
   CodeThreadId,
@@ -188,6 +189,8 @@ const LANGUAGE_BY_EXTENSION: Readonly<Record<string, string>> = {
 
 /** An effective `language-server` component, resolved by the host. */
 export interface CodeLanguageServerComponent {
+  /** Only the host's built-in presets select tool-specific launch behavior. */
+  readonly presetId?: CodeLanguageServerPresetId;
   /** Names the component across restarts: its extension and component ids. */
   readonly componentKey: string;
   /**
@@ -2271,6 +2274,7 @@ export class CodeLanguageService {
     const outcome = await this.#processes.launch({
       ...(record.sandboxPolicy === undefined ? {} : { sandboxPolicy: record.sandboxPolicy }),
       ownerId: record.key,
+      ...(record.component.presetId === undefined ? {} : { presetId: record.component.presetId }),
       launchClass: record.component.launchClass,
       ...(this.#platform === "windows" ? { unconfined: true as const } : {}),
       ...(record.component.launchClass === "repo-tooling"
