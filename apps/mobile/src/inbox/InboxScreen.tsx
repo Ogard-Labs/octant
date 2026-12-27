@@ -66,7 +66,11 @@ export function InboxScreen(props: {
       return;
     }
     const token = (recentRequest.current += 1);
-    const results = await fetchAllHostsRecentNotifications({ hosts, transports });
+    const results = await fetchAllHostsRecentNotifications({
+      hosts,
+      transports,
+      platform: Platform.OS === "android" ? "android" : "ios",
+    });
     if (recentRequest.current !== token) return;
     setRecentHostInputs(results);
   }, [environment.kind, hosts, transports]);

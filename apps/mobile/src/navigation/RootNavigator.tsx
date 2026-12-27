@@ -901,9 +901,10 @@ function SyncedThreadsProvider({ children }: { readonly children: ReactNode }) {
 function LiveStatusSyncBridge({ children }: { readonly children: ReactNode }) {
   const views = usePairedThreadViews();
   const { environment, health, hosts, hostsLoaded, transportForHost } = useMobileSession();
-  const { currentLists, projectName, rows } = useMobileThreads();
+  const { currentLists, keptListRead, projectName, rows } = useMobileThreads();
   useLiveStatusSync({
     currentLists,
+    keptListRead,
     viewsByHost: views.byHost,
     collections: views.collections,
     arrangement: useShell().arrangement,
@@ -1960,6 +1961,15 @@ function MobileNavigator(
     if (pendingQuickAction === "inbox") {
       if (wide) selectPadPlace("inbox");
       else navigation.navigate("inbox");
+    } else if (pendingQuickAction === "threads") {
+      // The background of the activity widget: the list its rows come from.
+      if (wide) selectPadPlace("threads");
+      else navigation.navigate("threads", { screen: "threadsRoot" });
+    } else if (pendingQuickAction === "notifications") {
+      // The activity widget with names hidden: where they are turned on.
+      const params = { page: { kind: "notifications" as const } };
+      if (wide) openPadSubpage("settingsTopic", params);
+      else navigation.navigate("settings", { screen: "settingsTopic", params, initial: false });
     } else if (typeof pendingQuickAction === "object") {
       if (wide) openPadSubpage("activity", pendingQuickAction);
       else

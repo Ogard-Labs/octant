@@ -6,6 +6,11 @@ import {
 } from "@octant/client-runtime";
 import type { RemotePushDeliveryItemV1, RemotePushNotificationKind } from "@octant/contracts";
 import { TASK_UPDATE_TITLE } from "@octant/domain/push-notification-policy";
+import {
+  formatEnableRefusal,
+  hostDeliveryBlock,
+  type EnablePhoneNotificationsRefusalReason,
+} from "../notifications/enablePhoneNotifications";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { t, tShared } from "../language/translate";
 
@@ -56,6 +61,8 @@ export interface RecentNotificationHostInput {
   readonly hostLabel: string;
   readonly deliveries: ReadonlyArray<RemotePushDeliveryItemV1>;
   readonly state: "loaded" | "push-unavailable" | "stale-or-unreachable" | "update-host";
+  /** What stands between a computer that cannot send and this phone. */
+  readonly blocked?: EnablePhoneNotificationsRefusalReason;
 }
 
 /**
@@ -82,7 +89,7 @@ export function buildRecentNotificationsSnapshot(input: {
         hostId: host.hostId,
         hostLabel: host.hostLabel,
         kind: "push-unavailable",
-        message: t`${host.hostLabel} cannot send phone notifications right now.`,
+        message: formatEnableRefusal(host.blocked ?? "host-push-off", host.hostLabel),
       });
     } else if (host.state === "stale-or-unreachable") {
       notices.push({
@@ -134,6 +141,7 @@ export function buildRecentNotificationsSnapshot(input: {
 export async function fetchAllHostsRecentNotifications(input: {
   readonly hosts: ReadonlyArray<{ readonly hostId: string; readonly label: string }>;
   readonly transports: ReadonlyArray<MobileRemoteTransport>;
+  readonly platform: "ios" | "android";
 }): Promise<ReadonlyArray<RecentNotificationHostInput>> {
   const transportByHost = new Map(
     input.transports.map((transport) => [transport.hostId, transport]),
@@ -170,13 +178,15 @@ export async function fetchAllHostsRecentNotifications(input: {
           state: "stale-or-unreachable",
         };
       }
-      const pushUnavailable =
-        statusResult.status === "ready" && statusResult.push.status === "unavailable";
+      const blocked =
+        statusResult.status === "ready"
+          ? hostDeliveryBlock(statusResult, input.platform)
+          : undefined;
       return {
         hostId: host.hostId,
         hostLabel: host.label,
         deliveries: deliveriesResult.deliveries,
-        state: pushUnavailable ? "push-unavailable" : "loaded",
+        ...(blocked === undefined ? { state: "loaded" } : { state: "push-unavailable", blocked }),
       };
     }),
   );

@@ -772,10 +772,16 @@ describe("mobile notification settings", () => {
       root.render(createElement(Harness, { current: false }));
     });
     expect(updateLiveStatus).not.toHaveBeenCalled();
-    expect(writeWidgetSnapshot.mock.calls.at(-1)?.[0]).toContain('"hosts":[]');
+    // The kept list fills the widget, under a deadline that has long passed.
+    const written = () => JSON.parse(writeWidgetSnapshot.mock.calls.at(-1)?.[0] ?? "").hosts[0];
+    expect(written()).toMatchObject({
+      rows: [{ threadId: "one", title: "Private thread" }],
+      staleAt: "2026-11-28T12:10:00.000Z",
+    });
     await act(async () => {
       root.render(createElement(Harness));
     });
+    expect(Date.parse(written().staleAt)).toBeGreaterThan(Date.now());
 
     await act(async () => {
       emitToken?.({ hostId, token: "ios-live-activity-token-1" });
@@ -791,15 +797,18 @@ describe("mobile notification settings", () => {
     expect(updateLiveStatus.mock.calls.at(-1)?.[1]).toContain("Private thread");
     expect(endLiveStatus).not.toHaveBeenCalled();
     updateLiveStatus.mockClear();
+    const deadline = written().staleAt;
     await act(async () => {
       root.render(createElement(Harness, { ready: false }));
     });
-    expect(writeWidgetSnapshot.mock.calls.at(-1)?.[0]).toContain('"hosts":[]');
+    // Out of reach, the rows stay and the deadline is not renewed.
+    expect(written()).toMatchObject({ rows: [{ title: "Private thread" }], staleAt: deadline });
     expect(endLiveStatus).not.toHaveBeenCalled();
     await act(async () => {
       await livePrefs.set(hostId, { threadTitles: false });
     });
     expect(endLiveStatus).toHaveBeenCalledWith(hostId);
+    expect(writeWidgetSnapshot.mock.calls.at(-1)?.[0]).not.toContain("Private thread");
     expect(updateLiveStatus).not.toHaveBeenCalled();
     await act(async () => {
       root.render(createElement(Harness));

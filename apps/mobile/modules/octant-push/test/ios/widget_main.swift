@@ -150,6 +150,7 @@ enum WidgetSnapshotTestMain {
     let remainingHosts = WidgetSnapshotStore.load(fromContainer: tempRoot)?.hosts.count ?? -1
 
     checkArrangements(in: tempRoot, firstHost: snapshot.hosts[0], now: baseDate)
+    try checkRestingThreads(in: tempRoot, now: baseDate)
     try checkSavedViews(in: tempRoot, firstHost: snapshot.hosts[0], now: baseDate)
 
     let report: [String: Any] = [
@@ -266,7 +267,7 @@ enum WidgetSnapshotTestMain {
     let all = WidgetActivityView.resolve(nil, in: written)
     precondition(all.id == WidgetActivityView.allID && !all.unavailable)
     precondition(all.snapshot?.orderedRows.first?.row.threadId == "unrelated")
-    precondition(all.openURL()?.absoluteString == "octant://inbox")
+    precondition(all.openURL()?.absoluteString == "octant://threads")
     precondition(all.openURL(firstRow: filtered.rows.first) == filtered.rows.first?.deepLinkURL)
     let saved = WidgetActivityView.resolve(options[1].id, in: written)
     precondition(saved.openURL(firstRow: filtered.rows.first) == saved.openURL())
@@ -323,6 +324,70 @@ enum WidgetSnapshotTestMain {
     )
     precondition(WidgetSnapshotStore.load(fromContainer: root) == beforeAlert,
       "An alert without checked Focus membership must not add rows or renew deadlines")
+  }
+
+  private static func checkRestingThreads(in root: URL, now: Date) throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "Europe/Oslo")!
+    let locale = Locale(identifier: "en_GB")
+    func label(_ updatedAt: String) -> String {
+      WidgetSnapshotStore.restingLabel(updatedAt: updatedAt, now: now, calendar: calendar, locale: locale)
+    }
+    // Midday on Saturday 28 November, in the phone's own time zone.
+    precondition(label("2026-11-28T07:05:00.000Z") == "08:05")
+    precondition(label("2026-11-27T23:30:00.000Z") == "00:30")
+    precondition(label("2026-11-27T22:30:00.000Z") == "Fri")
+    precondition(label("2026-11-22T12:00:00.000Z") == "Sun")
+    precondition(label("2026-11-21T12:00:00.000Z") == "21 Nov")
+
+    let at = WidgetSnapshotStore.isoString(now)
+    let staleAt = WidgetSnapshotStore.isoString(now.addingTimeInterval(600))
+    func row(_ id: String, _ status: String, _ project: String, _ minutes: Double) -> WidgetRowV1 {
+      WidgetRowV1(
+        hostId: "home", threadId: id, mode: "code", status: status, title: id, projectName: project,
+        computerName: "Home", updatedAt: WidgetSnapshotStore.isoString(now.addingTimeInterval(-60 * minutes))
+      )
+    }
+    func snapshot(_ rows: [WidgetRowV1], hidden: Bool? = nil, arrangement: String? = nil) -> WidgetSnapshotV1 {
+      WidgetSnapshotV1(
+        hosts: [
+          WidgetHostSnapshotV1(
+            hostId: "home", computerName: "Home",
+            counts: .init(needsYou: 0, failed: 0, working: 1, done: 0), rows: rows,
+            updatedAt: at, staleAt: staleAt, namesHidden: hidden)
+        ],
+        updatedAt: at, staleAt: staleAt, arrangement: arrangement)
+    }
+    // Threads at rest come after active ones, whatever the arrangement.
+    let rows = [row("older", "recent", "Alpha", 90), row("newer", "recent", "Zulu", 30), row("run", "working", "Zulu", 60)]
+    precondition(snapshot(rows).orderedRows.map(\.row.threadId) == ["run", "newer", "older"])
+    precondition(snapshot(rows, arrangement: "projects").orderedRows.map(\.row.threadId) == ["run", "older", "newer"])
+    precondition(!WidgetSnapshotStore.isRowOutOfDate(status: "recent", staleAt: staleAt, now: .distantFuture))
+
+    // Their day changes at midnight, so the widget redraws then.
+    let dates = snapshot(rows).redrawDates(after: now, calendar: calendar)
+    precondition(dates.count == 8 && dates[0] == now.addingTimeInterval(600))
+    precondition(dates[1] == WidgetSnapshotStore.parseISO("2026-11-28T23:00:00.000Z"))
+    precondition(snapshot([rows[2]]).redrawDates(after: now, calendar: calendar) == [dates[0]])
+
+    // An alert takes the thread's own row and counts no thread at rest.
+    precondition(WidgetSnapshotStore.save(snapshot([rows[0], rows[1]]), toContainer: root))
+    precondition(WidgetSnapshotStore.applyAlert(
+      hostId: "home", kind: "completion", threadId: "newer", mode: "code",
+      title: "Finished: newer", body: "On Home", occurredAt: now, inContainer: root))
+    let alerted = WidgetSnapshotStore.load(fromContainer: root)?.hosts.first
+    precondition(alerted?.rows.map { "\($0.threadId) \($0.status)" } == ["newer done", "older recent"])
+    precondition(alerted?.counts == .init(needsYou: 0, failed: 0, working: 0, done: 1))
+
+    // With nothing to list but hidden names, a tap leads to that choice.
+    let hidden = WidgetActivityView.resolve(nil, in: snapshot([], hidden: true))
+    precondition(hidden.openURL()?.absoluteString == "octant://notifications")
+    let partly = WidgetActivityView.resolve(nil, in: snapshot([rows[2]], hidden: true))
+    precondition(partly.openURL()?.absoluteString == "octant://threads")
+    let encoded = try JSONEncoder().encode(snapshot([], hidden: true))
+    let decoded = try JSONDecoder().decode(WidgetSnapshotV1.self, from: encoded)
+    precondition(decoded.hidesEveryName)
+    precondition(!snapshot([]).hidesEveryName)
   }
 
   private static func checkArrangements(in root: URL, firstHost: WidgetHostSnapshotV1, now: Date) {

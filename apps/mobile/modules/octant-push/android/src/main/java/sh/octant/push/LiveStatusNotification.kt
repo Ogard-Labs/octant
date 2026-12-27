@@ -45,6 +45,8 @@ data class ParsedLiveStatus(
   val staleAt: String,
   val urgency: String,
   val deepLink: String,
+  /** Open threads were left out because their names stay on the phone. */
+  val namesHidden: Boolean = false,
 )
 
 data class WidgetThread(val host: ParsedLiveStatus, val row: LiveStatusRow) {
@@ -52,7 +54,9 @@ data class WidgetThread(val host: ParsedLiveStatus, val row: LiveStatusRow) {
 
   fun text(nowMs: Long): Pair<String, String> {
     val label = LiveStatusNotificationParser.statusLabel(row.status, host.staleAt, nowMs)
-    val detail = listOfNotNull(label.takeIf { row.title != null }, row.projectName, host.computerName)
+    val resting = row.status == LiveStatusNotificationParser.RECENT
+    val detail =
+      listOfNotNull(label.takeIf { row.title != null && !resting }, row.projectName, host.computerName)
     return (row.title ?: label) to detail.joinToString(" · ")
   }
 }
@@ -87,6 +91,7 @@ data class WidgetView(
   val updatedAt: String,
   val rows: List<WidgetThread>,
   val deepLink: String,
+  val hidesEveryName: Boolean = false,
 )
 
 data class WidgetSnapshot(
@@ -102,25 +107,40 @@ data class WidgetSnapshot(
 
   // Only an explicit choice of All threads may show rows from other filters.
   fun view(id: String?): WidgetView? {
-    if (id == null) return WidgetView(null, updatedAt, rows, "octant://inbox")
+    fun hidden(hosts: List<ParsedLiveStatus>) =
+      hosts.all { it.rows.isEmpty() } && hosts.any { it.namesHidden }
+    if (id == null) {
+      val hides = hidden(hosts)
+      return WidgetView(null, updatedAt, rows, if (hides) NAMES_LINK else "octant://threads", hides)
+    }
     val choice = choices.singleOrNull { it.id == id } ?: return null
     val oldest = choice.hosts.minOfOrNull { it.occurredAt } ?: return null
     val encoded = URLEncoder.encode(choice.id, "UTF-8").replace("+", "%20")
+    val hides = hidden(choice.hosts)
     return WidgetView(
       choice.label, oldest, LiveStatusNotificationParser.widgetRows(choice.hosts, arrangement),
-      "octant://threads/view/$encoded",
+      if (hides) NAMES_LINK else "octant://threads/view/$encoded", hides,
     )
   }
 
   fun nextRedrawMs(nowMs: Long): Long? =
     (hosts.asSequence() + choices.asSequence().flatMap { it.hosts })
       .mapNotNull { LiveStatusNotificationParser.nextStaleRedrawEpochMs(it, nowMs) }.minOrNull()
+
+  private companion object {
+    /** Where the person chooses whether thread names leave the app. */
+    const val NAMES_LINK = "octant://notifications"
+  }
 }
 
 object LiveStatusNotificationParser {
   private const val MAX_TITLE_BYTES = 80
   private const val MAX_PROJECT_BYTES = 60
   private const val MAX_ROWS = 5
+  private const val MAX_WIDGET_ROWS = 6
+
+  /** An open thread at rest: only a widget lists one, and it never goes out of date. */
+  internal const val RECENT = "recent"
   private val collectionId = Regex("collection:[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
 
   private val validEvents = setOf("start", "update", "end")
@@ -133,6 +153,7 @@ object LiveStatusNotificationParser {
       "failed" to 2,
       "working" to 3,
       "done" to 4,
+      RECENT to 5,
     )
 
   /**
@@ -235,7 +256,7 @@ object LiveStatusNotificationParser {
       .sortedWith(
         compareBy<WidgetThread> {
           val priority = statusPriority.getValue(it.row.status)
-          if (arrangement == "status") priority else minOf(priority, 3)
+          if (arrangement == "status" || it.row.status == RECENT) priority else minOf(priority, 3)
         }.thenBy {
           if (arrangement == "projects" && statusPriority.getValue(it.row.status) >= 3) {
             (it.row.projectName ?: it.host.computerName).lowercase()
@@ -273,7 +294,8 @@ object LiveStatusNotificationParser {
       )
 
     val rawRows = root["rows"] as? List<*> ?: return null
-    if (rawRows.size > MAX_ROWS) return null
+    val maxRows = if (widget) MAX_WIDGET_ROWS else MAX_ROWS
+    if (rawRows.size > maxRows) return null
     val parsedRows = mutableListOf<LiveStatusRow>()
     for (item in rawRows) {
       val rowMap = item as? Map<*, *> ?: return null
@@ -282,6 +304,7 @@ object LiveStatusNotificationParser {
       val status = rowMap["status"] as? String ?: return null
       val updatedAt = rowMap["updatedAt"] as? String ?: return null
       if (!isLinkSegment(threadId) || mode !in validModes || status !in statusPriority) return null
+      if (!widget && status == RECENT) return null
       if (widget && (rowMap["hostId"] != hostId || rowMap["computerName"] != rawComputerName ||
         parseStaleEpochMs(updatedAt) == null)) return null
 
@@ -333,7 +356,7 @@ object LiveStatusNotificationParser {
           compareBy<LiveStatusRow> { statusPriority[it.status] ?: 99 }
             .thenByDescending { it.updatedAt }
         )
-        .take(MAX_ROWS)
+        .take(maxRows)
 
     val occurredAt = root[if (widget) "updatedAt" else "occurredAt"] as? String ?: return null
     val staleAt = root["staleAt"] as? String ?: return null
@@ -356,11 +379,12 @@ object LiveStatusNotificationParser {
       staleAt = staleAt,
       urgency = urgency,
       deepLink = deepLink,
+      namesHidden = widget && root["namesHidden"] == true,
     )
   }
 
   fun isRowOutOfDate(status: String, staleAt: String, nowEpochMs: Long): Boolean {
-    if (status == "done" || status == "failed") return false
+    if (status == "done" || status == "failed" || status == RECENT) return false
     val staleMs = parseStaleEpochMs(staleAt) ?: return true
     return nowEpochMs >= staleMs
   }
@@ -416,7 +440,7 @@ object LiveStatusNotificationParser {
     }
 
   fun hasUnfinishedRow(status: ParsedLiveStatus): Boolean =
-    status.rows.any { row -> row.status != "done" && row.status != "failed" }
+    status.rows.any { row -> row.status != "done" && row.status != "failed" && row.status != RECENT }
 
   /**
    * Computes the next epoch-millisecond deadline at which an Android ongoing

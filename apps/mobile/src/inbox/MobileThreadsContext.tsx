@@ -103,6 +103,8 @@ export interface MobileThreads extends MobileThreadActions {
   readonly rows: ReadonlyArray<MobileInboxRow>;
   /** Last successful read time on each current pairing with a complete list. */
   readonly currentLists: ReadonlyMap<MobileRemoteTransport, number>;
+  /** False while the list kept from the last run is still being read. */
+  readonly keptListRead: boolean;
   readonly recap: ReadonlyArray<RecapItem>;
   readonly briefing: VisitBriefing;
   readonly dismissRecap: () => void;
@@ -1623,6 +1625,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       ...actions,
       rows,
       currentLists,
+      keptListRead: restored || !keeps,
       recap,
       briefing,
       dismissRecap,
@@ -1662,6 +1665,7 @@ export function MobileThreadsProvider(props: { readonly children: ReactNode }) {
       pickerProjects,
       reading,
       recap,
+      restored,
       rows,
       threadNotice,
     ],

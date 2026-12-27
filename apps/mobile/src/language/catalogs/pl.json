@@ -9,6 +9,7 @@
   " Hidden reasoning, tool activity, the original session and its later replies did not transfer.": " Ukryte rozumowanie, aktywność narzędzi, oryginalna sesja i jej późniejsze odpowiedzi nie zostały przeniesione.",
   " Hidden reasoning, tool activity, the source's session and its later replies did not transfer.": " Ukryte rozumowanie, aktywność narzędzi, sesja źródłowa i jej późniejsze odpowiedzi nie zostały przeniesione.",
   " It starts while Octant is open.": " Uruchamia się, gdy Octant jest otwarty.",
+  " It starts while Octant is open. This computer cannot update it after you leave.": " Uruchamia się, gdy Octant jest otwarty. Ten komputer nie może go aktualizować po wyjściu z aplikacji.",
   " Left out: {0}.": " Pominięto: {0}.",
   " Local branches diverged: {0} — pull them before committing.": " Lokalne gałęzie się rozjechały: {0} — zrób pull przed commitem.",
   " Missed runs are skipped.": " Pominięte uruchomienia są pomijane.",
@@ -5619,7 +5620,6 @@
   "{0} bytes · Sent to {1} ({2}). Your provider may charge for transcription.": "Bajty: {0} · Wysłane do {1} ({2}). Dostawca może naliczyć opłatę za transkrypcję.",
   "{0} can't be reached. Your thread waits on this phone and starts when it is back.": "Brak połączenia z {0}. Wątek czeka na tym telefonie i ruszy, gdy {0} wróci.",
   "{0} cancelled — biometric confirmation required.": "Anulowano {0} — wymagane potwierdzenie biometryczne.",
-  "{0} cannot send phone notifications right now.": "{0} nie może teraz wysyłać powiadomień na telefon.",
   "{0} changed files": {
     "one": "{0} zmieniony plik",
     "few": "{0} zmienione pliki",

@@ -556,25 +556,38 @@ These rules hold for every phase and are not reopened by any slice:
 - **Agent Activity.** Both Home Screen widgets put approvals, questions and
   failures first across paired computers. Other rows follow the device's
   arrangement: by status in List, by checked Project name (computer label
-  when hidden) in Projects. The phone publishes rows within Focus independently
+  when hidden) in Projects. Open threads at rest fill the rows that no active
+  thread needs, the last moved first and always after the active ones
+  (maintainer request, 2026-12-27). They count as nothing in the summary and
+  never go out of date. The iPhone shows when each last moved: the time today,
+  the weekday within a week, otherwise the date. Such a row needs its name, so
+  a computer whose names are hidden lists none. When that leaves a widget
+  empty, it says so and a tap opens Settings › Notifications. The phone publishes rows within Focus independently
   of transient search and list filters. On iOS 17 and later and Android each instance can follow
   a separate saved view by computer and stable ID, or a collection on the
   device. The widget requires every member. If one disappears, keep the
   selection unavailable. Use a numbered collection unless every computer
   allows names. Each computer retains its own deadline from the last
-  successful list read. Only publish rows from current, connected
-  computers when rewriting the snapshot. Use the oldest
+  successful list read. A computer out of reach keeps its rows under that
+  deadline, so opening Octant never empties the widget (maintainer request,
+  2026-12-27). After a restart the list kept on the phone stands in, with its
+  last movement as the read time. Write nothing until that list and the name
+  choices have been read. A computer that is removed or signs the phone out
+  loses its rows at once. Use the oldest
   member update for the heading. Choose **View** in the
   iOS widget editor or tap the heading on Android. A missing view stays
   unavailable until reselected or restored. The phone applies the view before
-  counting and selecting up to five rows per computer. A notification without
+  counting and selecting up to six rows per computer, five of them active. A notification without
   Project membership cannot change a filtered snapshot or extend its deadline.
   Widget data omits raw Project IDs. Filter, thread and Project names require
   that computer's **Show thread names** choice, off by default. The picker
   otherwise distinguishes views by computer and number. Medium and large iOS widgets
   and the resizable Android widget open each row through the session gate.
-  The unfiltered background opens Inbox. Unfiltered small and Lock Screen
-  widgets open the first thread when present. A filtered background or
+  The unfiltered background opens Threads. Unfiltered small and Lock Screen
+  widgets open the first thread when present. The iPhone's Lock Screen takes a
+  rectangular widget with the first thread, a circular one with the most
+  pressing state and its count, and a line of text beside the clock with the
+  counts. The last two open Threads when nothing is active. A filtered background or
   single-target widget opens Activity on that view. The link carries one
   encoded opaque ID in `octant://threads/view/<id>`. After unlock match the
   entire ID to a current saved view or complete collection. If missing, show
@@ -818,7 +831,7 @@ These rules hold for every phase and are not reopened by any slice:
 | Push contracts | `packages/contracts/src/remotePushNotifications.ts`: v2 registration (`version: 2`, platform, direct platform token, per-kind preferences and opt-in `threadTitles`), `RemotePushStatusV1` availability (`GET /api/remote/auth/push-token`, with `liveStatus: false` from a host that sends a phone its alerts and follows no live status for it), `PushAlertV2` and `LiveStatusV1` message shapes, the live-status registration (`activityToken`, `pushToStartToken`, Android `channelId`) and its receipt's `delivery` answer (`starts`, `updates` or `none`), `host.push-sender-changed@1`, and the journaled delivery receipt |
 | Push policy | `packages/domain/src/pushLabelPolicy.ts` and `packages/domain/src/pushNotificationPolicy.ts` enforce the single branded `CheckedPushMessageV2` builder under [decision M2](#maintainer-decisions) (closed status words and computer label; thread/project/automation names only for a phone that opted in; every free-text field checked against secret patterns and exact held host secrets, failing closed to a generic placeholder if the check cannot run), deduplication keys, per-device rate limit, and urgency |
 | Push on the host | `GET`/`PUT`/`DELETE /api/remote/auth/push-token`, `GET /api/remote/auth/push-deliveries` (64 KiB cap, no query params, principal-scoped, rebuildable `push_delivery_recent` projection bounded to 7 days and 100 entries excluding `destination-gone`, cleared when a thread is purged), and `PUT`/`DELETE /api/remote/auth/live-status-token` (`remoteHttpAuthentication.ts`, agent grants refused) store v2 alert and per-computer live-status registrations per `{hostId, deviceId}` in owner-only `remote/push-registrations.json` (`apps/server/src/remote/pushNotificationTokenStore.ts`), each live-status registration with the host's own notes (the Apple broadcast channel it made for that phone's card and whether it starts the card), clearing legacy v1 records on upgrade and dropping every token on revoke or sign-out (with a best-effort Live Activity `end` to a card the phone drew, and an `end` on the channel of a card the host started, repeated until Apple takes it, before that channel is deleted). Any host sends directly to APNs (alerts, the `liveactivity` push type on `<bundleId>.push-type.liveactivity`, and broadcasts on a channel it made for a card it starts) and FCM (alerts and data-only live status with no `collapse_key`) (`apps/server/src/push/directPushSenders.ts`, `pushSenderService.ts`, `pushSenderRoutes.ts`, `remote/push-sender-setting.json`, off by default) via Settings › Notifications › Phone notifications; ordinary threads (`threadNotificationDeliveryService.ts`), live status (`liveStatusDeliveryService.ts`: skips unchanged state, priority 10 at once max 12/hr for urgent, priority 5 max every 30s for working/done, 10m stale refreshed at 8m while working or waiting, end 15m after work rests and at 7h 45m, start by push at most once a minute and six an hour), and Automation runs (`automationNotificationDeliveryService.ts`, delivering to all standing phones and journaling `remote.push-delivery-recorded@1` for runs with a `threadId`) check every free-text field against `heldSecretValues.ts` before sending. Spokes whose hub grant ticks Push hand checked v2 messages to their hub (`hub/pushService.ts`), which re-checks every free-text field before sending directly with its own credentials |
-| Push on the phone | `enablePhoneNotifications.ts` checks host v2 push status (`GET /api/remote/auth/push-token`; older hosts returning 404/405 clear stale registrations and show "Update Octant on <computer>") and registers the phone's platform token directly with each computer, with per-kind toggles (approvals, waiting, failures, completions, new devices), **Show thread names** off by default and per-computer **Live status** on by default wherever the computer can send to the phone (`PushNotificationsPanel.tsx`, `liveStatusPreferences.ts`, `useLiveStatusSync.ts`; see [Live status start](#live-status-start)); removing a computer, revoking, or signing out clears notifications, ends Live Activities / ongoing notifications, deletes live-status tokens, and drops widget rows immediately. The in-tree `octant-push` module (`apps/mobile/modules/octant-push`) is the native port (`mobileNotificationPort.native.ts`): system permission, Apple/Firebase token, keyless iOS notification service extension (`OctantNotificationService`), iOS Agent Activity widget & Live Activity extension (`OctantStatusWidgetExtension`, Home Screen small/medium/large, Lock Screen rectangular, Dynamic Island compact/minimal/expanded; snapshots stored under App Group `group.app.octant.mobile.status` `Library/Caches/` with `isExcludedFromBackup = true` on every write; unfinished rows read `"Out of date"` at 10 minutes), Android Home Screen widget (`OctantStatusWidget.kt`), Android direct FCM v2 alert & ongoing notification / Android 16+ Live Update receiver (`DirectNotification.kt`, `LiveStatusNotification.kt`, `OctantMessagingService.kt`, scheduling a stale-deadline redraw at `staleAt`), and Home Screen quick actions (**New thread** and **Inbox** via iOS `UIApplicationShortcutItems` and Android `shortcuts.xml`, opening behind the normal vault gate with zero mutating actions). Inbox renders **Recent notifications** below "Needs you", merged across connected computers newest first with titles read strictly from the phone's own session (`"No longer available"` for removed threads) and honest notices for stale or non-pushing hosts (`apps/mobile/src/inbox/recentNotifications.ts`). Which way reaches a computer is chosen by the phone itself, and per-host own-device key rotation and sign-out live under each computer's page (`DeviceRevokePanel.tsx`) |
+| Push on the phone | `enablePhoneNotifications.ts` checks host v2 push status (`GET /api/remote/auth/push-token`; older hosts returning 404/405 clear stale registrations and show "Update Octant on <computer>") and registers the phone's platform token directly with each computer, with per-kind toggles (approvals, waiting, failures, completions, new devices), **Show thread names** off by default and per-computer **Live status** on by default on an iPhone, and on Android wherever the computer can send to the phone (`PushNotificationsPanel.tsx`, `liveStatusPreferences.ts`, `useLiveStatusSync.ts`; see [Live status start](#live-status-start)); removing a computer, revoking, or signing out clears notifications, ends Live Activities / ongoing notifications, deletes live-status tokens, and drops widget rows immediately. The in-tree `octant-push` module (`apps/mobile/modules/octant-push`) is the native port (`mobileNotificationPort.native.ts`): system permission, Apple/Firebase token, keyless iOS notification service extension (`OctantNotificationService`), iOS Agent Activity widget & Live Activity extension (`OctantStatusWidgetExtension`, Home Screen small/medium/large, Lock Screen rectangular/circular/inline, Dynamic Island compact/minimal/expanded; snapshots stored under App Group `group.app.octant.mobile.status` `Library/Caches/` with `isExcludedFromBackup = true` on every write; unfinished rows read `"Out of date"` at 10 minutes), Android Home Screen widget (`OctantStatusWidget.kt`), Android direct FCM v2 alert & ongoing notification / Android 16+ Live Update receiver (`DirectNotification.kt`, `LiveStatusNotification.kt`, `OctantMessagingService.kt`, scheduling a stale-deadline redraw at `staleAt`), and Home Screen quick actions (**New thread** and **Inbox** via iOS `UIApplicationShortcutItems` and Android `shortcuts.xml`, opening behind the normal vault gate with zero mutating actions). Inbox renders **Recent notifications** below "Needs you", merged across connected computers newest first with titles read strictly from the phone's own session (`"No longer available"` for removed threads) and honest notices for stale or non-pushing hosts (`apps/mobile/src/inbox/recentNotifications.ts`). Which way reaches a computer is chosen by the phone itself, and per-host own-device key rotation and sign-out live under each computer's page (`DeviceRevokePanel.tsx`) |
 | Capture | Chat, Work, and Code threads attach a camera photo, a library image, an explicit clipboard image paste ("Paste image" in `AttachSourceSheet.tsx`, never peeking in the background), or a document-picker file (`apps/mobile/src/inbox/thread/pickAttachment.ts`, `useThreadAttachments.ts`) through each mode's own attachment route (`packages/client-runtime/src/mobileAttachmentClient.ts`), offered only for media the thread's model takes. Every mode accepts a file of any type from a paired device within the 10 MiB bound (`remoteRoutePolicy.ts`), and the host removes image metadata from every paired image upload before a route sees it (`apps/server/src/attachments/imageMetadataRemoval.ts`, applied in `authenticatedProductRoutes.ts`). A picture sent with a message shows as a picture under it in all three modes and opens larger on a tap (`SentAttachments.tsx`), from a smaller picture its computer makes (`apps/server/src/image/attachmentPicture.ts`); any other file shows its name. The camera and photo-library permission strings name both uses; the physical-device camera pass is a maintainer gate |
 | Share into Octant | Text, links, images, and files shared from other apps on iOS (`OctantShareExtension` share extension in `apps/mobile/modules/octant-share/share-extension/`, App Group `group.app.octant.mobile.share` only, no Keychain group, saves and says `"Saved. Open Octant to send."`) and Android (`ShareReceiverActivity` with `SEND` / `SEND_MULTIPLE` intent filters and no extra permission, opening bare `octant://share`) are staged locally and validated by strict `ShareManifestV1`, UUID folder, non-symlink regular-file checks, matching sizes, and byte-level MIME recheck (`apps/mobile/src/share/`). `SendToSheet.tsx` opens behind `AppVaultGate` over `MobileSessionContext`, lists paired computers (disabling stale, unreachable, and restricted ones with the reason), offers New thread (creating the thread only on Send), open threads, and the `ShareDestination` union (`new-chat \| thread \| bot`), populates the composer without auto-sending or marking text typed, uploads via `useThreadAttachments.ts` and the existing mode attachment routes, and cleans up after sending, on Discard, after one day, and when the last computer is removed. Physical-device share passes on iPhone and Android are maintainer gates |
 | Voice | The listener forwards `/api/speech/status`, `/api/speech/transcriptions` and `/api/speech/synthesis` to a paired device; `speechRoutes.ts` holds each device to its own budgets and bounds, and serves read-aloud only to a device the host's own person paired at Full (maintainer decision, 2026-12-13), as [Voice](#voice) describes. The phone composers draw a microphone only while the host reports transcription `ready` (`apps/mobile/src/voice/`), recording through `expo-audio`; `app.config.ts` names the one microphone use. An agent reply offers Read aloud while the host reports synthesis `ready` (`apps/mobile/src/voice/readAloud.ts`, `expoReadAloudPlayer.ts`, `synthesizeMobileReply`) |
@@ -1331,10 +1344,14 @@ accepts no other type.
 
 ### Live status start
 
-- **Default.** Live status follows a computer when the person turned it on,
-  and, while they have made no choice, wherever that computer can send to the
-  phone's platform and the phone can show it: a build with push, and on
-  Android with Octant's notifications allowed. The **Live status** switch
+- **Default.** Live status follows a computer when the person turned it on.
+  While they have made no choice, an iPhone that shows Live Activities follows
+  every computer, also one that cannot send (maintainer request, 2026-12-27).
+  The phone alone draws that card while Octant is open, registers nothing and
+  says in the computer's settings that it cannot be updated afterwards. It
+  reads out of date after ten minutes. An Android phone follows a computer
+  that can send to it, with Octant's notifications allowed. Both need a build
+  with push. The **Live status** switch
   stores the person's own on or off. **Turn off for this computer** stores
   off, because no choice would mean on again, and marks that off as going
   with the notifications. **Turn on for this computer** takes back only a
@@ -1377,7 +1394,9 @@ accepts no other type.
   never disagree: a card starts only for work that is running or waiting,
   never for a finished or failed run alone, and goes 15 minutes after that
   work rested. One that was ended, by the computer or by the person, is not
-  drawn again until work is running or waiting.
+  drawn again until work is running or waiting. A card left from before Octant
+  locked or closed is brought up to date once when the app returns, and its
+  quiet time counts from when the work last moved.
 - **One channel a card.** Each card the computer starts follows a channel
   made for it and used for no other, so an `end` Apple still holds can never
   reach a later card. The channel is kept beside the registration: owner

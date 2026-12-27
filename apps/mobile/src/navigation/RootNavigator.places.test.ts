@@ -599,6 +599,24 @@ describe("the phone's navigation", () => {
   });
 
   it.each([390, 1024])(
+    "opens the thread list and the notification choices from the activity widget at %i points",
+    async (width) => {
+      const previous = document.documentElement.clientWidth;
+      context.rows = [row("resting")];
+      try {
+        await resize(width);
+        await render({ pendingQuickAction: "inbox" });
+        await render({ pendingQuickAction: "threads" });
+        expect(seen("mobile-home-thread-row-code-resting")).toBeDefined();
+        await render({ pendingQuickAction: "notifications" });
+        expect(seen("settings")?.getAttribute("data-page")).toBe("notifications");
+      } finally {
+        await resize(previous);
+      }
+    },
+  );
+
+  it.each([390, 1024])(
     "offers only Projects from the Project shortcut at %i points",
     async (width) => {
       const previous = document.documentElement.clientWidth;

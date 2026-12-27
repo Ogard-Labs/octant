@@ -16,6 +16,7 @@ import {
 import {
   followsLiveStatus,
   hostSendsLiveStatus,
+  liveStatusByDefault,
   mobileLiveStatusPreferences,
   type HostLiveStatusPreference,
   type LiveStatusPreferencesStore,
@@ -107,16 +108,18 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
     threadTitles: false,
   });
   const hostId = props.transport?.hostId;
-  // With no choice made, live status is on where this computer can send to
-  // this phone and the phone may show it; the switch shows what is in effect.
-  // Android shows its ongoing notification only with notifications allowed.
+  // With no choice made, live status is on where the phone may show it; the
+  // switch shows what is in effect. Android shows its ongoing notification
+  // only for a computer that can send, with notifications allowed.
   const liveStatusOn =
     followsLiveStatus(
       livePrefs,
-      props.permission.available &&
+      liveStatusByDefault(
+        props.permission,
         (props.permission.platform === "ios" || permission === "granted") &&
-        hostStatus !== undefined &&
-        hostSendsLiveStatus(hostStatus, props.permission.platform) === true,
+          hostStatus !== undefined &&
+          hostSendsLiveStatus(hostStatus, props.permission.platform) === true,
+      ),
     ) === true;
   const [liveStatusStart, setLiveStatusStart] = useState(() =>
     hostId === undefined ? undefined : liveStatusStarts.get(hostId),
@@ -579,7 +582,11 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
                   ? null
                   : liveStatusStart === "starts"
                     ? t(" This computer starts it, with Octant open or closed.")
-                    : t(" It starts while Octant is open.")}
+                    : hostDeliveryBlock(hostStatus, "ios") === undefined
+                      ? t(" It starts while Octant is open.")
+                      : t(
+                          " It starts while Octant is open. This computer cannot update it after you leave.",
+                        )}
               </Text>
             </View>
             <ThemeSwitch
