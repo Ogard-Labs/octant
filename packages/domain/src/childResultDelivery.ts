@@ -119,12 +119,38 @@ function sideTaskTitle(task: string): string | undefined {
     : title;
 }
 
+const SUBAGENT_LINE = "Subagent: ";
+
+/**
+ * The first "Subagent: <role> (<provider>/<model>)" line. It is read by
+ * position, since a pattern over a long line can take quadratic time.
+ */
+function subagentLine(
+  text: string,
+):
+  | { readonly role: string; readonly providerInstanceId: string; readonly modelId: string }
+  | undefined {
+  for (const line of text.split("\n")) {
+    if (!line.startsWith(SUBAGENT_LINE) || !line.endsWith(")")) continue;
+    // The role holds at least one character, and the model no slash.
+    const open = line.indexOf(" (", SUBAGENT_LINE.length + 1);
+    const slash = line.lastIndexOf("/");
+    if (open < 0 || slash < open + 2) continue;
+    return {
+      role: line.slice(SUBAGENT_LINE.length, open),
+      providerInstanceId: line.slice(open + 2, slash),
+      modelId: line.slice(slash + 1, -1),
+    };
+  }
+  return undefined;
+}
+
 function parseBlock(text: string): ChildResultBlock {
   const heading = HEADINGS.find((candidate) => text.startsWith(candidate.text));
-  const subagent = /^Subagent: (.+?) \((.*)\/([^/\n]*)\)$/m.exec(text);
+  const subagent = subagentLine(text);
   const run = /^Run: (\S+) \(generation (\d+)\)$/m.exec(text);
   const taskStart = text.indexOf("\nTask: ");
-  if (heading === undefined || subagent === null || run === null || taskStart < 0) {
+  if (heading === undefined || subagent === undefined || run === null || taskStart < 0) {
     return { kind: "raw", text };
   }
   const afterTask = text.slice(taskStart + "\nTask: ".length);
@@ -132,7 +158,7 @@ function parseBlock(text: string): ChildResultBlock {
   if (outcomeAt < 0) return { kind: "raw", text };
   const task = afterTask.slice(0, outcomeAt);
   const outcome = afterTask.slice(outcomeAt + 2);
-  const [, role = "", providerInstanceId = "", modelId = ""] = subagent;
+  const { role, providerInstanceId, modelId } = subagent;
   const [, runId = "", generation = ""] = run;
   const base = {
     kind: "result" as const,

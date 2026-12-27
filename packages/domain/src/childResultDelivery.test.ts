@@ -70,6 +70,17 @@ describe("child result delivery", () => {
     });
   });
 
+  it("names the agent by its last slash, and stays quick on a line that never closes", () => {
+    const named = finished.replace(`(${provider}/haiku)`, "(acme/models/large)");
+    expect(parseChildResultDelivery(named)[0]).toMatchObject({
+      role: "research",
+      providerInstanceId: "acme/models",
+      modelId: "large",
+    });
+    const endless = finished.replace(`(${provider}/haiku)`, " (a".repeat(200_000));
+    expect(parseChildResultDelivery(endless)).toEqual([{ kind: "raw", text: endless }]);
+  });
+
   it("does not take an ordinary message for a delivery", () => {
     expect(isChildResultDelivery("Please summarize this.")).toBe(false);
     expect(parseChildResultDelivery("Please summarize this.")).toEqual([]);

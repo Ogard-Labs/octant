@@ -175,6 +175,20 @@ describe("drafting a routine from a plain-English request", () => {
     );
   });
 
+  it("reads a count with or without a space, and stays quick on a long gap", () => {
+    for (const request of ["Every 3 days at 9am, tidy up", "Every 3days at 9am, tidy up"]) {
+      expect(draftRoutineFromRequest(request, context)).toMatchObject({
+        prompt: "tidy up",
+        trigger: { kind: "interval", intervalMinutes: 4_320 },
+      });
+    }
+    const gap = `every${"\t".repeat(200_000)}x`;
+    expect(draftRoutineFromRequest(gap, context)).toMatchObject({
+      prompt: gap,
+      needsSchedule: true,
+    });
+  });
+
   it("returns an empty draft for an empty request rather than throwing", () => {
     expect(draftRoutineFromRequest("   ", context)).toMatchObject({
       name: "",

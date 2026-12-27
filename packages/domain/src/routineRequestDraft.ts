@@ -147,7 +147,7 @@ function readWeekdays(text: string): ReadonlyArray<number> | undefined {
 
 function readIntervalMinutes(text: string): number | undefined {
   if (DAILY.test(text)) return 1_440;
-  const every = /\bevery\s+(\d+)?\s*(minute|minutes|hour|hours|day|days)\b/i.exec(text);
+  const every = /\bevery\s+(?:(\d+)\s*)?(minute|minutes|hour|hours|day|days)\b/i.exec(text);
   if (every === null) return undefined;
   const count = every[1] === undefined ? 1 : Number(every[1]);
   const unit = (every[2] ?? "").toLowerCase();
@@ -267,7 +267,7 @@ function zoneOffsetMs(instantMs: number, timeZone: string): number {
  */
 function withoutSchedulePhrase(text: string): string {
   const afterWhen = text.replace(
-    /^\s*(every\s+\d*\s*(minute|minutes|hour|hours|day|days|weekday|weekdays|weekend|weekends|monday|tuesday|wednesday|thursday|friday|saturday|sunday|morning|evening)s?|daily|tomorrow|today)\b/i,
+    /^\s*(every\s+(?:\d+\s*)?(minute|minutes|hour|hours|day|days|weekday|weekdays|weekend|weekends|monday|tuesday|wednesday|thursday|friday|saturday|sunday|morning|evening)s?|daily|tomorrow|today)\b/i,
     "",
   );
   // A part of the day is the schedule's only after a word that says when
