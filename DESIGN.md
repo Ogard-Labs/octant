@@ -610,8 +610,8 @@ transparent desktop window can skip that blur.
   maintainer saw menus and popovers that "still had glass" (a white ring, a lit
   top line and a drop) beside cards that wear one outline. The surfaces that
   kept a glass rim after that wear the same outline: the activity
-  picture-in-picture (its own drop under it; docked at the foot of a pinned
-  Environment column it keeps the outline alone, flat on that surface) and Zen's
+  picture-in-picture (its own drop under it; docked at the foot of
+  Environment's column it keeps the outline alone, flat on that surface) and Zen's
   panes and bars (one outline
   at the ink's 20%, their long soft shadow under it).
   None draws a lit inner line or a brighter border, under Glass or anywhere
@@ -1822,11 +1822,10 @@ gave no verdict, or failed with no failing test counted says that first
 What a program printed stands in a well on the surface fill. No part is a card,
 and the panel's inset is 20px on every side.
 
-Environment keeps Pin and Close in view outside its scrolling
-rows. Beside a thread, unpinned it is a card clear of the pane's edges and
-as tall as its content, with no title bar: its rows say what it is, and Pin and
-Close end the last one. Pinned it is a full-height column on the pane line, under
-a header that names it, as it is in the side panel and the sheet.
+Environment is headed by its name, Pin and Close wherever it stands, in view
+outside its scrolling rows. Beside a thread, unpinned it is a card clear of the
+pane's edges and as tall as its content, and beside an open tool that card floats
+over the thread. Pinned it is a full-height column on the pane line.
 Its rows have the navigation row's height and share 16px edges with the inset
 hairlines between its four parts, which draw no captions.
 A 16px glyph leads each row. Values and 28px buttons end on the trailing edge.
@@ -4392,9 +4391,9 @@ that page again scrolled under Glass with the sidebar hidden, where a pinned hea
 fill was a bar; Navigator's panel open beside the stage; and the sidebar's thread
 search holding text, its results in the list's place with the open thread's row
 and, under the resting pointer, the row the keyboard is on; and a thread whose
-hidden side panel holds a Browser of three pages, with a picture-in-picture
-card for each stacked over the thread, and with the same cards at the foot of
-a pinned Environment column. macOS draws the window
+hidden side panel holds a Browser of three pages, with one picture-in-picture
+card in front of the others in the margin beside the thread, and with the same
+cards at the foot of Environment's column, pinned and not. macOS draws the window
 buttons, so their room is empty in a picture. The ground scenes
 (`groundScenes.tsx`) draw the application ground under the sidebar and a start
 screen or the Agents page: every background, every effect, each Glass level

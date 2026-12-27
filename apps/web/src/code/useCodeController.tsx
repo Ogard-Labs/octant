@@ -2821,6 +2821,22 @@ export function useCodeController(options: CodeControllerOptions) {
     // thread read. Only installing a successfully read view clears that failure.
   }, [ownsNavigation, windowBootstrap]);
 
+  // A restart leaves a checkout Waiting until a window's bootstrap looks at it.
+  // The window's own can be older than its access to this Project, and no other
+  // read looks, so a thread that opens on a waiting checkout asks for one.
+  const waitingCheckoutId =
+    activeView?.checkout.availability === "waiting" ? activeView.checkout.id : undefined;
+  useEffect(() => {
+    if (waitingCheckoutId === undefined) return;
+    void client.bootstrap().then(
+      (next) => {
+        if (mounted.current) setActiveView((current) => withNewerListedThread(current, next));
+      },
+      // Still Waiting; opening the thread again asks again.
+      () => undefined,
+    );
+  }, [client, waitingCheckoutId]);
+
   useEffect(() => {
     mounted.current = true;
     if (ownsNavigation) void loadBootstrap("bootstrap");

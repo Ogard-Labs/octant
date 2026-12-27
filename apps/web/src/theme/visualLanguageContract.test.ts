@@ -2425,7 +2425,7 @@ describe("the public-block visual language", () => {
         ".pr-detail__tablist",
         ".setnav",
         ".sidebar-rail__scroll",
-        ".thread-activity-pip-stack:has(> :nth-child(2))",
+        '.thread-activity-pip-stack:has(> [data-activity-kind="browser"]):not([data-at-foot])',
         ".transcript-outline__marks",
         ".workspace-content-tabs",
       ];

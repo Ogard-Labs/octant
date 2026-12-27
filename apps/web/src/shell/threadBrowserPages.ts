@@ -10,8 +10,8 @@ export type ThreadBrowserPages = ReadonlyMap<string, ReadonlyArray<ThreadBrowser
  * lives in. A thread is listed only when one of its pages has a context of its
  * own: the thread's own tab alone is the thread's session, which its pane
  * already reads, and a tab still waiting for an address has nothing to show.
- * The thread whose Browser the panel shows now, named by `shown`, is left out:
- * its pages are on screen or a press away in its page row.
+ * The thread whose panel is on screen, named by `shown`, is left out: its pages
+ * are in view or a press away there.
  *
  * `previous` is handed back when no page changed, so choosing another tab or
  * dragging a split re-renders no thread pane.

@@ -3,7 +3,6 @@ import { Folder } from "../ui/icons";
 import { EnvironmentAddMenu, type EnvironmentAddItem } from "./EnvironmentAddMenu";
 import { EnvironmentComputerRow } from "./EnvironmentComputerRow";
 import { EnvironmentGroup, EnvironmentPart } from "./EnvironmentGroup";
-import { EnvironmentLine } from "./EnvironmentLine";
 import { EnvironmentUsage, type EnvironmentUsageSource } from "./EnvironmentUsage";
 import { focusAfterMenu } from "./focusAfterMenu";
 import type { OpenInState } from "./OpenInMenu";
@@ -41,10 +40,6 @@ export interface ThreadEnvironmentSummaryFacts {
   /** The main checkout or a separate worktree, independent of the command directory. */
   readonly checkout?: string;
   readonly changes?: "clean" | "dirty";
-  /** What is uncommitted, as the Changes row draws it and as it is spoken. */
-  readonly changesRead?: { readonly value: ReactNode; readonly spoken: string };
-  /** Commits the branch has that its remote does not. */
-  readonly commitsToPush?: number;
   /** Where commands run, when that is not the folder itself. */
   readonly workingLocation?: string;
   readonly runningServerCounts?: LocalServerGroupCounts;
@@ -112,9 +107,6 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
   // The Add menu ends the card, under what scrolls, in the place the card
   // keeps for it.
   const [footHost, setFootHost] = useState<Element | null>(null);
-  // Beside a tool the card is one line under the thread's header, which says
-  // the same facts in short.
-  const [lineHost, setLineHost] = useState<Element | null>(null);
   // Held here, not in the fold: a re-read of the checkout drops its facts for
   // a moment, and the fold must come back as the person left it.
   const [folderOpen, setFolderOpen] = useState(false);
@@ -149,7 +141,6 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
   // currently holds without re-rendering when the same element stays mounted.
   const knownHost = useRef<Element | null>(null);
   const knownFoot = useRef<Element | null>(null);
-  const knownLine = useRef<Element | null>(null);
   // While a host is known, the panel renders into one container of its own
   // that moves from host to host. Portalled straight into each host, a
   // narrowed window (which floats the Environment in another host) remounted
@@ -166,10 +157,8 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
     if (!shown) {
       knownHost.current = null;
       knownFoot.current = null;
-      knownLine.current = null;
       setDockHost(null);
       setFootHost(null);
-      setLineHost(null);
       setDocked(false);
       return;
     }
@@ -183,11 +172,6 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
       if (knownFoot.current !== foot) {
         knownFoot.current = foot;
         setFootHost(foot);
-      }
-      const line = document.querySelector("[data-octant-environment-line]");
-      if (knownLine.current !== line) {
-        knownLine.current = line;
-        setLineHost(line);
       }
       if (knownHost.current === next) return;
       knownHost.current = next;
@@ -324,22 +308,7 @@ export function ThreadEnvironmentPanel(props: ThreadEnvironmentPanelProps) {
     </section>
   );
   const isolated = <DockModuleBoundary>{content}</DockModuleBoundary>;
-  return (
-    <>
-      {docked ? createPortal(isolated, mount) : isolated}
-      {lineHost === null
-        ? null
-        : createPortal(
-            <EnvironmentLine
-              hostName={threadMove?.hostName}
-              moveWaits={attention}
-              providerInstanceId={props.usage?.providerInstanceId}
-              summary={props.summary}
-            />,
-            lineHost,
-          )}
-    </>
-  );
+  return docked ? createPortal(isolated, mount) : isolated;
 }
 
 /**
