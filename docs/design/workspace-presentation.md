@@ -1352,13 +1352,14 @@ wider than that, they run to the sheet's edge. The card's 8px comes out of its
 own width, never the thread's. Why: both stood full height in the same track,
 so the pin moved one hairline and read as doing nothing. Close dismisses the inspector
 without changing that choice.
-Pinned as the pane's column, the region also holds the thread's Browser
-picture-in-picture cards at its foot, under the body and in view while it
-scrolls: one column at the region's width, flat on its surface, taking no more
-than half its height and scrolling on their own past that
+Beside the thread, the foot of the region's column also holds the thread's Browser
+picture-in-picture, in view while the rows scroll and never more than half the
+column's height
 ([Browser picture-in-picture and minimize](workspace.md#tool-lifecycles)).
-Unpinned, lent a tool column or shown as the sheet, it holds none, and the cards
-float over the thread.
+Pinned, it stands inside the column, under a line and flat on its surface.
+Unpinned, it is a second card under the first: the same width, corner and
+surface, 8px from the pane's trailing edge and 12px from its foot. As the sheet
+Environment holds none, and the card floats over the thread.
 A draft's controls stay inside the draft column, even when the header shows
 only tools, so the Environment button never covers the inspector's Close button.
 Recalculate placement on resize and when focus moves to another pane.
@@ -1671,9 +1672,9 @@ offers, where each applies: **Open to the side**, **Show alone** (a tab on
 screen in a split), **Move to bottom panel**, **Minimize to picture-in-picture**
 (Browser tab only), **Move tab left**, **Move tab
 right**, and **Close <tab>**; the Browser's tab never offers **Move to bottom
-panel**, its **Minimize to picture-in-picture** hides the Browser from the panel
-without ending its session and shows a live picture-in-picture card for each of
-its pages immediately
+panel**, its **Minimize to picture-in-picture** hides the panel
+without ending the Browser's session and shows its live picture-in-picture card
+immediately
 ([Browser picture-in-picture and minimize](workspace.md#tool-lifecycles)), and
 its **Close Browser** closes every page at once, with no question,
 each page's context ending as a page's close always did. A middle press or Delete

@@ -267,6 +267,17 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
   const pinLabel = pinnedHere ? "Unpin Environment" : "Pin Environment to thread";
   const note =
     props.note === undefined ? null : <p className="floating-environment__note">{props.note}</p>;
+  // Beside the thread, the foot of Environment's column is where the thread's
+  // Browser picture-in-picture cards dock, always in view: inside the pinned
+  // column, under its sections, and under the unpinned card at its width.
+  const pictures =
+    canPin && placement === "column" ? (
+      <div
+        className="floating-environment__pictures"
+        ref={holdEnvironmentPictureSlot}
+        style={pinnedHere ? undefined : { width: inspector - UNPINNED_CARD_INSET }}
+      />
+    ) : null;
   const element = (
     <section
       aria-label="Environment"
@@ -356,13 +367,15 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
           {note}
         </footer>
       )}
-      {/* Pinned as the pane's column, the card is where the thread's Browser
-          picture-in-picture cards dock, under the sections and always in view. */}
-      {pinnedHere && placement === "column" ? (
-        <div className="floating-environment__pictures" ref={holdEnvironmentPictureSlot} />
-      ) : null}
+      {pinnedHere ? pictures : null}
     </section>
   );
   if (host === null || useTools) return element;
-  return createPortal(element, host);
+  return createPortal(
+    <>
+      {element}
+      {pinnedHere ? null : pictures}
+    </>,
+    host,
+  );
 }

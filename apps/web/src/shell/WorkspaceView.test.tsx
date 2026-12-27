@@ -826,6 +826,8 @@ describe("WorkspaceView Code tab registration", () => {
 
   it("renders a live Browser picture-in-picture preview while hidden and opens the Browser tab on request", async () => {
     const user = userEvent.setup();
+    // The cards' own code replaces the plain card as it arrives; have it first.
+    await import("../threadActivity/ThreadBrowserCards");
     const base = propsFor(codeTab("code-overview", "Browser owner"));
     const onRevealBrowserActivity = vi.fn();
     const onOpenSurface = vi.fn();
@@ -879,7 +881,7 @@ describe("WorkspaceView Code tab registration", () => {
     expect(onOpenSurface).not.toHaveBeenCalled();
     expect(onOpenThreadBrowser).not.toHaveBeenCalled();
 
-    await user.click(within(preview).getByRole("button", { name: "Open in side panel" }));
+    await user.click(screen.getByRole("button", { name: "Open in side panel" }));
     expect(onOpenThreadBrowser).toHaveBeenCalledWith({
       paneId: ids.pane,
       threadId: String(codeIds.thread),

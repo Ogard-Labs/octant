@@ -1,18 +1,29 @@
-/* A Browser with several pages has a card for each. A stack of two cards or
-   more stops above the composer, and above the cards that ask over it, and
+/* Browser cards are as wide as Environment's card where the margin holds them.
+   The stack keeps that width wherever it stands, so what it is measured by
+   does not change with the place it is given. */
+.thread-activity-pip-stack {
+  min-width: min(var(--thread-activity-pip-width, 0px), 100% - 2 * var(--oct-space-2));
+}
+
+/* The Computer Use card and the Browser's together can reach the composer.
+   Such a stack stops above it, and above the cards that ask over it, and
    scrolls, so it never lies over what the person is typing or answering. Its
    insets become padding, and the sides the pane does not clip anyway (the
    leading one and the foot) are padded as far as the cards' drop reaches, so
    the scrolling box cuts none of it. It still takes no press itself, so the
    thread beside the cards does, and so it draws no scrollbar: a thumb there
-   could not be dragged. A single card stands exactly as it always has. */
+   could not be dragged. */
 .thread-activity-pip-stack:has(> :nth-child(2)) {
   top: 0;
   right: 0;
   box-sizing: border-box;
   max-width: 100%;
   max-height: calc(100% - var(--thread-activity-pip-clearance, 0px));
-  padding: var(--oct-space-4) var(--oct-space-4) var(--oct-space-8) var(--oct-space-6);
+  min-width: min(
+    var(--thread-activity-pip-width, 0px) + var(--oct-space-2) + var(--oct-space-6),
+    100%
+  );
+  padding: var(--oct-space-2) var(--oct-space-2) var(--oct-space-8) var(--oct-space-6);
   overflow: hidden auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
@@ -23,15 +34,57 @@
   flex: none;
 }
 
-@media (max-width: 720px) {
-  .thread-activity-pip-stack:has(> :nth-child(2)) {
-    padding: var(--oct-space-2) var(--oct-space-2) var(--oct-space-8) var(--oct-space-6);
-  }
+/* The other pages' cards wait behind the one in front: an edge of one, or of
+   two where there are more. */
+.thread-activity-pip[data-deck] {
+  position: relative;
+  margin-top: var(--oct-space-1);
 }
 
-/* The pinned Environment column's place for the thread's Browser cards. It
-   takes no room until a card stands in it, and never more than half the
-   column. */
+.thread-activity-pip[data-deck="3"] {
+  margin-top: var(--oct-space-2);
+}
+
+.thread-activity-pip[data-deck]::before,
+.thread-activity-pip[data-deck="3"]::after {
+  position: absolute;
+  right: var(--oct-space-3);
+  bottom: 100%;
+  left: var(--oct-space-3);
+  height: 4px;
+  background: color-mix(in srgb, var(--oct-fg) 7%, var(--octant-app-background));
+  border: 1px solid var(--oct-hairline);
+  border-bottom: 0;
+  border-radius: var(--oct-radius-md) var(--oct-radius-md) 0 0;
+  content: "";
+}
+
+.thread-activity-pip[data-deck="3"]::after {
+  right: var(--oct-space-6);
+  bottom: calc(100% + 4px);
+  left: var(--oct-space-6);
+}
+
+.thread-activity-pip__next {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The margin beside the thread holds the card: it stands at its foot, where
+   Environment's column keeps it, so opening Environment does not move it. */
+.thread-activity-pip-stack[data-at-foot] {
+  top: auto;
+  bottom: var(--oct-space-3);
+}
+
+/* As wide there as Environment's card. In the corner, over the text, a card
+   is smaller. */
+.thread-activity-pip-stack[data-at-foot] .thread-activity-pip--browser {
+  width: var(--thread-activity-pip-width);
+}
+
+/* Environment's place for the thread's Browser cards, at the foot of its
+   column. It takes no room until a card stands in it, and never more than half
+   the column. */
 .floating-environment__pictures {
   display: flex;
   max-height: 50%;
@@ -39,9 +92,12 @@
   flex-direction: column;
 }
 
-/* The same Browser cards at the foot of that column: one column at its
-   width, flat on its surface, under their own scroll so the sections above
-   keep theirs. */
+.floating-environment__pictures:not(:has(.thread-activity-pip)) {
+  display: none;
+}
+
+/* The same card at the foot of the pinned column: at its width, flat on its
+   surface, under a scroll of its own so the sections above keep theirs. */
 .thread-activity-pip-dock {
   display: flex;
   min-height: 0;
@@ -74,4 +130,20 @@
 .thread-activity-pip-dock .thread-activity-pip__browser-pill {
   display: flex;
   justify-content: space-between;
+}
+
+/* Under the unpinned card it is a card as that one is: its width, its corner
+   and its surface, clear of the pane's edges by as much. */
+.workspace-pane__environment > .floating-environment__pictures {
+  margin: auto var(--oct-space-2) var(--oct-space-3) 0;
+}
+
+.workspace-pane__environment > .floating-environment__pictures > .thread-activity-pip-dock {
+  padding: 0;
+  border-top: 0;
+}
+
+.workspace-pane__environment > .floating-environment__pictures .thread-activity-pip__card {
+  background: var(--workspace-tool-surface);
+  border-radius: var(--oct-radius-lg);
 }

@@ -617,7 +617,7 @@ describe("the floating Environment card", () => {
     }
   });
 
-  it("offers the thread's Browser cards a place at its foot only while pinned as the pane's column", async () => {
+  it("offers the thread's Browser cards a place at the foot of its column, pinned or not, and none as the pane's sheet", async () => {
     const user = userEvent.setup();
     const resized = new Set<() => void>();
     vi.stubGlobal(
@@ -661,14 +661,14 @@ describe("the floating Environment card", () => {
         </FloatingEnvironment>,
       );
       const card = within(host).getByRole("region", { name: "Environment" });
-      const place = () => card.querySelector<HTMLElement>(".floating-environment__pictures");
+      const place = () => host.querySelector<HTMLElement>(".floating-environment__pictures");
       expect(card).toHaveAttribute("data-placement", "column");
-      // Floating in the column, the card is not where the cards dock.
-      expect(place()).toBeNull();
-      expect(offered).toBeNull();
+      // Under the unpinned card, as wide as it is.
+      expect(place()?.previousElementSibling).toBe(card);
+      expect(place()?.style.width).toBe(card.style.width);
+      expect(offered).toBe(place());
 
       await user.click(within(card).getByRole("button", { name: "Pin Environment to thread" }));
-      expect(place()).not.toBeNull();
       expect(offered).toBe(place());
       // Under the sections, so it stays in view while they scroll.
       expect(card.lastElementChild).toBe(place());

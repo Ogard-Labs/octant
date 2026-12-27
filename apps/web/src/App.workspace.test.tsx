@@ -3878,6 +3878,58 @@ describe("App", () => {
     }
   });
 
+  it("floats the Browser's card only while the side panel is hidden, whatever tool the panel shows", async () => {
+    window.localStorage.clear();
+    resetBrowserCardActivityForTests();
+    const user = userEvent.setup();
+    const browserClient = {
+      inspectThread: vi.fn(async () => liveBrowserSnapshot("30000000-0000-4000-8000-000000000097")),
+      listApprovals: vi.fn(async () => []),
+      listCaptures: vi.fn(async () => ({ captures: [], recording: null })),
+    };
+    try {
+      render(
+        <App
+          browserAutomationClient={browserClient as never}
+          codeClient={codes()}
+          contextClient={contextClient()}
+          isNarrow={false}
+          launch={{ serverUrl: "http://127.0.0.1:13773", windowId }}
+          projectClient={projects()}
+          projectWindowCapability={projectWindowCapability}
+          providerClient={providersWithToolModel()}
+          shellClient={client(codeShellBootstrap())}
+        />,
+      );
+
+      await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
+      const dock = await screen.findByRole("complementary", { name: "Side panel" });
+      await openQuickDockTool(user, dock, "Browser");
+      await waitFor(() => expect(toolTab("Browser")).toHaveAttribute("aria-selected", "true"));
+      await openQuickDockTool(user, dock, "Files");
+      await waitFor(() => expect(toolTab("Files")).toHaveAttribute("aria-selected", "true"));
+      // The Browser is a tab away, so the thread keeps its own room.
+      expect(screen.queryByRole("group", { name: "Browser preview" })).toBeNull();
+
+      await user.click(paneHeaderButton("Hide side panel"));
+      expect(await screen.findByRole("group", { name: "Browser preview" })).toBeVisible();
+      await user.click(paneHeaderButton("Show side panel"));
+      await waitFor(() =>
+        expect(screen.queryByRole("group", { name: "Browser preview" })).toBeNull(),
+      );
+
+      // Minimizing the Browser hides the panel with the other tool in it.
+      fireEvent.contextMenu(toolTab("Browser").closest(".side-panel-tab")!);
+      await user.click(
+        await screen.findByRole("menuitem", { name: "Minimize to picture-in-picture" }),
+      );
+      expect(await screen.findByRole("group", { name: "Browser preview" })).toBeVisible();
+      expect(screen.queryByRole("complementary", { name: "Side panel" })).toBeNull();
+    } finally {
+      resetBrowserCardActivityForTests();
+    }
+  });
+
   it("brings a dismissed Browser card back when the side panel that shows the Browser is hidden again", async () => {
     window.localStorage.clear();
     resetBrowserCardActivityForTests();
