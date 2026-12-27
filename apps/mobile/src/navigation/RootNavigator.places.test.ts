@@ -2106,4 +2106,16 @@ describe("the phone's navigation", () => {
     await back();
     expect(seen("mobile-threads")).toBeDefined();
   });
+
+  it("says on the phone's Settings page that the linked computer is not paired", async () => {
+    await render({ pendingComputersLink: { hostId: "gone" } as never });
+    expect(seen("settings")?.textContent).toContain(DEEP_LINK_HOST_NOT_PAIRED);
+  });
+
+  it("opens Usage from the usage widget, over the Settings list", async () => {
+    await render({ pendingQuickAction: "usage" });
+    expect(seen("mobile-usage")).toBeDefined();
+    await back();
+    expect(seen("settings")).toBeDefined();
+  });
 });

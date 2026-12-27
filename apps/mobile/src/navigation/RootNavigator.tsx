@@ -856,6 +856,18 @@ function PlaceStack(props: { readonly place: Destination }) {
   );
 }
 
+/**
+ * Opens pages in the Settings place itself. Asked to navigate to "settings",
+ * another place takes the name for its own copy of that screen and drops what
+ * was to open inside it.
+ */
+function openInSettings(
+  navigation: { readonly dispatch: (action: ReturnType<typeof TabActions.jumpTo>) => void },
+  routes: ReadonlyArray<{ readonly name: string; readonly params?: object }>,
+): void {
+  navigation.dispatch(TabActions.jumpTo("settings", { state: { routes: [...routes] } }));
+}
+
 // A system bar's title is drawn by the system, so on Android it is told the
 // app's typeface as the app's own text is.
 const BAR_TITLE_FAMILY = Platform.OS === "android" ? { fontFamily: fonts.androidSans } : {};
@@ -1874,9 +1886,12 @@ function MobileNavigator(
     if (wide) {
       openPadSubpage("settings", { notice: opening.notice, linkOpened: linksOpened.current });
     } else {
-      navigation.navigate("settings", {
-        screen: "settingsRoot",
+      // Over the thread list, so Back leads there. The page is named in full:
+      // "settings" alone is also a place, which would drop the notice.
+      navigation.navigate("threads", {
+        screen: "settings",
         params: { notice: opening.notice, linkOpened: linksOpened.current },
+        initial: false,
       });
     }
     onDeepLinkConsumed?.();
@@ -1969,7 +1984,8 @@ function MobileNavigator(
       // The activity widget with names hidden: where they are turned on.
       const params = { page: { kind: "notifications" as const } };
       if (wide) openPadSubpage("settingsTopic", params);
-      else navigation.navigate("settings", { screen: "settingsTopic", params, initial: false });
+      else
+        openInSettings(navigation, [{ name: "settingsRoot" }, { name: "settingsTopic", params }]);
     } else if (typeof pendingQuickAction === "object") {
       if (wide) openPadSubpage("activity", pendingQuickAction);
       else
@@ -1988,7 +2004,7 @@ function MobileNavigator(
     } else if (pendingQuickAction === "usage") {
       // The usage widget's tap: Settings' Usage page, as Settings opens it.
       if (wide) openPadSubpage("usage");
-      else navigation.navigate("settings", { screen: "usage", initial: false });
+      else openInSettings(navigation, [{ name: "settingsRoot" }, { name: "usage" }]);
     }
     onDeepLinkConsumed?.();
   }, [
