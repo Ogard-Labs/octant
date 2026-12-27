@@ -398,7 +398,7 @@ export function ThemeAppearanceEditor(props: {
               <SettingRow
                 atDefault={shownDepth === "flat"}
                 defaultValue="Flat"
-                description="Adds highlights and shadows to cards, except while Increased contrast is on."
+                description="Highlights and shadows on cards, except under Increased contrast."
                 focused={focusedSetting === "appearance.depth"}
                 label="Depth"
                 scope="app"
@@ -538,7 +538,7 @@ export function ThemeAppearanceEditor(props: {
               />
               {runsOnMac() ? (
                 <SettingRow
-                  description="Thinner letters on a high-resolution display; a standard one always keeps the system's fuller letters."
+                  description="Thinner letters on a high-resolution display, and no change on a standard one."
                   focused={focusedSetting === "appearance.typography.smoothing"}
                   label="Smooth text"
                   scope="app"

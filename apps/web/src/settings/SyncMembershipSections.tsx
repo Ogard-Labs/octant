@@ -430,7 +430,7 @@ export function SyncMembershipSections(props: SyncMembershipSectionsProps) {
 
       {view.members.length === 0 ? null : (
         <SettingsSection
-          description="Revoking a computer writes a signed record. Once your other computers read it, they ignore what that computer writes."
+          description="Your other computers ignore a revoked one once they read its signed record."
           title="Synced computers"
           tone="danger"
         >

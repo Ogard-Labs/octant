@@ -128,7 +128,7 @@ export function ServerConnections(props: ServerConnectionsProps) {
       {...(servers.some((server) => server.state === "failed")
         ? {
             description:
-              "Reconnect drops a failed connection, and the next thread that uses the server connects again. A call that failed is not sent again.",
+              "Reconnect drops a failed connection, and the next thread connects again. A failed call is not resent.",
           }
         : {})}
       title="Server connections"

@@ -304,6 +304,9 @@
 
 @container settings-frame (min-width: 1480px) {
   .settings-view__content {
+    /* A wide window has the room: the rows keep their text on one line. */
+    --oct-settings-reading-width: 880px;
+
     display: grid;
     align-content: start;
     grid-template-columns:
@@ -1931,10 +1934,10 @@
   line-height: var(--oct-line-detail);
 }
 
-/* What a row says beyond its one sentence waits behind More, a quiet word at
-   the end of the sentence's last line. The note holds both in the sentence's
-   cell; the control spans the row's first two lines only, so opening More
-   adds height below the sentence and leaves the control where it was. */
+/* What a row says beyond its one sentence waits behind the details mark, one
+   quiet glyph at the end of the sentence's last line. The note holds both in
+   the sentence's cell; the control spans the row's first two lines only, so
+   opening it adds height below the sentence and leaves the control where it was. */
 .setrow-note {
   grid-column: 1;
   min-width: 0;
@@ -1973,17 +1976,18 @@
    summary's own padding makes the height and the margin gives it back. */
 .setrow-more__summary {
   display: inline-flex;
+  width: 24px;
   min-height: 24px;
-  margin-block: -4px;
-  padding-inline: 2px;
-  gap: 2px;
+  justify-content: center;
+  margin-block: -5px;
+  margin-inline: -4px 0;
   border-radius: var(--oct-radius-sm);
-  vertical-align: baseline;
+  vertical-align: middle;
 }
 
 .setrow-more__summary:hover,
 .setrow-more[open] > .setrow-more__summary {
-  color: var(--octant-text-secondary);
+  color: var(--oct-fg);
 }
 
 .setrow-more__body {
@@ -4838,42 +4842,6 @@ html[data-octant-increased-contrast="true"]
   border-top: 1px solid var(--oct-hairline);
 }
 
-/* The state dot says which of three things a provider is, without colour: a
-   filled ring is ready, a ring in ink needs setup or a sign-in, and a muted
-   ring is off or not checked. A failure keeps its own red role. The colour style colours
-   the ready dot green and the setup ring orange. */
-:is(.settings-view, .first-run) .prov-state {
-  color: var(--octant-text-secondary);
-}
-
-:is(.settings-view, .first-run) .prov-state::before {
-  box-sizing: border-box;
-  width: 8px;
-  height: 8px;
-  background: transparent;
-  border: 1.5px solid var(--octant-text-muted);
-  opacity: 1;
-}
-
-:is(.settings-view, .first-run) .prov-state[data-tone="ok"]::before {
-  background: var(--oct-provider-ready, var(--octant-text-primary));
-  border-color: var(--oct-provider-ready, var(--octant-text-primary));
-}
-
-:is(.settings-view, .first-run) .prov-state[data-tone="warn"]::before {
-  background: transparent;
-  border-color: var(--oct-provider-setup, var(--octant-text-primary));
-}
-
-:is(.settings-view, .first-run) .prov-state[data-tone="danger"] {
-  color: var(--oct-danger-fg);
-}
-
-:is(.settings-view, .first-run) .prov-state[data-tone="danger"]::before {
-  background: transparent;
-  border-color: var(--oct-danger-fg);
-}
-
 .settings-view .provider-settings__summary {
   display: block;
   padding: var(--oct-space-1) 0 0;
@@ -6217,4 +6185,20 @@ body:has(.settings-view [data-slot="select-trigger"][data-popup-open])
   [data-slot="select-content"] {
   width: var(--anchor-width);
   max-width: var(--anchor-width);
+}
+
+/* A list names the step that takes a thing away on every row, so at rest it
+   reads as the other buttons do: a column of red was the loudest thing on
+   Computers & devices. The danger ink answers the pointer and the keyboard, and
+   the question that follows is red. A destructive group of its own keeps it. */
+.settings-view
+  .settings-card-section:not([data-tone="danger"])
+  button[data-variant="destructive"]:not(
+    :hover,
+    :focus-visible,
+    :active,
+    [aria-expanded="true"],
+    :disabled
+  ) {
+  color: var(--oct-fg);
 }

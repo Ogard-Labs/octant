@@ -7,6 +7,7 @@ import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { FLEXIBLE_DOCK_MIN_WIDTH, RIGHT_UTILITY_DOCK_SURFACES } from "./rightUtilityDockModel";
 import { setEnvironmentCardHost } from "./environmentCardHost";
+import { writeEnvironmentPinned } from "./environmentPinned";
 import { RightUtilityDock, type RightUtilityDockProps } from "./RightUtilityDock";
 import { BehindSettings } from "./SettingsStage";
 import { quietPanel } from "./sidePanel.test-support";
@@ -346,7 +347,7 @@ describe("RightUtilityDock beside the Environment card", () => {
     release();
   });
 
-  it("lends space for inspection while keeping the Browser beside a readable thread", () => {
+  it("lends space only to a pinned Environment, keeping the Browser beside a readable thread", () => {
     const client = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1270);
     try {
       const view = (inspect: boolean) => (
@@ -356,12 +357,16 @@ describe("RightUtilityDock beside the Environment card", () => {
       );
       const { container, rerender } = render(view(true));
       const handle = screen.getByRole("separator", { name: "Resize utility dock" });
+      // One line under the thread's header asks for no width.
+      expect(handle).toHaveAttribute("aria-valuemax", "635");
+      act(() => writeEnvironmentPinned(true));
       expect(handle).toHaveAttribute("aria-valuemax", "450");
       expect(container.firstElementChild).toHaveStyle({ "--octant-inspection-min": "820px" });
       rerender(view(false));
       expect(handle).toHaveAttribute("aria-valuemax", "635");
       expect(container.firstElementChild).not.toHaveStyle({ "--octant-inspection-min": "820px" });
     } finally {
+      act(() => writeEnvironmentPinned(false));
       client.mockRestore();
     }
   });
@@ -479,7 +484,7 @@ describe("RightUtilityDock beside the Environment card", () => {
     }
   });
 
-  it("uses empty tool space first, then lends a busy column without replacing its running page", async () => {
+  it("uses empty tool space first, then stands as one line beside a tool and never covers it", async () => {
     const user = userEvent.setup();
     const { host, width, release } = threadPane();
     width.mockReturnValue(new DOMRect(0, 0, 900, 640));
@@ -503,20 +508,25 @@ describe("RightUtilityDock beside the Environment card", () => {
       expect(dock.contains(inspector())).toBe(true);
       expect(inspector()).toHaveAttribute("data-placement", "tools");
       rerender(view(true, true));
-      expect(host.contains(inspector())).toBe(true);
+      const line = () => within(host).getByRole("button", { name: "Environment" });
+      expect(line()).toHaveAttribute("aria-expanded", "false");
+      expect(screen.queryByRole("region", { name: "Environment" })).toBeNull();
       const page = screen.getByLabelText("Running page");
       await user.type(page, " input");
       rerender(view(true, false));
+      expect(within(host).queryByRole("button", { name: "Environment" })).toBeNull();
+      // Also where the thread has no column to spare: the tool stays in view.
       width.mockReturnValue(new DOMRect(0, 0, 560, 640));
       rerender(view(true, true));
-      expect(dock.contains(inspector())).toBe(true);
-      // The panel's own tabs stay over it, so there is no second way back.
-      expect(within(inspector()).queryByRole("button", { name: "Back to tools" })).toBeNull();
-      expect(screen.getByRole("tab", { name: "Browser" })).toBeVisible();
-      const close = within(inspector()).getByRole("button", { name: "Close Environment" });
-      expect(close).toHaveFocus();
-      await user.click(close);
-      expect(onCloseTab).toHaveBeenCalledWith("environment");
+      expect(page).toBeVisible();
+      expect(page).toHaveFocus();
+      await user.click(line());
+      expect(host.contains(inspector())).toBe(true);
+      expect(page).toBeVisible();
+      await user.click(within(inspector()).getByRole("button", { name: "Close details" }));
+      expect(onCloseTab).not.toHaveBeenCalled();
+      expect(line()).toHaveFocus();
+      expect(screen.queryByRole("region", { name: "Environment" })).toBeNull();
       rerender(view(true, false));
       expect(screen.getByLabelText("Running page")).toBe(page);
       expect(page).toHaveValue("Initial input");

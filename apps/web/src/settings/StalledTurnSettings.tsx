@@ -19,7 +19,7 @@ export function StalledTurnSettings({
     <SettingsSection title="Stalled turns">
       <div className="setgroup">
         <SettingRow
-          description="Notices a turn whose provider sends nothing for this long outside a running tool call, and ends it under Strict."
+          description="Notices a turn whose provider goes silent this long, and Strict ends it."
           focused={focusedSetting === settingId("stalled-turn-limit")}
           label="Stalled-turn limit"
           scope="host"
@@ -65,7 +65,7 @@ export function StalledTurnSettings({
             />
           </SettingRow>
           <SettingRow
-            description="Stops background work, such as a dev server, once its thread has had no turn for this long."
+            description="Stops a dev server and the like when its thread is quiet this long."
             focused={focusedSetting === settingId("background-session-idle-limit")}
             label="Background work limit"
             scope="host"

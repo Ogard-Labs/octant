@@ -211,11 +211,6 @@
   font: inherit;
 }
 
-/* The Inbox is where a finished thread is dealt with, so its action shows. */
-.inbox-finished__item .settle-thread {
-  opacity: 1;
-}
-
 /* An assigned-work row is the Issues and Pull requests row (work-list.css):
    the state glyph, the title over one meta line, the number at the trailing
    edge, and a fixed slot for the unseen dot on the title line, so reading an

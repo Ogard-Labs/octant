@@ -4,7 +4,10 @@ import {
   type AgentRunClient,
   type AgentRunParentSummaryResponse,
 } from "@octant/client-runtime/agent-run-client";
-import { ASK_PRESENTATION, type AskPresentationState } from "@octant/theme/status-presentation";
+import {
+  NEEDS_YOU_PRESENTATION,
+  type AskPresentationState,
+} from "@octant/theme/status-presentation";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { ComposerInput } from "../composer/ComposerInput";
 import type { ComposerNoticeItem } from "../composer/ComposerNotice";
@@ -377,10 +380,12 @@ export function SubagentThread(props: {
           {asks === undefined ? (
             <SubagentStatusIcon lifecycleStatus={lifecycle} />
           ) : (
-            <StatusMark state={ASK_PRESENTATION[asks]} />
+            <StatusMark state={NEEDS_YOU_PRESENTATION[asks]} />
           )}
           <span className="subagent-thread__state">
-            {asks === undefined ? subagentStatusWord(lifecycle) : ASK_PRESENTATION[asks].label}
+            {asks === undefined
+              ? subagentStatusWord(lifecycle)
+              : NEEDS_YOU_PRESENTATION[asks].label}
           </span>
           {facts.length === 0 ? null : <span>· {facts.join(" · ")}</span>}
         </p>

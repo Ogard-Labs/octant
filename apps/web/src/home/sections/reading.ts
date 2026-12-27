@@ -71,6 +71,8 @@ export interface HomeRow {
   readonly onOpen?: () => void;
   /** The row's own controls at its end, beside the part that opens it. */
   readonly controls?: ReactNode;
+  /** The controls only repeat or follow on from opening the row, so they show while it is in hand. */
+  readonly quietControls?: true;
   /** Pull request identity for the shared right-click and More menu. */
   readonly pullRequest?: {
     readonly identity: PullRequestIdentity;

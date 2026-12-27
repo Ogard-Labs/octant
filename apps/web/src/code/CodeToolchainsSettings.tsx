@@ -299,7 +299,7 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
   return (
     <>
       <SettingsSection
-        description="Octant detects installed language servers on your PATH without auto-installing anything. Project tooling servers still ask for checkout approval before starting."
+        description="The language servers on your PATH. Nothing is installed, and a Project's own servers ask before they start."
         title="Language servers"
       >
         <div className="setgroup" id="code-toolchains-language-servers">
@@ -444,7 +444,7 @@ export function CodeToolchainsSettings(props: CodeToolchainsSettingsProps) {
       </SettingsSection>
 
       <SettingsSection
-        description="Detected debug adapters run inside the checkout sandbox and ask for configuration confirmation before starting."
+        description="They run inside the checkout's sandbox and ask before they start."
         title="Debug adapters"
       >
         <div className="setgroup" id="code-toolchains-debug-adapters">

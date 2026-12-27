@@ -114,7 +114,7 @@ describe("ProtectedFilesSettings", () => {
     expect(sentence?.querySelectorAll(".protected-files__path")).toHaveLength(1);
     expect(within(row).getByTitle(paths[0] ?? "")).toBeVisible();
     expect(sentence?.textContent).toContain(", +3\u00a0more");
-    await user.click(within(row).getByText("More"));
+    await user.click(within(row).getByLabelText(/^More about/));
     const all = within(row).getByRole("list", {
       name: "Paths Keychains and password vaults covers",
     });

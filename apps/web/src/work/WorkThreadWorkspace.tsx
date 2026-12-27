@@ -103,7 +103,7 @@ import {
   strictKeptSentence,
 } from "@octant/domain";
 import {
-  ASK_PRESENTATION,
+  NEEDS_YOU_PRESENTATION,
   THREAD_STATUS_PRESENTATION,
   type AskPresentationState,
   type StatusPresentation,
@@ -842,7 +842,7 @@ function workTurnHeld(
     return THREAD_STATUS_PRESENTATION.limited;
   }
   return heldOn !== undefined && turnHeaderOutcome(turn) === "running"
-    ? ASK_PRESENTATION[heldOn]
+    ? NEEDS_YOU_PRESENTATION[heldOn]
     : undefined;
 }
 

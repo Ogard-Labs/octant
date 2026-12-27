@@ -1927,7 +1927,7 @@ describe("ProjectSidebarSection activity view", () => {
     }
   });
 
-  it("shows Asks and Done on the rows of a list without headings and keeps permission requests distinct in their name", () => {
+  it("says Needs you and Finished on the rows of a list without headings and keeps permission requests distinct in their name", () => {
     window.localStorage.clear();
     try {
       render(
@@ -1970,16 +1970,16 @@ describe("ProjectSidebarSection activity view", () => {
       expect(screen.getByText("Threads")).toBeVisible();
       expect(
         within(screen.getByRole("button", { name: /Pick one.*Needs you: input/ })).getByText(
-          "Asks",
+          "Needs you",
         ),
       ).toBeVisible();
       expect(
         within(
           screen.getByRole("button", { name: /Approve access.*Needs you: permission/ }),
-        ).getByText("Asks"),
+        ).getByText("Needs you"),
       ).toBeVisible();
-      // Done, never Settled: nobody has put the thread aside.
-      expect(screen.getByRole("button", { name: /Check work/ })).toHaveTextContent("Done");
+      // Finished, never Settled: nobody has put the thread aside.
+      expect(screen.getByRole("button", { name: /Check work/ })).toHaveTextContent("Finished");
       for (const name of [/Pick one/, /Check work/]) {
         const row = screen.getByRole("button", { name });
         expect(row.querySelector(".sidebar-navigation__thread-state-time")).toBeNull();
@@ -2032,12 +2032,12 @@ describe("ProjectSidebarSection activity view", () => {
       expect(row.querySelector(".sidebar-navigation__thread-age")).not.toBeNull();
       expect(row).toHaveAccessibleName(expect.stringContaining("Finished"));
 
-      // With no heading to say it, the row says it in its own short word.
+      // With no heading to say it, the row says it itself.
       rerender(section(false));
       expect(screen.queryByRole("heading", { name: /^Finished/ })).not.toBeInTheDocument();
       const flat = screen.getByRole("button", { name: /Check work/ });
       expect(flat.querySelector(".sidebar-navigation__thread-state-word")).toHaveTextContent(
-        "Done",
+        "Finished",
       );
       expect(flat).toHaveAccessibleName(expect.stringContaining("Finished"));
     } finally {
@@ -2045,6 +2045,49 @@ describe("ProjectSidebarSection activity view", () => {
       window.sessionStorage.clear();
     }
   });
+
+  it.each([
+    ["approval", "Permission"],
+    ["user-input", "Input"],
+  ] as const)(
+    "says what is asked on a row under the Needs you heading: %s",
+    (awaitingKind, word) => {
+      window.localStorage.clear();
+      try {
+        render(
+          <ProjectSidebarSection
+            archivedProjects={[]}
+            availabilityByProject={new Map()}
+            onArchive={vi.fn()}
+            onMove={vi.fn()}
+            onProjectOpen={vi.fn()}
+            onReorder={vi.fn()}
+            onRestore={vi.fn()}
+            onSelectThread={vi.fn()}
+            projects={[chatProjectA]}
+            statusHeadings
+            threads={[
+              {
+                projectId: String(chatProjectA.id),
+                threadId: "ask",
+                title: "Pick one",
+                activity: "attention",
+                awaitingKind,
+                updatedAt: "2026-08-14T14:00:00.000Z",
+              },
+            ]}
+          />,
+        );
+        const group = screen.getByRole("region", { name: "Needs you" });
+        const row = within(group).getByRole("button", { name: /Pick one.*Needs you/ });
+        expect(row.querySelector(".sidebar-navigation__thread-state")).toHaveTextContent(
+          new RegExp(`^${word}$`),
+        );
+      } finally {
+        window.localStorage.clear();
+      }
+    },
+  );
 
   it("keeps a counted Working group reachable from the flat list by keyboard", () => {
     window.localStorage.clear();
@@ -2125,8 +2168,9 @@ describe("ProjectSidebarSection activity view", () => {
       const lastIdle = screen.getByRole("button", { name: /Estimate app rebrand effort/ });
       const shelf = screen.getByRole("button", { name: /^Working 2/ });
       const active = screen.getByRole("button", { name: /Update AuroraDocs logos/ });
-      // Under Working the row draws its moving dot; its name says the word.
-      expect(active.querySelector(".sidebar-navigation__thread-live")).not.toBeNull();
+      expect(active.querySelector(".sidebar-navigation__thread-state")).toHaveTextContent(
+        /^Working$/,
+      );
       expect(active).toHaveAccessibleName(/Working/);
       expect(screen.getByRole("button", { name: /Check the pull request/ })).toHaveTextContent(
         "Waiting",
@@ -4479,8 +4523,8 @@ describe("ProjectSidebarSection row property visibility", () => {
     expect(treeRow.querySelector('[data-line="bottom"]')).toBeNull();
     await chooseArrangement(user, "List");
     const row = screen.getByRole("button", { name: /Planning/ });
-    expect(row.querySelector('[data-line="top"]')).toHaveTextContent(/Planning.*2h/);
-    expect(row.querySelector('[data-line="middle"]')).toHaveTextContent(/octant.*2.*#12/);
+    expect(row.querySelector('[data-line="top"]')).toHaveTextContent(/^Planning$/);
+    expect(row.querySelector('[data-line="middle"]')).toHaveTextContent(/octant.*2.*#12.*2h$/);
     expect(row.querySelector('[data-line="bottom"]')).toBeNull();
     expect(row).not.toHaveTextContent("Studio");
     expect(within(row).getByText("#12").closest("[data-forge-state]")).toHaveAttribute(

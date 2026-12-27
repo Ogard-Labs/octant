@@ -137,7 +137,7 @@ function EarlierThreadKindSettings(props: ThreadsSettingsProps) {
   );
   const showWork = (
     <SettingRow
-      description="They work in one folder, and hidden ones stay saved with their Projects."
+      description="Threads that work in one folder, which stay saved while hidden."
       focused={focusedSetting === settingId("enable-work")}
       label="Show folder threads"
       scope="app"
@@ -233,14 +233,14 @@ const SETTLE_RULE_ROWS = [
     key: "whenPullRequestClosesUnmerged",
     field: "closed",
     label: "When its pull request closes without merging",
-    description: "An agent that replaces its pull request can be settled before the new one opens.",
+    description: "May settle an agent that is replacing its pull request.",
   },
   {
     settingId: "keep-with-open-pr",
     key: "keepWithOpenPullRequest",
     field: "keepOpen",
     label: "Keep threads that have an open pull request",
-    description: "Keeps a quiet one from settling, though you can still settle it yourself.",
+    description: "You can still settle one yourself.",
   },
 ] as const;
 
@@ -365,7 +365,7 @@ export function SettledThreadSettings({
         ))}
         <SettingRow
           dependent={props.settings.putAwayThreadsWhenDone ? "active" : "inactive"}
-          description="A queued follow-up, a wake-up or a waiting automation keeps a thread open."
+          description="Queued follow-ups, wake-ups and automations keep a thread open."
           focused={focusedSetting === settingId("put-away-when-inactive")}
           label="Settle after no activity"
           scope="host"

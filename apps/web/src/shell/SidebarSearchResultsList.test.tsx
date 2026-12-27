@@ -44,18 +44,22 @@ describe("a search result's state", () => {
     );
   };
 
-  it("draws the row's own short word and keeps the longer words in its name and tooltip", () => {
+  it("draws the row's own word and keeps the longer words in its name and tooltip", () => {
     drawn({ activity: "attention", awaitingKind: "approval", updatedAt: minutesAgo(5) });
-    expect(screen.getByText("Asks").closest("[aria-hidden='true']")).not.toBeNull();
+    expect(screen.getByText("Needs you").closest("[aria-hidden='true']")).not.toBeNull();
     expect(screen.getByTitle("Needs you: permission")).toBeVisible();
     expect(screen.getByTitle("Needs you: permission").querySelector("svg")).not.toBeNull();
     expect(screen.getByRole("option", { name: /Needs you: permission/ })).toBeVisible();
   });
 
-  it("keeps the time beside a state that counts one", () => {
+  it("puts the state under the title, before the Project, and the time at that line's end", () => {
     drawn({ activity: "working", startedAt: minutesAgo(9) });
-    // The moving dot and the time are drawn; the words are for a screen reader.
-    expect(screen.getByTitle("Working 9m")).toHaveTextContent(/^9mWorking 9m$/);
+    const place = screen.getByTitle("Working 9m").parentElement;
+    expect(place?.firstElementChild).toBe(screen.getByTitle("Working 9m"));
+    expect(place).toHaveTextContent(/Octant9m$/);
+    expect(screen.getByText("Fix composer focus").parentElement).toHaveTextContent(
+      /^Fix composer focus$/,
+    );
   });
 });
 

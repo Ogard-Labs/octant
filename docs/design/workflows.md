@@ -1882,7 +1882,9 @@ workflow client over `/api/workflows`.
   run?", "Ends the run. Nothing more of it runs.", with a destructive **Stop run**
   and **Cancel**. Reauthorize opens the sheet below. A paused run fills
   exactly one button, the first action the table above lists for its reason
-  (Continue where it is offered), and outlines the rest. Stop run stands last,
+  (Continue where it is offered), and outlines the rest. On a run that only goes on,
+  or waits for its question, Stop run is an outlined button at the head's end,
+  and the run has no row of buttons; on a paused run it stands last,
   apart from them and a `ghost`, whatever order the host lists; it is never
   filled, so a pause that offers it alone fills none. An open question is answered in place with one of its
   choices, and the first choice is the filled one; a choice that needs a reason asks for it. An open signal wait
@@ -1892,7 +1894,7 @@ workflow client over `/api/workflows`.
   links to its pinned PR when resolved. A `limit` pause links to the limit in
   Settings, and offers Stop run alone at the maximum.
 - **Definitions.** The files are a page table as well: Workflow, State and Last
-  run, with each file's buttons at the row's end and one line under the table
+  run, with one button at the row's end and one line under the table
   that says where the files live. Last run is the age of the newest run among
   the latest page of runs, and a dash for a file with none there.
   A file Octant cannot use reads Invalid with a short reason
@@ -1900,9 +1902,12 @@ workflow client over `/api/workflows`.
   Octant does not follow), "File too large" (past the size Octant
   reads), "File unreadable" and "File is not text". A folder
   that cannot be listed says why in the empty state instead. The page shows no
-  further line for a file, so these words are the whole message. Each file shows its state and the action it allows: Review for
-  a file that needs review or changed since review, and Start, Review and
-  Disable for an enabled one. Review stays available so the person can pick up
+  further line for a file, so these words are the whole message. Each file shows its state and its next step as one outlined
+  button: Review for a file that needs review or changed since review, Start for
+  an enabled one, Review again for a disabled one. The rest (Review, Triggers,
+  **Disable…**) waits in the row's "…" menu, whose place is kept on a row without
+  one so the buttons end on one line (maintainer decision, 2026-12-27: three buttons
+  on a row read before the workflow's name). Review stays available so the person can pick up
   an edited Project action without revoking active runs. Review opens a sheet
   that leads with what the workflow may do, in sentences: its description,
   each kind of call site as a count ("Starts an agent turn from 2 places in

@@ -431,6 +431,27 @@
   --octant-dialog-width: var(--oct-dialog-md);
 }
 
+/* The steps to a client ID wait under its field: over the form they were a
+   block of text to read before the first choice. */
+.cloud-document-client-help > ol {
+  display: grid;
+  gap: var(--oct-space-1);
+  margin: var(--oct-space-2) 0 0;
+  padding-inline-start: var(--oct-space-5);
+  color: var(--oct-muted);
+  font-size: var(--oct-text-detail);
+  line-height: var(--oct-leading-body);
+  list-style: decimal;
+}
+
+.cloud-document-client-help__uri {
+  color: var(--oct-fg);
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-xs);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
 /* Keybindings: the search leads the list it filters. */
 .settings-view .keybinding-settings__search {
   width: 100%;

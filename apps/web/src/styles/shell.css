@@ -1469,10 +1469,10 @@ html[data-octant-density="compact"]
   --thread-row-inset: var(--oct-space-1);
 }
 
-/* The Project's mark on a row is a 12px tile; the glyphs on the line are 16px.
-   Its two letters are decoration beside the name that follows them. */
+/* The Project's mark on a row is as tall as the glyphs on its line. Its two
+   letters are decoration beside the name that follows them. */
 :is(.sidebar-navigation__thread-context, .sidebar-navigation__thread-line) {
-  --project-mark-size: 12;
+  --project-mark-size: 16;
 }
 
 .sidebar-navigation__thread-copy {
@@ -1856,22 +1856,21 @@ html[data-octant-density="compact"]
   gap: var(--oct-space-2);
 }
 
-/* The state in a word and its mark ends the second line where the provider's
-   mark otherwise stands, in the state's colour: the only place a row spends
-   colour besides the Project's mark. The word and the row's name carry the
-   state, so the colour is never the only signal. Waiting and a snooze that
-   ended stay in the muted ink of a time. A state word is the one 500 weight
-   that is not on the strong ink. A custom layout's labelled time-and-status
-   field draws the same way, in its own slot. */
+/* The state is its mark in its tone and its word. The word takes the state's
+   ink only where something waits on the person or went wrong (Needs you,
+   Limited, Failed); a running or finished turn keeps the ink of the line, so
+   a list of them stays quiet. The word and the row's name carry the state, so
+   the colour is never the only signal. In a layout the state opens the second
+   line and the time closes it; without one the word ends that line where the
+   provider's mark otherwise stands. */
 .sidebar-navigation__thread-state,
 .sidebar-navigation__thread-word {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: var(--oct-space-1);
+  gap: var(--oct-icon-gap);
   margin-inline-start: auto;
   color: var(--oct-meta);
-  font-weight: var(--oct-weight-medium);
 }
 
 .sidebar-navigation__thread-state {
@@ -1884,13 +1883,60 @@ html[data-octant-density="compact"]
 /* A custom row layout can stand the state or the age on a quiet line. There
    it takes that line's height: the title's 20px would make an 18px line 20px
    and the row two pixels taller than its neighbours. */
-:is(.sidebar-navigation__thread-context, .sidebar-navigation__thread-detail)
+:is(
+    .sidebar-navigation__thread-context,
+    .sidebar-navigation__thread-detail,
+    .sidebar-navigation__thread-end
+  )
   :is(.sidebar-navigation__thread-state, .sidebar-navigation__thread-age) {
   line-height: var(--thread-line-context);
 }
 
-/* The labelled state's mark and word, which take the state's ink; the time
-   after them stays a time. */
+/* A line the state leads: its chips in a run that lets whole chips leave from
+   its end, then the provider's mark and the time, which stay. */
+.sidebar-navigation__thread-led {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--oct-space-2);
+}
+
+.sidebar-navigation__thread-led
+  > :is(.sidebar-navigation__thread-context, .sidebar-navigation__thread-detail) {
+  flex: 1 1 0;
+}
+
+.sidebar-navigation__thread-end {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--oct-space-2);
+  margin-inline-start: auto;
+  color: var(--oct-meta);
+  font-size: var(--oct-type-meta);
+  line-height: var(--thread-line-context);
+}
+
+/* Most times are two or three characters, so the marks before them stand in
+   one column down the list. */
+.sidebar-navigation__thread-end .sidebar-navigation__thread-age {
+  min-width: 3ch;
+  text-align: end;
+}
+
+/* The time ends the line, so no row keeps a place for a mark it has not got. */
+.sidebar-navigation__thread-end > .sidebar-navigation__thread-provider:empty {
+  display: none;
+}
+
+/* The state stands apart from where the thread lives. */
+.sidebar-navigation__thread-state[data-leads="true"]:not(:last-child)::after {
+  margin-inline-start: calc(var(--oct-space-2) - var(--oct-icon-gap));
+  color: var(--oct-meta);
+  content: "·";
+}
+
+/* The labelled state's mark and word; the time after them stays a time. */
 .sidebar-navigation__thread-state-word {
   display: inline-flex;
   align-items: center;
@@ -1899,22 +1945,6 @@ html[data-octant-density="compact"]
 
 .sidebar-navigation__thread-state-time {
   color: var(--oct-meta);
-  font-weight: var(--oct-weight-regular);
-}
-
-/* A running turn: a dot before its time. A border, so forced colours keep it. */
-.sidebar-navigation__thread-live {
-  width: 0;
-  height: 0;
-  flex: none;
-  margin-inline-end: 2px;
-  border: 4px solid var(--octant-accent);
-  border-radius: var(--oct-radius-pill);
-}
-
-.sidebar-navigation__thread-state-word[data-activity="working"],
-.sidebar-navigation__thread-word[data-activity="working"] {
-  color: var(--oct-in-progress);
 }
 
 .sidebar-navigation__thread-state-word[data-activity="attention"],
@@ -1922,11 +1952,7 @@ html[data-octant-density="compact"]
 .sidebar-navigation__thread-word[data-activity="attention"],
 .sidebar-navigation__thread-word[data-activity="limited"] {
   color: var(--octant-warning-text);
-}
-
-.sidebar-navigation__thread-state-word[data-activity="unread"],
-.sidebar-navigation__thread-word[data-activity="unread"] {
-  color: var(--oct-success-fg);
+  font-weight: var(--oct-weight-medium);
 }
 
 /* A failed turn takes the danger ink the theme gives its negative tone, so it
@@ -1934,6 +1960,7 @@ html[data-octant-density="compact"]
 .sidebar-navigation__thread-state-word[data-activity="failed"],
 .sidebar-navigation__thread-word[data-activity="failed"] {
   color: var(--oct-danger-fg);
+  font-weight: var(--oct-weight-medium);
 }
 
 /* On the open row's fill and under a press, the danger ink alone measured
@@ -2073,12 +2100,32 @@ html[data-octant-density="compact"]
   container: thread-row / inline-size;
 }
 
-@container thread-row (max-width: 190px) {
+/* A list at its usual width has room for the state, the Project, linked work and
+   the time. The provider's mark comes back when the list is widened. */
+@container thread-row (max-width: 260px) {
+  .sidebar-navigation__thread-led:has(
+      .sidebar-navigation__thread-state,
+      .sidebar-navigation__thread-pr,
+      .sidebar-navigation__thread-count[data-count="issue-key"]
+    )
+    .sidebar-navigation__thread-provider {
+    display: none;
+  }
+}
+
+@container thread-row (max-width: 212px) {
   .project-nav[data-activity-feed]
     .sidebar-navigation__thread-context:has(> .sidebar-navigation__thread-pr)
     > .sidebar-navigation__thread-project-icon
     + .sidebar-navigation__thread-project {
     display: none;
+  }
+}
+
+@container thread-row (max-width: 190px) {
+  .project-nav[data-activity-feed]
+    .sidebar-navigation__thread-context:has(> .sidebar-navigation__thread-pr) {
+    gap: var(--oct-space-1);
   }
 }
 

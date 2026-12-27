@@ -23,7 +23,7 @@ export function ComposerSendKeySettings(props: { readonly focused: boolean }) {
   const other = composerSendHints("mod-enter", "\n", apple, keybindings).other;
   return (
     <SettingRow
-      description={`While ${modEnter} sends, ${enter} starts a new line${other === undefined ? "" : `, and ${other} sends the other way`}.`}
+      description={`With ${modEnter}, ${enter} starts a new line${other === undefined ? "" : ` and ${other} sends the other way`}.`}
       focused={props.focused}
       label="Send with"
       scope="app"

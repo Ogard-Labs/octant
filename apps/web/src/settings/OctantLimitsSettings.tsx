@@ -193,8 +193,7 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
           key: "messageWakeRounds",
           id: "message-wake-rounds",
           label: "Rounds of replies that wake",
-          description:
-            "How many times threads may answer each other before a message waits for the next turn instead of starting one.",
+          description: "Then a message between threads waits for the next turn.",
           defaultValue: DEFAULT_COORDINATOR_ROUNDS,
           max: MAX_COORDINATOR_ROUNDS,
         },
@@ -309,8 +308,7 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
           key: "followUpLatenessLimitHours",
           id: "follow-up-lateness-limit",
           label: "Latest a follow-up still runs",
-          description:
-            "How many hours late a follow-up still runs when this computer was asleep or its thread was busy.",
+          description: "When this computer was asleep or the thread was busy.",
           more: "A follow-up later than that is recorded as missed.",
           suffix: "hr",
           unit: "hours",
@@ -321,8 +319,7 @@ const SECTIONS: ReadonlyArray<{ readonly title: string; readonly rows: ReadonlyA
           key: "toolingCommandConfirmMinutes",
           id: "tooling-command-confirm",
           label: "Time to run a shown provider command",
-          description:
-            "How long Run this command once stays available after MCP & Connectors shows a Claude Code or Codex command.",
+          description: "How long Run this command once stays after a command is shown.",
           more: "A secret held for the command is deleted when the time runs out.",
           suffix: "min",
           unit: "minutes",
@@ -381,8 +378,7 @@ const COORDINATORS_PER_PROJECT: LimitRow = {
   key: "coordinatorsPerProject",
   id: "coordinators-per-project",
   label: "Coordinators per Project",
-  description:
-    "Counts the one that surveys the board, and lowering it stops none that already exist.",
+  description: "Counts the one that surveys the board, and lowering it stops none.",
   defaultValue: MAX_COORDINATORS_PER_PROJECT,
   max: MAX_COORDINATORS_PER_PROJECT_SETTING,
 };
@@ -392,7 +388,7 @@ const AGENT_WAIT_ROWS: ReadonlyArray<LimitRow> = [
     key: "childRunWaitLimitSeconds",
     id: "child-run-wait-limit",
     label: "Longest wait for an agent",
-    description: "How long one call may wait before the thread hears the agent is still working.",
+    description: "Then the thread hears that the agent is still working.",
     suffix: "s",
     unit: "seconds",
     defaultValue: DEFAULT_CHILD_RUN_WAIT_LIMIT_SECONDS,
@@ -402,8 +398,7 @@ const AGENT_WAIT_ROWS: ReadonlyArray<LimitRow> = [
     key: "siblingThreadWaitLimitSeconds",
     id: "sibling-thread-wait-limit",
     label: "Longest wait for another thread",
-    description:
-      "A provider may end the call sooner, as Claude Code does after about eleven minutes.",
+    description: "A provider may end it sooner, as Claude Code does after 11 minutes.",
     suffix: "s",
     unit: "seconds",
     defaultValue: DEFAULT_SIBLING_THREAD_WAIT_LIMIT_SECONDS,
@@ -416,8 +411,7 @@ const PICK_ELEMENT_ROWS: ReadonlyArray<LimitRow> = [
     key: "pickComponentPropertyReads",
     id: "pick-component-property-reads",
     label: "Property reads per picked element",
-    description:
-      "How many of its objects the Browser may list to find the component before it adds the element alone.",
+    description: "Past this many, the element is added without its component.",
     defaultValue: DEFAULT_PICK_COMPONENT_PROPERTY_READS,
     max: MAX_PICK_COMPONENT_PROPERTY_READS_SETTING,
   },
@@ -425,8 +419,7 @@ const PICK_ELEMENT_ROWS: ReadonlyArray<LimitRow> = [
     key: "pickComponentDepth",
     id: "pick-component-depth",
     label: "Objects deep per picked element",
-    description:
-      "How far the Browser may follow them to find the component before it adds the element alone.",
+    description: "Past this depth, the element is added without its component.",
     defaultValue: DEFAULT_PICK_COMPONENT_DEPTH,
     max: MAX_PICK_COMPONENT_DEPTH_SETTING,
   },
@@ -667,8 +660,8 @@ export function AgentAutomationSettings(props: LimitSettingsProps) {
     <SettingsSection title="Automations">
       <div className="setgroup">
         <SettingRow
-          description="Off, one an agent suggests waits for you to turn it on, while one you asked for starts enabled."
-          more="Below Full access a suggested one starts paused, or asks with a card under Strict. Outside content does the same, unless the thread runs at Full access with this on."
+          description="Off, one an agent suggests waits for you to turn it on."
+          more="One you asked for starts enabled either way. Below Full access a suggested one starts paused, or asks with a card under Strict. Outside content does the same, unless the thread runs at Full access with this on."
           focused={props.focusedSetting === settingId("agent-routines-start-active")}
           label="Start agent-created automations active at Full access"
           scope="host"
@@ -683,7 +676,7 @@ export function AgentAutomationSettings(props: LimitSettingsProps) {
           />
         </SettingRow>
         <SettingRow
-          description="Off, it is created at once with the access of the turn that set it up, except under Strict, where it waits for you."
+          description="Off, it starts at once with that turn's access, except under Strict."
           focused={props.focusedSetting === settingId("agent-in-thread-routines-card")}
           label="Confirm automations an agent repeats in its own thread"
           scope="host"

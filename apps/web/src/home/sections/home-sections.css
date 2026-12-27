@@ -121,13 +121,6 @@
   color: var(--oct-in-progress);
 }
 
-.home-section__row-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--oct-accent);
-}
-
 .home-section__row-glyph[data-tone="positive"]:not([data-forge-state]) {
   color: var(--oct-success-fg);
 }
@@ -166,10 +159,19 @@
   gap: var(--oct-space-3);
 }
 
-.home-section__row-where {
+.home-section__row-where,
+.home-section__row-project {
   overflow: hidden;
   min-width: 0;
   text-overflow: ellipsis;
+}
+
+.home-section__row-project .project-named {
+  --project-mark-size: 16;
+}
+
+.home-section__row-project .project-named > :is(.project-mark, .project-icon) {
+  margin-inline-end: var(--oct-space-2);
 }
 
 .home-section__row-number,
@@ -186,9 +188,9 @@
 
 /* Beside the work a row has room for its title and one short fact: the number
    it goes by, else its age. */
-@container home-section (width < 30rem) {
+@container home-section (width < 38rem) {
   .home-section__row[data-lines="one"]
-    :is(.home-section__row-where, .home-section__row-when[data-after]) {
+    :is(.home-section__row-where, .home-section__row-project, .home-section__row-when[data-after]) {
     display: none;
   }
 
@@ -288,6 +290,34 @@
 @media (hover: none) {
   .home-section__more {
     opacity: 1;
+  }
+}
+
+/* A button that only repeats what pressing the row does, or a step on from it,
+   shows while the row is in hand, over the end of its words. */
+@media (hover: hover) {
+  .home-section__row[data-quiet] {
+    > .home-section__face {
+      grid-column: 1 / -1;
+
+      > .home-section__text {
+        grid-column: 2 / -1;
+      }
+    }
+
+    > .home-section__end {
+      position: absolute;
+      inset-inline-end: var(--oct-space-2);
+    }
+
+    &:not(:hover, :focus-within) > .home-section__end {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    &:is(:hover, :focus-within) .home-section__text {
+      padding-inline-end: 88px;
+    }
   }
 }
 

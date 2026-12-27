@@ -2560,7 +2560,7 @@ describe("CodeThreadWorkspace", () => {
     );
 
     expect(
-      screen.getByText("Permission · Plan access cannot approve tools.").closest('[role="status"]'),
+      screen.getByText("Needs you · Plan access cannot approve tools.").closest('[role="status"]'),
     ).toBeVisible();
     expect(screen.getByRole("button", { name: "Allow once" })).toBeVisible();
   });
@@ -2591,7 +2591,7 @@ describe("CodeThreadWorkspace", () => {
       />,
     );
     expect(
-      within(screen.getByRole("article", { name: "Assistant message" })).getByText("Permission"),
+      within(screen.getByRole("article", { name: "Assistant message" })).getByText("Needs you"),
     ).toBeVisible();
     expect(screen.queryByText("Working")).not.toBeInTheDocument();
     expect(document.querySelector(".turn-live-line")).toBeNull();
@@ -2625,8 +2625,8 @@ describe("CodeThreadWorkspace", () => {
     );
     expect(screen.getByRole("group", { name: "Provider approval" })).toBeVisible();
     const reply = within(screen.getByRole("article", { name: "Assistant message" }));
-    expect(reply.getByText("Permission")).toBeVisible();
-    expect(reply.queryByText("Input")).not.toBeInTheDocument();
+    // The shield of a permission, not the question mark of the one behind it.
+    expect(reply.getByRole("status").querySelector("svg.octant-icon-shield")).not.toBeNull();
   });
 
   it("folds inline reasoning in Code history while leaving the answer readable", async () => {

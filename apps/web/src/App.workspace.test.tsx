@@ -142,6 +142,10 @@ async function openQuickDockTool(
   else await openFromPanelAdd(user, tool);
 }
 
+/** Environment beside an open tool: one line over the thread, folded until pressed. */
+const environmentLine = () =>
+  screen.findByRole("button", { name: /^Environment/, expanded: false });
+
 /** The Code thread's Browser with a live page, as the host reads it. */
 function liveBrowserSnapshot(contextId: string) {
   return {
@@ -826,7 +830,7 @@ describe("App", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("keeps Environment in a roomy thread pane when the person opens a tool beside it", async () => {
+  it("folds Environment to one line over the thread when the person opens a tool beside it", async () => {
     window.localStorage.clear();
     const user = userEvent.setup();
     render(
@@ -858,10 +862,17 @@ describe("App", () => {
     // Alone it takes no column: the stage is one column wide.
     const shell = document.querySelector(".shell-frame");
     expect(shell).not.toHaveClass("shell--wide-context-open");
-    // Asking for the picker now keeps the inspector in its own column.
+    // A tool beside the thread takes the room: the inspector folds to one line.
     await openFromPanelAdd(user, "Files");
     const files = await screen.findByRole("region", { name: "Files" });
     expect(shell).toHaveClass("shell--wide-context-open");
+    const line = await environmentLine();
+    expect(pane.contains(line)).toBe(true);
+    expect(card).not.toBeVisible();
+    expect(environmentButton()).toHaveAttribute("aria-pressed", "true");
+    // Pressing the line opens the same card over the thread.
+    await user.click(line);
+    expect(line).toHaveAttribute("aria-expanded", "true");
     expect(screen.getByRole("region", { name: "Environment" })).toBe(card);
     expect(pane.contains(card)).toBe(true);
     expect(files.contains(card)).toBe(false);
@@ -912,7 +923,7 @@ describe("App", () => {
     await user.click(paneHeaderButton("Show side panel"));
     expect(await screen.findByRole("region", { name: "Files" })).toBeVisible();
     expect(shell).toHaveClass("shell--wide-context-open");
-    expect(screen.getByRole("region", { name: "Environment" })).toBeVisible();
+    expect(await environmentLine()).toBeVisible();
 
     // Hidden with the card open, the card's button shows the card alone again.
     await user.click(screen.getByRole("button", { name: "Hide side panel" }));
@@ -3117,6 +3128,7 @@ describe("App", () => {
 
     // 2. From Environment -> opens #13 as a second side-panel tab beside #12.
     await user.click(screen.getByRole("button", { name: "Environment" }));
+    await user.click(await environmentLine());
     const environment = await screen.findByRole("region", { name: "Environment" });
     const envPr13 = await within(environment).findByRole("button", {
       name: /Pull request 13, Second thread pull request/,
@@ -4033,21 +4045,21 @@ describe("App", () => {
     await screen.findByRole("region", { name: "Workspace pane: Controller foundation" });
     await openFromPanelAdd(user, "Files");
     await user.click(environmentButton());
-    await screen.findByRole("region", { name: "Environment" });
+    const line = await environmentLine();
     expect(screen.getByRole("region", { name: "Files" })).toBeVisible();
 
-    // Environment is a card over the thread, never a tab: its menu has
+    // Environment is a line over the thread, never a tab: its menu has
     // nothing to arrange and only closes it, and the panel stays as it is.
     await user.pointer({ target: environmentButton(), keys: "[MouseRight]" });
     const close = await screen.findByRole("menuitem", { name: "Close Environment" });
     expect(screen.queryByRole("menuitem", { name: "Move to bottom panel" })).toBeNull();
     await user.click(close);
-    await waitFor(() => expect(screen.queryByRole("region", { name: "Environment" })).toBeNull());
+    await waitFor(() => expect(line).not.toBeInTheDocument());
     expect(environmentButton()).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByRole("region", { name: "Files" })).toBeVisible();
   });
 
-  it("opens each tool as a tab and shows the one in front, with Environment a card apart from them", async () => {
+  it("opens each tool as a tab and shows the one in front, with Environment a line apart from them", async () => {
     window.localStorage.clear();
     const user = userEvent.setup();
     render(
@@ -4088,8 +4100,9 @@ describe("App", () => {
     await user.click(within(panelTabs()).getByRole("tab", { name: "Files" }));
     expect(await screen.findByRole("region", { name: "Files" })).toBeVisible();
     expect(screen.queryByRole("region", { name: "Review" })).toBeNull();
-    // Environment is a card over the thread, never a tab, and keeps its
+    // Environment is a line over the thread, never a tab, and keeps its
     // content whatever the panel shows.
+    await user.click(await environmentLine());
     const section = screen.getByRole("region", { name: "Environment" });
     expect(section).toBeVisible();
     expect(

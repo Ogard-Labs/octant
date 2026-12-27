@@ -472,10 +472,10 @@ most 3,000 characters of the reply before it, secrets removed; never files,
 tool output or web pages; one request per decision). Each row's line names
 where the content goes ("What the Judge reviews goes to Team key."), or for
 the second opinion while it is off that nothing is sent, and what is sent
-waits behind the row's More, because the whole account ran four or five
+waits behind the row's details mark, because the whole account ran four or five
 lines beside a select. The section's note is one line (what the jobs are and
 that calls appear in Usage); that no job moves to another account by itself
-waits behind the first row's More, since four lines of note stood over the
+waits behind the first row's details mark, since four lines of note stood over the
 rows where a section has one. Rationale for "off until
 chosen": a second opinion from the thread's own model would only agree with
 itself, and sending a decision's text to a provider the person did not pick is

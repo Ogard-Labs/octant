@@ -994,38 +994,6 @@ function IssueReader(props: GitHubIssueBrowserProps) {
         <div className="pr-page__list" ref={listPane}>
           {browsing ? (
             <>
-              <div className="pr-page__list-sub">
-                <span className="oct-meta pr-page__list-count">
-                  {/* Nothing was read when every repository refused: "0 issues"
-                      read as a count. */}
-                  {listReady && !(everyRepositoryRefused && rows.length === 0)
-                    ? issueCountCopy(rows.length)
-                    : ""}
-                </span>
-                {scope !== "all" || completed === undefined ? null : (
-                  <span className="oct-meta" role="status">
-                    {completed} of {recents?.length} repositories
-                  </span>
-                )}
-                <div className="pr-page__list-actions">
-                  <WorkListSortMenu
-                    label="Sort issues"
-                    word="Sort"
-                    onValueChange={setSort}
-                    options={sortOptions}
-                    value={sort}
-                    {...(scope === "all"
-                      ? {
-                          grouped,
-                          onGroupedChange: (next: boolean) => {
-                            setGrouped(next);
-                            writeStoredValue(storage, GROUP_STORAGE_KEY, String(next));
-                          },
-                        }
-                      : {})}
-                  />
-                </div>
-              </div>
               <div aria-label="Issue controls" className="surface-toolbar" role="group">
                 <label className="surface-toolbar__search code-project-pull-requests__search github-issue-browser__search">
                   <Search aria-hidden="true" size={16} />
@@ -1038,8 +1006,38 @@ function IssueReader(props: GitHubIssueBrowserProps) {
                     value={search}
                   />
                 </label>
+                <WorkListSortMenu
+                  label="Sort issues"
+                  word="Sort"
+                  onValueChange={setSort}
+                  options={sortOptions}
+                  value={sort}
+                  {...(scope === "all"
+                    ? {
+                        grouped,
+                        onGroupedChange: (next: boolean) => {
+                          setGrouped(next);
+                          writeStoredValue(storage, GROUP_STORAGE_KEY, String(next));
+                        },
+                      }
+                    : {})}
+                />
               </div>
-              {stateChips}
+              <div className="pr-page__list-line">
+                {stateChips}
+                <span className="oct-meta pr-page__list-count">
+                  {/* Nothing was read when every repository refused: "0 issues"
+                      read as a count. */}
+                  {listReady && !(everyRepositoryRefused && rows.length === 0)
+                    ? issueCountCopy(rows.length)
+                    : ""}
+                </span>
+              </div>
+              {scope !== "all" || completed === undefined ? null : (
+                <span className="oct-meta" role="status">
+                  {completed} of {recents?.length} repositories
+                </span>
+              )}
               {closedReasonChips}
             </>
           ) : null}

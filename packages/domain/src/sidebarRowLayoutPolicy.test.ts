@@ -2,6 +2,8 @@ import {
   DEFAULT_SIDEBAR_ROW_LAYOUTS,
   DEFAULT_SIDEBAR_ROW_PROPERTIES,
   PROJECT_FIRST_ACTIVITY_ROW_LAYOUT,
+  type SidebarRowLayout,
+  type SidebarRowLayouts,
 } from "@octant/contracts/shell";
 import { describe, expect, it } from "vitest";
 import {
@@ -28,7 +30,7 @@ import {
 } from "./sidebarRowLayoutPolicy";
 
 describe("sidebarRowLayoutPolicy", () => {
-  it("leads with the title and its state, over one line of where the thread lives and what it carries", () => {
+  it("gives the title its whole line, over the state, where the thread lives and what it carries", () => {
     const fresh = resolveSidebarRowLayouts({
       sidebarRowProperties: DEFAULT_SIDEBAR_ROW_PROPERTIES,
       showThreadProviderIcons: true,
@@ -37,17 +39,16 @@ describe("sidebarRowLayoutPolicy", () => {
     expect(fresh.projects).toEqual(DEFAULT_SIDEBAR_ROW_LAYOUTS.projects);
     expect(fresh.activity.lines.top).toEqual([
       { kind: "field", field: "title", display: "one-line" },
-      { kind: "spacer" },
-      { kind: "field", field: "time-and-status", display: "with-label" },
     ]);
     expect(fresh.activity.lines.middle).toEqual([
+      { kind: "field", field: "time-and-status", display: "with-label" },
       { kind: "field", field: "project-icon" },
       { kind: "field", field: "project-name" },
       { kind: "field", field: "environment", display: "icon-and-name" },
       { kind: "field", field: "running-subagents" },
-      { kind: "spacer" },
       { kind: "field", field: "pull-request", display: "icon-and-number" },
       { kind: "field", field: "linked-issues" },
+      { kind: "spacer" },
       { kind: "field", field: "provider" },
     ]);
     expect(fresh.activity.lines.bottom).toEqual([]);
@@ -123,6 +124,70 @@ describe("sidebarRowLayoutPolicy", () => {
     expect(resolved(theirs).activity).toEqual(theirs);
   });
 
+  it("moves the state under the title in a saved copy of a built-in row, and leaves a person's own row alone", () => {
+    const besideTitle = (layout: SidebarRowLayout): SidebarRowLayout => ({
+      ...layout,
+      lines: {
+        ...layout.lines,
+        top: [
+          { kind: "field", field: "title", display: "one-line" },
+          { kind: "spacer" },
+          { kind: "field", field: "time-and-status", display: "with-label" },
+        ],
+        middle: layout.lines.middle.slice(1),
+      },
+    });
+    const resolved = (saved: SidebarRowLayouts) =>
+      resolveSidebarRowLayouts({
+        sidebarRowLayouts: saved,
+        sidebarRowProperties: DEFAULT_SIDEBAR_ROW_PROPERTIES,
+        showThreadProviderIcons: true,
+      });
+    // The list's default kept its linked work after the spacer.
+    const activity = besideTitle(DEFAULT_SIDEBAR_ROW_LAYOUTS.activity);
+    // The Project tree's put its issues before its pull request.
+    const projects = besideTitle(DEFAULT_SIDEBAR_ROW_LAYOUTS.projects);
+    const [computer, terminals, subagents, pullRequest, issues, ...rest] = projects.lines.middle;
+    if (!computer || !terminals || !subagents || !pullRequest || !issues) {
+      throw new Error("The Project tree's row names its linked work.");
+    }
+    const spacer = activity.lines.middle.findIndex((item) => item.kind === "spacer");
+    const saved = {
+      projects: {
+        ...projects,
+        lines: {
+          ...projects.lines,
+          middle: [computer, terminals, subagents, issues, pullRequest, ...rest],
+        },
+      },
+      activity: {
+        ...activity,
+        lines: {
+          ...activity.lines,
+          middle: [
+            ...activity.lines.middle.slice(0, spacer - 2),
+            { kind: "spacer" as const },
+            ...activity.lines.middle.slice(spacer - 2, spacer),
+            ...activity.lines.middle.slice(spacer + 1),
+          ],
+        },
+      },
+    };
+    expect(resolved(saved)).toEqual(DEFAULT_SIDEBAR_ROW_LAYOUTS);
+    const detailed = {
+      projects: sidebarRowLayoutPreset("projects", "detailed"),
+      activity: sidebarRowLayoutPreset("activity", "detailed"),
+    };
+    expect(
+      resolved({
+        projects: besideTitle(detailed.projects),
+        activity: besideTitle(detailed.activity),
+      }),
+    ).toEqual(detailed);
+    const theirs = setSidebarRowTitleDisplay(saved.projects, "two-lines");
+    expect(resolved({ ...saved, projects: theirs }).projects).toEqual(theirs);
+  });
+
   it("derives per-view layouts from legacy row properties when no slot layout was saved", () => {
     const resolved = resolveSidebarRowLayouts({
       sidebarRowProperties: {
@@ -148,7 +213,7 @@ describe("sidebarRowLayoutPolicy", () => {
     expect(sidebarRowLayoutHasField(resolved.activity, "linked-issues")).toBe(true);
     expect(sidebarRowLayoutHasField(resolved.activity, "provider")).toBe(false);
     // A branch enabled before layouts existed stands beside the computer.
-    expect(resolved.activity.lines.middle.slice(0, 2)).toEqual([
+    expect(resolved.activity.lines.middle.slice(1, 3)).toEqual([
       { kind: "field", field: "environment", display: "icon-and-name" },
       { kind: "field", field: "branch", display: "icon-and-name" },
     ]);
@@ -161,14 +226,14 @@ describe("sidebarRowLayoutPolicy", () => {
 
     const movedProjectIconToTop = moveSidebarRowItem(
       start,
-      { zone: "middle", index: 0 },
+      { zone: "middle", index: 1 },
       { zone: "top", index: 0 },
     );
     expect(movedProjectIconToTop.lines.top[0]).toEqual({
       kind: "field",
       field: "project-icon",
     });
-    expect(movedProjectIconToTop.lines.middle[0]).toEqual({
+    expect(movedProjectIconToTop.lines.middle[1]).toEqual({
       kind: "field",
       field: "project-name",
     });
@@ -265,7 +330,7 @@ describe("sidebarRowLayoutPolicy", () => {
       field: "title",
       display: "two-lines",
     });
-    expect(activity.lines.middle[2]).toEqual({
+    expect(activity.lines.middle[3]).toEqual({
       kind: "field",
       field: "environment",
       display: "icon-only",
@@ -322,11 +387,11 @@ describe("sidebarRowLayoutPolicy", () => {
     const shifted = shiftSidebarRowItemInLine(
       resetSidebarRowLayout("activity"),
       "middle",
-      0,
+      1,
       "right",
     );
-    expect(shifted.lines.middle[0]).toEqual({ kind: "field", field: "project-name" });
-    expect(shifted.lines.middle[1]).toEqual({ kind: "field", field: "project-icon" });
+    expect(shifted.lines.middle[1]).toEqual({ kind: "field", field: "project-name" });
+    expect(shifted.lines.middle[2]).toEqual({ kind: "field", field: "project-icon" });
 
     const withNewSpacer = moveSidebarRowItem(
       resetSidebarRowLayout("projects"),
@@ -360,7 +425,7 @@ describe("sidebarRowLayoutPolicy", () => {
       setSidebarRowTimeDisplay(restoredWithDisplay, "compact"),
       "icon-only",
     );
-    expect(updatedDisplays.lines.top[2]).toEqual({
+    expect(updatedDisplays.lines.middle[0]).toEqual({
       kind: "field",
       field: "time-and-status",
       display: "compact",

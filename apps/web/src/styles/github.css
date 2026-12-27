@@ -1,5 +1,5 @@
 /* The repository beside the title gives way before it does. */
-.github-issue-browser .surface-header .work-list__repository-trigger {
+.pr-page .surface-header .work-list__repository-trigger {
   flex: 0 1 auto;
   width: auto;
   max-width: 100%;
@@ -41,7 +41,9 @@
   display: block;
   width: 100%;
   max-width: 840px;
-  margin-inline: auto;
+  /* Centred, until a wide window would carry it far from the list it is read
+     beside: there it stands 96px from the list and the room is at its end. */
+  margin-inline: clamp(0px, (100% - 840px) / 2, 96px) auto;
   padding: var(--oct-space-4) clamp(var(--oct-space-4), 4cqi, 28px) var(--oct-space-8);
   mask-image: none;
   scrollbar-gutter: stable;

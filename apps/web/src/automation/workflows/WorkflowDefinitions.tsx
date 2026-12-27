@@ -10,9 +10,11 @@ import { RUN_STATUS_PRESENTATION } from "@octant/theme/work-presentation";
 import { useState } from "react";
 import { AgeCell, EmptyCell, StateCell } from "../../surface/SurfaceTableCells";
 import { OctantAlert } from "../../ui/base/OctantAlert";
-import { OctantButton } from "../../ui/base/OctantButton";
+import { OctantButton, octantButtonClassName } from "../../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../../ui/base/OctantConfirmDialog";
 import { OctantEmpty } from "../../ui/base/OctantEmpty";
+import { OctantMenu, type OctantMenuAction } from "../../ui/base/OctantMenu";
+import { Ellipsis } from "../../ui/icons";
 import type { WorkflowsRunPage } from "./useWorkflowsController";
 import type { WorkflowCommandOutcome } from "./workflowLoads";
 import { workflowRefusalWords } from "./workflowPresentation";
@@ -101,6 +103,31 @@ export function WorkflowDefinitions(props: WorkflowDefinitionsProps) {
     return <OctantEmpty detail={FOLDER_WORDS[answer.status]} layout="line" title="No workflows" />;
   }
 
+  /** What the file's state allows, its next step first: that one is the row's button. */
+  const definitionActions = (item: DefinitionItem): ReadonlyArray<OctantMenuAction> => {
+    const active = item.enabled?.active === true;
+    const review = {
+      "needs-review": "Review",
+      "changed-since-review": props.onTriggers === undefined ? "Review" : "Review and enable",
+      enabled: "Review",
+      disabled: "Review again",
+    }[item.state ?? ""];
+    return [
+      ...(item.state === "enabled"
+        ? [{ label: "Start", onSelect: () => props.onStart(item.name) }]
+        : []),
+      ...(review === undefined
+        ? []
+        : [{ label: review, onSelect: () => props.onReview(item.name) }]),
+      ...(active && item.state === "enabled" && props.onTriggers !== undefined
+        ? [{ label: "Triggers", onSelect: () => props.onTriggers?.(item.name) }]
+        : []),
+      ...(active
+        ? [{ label: "Disable…", startsGroup: true, onSelect: () => setDisabling(item.name) }]
+        : []),
+    ];
+  };
+
   const query = props.query?.trim().toLowerCase() ?? "";
   const items = answer.items.filter((item) => item.name.toLowerCase().includes(query));
   // The host lists runs newest first, so the first of a name is its last run.
@@ -133,6 +160,7 @@ export function WorkflowDefinitions(props: WorkflowDefinitionsProps) {
         {items.map((item) => {
           const { state, note } = definitionState(item);
           const lastRunAt = lastRun.get(item.name);
+          const [next, ...rest] = definitionActions(item);
           return (
             <li
               aria-label={item.name}
@@ -156,57 +184,32 @@ export function WorkflowDefinitions(props: WorkflowDefinitionsProps) {
                 />
               )}
               <span className="workflow-definitions__actions">
-                {item.state === "enabled" ? (
-                  <OctantButton onClick={() => props.onStart(item.name)} size="sm" type="button">
-                    Start
-                  </OctantButton>
-                ) : null}
-                {item.state === "needs-review" ||
-                item.state === "changed-since-review" ||
-                item.state === "enabled" ? (
+                {next === undefined ? null : (
                   <OctantButton
-                    onClick={() => props.onReview(item.name)}
+                    onClick={() => next.onSelect()}
                     size="sm"
                     type="button"
                     variant="outline"
                   >
-                    {item.state === "changed-since-review" && props.onTriggers !== undefined
-                      ? "Review and enable"
-                      : "Review"}
+                    {next.label}
                   </OctantButton>
-                ) : null}
-                {item.enabled?.active === true &&
-                item.state === "enabled" &&
-                props.onTriggers !== undefined ? (
-                  <OctantButton
-                    onClick={() => props.onTriggers?.(item.name)}
-                    size="sm"
-                    type="button"
-                    variant="outline"
-                  >
-                    Triggers
-                  </OctantButton>
-                ) : null}
-                {item.enabled?.active === true ? (
-                  <OctantButton
-                    onClick={() => setDisabling(item.name)}
-                    size="sm"
-                    type="button"
-                    variant="outline"
-                  >
-                    Disable
-                  </OctantButton>
-                ) : null}
-                {item.state === "disabled" ? (
-                  <OctantButton
-                    onClick={() => props.onReview(item.name)}
-                    size="sm"
-                    type="button"
-                    variant="outline"
-                  >
-                    Review again
-                  </OctantButton>
-                ) : null}
+                )}
+                {rest.length === 0 ? (
+                  <span className="workflow-definitions__no-menu" />
+                ) : (
+                  <OctantMenu
+                    actions={rest}
+                    align="end"
+                    items={[]}
+                    onValueChange={() => undefined}
+                    selectionMode="action"
+                    trigger={<Ellipsis aria-hidden="true" size={16} />}
+                    triggerClassName={octantButtonClassName({ variant: "ghost", size: "icon-sm" })}
+                    triggerLabel={`More actions for ${item.name}`}
+                    triggerTooltip="More actions"
+                    value=""
+                  />
+                )}
               </span>
             </li>
           );

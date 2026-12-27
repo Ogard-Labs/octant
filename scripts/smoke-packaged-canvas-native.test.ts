@@ -87,7 +87,7 @@ describe("the packaged Canvas tab", () => {
 });
 
 describe("the packaged export panel", () => {
-  it.each(["sharehtml.org — Ready", "sharehtml.org - Ready"])(
+  it.each(["sharehtml.org — Ready", "sharehtml.org - Ready", "sharehtml.org —Ready"])(
     "finds the trigger read as %s",
     (text) => {
       expect(readyShareTrigger([{ text: "Destination" }, { text }])).toBe(text);

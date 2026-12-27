@@ -233,18 +233,16 @@ describe("Linear issue browser", () => {
     expect(getIssue).toHaveBeenCalledTimes(3);
   });
 
-  it("draws a state in one colour in the list and the reader", async () => {
+  it("names a state in the list and the reader, and colours neither name", async () => {
     const user = userEvent.setup();
     renderBrowser();
     await user.click(await screen.findByRole("button", { name: /ENG-12/ }));
     const article = await screen.findByRole("article", { name: "ENG-12" });
-    const listChip = within(screen.getByRole("list", { name: "Linear issues" })).getByText(
+    const inList = within(screen.getByRole("list", { name: "Linear issues" })).getByText(
       "In Progress",
     );
-    expect(within(article).getByText("In Progress")).toHaveAttribute(
-      "data-tone",
-      listChip.getAttribute("data-tone"),
-    );
+    expect(inList).toHaveClass("work-list__meta-text");
+    expect(within(article).getByText("In Progress")).toHaveAttribute("data-tone", "neutral");
   });
 
   it("gives a done issue one colour, its glyph's, and counts the list as Issues does", async () => {
@@ -257,9 +255,10 @@ describe("Linear issue browser", () => {
     };
     renderBrowser({ page: { rows: [row, done], hasNextPage: true, endCursor: "page-2" } });
     const list = await screen.findByRole("list", { name: "Linear issues" });
-    // A purple check beside a green chip gave one state two colours.
-    expect(within(list).getByText("Done")).toHaveAttribute("data-tone", "neutral");
-    expect(within(list).getByText("In Progress")).toHaveAttribute("data-tone", "neutral");
+    // A purple check beside a green chip gave one state two colours, so the
+    // name keeps the line's ink.
+    expect(within(list).getByText("Done")).not.toHaveAttribute("data-tone");
+    expect(within(list).getByText("In Progress")).not.toHaveAttribute("data-tone");
     expect(within(list).getByRole("img", { name: "Done" })).toHaveAttribute(
       "data-forge-state",
       "completed",
@@ -273,22 +272,32 @@ describe("Linear issue browser", () => {
     expect(screen.getByRole("button", { name: "Load more" })).toBeVisible();
   });
 
-  it("names what each filter narrows while it narrows nothing", async () => {
+  it("names what each filter narrows while it narrows nothing, and counts the ones that do", async () => {
+    const user = userEvent.setup();
     renderBrowser();
     await screen.findByText("ENG-12");
-    const filtersGroup = screen.getByRole("group", { name: "Filter issues" });
-    expect(within(filtersGroup).getByRole("combobox", { name: "Team" })).toHaveTextContent(
-      "All teams",
-    );
-    expect(within(filtersGroup).getByRole("combobox", { name: "State" })).toHaveTextContent(
-      "Any state",
-    );
-    expect(within(filtersGroup).getByRole("combobox", { name: "Assignee" })).toHaveTextContent(
-      "Anyone",
-    );
-    expect(within(filtersGroup).getByRole("combobox", { name: "Project" })).toHaveTextContent(
-      "All projects",
-    );
+    await user.click(screen.getByRole("button", { name: "Filter" }));
+    const menu = await screen.findByRole("menu", { name: "Filter" });
+    for (const [group, choice] of [
+      ["Team", "All teams"],
+      ["State", "Any state"],
+      ["Assignee", "Anyone"],
+      ["Project", "All projects"],
+    ] as const) {
+      expect(
+        within(within(menu).getByRole("group", { name: group })).getByRole("menuitemradio", {
+          name: choice,
+        }),
+      ).toHaveAttribute("aria-checked", "true");
+    }
+    const team = within(menu).getByRole("group", { name: "Team" });
+    await user.click(within(team).getAllByRole("menuitemradio")[1] as HTMLElement);
+    // The page's own button says that something narrows the list.
+    expect(
+      await screen.findByRole("button", { name: "Filter, 1 active", hidden: true }),
+    ).toBeInTheDocument();
+    await user.click(within(menu).getByRole("menuitem", { name: "Reset filters" }));
+    expect(await screen.findByRole("button", { name: "Filter" })).toBeVisible();
   });
 
   it("hands the issue being read to a new thread, as Issues does", async () => {

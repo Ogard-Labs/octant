@@ -1,5 +1,5 @@
 import {
-  ASK_PRESENTATION,
+  NEEDS_YOU_PRESENTATION,
   THREAD_STATUS_PRESENTATION,
   type AskPresentationState,
   type StatusPresentation,
@@ -507,7 +507,7 @@ function paneEnvironment(
 
 /**
  * What a pane or a tab says about its own thread, from the shared state table
- * as its sidebar row does: Working, or the Input or Permission it asks for.
+ * as its sidebar row does: Working, or Needs you with the glyph of what it asks.
  */
 function threadState(
   entry: WorkspaceTab,
@@ -522,7 +522,7 @@ function threadState(
   const thread = String(entry.threadId);
   if (props.runningThreadIds?.has(thread) === true) return THREAD_STATUS_PRESENTATION.working;
   const ask = props.waitingThreadAsks?.get(thread);
-  return ask === undefined ? undefined : ASK_PRESENTATION[ask];
+  return ask === undefined ? undefined : NEEDS_YOU_PRESENTATION[ask];
 }
 
 const threadTab = { name: "thread", icon: MessageCircle };
@@ -1032,8 +1032,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                       // The host reports that a turn is executing, not when it
                       // began, so the chip names the state and no elapsed time.
                       // With tabs open, each tab carries its own thread's state.
-                      // The word stays neutral and the glyph alone carries the
-                      // tone: an amber pill here shouted over the thread.
+                      // Only Needs you takes its tone's ink, on a faint wash.
                       <OctantStatusChip
                         className="workspace-pane__status"
                         glyph={state.glyph}

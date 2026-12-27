@@ -4226,7 +4226,7 @@
   "They’ll stay untracked. Unchecked and ignored files stay behind.": "Sie bleiben unverfolgt. Abgewählte und ignorierte Dateien bleiben zurück.",
   "Thinking": "Denkt nach",
   "Thinking stays folded with its first line showing, and tool calls stay listed.": "Das Denken bleibt eingeklappt mit sichtbarer erster Zeile, Werkzeugaufrufe bleiben aufgelistet.",
-  "Thinking stays folded, and a finished turn's tool calls fold behind one line.": "Das Denken bleibt eingeklappt, und die Werkzeugaufrufe eines fertigen Durchlaufs klappen hinter eine Zeile.",
+  "Thinking stays folded, and finished tool calls fold to one line.": "Das Denken bleibt eingeklappt, und fertige Werkzeugaufrufe klappen auf eine Zeile zusammen.",
   "Thinking, tool calls, and each call's recorded result stay open.": "Denken, Werkzeugaufrufe und das Ergebnis jedes Aufrufs bleiben offen.",
   "This Browser page cannot be controlled remotely right now.": "Diese Browserseite lässt sich gerade nicht fernsteuern.",
   "This Canvas is not available here.": "Dieses Canvas ist hier nicht verfügbar.",

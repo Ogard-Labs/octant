@@ -628,7 +628,7 @@ export const GROUPS: ReadonlyArray<Group> = [
     id: "layout",
     label: "Page layout: containers, gutters, measures, breakpoints and layers",
     pattern:
-      /^--oct-(?:container-[a-z-]+|gutter|surface-measure|surface-gutter|sidebar-w|dock-w|bp-[a-z]+|z-[a-z]+)$/,
+      /^--oct-(?:container-[a-z-]+|gutter|surface-measure(?:-wide)?|surface-gutter|sidebar-w|dock-w|bp-[a-z]+|z-[a-z]+)$/,
   },
 ];
 

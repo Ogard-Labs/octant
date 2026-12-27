@@ -614,7 +614,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
         >
           <div className="setgroup">
             <SettingRow
-              description="Whether a coordinator asks you before it starts a worker, unless its Project has a choice of its own."
+              description="Whether a coordinator asks you first, unless its Project chooses."
               focused={props.focusedSetting === "code-coordinator-starting"}
               label="Starting workers"
               scope="mode"
@@ -636,7 +636,8 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
               />
             </SettingRow>
             <SettingRow
-              description="When a worker finishes with changes, a Reviewer on another provider checks them, if workers start without asking."
+              description="A Reviewer on another provider checks a finished worker's changes."
+              more="It runs only where workers start without asking."
               focused={props.focusedSetting === "code-coordinator-auto-review"}
               label="Automatic worker review"
               scope="mode"
@@ -652,7 +653,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
               />
             </SettingRow>
             <SettingRow
-              description="They always show in their coordinator's thread, and their requests always reach Needs you."
+              description="Their coordinator's thread and Needs you show them either way."
               focused={props.focusedSetting === "code-coordinator-show-workers"}
               label="Show workers"
               scope="mode"
@@ -700,7 +701,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
         <SettingsSection title="Devices">
           <div className="setgroup">
             <SettingRow
-              description="A saved snapshot can time out, but without one every boot is cold and takes about a minute."
+              description="Without one, every boot is cold and takes about a minute."
               label="Android snapshot boot"
               focused={props.focusedSetting === "code-android-snapshot-boot"}
               scope="mode"
@@ -747,7 +748,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
               </OctantToggleGroup>
             </SettingRow>
             <SettingRow
-              description="Type errors and go to definition, from a TypeScript server that only reads the checkout."
+              description="Type errors and go to definition, from a server that only reads the checkout."
               label="Language services"
               focused={props.focusedSetting === "code-language-services"}
               scope="mode"
@@ -864,7 +865,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
       >
         <div className="setgroup">
           <SettingRow
-            description="Auto, the recommended level, lets a reviewer approve actions, and asks you when none can run."
+            description="Auto, recommended, lets a reviewer approve actions and asks you when none can."
             focused={props.focusedSetting === "code-default-access"}
             label="Default access"
             scope="mode"
@@ -886,7 +887,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
             />
           </SettingRow>
           <SettingRow
-            description="Provider's own uses Octant Shield when it has none, and a Project can choose another."
+            description="Provider's own falls back to Octant Shield, and a Project can choose another."
             focused={props.focusedSetting === "code-auto-reviewer"}
             label="Auto reviewer"
             scope="mode"
@@ -968,7 +969,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
             />
           </SettingRow>
           <SettingRow
-            description="Off, a thread can start in a plain folder or without a Project, without branches, diffs or pull requests."
+            description="Off, a thread can start without Git: no branches, diffs or pull requests."
             label="Require a Git repository"
             focused={props.focusedSetting === "code-require-git"}
             scope="mode"
@@ -984,7 +985,7 @@ export function CodeSettingsView(props: CodeSettingsViewProps) {
             />
           </SettingRow>
           <SettingRow
-            description="After a crash, quit or restart, except a turn whose push may have gone out, which waits for you."
+            description="After a crash, quit or restart, unless a push may have gone out."
             focused={props.focusedSetting === "code-restart-continuation"}
             label="Continue after restart"
             scope="mode"

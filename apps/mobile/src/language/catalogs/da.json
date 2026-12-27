@@ -4226,7 +4226,7 @@
   "They’ll stay untracked. Unchecked and ignored files stay behind.": "De forbliver untracked. Fravalgte og ignorerede filer følger ikke med.",
   "Thinking": "Tænker",
   "Thinking stays folded with its first line showing, and tool calls stay listed.": "Tænkning forbliver foldet sammen med første linje synlig, og værktøjskald vises på listen.",
-  "Thinking stays folded, and a finished turn's tool calls fold behind one line.": "Tænkning forbliver foldet sammen, og en færdig rundes værktøjskald foldes bag én linje.",
+  "Thinking stays folded, and finished tool calls fold to one line.": "Tænkning forbliver foldet sammen, og færdige værktøjskald foldes til én linje.",
   "Thinking, tool calls, and each call's recorded result stay open.": "Tænkning, værktøjskald og hvert kalds registrerede resultat forbliver åbne.",
   "This Browser page cannot be controlled remotely right now.": "Browsersiden kan ikke fjernstyres lige nu.",
   "This Canvas is not available here.": "Dette Canvas er ikke tilgængeligt her.",

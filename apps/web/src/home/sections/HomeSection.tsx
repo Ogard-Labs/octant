@@ -22,7 +22,7 @@ import {
 import { pullRequestLabel } from "../../code/pullRequestListView";
 import { absoluteTimeFormatter } from "../../lib/relativeTime";
 import { useMinuteTick } from "../../polling/useMinuteTick";
-import { ProjectMark } from "../../projects/ProjectMark";
+import { ProjectMark, ProjectNamed } from "../../projects/ProjectMark";
 import { ProviderGlyph } from "../../providers/ProviderGlyph";
 import { OctantButton } from "../../ui/base/OctantButton";
 import { OctantDialog } from "../../ui/base/OctantDialog";
@@ -603,6 +603,7 @@ function HomeListRow(props: { readonly row: HomeRow; readonly settled: boolean }
   const facts = {
     className: "home-section__row",
     "data-lines": twoLines ? "two" : "one",
+    ...(row.quietControls === true ? { "data-quiet": "" } : {}),
     "data-row-id": row.id,
     ...(settled ? { "data-settled": "" } : {}),
   };
@@ -691,11 +692,18 @@ function lineFacts(row: HomeRow): ReactNode {
   // The age is the last fact of a row that has its moment.
   const age = row.at === undefined ? undefined : words.at(-1);
   const lead = age === undefined ? words : words.slice(0, -1);
+  // A row led by its state names its Project with its mark, as every list does.
+  const { project } = row;
+  const named = project !== undefined && row.glyph !== "thread" && lead[0] === project.name;
+  const rest = homeListMetaLine(named ? lead.slice(1) : lead);
   return (
     <>
-      {lead.length === 0 ? null : (
-        <span className="home-section__row-where">{homeListMetaLine(lead)}</span>
-      )}
+      {rest === "" ? null : <span className="home-section__row-where">{rest}</span>}
+      {named ? (
+        <span className="home-section__row-project">
+          <ProjectNamed name={project.name} projectId={project.id} />
+        </span>
+      ) : null}
       {reference === undefined ? null : (
         <span className="home-section__row-number">
           {reference.prefix === undefined ? null : `${reference.prefix} `}
@@ -764,15 +772,7 @@ function HomeRowFace(props: { readonly row: HomeRow }) {
       data-tone={glyphTone}
       role="img"
     >
-      {row.glyph === "spinner" ? (
-        // Work under way is the sidebar's own dot: a column of turning rings
-        // kept a page of rows moving.
-        <span className="home-section__row-dot" />
-      ) : isKindGlyph(row.glyph) ? (
-        kindGlyph(row.glyph)
-      ) : (
-        <StatusGlyph glyph={row.glyph} size={16} />
-      )}
+      {isKindGlyph(row.glyph) ? kindGlyph(row.glyph) : <StatusGlyph glyph={row.glyph} size={16} />}
     </span>
   );
   // A row is led by the state it is in. A thread at rest has none to say, so

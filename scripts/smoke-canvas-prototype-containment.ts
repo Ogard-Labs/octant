@@ -581,7 +581,7 @@ async function runElectron(input: {
   child.stderr.on("data", (chunk: Buffer) => {
     errors = `${errors}${chunk.toString("utf8")}`.slice(-4_000);
   });
-  const killer = setTimeout(() => child.kill("SIGKILL"), 60_000);
+  const killer = setTimeout(() => child.kill("SIGKILL"), 90_000);
   await new Promise<void>((done) => child.once("exit", () => done()));
   clearTimeout(killer);
   const line = output.split("\n").find((entry) => entry.startsWith("OCTANT_PROBE_RESULT "));

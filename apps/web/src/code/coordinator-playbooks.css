@@ -82,10 +82,6 @@
   font-weight: var(--oct-weight-strong);
 }
 
-.coordinator-playbooks__step[data-status="waiting-for-person"] .coordinator-playbooks__step-state {
-  color: var(--octant-warning-text);
-}
-
 .coordinator-playbooks__step-state,
 .coordinator-playbooks__saved-meta,
 .coordinator-playbooks__deadline,

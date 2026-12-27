@@ -164,6 +164,133 @@
   margin: var(--oct-space-2) var(--oct-space-2) var(--oct-space-3) 0;
 }
 
+/* Environment beside a tool: the facts in one line, quiet as the page's other
+   second lines, on the title's own inset, with the pane's line under it. */
+.environment-line {
+  --environment-line-h: 36px;
+
+  container: environment-line / inline-size;
+  display: flex;
+  min-width: 0;
+  height: var(--environment-line-h);
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--oct-space-3);
+  padding: 0 var(--oct-space-5);
+  color: var(--oct-muted);
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--octant-pane-line, var(--oct-hairline));
+  border-radius: 0;
+  font-family: var(--oct-font-display);
+  font-size: var(--oct-type-row-label);
+  font-weight: var(--oct-weight-regular);
+  text-align: start;
+  pointer-events: auto;
+}
+
+.environment-line:is(:hover, :active, [aria-expanded="true"]) {
+  color: var(--oct-fg);
+  background: transparent;
+}
+
+.environment-line:focus-visible {
+  outline-offset: -2px;
+}
+
+.environment-line > svg {
+  flex: none;
+}
+
+/* Its name is for assistive technology once the facts are in. */
+.environment-line__name:has(+ .environment-line__facts:not(:empty)) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.environment-line__facts {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--oct-space-4);
+}
+
+.environment-line__fact {
+  display: inline-flex;
+  min-width: 0;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--oct-icon-gap);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.environment-line__fact > svg {
+  flex: none;
+}
+
+/* A branch can be long: it gives way, and the figures after it do not. */
+.environment-line__fact:is([data-fact="branch"], [data-fact="folder"], [data-fact="computer"]) {
+  flex-shrink: 1;
+}
+
+.environment-line__value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.environment-line__fact[data-fact="plan"] {
+  --composer-context-meter-ink: var(--oct-muted);
+
+  margin-inline-start: auto;
+}
+
+.environment-line__fact[data-tone="held"] {
+  --composer-context-meter-ink: var(--octant-warning-text);
+
+  color: var(--octant-warning-text);
+}
+
+/* A narrow pane keeps the branch and what waits on it. */
+@container environment-line (width < 560px) {
+  .environment-line__fact[data-fact="computer"] {
+    display: none;
+  }
+}
+
+@container environment-line (width < 440px) {
+  .environment-line__fact[data-fact="push"] {
+    display: none;
+  }
+}
+
+/* The line's card: over the thread, under the line, at the pane's trailing
+   edge, and no lower than what stands at the thread's foot. */
+.workspace-pane__environment > .floating-environment[data-placement="line"] {
+  position: absolute;
+  z-index: var(--oct-z-overlay);
+  top: calc(var(--oct-pane-header-h) + 36px + var(--oct-space-1));
+  right: var(--oct-space-2);
+  max-width: calc(100% - 2 * var(--oct-space-2));
+  max-height: max(
+    240px,
+    calc(
+      100% - var(--oct-pane-header-h) - 36px - var(--oct-space-1) -
+        var(--octant-side-sheet-clearance, 0px)
+    )
+  );
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
+  background: var(--octant-float);
+  box-shadow: var(--oct-shadow-float);
+}
+
 html[data-octant-increased-contrast="true"] .floating-environment {
   outline-color: var(--octant-border-strong);
 }
@@ -248,7 +375,9 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 
 /* The card's last row: what a person can add, then Pin and Close, the X on
    the edge every row's last button ends on. */
-.floating-environment[data-placement="column"]:not([data-pinned="true"])
+.floating-environment:is([data-placement="column"], [data-placement="line"]):not(
+    [data-pinned="true"]
+  )
   > .floating-environment__body {
   padding-bottom: 0;
 }

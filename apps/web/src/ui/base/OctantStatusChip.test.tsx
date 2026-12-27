@@ -79,7 +79,7 @@ describe("OctantStatusChip", () => {
 
   it("draws the glyph of a wait on the person in amber and of work under way in blue", () => {
     expect(rule('.octant-status-chip[data-tone="held"] > svg')).toMatch(
-      /color:\s*var\(--octant-warning-text\);/,
+      /color:\s*var\(--oct-held-mark\);/,
     );
     expect(rule('.octant-status-chip[data-tone="progress"] > svg')).toMatch(
       /color:\s*var\(--oct-in-progress\);/,

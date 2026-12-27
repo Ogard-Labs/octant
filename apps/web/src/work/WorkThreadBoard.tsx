@@ -443,7 +443,7 @@ export function WorkBoardCardView(props: {
         </span>
       </span>
       {/* A thread parked on a question shows the question, not a turning
-          "Working…" that would contradict it. */}
+          mark that would contradict it. */}
       {props.layout === "card" && card.executing && props.request === undefined ? (
         <ThreadBoardCardLive summary={card.childRuns.latestSummary} />
       ) : props.layout === "card" && card.childRuns.latestSummary !== undefined ? (

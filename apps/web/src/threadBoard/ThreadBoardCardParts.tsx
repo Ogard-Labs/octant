@@ -95,15 +95,17 @@ export function ThreadBoardDiff(props: {
 
 /**
  * What an executing thread is doing right now, under its title: a turning mark
- * and the latest sub-agent line, or "Working…" when none has reported. Only an
- * executing card carries it; a card that is not running says nothing live.
+ * and the latest sub-agent line. Its column already says it works, so a thread
+ * nobody has reported on yet says nothing here. Only an executing card carries
+ * it; a card that is not running says nothing live.
  */
 export function ThreadBoardCardLive(props: { readonly summary: string | undefined }) {
+  if (props.summary === undefined) return null;
   return (
     <span className="board-card-live">
       <StatusMark state={THREAD_STATUS_PRESENTATION.working} />
       <span className="board-card-live__text" title={props.summary}>
-        {props.summary ?? `${THREAD_STATUS_PRESENTATION.working.label}…`}
+        {props.summary}
       </span>
     </span>
   );

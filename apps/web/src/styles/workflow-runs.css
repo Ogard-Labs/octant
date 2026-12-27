@@ -30,7 +30,7 @@
 }
 
 .workflow-definitions {
-  --surface-table-columns: minmax(0, 1fr) 12rem 6rem 16rem;
+  --surface-table-columns: minmax(0, 1fr) 12rem 6rem 11rem;
   gap: 0;
 }
 
@@ -43,14 +43,25 @@
   margin-block-end: 0;
 }
 
+/* The next step's button, then the menu with the rest. The menu's place is
+   kept on a row without one, so the buttons end on one line. */
 .workflow-definitions__actions {
   display: inline-flex;
-  gap: var(--oct-space-2);
+  gap: var(--oct-space-1);
+  align-items: center;
   justify-content: flex-end;
 }
 
+.workflow-definitions__no-menu {
+  flex: none;
+  inline-size: 28px;
+}
+
+/* A run reads down the page, so it keeps a reading width: across a wide pane a
+   step's name and its time stood too far apart to belong together. */
 .workflow-detail {
   gap: var(--oct-space-5);
+  max-inline-size: 760px;
 }
 
 .workflow-detail__header,
@@ -63,11 +74,11 @@
   gap: var(--oct-space-2);
 }
 
-/* The run's name, and its state beside it. */
+/* The run's name, its state beside it, and Stop run at the end. */
 .workflow-detail__title {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--oct-space-1) var(--oct-space-4);
 }
 
@@ -81,7 +92,10 @@
   overflow-wrap: anywhere;
 }
 
-/* The state's first line stands on the title's. */
+.workflow-detail__head-stop {
+  margin-inline-start: auto;
+}
+
 .workflow-detail__title > .surface-table__state {
   flex: none;
   max-width: 100%;
@@ -191,9 +205,15 @@
   min-width: 0;
 }
 
+.workflow-steps__state,
 .workflow-steps__duration {
   flex: none;
   color: var(--oct-meta);
+}
+
+/* One width, so the states before it start their column together. */
+.workflow-steps__duration {
+  min-inline-size: 3.5rem;
   text-align: end;
 }
 

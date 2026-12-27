@@ -2,6 +2,7 @@ import {
   useContext,
   useEffect,
   useEffectEvent,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -16,13 +17,15 @@ import {
 import { useTypographyProjection } from "../theme/TypographyProvider";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantTooltip } from "../ui/base/OctantTooltip";
-import { ChevronLeft, Info, Pin, PinOff, X } from "../ui/icons";
+import { ChevronDown, ChevronLeft, ChevronUp, Info, Pin, PinOff, X } from "../ui/icons";
 import {
   ENVIRONMENT_DISMISS_EVENT,
   escapeStaysInForm,
   PANE_TOOL_OPENED_EVENT,
+  THREAD_MOVE_ASKED_EVENT,
   useEnvironmentCardHost,
 } from "./environmentCardHost";
+import { useEnvironmentPinned, writeEnvironmentPinned } from "./environmentPinned";
 import { holdEnvironmentPictureSlot } from "./environmentPictureSlot";
 import { IconButton } from "./IconButton";
 import { PaneDockToolsContext } from "./PaneDockTools";
@@ -30,9 +33,6 @@ import { environmentWidths } from "./rightUtilityDockModel";
 import { useBehindSettings } from "./SettingsStage";
 import { useComposerClearance } from "./useComposerClearance";
 import { useSidebarDrawerViewport } from "./useShellPresentation";
-
-/** Where this device remembers that Environment is pinned to the thread. */
-const ENVIRONMENT_PINNED_STORAGE_KEY = "octant:environment-pinned";
 
 /** Unpinned beside the thread, the card stands this far inside its track's
  * trailing edge (dock.css): the inset comes out of the card, so the thread
@@ -68,22 +68,6 @@ function returnName(host: HTMLElement | null): string {
     title.trim() === ""
     ? "thread"
     : title;
-}
-
-function readEnvironmentPinned(): boolean {
-  try {
-    return globalThis.localStorage?.getItem(ENVIRONMENT_PINNED_STORAGE_KEY) === "true";
-  } catch {
-    return false;
-  }
-}
-
-function writeEnvironmentPinned(pinned: boolean): void {
-  try {
-    globalThis.localStorage?.setItem(ENVIRONMENT_PINNED_STORAGE_KEY, pinned ? "true" : "false");
-  } catch {
-    // Storage may be unavailable in restricted sandboxes.
-  }
 }
 
 /** A split can be much narrower than the window. Observe the whole pane,
@@ -130,8 +114,11 @@ export interface FloatingEnvironmentProps {
 /**
  * Environment's card. Beside the thread it is only as tall as what it holds
  * and draws no title bar: its own rows say what it is, and Pin and Close end
- * its last row, where the panel's Add menu stands. Pinned as a column, over
- * the thread and in the side panel it keeps the header every such panel has.
+ * its last row, where the panel's Add menu stands. While the side panel holds
+ * a tool it is one line under the thread's header instead, so the thread keeps
+ * its width, and the line opens the same card over the thread. Pinned as a
+ * column, over the thread and in the side panel it keeps the header every such
+ * panel has.
  * Either way Pin and Close stay mounted outside the scroll area while the
  * thread's details arrive or change, so they keep the keyboard and stay within
  * reach on a short pane.
@@ -146,7 +133,7 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
       place)
     : place;
   const [card, setCard] = useState<HTMLElement | null>(null);
-  const [pinned, setPinned] = useState<boolean>(readEnvironmentPinned);
+  const pinned = useEnvironmentPinned();
   const canPin = host?.classList.contains("workspace-pane__environment") === true;
   const pinnedHere = pinned && canPin;
   const { inspector, minimum } = environmentWidths(useTypographyProjection("ui").fontSize);
@@ -156,12 +143,19 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
   // An empty panel already on screen is free space. A panel explicitly
   // opened during inspection is a request for the tool picker.
   const [openedBesidePicker] = useState(props.tools === "empty");
+  const lendsPicker = props.tools === "empty" && openedBesidePicker;
   const useTools =
     !maximized &&
     props.tools !== undefined &&
-    (host?.classList.contains("workspace-layer") ||
-      (canPin && ((props.tools === "empty" && openedBesidePicker) || !fits)));
-  const placement = useTools ? "tools" : fits ? "column" : "thread";
+    (host?.classList.contains("workspace-layer") || (canPin && lendsPicker));
+  // Beside a tool a column of its own would narrow the thread a second time,
+  // so Environment is one line there. A pin asks for the column by name.
+  const asLine =
+    canPin && !maximized && props.tools !== undefined && !lendsPicker && !(pinned && fits);
+  const placement = useTools ? "tools" : asLine ? "line" : fits ? "column" : "thread";
+  // The line's card, open over the thread. It never outlives the line.
+  const [expanded, setExpanded] = useState(false);
+  if (expanded && !asLine) setExpanded(false);
   const stand: EnvironmentStand = !useTools ? "apart" : canPin && fits ? "lent" : "covering";
   const { onStand } = props;
   useLayoutEffect(() => {
@@ -175,7 +169,8 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
     placement === "thread" && host?.classList.contains("workspace-pane__environment") === true;
   const phone = useSidebarDrawerViewport();
   const cardRef = useRef<HTMLElement | null>(null);
-  const clearance = useComposerClearance(cardRef, sheet, paneOf);
+  const cardId = useId();
+  const clearance = useComposerClearance(cardRef, sheet || expanded, paneOf);
   const back = useRef<HTMLButtonElement>(null);
   const [returnsTo, setReturnsTo] = useState("thread");
   useLayoutEffect(() => {
@@ -208,8 +203,8 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
   }, [host]);
   useLayoutEffect(() => {
     // Only the view that takes the thread's place has a Back row. Elsewhere
-    // Close takes focus.
-    if (!maximized && placement !== "column")
+    // Close takes focus. The line covers nothing, so it takes no focus.
+    if (!maximized && placement !== "column" && placement !== "line")
       (back.current ?? closeButton.current)?.focus({ preventScroll: true });
     // A resize can remove Back while it holds focus. Keep Escape available.
     if (
@@ -237,7 +232,14 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
       if (target?.isConnected) target.focus({ preventScroll: true });
     });
   }
-  const dismiss = useEffectEvent(close);
+  const line = useRef<HTMLButtonElement>(null);
+  /** Folds the line's card away, the keyboard back on the line that opened it. */
+  function fold() {
+    setExpanded(false);
+    line.current?.focus({ preventScroll: true });
+  }
+  const leave = asLine ? fold : close;
+  const dismiss = useEffectEvent(leave);
   useEffect(() => {
     if (card === null) return;
     const onDismiss = () => dismiss();
@@ -246,14 +248,23 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
   }, [card]);
   const onClose = props.onClose;
   useEffect(() => {
-    if (placement !== "thread") return;
-    window.addEventListener(PANE_TOOL_OPENED_EVENT, onClose);
-    return () => window.removeEventListener(PANE_TOOL_OPENED_EVENT, onClose);
+    if (placement !== "thread" && placement !== "line") return;
+    const giveWay = placement === "thread" ? onClose : () => setExpanded(false);
+    window.addEventListener(PANE_TOOL_OPENED_EVENT, giveWay);
+    return () => window.removeEventListener(PANE_TOOL_OPENED_EVENT, giveWay);
   }, [placement, onClose]);
+  // The move's controls stand in the card, which the line folds away.
+  useEffect(() => {
+    if (!asLine) return;
+    const open = () => setExpanded(true);
+    window.addEventListener(THREAD_MOVE_ASKED_EVENT, open);
+    return () => window.removeEventListener(THREAD_MOVE_ASKED_EVENT, open);
+  }, [asLine]);
+  const folded = asLine && !expanded;
   const pending = panels?.pendingCount ?? (host?.dataset.waiting === "true" ? 1 : 0);
   useEffect(() => {
     if (card === null) return;
-    if ((pinnedHere && placement === "column") || maximized) {
+    if ((pinnedHere && placement === "column") || folded || maximized) {
       setNativeSurfaceEnvironmentCard(undefined);
       signalNativeSurfaceLayoutChange();
       return () => {
@@ -270,9 +281,9 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
       observer?.disconnect();
       setNativeSurfaceEnvironmentCard(undefined);
     };
-  }, [card, host, pinnedHere, placement, maximized]);
+  }, [card, host, pinnedHere, placement, folded, maximized]);
 
-  const floating = placement === "column" && !pinnedHere;
+  const floating = (placement === "column" && !pinnedHere) || asLine;
   const pinLabel = pinnedHere ? "Unpin Environment" : "Pin Environment to thread";
   const controls = (
     <>
@@ -286,11 +297,7 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
             ref={pinButton}
             onClick={() => {
               pressedPin.current = true;
-              setPinned((current) => {
-                const next = !current;
-                writeEnvironmentPinned(next);
-                return next;
-              });
+              writeEnvironmentPinned(!pinned);
             }}
             title=""
           />
@@ -300,9 +307,9 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
         <IconButton
           className="floating-environment__control text-muted-foreground"
           icon={X}
-          label="Close Environment"
+          label={asLine ? "Close details" : "Close Environment"}
           ref={closeButton}
-          onClick={close}
+          onClick={leave}
         />
       )}
     </>
@@ -313,9 +320,10 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
     <section
       aria-label="Environment"
       className="floating-environment"
-      data-pinned={pinnedHere ? "true" : undefined}
+      data-pinned={pinnedHere && !asLine ? "true" : undefined}
       data-placement={placement}
-      hidden={covered || undefined}
+      hidden={covered || folded || undefined}
+      id={cardId}
       ref={(node) => {
         cardRef.current = node;
         setCard(node);
@@ -329,19 +337,24 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
         event.preventDefault();
         // Restoring a sheet can reinstall its document listener during this keydown.
         event.stopPropagation();
-        close();
+        leave();
       }}
       style={
         sheet
           ? ({ "--octant-side-sheet-clearance": `${clearance}px` } as CSSProperties)
-          : {
-              width:
-                placement === "column"
-                  ? pinnedHere
-                    ? inspector
-                    : inspector - UNPINNED_CARD_INSET
-                  : "100%",
-            }
+          : asLine
+            ? ({
+                "--octant-side-sheet-clearance": `${clearance}px`,
+                width: inspector - UNPINNED_CARD_INSET,
+              } as CSSProperties)
+            : {
+                width:
+                  placement === "column"
+                    ? pinnedHere
+                      ? inspector
+                      : inspector - UNPINNED_CARD_INSET
+                    : "100%",
+              }
       }
     >
       {floating ? (
@@ -387,5 +400,38 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
       ) : null}
     </section>
   );
-  return host === null || useTools ? element : createPortal(element, host);
+  if (host === null || useTools) return element;
+  return createPortal(
+    <>
+      {asLine ? (
+        <OctantButton
+          aria-controls={cardId}
+          aria-expanded={expanded}
+          className="environment-line"
+          hidden={covered || undefined}
+          onClick={() => setExpanded((open) => !open)}
+          onKeyDown={(event) => {
+            if (event.key !== "Escape" || !expanded) return;
+            event.preventDefault();
+            event.stopPropagation();
+            fold();
+          }}
+          ref={line}
+          type="button"
+          variant="bare"
+        >
+          <span className="environment-line__name">Environment</span>
+          {/* ThreadEnvironmentPanel says here what the thread stands on. */}
+          <span className="environment-line__facts" data-octant-environment-line />
+          {expanded ? (
+            <ChevronUp aria-hidden="true" size={16} />
+          ) : (
+            <ChevronDown aria-hidden="true" size={16} />
+          )}
+        </OctantButton>
+      ) : null}
+      {element}
+    </>,
+    host,
+  );
 }
