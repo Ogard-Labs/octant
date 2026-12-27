@@ -918,8 +918,9 @@ Below the list, still on Devices, come the set-up guide, **Pair a device**,
 Connections holds **Remote listener**, **Octant Connect**, **Public entrance**,
 **Public links**, the map of **Connections** and the hub. Sync & activity holds
 **Sync**, where new work runs, **Access activity**, **Phones receiving
-notifications** and **Agent access**. A device that paired unseen stands first
-in the list.
+notifications** and **Agent access**. When Sync goes [through Octant
+Connect](connect-artifact-library.md#where-it-appears), that has a part of its
+own under it. A device that paired unseen stands first in the list.
 
 The guide, **What do you want to do remotely?**, is there until a device or a
 computer is paired or listed, and whenever a link names it. **Public entrance**

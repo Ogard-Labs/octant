@@ -12,10 +12,10 @@ locked file. [Artifact replica sync](artifact-replica-sync.md) owns how an entry
 once it is open, and sync through a folder or a bucket, which this changes nothing
 about.
 
-**Not offered yet.** Which files count, the locking and the recovery code are built, and
-so is what the service does, which its operator has to turn on. Nothing in Octant uses
-them, and Octant offers no such choice. Until it does, this page says how the computers'
-part has to work and nothing about what a person can do today.
+**Whoever runs the service turns it on there**, and it starts off. Until they do, Octant
+says that this Octant Connect does not keep artifacts. **Not offered yet:** [deleting one
+artifact for good](#deleting) from the library. Every computer goes by the note about it,
+and no action writes one.
 
 ## What it gives
 
@@ -34,7 +34,11 @@ part has to work and nothing about what a person can do today.
 - **A phone has no part in it.** It reads artifacts through a computer, as today.
 - **Each computer decides for itself.** The switch starts off on every one. Turning it
   off stops sending and reading artifacts there and removes nothing. A computer that has
-  a row still writes key files, so that it can accept others and take them off.
+  a row still looks at the others and writes key files, so that it can accept them and
+  take them off.
+- **What was made before it was turned on** is sent only when the person says so, and
+  then every version. Comments and answers to decision forms from before stay on that
+  computer.
 
 _Rationale (maintainer decision, 2026-12-27):_ artifacts may be kept on a Connect server
 the person chooses, Ogard Labs' included, because the server cannot read them. A service
@@ -73,9 +77,10 @@ computers a person has.
 | File key      | Worked out from a lock key for one file     | With each file                                                     | Nobody keeps it                      |
 | Recovery code | 130 random bits, shown once                 | When the person asks for one                                       | The person, and nobody else          |
 
-- A computer keeps its own keys and every lock key it was given in the host credential
-  store, in a namespace no other route reaches. One without a credential store cannot
-  turn the library on.
+- A computer keeps its own keys and every lock key it was given beside the files, each
+  locked with one key that is in the host credential store. That key lies where its
+  Connect sign-in does, which no other route reaches. One without a credential store
+  cannot turn the library on. When that key is gone, the computer begins a new row.
 - A computer **states** its writing key and receiving key in a text signed with its host
   identity key. The statement names the list entry that let the computer in, so one made
   for an earlier acceptance is worth nothing later. It has a number, and of two for one
@@ -85,7 +90,7 @@ computers a person has.
   acceptance, after the library was deleted, and when its own data was put back from a
   backup. In the last case it no longer knows how far its row had come, and a second
   file with a used number would look like a copied key. It keeps the number of its last
-  file beside its keys, and knows that it was put back when its data ends before that,
+  file with the key in the credential store, and knows that it was put back when its data ends before that,
   or when the service has a file of its own that it does not know.
 - **Signing out keeps the keys** on that computer, so it can bring the library along
   when it signs in again. The others lock with new keys, so what it kept opens nothing
@@ -134,9 +139,9 @@ Two things follow, and everything below rests on them:
 So a computer that came in with six digits is on the list, and is neither given anything
 nor believed, whatever it says about itself. It has to match eight digits first with one
 that has the library. The same goes for one that was accepted on a computer that never
-had the library, since nothing says then that the digits matched. It uses the exchange
-that [accepting](octant-connect.md#accept-once) does, with names of its own, over the
-list and the entries of both. Settings says which computer waits for it.
+had the library, since nothing says then that the digits matched. The person signs one of
+the two out and [accepts](octant-connect.md#accept-once) it again on the other. Settings
+says which two, and that this is what helps.
 
 _Rationale:_ a false service has a small chance of getting a computer of its own onto
 the list. That computer must not be able to read, and just as little to write, or to put
@@ -430,20 +435,20 @@ cannot use would keep them from giving their keys to anybody.
   by the [furthest reading](#which-files-count). The person is told before it happens
   that this is less certain, and that another computer can do it better when there is
   one.
+- **When no other computer has the library**, the person is told before it happens that
+  nobody can open it after that without a recovery code.
 - **A recovery code goes too** when a computer that [had it at hand](#the-recovery-code)
-  goes off the list, whether another took it off or it signed out itself. The person is
-  told so before, and asked to make a new one on a computer that stays.
+  goes off the list, whether another took it off or it signed out itself. Settings on
+  each computer that stays says that it went, and asks for a new one.
 - **An end lasts as long as the file that says so.** When the one that set it is taken off
   in turn, and its own row ends before that file, the end goes with it. The other row then
   goes to the furthest reading.
 - **Files past an end that another computer had already applied stay there**, as with a
   folder or a bucket. A person who wants one in the library sends it from there, as a
   version by that computer.
-- **Taking off the last computer that has the library**, and signing everyone out, ask
-  first. They say what is left to bring it back: this computer, the recovery code, or
-  nothing.
-- **It cannot take back what was read.** A computer that is off keeps what it had, and
-  the question before taking it off says so.
+- **Signing everyone out** asks nothing about it. The computer where the person does it
+  keeps its keys, and brings the library along when it signs in again.
+- **It cannot take back what was read.** A computer that is off keeps what it had.
 
 ## The recovery code
 
@@ -768,25 +773,49 @@ device, and two more cost a second.
 
 ## Where it appears
 
-- **Settings › Computers & devices › Sync** offers Off, **Octant Connect**, a folder and
-  a bucket. A computer has one at a time.
+- **Settings › Computers & devices › Sync** offers None, **Octant Connect**, a folder and
+  a bucket. A computer has one at a time. Choosing Octant Connect opens a part of its own
+  and sends nothing. Leaving it for another place asks first, and turns it off. Before
+  the computer is signed in, that part has one line and a way to Octant Connect.
 - **Turning it on** says what is sent, that whoever runs the service cannot read it, and
   that nobody can help without a computer or the code. It asks whether to send **New
   versions only** or **Everything already here too**, with the number and size, and
-  nothing is chosen beforehand. Then it offers a recovery code.
-- **Coming from a folder or a bucket**, the computer leaves that first. With
-  **Everything already here too** it sends every version it holds that the library
-  lacks, those another computer wrote included, under its own name. A version that is
-  there already is not sent twice.
-- **The status** is one of: up to date, sending, waiting for eight digits, waiting for
-  another computer to give its keys, waiting for the list to be settled, storage full,
-  something is held back, or no recovery code.
-- **Two actions stand last:** **Make a new recovery code…** and **Delete everything on
-  Octant Connect…**.
+  nothing is chosen beforehand. It says so when there is not room for all of it. The
+  first computer is then offered a recovery code.
+- **Coming from a folder or a bucket**, a computer that is in a replica there leaves that
+  first. One that only chose the place stops using it. With **Everything already here
+  too** it sends every version it holds that the library lacks, those another computer
+  wrote included, under its own name. A version that is there already is not sent twice.
+  While the library is on, sync through a folder or a bucket cannot be turned on.
+- **The status** is one of: up to date, sending or reading with how much is left, signed
+  out, waiting for eight digits, waiting for another computer to give its keys, waiting
+  for the list to be settled, no room left, paused by whoever runs the service, something
+  is missing, or not syncing and why. Each says what the person can do. **Go on without
+  it…** stands beside a list that is waited for.
+- **The recovery code** says whether there is one, where and when it was made, whether it
+  would bring back what this computer has, and what became of the last one. A new one is
+  made there. **Use a code…** takes its place where this computer cannot open what is
+  there.
+- **Your computers** lists each that is in, and whether it is in step, off, waits, or
+  sent something that is missing. It names one whose key seems to be copied.
+- **Older artifacts** shows when rows from an earlier list take up room and this computer
+  cannot open them. It offers the code, and on a computer with no part in the library,
+  deleting all of it in seven days. While that is ordered, every computer says when, with
+  **Stop it**.
+- **Delete everything on Octant Connect** stands under the space that is used, and asks
+  once. Afterwards every other computer says which one did it, and that its own artifacts
+  are still there.
 - All of it is done in a window on that computer, or with `octant connect library`
-  there. A paired browser or phone sees the status and changes nothing.
+  there, which says the same and asks the same. A recovery code is typed at its question
+  and never given as an argument, where a shell would keep it. A paired browser sees how
+  it goes and how much waits, and none of the rest. It changes nothing. A phone shows
+  none of it.
 - An app that does not know this store leaves it alone, and one that meets a newer
   format says to update and settles nothing.
+
+_Rationale, a window or a terminal on the computer itself:_ a paired browser or an agent
+could otherwise send a person's artifacts to a service, read a recovery code, or delete
+the library.
 
 ## What this leaves out
 

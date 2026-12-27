@@ -141,7 +141,7 @@ async function turnOn(
       "Artifacts, their versions and comments, and your answers to decision forms are locked on this computer before they are sent. Only your own computers can open them. Whoever runs Octant Connect cannot.",
     );
     say(
-      "Comments written before now stay here. If you lose every computer and have no recovery code, nobody can open what you sent.",
+      "Comments and answers from before now stay here. If you lose every computer and have no recovery code, nobody can open what you sent.",
     );
     say(`Already here: ${countWords(versions, "version")}, ${sizeWords(bytes)}.`);
     const answer = (await ask('Send "new" versions only, or "everything" here too? ')) ?? "";

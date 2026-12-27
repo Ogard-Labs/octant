@@ -11,9 +11,9 @@ and its boundaries
 ([Architecture: persistence](../architecture.md#persistence)) and the membership
 and store-endpoint security rules
 ([Architecture: security and authority](../architecture.md#security-and-authority)).
-Whoever runs a folder or a bucket can read what is in it. A store that cannot,
-held by Octant Connect, is designed and not built:
-[Connect artifact library](connect-artifact-library.md).
+Whoever runs a folder or a bucket can read what is in it. Octant Connect can
+hold a store that whoever runs it cannot read. It has its own membership, and
+[Connect artifact library](connect-artifact-library.md) owns it.
 
 ## Entries
 
@@ -649,7 +649,8 @@ them in.
 
 Settings › Computers & devices › Sync chooses this host's
 store: a synced folder, an S3-compatible bucket, or none, with a sync switch
-that starts off. While no store is chosen the page is one step, one sentence
+that starts off. A host that can sign in to Octant Connect also offers that,
+which has a switch of its own. While no store is chosen the page is one step, one sentence
 and the store choice; the switch, the test, this computer's replica and the
 status appear once a store is picked, or when a link points at one of them.
 A chosen bucket is a section of its own under the store, one row per field
@@ -709,6 +710,11 @@ addressing, or prefix, or no store) is refused on the server as
 points at leaving, and disables those controls. Turning sync on or off, and
 a new key pair for the same bucket, stay allowed. Leaving the replica turns
 sync off and lifts the lock, so the person can choose another store.
+While artifacts go through [Octant
+Connect](connect-artifact-library.md#where-it-appears), turning sync on for a
+folder or a bucket is refused as `connect-library-on`. Turning that on is
+refused in turn while this computer belongs to a replica, and turns sync off
+for a store that is only chosen, whose settings it keeps.
 
 ## Verification
 

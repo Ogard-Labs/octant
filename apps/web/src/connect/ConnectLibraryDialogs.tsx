@@ -110,7 +110,7 @@ export function ConnectLibraryTurnOnDialog(
             </OctantAlert>
           ) : null}
           <OctantFieldDescription>
-            Comments written before now stay on this computer.
+            Comments and answers from before now stay on this computer.
             {props.instead === undefined ? "" : ` Sync through ${props.instead} stops.`} If you lose
             every computer and have no recovery code, nobody can open what you sent. You can make a
             code next.

@@ -10,9 +10,9 @@ and what a paired device may do; Connect changes neither.
 
 Ogard Labs runs no Connect service, and Octant has no default address for one.
 Everything in Octant works without it. See [Hosted Connect feasibility](#hosted-connect-feasibility)
-for the proposed alternative. Keeping a person's artifacts on Connect, locked so
-that the service cannot read them, is designed and not built. The [Connect
-artifact library](connect-artifact-library.md) owns that.
+for the proposed alternative. Connect can also keep a person's artifacts in step,
+locked so that the service cannot read them. The [Connect artifact
+library](connect-artifact-library.md) owns that.
 
 ## What signing in gives
 
