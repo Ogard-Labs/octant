@@ -148,7 +148,13 @@ export function DropdownMenuGroupLabel({
   className,
   ...props
 }: ComponentProps<typeof MenuPrimitive.GroupLabel>) {
-  return <MenuPrimitive.GroupLabel className={cn(menuGroupLabel, className)} {...props} />;
+  return (
+    <MenuPrimitive.GroupLabel
+      className={cn(menuGroupLabel, className)}
+      data-slot="dropdown-menu-group-label"
+      {...props}
+    />
+  );
 }
 
 export function DropdownMenuItem({
