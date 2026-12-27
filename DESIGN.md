@@ -1052,7 +1052,7 @@ never passes `strokeWidth`, `stroke` or `fill`.
 **Drawings of our own.** Where the family has no glyph for a meaning, the app
 draws one in `ui/icons/ownDrawings.ts` to stand beside it: the same 16-unit box
 (or 24), a 1.5-unit line whose edges fall on whole pixels, and round ends. They
-are the three panels, the agent's head (`Bot`), Navigator's solid one
+are the three panels, the agent's head (`Bot`), Navigator's default solid head
 (`BotSparkle`), a compass, a microphone, the spinner's arc, a power mark, a slash, a square and a dashed one, a tree, two
 chevrons apart, a pause in a circle, braces, an open and a new folder, a page
 of text, several pictures, a keyboard, a tablet, a picture in a picture, a truck, a saved
@@ -1076,9 +1076,15 @@ exports register the same drawing, but for the globe:
   server that is listening draws the live mark (`Radio`), not the screen.
 - The Environment button and the Environment tab: the letter i in a ring
   (`Info`), what the panel is, facts about the thread.
-- Navigator: a solid robot head with a ball on its antenna (`BotSparkle`),
-  wherever Navigator is named. An agent is an outlined head (`Bot`); a coordinator and its workers are joined points
-  (`Network`).
+- Navigator wears the avatar chosen in [Settings](docs/design/settings.md).
+  The default is a solid robot head with a ball on its antenna (`BotSparkle`).
+  The 40 designs in `botAvatarDrawings.tsx` render inline in each window,
+  including the packaged app. Automatic uses the surrounding ink. An explicit
+  choice colors only the face in one of the eight theme palette roles, including
+  in Mono. Status marks keep their own colors.
+  The picker shows the 32px artwork and each control uses the 16px drawing.
+  Agents keep the outlined head (`Bot`). A coordinator and its workers are
+  joined points (`Network`).
 - Maximize and restore the side panel: the diagonal arrows pointing out and in
   (`Maximize2`, `Minimize2`), apart from the full-screen corners (`Maximize`).
 - Review and changes to review: a plus and a minus on a page (`ReviewDiff`),
@@ -1648,7 +1654,9 @@ place (maintainer decision, 2026-12-07;
 window's edge and no popover. It can also be a tab in a thread's side panel,
 where it is a tool tile like any other. Its head is the stage's 42px header at
 every interface size and starts with Navigator's face, a 24px round tile
-in the accent's 16% wash holding Navigator's robot head in accent ink. Its words are one
+holding the chosen avatar. Automatic uses accent ink on the accent's 16% wash.
+A chosen color uses a neutral wash. Press the tile to open the Avatar setting.
+Its words are one
 line: the name, then the model in the muted ink, which gives way first and is whole in
 its tooltip, then "Replying…", which is never cut. Zen's panel has a
 taller head with the model under the name. Before the first message the view is

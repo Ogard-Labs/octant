@@ -13,7 +13,11 @@ import {
   type WorkspaceTab,
 } from "@octant/contracts/shell";
 import type { CodeEnvironmentObservation } from "@octant/contracts";
-import { decodeCodeEnvironmentObservation, decodeWorkThreadId } from "@octant/contracts";
+import {
+  decodeCodeEnvironmentObservation,
+  decodeNavigatorAssistantModelRef,
+  decodeWorkThreadId,
+} from "@octant/contracts";
 import { decodeProjectId } from "@octant/contracts/projects";
 import { decodeChatThreadId } from "@octant/contracts/chat";
 import { decodeCodeThreadId } from "@octant/contracts/code";
@@ -356,6 +360,44 @@ describe("shell settings policy", () => {
       replaceShellSettings(kept, { ...older, disabledUsageHistoryDrivers: [] })
         .disabledUsageHistoryDrivers,
     ).toEqual([]);
+  });
+
+  it("preserves Navigator's avatar and color independently when older clients omit them", () => {
+    const current: ShellSettings = {
+      ...defaultShellSettings(),
+      navigatorAssistant: { avatar: "iris", avatarColor: "teal" },
+    };
+    const defaultProvider = decodeNavigatorAssistantModelRef({
+      providerInstanceId: "00000000-0000-4000-8000-00000000b001",
+      modelId: "chat-model",
+    });
+    const kept = replaceShellSettings(current, {
+      ...current,
+      navigatorAssistant: { defaultProvider },
+    });
+    expect(kept.navigatorAssistant).toEqual({
+      defaultProvider,
+      avatar: "iris",
+      avatarColor: "teal",
+    });
+    const robot = replaceShellSettings(kept, {
+      ...kept,
+      navigatorAssistant: { defaultProvider, avatar: null },
+    });
+    expect(robot.navigatorAssistant).toEqual({
+      defaultProvider,
+      avatar: null,
+      avatarColor: "teal",
+    });
+    const automatic = replaceShellSettings(kept, {
+      ...kept,
+      navigatorAssistant: { defaultProvider, avatarColor: null },
+    });
+    expect(automatic.navigatorAssistant).toEqual({
+      defaultProvider,
+      avatar: "iris",
+      avatarColor: null,
+    });
   });
 
   it("keeps mobile views omitted by an older client and honours an explicit reset", () => {

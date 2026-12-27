@@ -747,6 +747,7 @@ import { useAndroidEmulatorPaneOffer } from "./android/useAndroidEmulatorPaneOff
 import type { CanvasThreadReferenceCard } from "@octant/contracts/canvas-cards";
 import { decodeCanvasId } from "@octant/contracts/canvas-identity";
 import { resolveThreadHandOffClient } from "./thread/threadHandOff";
+import { NavigatorAvatarContext } from "./bots/BotAvatar";
 import type { NavigatorConversationClients } from "./navigator/NavigatorPanel";
 import { useNavigatorAsks, type NavigatorShown } from "./navigator/useNavigatorAsks";
 import type { NavigatorActiveWorkProps } from "./navigator/NavigatorActiveWork";
@@ -14856,7 +14857,11 @@ function LaunchedShell(
       }
     >
       <InboxNavigationContext.Provider value={inboxNavigation}>
-        <DocumentComposerProvider scope={documentScope}>{windowContents}</DocumentComposerProvider>
+        <NavigatorAvatarContext value={controller.settings?.navigatorAssistant}>
+          <DocumentComposerProvider scope={documentScope}>
+            {windowContents}
+          </DocumentComposerProvider>
+        </NavigatorAvatarContext>
       </InboxNavigationContext.Provider>
     </PhoneContinuationProvider>
   );

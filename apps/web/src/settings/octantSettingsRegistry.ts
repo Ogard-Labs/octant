@@ -706,6 +706,12 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
             "computer device remote paired devbox switch machine configure navigator automatic model calls another computer",
         },
         {
+          id: settingId("navigator-avatar"),
+          label: "Avatar",
+          scope: "host",
+          keywords: "navigator assistant bot robot avatar icon logo picture color colour shape",
+        },
+        {
           id: settingId("default-model"),
           label: "Default model",
           scope: "app",
