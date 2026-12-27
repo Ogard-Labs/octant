@@ -363,6 +363,8 @@ describe("the slide kit", () => {
       ".oct-hero",
       ".oct-pricing",
       ".oct-faq",
+      ".oct-score--info",
+      ".oct-change::after",
     ]) {
       expect(DESIGN_FRAME_KIT, selector).toContain(selector);
     }
