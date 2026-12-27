@@ -163,6 +163,7 @@ import {
 } from "./StageHeaderBar";
 import type { OpenThread, MobilePullRequestRouteParams, MobileStackParams } from "./routes";
 import { locationAfterUnlock, rememberLocation, type UnlockLocation } from "./unlockLocation";
+import { useStageOpening } from "./useStageOpening";
 import { t, tShared } from "../language/translate";
 
 export interface RootNavigatorProps {
@@ -204,11 +205,15 @@ interface PadOpenThread {
   readonly focusMessage?: MobileStackParams["thread"]["focusMessage"];
   readonly focusDesign?: MobileStackParams["thread"]["focusDesign"];
   readonly focusNonce: number;
+  /** The stage opened it, not the person; see `useStageOpening`. */
+  readonly byItself?: boolean | undefined;
 }
 
 interface PadStageState {
   readonly activePlace: MobilePlaceId;
   readonly openThread: PadOpenThread | undefined;
+  /** Nothing is open yet, and what to open first is still being read. */
+  readonly opening: boolean;
   /** A second thread beside the open one, while the stage has room for both. */
   readonly besideThread: PadOpenThread | undefined;
   readonly besideBar: StageBarControls;
@@ -383,6 +388,15 @@ function StageRootRoute({ navigation }: NativeStackScreenProps<PadStageParams, "
     );
   }
 
+  // Moments only: the overview drawn and then replaced by a thread would flash.
+  if (stage.opening) {
+    return (
+      <View style={styles.fill} testID="mobile-stage-opening">
+        {floatingCorner}
+      </View>
+    );
+  }
+
   // With no thread open the stage is Home's overview: what needs the person,
   // what works, what waits for review, and each computer. A "Select a thread"
   // card there repeated what the sidebar already says. It has the stage's own
@@ -397,6 +411,7 @@ function StageRootRoute({ navigation }: NativeStackScreenProps<PadStageParams, "
       />
       <HomeScreen
         embeddedInStage
+        movesBeside={stage.stageBar.sidebarOpen && stage.activePlace === "threads"}
         onAddWorkspace={() => navigation.push("pair", { entryMode: "add" })}
         onOpenCloneRepos={(hostId) => navigation.push("cloneRepos", { hostId })}
         onOpenCounted={(view) => navigation.push("counted", { view })}
@@ -1037,9 +1052,25 @@ function PadShell(props: {
   readonly onOpenActivity: (viewId?: string) => void;
   readonly onOpenArchived: () => void;
   readonly page: string | undefined;
+  /** Nothing has been opened on the stage yet; see `useStageOpening`. */
+  readonly opening: boolean;
+  /** Something the person followed here is about to open. */
+  readonly expecting: boolean;
+  readonly onOpenFirst: (row: MobileInboxRow | undefined) => void;
   readonly stageBanner?: ReactNode | undefined;
 }) {
   const shell = useShell();
+  const { onOpenFirst } = props;
+  useStageOpening({
+    open:
+      props.opening &&
+      !props.expecting &&
+      props.openThread === undefined &&
+      props.page === undefined &&
+      props.activePlace !== "prs",
+    onThread: onOpenFirst,
+    onOverview: () => onOpenFirst(undefined),
+  });
   const openIssueKey = useIssueStage().openKey;
   const { openNewThread: openNewThreadPage, accessReason } = useNewThread();
   const { environment, hosts } = useMobileSession();
@@ -1156,8 +1187,11 @@ function PadShell(props: {
   useEffect(() => {
     if (opened === lastOpened.current) return;
     lastOpened.current = opened;
-    if (opened !== undefined && sidebarOverlays) setSidebarOpen(false);
-  }, [opened, sidebarOverlays]);
+    if (opened === undefined) return;
+    // One the stage opened by itself leaves a sidebar the person is reading.
+    const byItself = opened.startsWith("thread:") && props.openThread?.byItself === true;
+    if (sidebarOverlays && !byItself) setSidebarOpen(false);
+  }, [opened, props.openThread, sidebarOverlays]);
 
   const topInset = workbenchTopInset({
     insetsTop: insets.top,
@@ -1192,6 +1226,7 @@ function PadShell(props: {
     () => ({
       activePlace: props.activePlace,
       openThread: props.openThread,
+      opening: props.opening,
       besideThread,
       besideBar,
       openPullRequest: props.openPullRequest,
@@ -1214,6 +1249,7 @@ function PadShell(props: {
       props.activePlace,
       props.openPullRequest,
       props.openThread,
+      props.opening,
       selectPlace,
       stageBar,
     ],
@@ -1554,6 +1590,12 @@ function MobileNavigator(
   );
   const [padIssue, setPadIssue] = useState<MobileIssueRouteParams | undefined>(initial?.pad?.issue);
   const [padPage, setPadPage] = useState<string>();
+  // After an unlock the stage is what it was, an overview the person chose included.
+  const [padOpening, setPadOpening] = useState(initial?.pad === undefined);
+  // Kept across a fold, until a thread is opened on either side of it.
+  const overviewChosen = useRef(
+    props.initialStack?.place === "threads" && props.initialStack.pages.length === 0,
+  );
   const phoneTabs = useAppearance().preferences.navigation?.phone;
   const [padBeside, setPadBeside] = useState<PadOpenThread | undefined>();
   const padThreadNonce = useRef(0);
@@ -1567,6 +1609,8 @@ function MobileNavigator(
       popStageToRoot();
       if (place === "home") {
         // On the workbench Home is the stage with no thread open.
+        overviewChosen.current = true;
+        setPadOpening(false);
         setPadThread(undefined);
         setPadBeside(undefined);
         setPadPlace("threads");
@@ -1586,6 +1630,8 @@ function MobileNavigator(
       focusDesign?: MobileStackParams["thread"]["focusDesign"],
     ) => {
       padThreadNonce.current += 1;
+      overviewChosen.current = false;
+      setPadOpening(false);
       // The thread beside, opened again, moves over to be the main one.
       setPadBeside((beside) =>
         beside !== undefined && threadKey(beside.row) === threadKey(row) ? undefined : beside,
@@ -1604,6 +1650,15 @@ function MobileNavigator(
     },
     [popStageToRoot],
   );
+  // Under a page the person has opened meanwhile, so it pops nothing, and
+  // never in place of a thread they chose.
+  const openPadFirst = useCallback((row: MobileInboxRow | undefined) => {
+    setPadOpening(false);
+    if (row === undefined) return;
+    padThreadNonce.current += 1;
+    const focusNonce = padThreadNonce.current;
+    setPadThread((open) => open ?? { row, focusNonce, byItself: true });
+  }, []);
   const openPadBeside = useCallback(
     (row: MobileInboxRow) => {
       if (padThread !== undefined && threadKey(padThread.row) === threadKey(row)) return;
@@ -1708,6 +1763,7 @@ function MobileNavigator(
       } else {
         setPadThread(undefined);
         setPadBeside(undefined);
+        setPadOpening(!overviewChosen.current);
       }
       setPadPullRequest(pad.pullRequest);
       setPadIssue(pad.issue);
@@ -1788,7 +1844,7 @@ function MobileNavigator(
       const { place, routes } = phoneLayout();
       stack = { place, rootParams: routes[0]?.params, pages: routes.slice(1) };
     }
-    props.unlockLocation.current = rememberLocation(stack, hosts);
+    props.unlockLocation.current = rememberLocation(stack, hosts, overviewChosen.current);
   });
   useLayoutEffect(() => () => rememberOnLock(), []);
   useEffect(awaitReadingClaim, []);
@@ -1855,7 +1911,9 @@ function MobileNavigator(
       if (entryFocus !== undefined && entryFocus !== "snooze")
         threadEntryFocus.note(row, entryFocus);
       if (entryFocus === "snooze") {
-        // Opening the picker must not mark the conversation as read.
+        // Opening the picker must not mark the conversation as read, so the
+        // stage behind it opens on nothing either.
+        setPadOpening(false);
         setSnoozeTarget(row);
       } else if (wide) {
         openPadThread(row);
@@ -2193,7 +2251,11 @@ function MobileNavigator(
                       if (wide) {
                         padPages.current = padPagesOnScreen(state);
                         setPadPage(padPages.current[0]?.name);
-                      } else phoneStack.current = phoneStackOnScreen(state);
+                        return;
+                      }
+                      phoneStack.current = phoneStackOnScreen(state);
+                      if (phoneStack.current?.pages.some((page) => page.name === "thread"))
+                        overviewChosen.current = false;
                     }}
                     ref={navigation}
                     theme={theme}
@@ -2215,6 +2277,13 @@ function MobileNavigator(
                           onSelectPlace={selectPadPlace}
                           openPullRequest={padPullRequest}
                           openThread={padThread}
+                          opening={padOpening}
+                          expecting={
+                            // The demo takes no shares, so there one stays pending.
+                            linked ||
+                            (environment.kind === "live" && props.pendingShareSignal !== undefined)
+                          }
+                          onOpenFirst={openPadFirst}
                           page={padPage}
                           stageBanner={props.stageBanner}
                           width={width}

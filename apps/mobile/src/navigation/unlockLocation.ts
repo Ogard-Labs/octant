@@ -12,6 +12,8 @@ export interface UnlockLocation {
 export function rememberLocation(
   stack: PhoneStack | undefined,
   hosts: ReadonlyArray<KeptPairing>,
+  /** The person chose the overview, which stands on the stage and in no stack. */
+  overviewChosen = false,
 ): UnlockLocation | undefined {
   if (!stack) return undefined;
   const pairings = new Map<string, KeptPairing>();
@@ -77,7 +79,7 @@ export function rememberLocation(
         break;
     }
   }
-  if (stack.place === "threads" && !pages.length) return undefined;
+  if (stack.place === "threads" && !pages.length && !overviewChosen) return undefined;
   const rootParams = stack.place === "activity" ? stack.rootParams : undefined;
   return { stack: { place: stack.place, rootParams, pages }, pairings: [...pairings.values()] };
 }
