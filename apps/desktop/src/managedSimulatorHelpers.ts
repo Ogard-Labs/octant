@@ -34,6 +34,8 @@ const PASTE_KEY = { op: "key", usage: 25, modifiers: [227] } as const;
 const PASTEBOARD_MS = 10_000;
 /** How long a fold may take to show in the size the stream reports. */
 const FOLD_SETTLE_MS = 2_500;
+/** How far the hinge may read from the angle asked for: it is a sensor's own reading. */
+const FOLD_TOLERANCE_DEGREES = 1;
 /**
  * serve-sim names a hinge about a second after its stream starts, so a size
  * read before this has passed may still turn out to belong to a device that
@@ -458,13 +460,18 @@ export function createManagedSimulatorHelpers(
   /**
    * Reads the lit screen and the hinge again. The size is taken only from a
    * Simulator that folds: on every other one it is the size the stream started
-   * with, whichever way the device sits.
+   * with, whichever way the device sits. Answers with the hinge read now, and
+   * with nothing when this read said none, whatever an earlier one said.
    */
-  async function refreshScreen(session: StreamSession, signal: AbortSignal): Promise<void> {
+  async function refreshScreen(
+    session: StreamSession,
+    signal: AbortSignal,
+  ): Promise<number | undefined> {
     const read = await readConfig(fetchImpl, configUrl(session.endpoint), signal);
-    if (read === "error" || read === "pending" || read.hingeDegrees === undefined) return;
+    if (read === "error" || read === "pending" || read.hingeDegrees === undefined) return undefined;
     session.screen = { width: read.width, height: read.height };
     session.hingeDegrees = read.hingeDegrees;
+    return read.hingeDegrees;
   }
 
   /**
@@ -712,6 +719,8 @@ export function createManagedSimulatorHelpers(
    * Sets the hinge through serve-sim, which needs its stream up, and waits for
    * the screen it reports to follow. Another screen lights when the device
    * opens or shuts, and a tap measured against the old one would land elsewhere.
+   * A fold no reading confirms is refused: the next action would act on, and the
+   * evidence would name, a screen that is not the lit one.
    */
   async function fold(
     udid: string,
@@ -734,10 +743,17 @@ export function createManagedSimulatorHelpers(
         AbortSignal.timeout(Math.max(1, Math.min(foldSettleMs, deadline - Date.now()))),
         ...(cancelled === undefined ? [] : [cancelled]),
       ]);
+      let stands: number | undefined;
       while (!settleBy.aborted) {
-        await refreshScreen(session, settleBy);
-        if (session.hingeDegrees === degrees) break;
+        const read = await refreshScreen(session, settleBy);
+        if (read !== undefined && Math.abs(read - degrees) <= FOLD_TOLERANCE_DEGREES) {
+          return { status: "delivered", foldDegrees: Math.round(read) };
+        }
+        stands = read ?? stands;
         await delay(CONFIG_POLL_MS, settleBy);
+      }
+      if (actionWasCancelled(cancelled)) {
+        return { status: "unavailable", message: "The action was cancelled." };
       }
       if (session.hingeDegrees === undefined) {
         return {
@@ -746,7 +762,14 @@ export function createManagedSimulatorHelpers(
           message: "This Simulator does not fold. Boot one that does.",
         };
       }
-      return { status: "delivered", foldDegrees: Math.round(session.hingeDegrees) };
+      return {
+        status: "refused",
+        code: "fold-unconfirmed",
+        message:
+          stands === undefined
+            ? "The hinge could not be read after the fold. Check the screen before the next action."
+            : `The hinge stands at ${Math.round(stands)} degrees, not ${degrees}. Check the screen before the next action.`,
+      };
     });
   }
 
@@ -761,14 +784,14 @@ export function createManagedSimulatorHelpers(
         AbortSignal.timeout(Math.max(1, Math.min(foldSettleMs, timeoutMs))),
         ...(cancelled === undefined ? [] : [cancelled]),
       ]);
-      await refreshScreen(session, signal);
-      while (!signal.aborted && session.hingeDegrees === undefined) {
+      let read = await refreshScreen(session, signal);
+      while (!signal.aborted && read === undefined) {
         await delay(CONFIG_POLL_MS, signal);
-        await refreshScreen(session, signal);
+        read = await refreshScreen(session, signal);
       }
-      return session.hingeDegrees === undefined
+      return read === undefined
         ? { status: "unavailable", message: "The Simulator's fold could not be read." }
-        : { status: "delivered", foldDegrees: Math.round(session.hingeDegrees) };
+        : { status: "delivered", foldDegrees: Math.round(read) };
     });
   }
 

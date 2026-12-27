@@ -123,10 +123,11 @@ function pasteboard(options: { readonly keeps?: (text: string) => string | undef
 
 /** serve-sim's `/config` for a Simulator that folds, which a test sets. */
 function foldable(hinge: number | undefined) {
-  const state = { hinge, asked: 0 };
+  const state = { hinge, asked: 0, answers: true };
   const fetchFolding: typeof fetch = async (input) => {
     if (!String(input).endsWith("/config")) return fetchStream(input);
     state.asked += 1;
+    if (!state.answers) return new Response(null, { status: 503 });
     const opened = (state.hinge ?? 0) >= 90;
     return new Response(
       JSON.stringify({
@@ -998,6 +999,80 @@ describe("managed simulator streams", () => {
         expect.any(Number),
         undefined,
       );
+    } finally {
+      helpers.dispose();
+    }
+  });
+
+  it("takes the hinge's own sensor reading for the angle it was asked for", async () => {
+    const folding = foldable(180);
+    const managed = tools();
+    const launchSpec = managed.launchSpec;
+    managed.launchSpec = async (tool, args) => {
+      if (args[0] === "fold") folding.state.hinge = 129.6;
+      return launchSpec(tool, args);
+    };
+    const helpers = createManagedSimulatorHelpers(nativeHelpers(), managed, {
+      fetch: folding.fetch,
+      inputConnection: connected,
+    });
+    try {
+      await expect(helpers.send(udid, { op: "fold", degrees: 130 }, 4_000)).resolves.toEqual({
+        status: "delivered",
+        foldDegrees: 130,
+      });
+    } finally {
+      helpers.dispose();
+    }
+  });
+
+  it("never reports a fold that no reading confirms", async () => {
+    // The command exits 0 and the hinge stays where it was.
+    const folding = foldable(180);
+    const helpers = createManagedSimulatorHelpers(nativeHelpers(), tools(), {
+      fetch: folding.fetch,
+      inputConnection: connected,
+      foldSettleMs: 50,
+    });
+    try {
+      await expect(helpers.send(udid, { op: "fold", degrees: 0 }, 2_000)).resolves.toEqual({
+        status: "refused",
+        code: "fold-unconfirmed",
+        message: "The hinge stands at 180 degrees, not 0. Check the screen before the next action.",
+      });
+      // The angle known from before the fold is no reading of what it did, even
+      // when it is the one asked for, and no answer to where the hinge is now.
+      folding.state.answers = false;
+      await expect(helpers.send(udid, { op: "fold", degrees: 180 }, 2_000)).resolves.toMatchObject({
+        status: "refused",
+        code: "fold-unconfirmed",
+        message: expect.stringContaining("could not be read"),
+      });
+      await expect(helpers.send(udid, { op: "read-fold" }, 2_000)).resolves.toMatchObject({
+        status: "unavailable",
+      });
+    } finally {
+      helpers.dispose();
+    }
+  });
+
+  it("calls a fold cancelled while it settles cancelled", async () => {
+    const folding = foldable(180);
+    const managed = tools();
+    const cancel = new AbortController();
+    const launchSpec = managed.launchSpec;
+    managed.launchSpec = async (tool, args) => {
+      if (args[0] === "fold") setTimeout(() => cancel.abort(), 20);
+      return launchSpec(tool, args);
+    };
+    const helpers = createManagedSimulatorHelpers(nativeHelpers(), managed, {
+      fetch: folding.fetch,
+      inputConnection: connected,
+    });
+    try {
+      await expect(
+        helpers.send(udid, { op: "fold", degrees: 0 }, 4_000, cancel.signal),
+      ).resolves.toMatchObject({ status: "unavailable" });
     } finally {
       helpers.dispose();
     }

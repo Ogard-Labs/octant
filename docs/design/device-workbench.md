@@ -446,8 +446,11 @@ asked of any other Simulator is refused `no-hinge` before the desktop is
 reached.
 
 The desktop runs `serve-sim fold` against the managed stream, starting it when
-needed, then reads the stream's own report of the hinge until it says the angle
-asked for or 2.5 s have passed, and answers with the angle it read. Without the
+needed, then reads the stream's own report of the hinge until it is within a
+degree of the angle asked for, and answers with the angle it read. When no
+reading made after the fold says so within 2.5 s, the action is refused
+`fold-unconfirmed` and names where the hinge stands, so evidence never records a
+fold that did not happen. An angle read earlier confirms nothing. Without the
 managed tool it is refused `fold-unavailable`. Fold is an effect like Rotate:
 it names who asked, Plan refuses it, the host never starts one on its own, and
 outside Strict it asks at no level.
