@@ -657,7 +657,7 @@ function WorktreeSettingsControls(
           {/* No default note: at rest the value itself reads "Beside each
               repository", and the note's held width squeezed the sentence. */}
           <SettingRow
-            description="Beside each repository in .octant-worktrees when none is set, and worktrees you have stay where they are."
+            description="Beside each repository when none is set, and current worktrees stay put."
             focused={props.focusedSetting === "code-worktree-location"}
             label="Worktree location"
             scope="host"
@@ -739,7 +739,7 @@ function WorktreeSettingsControls(
             </div>
           </SettingRow>
           <SettingRow
-            description="Fetches first and starts from the branch the base branch tracks, or its namesake on origin."
+            description="Fetches first, then starts from the branch the base tracks on origin."
             focused={props.focusedSetting === "code-worktree-start-from-origin"}
             label="Start from remote"
             scope="app"
@@ -763,7 +763,7 @@ function WorktreeSettingsControls(
             />
           </SettingRow>
           <SettingRow
-            description="On a Mac, installed packages and build caches come along with almost no extra disk space."
+            description="On a Mac, packages and build caches come along at almost no disk space."
             focused={props.focusedSetting === "code-worktree-clone-dependencies"}
             label="Clone dependencies into new worktrees"
             more="Copies the Git-ignored node_modules, Pods, .turbo and .next/cache when the worktree is on the Project's own APFS volume. Your setup command still runs afterwards."
@@ -789,7 +789,7 @@ function WorktreeSettingsControls(
           </SettingRow>
           {props.offerEnvFileCloning === true && projectKey !== undefined ? (
             <SettingRow
-              description="The agent there can read them, but keys, certificates and credential files are never copied."
+              description="The agent there can read them; keys and credential files are never copied."
               focused={props.focusedSetting === "code-worktree-clone-env-files"}
               label="Also clone .env files"
               scope="project"
@@ -811,7 +811,7 @@ function WorktreeSettingsControls(
           <SettingRow
             atDefault={fetchSeconds === BACKGROUND_FETCH_DEFAULT_SECONDS}
             defaultValue={`${String(BACKGROUND_FETCH_DEFAULT_SECONDS)} s`}
-            description="Shows how far a branch is behind, without changing your branches or files; 0 turns it off."
+            description="Shows how far a branch is behind and changes nothing; 0 turns it off."
             focused={props.focusedSetting === "code-background-fetch"}
             label="Fetch in the background"
             scope="app"
@@ -836,7 +836,7 @@ function WorktreeSettingsControls(
             </span>
           </SettingRow>
           <SettingRow
-            description="After a fetch, fast-forwards the Project folder when it is on its default branch, clean and has nothing to push."
+            description="After a fetch, when it is on its default branch, clean and pushed."
             focused={props.focusedSetting === "code-auto-pull-default-branch"}
             label="Pull the default branch"
             scope="app"
@@ -916,7 +916,7 @@ function WorktreeSettingsControls(
         <SettingsSection title="Cleanup">
           <div className="setgroup">
             <SettingRow
-              description="Only when everything in it is committed and pushed or merged, and always keeps the branch."
+              description="Only when all of it is committed and pushed or merged, keeping the branch."
               label="Clean up when a thread is archived"
               scope="app"
               focused={props.focusedSetting === "code-worktree-cleanup-archive"}
@@ -930,7 +930,7 @@ function WorktreeSettingsControls(
               />
             </SettingRow>
             <SettingRow
-              description="On open threads too, a day after their last activity, keeping the branch so you can restore the folder."
+              description="A day after the last activity, on open threads too, keeping the branch."
               label="Clean up merged worktrees"
               scope="app"
               focused={props.focusedSetting === "code-worktree-cleanup-merged"}
@@ -1067,7 +1067,7 @@ function WorktreeSettingsControls(
                   />
                 </SettingRow>
                 <SettingRow
-                  description="Remove also deletes .env and caches such as node_modules, but never a worktree with uncommitted edits."
+                  description="Also deletes .env and caches, never a worktree with uncommitted edits."
                   focused={props.focusedSetting === "code-worktree-cleanup-ignored-files"}
                   label="Ignored files on automatic cleanup"
                   scope="app"

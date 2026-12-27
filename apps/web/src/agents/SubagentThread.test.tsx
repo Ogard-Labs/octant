@@ -322,7 +322,7 @@ describe("a subagent waiting on its person", () => {
     const headerElement = heading.closest("header");
     if (headerElement === null) throw new Error("The helper thread has no header");
     const header = within(headerElement);
-    expect(header.getByText("Input")).toBeVisible();
+    expect(header.getByText("Needs you")).toBeVisible();
     expect(header.queryByText("Working")).not.toBeInTheDocument();
     expect(screen.getByPlaceholderText("Answer above, or reply")).toBeVisible();
     await userEvent.click(screen.getByRole("radio", { name: "release" }));

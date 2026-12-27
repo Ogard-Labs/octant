@@ -5,7 +5,7 @@ import {
 } from "@octant/client-runtime/environment-selection";
 import type { PairedComputerThreadPayload } from "@octant/client-runtime/paired-computer-reads";
 import {
-  ASK_PRESENTATION,
+  NEEDS_YOU_PRESENTATION,
   THREAD_STATUS_PRESENTATION,
   type StatusPresentation,
 } from "@octant/theme/status-presentation";
@@ -19,14 +19,14 @@ const STATE: Readonly<
   Record<PairedComputerThreadPayload["state"], StatusPresentation | undefined>
 > = {
   working: THREAD_STATUS_PRESENTATION.working,
-  "needs-you": { ...ASK_PRESENTATION["user-input"], label: "Needs you" },
+  "needs-you": NEEDS_YOU_PRESENTATION["user-input"],
   idle: undefined,
 };
 
-/** A thread that needs the person says what it asks for, where its computer names it. */
+/** A thread that needs the person wears the glyph of what it asks, where its computer names it. */
 function stateOf(payload: PairedComputerThreadPayload): StatusPresentation | undefined {
   return payload.state === "needs-you" && payload.awaitingKind !== undefined
-    ? ASK_PRESENTATION[payload.awaitingKind]
+    ? NEEDS_YOU_PRESENTATION[payload.awaitingKind]
     : STATE[payload.state];
 }
 

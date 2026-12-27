@@ -26,6 +26,8 @@ function openedRange(anchor: string, text: string) {
 
 export const CloudSheetRange = memo(function CloudSheetRange(props: {
   readonly anchor: string;
+  /** What the range is on this page, such as the current version beside an edit. */
+  readonly title: string;
   readonly text: string;
 }) {
   const display = useFileDisplay();
@@ -33,6 +35,7 @@ export const CloudSheetRange = memo(function CloudSheetRange(props: {
   if (!range) {
     return (
       <>
+        <h3 className="oct-meta">{props.title}</h3>
         <p className="oct-meta">
           The range may be incomplete. Showing the available text without cell addresses.
         </p>
@@ -49,7 +52,7 @@ export const CloudSheetRange = memo(function CloudSheetRange(props: {
   }
   return (
     <>
-      <p className="oct-meta">This grid is read only. Formulas are not calculated.</p>
+      <h3 className="oct-meta">{props.title} · Read only. Formulas are not calculated.</h3>
       <SheetRangeGrid key={props.anchor} name={props.anchor} {...range} />
     </>
   );

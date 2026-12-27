@@ -128,7 +128,7 @@ export function SkillFolderSettingsPanel(props: SkillFolderSettingsProps) {
       <div className="setgroup skill-folder-settings" aria-busy={busy}>
         {PROVIDER_FOLDERS.map((provider) => (
           <SettingRow
-            description={`Lists the skills in ${provider.path}, each off until you trust it and turn it on.`}
+            description={`Skills in ${provider.path}, each off until you trust it and turn it on.`}
             key={provider.id}
             label={provider.label}
             scope="host"

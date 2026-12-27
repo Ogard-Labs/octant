@@ -114,7 +114,7 @@ export function DesktopLeaseSettings(props: {
         <SettingRow
           settingId="desktop-confirm-billed"
           label="Confirm each billed desktop"
-          description="Also asks before each file sent to one; off, they start within your monthly cap without asking."
+          description="Also asks before each file sent; off, they start within your monthly cap."
           scope="host"
           focused={props.focusedSetting === "desktop-confirm-billed"}
         >

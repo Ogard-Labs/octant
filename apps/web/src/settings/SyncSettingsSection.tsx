@@ -328,7 +328,7 @@ function SyncStoreSections(
 
       {draftKind === "s3" ? (
         <SettingsSection
-          description="An S3-compatible bucket you own. Its access key and secret are kept in Keychain or Secret Service, never in a file."
+          description="An S3-compatible bucket you own. Its keys are kept in Keychain or Secret Service, never in a file."
           title="Sync bucket"
         >
           <BucketForm
@@ -364,7 +364,7 @@ function SyncStoreSections(
         >
           <div className="setgroup">
             <SettingRow
-              description="Once joined, sync copies artifact versions and comments to the store and brings in your other computers'."
+              description="Once joined, copies artifact versions and comments between your computers."
               focused={props.focusedSetting === "sync-enabled"}
               label="Sync artifacts"
               scope="host"

@@ -18,8 +18,9 @@ describe("IntegrationServiceCard", () => {
     const card = screen.getByRole("region", { name: "GitHub" });
     const heading = within(card).getByRole("heading", { name: "GitHub" });
     expect(heading.parentElement?.querySelector(".settings-section-mark svg path")).not.toBeNull();
-    const state = within(card).getByText("Not connected");
-    // Off is plain ink: only what works, needs you or failed has a colour.
+    const state = within(card).getByText("Not connected").closest(".state-word") as HTMLElement;
+    // Off is a word alone: only what works, needs you or failed has a mark.
+    expect(state.querySelector("svg")).toBeNull();
     expect(state).toHaveClass("prov-state");
     expect(state).not.toHaveAttribute("data-tone");
     expect(state.closest(".integration-card__account")).not.toBeNull();
@@ -39,8 +40,8 @@ describe("IntegrationServiceCard", () => {
     );
     const card = screen.getByRole("region", { name: "Linear" });
     expect(card.querySelector(".integration-card__account")).toHaveTextContent("Signed in");
-    const state = within(card).getByText("Connected");
-    expect(state).toHaveAttribute("data-tone", "ok");
+    const state = within(card).getByText("Connected").closest(".state-word") as HTMLElement;
+    expect(state).toHaveAttribute("data-tone", "positive");
     expect(state.closest(".integration-card__actions")).not.toBeNull();
   });
 

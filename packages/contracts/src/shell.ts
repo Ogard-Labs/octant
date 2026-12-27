@@ -721,51 +721,43 @@ export const MobileThreadViews = Schema.Struct({
 export type MobileThreadViews = typeof MobileThreadViews.Type;
 
 /**
- * The row a new install draws (maintainer decision, 2026-12-26): the title
- * with how the thread stands (its state in a word with its mark, or the age),
- * over one quiet line of where it lives and what it carries, with the
- * provider's mark at the end. A Projects row sits under its Project's heading,
- * so its quiet line leaves the Project out.
+ * The row a new install draws (maintainer decision, 2026-12-27): the title has
+ * its line to itself, over one quiet line that opens with how the thread
+ * stands, goes on with where it lives and what it carries, and ends in the
+ * provider's mark and the time. A Projects row sits under its Project's
+ * heading, so its quiet line leaves the Project out.
  */
-const DEFAULT_ROW_CARRIES: SidebarRowLines["bottom"] = [
-  { kind: "field", field: "environment", display: "icon-and-name" },
-  { kind: "field", field: "running-terminals" },
-  { kind: "field", field: "running-subagents" },
-  { kind: "field", field: "linked-issues" },
-  { kind: "field", field: "pull-request", display: "icon-and-number" },
-  { kind: "field", field: "branch", display: "icon-and-name" },
-  { kind: "spacer" },
-  { kind: "field", field: "provider" },
-];
-
 export const DEFAULT_SIDEBAR_ROW_LAYOUTS: SidebarRowLayouts = {
   projects: {
     lines: {
-      top: [
-        { kind: "field", field: "title", display: "one-line" },
-        { kind: "spacer" },
+      top: [{ kind: "field", field: "title", display: "one-line" }],
+      middle: [
         { kind: "field", field: "time-and-status", display: "with-label" },
+        { kind: "field", field: "environment", display: "icon-and-name" },
+        { kind: "field", field: "running-terminals" },
+        { kind: "field", field: "running-subagents" },
+        { kind: "field", field: "pull-request", display: "icon-and-number" },
+        { kind: "field", field: "linked-issues" },
+        { kind: "field", field: "branch", display: "icon-and-name" },
+        { kind: "spacer" },
+        { kind: "field", field: "provider" },
       ],
-      middle: DEFAULT_ROW_CARRIES,
       bottom: [],
     },
     rowHeight: "fit",
   },
   activity: {
     lines: {
-      top: [
-        { kind: "field", field: "title", display: "one-line" },
-        { kind: "spacer" },
-        { kind: "field", field: "time-and-status", display: "with-label" },
-      ],
+      top: [{ kind: "field", field: "title", display: "one-line" }],
       middle: [
+        { kind: "field", field: "time-and-status", display: "with-label" },
         { kind: "field", field: "project-icon" },
         { kind: "field", field: "project-name" },
         { kind: "field", field: "environment", display: "icon-and-name" },
         { kind: "field", field: "running-subagents" },
-        { kind: "spacer" },
         { kind: "field", field: "pull-request", display: "icon-and-number" },
         { kind: "field", field: "linked-issues" },
+        { kind: "spacer" },
         { kind: "field", field: "provider" },
       ],
       bottom: [],

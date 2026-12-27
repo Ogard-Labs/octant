@@ -107,7 +107,7 @@ export function OpenCodeManagedUpdate(props: {
         <SettingsSection title="OpenCode">
           <div className="setgroup">
             <SettingRow
-              description="The Octant desktop app installs and updates it, and never replaces an OpenCode of your own."
+              description="The desktop app installs and updates it, and leaves an OpenCode of your own alone."
               label="Octant's OpenCode copy"
               scope="host"
               settingId="opencode-managed-update"
@@ -153,7 +153,7 @@ export function OpenCodeManagedUpdate(props: {
             <SettingRow
               settingId="opencode-managed-update-action"
               label={action}
-              description="Downloads a verified release into Octant's managed location and keeps the previous copy if it does not start."
+              description="Downloads a verified release, and keeps the previous copy if it does not start."
               scope="host"
             >
               <OctantButton
@@ -180,7 +180,7 @@ export function OpenCodeManagedUpdate(props: {
                   key={String(instance.id)}
                   settingId={`opencode-managed-consent-${String(instance.id)}`}
                   label={`Use Octant's copy for ${instance.displayName}`}
-                  description="This switches the provider to Octant's copy, without replacing the OpenCode you installed elsewhere."
+                  description="Switches the provider to Octant's copy and leaves your own OpenCode alone."
                   scope="host"
                 >
                   <label className="settings-view__actions">

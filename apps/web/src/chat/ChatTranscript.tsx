@@ -25,7 +25,10 @@ import type { ProviderUsageLimit } from "@octant/contracts/providers";
 import type { ThreadCheckpoint } from "@octant/contracts/thread-checkpoints";
 import { activeChatTurns, chatTurnAnsweredAttempt } from "@octant/domain/chat-policy";
 import { chatAttemptFailureSentence, turnWorkedFor } from "@octant/domain/turn-outcome-words";
-import { ASK_PRESENTATION, THREAD_STATUS_PRESENTATION } from "@octant/theme/status-presentation";
+import {
+  NEEDS_YOU_PRESENTATION,
+  THREAD_STATUS_PRESENTATION,
+} from "@octant/theme/status-presentation";
 import { attemptReplyText, resolvedContent } from "./chatReply";
 import type { PickerGroup } from "@octant/domain";
 import { threadHandoffDisclosure } from "../providers/conversationHandoff";
@@ -1307,7 +1310,7 @@ const AttemptBlock = memo(function AttemptBlock(props: {
       ? { ...THREAD_STATUS_PRESENTATION.limited, label: usageLimitLabels[usageLimit.kind] }
       : heldOn === undefined
         ? undefined
-        : ASK_PRESENTATION[heldOn];
+        : NEEDS_YOU_PRESENTATION[heldOn];
   // A limited attempt parks as waiting with the provider's fact beside it;
   // the composer's usage-limit strip offers Resume now while it is the tail,
   // so the transcript offers retry only on an older parked attempt.

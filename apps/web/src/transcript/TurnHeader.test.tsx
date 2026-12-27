@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { ASK_PRESENTATION } from "@octant/theme/status-presentation";
+import { NEEDS_YOU_PRESENTATION } from "@octant/theme/status-presentation";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -32,22 +32,22 @@ describe("TurnHeader", () => {
     },
   );
 
-  it.each([
-    ["approval", "Permission"],
-    ["user-input", "Input"],
-  ] as const)("says what a turn held on an %s asks, and draws no live line", (ask, word) => {
-    const at = { held: ASK_PRESENTATION[ask], startedAt: "2026-01-02T03:04:05.000Z" };
-    const { container } = render(
-      <>
-        <TurnHeader outcome="running" {...at} />
-        <TurnLiveLine outcome="running" {...at} />
-      </>,
-    );
-    expect(screen.getByRole("status")).toHaveTextContent(word);
-    expect(screen.getByRole("status")).toHaveAttribute("data-tone", "held");
-    expect(screen.queryByText("Working")).not.toBeInTheDocument();
-    expect(container.querySelector(".octant-spinner")).toBeNull();
-  });
+  it.each(["approval", "user-input"] as const)(
+    "says a turn held on an %s needs you, and draws no live line",
+    (ask) => {
+      const at = { held: NEEDS_YOU_PRESENTATION[ask], startedAt: "2026-01-02T03:04:05.000Z" };
+      const { container } = render(
+        <>
+          <TurnHeader outcome="running" {...at} />
+          <TurnLiveLine outcome="running" {...at} />
+        </>,
+      );
+      expect(screen.getByRole("status")).toHaveTextContent("Needs you");
+      expect(screen.getByRole("status")).toHaveAttribute("data-tone", "held");
+      expect(screen.queryByText("Working")).not.toBeInTheDocument();
+      expect(container.querySelector(".octant-spinner")).toBeNull();
+    },
+  );
 
   describe("a running turn", () => {
     const startedAt = "2026-01-02T03:04:05.000Z";
@@ -177,7 +177,7 @@ describe("TurnHeader", () => {
       }
       const { container } = render(
         <TurnLiveLine
-          held={ASK_PRESENTATION["user-input"]}
+          held={NEEDS_YOU_PRESENTATION["user-input"]}
           outcome="running"
           startedAt={startedAt}
         />,

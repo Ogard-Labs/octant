@@ -21,7 +21,7 @@ describe("OctantInput", () => {
   it("keeps a refused value's danger edge while the pointer's focus is in the field", () => {
     const styles = readFileSync(resolve(process.cwd(), "src/styles/components.css"), "utf8");
     expect(styles).toMatch(
-      /html\[data-octant-input="pointer"\] \.oct-field\[aria-invalid="true"\]:focus,[^{}]*\{\s*border-color: var\(--destructive\);/,
+      /html:not\(\[data-octant-input="keyboard"\]\) \.oct-field\[aria-invalid="true"\]:focus,[^{}]*\{\s*border-color: var\(--destructive\);/,
     );
   });
 

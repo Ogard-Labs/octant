@@ -2203,7 +2203,7 @@ describe("App", () => {
 
     expect(await screen.findByRole("heading", { name: "Archive" })).toBeVisible();
     expect(await screen.findByText("Retired chat")).toBeVisible();
-    expect(screen.getByLabelText("Filter archive by Project")).toBeVisible();
+    expect(screen.getByRole("button", { name: /^Filter/ })).toBeVisible();
     expect(screen.queryByText("Chat")).toBeNull();
     expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining("/api/chat/archived?limit=50"),
@@ -6091,10 +6091,17 @@ describe("App", () => {
       const openEnvironmentCard = async () => {
         const existing = screen.queryByRole("region", { name: "Environment" });
         if (existing !== null) return existing;
-        const buttons = await screen.findAllByRole("button", { name: "Environment" });
-        const target = buttons[0];
-        if (target === undefined) throw new Error("Expected Environment button");
-        await user.click(target);
+        // Beside an open tool Environment is one line, and the line opens the card.
+        const findLine = () =>
+          screen.queryByRole("button", { name: /^Environment/, expanded: false });
+        if (findLine() === null) {
+          const buttons = await screen.findAllByRole("button", { name: "Environment" });
+          const target = buttons[0];
+          if (target === undefined) throw new Error("Expected Environment button");
+          await user.click(target);
+        }
+        const line = findLine();
+        if (line !== null) await user.click(line);
         return await screen.findByRole("region", { name: "Environment" });
       };
       if (openedFrom === "Environment") {

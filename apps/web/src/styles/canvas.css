@@ -8622,6 +8622,27 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
   min-width: 0;
 }
 
+/* A sheet that is only read has its name and the bar on one line, so the
+   line is never empty while the bar waits for a pointer: the bar kept a row of
+   its own between the name and the grid, blank until then. */
+.canvas-spreadsheet:not([data-editable]) {
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
+  column-gap: var(--oct-space-4);
+}
+
+.canvas-spreadsheet:not([data-editable]) > * {
+  grid-column: 1 / -1;
+}
+
+.canvas-spreadsheet:not([data-editable]) > .canvas-spreadsheet__header {
+  grid-area: 1 / 1;
+  align-self: center;
+}
+
+.canvas-spreadsheet:not([data-editable]) > .canvas-spreadsheet__formula-bar {
+  grid-area: 1 / 2;
+}
+
 .canvas-spreadsheet__header,
 .canvas-spreadsheet__chart-refusal {
   margin: 0;
@@ -8690,7 +8711,11 @@ html[data-octant-reduced-motion="true"] .canvas-workspace-tab__agent-dot {
 }
 
 .canvas-spreadsheet__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
+  gap: var(--oct-space-1) var(--oct-space-4);
 }
 
 .canvas-spreadsheet__actions,

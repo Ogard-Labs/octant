@@ -203,7 +203,7 @@ export function WorkListMenuTrigger(props: {
     return (
       <OctantMenuTrigger
         aria-label={props.label}
-        className={`${octantButtonClassName({ variant: "ghost", size: "default" })} work-list__icon-button`}
+        className={`${octantButtonClassName({ variant: "outline", size: "default" })} work-list__icon-button`}
       >
         {props.children}
         <span>{props.word}</span>

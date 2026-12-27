@@ -181,7 +181,7 @@ describe("answering a Needs-you row from the sidebar", () => {
       </ServerCodeProjectsContext.Provider>,
     );
     await rowSays("Wants to set a repository secret");
-    expect(within(row()).getByText("Asks")).toBeVisible();
+    expect(within(row()).getByText("Needs you")).toBeVisible();
     expect(row()).not.toHaveTextContent("Wants to set a repository secret");
     expect(row()).not.toHaveTextContent("This computer");
     expect(answers()).toBeNull();

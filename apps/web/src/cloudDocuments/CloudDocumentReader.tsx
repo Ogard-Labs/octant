@@ -417,7 +417,11 @@ function Selection(
   const editable = writable && (canSave || canCopy);
   const rangePreview =
     base.content.kind === "formula" && base.content.anchor.includes(":") ? (
-      <CloudSheetRange anchor={base.content.anchor} text={base.content.text} />
+      <CloudSheetRange
+        anchor={base.content.anchor}
+        text={base.content.text}
+        title={(compare ? "Current version · " : "") + display.text(base.content.anchor)}
+      />
     ) : null;
 
   function finish(
@@ -626,13 +630,15 @@ function Selection(
               </OctantAlert>
               {base.content.kind !== "bytes" && (
                 <div className="grid min-w-0 gap-1">
-                  <h3 className="oct-meta">
-                    {shown
-                      ? "Current version"
-                      : "Current version · " + display.text(base.content.anchor)}
-                  </h3>
                   {rangePreview ?? (
-                    <p className="whitespace-pre-wrap">{display.lines(base.content.text)}</p>
+                    <>
+                      <h3 className="oct-meta">
+                        {shown
+                          ? "Current version"
+                          : "Current version · " + display.text(base.content.anchor)}
+                      </h3>
+                      <p className="whitespace-pre-wrap">{display.lines(base.content.text)}</p>
+                    </>
                   )}
                   <p className="oct-meta">
                     The selection may have moved. Compare it with your edit before copying.
@@ -848,9 +854,11 @@ function SelectionField(props: {
         id={id + "-text"}
         aria-describedby={hint ? id + "-hint" : undefined}
         autoFocus={props.autoFocus}
-        className={edit.kind === "formula" ? undefined : "cloud-document-text"}
+        className={edit.kind === "formula" ? "cloud-document-cells" : "cloud-document-text"}
         onKeyDown={edit.kind === "formula" ? undefined : navigatePreview}
         value={display.lines(edit.text)}
+        // A row of cells is one line, its tabs on one set of stops; wrapped, a date broke in two.
+        wrap={edit.kind === "formula" ? "off" : undefined}
         maxLength={65536}
         readOnly={props.readOnly}
         onChange={
@@ -928,10 +936,7 @@ function NativeSelection(props: {
       </form>
       {props.rangePreview ? (
         <>
-          <div className="grid min-w-0 gap-1">
-            <h3 className="oct-meta">Opened range · {shownAnchor}</h3>
-            {props.rangePreview}
-          </div>
+          <div className="grid min-w-0 gap-1">{props.rangePreview}</div>
           {(props.editable || props.dirty) && (
             <OctantCollapsible
               summary={props.dirty ? "Your changes" : "Edit as text"}

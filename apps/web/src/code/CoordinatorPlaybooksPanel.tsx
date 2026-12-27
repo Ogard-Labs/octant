@@ -5,6 +5,11 @@ import {
 } from "@octant/client-runtime/playbook-client";
 import { decodeCodeThreadId } from "@octant/contracts";
 import { playbookStepAttemptsAllowed } from "@octant/domain/playbook-policy";
+import {
+  NEEDS_YOU_PRESENTATION,
+  THREAD_STATUS_PRESENTATION,
+  type StatusPresentation,
+} from "@octant/theme/status-presentation";
 import type {
   Playbook,
   PlaybookPersonCommand,
@@ -20,6 +25,7 @@ import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
+import { StateWord } from "../ui/StatusMark";
 import "./coordinator-playbooks.css";
 
 /** How often a visible panel reads the runs again, so a step that changes shows. */
@@ -27,11 +33,21 @@ const REFRESH_MS = 5_000;
 
 const STEP_STATE_WORDS: Readonly<Record<PlaybookRunStepState["status"], string>> = {
   pending: "Not started",
-  running: "Working",
-  "waiting-for-person": "Needs you",
+  running: THREAD_STATUS_PRESENTATION.working.label,
+  "waiting-for-person": NEEDS_YOU_PRESENTATION["user-input"].label,
   done: "Finished",
   unanswered: "Unanswered",
-  failed: "Failed",
+  failed: THREAD_STATUS_PRESENTATION.failed.label,
+};
+
+/** The mark of a step that has begun; one that has not is a word alone. */
+const STEP_STATE_MARKS: Readonly<
+  Partial<Record<PlaybookRunStepState["status"], Pick<StatusPresentation, "glyph" | "tone">>>
+> = {
+  running: THREAD_STATUS_PRESENTATION.working,
+  "waiting-for-person": NEEDS_YOU_PRESENTATION["user-input"],
+  done: THREAD_STATUS_PRESENTATION.unread,
+  failed: THREAD_STATUS_PRESENTATION.failed,
 };
 
 const RESULT_SOURCE_WORDS: Readonly<
@@ -287,10 +303,17 @@ function RunCard(props: {
         {run.steps.map((step, index) => {
           const state = run.stepStates.find((candidate) => candidate.step === index + 1);
           const status = state?.status ?? "pending";
+          const mark = STEP_STATE_MARKS[status];
           return (
             <li className="coordinator-playbooks__step" data-status={status} key={index}>
               <span className="coordinator-playbooks__step-title">{step.title}</span>
-              <span className="coordinator-playbooks__step-state">{stepStateText(state)}</span>
+              <span className="coordinator-playbooks__step-state">
+                {mark === undefined ? (
+                  stepStateText(state)
+                ) : (
+                  <StateWord state={{ ...mark, label: stepStateText(state) }} />
+                )}
+              </span>
               {status === "failed" &&
               state !== undefined &&
               state.attempt >= playbookStepAttemptsAllowed(step, state) ? (

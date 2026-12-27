@@ -1,10 +1,10 @@
 import "../styles/sidebar-search-results.css";
 import { useLayoutEffect, useRef } from "react";
 import { ProjectMark } from "../projects/ProjectMark";
-import { SHORT_STATE_WORD, type SidebarThreadRowState } from "../projects/SidebarThreadRowContent";
+import type { SidebarThreadRowState } from "../projects/SidebarThreadRowContent";
 import { threadRowShortAge } from "../projects/threadRowShortAge";
 import { OctantListbox, OctantListboxOption } from "../ui/base/OctantListbox";
-import { StatusGlyph } from "../ui/StatusGlyph";
+import { StatusMark } from "../ui/StatusMark";
 import { highlightedSnippet } from "./highlightedSnippet";
 import type { ThreadSearchMatchRange } from "./threadSearchViewModel";
 import {
@@ -162,20 +162,12 @@ export function projectMarks(
   return matchedElsewhere ? [] : projectNameMatches(row.folderLabel, query);
 }
 
-/**
- * The state as the thread's own row in the list draws it: its mark and "Asks",
- * its mark and "Done", or a dot and the time while it works. The longer words
- * stay in the tooltip and in what a screen reader hears.
- */
+/** The state as the thread's own row in the list draws it: its mark and its word. */
 function ResultState({ state }: { readonly state: SidebarThreadRowState }) {
-  const word = SHORT_STATE_WORD[state.status] ?? (state.status === "working" ? "" : state.word);
-  const drawn = [word, state.status === "attention" ? undefined : state.age]
-    .filter((part) => part !== undefined && part !== "")
-    .join(" ");
   return (
     <span className="sidebar-search-result__state" data-status={state.status} title={state.text}>
-      {state.status === "working" ? null : <StatusGlyph glyph={state.glyph} size={16} />}
-      <span aria-hidden="true">{drawn}</span>
+      <StatusMark state={state} />
+      <span aria-hidden="true">{state.word}</span>
       <span className="sr-only">{state.text}</span>
     </span>
   );
@@ -192,7 +184,7 @@ function SidebarSearchResult(props: {
   readonly onPoint: (() => void) | undefined;
 }) {
   const { row, state } = props;
-  const age = state === undefined ? threadRowShortAge(row.updatedAt, props.now) : undefined;
+  const age = state?.age ?? threadRowShortAge(row.updatedAt, props.now);
   return (
     <OctantListboxOption
       as="div"
@@ -209,18 +201,12 @@ function SidebarSearchResult(props: {
         <span className="sidebar-search-result__title">
           {highlightedSnippet(row.title, row.titleMatches, "sidebar-search-result__mark")}
         </span>
-        {state === undefined ? (
-          age === undefined ? null : (
-            <span className="sidebar-search-result__age">{age}</span>
-          )
-        ) : (
-          <ResultState state={state} />
-        )}
       </span>
       <span className="sidebar-search-result__place">
+        {state === undefined ? null : <ResultState state={state} />}
         <ProjectMark
           name={row.folderLabel}
-          size={12}
+          size={16}
           {...(row.projectId === undefined ? {} : { projectId: row.projectId })}
         />
         <span className="sidebar-search-result__folder">
@@ -230,6 +216,7 @@ function SidebarSearchResult(props: {
             "sidebar-search-result__mark",
           )}
         </span>
+        {age === undefined ? null : <span className="sidebar-search-result__age">{age}</span>}
       </span>
       {row.lines.map((line, index) => (
         <span className="sidebar-search-result__line" key={index}>

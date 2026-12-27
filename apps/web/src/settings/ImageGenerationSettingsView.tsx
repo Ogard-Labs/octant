@@ -395,7 +395,7 @@ function CustomImageSourceForm(props: {
 
   return (
     <SettingsFormDialog
-      description="An OpenAI-compatible image API, such as Recraft, and the model to use on it. Saved profiles in Image generator choose defaults for a generation, such as the model, size, and quality."
+      description="An OpenAI-compatible image API, such as Recraft, and the model to use on it."
       onClose={() => {
         setProblem(undefined);
         props.onClose();

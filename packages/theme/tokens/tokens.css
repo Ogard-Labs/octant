@@ -141,7 +141,7 @@
   --octant-palette-teal: #45c8bc;
   --octant-palette-yellow: #d9a441;
   /* ── Keyboard focus edge ── */
-  --oct-focus-edge: color-mix(in srgb, var(--oct-fg) 62%, transparent);
+  --oct-focus-edge: color-mix(in srgb, var(--oct-fg) 50%, transparent);
   --oct-focus-edge-on-accent: color-mix(in srgb, var(--octant-primary-foreground) 62%, transparent);
   --oct-focus-ring:
     0 0 0 1px var(--octant-workspace), 0 0 0 2px color-mix(in srgb, var(--oct-fg) 62%, transparent);
@@ -370,6 +370,7 @@
   --oct-sidebar-w: 236px;
   --oct-surface-gutter: 24px;
   --oct-surface-measure: 960px;
+  --oct-surface-measure-wide: 1240px;
   --oct-z-base: 1;
   --oct-z-floating: 50;
   --oct-z-overlay: 40;

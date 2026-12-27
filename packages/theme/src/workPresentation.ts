@@ -1,5 +1,5 @@
 import {
-  ASK_PRESENTATION,
+  NEEDS_YOU_PRESENTATION,
   THREAD_STATUS_PRESENTATION,
   type StatusPresentation,
 } from "./statusPresentation";
@@ -14,7 +14,7 @@ import {
 /** What a list calls a group of threads, keyed as the domain's board policy names it. */
 export const WORK_GROUP_PRESENTATION = {
   // A row in the group says Input or Permission; the group says who has to act.
-  "needs-you": { ...ASK_PRESENTATION["user-input"], label: "Needs you" },
+  "needs-you": NEEDS_YOU_PRESENTATION["user-input"],
   working: THREAD_STATUS_PRESENTATION.working,
   finished: THREAD_STATUS_PRESENTATION.unread,
   waiting: THREAD_STATUS_PRESENTATION.waiting,

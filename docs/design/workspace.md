@@ -370,7 +370,8 @@ reachable outside a thread; **Relink folder** and **Archive Project** (Archive o
 Chat Project) wait in a **More Project actions** menu at its right, and
 Archive keeps its confirmation. When the Project's folder is unavailable,
 **Choose new root** stays beside New thread, because it is then the remedy.
-Under the header the page has three tabs, in the page's 960px column:
+Under the header the page has three tabs, each as wide as the header, in the page's one
+column ([One column](../../DESIGN.md#page-shell)):
 
 - **Threads**, where the page opens: the Project's threads, with the Repository
   card (Folders on a Work Project) beside them, 304px wide, at 880px of page
@@ -1113,26 +1114,26 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
 The sidebar speaks about what a thread is doing now with one vocabulary, in
 descending strength: `working` (Working), `attention` (Needs you),
 `limited` (Limited), `failed` (Failed), `woke` (Snooze ended), `unread`
-(Finished), and `waiting` (Waiting). A row draws each as a word and its mark at the end of its
-first line, in the state's colour, with the time after it, and says it nowhere
-else on the row (maintainer decisions, 2026-12-04 and 2026-12-07; until then the
-word ended the second line and the time the first): Working
-with a spinner, Permission with a shield or Input with a question mark for
-Needs you (maintainer decision, 2026-12-23; a wait on the person is not a failure, so the alert mark is kept for
+(Finished), and `waiting` (Waiting). A row draws each as its mark and its word, which
+open its second line, with the time at that line's end, and says it nowhere
+else on the row (maintainer decisions, 2026-12-04 and 2026-12-27): Working
+with a spinner, Needs you with a shield for a permission or a question mark for a
+question (a wait on the person is not a failure, so the alert mark is kept for
 Limited), Limited, Failed with a crossed circle, Finished with a check mark,
-Waiting and Snooze ended. The time after the word is the age since the turn started,
+Waiting and Snooze ended. The time is the age since the turn started,
 since the thread last moved, or until a limit resets, and for Finished and Failed
-the plain age; with no state the line ends in the age alone. A pin, a rename
+the plain age, as it is with no state. A pin, a rename
 and a snooze move none of these ages
 ([Thread visibility and completion](#thread-visibility-and-completion)). The longer words stay in the tooltip and the row's accessible name, which
 says, for a wait on the person, Needs you: permission or
 Needs you: input. A turn that ended unread is Finished wherever it is said:
 on its row, in the row's tooltip and accessible name, in its hover card and on
-its Project's page, each with the row's check mark in the row's ink, and in the
+its Project's page, and in the
 status heading and the filter that keep such threads (maintainer decision,
 2026-12-20). Under the **Finished** heading the heading says it for its rows:
 a row there draws neither the word nor its mark and keeps its age, and its
-accessible name still says Finished. The heading and the filter said Ready for review until then, a
+accessible name still says Finished. Under **Needs you** a row says the kind of
+request, Permission or Input, in place of the state. The heading and the filter said Ready for review until then, a
 forge's word for a pull request that left draft, so one thread read Finished
 on its row and Ready for review over it. The stored ids (`ready-for-review`
 for the heading's fold, `unread` in a saved filter) keep their names.
@@ -1161,7 +1162,8 @@ Home's heading opens the Inbox, which lists every one.
 <a id="settling-a-finished-thread"></a>**A finished thread is settled where it
 is listed** (maintainer decision, 2026-12-24). Its Board card, its Inbox row and
 its [Active work](#active-work) row carry **Settle** wherever the sidebar offers
-it for that thread: the same command, refusal and Undo, and never on a thread
+it for that thread, in the time's place while the pointer or the focus is on the
+row: the same command, refusal and Undo, and never on a thread
 that has since started or asks something, a coordinator's worker, or one on a
 paired computer. Once the host accepts, the row leaves the list and its count,
 and the focus goes to the next row, or to the heading when none is left.
@@ -1176,7 +1178,7 @@ side task started before side tasks ran as agents). The host projects the
 earliest start of those waits as the thread's `waitingSince`, never while a
 turn runs or waits on the person, and never for a settled or archived thread,
 and the row draws a fading-clock mark and the word Waiting, with "6m" at the end
-of its first line after the word (its tooltip "Waiting 6m"), as Working gives its elapsed
+of the line (the state's tooltip says "Waiting 6m"), as Working gives its elapsed
 time. It ranks last because a watch or wake-up stays on after it wakes the
 thread: ranked higher, every turn it started would hide behind "Waiting" and
 drop out of a view saved for Finished, so the row says Finished until the
@@ -2003,6 +2005,11 @@ and line breaks. Require the exact row and column counts of one bounded A1
 rectangle (up to 4,096 cells). If the shape is uncertain, explain the limit
 and show the available text without assigning addresses. Show formulas as
 entered. Never calculate them or follow links.
+
+The range's address, that it is read only and that formulas are not calculated
+stand on one line over the table, which runs from edge to edge of the pane.
+A range edited as text keeps its columns: the mono face, one set of tab stops
+and no wrapping.
 
 Use the [workbook controls](workspace-presentation.md#content-tabs)
 for keyboard navigation and reading the full selected value. Keep the table
@@ -3334,10 +3341,11 @@ each page (maintainer request, 2026-11-29).
 The Inbox opens on **Needs you** on the shared list measure; a question and its choices keep their own reading
 measure inside it. It holds requests alone. The threads that came to an end
 stand under it in a list of their own, [Finished](#inbox-finished). With nothing
-to answer the list says "Nothing needs an answer", which claims no more than it
-knows: when finished threads stand below, the line adds how many ("8 finished
-threads to look at."), and with neither it is a page with nothing on it, the
-`OctantEmpty` line centred under the tabs, with **Start a thread**. With no
+to answer and finished threads listed, the line under the title says "Nothing needs
+you" and the page opens on Finished: a heading with a 0 over an empty part came first
+(maintainer decision, 2026-12-27). A count of 0 is not drawn on a tab. With neither it
+is a page with nothing on it, the `OctantEmpty` line centred under the tabs, with
+**Start a thread**. With no
 other source connected, Needs you is the list's heading rather than a tab to
 pick (no fill, no hover), and the filter is a named **Filter** button.
 While anything waits, the title is followed by today's date and how much of it
@@ -3355,9 +3363,8 @@ item seen. A source that is loading, empty or unavailable reports its own
 state inside its tab. Refresh keeps the last rows in place.
 Linear issue icons and identifiers use the workflow type for colour, with
 completed and cancelled issues distinct and unknown types neutral. The
-workspace's own state name stays visible, in the quiet chip the Linear page
-draws, so a state has one colour, its glyph's: a purple check beside a green
-Done chip gave it two.
+workspace's own state name stays visible in a quiet ink, so a state has one
+colour, its glyph's: a purple check beside a green Done chip gave it two.
 
 **Needs you** carries the count of what asks something. Its filter control reveals All,
 Urgent, Decide, Stuck and Finished with counts. They apply only to Needs you. All

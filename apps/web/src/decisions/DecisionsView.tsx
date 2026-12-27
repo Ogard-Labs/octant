@@ -38,7 +38,7 @@ import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantMenu } from "../ui/base/OctantMenu";
 import { ArrowUpRight, Clock, Ellipsis, X } from "../ui/icons";
-import { StatusMark } from "../ui/StatusMark";
+import { StateWord } from "../ui/StatusMark";
 import "../styles/inbox.css";
 import "./decisions.css";
 
@@ -210,8 +210,7 @@ export function PairedDecisionCards({
                 >
                   <span className="page-row__title">{title}</span>
                   <span className="page-row__meta page-row__meta--state">
-                    <StatusMark state={state} />
-                    <span>{state.label}</span>
+                    <StateWord state={state} />
                   </span>
                   <span className="page-row__meta decisions-view__computer" title={computer}>
                     <span>{computer}</span>

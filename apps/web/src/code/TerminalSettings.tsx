@@ -34,7 +34,7 @@ export function TerminalSettings(props: {
         <SettingRow
           atDefault={preferences.scrollbackLines === DEFAULT_TERMINAL_SCROLLBACK_LINES}
           defaultValue={`${DEFAULT_TERMINAL_SCROLLBACK_LINES.toLocaleString("en-US")} lines`}
-          description="Each open terminal takes about 10 MB of memory for 10,000 lines, more when it is wide."
+          description="10,000 lines take about 10 MB per terminal, more when it is wide."
           focused={props.focusedSetting === settingId("terminal-scrollback")}
           label="Terminal scrollback"
           scope="app"

@@ -79,6 +79,53 @@ describe("the thread environment panel", () => {
     expect(screen.queryByRole("button", { name: "Open Environment" })).not.toBeInTheDocument();
   });
 
+  it("says the thread's facts in the line that stands for the card beside a tool", async () => {
+    const pane = document.createElement("section");
+    pane.className = "workspace-pane";
+    const host = document.createElement("div");
+    host.className = "workspace-pane__environment";
+    pane.append(host);
+    document.body.append(pane);
+    onTestFinished(() => {
+      act(() => setEnvironmentCardHost(null));
+      pane.remove();
+    });
+    act(() => setEnvironmentCardHost(host));
+    const view = (summary: PanelProps["summary"]) => (
+      <>
+        <FloatingEnvironment onClose={vi.fn()} tools="busy">
+          <div data-octant-environment-dock />
+        </FloatingEnvironment>
+        <Panel summary={summary} threadMove={movable} />
+      </>
+    );
+    const { rerender } = render(
+      view({
+        identity,
+        branch: "feature/name",
+        changes: "dirty",
+        changesRead: { value: "4 files", spoken: "4 files" },
+        commitsToPush: 2,
+      }),
+    );
+    const line = await within(host).findByRole("button", { name: /^Environment/ });
+    await waitFor(() => expect(line).toHaveTextContent("Studio"));
+    expect(line).toHaveTextContent("feature/name");
+    expect(line).toHaveTextContent("2 to push");
+    expect(line).toHaveTextContent("4 files");
+    // A fact with nothing to say is not drawn.
+    rerender(
+      view({
+        identity,
+        branch: "feature/name",
+        changes: "clean",
+        changesRead: { value: "None", spoken: "none" },
+      }),
+    );
+    expect(line).not.toHaveTextContent("to push");
+    expect(line).not.toHaveTextContent("None");
+  });
+
   it("reads in four parts: the computer, the folder with its Git, what runs, and usage", () => {
     render(
       <Panel

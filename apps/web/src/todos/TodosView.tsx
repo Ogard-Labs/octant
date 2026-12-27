@@ -30,6 +30,7 @@ import {
   OctantMenuSeparator,
 } from "../ui/base/OctantMenu";
 import { OctantTextarea } from "../ui/base/OctantTextarea";
+import { StateWord } from "../ui/StatusMark";
 import type { ThreadBoardSource } from "../threadBoard/readThreadBoard";
 import { TodoQuickAdd } from "./TodoQuickAdd";
 import { TodoSuggestions, useTodoSuggestions } from "./TodoSuggestions";
@@ -236,7 +237,7 @@ export function TodosView(props: TodosPageProps) {
   };
 
   const filterMenu = !hasTodos ? null : (
-    <FilterMenu count={filterCount} inHeader onReset={resetFilters}>
+    <FilterMenu count={filterCount} onReset={resetFilters}>
       <OctantMenuGroup>
         <OctantMenuGroupLabel>Project</OctantMenuGroupLabel>
         {choices.map((choice) => {
@@ -984,7 +985,11 @@ function TodoThreadStateButton(props: { readonly todo: Todo; readonly start?: To
       type="button"
       variant="bare"
     >
-      {state?.label ?? "Started"}
+      {state?.mark === undefined ? (
+        (state?.label ?? "Started")
+      ) : (
+        <StateWord state={{ ...state.mark, label: state.label }} />
+      )}
     </OctantButton>
   );
 }
