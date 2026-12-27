@@ -17,6 +17,7 @@ import {
   type AgentHierarchyInputEntry,
 } from "./buildAgentHierarchyModel";
 import { ThreadSubagentsContext } from "./threadSubagents";
+import "./agent-hierarchy.css";
 
 export type ChildRunInteractionsClient = Pick<
   NativeHarnessClient,

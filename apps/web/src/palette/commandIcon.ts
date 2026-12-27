@@ -1,7 +1,7 @@
+import { NavigatorAvatar } from "../bots/BotAvatar";
 import {
   Archive,
   BellRing,
-  BotSparkle,
   ListChecks,
   Clock,
   Devices,
@@ -107,7 +107,7 @@ export function commandIcon(command: OctantCommand): IconComponent | undefined {
     case "workspace":
       if (first === "toggle-sidebar") return PanelLeft;
       if (first === "new-todo") return SquareCheck;
-      if (first === "navigator") return BotSparkle;
+      if (first === "navigator") return NavigatorAvatar;
       if (first === "context-usage") return Gauge;
       return undefined;
     case "project":

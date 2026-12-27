@@ -4,6 +4,7 @@ import { ChatThreadId } from "./chat";
 import { ApprovalOutsideContent } from "./contentProvenance";
 import { UtcTimestamp } from "./events";
 import { ImageInputCapability, ProviderInstanceId, ProviderModelId } from "./providers";
+import { ProjectColor } from "./projects";
 import { SettingsDeepLink } from "./settings";
 
 /**
@@ -18,6 +19,57 @@ export const NavigatorAssistantModelRef = Schema.Struct({
 });
 export type NavigatorAssistantModelRef = typeof NavigatorAssistantModelRef.Type;
 
+/** Built-in bot avatars, in picker order. Only the identifier travels with settings. */
+export const BOT_AVATAR_IDS = [
+  "scout",
+  "iris",
+  "pixel",
+  "echo",
+  "polaris",
+  "kit",
+  "beacon",
+  "puck",
+  "halo",
+  "bolt",
+  "owl",
+  "fin",
+  "rover",
+  "luna",
+  "bloom",
+  "byte",
+  "comet",
+  "crab",
+  "pilot",
+  "nova",
+  "wisp",
+  "orbit",
+  "pip",
+  "moth",
+  "atlas",
+  "panda",
+  "diver",
+  "ember",
+  "rook",
+  "whisk",
+  "vane",
+  "jelly",
+  "hopper",
+  "shade",
+  "pebble",
+  "jet",
+  "acorn",
+  "chime",
+  "hex",
+  "sprout",
+] as const;
+export const BotAvatarId = Schema.Literals(BOT_AVATAR_IDS);
+export type BotAvatarId = typeof BotAvatarId.Type;
+
+/** Use the same theme palette as Project marks. */
+export const BotAvatarColor = ProjectColor;
+export type BotAvatarColor = typeof BotAvatarColor.Type;
+export const BOT_AVATAR_COLORS = BotAvatarColor.literals;
+
 /**
  * Navigator settings section.
  *
@@ -30,6 +82,10 @@ export type NavigatorAssistantModelRef = typeof NavigatorAssistantModelRef.Type;
  * conversation, and never becomes the conversation model.
  */
 export const NavigatorAssistantSettings = Schema.Struct({
+  /** Older clients omit the avatar. Choosing the original robot writes null. */
+  avatar: Schema.optional(Schema.NullOr(BotAvatarId)),
+  /** A named palette role, or null to restore the automatic color. */
+  avatarColor: Schema.optional(Schema.NullOr(BotAvatarColor)),
   defaultProvider: Schema.optional(NavigatorAssistantModelRef),
   visionReviewer: Schema.optional(NavigatorAssistantModelRef),
 });

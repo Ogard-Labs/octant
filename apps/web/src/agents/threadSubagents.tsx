@@ -17,7 +17,6 @@ import {
 } from "./subagentRows";
 import { SubagentStatusIcon, subagentStatusWord } from "./subagentStatus";
 import { useChildRunStatus, type ChildRunStatusController } from "./useChildRunStatus";
-import "./agent-hierarchy.css";
 import "./thread-subagents.css";
 
 /**

@@ -921,14 +921,23 @@ describe("octantSettingsRegistry", () => {
     expect(disk).toContain("host-worktrees");
   });
 
+  it("finds Navigator's avatar by bot icon", () => {
+    const sections = listAvailableSections(octantSettingsRegistry, capabilities);
+    expect(searchSettings(sections, capabilities, "bot icon")).toContainEqual(
+      expect.objectContaining({ sectionId: "navigator", settingId: "navigator-avatar" }),
+    );
+  });
+
   it("keeps what every provider uses off a page named for the built-in harness", () => {
     const ids = octantSettingsRegistry.sections.map((section) => String(section.id));
     expect(ids).not.toContain("agents");
     expect(ids).not.toContain("harness");
     const navigator = octantSettingsRegistry.sections.find((s) => s.id === "navigator");
     expect(navigator?.label).toBe("Navigator & background tasks");
+    expect(navigator?.settings.find((row) => row.id === "navigator-avatar")?.scope).toBe("host");
     expect(navigator?.settings.map((setting) => setting.id)).toEqual([
       "navigator-computer",
+      "navigator-avatar",
       "default-model",
       "automatic-model-thread-title",
       "automatic-model-thread-title-model",

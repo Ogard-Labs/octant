@@ -133,9 +133,22 @@
   height: 24px;
   align-items: center;
   justify-content: center;
+  padding: 0;
   border-radius: var(--oct-radius-pill);
   background: color-mix(in oklab, var(--oct-accent) 16%, transparent);
   color: var(--oct-accent-fg);
+}
+
+.navigator-panel__face:is(:hover, :focus-visible) {
+  background: color-mix(in oklab, var(--oct-accent) 26%, transparent);
+}
+
+.navigator-panel__face:has(> [data-avatar-color]) {
+  background: var(--oct-fill-3);
+}
+
+.navigator-panel__face:has(> [data-avatar-color]):is(:hover, :focus-visible) {
+  background: var(--oct-fill-1);
 }
 
 .navigator-panel--dock .navigator-panel__face {
