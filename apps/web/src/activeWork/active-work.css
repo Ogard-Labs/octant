@@ -5,16 +5,6 @@
   margin-block-start: var(--oct-space-6);
 }
 
-/* Settle takes its room only while it is drawn, so at rest every part's ages
-   stand in one column. */
-@media (hover: hover) {
-  .active-work
-    .settle-thread-row:not(:hover, :focus-within, [aria-expanded="true"], :has([aria-busy="true"]))
-    .settle-thread {
-    position: absolute;
-  }
-}
-
 .active-work__rows,
 .active-work__notes {
   display: grid;

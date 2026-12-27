@@ -531,13 +531,15 @@ describe("shared Settings surfaces", () => {
 
   it("tones a state word for what works, what needs the person and what failed, and leaves off plain", () => {
     for (const [tone, painted] of [
-      ["ok", "ok"],
-      ["attention", "warn"],
-      ["failed", "danger"],
+      ["ok", "positive"],
+      ["attention", "held"],
+      ["failed", "negative"],
       ["off", null],
     ] as const) {
       const { unmount } = render(<SettingsStateWord tone={tone}>A word</SettingsStateWord>);
-      expect(screen.getByText("A word").getAttribute("data-tone")).toBe(painted);
+      const word = screen.getByText("A word").closest(".state-word") as HTMLElement;
+      expect(word.getAttribute("data-tone")).toBe(painted);
+      expect(word.querySelector("svg") !== null).toBe(painted !== null);
       unmount();
     }
   });

@@ -214,6 +214,20 @@
   text-overflow: ellipsis;
 }
 
+/* The Project's marks stand under each other, whatever the names' lengths. */
+.page-row__meta--project {
+  width: 152px;
+}
+
+/* In a column of their own the marks are a list's 16px, not a sentence's 12. */
+.page-row__meta--project .project-named {
+  --project-mark-size: 16;
+}
+
+.page-row__meta--project .project-named > :is(.project-mark, .project-icon) {
+  margin-inline-end: var(--oct-space-2);
+}
+
 /* A state that every row has stands in a column, its marks under each other. */
 .page-row__meta--state {
   width: 104px;
@@ -221,7 +235,7 @@
 
 /* Ages stand in a column too, so what stands before them lines up. */
 .page-row__age {
-  min-width: 32px;
+  min-width: 72px;
   flex: none;
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
@@ -242,16 +256,30 @@
   gap: var(--oct-space-1);
 }
 
-/* Actions a row offers only under the pointer or the keyboard take their room
-   only then, so at rest every row ends on what it says. */
+/* What a row offers stands in its age's place, under the pointer and the
+   keyboard alone: at rest every row ends on what it says, and nothing moves
+   when the button comes. The age's column has the room for one short word. */
 @media (hover: hover) {
-  .page-list
-    > li:not(:hover, :focus-within, [data-selected="true"])
-    > .page-row
-    > .page-row__actions--quiet {
+  .page-list > li .page-row > :is(.settle-thread, .page-row__actions--quiet) {
     position: absolute;
+    inset-block-start: 50%;
+    inset-inline-end: 0;
+    transform: translateY(-50%);
+  }
+
+  .page-list
+    > li:not(:hover, :focus-within, [data-selected="true"], :has([aria-busy="true"]))
+    .page-row
+    > :is(.settle-thread, .page-row__actions--quiet) {
     opacity: 0;
     pointer-events: none;
+  }
+
+  .page-list
+    > li:is(:hover, :focus-within, [data-selected="true"], :has([aria-busy="true"]))
+    .page-row:has(> :is(.settle-thread, .page-row__actions--quiet))
+    .page-row__age {
+    opacity: 0;
   }
 }
 

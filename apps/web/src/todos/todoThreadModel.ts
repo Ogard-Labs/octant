@@ -1,5 +1,11 @@
 import type { OctantMode } from "@octant/contracts";
 import type { Todo, TodoThreadLink } from "@octant/contracts/todos";
+import {
+  NEEDS_YOU_PRESENTATION,
+  PULL_REQUEST_PRESENTATION,
+  THREAD_STATUS_PRESENTATION,
+  type StatusPresentation,
+} from "@octant/theme/status-presentation";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 
 /** What a to-do row says about the newest thread started from it. */
@@ -8,6 +14,8 @@ export type TodoThreadPhase = "running" | "waiting" | "pull-request" | "done" | 
 export interface TodoThreadState {
   readonly phase: TodoThreadPhase;
   readonly label: string;
+  /** The state's mark in the shared state table; a thread that has only started has none. */
+  readonly mark?: Pick<StatusPresentation, "glyph" | "tone">;
   readonly title: string;
 }
 
@@ -27,17 +35,23 @@ export function todoThreadKey(link: {
 export function todoThreadState(row: ChatThreadNavigationItem): TodoThreadState {
   const title = row.title;
   if (row.activity === "attention" || row.awaitingKind !== undefined) {
-    return { phase: "waiting", label: "Needs you", title };
+    const { label, ...mark } = NEEDS_YOU_PRESENTATION[row.awaitingKind ?? "approval"];
+    return { phase: "waiting", label, mark, title };
   }
-  if (row.activity === "working") return { phase: "running", label: "Working", title };
+  if (row.activity === "working") {
+    const { label, ...mark } = THREAD_STATUS_PRESENTATION.working;
+    return { phase: "running", label, mark, title };
+  }
   if (row.completedAt !== undefined || row.markedDone === true || row.workDone === true) {
-    return { phase: "done", label: "Settled", title };
+    const { label, ...mark } = THREAD_STATUS_PRESENTATION.done;
+    return { phase: "done", label, mark, title };
   }
   const pullRequest = row.pullRequests?.items[0];
   if (pullRequest !== undefined) {
     return {
       phase: "pull-request",
       label: `PR #${String(pullRequest.identity.number)}`,
+      mark: PULL_REQUEST_PRESENTATION[pullRequest.state],
       title,
     };
   }

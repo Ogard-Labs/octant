@@ -2,7 +2,7 @@ import "../styles/surface-table.css";
 import type { StatusPresentation } from "@octant/theme/status-presentation";
 import type { ReactNode } from "react";
 import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
-import { StatusMark } from "../ui/StatusMark";
+import { StateWord } from "../ui/StatusMark";
 
 /**
  * The cells every page table shares, beside its own sheet: what leads a row,
@@ -27,7 +27,7 @@ export function LeadingMark(props: { readonly children?: ReactNode; readonly cla
   );
 }
 
-/** A row's state: the shared table's glyph in its tone, and its word in the row's ink. */
+/** A row's state: the shared table's mark and word. */
 export function StateCell(props: {
   readonly state: StatusPresentation;
   /** A quiet second line: what it waits for, or when it happened. */
@@ -37,10 +37,7 @@ export function StateCell(props: {
 }) {
   return (
     <span className={withClass("surface-table__state", props.className)} id={props.id}>
-      <span className="surface-table__state-word">
-        <StatusMark state={props.state} />
-        <span>{props.state.label}</span>
-      </span>
+      <StateWord state={props.state} />
       {props.note === undefined ? null : (
         <span className="oct-meta surface-table__meta">{props.note}</span>
       )}

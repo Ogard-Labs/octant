@@ -2,6 +2,10 @@ import { decodeProjectId } from "@octant/contracts";
 import { decodeChatArchivedThreads } from "@octant/contracts/chat";
 import { decodeStableHostId } from "@octant/contracts/remote-access";
 import { decodeTodoListView } from "@octant/contracts/todos";
+import {
+  NEEDS_YOU_PRESENTATION,
+  THREAD_STATUS_PRESENTATION,
+} from "@octant/theme/status-presentation";
 import { ArchiveView, type ArchiveViewProps } from "../shell/ArchiveView";
 import { TodosView, type TodoStartProps } from "../todos/TodosView";
 import type { TodoList } from "../todos/useTodoList";
@@ -71,15 +75,28 @@ const TODOS: TodoList = {
   change: () => new Promise(noop),
 };
 
+const WORKING = THREAD_STATUS_PRESENTATION.working;
+const NEEDS_YOU = NEEDS_YOU_PRESENTATION["user-input"];
+
 const TODO_START: TodoStartProps = {
   threadStates: new Map([
     [
       `${HOST}:code:${threadId(6)}`,
-      { phase: "running" as const, label: "Working", title: "Move the queue to a worker" },
+      {
+        phase: "running" as const,
+        label: "Working",
+        mark: WORKING,
+        title: "Move the queue to a worker",
+      },
     ],
     [
       `${HOST}:code:${threadId(7)}`,
-      { phase: "waiting" as const, label: "Needs you", title: "Draft the onboarding chapter" },
+      {
+        phase: "waiting" as const,
+        label: "Needs you",
+        mark: NEEDS_YOU,
+        title: "Draft the onboarding chapter",
+      },
     ],
   ]),
   onStart: noop,

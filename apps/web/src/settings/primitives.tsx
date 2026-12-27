@@ -11,9 +11,11 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import type { StatusPresentation } from "@octant/theme/status-presentation";
 import type { SettingsScope } from "./registry";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
+import { StatusMark } from "../ui/StatusMark";
 import "./settings-skeleton.css";
 
 const SCOPE_LABELS: Readonly<Record<SettingsScope, string>> = {
@@ -806,29 +808,38 @@ export function SettingsEmptyPage(props: {
 }
 
 /**
- * How something is doing, in a word with its dot: `ok` works, `attention`
- * needs the person, `failed` did not work, `off` is off or not known yet. The
- * word stands beside a row's button, where a chip with the button's own fill
- * read as a second, dimmed button. Mono keeps the shapes and drops the colours.
+ * How something is doing, in the mark and the word every list uses: `ok`
+ * works, `attention` needs the person, `failed` did not work. What is off, or
+ * not known yet, is a word alone: a mark on every row that does nothing would
+ * outweigh the rows that do. It is never a chip, which beside a row's button
+ * read as a second, dimmed button.
  */
 export function SettingsStateWord(props: {
-  readonly tone: "ok" | "attention" | "failed" | "off";
+  readonly tone: SettingsStateTone;
   readonly children: ReactNode;
 }) {
-  const tone = STATE_WORD_TONE[props.tone];
+  const mark = STATE_WORD_MARK[props.tone];
   return (
-    <span className="prov-state" {...(tone === undefined ? {} : { "data-tone": tone })}>
-      {props.children}
+    <span
+      className="prov-state state-word"
+      {...(mark === undefined ? {} : { "data-tone": mark.tone })}
+    >
+      {mark === undefined ? null : <StatusMark state={mark} />}
+      <span>{props.children}</span>
     </span>
   );
 }
 
-const STATE_WORD_TONE = {
-  ok: "ok",
-  attention: "warn",
-  failed: "danger",
+export type SettingsStateTone = "ok" | "attention" | "failed" | "off";
+
+const STATE_WORD_MARK = {
+  ok: { glyph: "check-circle", tone: "positive" },
+  attention: { glyph: "alert", tone: "held" },
+  failed: { glyph: "x-circle", tone: "negative" },
   off: undefined,
-} as const;
+} as const satisfies Readonly<
+  Record<SettingsStateTone, Pick<StatusPresentation, "glyph" | "tone"> | undefined>
+>;
 
 export function SettingsState(props: {
   readonly kind: "empty" | "loading" | "error" | "success";

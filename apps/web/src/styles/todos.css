@@ -282,42 +282,21 @@
 }
 
 /* How far the agent has come, in a column of its own so the Projects before
-   it line up. The dot takes the colour a thread row's state has. */
+   it line up. The mark and its word are the pair every other list draws. */
 .todo-row__state {
   display: inline-flex;
-  min-width: 96px;
+  width: 104px;
   flex: none;
   align-items: center;
-  justify-content: flex-end;
-  gap: var(--oct-space-2);
+  justify-content: flex-start;
   padding: 0;
   border: 0;
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
 }
 
-.todo-row__state[data-phase]::before {
-  width: 6px;
-  height: 6px;
-  border-radius: var(--oct-radius-pill);
-  background: currentColor;
-  content: "";
-}
-
-.todo-row__state[data-phase]:hover {
+.todo-row__state[data-phase]:hover .state-word > :last-child {
   text-decoration: underline;
-}
-
-.todo-row__state[data-phase="running"] {
-  color: var(--oct-accent-fg);
-}
-
-.todo-row__state[data-phase="waiting"] {
-  color: var(--octant-warning-text);
-}
-
-.todo-row__state:is([data-phase="done"], [data-phase="pull-request"]) {
-  color: var(--octant-success-text);
 }
 
 /* Start and the more menu arrive with the pointer or the keyboard and take

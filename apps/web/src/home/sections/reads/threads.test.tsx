@@ -168,9 +168,9 @@ describe("Working on Home", () => {
     );
     const section = await findSection("Working");
 
-    expect(within(section).getByRole("button", { name: /Task 4/ })).toHaveTextContent(
-      "octant · Running the web tests",
-    );
+    const row = within(section).getByRole("button", { name: /Task 4/ });
+    expect(row).toHaveTextContent("Running the web tests");
+    expect(row.querySelector(".home-section__row-project")).toHaveTextContent("octant");
     expect(section.querySelector(".home-section__since")).toHaveTextContent("4mLast active 4m");
   });
 
@@ -219,9 +219,9 @@ describe("Working on Home", () => {
       }),
     );
 
-    expect(await screen.findByRole("button", { name: /Task 1/ })).toHaveTextContent(
-      "octant · Studio Mac",
-    );
+    const row = await screen.findByRole("button", { name: /Task 1/ });
+    expect(row).toHaveTextContent("Studio Mac");
+    expect(row.querySelector(".home-section__row-project")).toHaveTextContent("octant");
   });
 
   it("opens the thread that was clicked", async () => {
@@ -463,14 +463,16 @@ describe("Pinned threads on Home", () => {
       "Weekly brief",
       "Naming ideas",
     ]);
-    // Where it is gives way first, and its age stands whole at the row's end.
+    // Where it is gives way first, its Project keeps its mark and its name, and
+    // its age stands whole at the row's end.
     const facts = [...section.querySelectorAll(".home-section__row-meta")].map((meta) => [
       meta.querySelector(".home-section__row-where")?.textContent,
+      meta.querySelector(".home-section__row-project")?.lastChild?.lastChild?.textContent,
       meta.querySelector(".home-section__row-when")?.textContent,
     ]);
-    expect(facts).toContainEqual(["Docs", "8m"]);
-    expect(facts).toContainEqual(["Docs · release/1.2", "2m"]);
-    expect(facts).toContainEqual(["Octant · feature/home-widgets", "5m"]);
+    expect(facts).toContainEqual([undefined, "Docs", "8m"]);
+    expect(facts).toContainEqual(["release/1.2", "Docs", "2m"]);
+    expect(facts).toContainEqual(["feature/home-widgets", "Octant", "5m"]);
     // The glyph, tone and word the sidebar row gives the state.
     const asks = within(section).getByRole("img", { name: "Needs you" });
     expect(asks).toBeVisible();

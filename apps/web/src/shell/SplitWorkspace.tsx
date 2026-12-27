@@ -1032,8 +1032,7 @@ function WorkspacePaneView(props: WorkspaceNodeProps & { readonly pane: Workspac
                       // The host reports that a turn is executing, not when it
                       // began, so the chip names the state and no elapsed time.
                       // With tabs open, each tab carries its own thread's state.
-                      // The word stays neutral and the glyph alone carries the
-                      // tone: an amber pill here shouted over the thread.
+                      // Only Needs you takes its tone's ink, on a faint wash.
                       <OctantStatusChip
                         className="workspace-pane__status"
                         glyph={state.glyph}

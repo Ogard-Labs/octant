@@ -320,7 +320,7 @@ export function ActiveWorkRowItem(props: {
         </span>
         {reason === undefined ? null : <span className="page-row__meta">{reason}</span>}
         {row.projectName === undefined ? null : (
-          <span className="page-row__meta">
+          <span className="page-row__meta page-row__meta--project">
             <ProjectNamed name={row.projectName} projectId={row.projectId} />
           </span>
         )}
