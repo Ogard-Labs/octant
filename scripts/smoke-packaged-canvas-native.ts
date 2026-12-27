@@ -368,7 +368,7 @@ async function main(): Promise<void> {
       30_000,
     );
     await writeFile(join(artifacts, "seeded-canvas.txt"), seed);
-    const projectId = /Chat Project artifact fixtures: ([0-9a-f-]{36})/.exec(seed)?.[1];
+    const projectId = /Chat Project Artifact fixtures: ([0-9a-f-]{36})/.exec(seed)?.[1];
     if (projectId === undefined) throw Error("The owned artifact Project seed is missing.");
     fixtureDataDirectory = await realpath(join(root, "data"));
     if (fixtureDataDirectory !== join(await realpath(root), "data"))
