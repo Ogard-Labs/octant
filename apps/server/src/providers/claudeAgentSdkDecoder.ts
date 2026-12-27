@@ -24,6 +24,7 @@ import type {
   ClaudeWorkflowAgent,
   ClaudeUsage,
 } from "./claudeAgentSdkPort";
+import { CLAUDE_SUBAGENT_TOOL } from "./claudeEventMapper";
 import { claudeTaskToolOutput } from "./claudeTaskList";
 
 const EFFORT_LEVELS = new Set(["low", "medium", "high", "xhigh", "max"]);
@@ -773,13 +774,28 @@ function claudeOffersMcpServer(input: ClaudeOpenQueryInput, server: unknown): bo
   );
 }
 
+/**
+ * The name the initialized message gives Claude Code's subagent tool. A launch
+ * asks for `Agent` and every call to it is named `Agent`, but the runtime still
+ * announces it as `Task`, its former name. Read as the same tool, or a session
+ * that holds an exact list (Plan and Chat) is refused as widened while the
+ * person's subagents are on.
+ */
+const CLAUDE_ANNOUNCED_SUBAGENT_TOOL = "Task";
+
+function announcedTools(value: unknown): readonly string[] | undefined {
+  return stringArray(value)?.map((tool) =>
+    tool === CLAUDE_ANNOUNCED_SUBAGENT_TOOL ? CLAUDE_SUBAGENT_TOOL : tool,
+  );
+}
+
 function decodeInitializedMessage(
   message: Record<string, unknown>,
   input: ClaudeOpenQueryInput,
   acceptedModels: ReadonlySet<string> | undefined,
 ): ClaudeDecodedMessage {
   const mcpServers = Array.isArray(message.mcp_servers) ? message.mcp_servers : undefined;
-  const tools = stringArray(message.tools);
+  const tools = announcedTools(message.tools);
   const capabilities = message.capabilities === undefined ? [] : stringArray(message.capabilities);
   const expectedPermissionMode = permissionMode(
     input.executionPolicy,

@@ -482,6 +482,11 @@ names a withheld tool:
 | `ScheduleWakeup`, `CronCreate`, `CronList`, `CronDelete` | Only in a session the host keeps no wake-up schedule for (a single-use session); Octant answers them everywhere else (below)                                                                                              |
 | `Artifact`                                               | Unless the session offers Claude artifacts                                                                                                                                                                                |
 
+Plan and Chat hold an exact list instead, and a runtime that announces a tool
+outside it is refused. Claude Code announces its subagent tool as `Task` while
+every launch and call names it `Agent`, so the decoder reads the two as one tool
+in all three checks: asked for, withheld and blocked by the person.
+
 Octant's gate keeps its own rules for the tools it names: reads run unasked
 inside the Project, `Edit`, `Write`, and `NotebookEdit` are file edits judged
 against the Project's folders and the secret guard below Full access (a path outside those folders asks; see below), and `Bash`, `Monitor`, `TaskOutput`,

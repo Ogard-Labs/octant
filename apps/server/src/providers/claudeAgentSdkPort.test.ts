@@ -3659,6 +3659,54 @@ describe("Claude running as itself", () => {
     projectCode: false,
   } as const;
 
+  test("reads the subagent tool the runtime announces as Task as the Agent it was asked for", async () => {
+    const announced = {
+      ...safeRuntimeInitialization,
+      tools: ["Task", ...safeRuntimeInitialization.tools],
+    };
+    // Plan and Chat hold an exact list, so the name is judged against it.
+    const opened = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const query = yield* makeHarness([announced]).port.openQuery({
+            ...openInput,
+            tools: [...openInput.tools, "Agent"],
+            nativeSetup: ownSetup,
+          });
+          return yield* Stream.runCollect(query.messages);
+        }),
+      ),
+    );
+    expect(opened[0]).toMatchObject({
+      kind: "initialized",
+      tools: ["Agent", ...safeRuntimeInitialization.tools],
+    });
+  });
+
+  test.each([
+    ["never asked for", {}],
+    ["withheld from the whole set", { withheldTools: ["Agent"] }],
+    ["blocked by the person", { withheldTools: [], blockedTools: ["Agent"] }],
+  ])("refuses a runtime that announces a subagent tool %s", async (_name, override) => {
+    const failed = await failureOf(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const query = yield* makeHarness([
+            {
+              ...safeRuntimeInitialization,
+              tools: ["Task", ...safeRuntimeInitialization.tools],
+            },
+          ]).port.openQuery({ ...openInput, ...override });
+          return yield* Stream.runDrain(query.messages);
+        }),
+      ),
+    );
+    expect(failed).toEqual({
+      category: "protocol",
+      message: "Claude initialized an unexpected runtime surface.",
+    });
+  });
+
   test("requests Chrome explicitly only for eligible connections and overrides ambient defaults", async () => {
     for (const chrome of [true, false]) {
       const harness = makeHarness([safeRuntimeInitialization]);
