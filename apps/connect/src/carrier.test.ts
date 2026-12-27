@@ -145,6 +145,13 @@ describe("an account's own speed", () => {
     again.toDevice(1);
     expect(again.device.got).toHaveLength(0);
     carrier.release(again.line);
+    // Being gone for a moment does not make up for what it carried.
+    carrier.sweep();
+    const soon = line(carrier, "a");
+    soon.toDevice(1);
+    expect(soon.device.got).toHaveLength(0);
+    carrier.release(soon.line);
+    now += 60_000;
     carrier.sweep();
     const later = line(carrier, "a");
     later.toDevice(1);

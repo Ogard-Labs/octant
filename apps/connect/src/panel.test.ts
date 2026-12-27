@@ -595,6 +595,7 @@ describe("the panel", () => {
     expect(seen.server.memory.total).toBeGreaterThan(seen.server.memory.used);
     expect(seen.day.points).toEqual([{ at: START, carriedBytes: 0, computers: 0, connections: 0 }]);
     expect(seen.server.disk.total).toBeGreaterThan(0);
+    expect(seen.library).toEqual({ takes: false, used: 0, total: 10_000_000_000 });
     expect(seen.use).toMatchObject({ sockets: 0, mostSockets: 100, computers: 0, connections: 0 });
   });
 });

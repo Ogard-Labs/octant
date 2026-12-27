@@ -12,7 +12,6 @@ import {
   CONNECT_LIBRARY_MAX_TEXT_BYTES,
   decodeConnectLibraryKeyFile,
   decodeConnectLibraryLockedText,
-  decodeConnectLibraryStoredKeyFile,
   encodeConnectLibraryKeyFile,
   encodeConnectLibraryLockedText,
   type ConnectLibraryKeyFile,
@@ -29,8 +28,12 @@ import {
   libraryFileBytes,
   libraryFileText,
   libraryPlaceText,
-  libraryStatementText,
 } from "@octant/domain/connect-library-forms";
+import {
+  readLibraryKeyFile as readKeyFile,
+  type LibraryKeyFileCrypto,
+  type ReadLibraryKeyFile,
+} from "@octant/domain/connect-library-key-file";
 import type { LibraryFile, LibraryGone, LibraryPoint } from "@octant/domain/connect-library-rows";
 import type { LibraryKeyFilePlan } from "@octant/domain/connect-library-writing";
 import { verifySignature } from "../../hub/hubCrypto";
@@ -155,89 +158,23 @@ export function writeLibraryKeyFile(input: {
   };
 }
 
-export type ReadLibraryKeyFile =
-  | {
-      readonly kind: "good";
-      readonly file: LibraryFile & { readonly holds: { readonly kind: "keys" } };
-      readonly keys: ConnectLibraryKeyFile;
-    }
-  | { readonly kind: "broken" }
-  /** It names an acceptance that is on none of the lists held here, so nobody can say yet. */
-  | { readonly kind: "unknown-computer" };
-
-/** A row begins with a key file, and each file names the one before it and the key file before it. */
-function isInItsPlace({ number, previous, previousKeys }: ConnectLibraryKeyFile): boolean {
-  const isFirst = number === 1;
-  return (
-    (previous === LIBRARY_FIRST) === isFirst &&
-    (previousKeys.digest === LIBRARY_FIRST) === isFirst &&
-    (previousKeys.number === 0) === isFirst &&
-    previousKeys.number < number &&
-    (previousKeys.number !== number - 1 || previousKeys.digest === previous)
-  );
-}
-
-/**
- * A code that is made in a file signs that file, so the service cannot take
- * its signature away without the file being missed.
- */
-function hasItsCode(
-  { codes, number, row }: ConnectLibraryKeyFile,
-  code: ConnectLibraryStoredKeyFile["code"],
-): boolean {
-  const made = codes.filter((each) => each.made.row === row && each.made.number === number);
-  return made.every(({ signs }) => signs === code?.signs);
-}
+const KEY_FILE_CRYPTO: LibraryKeyFileCrypto = {
+  digestOf: libraryDigestOf,
+  rowOf: replicaInstanceIdOf,
+  isSigningKey,
+  isReceivingKey: isLibraryReceivingKey,
+  holds,
+  holdsByHost: (publicKey, payload, signature) =>
+    Buffer.from(signature, "base64url").toString("base64url") === signature &&
+    verifySignature({ payload, signature, publicKey }),
+};
 
 /** `identityOf` gives the host identity key that a list entry let in, for a computer. */
-export function readLibraryKeyFile(
+export const readLibraryKeyFile = (
   stored: unknown,
   place: Place,
   identityOf: (entry: string) => string | undefined,
-): ReadLibraryKeyFile {
-  let read: { readonly stored: ConnectLibraryStoredKeyFile; readonly keys: ConnectLibraryKeyFile };
-  try {
-    const decoded = decodeConnectLibraryStoredKeyFile(stored);
-    read = { stored: decoded, keys: decodeConnectLibraryKeyFile(decoded.text) };
-  } catch {
-    return { kind: "broken" };
-  }
-  const { code, signature, text } = read.stored;
-  const { keys } = read;
-  const { statement } = keys;
-  const { writingKey } = statement;
-  const digest = digestAt(keys, text);
-  const isRight =
-    keys.row === place.row &&
-    keys.number === place.number &&
-    isInItsPlace(keys) &&
-    hasItsCode(keys, code) &&
-    isSigningKey(writingKey) &&
-    replicaInstanceIdOf(writingKey) === place.row &&
-    holds(writingKey, libraryFileText(digest), signature) &&
-    isLibraryReceivingKey(statement.receivingKey) &&
-    keys.codes.every(
-      ({ receives, signs }) => isSigningKey(signs) && isLibraryReceivingKey(receives),
-    ) &&
-    [...keys.receivers, ...keys.codes].every(({ sealedBy }) => isLibraryReceivingKey(sealedBy)) &&
-    (code === undefined ||
-      (isSigningKey(code.signs) && holds(code.signs, libraryCodeHereText(digest), code.signature)));
-  if (!isRight) return { kind: "broken" };
-  const publicKey = identityOf(statement.entry);
-  if (publicKey === undefined) return { kind: "unknown-computer" };
-  const payload = libraryStatementText(statement);
-  const { signature: byHost } = statement;
-  const isOneForm = Buffer.from(byHost, "base64url").toString("base64url") === byHost;
-  if (!isOneForm || !verifySignature({ payload, signature: byHost, publicKey })) {
-    return { kind: "broken" };
-  }
-  const { list, number, previous } = keys;
-  return {
-    kind: "good",
-    keys,
-    file: { number, digest, previous, list, holds: { kind: "keys", keys, code: code?.signs } },
-  };
-}
+): ReadLibraryKeyFile => readKeyFile(stored, place, KEY_FILE_CRYPTO, identityOf);
 
 // Locked files.
 

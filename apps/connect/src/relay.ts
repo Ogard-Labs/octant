@@ -36,6 +36,7 @@ const MAX_MESSAGE_BYTES = 128 * 1024;
 const MAX_QUEUED_BYTES = 2 * 1024 * 1024;
 /** What a computer in contact is told is short, so one with this much waiting reads nothing. */
 const CONTACT_QUEUED_BYTES = 256 * 1024;
+const LIBRARY_NEWS_MS = 1_000;
 
 export interface RelayLimits {
   /**
@@ -180,6 +181,8 @@ export class ConnectRelay {
   /** Those that have, for each account, the oldest first. */
   readonly #knownByAccount = new Map<string, Set<Socket>>();
   #known = 0;
+  /** Accounts whose library has something new, which is told a moment later and once for all of it. */
+  readonly #news = new Map<string, ReturnType<typeof setTimeout>>();
 
   constructor(options: {
     readonly store: ConnectStore;
@@ -307,6 +310,7 @@ export class ConnectRelay {
 
   stop(): void {
     clearInterval(this.#beat);
+    for (const news of this.#news.values()) clearTimeout(news);
     this.#carrier.stop();
     for (const contact of this.#contacts.values()) {
       this.#close(contact.socket, CONNECT_CLOSE.unavailable);
@@ -314,6 +318,27 @@ export class ConnectRelay {
     for (const connection of this.#connections.values()) {
       this.#end(connection, CONNECT_CLOSE.unavailable);
     }
+  }
+
+  /** Every computer of an account that keeps a library here looks whether there is something new. */
+  libraryChanged(accountId: string): void {
+    if (this.#news.has(accountId)) return;
+    const tell = () => {
+      this.#news.delete(accountId);
+      for (const { accountId: owner, reach, socket } of this.#contacts.values()) {
+        if (owner === accountId && reach.library === true) this.#tell(socket, { kind: "library" });
+      }
+    };
+    this.#news.set(accountId, setTimeout(tell, LIBRARY_NEWS_MS));
+  }
+
+  /** What an account's library takes of its share, beside its connections. */
+  spend(accountId: string, bytes: number): Promise<void> {
+    return this.#carrier.spend(accountId, bytes);
+  }
+
+  count(accountId: string, bytes: number): void {
+    this.#carrier.count(accountId, bytes);
   }
 
   /** Every waiting computer of an account reads its circle again. */

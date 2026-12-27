@@ -58,7 +58,7 @@ const SURE = {
   ],
   "delete-account": [
     "Delete this account?",
-    "Its list of computers, passkeys, profile and thread settings are gone for good. The address may still sign in.",
+    "Its list of computers, passkeys, profile, thread settings and artifact library are gone for good. The address may still sign in.",
     "Delete account",
   ],
   "sign-out": [
@@ -254,6 +254,7 @@ const NEARLY = {
   sockets: 0.8,
   memory: 0.9,
   disk: 0.85,
+  library: 0.85,
   backupMs: 1.25 * DAY,
   certificateMs: 14 * DAY,
 };
@@ -292,6 +293,10 @@ function lookAt(state) {
   look(
     server.disk !== undefined && share(server.disk) > NEARLY.disk,
     "The server's disk is nearly full.",
+  );
+  look(
+    state.library.takes && share(state.library) > NEARLY.library,
+    "The storage for artifact libraries is nearly full. When it is, new versions wait on people's computers.",
   );
   look(server.load > server.processors, "The server has more to do than it can keep up with.");
   look(use.sockets > use.mostSockets * NEARLY.sockets, "Nearly every place is taken.");
@@ -336,7 +341,7 @@ function meter(name, { total, used }, says, looks) {
 const fact = (name, value) => make("div", make("dt", name), make("dd", value));
 
 function showNow(state) {
-  const { at: now, backedUpAt, certificateEndsAt, people, server, signUp, use } = state;
+  const { at: now, backedUpAt, certificateEndsAt, library, people, server, signUp, use } = state;
   const { disk, load, memory, processors, service } = server;
   at("now").replaceChildren(
     stat("People", people.toLocaleString(), `${signUp.today} signed up in the last day`),
@@ -357,6 +362,16 @@ function showNow(state) {
       share(memory) > NEARLY.memory,
     ),
     ...(disk === undefined ? [] : [meter("Disk", disk, of(disk), share(disk) > NEARLY.disk)]),
+    ...(library.takes || library.used > 0
+      ? [
+          meter(
+            "Artifact libraries",
+            library,
+            library.takes ? of(library) : `${size(library.used)}, and nothing new is taken`,
+            library.takes && share(library) > NEARLY.library,
+          ),
+        ]
+      : []),
     meter(
       "Processor",
       { used: load, total: processors },
@@ -576,7 +591,9 @@ async function showPeople(isNews = false) {
   if (isNews && at("found").querySelector('[aria-expanded="true"]') !== null) return;
   fill(
     "found",
-    answer.people.map(({ addedAt, apps, connected, email, hasAccount, lastUsedAt, signedUp }) => {
+    answer.people.map((person) => {
+      const { addedAt, apps, connected, email, hasAccount, lastUsedAt, libraryBytes, signedUp } =
+        person;
       const parts = [
         `${signedUp ? "Signed up" : "Added"} ${day(addedAt)}`,
         connected
@@ -585,6 +602,7 @@ async function showPeople(isNews = false) {
             ? ""
             : `Last used ${when(lastUsedAt)}`,
         hasAccount ? many(apps, "app or computer", "apps and computers") : "Has not signed in",
+        libraryBytes > 0 ? `${size(libraryBytes)} of artifacts, locked` : "",
       ];
       const acts = [
         apps > 0 && actOn("Sign out", "sign-out", email),
