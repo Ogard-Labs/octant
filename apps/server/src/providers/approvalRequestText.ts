@@ -95,11 +95,12 @@ function callInput(text: string | undefined): Readonly<Record<string, unknown>> 
       ? (value as Readonly<Record<string, unknown>>)
       : {};
   } catch {
-    const cut = /"(command|cmd|file_path|filePath|filepath|path)":"((?:[^"\\]|\\.)*)/s.exec(text);
-    if (cut === null) return {};
+    const [, field, start] =
+      /"(command|cmd|file_path|filePath|filepath|path)":"((?:[^"\\]|\\.)*)/s.exec(text) ?? [];
+    if (field === undefined || start === undefined) return {};
     try {
-      const value: unknown = JSON.parse(`"${cut[2]!.replace(/\\u[0-9a-f]{0,3}$/i, "")}"`);
-      return { [cut[1]!]: `${String(value)}…` };
+      const value: unknown = JSON.parse(`"${start.replace(/\\u[0-9a-f]{0,3}$/i, "")}"`);
+      return { [field]: `${String(value)}…` };
     } catch {
       return {};
     }
