@@ -162,7 +162,7 @@ const isOf = (memo: Memo<unknown> | undefined, of: ReadonlyArray<unknown>): bool
   memo !== undefined && of.every((each, at) => each === memo.of[at]);
 
 type Done = Omit<Extract<ConnectLibraryHostAnswer, { status: "ok" }>, "library" | "status">;
-type Unsure = "library-no-end" | "library-short-end";
+type Unsure = "library-last" | "library-no-end" | "library-short-end";
 type Outcome = Done | ConnectLibraryHostRefusalKind;
 
 /** Somebody waits for it, so what is still being read must not keep them. */
@@ -955,7 +955,7 @@ export class ConnectLibraryService {
     const why = await this.#inTime(unsure, async (): Promise<Unsure | undefined> => {
       const opened = this.#open();
       if (!this.#isKeptHere(opened)) {
-        return (await this.#haveRows(members)) ? unsure : undefined;
+        return anyway ? undefined : await this.#leftWithout(members);
       }
       const engine = await this.#engine(opened);
       if (typeof engine === "string") return unsure;
@@ -970,20 +970,20 @@ export class ConnectLibraryService {
     return why === "unavailable" ? unsure : why;
   }
 
-  /** For a computer that never had the library: whether one that goes does. */
-  async #haveRows(members: ReadonlyArray<string>): Promise<boolean> {
+  /** For a computer that never had the library: what is lost with one that goes and does. */
+  async #leftWithout(members: ReadonlyArray<string>): Promise<Unsure | undefined> {
     const host = this.#host;
     const circle = await host?.circle();
-    if (host === undefined || circle === undefined) return false;
+    if (host === undefined || circle === undefined) return undefined;
     const state = await this.#client(host).state();
-    if (state.status === "refused") return false;
-    const { computers } = libraryListOf(circle, publicKeyFingerprint);
-    const going = new Set(
-      [...computers.values()].flatMap(({ entry, member, off }) =>
-        off === undefined && members.includes(member) ? [entry] : [],
-      ),
+    if (state.status === "refused") return undefined;
+    const { rows } = state.value;
+    const having = [...libraryListOf(circle, publicKeyFingerprint).computers.values()].filter(
+      ({ entry: own, off }) => off === undefined && rows.some(({ entry }) => entry === own),
     );
-    return state.value.rows.some(({ entry }) => going.has(entry));
+    if (!having.some(({ member }) => members.includes(member))) return undefined;
+    const isLast = having.every(({ member }) => members.includes(member));
+    return isLast ? "library-last" : "library-no-end";
   }
 
   /**

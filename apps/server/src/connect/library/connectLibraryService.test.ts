@@ -364,13 +364,18 @@ describe("taking a computer off", () => {
   });
 
   it("warns on a computer that cannot say where that is, until the person goes on anyway", async () => {
-    const { hosts, service } = await testHosts("Studio", "Laptop");
-    const [studio, laptop] = hosts as [Host, Host];
+    const { hosts, service } = await testHosts("Studio", "Laptop", "Mini");
+    const [studio, laptop, mini] = hosts as [Host, Host, Host];
     const members = [laptop.listed.member];
     // Nobody has a library, so nothing ends.
     expect(await studio.library.takingOff(members, { anyway: false })).toBeUndefined();
     await laptop.does(EVERYTHING);
     await settleHosts(laptop);
+    // Nobody else could open it then.
+    expect(await studio.library.takingOff(members, { anyway: false })).toBe("library-last");
+    expect(await studio.library.takingOff([mini.listed.member], { anyway: false })).toBeUndefined();
+    await mini.does(EVERYTHING);
+    await settleHosts(laptop, mini);
     expect(await studio.library.takingOff(members, { anyway: false })).toBe("library-no-end");
     expect(await studio.library.takingOff(members, { anyway: true })).toBeUndefined();
     // Connect itself would take nobody off now, and says so better.

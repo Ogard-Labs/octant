@@ -59,6 +59,8 @@ const REFUSALS: Readonly<Record<ConnectHostRefusalKind, string>> = {
     "This Octant Connect is older than this app and cannot do that yet. Update it where it runs.",
   "library-no-end":
     "This computer cannot check what that one sent last. Another of your computers that syncs artifacts can.",
+  "library-last":
+    "Only that one can open the artifacts on Octant Connect. After this, nobody can without a recovery code. What is on each computer stays.",
   "library-short-end":
     "This computer cannot open everything that one sent yet. Another of your computers that syncs artifacts may.",
 };

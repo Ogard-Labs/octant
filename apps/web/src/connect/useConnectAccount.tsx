@@ -231,18 +231,25 @@ export function useConnectAccount(props: {
   };
   /**
    * Nothing was done yet: this computer cannot tell where the other's part of
-   * the synced artifacts ends, so the person says whether to go on without.
+   * the synced artifacts ends, or only that one can open them, so the person
+   * says whether to go on without.
    */
   const askAnyway = (
     { kind, refused }: ConnectOutcome,
     { title, confirm, name, act }: Pick<Question, "title" | "confirm" | "act"> & { name: string },
   ): boolean => {
-    if (kind !== "library-no-end" && kind !== "library-short-end") return false;
+    if (kind !== "library-no-end" && kind !== "library-short-end" && kind !== "library-last") {
+      return false;
+    }
+    const lost =
+      kind === "library-last"
+        ? ""
+        : ` If you go on here, the last artifacts ${name} sent may be left out on your other computers.`;
     hold({
       problem: undefined,
       question: {
         title,
-        body: `${refused ?? ""} If you go on here, the last artifacts ${name} sent may be left out on your other computers.`,
+        body: `${refused ?? ""}${lost}`,
         confirm,
         act,
       },

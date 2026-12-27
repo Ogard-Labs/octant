@@ -827,6 +827,8 @@ export const ConnectHostRefusalKind = Schema.Union([
     "library-no-end",
     /** It can, but without what this computer was not given the keys to yet. */
     "library-short-end",
+    /** No other computer on the list has the library, so nobody could open it after that. */
+    "library-last",
   ]),
 ]);
 export type ConnectHostRefusalKind = typeof ConnectHostRefusalKind.Type;

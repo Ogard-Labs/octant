@@ -1163,7 +1163,7 @@ describe("Octant Connect on Settings › Computers & devices", () => {
           ? { status: "ok", connect: status }
           : {
               status: "refused",
-              kind: command.kind === "take-off" ? "library-short-end" : "library-no-end",
+              kind: command.kind === "take-off" ? "library-last" : "library-no-end",
               connect: status,
             },
     });
@@ -1191,11 +1191,12 @@ describe("Octant Connect on Settings › Computers & devices", () => {
         { name: "Take off" },
       ),
     );
-    await userEvent.click(
-      within(
-        await screen.findByRole("dialog", { name: "Take Earlier computer off anyway?" }),
-      ).getByRole("button", { name: "Cancel" }),
+    const last = await screen.findByRole("dialog", { name: "Take Earlier computer off anyway?" });
+    expect(last).toHaveTextContent(
+      "Only that one can open the artifacts on Octant Connect. After this, nobody can without a recovery code.",
     );
+    expect(last).not.toHaveTextContent("may be left out");
+    await userEvent.click(within(last).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(commands.slice(2)).toEqual([{ kind: "take-off", member: "cd".repeat(32) }]);
   });

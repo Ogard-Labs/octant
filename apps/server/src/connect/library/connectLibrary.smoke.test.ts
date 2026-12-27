@@ -113,7 +113,7 @@ it(
     if (entryId === undefined) throw new Error("It is not signed in.");
     expect(await studio.host.connect.command({ kind: "sign-out-entry", entryId })).toMatchObject({
       status: "refused",
-      kind: "library-no-end",
+      kind: "library-last",
     });
     expect(laptop.host.connect.status().signedIn?.contact).not.toBe("ended");
     await run(studio.host, { kind: "sign-out-entry", entryId, anyway: true });
