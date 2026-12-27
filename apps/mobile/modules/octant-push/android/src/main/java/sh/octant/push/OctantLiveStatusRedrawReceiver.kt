@@ -42,7 +42,7 @@ class OctantLiveStatusRedrawReceiver : BroadcastReceiver() {
     // clears the cache once the deadline has passed.
     OctantMessagingService.postLiveStatus(
       context = context,
-      status = parsed,
+      parsed = parsed,
       rawPayloadJson = payloadJson,
       silentRedraw = true,
     )

@@ -121,6 +121,7 @@ function phone(
     /** The push token of a card the phone still shows from earlier. */
     readonly ownCard?: string;
     readonly hostsWritten?: () => boolean;
+    readonly namesWritten?: () => boolean;
     /** Whether the system shows a card for the state it is given; it does unless told otherwise. */
     readonly draws?: (counts: { readonly working: number; readonly needsYou: number }) => boolean;
   } = {},
@@ -133,6 +134,9 @@ function phone(
   const writeWidgetSnapshot = vi.fn(async (_snapshot: string) => true);
   const setLiveStatusHosts = vi.fn(
     async (_hostIds: ReadonlyArray<string>) => options.hostsWritten?.() ?? true,
+  );
+  const setComputerNames = vi.fn(
+    async (_names: Readonly<Record<string, string>>) => options.namesWritten?.() ?? true,
   );
   const events: {
     activityToken: ((event: LiveStatusPushTokenEvent) => void) | undefined;
@@ -150,6 +154,7 @@ function phone(
     removeWidgetHost,
     writeWidgetSnapshot,
     setLiveStatusHosts,
+    setComputerNames,
     subscribeLiveStatusPushToken(listener) {
       events.activityToken = listener;
       return () => {
@@ -178,6 +183,7 @@ function phone(
     updateLiveStatus,
     endLiveStatus,
     setLiveStatusHosts,
+    setComputerNames,
     writeWidgetSnapshot,
     events,
   };
@@ -562,6 +568,38 @@ describe("an iPhone a computer can start the Live Activity on", () => {
     await show(computer);
     expect(iphone.setLiveStatusHosts.mock.calls.length).toBe(failed + 1);
     expect(iphone.setLiveStatusHosts).toHaveBeenLastCalledWith([hostId]);
+  });
+
+  it("keeps the names computers are known by for the system side, and drops one that went", async () => {
+    const laptop = "22222222-2222-4222-8222-222222222222";
+    const computer = connection({ push: CAN_SEND, delivery: "starts" });
+    let written = false;
+    const iphone = phone("ios", { startToken: "start-token-1", namesWritten: () => written });
+    const both = [
+      { hostId, label: "Studio\u202E Mac" },
+      { hostId: laptop, label: "Laptop" },
+    ];
+
+    const { show } = await open(iphone.permission, { ...computer, hosts: both });
+    // A name goes on the card as a card shows it, without what could reorder it.
+    expect(iphone.setComputerNames).toHaveBeenLastCalledWith({
+      [hostId]: "Studio Mac",
+      [laptop]: "Laptop",
+    });
+
+    // Written again after a write that failed, and then only when it changes.
+    written = true;
+    await show({ ...computer, hosts: both });
+    const writes = iphone.setComputerNames.mock.calls.length;
+    await show({ ...computer, hosts: both });
+    expect(iphone.setComputerNames).toHaveBeenCalledTimes(writes);
+
+    await show({ ...computer, hosts: [{ hostId, label: "Desk" }] });
+    expect(iphone.setComputerNames).toHaveBeenCalledTimes(writes + 1);
+    expect(iphone.setComputerNames).toHaveBeenLastCalledWith({ [hostId]: "Desk" });
+
+    await show({ ...computer, health: "unauthorized" });
+    expect(iphone.setComputerNames).toHaveBeenLastCalledWith({});
   });
 
   it("takes a computer that signed this phone out off the followed list and forgets its choices", async () => {

@@ -141,6 +141,9 @@ object LiveStatusNotificationParser {
 
   /** An open thread at rest: only a widget lists one, and it never goes out of date. */
   internal const val RECENT = "recent"
+
+  /** What a computer that sends through a notification service writes in place of its name. */
+  private const val UNNAMED_COMPUTER = "Your computer"
   private val collectionId = Regex("collection:[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
 
   private val validEvents = setOf("start", "update", "end")
@@ -164,6 +167,12 @@ object LiveStatusNotificationParser {
    */
   fun appMayPost(status: ParsedLiveStatus, showing: Boolean): Boolean =
     showing || status.counts.working > 0 || status.counts.needsYou > 0
+
+  /** A status under the name this phone knows its computer by, when the computer left its own out. */
+  fun named(status: ParsedLiveStatus, knownName: (String) -> String?): ParsedLiveStatus {
+    if (status.computerName != UNNAMED_COMPUTER) return status
+    return status.copy(computerName = knownName(status.hostId) ?: return status)
+  }
 
   fun parseFcmData(
     data: Map<String, String>,
@@ -519,7 +528,7 @@ object LiveStatusNotificationParser {
 }
 
 /** Tiny strict recursive-descent JSON reader so pure JVM tests need zero external JARs. */
-private class MinimalJson(private val input: String) {
+internal class MinimalJson(private val input: String) {
   private var pos = 0
 
   companion object {

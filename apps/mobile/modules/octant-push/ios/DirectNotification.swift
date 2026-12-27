@@ -1,7 +1,7 @@
 // Parses direct v2 push notifications from a paired computer and shapes what
-// the phone displays and opens. Shared by the keyless notification service
-// extension and the app's module, importing only Foundation — no network, no
-// Keychain, no cryptography.
+// the phone displays and opens. Shared by the notification service extension
+// and the app's module, importing only Foundation: no network, no Keychain and
+// no cryptography. A sealed alert is opened first, by `SealedPushText`.
 
 import Foundation
 
@@ -225,8 +225,8 @@ enum DirectNotificationParser {
 }
 
 /// Non-secret list of host ids this phone removed or disabled notifications
-/// for, stored in the shared status App Group so the keyless notification
-/// extension can hide late alerts from a removed computer.
+/// for, stored in the shared status App Group so the notification extension can
+/// hide late alerts from a removed computer.
 enum ForgottenHostStore {
   private static let suiteInfoKey = "OctantStatusAppGroup"
   private static let hostsKey = "forgottenHostIds"

@@ -15,6 +15,12 @@ export interface PushRegistrationRecord {
   /** SHA-256 of the platform token the computer's registration was made under, in hex. */
   readonly tokenDigest: string;
   /**
+   * The public key this phone handed the computer to seal alerts to, or absent
+   * when it handed over none. Kept rather than a mark that one was sent, so a
+   * key the phone has since lost and made again is handed over again.
+   */
+  readonly textKey?: string;
+  /**
    * Set while local cleanup or the paired computer's acknowledgement is
    * pending. The next run retries clearing, never registering, this record.
    */
@@ -119,6 +125,7 @@ function isRecord(value: unknown): value is PushRegistrationRecord {
     entry.deviceId.length > 0 &&
     typeof entry.tokenDigest === "string" &&
     entry.tokenDigest.length > 0 &&
+    (entry.textKey === undefined || typeof entry.textKey === "string") &&
     (entry.forgetPending === undefined || entry.forgetPending === true) &&
     (entry.newDevices === undefined || entry.newDevices === false) &&
     (entry.threadTitles === undefined || entry.threadTitles === true) &&

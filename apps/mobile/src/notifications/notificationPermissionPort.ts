@@ -32,15 +32,22 @@ export interface MobileNotificationPermissionPort {
   /** The platform token, or undefined when the system gave none. */
   readonly getDevicePushToken: () => Promise<string | undefined>;
   /**
+   * The public half of the key one computer seals this phone's alerts to, made
+   * on first use. Undefined when the phone could not open what is sealed to
+   * it: an iPhone on iOS 16, a build without push, or an older module.
+   */
+  readonly getTextKey?: (hostId: string, deviceId: string) => Promise<string | undefined>;
+  /**
    * Clears a computer from this phone's forgotten-host list when the person
    * turns notifications on for it again.
    */
   readonly allowHost?: (hostId: string) => Promise<void>;
   /**
    * Removes the notifications, Live Activity, and widget rows this phone shows
-   * for one computer and marks it forgotten so late alerts from it are hidden
-   * or dropped. Runs when the computer is removed, revoked, signed out of, or
-   * notifications are turned off.
+   * for one computer, deletes the key it sealed alerts to, and marks it
+   * forgotten so late alerts from it are hidden or dropped. Runs when the
+   * computer is removed, revoked, signed out of, or notifications are turned
+   * off.
    */
   readonly forgetHost: (hostId: string) => Promise<void>;
   /**
@@ -73,6 +80,12 @@ export interface MobileNotificationPermissionPort {
    * time the app starts. Answers false when the list could not be written.
    */
   readonly setLiveStatusHosts?: (hostIds: ReadonlyArray<string>) => Promise<boolean>;
+  /**
+   * Keeps the names this phone knows its computers by where the system side
+   * draws a live status, for a computer that left its own name out. Replaces
+   * the whole list. Answers false when it could not be written.
+   */
+  readonly setComputerNames?: (names: Readonly<Record<string, string>>) => Promise<boolean>;
   readonly platform: "ios" | "android";
 }
 

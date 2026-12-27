@@ -253,6 +253,33 @@ describe("live status in a computer's notification settings", () => {
     });
   });
 
+  it("names the service that carries the notifications, and what it can read", async () => {
+    const line = (panel: { readonly container: HTMLElement }) =>
+      panel.container.querySelector('[data-testid="mobile-push-service"]')?.textContent;
+    const namesHelp = (panel: { readonly container: HTMLElement }) =>
+      panel.container.querySelector('[data-testid="mobile-push-thread-titles"]')?.textContent;
+
+    const direct = await showLiveStatusSettings({ platform: "ios", push: CAN_SEND });
+    expect(line(direct)).toBeUndefined();
+    expect(direct.container.textContent).toContain("sent directly from this computer");
+    expect(namesHelp(direct)).not.toContain("The service that sends them");
+
+    const push = { ...CAN_SEND, takesTextKey: true, service: "https://connect.example.com" };
+    const hidden = await showLiveStatusSettings({ platform: "ios", push });
+    expect(line(hidden)).toBe("Sent through connect.example.com. It can't read the text.");
+    expect(hidden.container.textContent).not.toContain("sent directly from this computer");
+    expect(namesHelp(hidden)).toContain(
+      "The service that sends them can read the names on the lock screen card, but not in notifications.",
+    );
+
+    const preferences = createLiveStatusPreferencesStore(memoryStorage());
+    await preferences.set(liveHostId, { threadTitles: true });
+    const named = await showLiveStatusSettings({ platform: "ios", push, preferences });
+    expect(line(named)).toBe(
+      "Sent through connect.example.com. It can't read the text. On the lock screen card it can read thread names.",
+    );
+  });
+
   it("says who starts the Live Activity while live status is on", async () => {
     const opened = " It starts while Octant is open.";
     const started = " This computer starts it, with Octant open or closed.";

@@ -22,7 +22,11 @@ import {
 } from "./liveStatusPreferences";
 import { liveStatusStarts } from "./liveStatusStarts";
 import type { ThreadCollection } from "../inbox/threadCollections";
-import { buildMobileLiveStatusPayload, buildMobileWidgetSnapshot } from "./liveStatusSync";
+import {
+  buildMobileLiveStatusPayload,
+  buildMobileWidgetSnapshot,
+  liveStatusComputerName,
+} from "./liveStatusSync";
 
 /** What the phone last told a computer about its live status. */
 interface SyncedRegistration {
@@ -186,6 +190,7 @@ export function useLiveStatusSync(input: {
   );
   const lastWidgetJson = useRef<string | undefined>(undefined);
   const lastFollowedJson = useRef<string | undefined>(undefined);
+  const lastNamesJson = useRef<string | undefined>(undefined);
   const transportForHostRef = useRef(transportForHost);
   transportForHostRef.current = transportForHost;
   const prefListRef = useRef(prefList);
@@ -427,6 +432,22 @@ export function useLiveStatusSync(input: {
           ...(pref.liveStatus === true ? { liveStatus: null } : {}),
         });
       }
+    }
+
+    // A computer that sends through a notification service leaves its name out
+    // of a card, and the system side draws the one kept here in its place.
+    const names = Object.fromEntries(
+      activeHosts.flatMap((host) => {
+        const name = liveStatusComputerName(host.label);
+        return name === undefined ? [] : [[host.hostId, name]];
+      }),
+    );
+    const namesJson = JSON.stringify(names);
+    if (namesJson !== lastNamesJson.current && permission.setComputerNames) {
+      lastNamesJson.current = namesJson;
+      void permission.setComputerNames(names).then((written) => {
+        if (!written && lastNamesJson.current === namesJson) lastNamesJson.current = undefined;
+      });
     }
 
     const prefByHost = new Map((prefList ?? []).map((entry) => [entry.hostId, entry]));

@@ -33,17 +33,25 @@ needs an approval. The spec is
 this is what lives here.
 
 - `modules/octant-push` is the native port: the system's permission, the Apple
-  or Firebase token, and forgotten-host tracking. On iOS a keyless notification
-  service extension (`modules/octant-push/notification-service`) validates the
-  direct v2 `octant` metadata, builds the deep link, and hides alerts from
-  removed computers using a non-secret status App Group. On Android the
-  Firebase messaging service validates the data-only v2 message, drops messages
-  from removed computers, and posts the notification. Both read the same rules
-  from `DirectNotification.swift` and `DirectNotification.kt`.
+  or Firebase token, and forgotten-host tracking. On iOS a notification service
+  extension (`modules/octant-push/notification-service`) validates the direct v2
+  `octant` metadata, builds the deep link, and hides alerts from removed
+  computers using a non-secret status App Group. On Android the Firebase
+  messaging service validates the data-only v2 message, drops messages from
+  removed computers, and posts the notification. Both read the same rules from
+  `DirectNotification.swift` and `DirectNotification.kt`.
+- A computer that sends through a notification service seals an alert's words to
+  a key this phone made for it. `SealedPushText` opens them on both platforms and
+  hands the fields to the same rules; what does not open shows the placeholder.
+  The private keys stay on the phone, one for each computer: in the Keychain
+  under the status App Group on iOS, where the extension reads them too, and
+  wrapped by the Android Keystore on Android (`NotificationKeyVault`). Opening
+  needs iOS 17. An iPhone on iOS 16 hands over no key and shows the placeholder.
 - `src/notifications/` is the JavaScript side: `enablePhoneNotifications.ts`
   (check host v2 support, turn on, toggle thread names, rotate a changed token,
-  forget a computer), `pushRegistrationBook.ts` (a digest of the token each
-  computer was registered under), and `octantPushModule.ts` (the native port,
+  hand over the key alerts are sealed to, forget a computer),
+  `pushRegistrationBook.ts` (a digest of the token each computer was registered
+  under), and `octantPushModule.ts` (the native port,
   failing closed).
 - Push is unavailable, and the Settings panel says so, on the iOS Simulator, in
   an iOS build made without push, in an Android build with no Firebase project,
@@ -64,7 +72,8 @@ Octant.xcodeproj -target OctantNotificationService -sdk iphonesimulator
 CODE_SIGNING_ALLOWED=NO`. The `ios-modules` job in **Mobile CI** does this.
 - The server test `apps/server/src/push/directPushNotification.phone.test.ts`
   verifies direct v2 push payloads with the Swift (on a Mac) and the Kotlin
-  (where `kotlinc` and `java` exist) the phone runs.
+  (where `kotlinc` and `java` exist) the phone runs, and
+  `sealedPushText.phone.test.ts` beside it does the same for sealed ones.
 
 ## Threads and storage
 

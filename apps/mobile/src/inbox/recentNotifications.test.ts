@@ -91,7 +91,7 @@ describe("recentNotifications", () => {
         hostLabel: "Build Mini",
         kind: "push-unavailable",
         message:
-          "Add an Apple push key or Google service account in Settings › Notifications on Build Mini.",
+          "Choose how to send phone notifications in Settings › Notifications on Build Mini.",
       },
     ]);
   });

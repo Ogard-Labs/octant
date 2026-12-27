@@ -21,6 +21,10 @@ export interface OctantPushNativeModule {
   readonly liveStatusActivityTokens?: () => Promise<unknown>;
   /** Writes the computers whose live status is followed and ends every other card. */
   readonly setLiveStatusHosts?: (hostIds: ReadonlyArray<string>) => Promise<unknown>;
+  /** The public key one computer seals alerts to, or nothing; an older module has no such function. */
+  readonly textKey?: (hostId: string, deviceId: string) => Promise<unknown>;
+  /** Writes the name of each paired computer for a live status that leaves it out. */
+  readonly setComputerNames?: (names: Readonly<Record<string, string>>) => Promise<unknown>;
   /** Why `isSupported` is false; an older module has no such function. */
   readonly unavailableReason?: () => unknown;
   /** Answers `granted`, `denied`, or `undetermined`. */
@@ -58,6 +62,9 @@ function platformToken(answer: unknown): string | undefined {
     ? answer
     : undefined;
 }
+
+/** A raw X25519 public key as the host takes it (`RemotePushTextKey`). */
+const TEXT_KEY = /^[A-Za-z0-9_-]{43}$/u;
 
 function permissionStatus(answer: unknown): NotificationPermissionStatus | undefined {
   return answer === "granted" || answer === "denied" || answer === "undetermined"
@@ -148,6 +155,15 @@ export function createNativeNotificationPermissionPort(
       if (native === null || !available) return undefined;
       try {
         return platformToken(await native.devicePushToken());
+      } catch {
+        return undefined;
+      }
+    },
+    async getTextKey(hostId, deviceId) {
+      if (native === null || !available || native.textKey === undefined) return undefined;
+      try {
+        const key = await native.textKey(hostId, deviceId);
+        return typeof key === "string" && TEXT_KEY.test(key) ? key : undefined;
       } catch {
         return undefined;
       }
@@ -269,6 +285,15 @@ export function createNativeNotificationPermissionPort(
       if (native === null || native.setLiveStatusHosts === undefined) return true;
       try {
         return (await native.setLiveStatusHosts([...hostIds])) === true;
+      } catch {
+        return false;
+      }
+    },
+    async setComputerNames(names) {
+      // A module without the list draws the name the computer sent.
+      if (native === null || native.setComputerNames === undefined) return true;
+      try {
+        return (await native.setComputerNames({ ...names })) === true;
       } catch {
         return false;
       }

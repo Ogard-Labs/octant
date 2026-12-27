@@ -499,6 +499,13 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
   const blocked =
     hostDeliveryBlock(hostStatus, props.permission.platform) ??
     (permission === "denied" && !canAsk ? "permission-denied" : undefined);
+  const threadTitles = registered?.threadTitles ?? livePrefs.threadTitles;
+  // The notification service that carries this computer's notifications, when
+  // it does not send them itself.
+  const service =
+    hostStatus?.status === "ready" && hostStatus.push.status === "available"
+      ? hostStatus.push.service
+      : undefined;
   const checking =
     props.transport !== undefined && (hostStatus === undefined || permission === undefined);
   return (
@@ -511,10 +518,20 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
       {props.permission.available ? (
         <>
           <Text style={styles.help}>
-            {t(
-              "Hear when a thread on this computer finishes, fails, or waits for you. Notifications are sent directly from this computer and show the status and computer name unless you turn on Show thread names.",
-            )}
+            {service === undefined
+              ? t(
+                  "Hear when a thread on this computer finishes, fails, or waits for you. Notifications are sent directly from this computer and show the status and computer name unless you turn on Show thread names.",
+                )
+              : t(
+                  "Hear when a thread on this computer finishes, fails, or waits for you. Notifications show the status and computer name unless you turn on Show thread names.",
+                )}
           </Text>
+          {service === undefined ? null : (
+            <Text style={styles.help} testID="mobile-push-service">
+              {t`Sent through ${new URL(service).host}. It can't read the text.`}
+              {threadTitles ? t(" On the lock screen card it can read thread names.") : null}
+            </Text>
+          )}
           {checking ? (
             <Text style={styles.help}>{t("Checking notifications…")}</Text>
           ) : blocked !== undefined ? (
@@ -603,13 +620,18 @@ export function PushNotificationsPanel(props: PushNotificationsPanelProps) {
                 {t(
                   "Include thread and project names in notifications, Live Activity, and widgets. Checked against secrets on this computer before sending.",
                 )}
+                {service === undefined
+                  ? null
+                  : t(
+                      " The service that sends them can read the names on the lock screen card, but not in notifications.",
+                    )}
               </Text>
             </View>
             <ThemeSwitch
               accessibilityLabel={t("Show thread names")}
               disabled={busy}
               onValueChange={(value) => void updateThreadTitles(value)}
-              value={registered?.threadTitles ?? livePrefs.threadTitles}
+              value={threadTitles}
             />
           </View>
         </View>

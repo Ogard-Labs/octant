@@ -6,6 +6,7 @@ import {
   type MobilePushStatusResult,
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
+import type { RemotePushUnavailableReason } from "@octant/contracts";
 import type { LiveStatusPreferencesStore } from "./liveStatusPreferences";
 import type { MobileNotificationPermissionPort } from "./notificationPermissionPort";
 import {
@@ -23,6 +24,7 @@ export type EnablePhoneNotificationsRefusalReason =
   | "update-host"
   | "host-push-off"
   | "host-no-credentials"
+  | "host-service-unreachable"
   | "host-missing-ios-credential"
   | "host-missing-android-credential"
   | "host-hub-push-off"
@@ -61,9 +63,11 @@ async function registerWithComputer(input: {
   readonly completion: boolean;
   readonly decisionsOnly: boolean;
   readonly existing?: PushRegistrationRecord;
+  /** What the computer just answered, when it was already asked. */
+  readonly hostStatus?: MobilePushStatusResult;
 }): Promise<EnablePhoneNotificationsResult> {
   if (input.isCancelled()) return { status: "cancelled" };
-  const hostStatus = await readMobilePushStatus(input.transport);
+  const hostStatus = input.hostStatus ?? (await readMobilePushStatus(input.transport));
   if (input.isCancelled()) return { status: "cancelled" };
   if (hostStatus.status === "update-host") {
     // An older host predates direct v2 push: clear any stale registration on
@@ -80,10 +84,7 @@ async function registerWithComputer(input: {
     return { status: "refused", reason: "host-unreachable" };
   }
   if (hostStatus.push.status === "unavailable") {
-    if (hostStatus.push.reason === "no-credentials") {
-      return { status: "refused", reason: "host-no-credentials" };
-    }
-    return { status: "refused", reason: "host-push-off" };
+    return { status: "refused", reason: unavailableAtHost(hostStatus.push.reason) };
   }
   if (
     hostStatus.push.platforms !== undefined &&
@@ -115,10 +116,16 @@ async function registerWithComputer(input: {
     await input.permission.allowHost?.(input.transport.hostId);
   }
   if (input.isCancelled()) return { status: "cancelled" };
+  // An older computer refuses a registration with a field it does not know.
+  const textKey = hostStatus.push.takesTextKey
+    ? await input.permission.getTextKey?.(input.transport.hostId, input.deviceId)
+    : undefined;
+  if (input.isCancelled()) return { status: "cancelled" };
   const receipt = await registerMobilePushToken({
     transport: input.transport,
     platform: input.permission.platform,
     token: input.token,
+    textKey,
     preferences: {
       approvalNeeded: input.approvalNeeded,
       waiting: input.waiting,
@@ -136,6 +143,7 @@ async function registerWithComputer(input: {
     hostId: input.transport.hostId,
     deviceId: input.deviceId,
     tokenDigest,
+    ...(textKey === undefined ? {} : { textKey }),
     ...(input.decisionsOnly ? { focus: "decisions" as const } : {}),
     ...(input.newDevices ? {} : { newDevices: false as const }),
     ...(input.threadTitles ? { threadTitles: true as const } : {}),
@@ -233,12 +241,39 @@ export interface PhoneNotificationRotationReport {
   }>;
 }
 
+/** Connections whose computer said it takes no text key, so each is asked once. */
+const takesNoTextKey = new WeakSet<MobileRemoteTransport>();
+
+/**
+ * The computer's answer when it takes a key it was not given yet. A phone that
+ * registered before it could open sealed alerts, or whose key was made again,
+ * hands the key over this way. Nothing is asked of the computer for a
+ * registration that already carried the key.
+ */
+async function answerOwedTextKey(input: {
+  readonly record: PushRegistrationRecord;
+  readonly permission: MobileNotificationPermissionPort;
+  readonly transport: MobileRemoteTransport;
+}): Promise<MobilePushStatusResult | undefined> {
+  if (takesNoTextKey.has(input.transport)) return undefined;
+  const { hostId, deviceId } = input.record;
+  const textKey = await input.permission.getTextKey?.(hostId, deviceId);
+  if (textKey === undefined || textKey === input.record.textKey) return undefined;
+  const answer = await readMobilePushStatus(input.transport);
+  if (answer.status !== "ready" || answer.push.status !== "available") return undefined;
+  if (answer.push.takesTextKey) return answer;
+  takesNoTextKey.add(input.transport);
+  return undefined;
+}
+
 /**
  * Keeps every registration current. Run when the app opens or returns to the
  * foreground, it compares the platform token the system holds now with the one
  * each computer's registration was made under, and registers the new token
- * with each computer that is connected. When the person has switched
- * notifications off for Octant in the system, every registration is cleared.
+ * with each computer that is connected. A computer that takes a key to seal
+ * alerts to, and was not given this phone's, is given it. When the person has
+ * switched notifications off for Octant in the system, every registration is
+ * cleared.
  */
 export async function rotatePhoneNotifications(input: {
   readonly book: PushRegistrationBook;
@@ -309,11 +344,11 @@ export async function rotatePhoneNotifications(input: {
   if (token === undefined || token.length === 0) return { status: "no-platform-token", hosts: [] };
   const digest = await digestPlatformToken(token);
 
+  const isCurrent = (record: PushRegistrationRecord) =>
+    record.tokenDigest === digest &&
+    record.focus === (input.decisionsOnly ? "decisions" : undefined);
   for (const snapshot of records) {
-    if (
-      snapshot.tokenDigest === digest &&
-      snapshot.focus === (input.decisionsOnly ? "decisions" : undefined)
-    ) {
+    if (isCurrent(snapshot) && input.permission.getTextKey === undefined) {
       hosts.push({ hostId: snapshot.hostId, outcome: "unchanged" });
       continue;
     }
@@ -329,11 +364,20 @@ export async function rotatePhoneNotifications(input: {
         ) {
           return "forgotten";
         }
+        // The computer holds the token and the choices already. Whatever
+        // becomes of handing it the key, that much stays true, and the next
+        // run tries again.
+        const current = isCurrent(record);
         try {
           const transport = await pairedTransport(record);
-          if (transport === undefined) return "not-connected";
+          if (transport === undefined) return current ? "unchanged" : "not-connected";
+          const hostStatus = current
+            ? await answerOwedTextKey({ record, permission: input.permission, transport })
+            : undefined;
+          if (current && hostStatus === undefined) return "unchanged";
           const result = await registerWithComputer({
             existing: record,
+            ...(hostStatus === undefined ? {} : { hostStatus }),
             decisionsOnly: input.decisionsOnly,
             newDevices: record.newDevices !== false,
             threadTitles: record.threadTitles === true,
@@ -349,11 +393,13 @@ export async function rotatePhoneNotifications(input: {
             isCancelled: () => isCancelled() || input.transportForHost(record.hostId) !== transport,
           });
           if (result.status === "registered") return "rotated";
-          if (result.status === "cancelled") return isCancelled() ? "forgotten" : "not-connected";
+          if (result.status === "cancelled" && isCancelled()) return "forgotten";
+          if (current) return "unchanged";
+          if (result.status === "cancelled") return "not-connected";
           if (result.reason === "update-host") return "forgotten";
           return "failed";
         } catch {
-          return "failed";
+          return current ? "unchanged" : "failed";
         }
       },
     );
@@ -461,6 +507,13 @@ async function clearNotifications(input: ForgetPhoneNotificationsInput) {
   return { clearedOnComputer, localCleared };
 }
 
+function unavailableAtHost(
+  reason: RemotePushUnavailableReason,
+): EnablePhoneNotificationsRefusalReason {
+  if (reason === "no-credentials") return "host-no-credentials";
+  return reason === "service-unreachable" ? "host-service-unreachable" : "host-push-off";
+}
+
 /** Why a computer cannot send to this phone; undefined when it can, or was not asked yet. */
 export function hostDeliveryBlock(
   status: MobilePushStatusResult | undefined,
@@ -470,8 +523,7 @@ export function hostDeliveryBlock(
   if (status.status === "rejected") return "host-rejected";
   if (status.status === "unavailable") return "host-unreachable";
   if (status.status === "update-host") return "update-host";
-  if (status.push.status === "unavailable")
-    return status.push.reason === "no-credentials" ? "host-no-credentials" : "host-push-off";
+  if (status.push.status === "unavailable") return unavailableAtHost(status.push.reason);
   if (status.push.platforms?.[platform] === false)
     return platform === "ios" ? "host-missing-ios-credential" : "host-missing-android-credential";
   return undefined;
@@ -487,7 +539,9 @@ export function formatEnableRefusal(
     case "host-push-off":
       return t`Turn on Phone notifications in Settings › Notifications on ${hostLabel}.`;
     case "host-no-credentials":
-      return t`Add an Apple push key or Google service account in Settings › Notifications on ${hostLabel}.`;
+      return t`Choose how to send phone notifications in Settings › Notifications on ${hostLabel}.`;
+    case "host-service-unreachable":
+      return t`The notification service that ${hostLabel} uses did not answer. Try again later.`;
     case "host-missing-ios-credential":
       return t`Add an Apple push key in Settings › Notifications on ${hostLabel} to notify iPhones and iPads.`;
     case "host-missing-android-credential":

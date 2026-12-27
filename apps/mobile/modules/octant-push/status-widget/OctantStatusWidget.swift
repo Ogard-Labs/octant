@@ -735,7 +735,7 @@ struct AgentActivityWidget: Widget {
         let activity = context.state.props.presentation(now: now, isStale: context.isStale)
         VStack(alignment: .leading, spacing: 4) {
           HStack {
-            Text(activity.props.computerName)
+            Text(ComputerNames.shown(activity.props.computerName, hostId: activity.props.hostId))
               .lineLimit(1)
               .font(.caption.weight(.semibold))
             Spacer(minLength: 4)
@@ -758,7 +758,7 @@ struct AgentActivityWidget: Widget {
 
         return DynamicIsland {
           DynamicIslandExpandedRegion(.leading) {
-            Text(props.computerName)
+            Text(ComputerNames.shown(props.computerName, hostId: props.hostId))
               .font(.caption.weight(.semibold))
               .lineLimit(1)
           }

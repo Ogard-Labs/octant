@@ -4,15 +4,16 @@
 // project file is named in `app.config.ts` only when the build supplies it.
 //
 // Off unless the build asks for it. The push entitlement, App Group, and the
-// keyless notification service extension need the push and App Group
-// capabilities on the app's App ID; a build made before that would fail at
-// signing. A build without push declares nothing, and the module reports push
-// unavailable (`OctantPushEnabled` is absent from its Info.plist).
+// notification service extension need the push and App Group capabilities on
+// the app's App ID; a build made before that would fail at signing. A build
+// without push declares nothing, and the module reports push unavailable
+// (`OctantPushEnabled` is absent from its Info.plist).
 //
 // On iOS this adds the Apple push entitlement to the app, a shared status App
 // Group (`group.<bundleIdentifier>.status`, used for non-secret status and
-// forgotten-host tracking — no Keychain group, no keys), and the keyless
-// notification service extension target.
+// forgotten-host tracking), and the notification service extension target. The
+// App Group is also the Keychain access group for the keys computers seal
+// alerts to, which iOS allows without a Keychain entitlement of its own.
 
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -35,6 +36,8 @@ const IOS_DEPLOYMENT_TARGET = "16.4";
 /** Files shared with the app's module, then each extension's own, relative to the module. */
 const NOTIFICATION_SHARED_SOURCES = [
   "ios/DirectNotification.swift",
+  "ios/NotificationKeyVault.swift",
+  "ios/SealedPushText.swift",
   "ios/WidgetSnapshot.swift",
 ] as const;
 const NOTIFICATION_EXTENSION_SOURCES = ["notification-service/NotificationService.swift"] as const;
@@ -44,6 +47,7 @@ const WIDGET_SHARED_SOURCES = [
   "ios/WidgetSnapshot.swift",
   "ios/UsageWidgetSnapshot.swift",
   "ios/AgentActivityAttributes.swift",
+  "ios/ComputerNames.swift",
 ] as const;
 const WIDGET_EXTENSION_SOURCES = [
   "status-widget/OctantStatusWidget.swift",

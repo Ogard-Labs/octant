@@ -54,6 +54,11 @@ function checkedShortLabel(value: string | undefined, maxBytes: number): string 
   return checked === undefined ? undefined : clampBytes(checked, maxBytes);
 }
 
+/** A computer's name as a card may show it; undefined when nothing of it can be shown. */
+export function liveStatusComputerName(label: string): string | undefined {
+  return checkedShortLabel(label, MAX_TITLE_BYTES);
+}
+
 /** Maps a mobile inbox row's live state onto the closed live-status row vocabulary. */
 export function liveStatusStateForInboxRow(
   row: MobileInboxRow,
@@ -162,8 +167,7 @@ export function buildMobileLiveStatusPayload(input: {
   readonly sequence: number;
   readonly nowMs: number;
 }): { readonly payload: MobileLiveStatusPayload; readonly hasActiveTurn: boolean } {
-  const computerName =
-    checkedShortLabel(input.computerName, MAX_TITLE_BYTES) ?? FALLBACK_COMPUTER_NAME;
+  const computerName = liveStatusComputerName(input.computerName) ?? FALLBACK_COMPUTER_NAME;
   const hostRows = input.rows.filter((row) => row.hostId === input.hostId);
 
   let needsYou = 0;

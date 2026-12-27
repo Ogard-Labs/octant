@@ -1,8 +1,8 @@
-// Keyless notification service extension. Holds no Keychain item, no
-// cryptography, and makes no network calls. It checks the v2 `octant` metadata
+// The notification service extension. It makes no network calls. It opens the
+// text of an alert its computer sealed to this phone, checks the v2 fields
 // against this phone's rules, builds the deep link, sets `threadIdentifier`,
-// and replaces alert text with a generic placeholder for malformed payloads or
-// computers the person removed from this phone.
+// and replaces alert text with a generic placeholder for malformed payloads,
+// a text no key here opens, or computers the person removed from this phone.
 
 import UserNotifications
 #if canImport(WidgetKit)
@@ -22,10 +22,13 @@ class NotificationService: UNNotificationServiceExtension {
     self.fallback = placeholder
 
     guard let octant = request.content.userInfo["octant"] as? [String: Any],
+      let fields = SealedPushText.fields(
+        octant: octant, title: request.content.title, body: request.content.body,
+        keys: { NotificationKeyVault()?.keys() ?? [] }),
       let parsed = DirectNotificationParser.parse(
-        octant: octant,
-        title: request.content.title,
-        body: request.content.body,
+        octant: fields.octant,
+        title: fields.title,
+        body: fields.body,
         forgottenHosts: ForgottenHostStore.readForgottenHosts()
       ),
       let content = request.content.mutableCopy() as? UNMutableNotificationContent
@@ -46,8 +49,8 @@ class NotificationService: UNNotificationServiceExtension {
     let updated = WidgetSnapshotStore.applyAlert(
       hostId: parsed.hostId,
       kind: parsed.kind,
-      threadId: octant["threadId"] as? String,
-      mode: octant["mode"] as? String,
+      threadId: fields.octant["threadId"] as? String,
+      mode: fields.octant["mode"] as? String,
       title: parsed.title,
       body: parsed.body
     )

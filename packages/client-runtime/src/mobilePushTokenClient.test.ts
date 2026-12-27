@@ -153,6 +153,40 @@ describe("mobilePushTokenClient", () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
+  it("reads that a host takes a text key and who carries its notifications, and sends the key", async () => {
+    const push = {
+      status: "available",
+      takesTextKey: true,
+      service: "https://connect.example.com",
+    } as const;
+    const authenticatedFetch = vi
+      .fn<MobileRemoteTransport["authenticatedFetch"]>()
+      .mockResolvedValueOnce(Response.json(push))
+      .mockResolvedValueOnce(
+        Response.json({ result: "registered", occurredAt: "2026-12-27T12:00:00.000Z" }),
+      );
+    const transport = { hostId: "computer", authenticatedFetch };
+    await expect(readMobilePushStatus(transport)).resolves.toEqual({ status: "ready", push });
+    const textKey = "K".repeat(43);
+    await registerMobilePushToken({
+      transport,
+      platform: "android",
+      token: "opaque-token",
+      textKey,
+      preferences: {
+        approvalNeeded: true,
+        waiting: true,
+        failure: true,
+        completion: true,
+        threadTitles: false,
+      },
+    });
+    expect(JSON.parse(String(authenticatedFetch.mock.calls[1]?.[0].body))).toMatchObject({
+      version: 2,
+      textKey,
+    });
+  });
+
   it("fetches device-scoped push deliveries and registers or clears live-status tokens", async () => {
     const calls: Array<{ readonly method: string; readonly path: string; readonly body?: string }> =
       [];

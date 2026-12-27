@@ -1,6 +1,6 @@
 // Shared widget snapshot model and App Group cache store.
 //
-// Imported by the app's push module, the keyless notification service
+// Imported by the app's push module, the notification service
 // extension, and the WidgetKit extension. Imports Foundation only: no network,
 // no Keychain, no credentials.
 //

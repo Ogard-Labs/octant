@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import appConfig from "../app.config";
 import withOctantPush, {
   NOTIFICATION_SERVICE_TARGET,
+  STATUS_APP_GROUP_INFO_KEY,
   STATUS_WIDGET_TARGET,
   extensionEntitlements,
   statusAppGroup,
@@ -217,12 +218,15 @@ async function prebuildIosProject(tempProject: string): Promise<string> {
   // Copy only the module sources the plugins read into the temporary project.
   for (const file of [
     "modules/octant-push/ios/DirectNotification.swift",
+    "modules/octant-push/ios/NotificationKeyVault.swift",
+    "modules/octant-push/ios/SealedPushText.swift",
     "modules/octant-push/ios/ShortcutEntry.swift",
     "modules/octant-push/shortcuts/OctantOpenIntent.swift",
     "modules/octant-push/shortcuts/OctantShortcuts.swift",
     "modules/octant-push/ios/WidgetSnapshot.swift",
     "modules/octant-push/ios/UsageWidgetSnapshot.swift",
     "modules/octant-push/ios/AgentActivityAttributes.swift",
+    "modules/octant-push/ios/ComputerNames.swift",
     "modules/octant-push/notification-service/NotificationService.swift",
     "modules/octant-push/notification-service/Info.plist",
     "modules/octant-push/status-widget/OctantStatusWidget.swift",
@@ -271,7 +275,23 @@ describe("mobile native extension targets and quick actions", () => {
     expect(NOTIFICATION_SERVICE_TARGET).not.toBe(STATUS_WIDGET_TARGET);
   });
 
-  it("keeps keyless iOS extensions free of Keychain sharing, credentials, and network calls", () => {
+  it("keeps the notification keys on this device, for the app and its notification extension alone", () => {
+    const module = join(mobileRoot, "modules", "octant-push");
+    const vault = readFileSync(join(module, "ios", "NotificationKeyVault.swift"), "utf8");
+    // Never restored onto another device, and never synchronised.
+    expect(vault).toContain("kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly");
+    expect(vault).not.toContain("kSecAttrSynchronizable");
+    // Shared through the App Group both are signed with, so no entitlement is added.
+    expect(vault).toContain(`"${STATUS_APP_GROUP_INFO_KEY}"`);
+
+    const plugin = readFileSync(join(mobileRoot, "plugins", "withOctantPush.ts"), "utf8");
+    const sources = (list: string) =>
+      plugin.split(`const ${list} = [`)[1]?.split("] as const")[0] ?? "";
+    expect(sources("NOTIFICATION_SHARED_SOURCES")).toContain("ios/NotificationKeyVault.swift");
+    expect(sources("WIDGET_SHARED_SOURCES")).not.toContain("NotificationKeyVault");
+  });
+
+  it("keeps the iOS extensions' own code free of Keychain calls, credentials, and network calls", () => {
     const entitlements = extensionEntitlements("app.octant.mobile");
     expect(entitlements).toContain(statusAppGroup("app.octant.mobile"));
     expect(entitlements).not.toContain("keychain-access-groups");
@@ -302,9 +322,14 @@ describe("mobile native extension targets and quick actions", () => {
       join(mobileRoot, "modules", "octant-push", "ios", "UsageWidgetSnapshot.swift"),
       "utf8",
     );
+    const computerNamesSource = readFileSync(
+      join(mobileRoot, "modules", "octant-push", "ios", "ComputerNames.swift"),
+      "utf8",
+    );
     for (const source of [
       widgetSource,
       snapshotSource,
+      computerNamesSource,
       nseSource,
       usageWidgetSource,
       usageSnapshotSource,
