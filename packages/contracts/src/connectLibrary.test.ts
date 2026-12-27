@@ -46,7 +46,7 @@ const keyFile = {
       kind: "reading",
     },
   ],
-  tookOff: [{ entry: digest("e"), ended: true }],
+  tookOff: [digest("e")],
   codes: [
     {
       signs: signingKey,
@@ -72,7 +72,7 @@ const note = {
       hostId: "host-north",
       canvasId: "11111111-1111-4111-8111-111111111111",
     },
-    files: [{ row, number: 1, digest: digest("f"), previous: digest("0") }],
+    files: [{ row, number: 1, previous: digest("0"), text: digest("f") }],
   },
 } as unknown as ConnectLibraryLockedText;
 
@@ -118,7 +118,7 @@ describe("a key file", () => {
       receivers: most(300, { ...keyFile.receivers[0], statement: far }),
       knows: most(knows, digest("b")),
       stopped: most(rows, { ...stop, number: far, keys: { ...stop?.keys, number: far } }),
-      tookOff: most(300, { entry: digest("e"), ended: false }),
+      tookOff: most(300, digest("e")),
       codes: most(codes, { ...keyFile.codes[0], made: { row, number: far } }),
       codesGone: most(codesGone, { signs: signingKey, why: "taken-off" }),
     } as unknown as ConnectLibraryKeyFile;

@@ -23,10 +23,12 @@ import {
   type ConnectLibraryStatement,
   type ConnectLibraryStoredKeyFile,
 } from "@octant/contracts/connect-library";
+import type { ReplicaInstanceId } from "@octant/contracts/replica-entry";
 import {
   LIBRARY_FIRST,
   libraryCodeHereText,
   libraryFileText,
+  libraryPlaceText,
   libraryStatementText,
   writeLibraryCode,
 } from "@octant/domain/connect-library-forms";
@@ -34,7 +36,7 @@ import type { LibraryKeyFilePlan } from "@octant/domain/connect-library-writing"
 import { buildArtifactFormatVectors } from "../../replica/artifactFormatVectors.test-support";
 import { replicaInstanceIdOf } from "../../replica/replicaDeviceKeyService";
 import type { ConnectSealKey } from "../connectSeal";
-import { lockLibraryFile, writeLibraryKeyFile } from "./connectLibraryFiles";
+import { libraryNoteOf, lockLibraryFile, writeLibraryKeyFile } from "./connectLibraryFiles";
 import {
   libraryCodeKeys,
   libraryLockKeyOf,
@@ -186,21 +188,29 @@ export function lockByHand(input: {
   return Buffer.concat([...head, ...body, cipher.getAuthTag()]);
 }
 
+/** The digest of a file by what its own text says of its place, whether or not that is right. */
+export function digestByHand(text: string): string {
+  const place = JSON.parse(text) as { row: string; number: number; previous: string };
+  return sha256(libraryPlaceText(place, sha256(text).toString("hex"))).toString("hex");
+}
+
 /** What stands inside a locked file, made by hand from any text. */
 export function plainByHand(
-  text: string | Uint8Array,
+  text: string,
   signer: LibrarySigner,
-  odd: { readonly length?: number; readonly after?: Uint8Array } = {},
+  odd: {
+    readonly length?: number;
+    readonly after?: Uint8Array;
+    readonly packedMore?: Uint8Array;
+    readonly bytes?: number;
+  } = {},
 ): Buffer {
-  const packed = deflateRawSync(text);
+  const packed = Buffer.concat([deflateRawSync(text), odd.packedMore ?? Buffer.alloc(0)]);
   const length = Buffer.alloc(4);
   length.writeUInt32BE(odd.length ?? packed.byteLength);
-  const signature = Buffer.from(
-    signer.sign(libraryFileText(sha256(text).toString("hex"))),
-    "base64",
-  );
+  const signature = Buffer.from(signer.sign(libraryFileText(digestByHand(text))), "base64");
   const all = Buffer.concat([length, packed, signature, odd.after ?? Buffer.alloc(0)]);
-  return Buffer.concat([all, Buffer.alloc(Math.max(0, 4096 - 88 - all.byteLength))]);
+  return Buffer.concat([all, Buffer.alloc(Math.max(0, (odd.bytes ?? 4096) - 88 - all.byteLength))]);
 }
 
 /** A sample entry of the replica format, as one computer of these examples would write it. */
@@ -298,13 +308,14 @@ export function buildConnectLibraryVectors(): ConnectLibraryVectors {
   };
   const small = lock(lockedText(2, begins.digest, { entry: entryAt("canvas-comment", 2) }), first);
   // Text that does not get smaller, so that the file goes past the smallest size.
-  const noise = Array.from({ length: 240 }, (_, at) => named(`file ${String(at)}`).toString("hex"));
-  const gone = noise.map((digest, at) => ({
-    row: south.row,
-    number: at + 2,
-    digest,
-    previous: noise[at - 1] ?? LIBRARY_FIRST,
-  }));
+  const gone = [libraryNoteOf(small.text)];
+  let previous = named("south 1").toString("hex");
+  for (let number = 2; number < 242; number += 1) {
+    const text = named(`file ${String(number)}`).toString("hex");
+    const file = { row: south.row as ReplicaInstanceId, number, previous, text };
+    gone.push(file);
+    previous = sha256(libraryPlaceText(file, text)).toString("hex");
+  }
   const artifact = {
     canvasId: "3f0c2d5e-8a41-4b7c-9d26-51e7a8b0c4f2",
     hostId: north.row,
@@ -373,7 +384,7 @@ export function buildConnectLibraryVectors(): ConnectLibraryVectors {
   ): { readonly keys: ConnectLibraryStoredKeyFile } =>
     signedKeys(`${JSON.stringify({ ...keys, ...change(keys) }, null, 2)}\n`, writes);
   const signedKeys = (text: string, signer: LibrarySigner) => ({
-    keys: { text, signature: signer.sign(libraryFileText(sha256(text).toString("hex"))) },
+    keys: { text, signature: signer.sign(libraryFileText(digestByHand(text))) },
   });
   refuse("a key file at another number", { keys: stored }, { number: 2 });
   refuse("a key file in another row", { keys: stored }, { row: south.row });
@@ -544,7 +555,7 @@ export function buildConnectLibraryVectors(): ConnectLibraryVectors {
   );
 
   const { bytes, text } = small;
-  const smallText = Buffer.from(encodeText(text), "utf8");
+  const smallText = encodeText(text);
   const byHand = (plain: Uint8Array, lockKey = first) => ({
     locked: lockByHand({ plain, row: north.row, number: 2, lockKey }).toString("base64"),
   });
@@ -574,6 +585,23 @@ export function buildConnectLibraryVectors(): ConnectLibraryVectors {
     byHand(plainByHand(smallText, writes, { after: Buffer.from([0, 0, 1]) })),
   );
   refuse(
+    "a locked file with something after the packed text",
+    byHand(plainByHand(smallText, writes, { packedMore: Buffer.from([0]) })),
+  );
+  refuse(
+    "a locked file that is a step larger than it has to be",
+    byHand(plainByHand(smallText, writes, { bytes: 4608 })),
+  );
+  refuse(
+    "a locked file whose signature is of its text alone, and not of its place",
+    byHand(
+      plainByHand(smallText, {
+        ...writes,
+        sign: () => writes.sign(libraryFileText(sha256(smallText).toString("hex"))),
+      }),
+    ),
+  );
+  refuse(
     "a locked file with a length past its end",
     byHand(plainByHand(smallText, writes, { length: 0xffffffff })),
   );
@@ -583,11 +611,11 @@ export function buildConnectLibraryVectors(): ConnectLibraryVectors {
   );
   refuse(
     "a locked file that would unpack to more than one may hold",
-    byHand(plainByHand(Buffer.alloc(CONNECT_LIBRARY_MAX_TEXT_BYTES + 1, 32), writes)),
+    byHand(plainByHand(`${smallText}${" ".repeat(CONNECT_LIBRARY_MAX_TEXT_BYTES)}`, writes)),
   );
   refuse(
     "a locked file that is not in its one form",
-    byHand(plainByHand(`${smallText.toString("utf8")}\n`, writes)),
+    byHand(plainByHand(`${smallText}\n`, writes)),
   );
   const changed = (change: object) =>
     byHand(plainByHand(`${JSON.stringify({ ...text, ...change }, null, 2)}\n`, writes));

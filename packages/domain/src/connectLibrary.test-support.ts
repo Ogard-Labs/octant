@@ -291,12 +291,13 @@ export class Computer {
     return [...this.cache].flatMap(([row, stored]) => {
       const files = new Map<number, LibraryFile>();
       const shut = new Map<number, "no-key" | "broken">();
+      const locks = new Set([...stored.values()].flatMap(({ locked }) => locked ?? []));
       for (const [number, { broken, file, locked }] of stored) {
         if (broken === true) shut.set(number, "broken");
         else if (locked !== undefined && !this.keys.has(locked)) shut.set(number, "no-key");
         else files.set(number, file);
       }
-      return libraryRowOf({ row, lists, files, shut }) ?? [];
+      return libraryRowOf({ row, lists, files, shut, locks }) ?? [];
     });
   }
 
@@ -534,19 +535,24 @@ export class Computer {
       digest,
       previous,
     }));
-    const note = { artifact: {}, files: gone } as never;
-    this.#lock({ kind: "note", seen: this.#seen(), note }, "note");
+    this.#lock({ kind: "note", seen: this.#seen(), gone }, "note");
     for (const { row, ...file } of gone) this.service.drop(row, file);
   }
 
   /** A locked file that says what it likes, whether or not it has to wait. */
-  lockLies(holds: LibraryFile["holds"], list?: ConnectLibraryListPoint): void {
-    if (this.row !== undefined && this.#lockKey !== "") this.#lock(holds, "lies", list);
+  lockLies(holds: LibraryFile["holds"], list?: ConnectLibraryListPoint, previous?: string): void {
+    if (this.row === undefined || this.#lockKey === "") return;
+    this.#lock(holds, "lies", list, previous);
   }
 
-  #lock(holds: LibraryFile["holds"], text: string, list = this.#point()): LibraryFile {
+  #lock(
+    holds: LibraryFile["holds"],
+    text: string,
+    list = this.#point(),
+    previous = this.#place().previous,
+  ): LibraryFile {
     const row = this.row ?? "";
-    const place = this.#place();
+    const place = { ...this.#place(), previous };
     const file = { ...place, list, holds, digest: digestOf([row, place, list, holds, text]) };
     this.#send({ row, file, locked: this.#lockKey });
     return file;

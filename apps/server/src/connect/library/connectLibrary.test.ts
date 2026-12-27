@@ -2,7 +2,7 @@
 // rings and locked files, kept by a service that has nothing but the bytes.
 // Which files count is tried in every order in the domain's own tests.
 
-import { generateKeyPairSync, type KeyObject } from "node:crypto";
+import { generateKeyPairSync, randomUUID, type KeyObject } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   decodeConnectLibraryLockedText,
@@ -46,7 +46,9 @@ import {
 } from "@octant/domain/octant-connect-circle";
 import { publicKeyFingerprint, verifySignature } from "../../hub/hubCrypto";
 import {
+  libraryNoteOf,
   lockLibraryFile,
+  libraryLockKeyOf,
   openLibraryFile,
   readLibraryKeyFile,
   writeLibraryKeyFile,
@@ -181,9 +183,11 @@ class Host {
     return [...this.#kept.rows].flatMap(([row, stored]) => {
       const files = new Map<number, LibraryFile>();
       const shut = new Map<number, "no-key" | "broken">();
+      const locks = new Set<string>();
       let writingKey = "";
       for (const [number, file] of [...stored].sort(([one], [other]) => one - other)) {
         if (Buffer.isBuffer(file)) {
+          locks.add(libraryLockKeyOf(file) ?? "");
           const read = openLibraryFile(
             file,
             { row, number },
@@ -204,7 +208,7 @@ class Host {
         writingKey = read.keys.statement.writingKey;
         files.set(number, read.file);
       }
-      return libraryRowOf({ row, lists, files, shut }) ?? [];
+      return libraryRowOf({ row, lists, files, shut, locks }) ?? [];
     });
   }
   #takeKeys(
@@ -361,6 +365,30 @@ class Host {
     this.#kept.put(row, number, locked.bytes);
     return number;
   }
+  /** Says that files were deleted for good. */
+  async note(files: ReadonlyArray<ReturnType<typeof libraryNoteOf>>): Promise<void> {
+    const { held } = await this.stand();
+    const { number, previous, row } = this.#place(held);
+    const artifact = { canvasId: randomUUID(), hostId: row, projectName: "Gone" };
+    const text = decodeConnectLibraryLockedText(
+      `${JSON.stringify(
+        {
+          format: "octant.library-file/1",
+          row,
+          number,
+          previous,
+          list: this.#point(held),
+          seen: [],
+          gone: { artifact, files },
+        },
+        null,
+        2,
+      )}\n`,
+    );
+    if (this.#lockKey === undefined) throw new Error("It has no row.");
+    const locked = lockLibraryFile({ text, lockKey: this.#lockKey, writes: this.#keys.writes });
+    this.#kept.put(row, number, locked?.bytes ?? Buffer.alloc(0));
+  }
   async takeOff(other: Host): Promise<void> {
     const { held, standing } = await this.stand();
     const acceptance = held.list.computers.get(other.own);
@@ -462,6 +490,33 @@ describe("a library with real keys", () => {
     const number = await c.write("Three");
     kept.put(c.row, number, first);
     expect(await b.reads()).toEqual(["One", "Two"]);
+  });
+
+  it("goes on past what was deleted for good, and is told nothing false of what was before it", async () => {
+    const { a, b, c, kept, settle } = await three();
+    const number = await a.write("Deleted");
+    await a.write("After it");
+    await settle();
+    const { standing } = await b.stand();
+    const file = standing.rows.get(a.row)?.counts.find((each) => each.number === number);
+    const text = b.texts.get(file?.digest ?? "");
+    if (file === undefined || text === undefined) throw new Error("b has not read it.");
+    const named = libraryNoteOf(text);
+    // c says that another file came before it, which is then said of another file.
+    await c.note([{ ...named, previous: named.text }]);
+    kept.rows.get(a.row)?.delete(number);
+    const d = new Host(kept);
+    await a.accept(d);
+    await settle([a, d]);
+    const missing = async () => (await d.stand()).standing.rows.get(a.row)?.missing;
+    expect(await missing()).toEqual([{ from: number, to: number }]);
+    await b.note([named]);
+    expect(await missing()).toEqual([]);
+    const held = await d.held();
+    const files = held.rows.find(({ row }) => row === b.row)?.files.values() ?? [];
+    const gone = [...files].flatMap(({ holds }) => (holds.kind === "note" ? holds.gone : []));
+    expect(gone).toEqual([{ row: a.row, number, digest: file.digest, previous: file.previous }]);
+    expect(await d.reads()).toEqual(["After it"]);
   });
 
   it("comes back with the recovery code once every computer is lost", async () => {

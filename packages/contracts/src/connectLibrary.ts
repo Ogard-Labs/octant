@@ -66,7 +66,7 @@ export const ConnectLibraryListPoint = Schema.Struct({
 });
 export type ConnectLibraryListPoint = typeof ConnectLibraryListPoint.Type;
 
-/** One file of a row. The digest fixes every file before it too, since each names the one before. */
+/** One file of a row. Its digest covers its place, and fixes every file before it too. */
 export const ConnectLibraryFilePoint = Schema.Struct({
   row: ReplicaInstanceId,
   number: PositiveInt,
@@ -146,12 +146,10 @@ export const ConnectLibraryKeyFile = Schema.Struct({
     Schema.Struct({ ...ConnectLibraryReach.fields, kind: Schema.Literals(["end", "reading"]) }),
   ).check(Schema.isMaxLength(CONNECT_LIBRARY_MOST.rows)),
   /**
-   * Whom this computer took off the list, by the entry that did it, and whether
-   * it set an end first, which then stands in this file too.
+   * Whom this computer took off the list, by the entry that did it. An end that
+   * it set before that stands among the rows, so where none does, none was set.
    */
-  tookOff: Schema.Array(Schema.Struct({ entry: Digest, ended: Schema.Boolean })).check(
-    Schema.isMaxLength(300),
-  ),
+  tookOff: Schema.Array(Digest).check(Schema.isMaxLength(300)),
   /** It is taking itself off, so nothing after this file counts. */
   leaving: Schema.optional(Schema.Literal(true)),
   /** Each recovery code that stands: its public halves, the file it was made in, and the key. */
@@ -170,13 +168,22 @@ export const ConnectLibraryKeyFile = Schema.Struct({
 });
 export type ConnectLibraryKeyFile = typeof ConnectLibraryKeyFile.Type;
 
-/** Files that were dropped because an artifact was deleted for good. It never names a key file. */
+/**
+ * Files that were dropped because an artifact was deleted for good. It never
+ * names a key file or another note. Each is given by what its digest is made
+ * of, so a note cannot say of a file that another one came before it.
+ */
 export const ConnectLibraryNote = Schema.Struct({
   artifact: ReplicaArtifactOrigin,
-  files: Schema.Array(Schema.Struct({ ...ConnectLibraryFilePoint.fields, previous: Digest })).check(
-    Schema.isMinLength(1),
-    Schema.isMaxLength(CONNECT_LIBRARY_MAX_GONE),
-  ),
+  files: Schema.Array(
+    Schema.Struct({
+      row: ReplicaInstanceId,
+      number: PositiveInt,
+      previous: Digest,
+      /** The digest of its text alone. */
+      text: Digest,
+    }),
+  ).check(Schema.isMinLength(1), Schema.isMaxLength(CONNECT_LIBRARY_MAX_GONE)),
 });
 export type ConnectLibraryNote = typeof ConnectLibraryNote.Type;
 

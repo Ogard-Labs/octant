@@ -60,6 +60,13 @@ const builds = [
 ] as const;
 
 const sha256 = (bytes: string | Uint8Array) => createHash("sha256").update(bytes).digest();
+/** The digest of a file, which is of its place, the one before it and its text. */
+const digestIn = (place: { row: string; number: number; previous: string }, textDigest: string) =>
+  sha256(
+    `octant/library-place/v1|${place.row}|${String(place.number)}|${place.previous}|${textDigest}`,
+  ).toString("hex");
+const digestOf = (text: string) =>
+  digestIn(JSON.parse(text) as Parameters<typeof digestIn>[0], sha256(text).toString("hex"));
 const derive = (key: Uint8Array, use: string, bytes = 32, salt: Uint8Array | "" = "") =>
   Buffer.from(hkdfSync("sha256", key, salt, use, bytes));
 const publicKeyOf = (der: Buffer) => createPublicKey({ key: der, format: "der", type: "spki" });
@@ -140,7 +147,7 @@ describe.each(builds)("the examples that are %s, read by hand", (_which, vectors
       code: codeByHand(vectors.code.written).receives,
     };
     for (const { digest, number, opens, row, stored } of vectors.keyFiles) {
-      expect(sha256(stored.text).toString("hex")).toBe(digest);
+      expect(digestOf(stored.text)).toBe(digest);
       expect(
         isSigned(north.writing.publicKey, `octant/library-file/v1|${digest}`, stored.signature),
       ).toBe(true);
@@ -192,7 +199,7 @@ describe.each(builds)("the examples that are %s, read by hand", (_which, vectors
   });
 
   it("hold in each locked file one signed text, filled up with zeros to a fixed step", () => {
-    expect(vectors.lockedFiles.map(({ bytes }) => bytes)).toEqual([4096, 12 * 1024]);
+    expect(vectors.lockedFiles.map(({ bytes }) => bytes)).toEqual([4096, 20 * 1024]);
     for (const { bytes, digest, locked, number, row, text } of vectors.lockedFiles) {
       const file = Buffer.from(locked, "base64");
       expect(file.byteLength).toBe(bytes);
@@ -204,13 +211,27 @@ describe.each(builds)("the examples that are %s, read by hand", (_which, vectors
       const plain = opened(key, Buffer.alloc(12), file.subarray(72), place);
       const end = 4 + plain.readUInt32BE(0);
       expect(inflateRawSync(plain.subarray(4, end)).toString("utf8")).toBe(text);
-      expect(sha256(text).toString("hex")).toBe(digest);
+      expect(digestOf(text)).toBe(digest);
       const signature = plain.subarray(end, end + 64).toString("base64");
       expect(isSigned(north.writing.publicKey, `octant/library-file/v1|${digest}`, signature)).toBe(
         true,
       );
       expect(plain.subarray(end + 64).every((byte) => byte === 0)).toBe(true);
     }
+  });
+});
+
+describe.each(builds)("the note in the examples that are %s", (_which, vectors) => {
+  it("shows of each file that is gone which one came before it", () => {
+    const [small, note] = vectors.lockedFiles;
+    const { gone } = JSON.parse(note?.text ?? "") as {
+      gone: { files: ReadonlyArray<Parameters<typeof digestIn>[0] & { text: string }> };
+    };
+    const [first, ...files] = gone.files;
+    if (first === undefined || small === undefined) throw new Error("The note names no file.");
+    expect(digestIn(first, first.text)).toBe(small.digest);
+    const before = files.map((file) => digestIn(file, file.text));
+    expect(files.slice(1).map(({ previous }) => previous)).toEqual(before.slice(0, -1));
   });
 });
 
@@ -253,6 +274,15 @@ describe.each(builds)("this build, with the examples that are %s", (_which, vect
       );
       expect(read).toMatchObject({ kind: "good", file: { number, digest } });
       expect(read.kind === "good" && read.text).toEqual(decodeConnectLibraryLockedText(text));
+      const { gone } = JSON.parse(text) as {
+        gone?: { files: ReadonlyArray<Parameters<typeof digestIn>[0] & { text: string }> };
+      };
+      if (gone === undefined) continue;
+      const names = gone.files.map(({ text: of, ...place }) => ({
+        ...place,
+        digest: digestIn(place, of),
+      }));
+      expect(read.kind === "good" && read.file.holds).toMatchObject({ kind: "note", gone: names });
     }
   });
 

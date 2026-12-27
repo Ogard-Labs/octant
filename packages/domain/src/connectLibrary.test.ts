@@ -304,6 +304,28 @@ describe("a row that nobody adds to", () => {
 });
 
 describe("what a computer had read", () => {
+  it("opens for one that is new, also when the key file that began its lock key is lost", () => {
+    const home = three();
+    const [a, b, c] = home.computers as [Computer, Computer, Computer];
+    b.takeOff(c.own);
+    home.settle([a, b]);
+    const last = a.write("one");
+    home.settle([a, b]);
+    const files = home.service.rows.get(a.row ?? "");
+    const lockKey = files?.get(last?.number ?? 0)?.locked;
+    const e = home.accept("e", "b");
+    e.beginRow();
+    b.fetch();
+    b.writeKeyFile();
+    for (const [number, { file }] of files ?? []) {
+      if (file.holds.kind === "keys" && file.holds.keys.lockKey === lockKey) files?.delete(number);
+    }
+    e.fetch();
+    const { counts, missing } = e.stand().rows.get(a.row ?? "") ?? {};
+    expect(missing).not.toEqual([]);
+    expect(counts?.at(-1)?.digest).toBe(last?.digest);
+  });
+
   it("is not forgotten when files are lost or less of a row counts", () => {
     const home = three();
     const [a, b] = home.computers as [Computer, Computer];

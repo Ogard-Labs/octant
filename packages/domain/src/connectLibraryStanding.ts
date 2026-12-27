@@ -240,17 +240,16 @@ function reachOfOneTakenOff(
       holds.kind === "keys" && at.id === list.id ? [{ entries: at.entries, keys: holds.keys }] : [],
     ),
   );
-  // What it said right after counts before what it wrote ahead of doing it.
-  const said = keyFiles.find(({ keys }) => keys.tookOff.some(({ entry }) => entry === off.entry));
-  if (said?.keys.tookOff.some(({ ended, entry }) => ended && entry === off.entry) === true) {
-    const ends = endsIn([said.keys]);
-    return ({ row }) => ends.get(row) ?? READING;
-  }
+  const said = keyFiles.find(({ keys }) => keys.tookOff.includes(off.entry));
   // One that is in says so as soon as it can. It goes by its own word itself.
   const isIn = isHere && list.computers.get(off.by)?.off === undefined;
   if (said === undefined && isIn && off.by !== held.own) return wait;
-  const earlier = keyFiles.filter(({ entries }) => entries <= off.after);
-  const ends = endsIn(earlier.map(({ keys }) => keys));
+  // What it said right after counts before what it wrote ahead of doing it, which
+  // still holds for a row that there was no more room for.
+  const ends = endsIn([
+    ...keyFiles.flatMap(({ entries, keys }) => (entries <= off.after ? [keys] : [])),
+    ...(said === undefined ? [] : [said.keys]),
+  ]);
   return ({ row }) => ends.get(row) ?? READING;
 }
 
@@ -305,7 +304,9 @@ function codesOf(
       const signs = holds.kind === "keys" ? holds.code : undefined;
       const code = made.get(signs ?? "");
       if (signs === undefined || code === undefined) continue;
-      atHand.set(member, [...(atHand.get(member) ?? []), { signs, entry }]);
+      const had = atHand.get(member);
+      if (had === undefined) atHand.set(member, [{ signs, entry }]);
+      else had.push({ signs, entry });
       if (code.made.row !== row || code.made.number !== number) goes(signs, "used");
     }
   }

@@ -45,24 +45,33 @@ export interface LibraryKeyFilePlan {
 // Each thing that a key file says has a most, and a stolen computer that is
 // still in can make up as much as it likes. So there is an order to what is
 // left out: this computer's own goes in first, and what comes from a computer
-// that another took off goes in last. Between those, the first of every row
-// comes before the second of any, so one that has very many crowds out only
-// itself.
+// that another took off goes in last. Between those, the first of every
+// computer comes before the second of any, so one that has very many crowds out
+// only itself. Then the one that was let in first comes first, since whomever a
+// stolen computer lets in comes after those that were there.
 
-type Rank = readonly [group: number, turn: number, name: string];
+const OWN = 0;
+/** Ends that this computer set, which nobody else can say. */
+const ENDED = 1;
+const OTHERS = 2;
+const TAKEN_OFF = 3;
+const UNKNOWN = 4;
+type Rank = readonly [group: number, turn: number, place: number, name: string];
 
 /** Where each row that is held comes in that order. */
 function ranksOf(held: LibraryHeld): ReadonlyMap<string, Rank> {
   const accepted = new Map([...held.earlier, held.list].flatMap(({ computers }) => [...computers]));
+  const places = new Map([...accepted.keys()].map((entry, at) => [entry, at]));
   const own = accepted.get(held.own)?.member;
   const turns = new Map<string, number>();
   const ranks = new Map<string, Rank>();
   for (const { entry, member, row } of [...held.rows].sort(byStatement)) {
     const off = accepted.get(entry)?.off;
-    const group = member === own ? 0 : off === undefined || off.by === entry ? 1 : 2;
+    const isTakenOff = off !== undefined && off.by !== entry;
+    const group = member === own ? OWN : isTakenOff ? TAKEN_OFF : OTHERS;
     const turn = turns.get(entry) ?? 0;
     turns.set(entry, turn + 1);
-    ranks.set(row, [group, turn, row]);
+    ranks.set(row, [group, turn, places.get(entry) ?? places.size, row]);
   }
   return ranks;
 }
@@ -70,26 +79,34 @@ function ranksOf(held: LibraryHeld): ReadonlyMap<string, Rank> {
 const byStatement = (one: LibraryRow, other: LibraryRow): number =>
   one.statement - other.statement || (one.row < other.row ? -1 : 1);
 
-const LAST: Rank = [3, 0, ""];
+const LAST: Rank = [UNKNOWN, 0, 0, ""];
 
 /** The first so many of them by rank. */
 function most<T>(all: ReadonlyArray<T>, limit: number, rankOf: (one: T) => Rank): ReadonlyArray<T> {
   if (all.length <= limit) return all;
   return all
     .map((one) => ({ one, rank: rankOf(one) }))
-    .sort(({ rank: [a, b, c] }, { rank: [x, y, z] }) => a - x || b - y || (c < z ? -1 : 1))
+    .sort(
+      ({ rank: [a, b, c, d] }, { rank: [w, x, y, z] }) =>
+        a - w || b - x || c - y || (d < z ? -1 : 1),
+    )
     .slice(0, limit)
     .map(({ one }) => one);
 }
 
-/** Every lock key that a row here was ever locked with. A key that no row names is none to keep. */
+/**
+ * Every lock key that a row here was ever locked with. A key that no row names
+ * is none to keep. The key file that began one may be lost, and what was locked
+ * with it still be there.
+ */
 export function libraryLockKeysNamed(
-  rows: ReadonlyArray<Pick<LibraryRow, "files">>,
+  rows: ReadonlyArray<Pick<LibraryRow, "files" | "locks">>,
 ): ReadonlySet<string> {
   const named = new Set<string>();
-  for (const { files } of rows) {
+  for (const { files, locks } of rows) {
     for (const { holds } of files.values())
       if (holds.kind === "keys") named.add(holds.keys.lockKey);
+    for (const key of locks ?? []) named.add(key);
   }
   return named;
 }
@@ -101,11 +118,11 @@ function ringOf(
   lockKeys: ReadonlySet<string>,
 ): ReadonlyArray<string> {
   const found = new Map<string, Rank>();
-  for (const { files, row } of held.rows) {
-    const [group, turn, name] = ranks.get(row) ?? LAST;
-    const named = libraryLockKeysNamed([{ files }]);
+  for (const each of held.rows) {
+    const [group, turn, place, name] = ranks.get(each.row) ?? LAST;
+    const named = libraryLockKeysNamed([each]);
     for (const [at, key] of [...named].entries()) {
-      const rank: Rank = [group, turn + at, name];
+      const rank: Rank = [group, turn + at, place, name];
       const had = found.get(key);
       const isFirst =
         had === undefined || rank[0] < had[0] || (rank[0] === had[0] && rank[1] < had[1]);
@@ -124,7 +141,7 @@ function codeRanksOf(
 ): ReadonlyMap<string, Rank> {
   const found = new Map<string, Rank>();
   for (const { files, row } of held.rows) {
-    const [group, turn, name] = ranks.get(row) ?? LAST;
+    const [group, turn, place, name] = ranks.get(row) ?? LAST;
     let at = 0;
     for (const { holds, number } of files.values()) {
       if (holds.kind !== "keys") continue;
@@ -132,7 +149,7 @@ function codeRanksOf(
         ({ made, signs }) => signs === holds.code && made.row === row && made.number === number,
       );
       if (holds.code === undefined || !isHere) continue;
-      found.set(holds.code, [group, turn + at, name]);
+      found.set(holds.code, [group, turn + at, place, name]);
       at += 1;
     }
   }
@@ -192,11 +209,15 @@ export function planLibraryKeyFile(input: {
       ...most(
         [...new Set([...standing.knows, ...(earlier?.knows ?? [])])],
         CONNECT_LIBRARY_MOST.knows,
-        (entry) => [computers.has(entry) ? 0 : withRow.has(entry) ? 1 : 2, 0, entry],
+        (entry) => [computers.has(entry) ? 0 : withRow.has(entry) ? 1 : 2, 0, 0, entry],
       ),
     ].sort(),
-    stopped: stoppedRows({ standing, ends, earlier, ranks }),
-    tookOff: tookOff(held, standing),
+    stopped: stoppedRows({ held, standing, ends, earlier, ranks }),
+    tookOff: [...computers.values()]
+      .flatMap(({ entry, off }) =>
+        off === undefined || off.by !== held.own || entry === held.own ? [] : [off.entry],
+      )
+      .sort(),
     codes: sorted(
       most(
         standing.codes.filter(({ signs }) => !codesGone.has(signs)),
@@ -230,7 +251,7 @@ export function planLibraryKeyFile(input: {
     sorted(keys.receivers, ({ entry }) => entry).map(({ entry, statement }) => [entry, statement]),
     [...keys.knows].sort(),
     sorted(keys.stopped, ({ row }) => row).map(stopParts),
-    sorted(keys.tookOff, ({ entry }) => entry).map(({ ended, entry }) => [entry, ended]),
+    [...keys.tookOff].sort(),
     sorted(keys.codes, ({ signs }) => signs).map(({ signs }) => signs),
     sorted(keys.codesGone, ({ signs }) => signs).map(({ signs }) => signs),
   ]);
@@ -238,7 +259,7 @@ export function planLibraryKeyFile(input: {
     plan.receivers.map(({ entry, statement }) => [entry, statement]),
     plan.knows,
     plan.stopped.map(stopParts),
-    plan.tookOff.map(({ ended, entry }) => [entry, ended]),
+    plan.tookOff,
     plan.codes.map(({ signs }) => signs),
     plan.codesGone.map(({ signs }) => signs),
   ]);
@@ -262,12 +283,13 @@ const stopParts = ({ digest, keys, kind, number, row }: LibraryStop) => [
 
 /** Every row that goes no further, as far as this computer can say. One that waits is left out. */
 function stoppedRows(input: {
+  readonly held: LibraryHeld;
   readonly standing: LibraryStanding;
   readonly ends: ReadonlyArray<LibraryExtent & { readonly row: string }>;
   readonly earlier?: LibraryStanding | undefined;
   readonly ranks: ReadonlyMap<string, Rank>;
 }): ReadonlyArray<LibraryStop> {
-  const { earlier, ends, ranks, standing } = input;
+  const { earlier, ends, held, ranks, standing } = input;
   const stopped = new Map<string, LibraryStop>();
   const say = (row: string, kind: LibraryStop["kind"], { digest, keys, number }: LibraryExtent) => {
     // That it read nothing of a row says nothing.
@@ -283,36 +305,15 @@ function stoppedRows(input: {
     if (reach.kind === "end") say(row, "end", reach.to);
   }
   for (const { row, ...to } of ends) say(row, "end", to);
-  const now = new Map(
-    ends.map(({ number, row }, at): [string, Rank] => [row, [number > 0 ? -2 : -1, at, row]]),
-  );
-  return sorted(
-    most(
-      [...stopped.values()],
-      CONNECT_LIBRARY_MOST.rows,
-      ({ row }) => now.get(row) ?? ranks.get(row) ?? LAST,
+  const isEndedHere = new Set([
+    ...ends.map(({ row }) => row),
+    ...held.rows.flatMap(({ entry, row }) =>
+      entry !== held.own && held.list.computers.get(entry)?.off?.by === held.own ? [row] : [],
     ),
-    ({ row }) => row,
-  );
-}
-
-/** Whom this computer took off, and whether it set an end before that. */
-function tookOff(held: LibraryHeld, standing: LibraryStanding): LibraryKeyFilePlan["tookOff"] {
-  return sorted(
-    [...held.list.computers.values()].flatMap(({ entry, off }) =>
-      off === undefined || off.by !== held.own || entry === held.own
-        ? []
-        : [
-            {
-              entry: off.entry,
-              ended: held.rows.some(
-                (row) => row.entry === entry && standing.rows.get(row.row)?.reach.kind === "end",
-              ),
-            },
-          ],
-    ),
-    ({ entry }) => entry,
-  );
+  ]);
+  const rankOf = ({ kind, number, row }: LibraryStop): Rank =>
+    kind === "end" && isEndedHere.has(row) ? [ENDED, -number, 0, row] : (ranks.get(row) ?? LAST);
+  return sorted(most([...stopped.values()], CONNECT_LIBRARY_MOST.rows, rankOf), ({ row }) => row);
 }
 
 /**
@@ -386,7 +387,7 @@ export function libraryDeleted({
   for (const { counts } of rows.values()) {
     for (const { holds } of counts) {
       if (holds.kind !== "note") continue;
-      for (const { digest, number, row } of holds.note.files) {
+      for (const { digest, number, row } of holds.gone) {
         const digests = gone.get(`${row}/${String(number)}`) ?? new Set();
         gone.set(`${row}/${String(number)}`, digests.add(digest));
       }

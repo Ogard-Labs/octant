@@ -18,6 +18,7 @@ import {
   type ConnectLibraryKeyFile,
   type ConnectLibraryListPoint,
   type ConnectLibraryLockedText,
+  type ConnectLibraryNote,
   type ConnectLibraryStatement,
   type ConnectLibraryStoredKeyFile,
 } from "@octant/contracts/connect-library";
@@ -27,9 +28,10 @@ import {
   libraryCodeHereText,
   libraryFileBytes,
   libraryFileText,
+  libraryPlaceText,
   libraryStatementText,
 } from "@octant/domain/connect-library-forms";
-import type { LibraryFile, LibraryPoint } from "@octant/domain/connect-library-rows";
+import type { LibraryFile, LibraryGone, LibraryPoint } from "@octant/domain/connect-library-rows";
 import type { LibraryKeyFilePlan } from "@octant/domain/connect-library-writing";
 import { verifySignature } from "../../hub/hubCrypto";
 import {
@@ -52,6 +54,27 @@ interface Place {
   readonly row: string;
   readonly number: number;
 }
+
+interface Placed extends Place {
+  readonly previous: string;
+}
+
+/** The digest of a file of either kind, which covers its place and the file before it. */
+const digestAt = (place: Placed, text: string | Uint8Array): string =>
+  libraryDigestOf(libraryPlaceText(place, libraryDigestOf(text)));
+
+/** What a note says of a locked file that is deleted for good. */
+export function libraryNoteOf(file: ConnectLibraryLockedText): ConnectLibraryNote["files"][number] {
+  const { number, previous, row } = file;
+  return { row, number, previous, text: libraryDigestOf(encodeConnectLibraryLockedText(file)) };
+}
+
+/** The digest is worked out here, so a note that is not true speaks of no file there ever was. */
+const goneIn = ({ files }: ConnectLibraryNote): ReadonlyArray<LibraryGone> =>
+  files.map(({ text, ...place }) => ({
+    ...place,
+    digest: libraryDigestOf(libraryPlaceText(place, text)),
+  }));
 
 /** Whether a signature is written the one way there is and holds. */
 function holds(publicKeyBase64: string, text: string, signatureBase64: string): boolean {
@@ -117,7 +140,7 @@ export function writeLibraryKeyFile(input: {
     codes: codes.map((each) => ({ ...each, ...locked.sealTo(each.receives) })),
     codesGone,
   });
-  const digest = libraryDigestOf(text);
+  const digest = digestAt(place, text);
   return {
     stored: {
       text,
@@ -183,7 +206,7 @@ export function readLibraryKeyFile(
   const { keys } = read;
   const { statement } = keys;
   const { writingKey } = statement;
-  const digest = libraryDigestOf(text);
+  const digest = digestAt(keys, text);
   const isRight =
     keys.row === place.row &&
     keys.number === place.number &&
@@ -243,12 +266,12 @@ export function lockLibraryFile(input: {
   readonly writes: LibrarySigner;
 }): { readonly bytes: Buffer; readonly digest: string } | undefined {
   const { lockKey, writes } = input;
-  const { number, row } = input.text;
+  const { number, previous, row } = input.text;
   if (!isOfItsRow(input.text, writes.publicKey)) {
     throw new Error("A library file may hold only what its own row's computer wrote there.");
   }
   const text = Buffer.from(encodeConnectLibraryLockedText(input.text), "utf8");
-  const digest = libraryDigestOf(text);
+  const digest = digestAt({ row, number, previous }, text);
   const packed = deflateRawSync(text);
   const inside = LENGTH_BYTES + packed.byteLength + SIGNATURE_BYTES;
   const size = libraryFileBytes(HEAD_BYTES + inside + TAG_BYTES);
@@ -282,6 +305,18 @@ export type OpenedLibraryFile =
 
 const BROKEN = { kind: "shut", why: "broken" } as const;
 
+/** Which lock key a locked file says it takes, or nothing where it is no such file. */
+export function libraryLockKeyOf(bytes: Uint8Array): string | undefined {
+  const head = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).subarray(
+    0,
+    HEAD_BYTES,
+  );
+  if (head.byteLength < HEAD_BYTES || !head.subarray(0, MARK.byteLength).equals(MARK)) {
+    return undefined;
+  }
+  return head.subarray(MARK.byteLength, MARK.byteLength + KEY_ID_BYTES).toString("hex");
+}
+
 export function openLibraryFile(
   bytes: Uint8Array,
   place: Place,
@@ -296,8 +331,8 @@ export function openLibraryFile(
   const isSized =
     file.byteLength >= HEAD_BYTES + LENGTH_BYTES + SIGNATURE_BYTES + TAG_BYTES &&
     file.byteLength <= CONNECT_LIBRARY_MAX_FILE_BYTES;
-  if (!isSized || !file.subarray(0, MARK.byteLength).equals(MARK)) return BROKEN;
-  const id = file.subarray(MARK.byteLength, MARK.byteLength + KEY_ID_BYTES).toString("hex");
+  const id = libraryLockKeyOf(file);
+  if (!isSized || id === undefined) return BROKEN;
   const lockKey = lockKeys.get(id);
   if (lockKey === undefined) return { kind: "shut", why: "no-key" };
   try {
@@ -315,22 +350,38 @@ export function openLibraryFile(
   }
 }
 
+/** What `info` makes of the answer, which the runtime's own types leave out. */
+const isUnpacked = (
+  value: unknown,
+): value is { readonly buffer: Buffer; readonly engine: { readonly bytesWritten: number } } =>
+  typeof value === "object" && value !== null && "buffer" in value && "engine" in value;
+
+/** Nothing when something is left over after the text, which nobody would ever see. */
+function unpack(packed: Buffer): Buffer | undefined {
+  // Stops there, however much more a small file would unpack to.
+  const limits = { maxOutputLength: CONNECT_LIBRARY_MAX_TEXT_BYTES, info: true };
+  const unpacked: unknown = inflateRawSync(packed, limits);
+  const isWhole = isUnpacked(unpacked) && unpacked.engine.bytesWritten === packed.byteLength;
+  return isWhole ? unpacked.buffer : undefined;
+}
+
 /** Throws or says that it is broken when anything in it is not as it has to be. */
 function readPlain(plain: Buffer, place: Place, writingKey: string): OpenedLibraryFile {
   const signatureAt = LENGTH_BYTES + plain.readUInt32BE(0);
   const end = signatureAt + SIGNATURE_BYTES;
-  if (end > plain.byteLength || plain.subarray(end).some((byte) => byte !== 0)) return BROKEN;
-  // Stops there, however much more a small file would unpack to.
-  const unpacked = inflateRawSync(plain.subarray(LENGTH_BYTES, signatureAt), {
-    maxOutputLength: CONNECT_LIBRARY_MAX_TEXT_BYTES,
-  });
-  const digest = libraryDigestOf(unpacked);
+  // Exactly as large as it has to be, so what it says of its length is true as well.
+  const around = HEAD_BYTES + TAG_BYTES;
+  if (plain.byteLength + around !== libraryFileBytes(end + around)) return BROKEN;
+  if (plain.subarray(end).some((byte) => byte !== 0)) return BROKEN;
+  const unpacked = unpack(plain.subarray(LENGTH_BYTES, signatureAt));
+  if (unpacked === undefined) return BROKEN;
+  const text = decodeConnectLibraryLockedText(readText.decode(unpacked));
+  const { list, number, previous, row, seen } = text;
+  const digest = digestAt(text, unpacked);
   const signature = plain.subarray(signatureAt, end).toString("base64");
   if (!isSigningKey(writingKey) || !holds(writingKey, libraryFileText(digest), signature)) {
     return BROKEN;
   }
-  const text = decodeConnectLibraryLockedText(readText.decode(unpacked));
-  const { list, number, previous, row, seen } = text;
   // The first file of a row is a key file, so there is always one before this.
   const isHere = row === place.row && number === place.number && previous !== LIBRARY_FIRST;
   if (!isHere || !isOfItsRow(text, writingKey)) return BROKEN;
@@ -342,7 +393,8 @@ function readPlain(plain: Buffer, place: Place, writingKey: string): OpenedLibra
       digest,
       previous,
       list,
-      holds: "gone" in text ? { kind: "note", seen, note: text.gone } : { kind: "change", seen },
+      holds:
+        "gone" in text ? { kind: "note", seen, gone: goneIn(text.gone) } : { kind: "change", seen },
     },
   };
 }

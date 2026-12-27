@@ -6,7 +6,6 @@
 import type {
   ConnectLibraryKeyFile,
   ConnectLibraryListPoint,
-  ConnectLibraryNote,
 } from "@octant/contracts/connect-library";
 import { LIBRARY_FIRST } from "./connectLibraryForms";
 import type { ConnectCircle } from "./octantConnectCircle";
@@ -92,6 +91,12 @@ export interface LibrarySeen extends LibraryPoint {
   readonly row: string;
 }
 
+/** A file that was deleted for good, as a note gives it. */
+export interface LibraryGone extends LibrarySeen {
+  /** The one before it. Its digest is made of this too, so nobody can say another. */
+  readonly previous: string;
+}
+
 export interface LibraryFile extends LibraryPoint {
   readonly previous: string;
   readonly list: ConnectLibraryListPoint;
@@ -106,7 +111,7 @@ export interface LibraryFile extends LibraryPoint {
     | {
         readonly kind: "note";
         readonly seen: ReadonlyArray<LibrarySeen>;
-        readonly note: ConnectLibraryNote;
+        readonly gone: ReadonlyArray<LibraryGone>;
       };
 }
 
@@ -120,6 +125,8 @@ export interface LibraryRow {
   readonly files: ReadonlyMap<number, LibraryFile>;
   /** Files that are there and did not open: for want of a key, or because they are not right. */
   readonly shut?: ReadonlyMap<number, "no-key" | "broken">;
+  /** The lock keys that its locked files say they take, which stands in the open. */
+  readonly locks?: ReadonlySet<string>;
 }
 
 /**
@@ -132,8 +139,9 @@ export function libraryRowOf(given: {
   readonly lists: ReadonlyArray<LibraryList>;
   readonly files: ReadonlyMap<number, LibraryFile>;
   readonly shut?: LibraryRow["shut"];
+  readonly locks?: LibraryRow["locks"];
 }): LibraryRow | undefined {
-  const { lists, row } = given;
+  const { lists, locks = new Set(), row } = given;
   const files = new Map([...given.files].sort(([one], [other]) => one - other));
   const shut = new Map(given.shut);
   let statement: ConnectLibraryKeyFile["statement"] | undefined;
@@ -147,7 +155,8 @@ export function libraryRowOf(given: {
   if (statement === undefined) return undefined;
   const { entry, number } = statement;
   const member = lists.flatMap(({ computers }) => computers.get(entry)?.member ?? [])[0];
-  return member === undefined ? undefined : { row, entry, statement: number, member, files, shut };
+  if (member === undefined) return undefined;
+  return { row, entry, statement: number, member, files, shut, locks };
 }
 
 // How far a row counts.

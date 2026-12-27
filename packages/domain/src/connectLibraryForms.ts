@@ -17,17 +17,27 @@ export function libraryStatementText(
   return ["octant/library-keys/v1", entry, String(number), writingKey, receivingKey].join("|");
 }
 
-/** The text a row's writing key signs for a file of either kind, by the digest of its text. */
+interface LibraryPlace {
+  readonly row: string;
+  readonly number: number;
+}
+
+/**
+ * The text that the digest of a file of either kind is made of: where it is,
+ * the digest of the file before it and the one of its own text. So whoever is
+ * told these of a file that is gone can check them by its digest.
+ */
+export const libraryPlaceText = (
+  { number, previous, row }: LibraryPlace & { readonly previous: string },
+  textDigest: string,
+): string => ["octant/library-place/v1", row, String(number), previous, textDigest].join("|");
+
+/** The text a row's writing key signs for a file of either kind, by its digest. */
 export const libraryFileText = (digest: string): string => `octant/library-file/v1|${digest}`;
 
 /** The text a recovery code signs beside it, where it was at hand. */
 export const libraryCodeHereText = (digest: string): string =>
   `octant/library-code-here/v1|${digest}`;
-
-interface LibraryPlace {
-  readonly row: string;
-  readonly number: number;
-}
 
 /** What each derived key is derived for. */
 export const LIBRARY_KEY_USES = {
