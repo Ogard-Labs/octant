@@ -625,13 +625,20 @@ the staged `--help` check. Short commands then run in their own sandbox
 without starting or reusing a background pool that could outlive Octant.
 
 On macOS the profile admits CoreSimulator's named services and runtime mount;
-the OS still applies the runtime's privacy (TCC) identity. Networking permits
+the OS still applies the runtime's privacy (TCC) identity. The Simulator profile
+also reads what `xcrun` needs to find `simctl`: Xcode's licence record
+(`/Library/Preferences/com.apple.dt.Xcode.plist`), the name of `/Library`
+without its contents, and the person's `xcrun_db` cache. None is writable; a
+writable cache could name the program the person's own `xcrun` runs next. It may
+ask whether a process exists (signal 0), which each input command does to find
+its stream, and may signal only its own children. Networking permits
 only loopback listeners and connections, for the stream, input and shared adb
 server. On Linux the capsule has its own user, PID, IPC and UTS namespaces,
 drops all capabilities, mounts the named system/SDK/package roots read-only and
 only device/private state writable. Android SDK and device-state environment
 paths name those canonical mounted locations, so a selected SDK symlink stays
-usable without granting its parent folder. It shares the host network so the existing
+usable without granting its parent folder. On both platforms the Android grant
+follows `~/.android/avd` and `ANDROID_AVD_HOME` to the folder they link to. It shares the host network so the existing
 adb server and browser can reach it; Bubblewrap does not enforce macOS's
 loopback-only egress. A confined tool still controls the permitted device
 services: confinement does not make the guest's content trusted or approve
@@ -683,7 +690,10 @@ named for the provider it changes.
 
 The Simulator pane attaches `serve-sim` for an already booted Simulator and
 keeps the desktop device helper when that stream is missing or produces no
-frame. The Android pane attaches `serve-avd` for an already booted
+frame. When `serve-sim` does not start for a Simulator, taps, swipes and buttons
+go straight to the device helper for the next minute instead of each waiting for
+another start. Opening the pane, Rotate and a finished Repair input try the
+stream again at once. The Android pane attaches `serve-avd` for an already booted
 `emulator-<port>` serial and keeps `adb` screencap and `adb shell input`
 otherwise. Boot still uses the emulator binary. The tools run in Electron
 main. The server reaches Android streaming through a loopback broker

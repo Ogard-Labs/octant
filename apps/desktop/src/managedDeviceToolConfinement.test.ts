@@ -126,6 +126,88 @@ describe("managed device tool confinement", () => {
   });
 
   it.runIf(process.platform === "darwin")(
+    "lets the Simulator tool ask Xcode where simctl is and whether its stream runs, and stop neither",
+    () => {
+      const f = fixture();
+      const temporary = join(f.root, "user-temporary");
+      mkdirSync(temporary);
+      const cache = join(temporary, "xcrun_db");
+      writeFileSync(cache, "tool locations\n");
+      const entrypoint = join(f.tool, "probe.sh");
+      writeFileSync(
+        entrypoint,
+        [
+          "#!/bin/sh",
+          'if kill -0 "$1" 2>/dev/null; then echo stream=seen; else echo stream=unseen; fi',
+          'if kill -TERM "$1" 2>/dev/null; then echo stream=stopped; else echo stop=refused; fi',
+          'if cat "$2" >/dev/null 2>&1; then echo cache=read; else echo cache=refused; fi',
+          'if (echo moved > "$2") 2>/dev/null; then echo cache=written; else echo write=refused; fi',
+          "if stat -f %N /Library >/dev/null 2>&1; then echo library=resolved; fi",
+          "if ls /Library >/dev/null 2>&1; then echo library=listed; else echo list=refused; fi",
+        ].join("\n"),
+      );
+      const spec = confineManagedDeviceTool({
+        tool: "serve-sim",
+        runtime: "/bin/sh",
+        entrypoint,
+        args: [String(process.pid), cache],
+        stateDirectory: f.state,
+        environment: { HOME: f.home, PATH: "/usr/bin:/bin", TMPDIR: temporary },
+      });
+      expect(spec).toBeDefined();
+      if (spec === undefined) return;
+      expect(spec.args[1]).toContain(
+        '(allow file-read* (literal "/Library/Preferences/com.apple.dt.Xcode.plist"))',
+      );
+      const output = execFileSync(spec.command, [...spec.args], {
+        env: spec.env,
+        cwd: spec.cwd,
+        encoding: "utf8",
+        timeout: 5000,
+      });
+      expect(output.trim().split("\n")).toEqual([
+        "stream=seen",
+        "stop=refused",
+        "cache=read",
+        "write=refused",
+        "library=resolved",
+        "list=refused",
+      ]);
+    },
+  );
+
+  it.runIf(process.platform === "darwin")(
+    "reaches Android devices kept on another disk behind a link",
+    () => {
+      const f = fixture();
+      const devices = join(f.root, "disk", "avds");
+      mkdirSync(devices, { recursive: true });
+      writeFileSync(join(devices, "Pixel.ini"), "path=Pixel.avd\n");
+      symlinkSync(devices, join(f.android, "avd"));
+      const entrypoint = join(f.tool, "probe.sh");
+      writeFileSync(entrypoint, '#!/bin/sh\ncat "$HOME/.android/avd/Pixel.ini"\n');
+      const spec = confineManagedDeviceTool({
+        tool: "serve-avd",
+        runtime: "/bin/sh",
+        entrypoint,
+        args: [],
+        stateDirectory: f.state,
+        environment: { HOME: f.home, PATH: "/usr/bin:/bin" },
+      });
+      expect(spec).toBeDefined();
+      if (spec === undefined) return;
+      expect(
+        execFileSync(spec.command, [...spec.args], {
+          env: spec.env,
+          cwd: spec.cwd,
+          encoding: "utf8",
+          timeout: 5000,
+        }),
+      ).toBe("path=Pixel.avd\n");
+    },
+  );
+
+  it.runIf(process.platform === "darwin")(
     "lets the OS preserve device authentication and private state while refusing unrelated files and writes",
     () => {
       const f = fixture();

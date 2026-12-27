@@ -936,7 +936,8 @@
   plus a non-empty `ANDROID_AVD_HOME` when configured are bound read-write even
   under the private-home deny, because `emulator -list-avds` exits 0 with an
   empty list when it cannot reach the store and the pane would report no
-  devices forever. An empty `ANDROID_AVD_HOME` is treated as unset rather than
+  devices forever. When `~/.android/avd` links to another disk, the folder it
+  names is bound too, unless that folder is the home or holds it. An empty `ANDROID_AVD_HOME` is treated as unset rather than
   forwarded, since a non-absolute grant path would make the confinement
   builder refuse every Android command.
   The Apple `test` action stays confined too, and splits so the extra reach

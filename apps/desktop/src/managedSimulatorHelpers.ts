@@ -18,6 +18,11 @@ import { swipeEdge, swipePath, type ScreenEdge, type ScreenFraction } from "./sw
 const SIMULATOR_ID = /^[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$/;
 const READY_MS = 8_000;
 const FIRST_FRAME_MS = 5_000;
+/**
+ * How long a Simulator whose stream did not start is left to the device helper.
+ * Without it every tap started serve-sim again and waited all of `READY_MS`.
+ */
+const RETRY_MS = 60_000;
 const IDLE_MS = 45_000;
 const CONFIG_POLL_MS = 200;
 /** What the device helper types as key positions; it checks the guest layout first. */
@@ -119,6 +124,8 @@ export interface ManagedSimulatorHelpersOptions {
   readonly fetch?: typeof fetch;
   readonly readyMs?: number;
   readonly firstFrameMs?: number;
+  /** How long input skips a stream that did not start before it is tried again. */
+  readonly retryMs?: number;
   /** How long a stream with no viewer and no action in flight keeps its serve-sim process. */
   readonly idleMs?: number;
   /** Asks the guest whether Device Hub has taken its touch and buttons. */
@@ -189,11 +196,14 @@ export function createManagedSimulatorHelpers(
   const fetchImpl = options.fetch ?? fetch;
   const readyMs = options.readyMs ?? READY_MS;
   const firstFrameMs = options.firstFrameMs ?? FIRST_FRAME_MS;
+  const retryMs = options.retryMs ?? RETRY_MS;
   const idleMs = options.idleMs ?? IDLE_MS;
   const inputConnection = options.inputConnection ?? simctlInputConnection;
   const sitsWideOf = options.sitsWide ?? simctlSitsWideIn(options.captureDirectory);
   const openTouchChannel = options.openTouchChannel ?? openServeSimTouchChannel;
   const sessions = new Map<string, Promise<StreamSession | undefined>>();
+  /** When the stream of a Simulator last failed to start. */
+  const failedStarts = new Map<string, number>();
   const live = new Set<ChildProcess>();
   /** Simulators whose finger went down through the native helper. */
   const nativeFingers = new Set<string>();
@@ -225,14 +235,17 @@ export function createManagedSimulatorHelpers(
     const endpoint = await readEndpoint(child, udid, AbortSignal.timeout(readyMs));
     child.stdout?.resume();
     if (endpoint === undefined || disposed) {
+      failedStarts.set(udid, Date.now());
       child.kill("SIGTERM");
       return undefined;
     }
     const screen = await readScreen(fetchImpl, endpoint, AbortSignal.timeout(readyMs));
     if (screen === undefined || disposed) {
+      failedStarts.set(udid, Date.now());
       child.kill("SIGTERM");
       return undefined;
     }
+    failedStarts.delete(udid);
     const session: StreamSession = {
       udid,
       endpoint,
@@ -300,6 +313,15 @@ export function createManagedSimulatorHelpers(
     });
     sessions.set(udid, created);
     return created;
+  }
+
+  /** The stream for an input the device helper can deliver too, so it never waits on a failed start twice. */
+  function sessionUnlessFailed(udid: string): Promise<StreamSession | undefined> {
+    const failedAt = failedStarts.get(udid);
+    if (failedAt !== undefined && Date.now() - failedAt < retryMs) {
+      return Promise.resolve(undefined);
+    }
+    return sessionFor(udid);
   }
 
   async function runControl(
@@ -511,6 +533,7 @@ export function createManagedSimulatorHelpers(
       return { status: "unavailable", message: "The Simulator's input could not be repaired." };
     }
     nativeFingers.delete(udid);
+    failedStarts.delete(udid);
     const session = await sessions.get(udid);
     if (session !== undefined) retire(session);
     return { status: "delivered" };
@@ -676,7 +699,7 @@ export function createManagedSimulatorHelpers(
       if (request.op === "rotate") {
         return rotate(simulatorId, request.orientation, timeoutMs, cancelled);
       }
-      const session = await sessionFor(simulatorId);
+      const session = await sessionUnlessFailed(simulatorId);
       if (actionWasCancelled(cancelled)) {
         return { status: "unavailable", message: "The action was cancelled." };
       }
