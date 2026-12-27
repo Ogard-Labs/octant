@@ -5558,6 +5558,7 @@
   "{0} doesn’t let this phone prepare a public link. Pair the phone on that computer with Full access.": "{0} lader ikke denne telefon klargøre et offentligt link. Par telefonen på den computer med Fuld adgang.",
   "{0} doesn’t let this phone share threads. Pair the phone on that computer with Full access.": "{0} lader ikke denne telefon dele tråde. Par telefonen på den computer med Fuld adgang.",
   "{0} done": "{0} færdige",
+  "{0} done (count)": "Færdig: {0}",
   "{0} draft": "{0} udkast",
   "{0} draft line comments": "{0} udkast til linjekommentarer",
   "{0} drafts": "{0} udkast",

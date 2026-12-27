@@ -5853,6 +5853,7 @@
   "{0} doesn’t let this phone prepare a public link. Pair the phone on that computer with Full access.": "{0} nie pozwala temu telefonowi przygotować linku publicznego. Sparuj telefon na tym komputerze z Pełnym dostępem.",
   "{0} doesn’t let this phone share threads. Pair the phone on that computer with Full access.": "{0} nie pozwala temu telefonowi udostępniać wątków. Sparuj telefon na tym komputerze z Pełnym dostępem.",
   "{0} done": "Gotowe: {0}",
+  "{0} done (count)": "Gotowe: {0}",
   "{0} draft": "{0} szkic",
   "{0} draft line comments": {
     "one": "{0} szkic komentarza do linii",

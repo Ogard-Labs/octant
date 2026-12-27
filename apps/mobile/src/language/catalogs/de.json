@@ -5558,6 +5558,7 @@
   "{0} doesn’t let this phone prepare a public link. Pair the phone on that computer with Full access.": "{0} erlaubt diesem Telefon keine öffentlichen Links. Kopple das Telefon dort mit Vollzugriff.",
   "{0} doesn’t let this phone share threads. Pair the phone on that computer with Full access.": "{0} erlaubt diesem Telefon kein Teilen. Kopple das Telefon dort mit Vollzugriff.",
   "{0} done": "{0} erledigt",
+  "{0} done (count)": "{0} fertig",
   "{0} draft": "{0} Entwurf",
   "{0} draft line comments": "{0} Zeilenkommentare als Entwurf",
   "{0} drafts": "{0} Entwürfe",

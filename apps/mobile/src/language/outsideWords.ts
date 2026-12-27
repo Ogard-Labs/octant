@@ -48,7 +48,7 @@ function wordsOutside(): ReadonlyArray<Pair> {
     say`{0} need you`,
     say`{0} failed`,
     ["{0} working", tSense("{0} working", "count")],
-    say`{0} done`,
+    ["{0} done", tSense("{0} done", "count")],
     say`{0} out of date`,
     say`{0} wait`,
     say`{0} live`,
