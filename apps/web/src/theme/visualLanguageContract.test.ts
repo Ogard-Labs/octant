@@ -908,14 +908,11 @@ describe("the public-block visual language", () => {
     );
   });
 
-  it("keeps the place's name in a phone's strip, and Create from… in a start screen's strip only where it can be read", () => {
+  it("keeps the place's name in a phone's strip", () => {
     const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
     // The place is cut with an ellipsis; a bare branch glyph said nothing.
     expect(system).not.toMatch(
       /\.composer-row__where \.composer-mark__name[^{]*\{\s*display: none/,
-    );
-    expect(system).toMatch(
-      /@container composer-under \(max-width: 600px\) \{[^@]*\.composer-row \.composer-mark\[data-standing="true"\] \{\s*display: none;/,
     );
   });
 
@@ -1142,10 +1139,10 @@ describe("the public-block visual language", () => {
     const stack = strip(readFileSync(join(webRoot, "transcript/pending-requests.css"), "utf8"));
     const subagent = strip(readFileSync(join(webRoot, "agents/subagent-thread.css"), "utf8"));
     const sender = strip(readFileSync(join(webRoot, "transcript/sender-line.css"), "utf8"));
-    // Maintainer decision, 2026-12-23: 640px over an 800px composer, 600 over
-    // 720, 560 over 640, and the composer's own width at 480 and under.
+    // Maintainer decisions, 2026-12-23 and 2026-12-27: 640px over an 800px
+    // composer, 600 over 720, 560 over 640, and never the composer's own width.
     expect(system.match(/--oct-foot-width:[^;]*;/g)).toEqual([
-      "--oct-foot-width: min(100%, 50% + 240px);",
+      "--oct-foot-width: min(100% - var(--oct-space-8), 50% + 240px);",
     ]);
     // One expression in one place: the card and the pill take it, and no sheet
     // sets a second width or a width per window for a card at a thread's foot.
@@ -1164,10 +1161,19 @@ describe("the public-block visual language", () => {
       );
     }
     expect(sender).toMatch(/\.sender-line \{[^}]*max-width: var\(--oct-foot-width\);/);
+    // What only stands there takes the same width: suggested next steps, and the
+    // canvases, pictures, captures and clips a thread keeps over its composer.
+    const followUps = strip(
+      readFileSync(join(webRoot, "followUps/follow-up-suggestions.css"), "utf8"),
+    );
+    expect(followUps).toMatch(/\.follow-up-cards > \* \{\s*width: var\(--oct-foot-width\);\s*\}/);
+    expect(system).toMatch(
+      /\.thread-foot > \* \{\s*width: var\(--oct-foot-width\);\s*margin-inline: auto;\s*\}/,
+    );
     for (const sheet of [cards, stack, subagent]) {
       expect(sheet).not.toMatch(/@media[^{]*width/);
     }
-    for (const sheet of [cards, stack, subagent, sender]) {
+    for (const sheet of [cards, stack, subagent, sender, followUps]) {
       expect(sheet).not.toContain("50% + 240px");
     }
   });
@@ -1228,10 +1234,11 @@ describe("the public-block visual language", () => {
     const words = rule(".thread-pill__words");
     expect(words).toContain("white-space: nowrap;");
     expect(words).toContain("text-overflow: ellipsis;");
-    // 4px and the frame's 4px gap: 8px from the box, above it in a thread and
-    // under it on a start screen, and no room when there is nothing to say.
+    // 4px and the frame's 4px gap: 8px from the box above which it stands in a
+    // thread, and from the line under the box on a start screen, and no room
+    // when there is nothing to say.
     expect(rule(".composer-notices")).toContain("margin-bottom: var(--oct-space-1);");
-    expect(rule(".thread-composer__surface + .composer-notices")).toContain(
+    expect(rule(".composer-row[data-start] + .composer-notices")).toContain(
       "margin-block: var(--oct-space-1) 0;",
     );
     expect(css).toMatch(/\.composer-notices:empty\s*\{\s*display:\s*none/);

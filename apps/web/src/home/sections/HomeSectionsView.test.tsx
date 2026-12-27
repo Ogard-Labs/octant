@@ -112,6 +112,7 @@ function renderPage(sources: HomeReadSources, customization: HomeCardCustomizati
       counts={COUNTS}
       customization={choices}
       onCustomizationChange={vi.fn()}
+      onNewThread={vi.fn()}
       sources={next}
     />
   );

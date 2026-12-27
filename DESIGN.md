@@ -3687,14 +3687,17 @@ stop and ask as [AGENTS.md](AGENTS.md#building-within-the-product-rules) require
   options and fields scroll between the question
   and its answers. If the pane cannot hold even those fixed rows, the whole
   decision scrolls together. An empty stack takes no room.
-- **Width.** The card is narrower than the composer and centred over it: `--oct-foot-width`,
-  `min(100%, 50% + 240px)` of the composer's own width (maintainer decisions,
-  2026-12-23 and 2026-12-26). That is 640px over an 800px composer, 600 over 720 and 560 over
-  640, and at 480 and under the card is as wide as the composer. It is one
-  expression in one place, it follows the pane and never the window, and it has
-  no breakpoint. The folded line and the composer's pill take it as their
-  widest, so nothing at a thread's foot is wider than the composer or a third
-  width.
+- **Width.** The card is always narrower than the composer and centred over it:
+  `--oct-foot-width`, `min(100% - 32px, 50% + 240px)` of the composer's own width
+  (maintainer decisions, 2026-12-23, 2026-12-26 and 2026-12-27). That is 640px
+  over an 800px composer, 600 over 720 and 560 over 640, and in a narrow pane it
+  keeps 16px inside the composer at each side. It is one expression in one
+  place, it follows the pane and never the window, and it has no breakpoint. The
+  folded line and the composer's pill take it as their widest, and every other
+  card that stands between the transcript and the composer takes it as its
+  width: a suggested next step, a canvas, a picture, a capture and a clip. No
+  card at a thread's foot has the composer's width. The menus that `/` and `@`
+  open belong to the box and are as wide as it.
 - **Fold.** A chevron at the head's trailing edge, after the arrows, folds the
   request to one line (maintainer decision, 2026-12-23). The line is the pill
   in the card's place: the kind's glyph and name in the quiet ink, the question

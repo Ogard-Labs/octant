@@ -143,7 +143,6 @@ export interface SidebarContainerProps {
     | "editCodeThreadCoordinatorBounds"
     | "enterZen"
     | "setCoordinatorFilter"
-    | "startNewCoordinator"
     | "markChatThreadRead"
     | "markCodeFollowUp"
     | "restoreCodeThreadDoneMark"
@@ -973,7 +972,6 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       <ShellSidebar
         accountCurrent={accountPageOpen}
         drafts={props.drafts}
-        onNewCoordinator={actions.startNewCoordinator}
         {...(activeSidebarDestination === undefined
           ? {}
           : {

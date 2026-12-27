@@ -222,7 +222,6 @@ export function CreateFromControl(
               }
         }
         side="bottom"
-        standing
         title={
           showGithub || showLinear ? "Create from an issue or session" : "Create from a session"
         }

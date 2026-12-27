@@ -1,7 +1,3 @@
-/* The span the drafts button is drawn into takes no part of the field's row. */
-.composer-draft-tools {
-  display: contents;
-}
 /* The shared wide dialog's 560px, the width a dialog with a list to search
    takes (Find in repository, Describe an automation): 508px was a width of
    its own. */

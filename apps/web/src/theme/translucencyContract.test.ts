@@ -384,10 +384,6 @@ describe("window glass", () => {
     );
     expect(card).not.toMatch(/\.octant-card[^{]*\{[^}]*backdrop-filter/);
     expect(card).toMatch(/\.octant-card \{[^}]*box-shadow: var\(--octant-depth-shadow\)/);
-    // New thread's suggestions are the plain chips of every start screen,
-    // flat on the page.
-    expect(shell).not.toContain("code-home__suggestions");
-    expect(surface).toContain(".start-suggestions {");
     // No part of Home takes the glass card in the markup.
     for (const component of [
       "sections/HomeSectionsView.tsx",

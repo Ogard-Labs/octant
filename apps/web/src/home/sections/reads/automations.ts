@@ -46,15 +46,14 @@ export function useAutomationsReading(
 
 /**
  * Enabled routines whose next run falls on today's local calendar day, from
- * the same shared automations read. Scoped to the active Project when one is
- * open, or across all Projects (naming each Project) when none is active.
+ * the same shared automations read: across all Projects, naming each, whatever
+ * Project the window has open.
  */
 export function useRoutinesDueTodayReading(
   sources: HomeReadSources,
   shared: HomeSharedReads,
 ): HomeWidgetReading {
   const source = sources.automations;
-  const activeProjectId = sources.activeProjectId;
   const now = useMinuteNow(sources.now);
   const loaded = useLoaded(shared.automations);
   return useMemo(() => {
@@ -70,12 +69,6 @@ export function useRoutinesDueTodayReading(
     const due = loaded.value
       .flatMap((routine) => {
         if (routine.lifecycle !== "enabled" || routine.nextDueAt === null) return [];
-        if (
-          activeProjectId !== undefined &&
-          String(routine.projectId) !== String(activeProjectId)
-        ) {
-          return [];
-        }
         const dueMs = Date.parse(routine.nextDueAt);
         if (!Number.isFinite(dueMs) || isoDateInZone(dueMs, timeZone) !== today) return [];
         return [{ routine, dueMs, nextDueAt: routine.nextDueAt }];
@@ -88,10 +81,7 @@ export function useRoutinesDueTodayReading(
     return readyReading(
       due.map(({ routine, dueMs, nextDueAt }): HomeRow => {
         const last = routine.latestRunLifecycle;
-        const projectName =
-          activeProjectId === undefined
-            ? (source.projectNames?.get(String(routine.projectId)) ?? "")
-            : "";
+        const projectName = source.projectNames?.get(String(routine.projectId)) ?? "";
         return {
           id: `routine-due:${String(routine.id)}`,
           glyph: "automation",
@@ -108,5 +98,5 @@ export function useRoutinesDueTodayReading(
         };
       }),
     );
-  }, [activeProjectId, loaded, now, source]);
+  }, [loaded, now, source]);
 }

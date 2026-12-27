@@ -505,9 +505,13 @@ button.environment-link:active {
   height: var(--environment-icon-size);
 }
 
-/* The suggestions sit in the list without a frame of their own. */
+/* The suggestions sit in the list without a frame of their own, as wide as it. */
 .environment-suggested-tasks .follow-up-cards {
   margin-bottom: 0;
+}
+
+.environment-suggested-tasks .follow-up-cards > * {
+  width: auto;
 }
 
 .environment-suggested-tasks .follow-up-card {

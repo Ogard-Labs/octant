@@ -1,9 +1,13 @@
 import type { ProviderUsageLimitsClient } from "@octant/client-runtime/provider-usage-limits-client";
-import { decodeProviderInstance, decodeProviderUsageLimitsSnapshot } from "@octant/contracts";
+import {
+  decodeProviderInstance,
+  decodeProviderInstanceId,
+  decodeProviderUsageLimitsSnapshot,
+} from "@octant/contracts";
 import type { LinearIssueRow } from "@octant/contracts/linear-issues";
 import { PlanUsageProvider } from "../usage/PlanUsageContext";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
-import { ComposerPlanUsage } from "../usage/ComposerPlanUsage";
+import { EnvironmentPlanRows } from "../environment/EnvironmentPlanRows";
 import { defaultShellSettings } from "@octant/domain/shell-policy";
 import { RailAccount } from "../shell/SidebarProfile";
 import userEvent from "@testing-library/user-event";
@@ -1097,7 +1101,7 @@ describe("InboxView page", () => {
     expect(screen.queryByText("Claude Max")).toBeNull();
   });
 
-  it("reads the plan limits once for the rail and a composer together", async () => {
+  it("reads the plan limits once for the rail and a thread's Environment together", async () => {
     const accountId = "10000000-0000-4000-8000-000000000001";
     const observedAt = "2026-10-20T12:00:00.000Z";
     const snapshot = decodeProviderUsageLimitsSnapshot({
@@ -1154,10 +1158,10 @@ describe("InboxView page", () => {
           onOpenSettings={onOpenSettings}
           profile={{ ...defaultShellSettings().userProfile, displayName: "Ada" }}
         />
-        <ComposerPlanUsage providerInstanceId={accountId} />
+        <EnvironmentPlanRows providerInstanceId={decodeProviderInstanceId(accountId)} />
       </PlanUsageProvider>,
     );
-    expect(await screen.findByLabelText("Plan usage left")).toBeVisible();
+    expect(await screen.findByText("60%")).toBeVisible();
     // The rail's face carries the ring, and its menu opens Usage.
     await waitFor(() => expect(document.querySelector(".rail-usage-ring")).not.toBeNull());
     const user = userEvent.setup();

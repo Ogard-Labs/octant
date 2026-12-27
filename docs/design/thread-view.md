@@ -1503,11 +1503,14 @@ yield to composition, open pickers and typed drafts.
 
 A reply's suggested follow-ups sit as cards at the foot of the thread, just
 above the composer, so the next task reads as the last thing the agent offered.
-Each card is the radius-md bordered card on the surface fill: a small meta line
-naming where it would run ("New thread", "New thread · own worktree", "Next step
-here"), the title at medium weight, two clamped lines of the prompt in secondary
-ink, and direct one-click actions: **New thread** / **New worktree** / **New
-chat** (starting the thread and sending the prompt as its first turn on the
+Each card has the fill, hairline and corner of the
+[cards above the composer](../../DESIGN.md#cards-above-the-composer) and their
+width, so it is always narrower than the composer and centred over it: a small
+meta line naming where it would run ("New thread", "New thread · own worktree",
+"Next step here"), the title at medium weight, two clamped lines of the prompt
+in secondary ink, and direct one-click actions. They name what happens and never
+the mechanics (maintainer decision, 2026-12-27): **New thread** in every mode
+(starting the thread and sending the prompt as its first turn on the
 suggesting model without asking the person to send it again; if the suggesting
 model could not carry over or sending did not succeed, the thread still opens
 with the prompt waiting in its composer), **Do it here** (sending or queueing

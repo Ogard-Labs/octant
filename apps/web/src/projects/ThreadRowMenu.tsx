@@ -277,8 +277,8 @@ export function ThreadCoordinatorMenuItems(props: {
         </OctantContextMenuItem>
       ) : (
         // The level its workers start at is fixed only while the thread is
-        // made a coordinator, so the choice the New coordinator draft offers
-        // is offered here too.
+        // made a coordinator, so the choice a coordinator draft's Limits
+        // offers is offered here too.
         <OctantContextMenuSub>
           <OctantContextMenuSubTrigger
             className="thread-row-context-menu__item"

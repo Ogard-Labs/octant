@@ -181,23 +181,16 @@ describe("ChatWelcome", () => {
     expect(onCreateChat).toHaveBeenCalledWith("Ship the preview");
   });
 
-  it("puts the question, the composer, the starter ideas and the foot line in one column, and no list", async () => {
-    const { container } = render(
-      <ChatWelcome foot={{ needYou: 2, working: 0, onOpenHome: vi.fn() }} onCreateChat={vi.fn()} />,
-    );
+  it("is the question and the composer alone: no ideas, no counts and no list", async () => {
+    const { container } = render(<ChatWelcome onCreateChat={vi.fn()} />);
     const column = container.querySelector(".welcome");
     const children = Array.from(column?.children ?? []);
     expect(children.map((child) => child.classList[0])).toEqual([
       "welcome__heading",
       "composer-stack",
-      "start-suggestions",
-      "composer-start",
-      "new-thread-foot",
     ]);
     expect(children[0]).toHaveTextContent(/^What are we building today\?$/);
     expect(children[1]).toContainElement(screen.getByRole("textbox", { name: "First message" }));
-    expect(children[2]).toBe(screen.getByRole("group", { name: "Starter ideas" }));
-    expect(children[4]).toHaveTextContent(/^2 threads need you · Home$/);
     await new Promise((resolve) => requestAnimationFrame(resolve));
     expect(screen.queryByRole("region", { name: "Home cards" })).toBeNull();
   });
@@ -232,20 +225,6 @@ describe("ChatWelcome", () => {
     expect(providerControl).toBeEnabled();
     await user.click(providerControl);
     expect(onOpenSettings).toHaveBeenCalledOnce();
-  });
-
-  it("offers quiet starter categories that prepare a draft without sending it", async () => {
-    const user = userEvent.setup();
-    const onCreateChat = vi.fn();
-    render(<ChatWelcome onCreateChat={onCreateChat} />);
-
-    await user.click(screen.getByRole("button", { name: "Learn" }));
-
-    expect(screen.getByRole("textbox", { name: "First message" })).toHaveValue(
-      "Explain a concept clearly, then check my understanding.",
-    );
-    expect(screen.getByRole("textbox", { name: "First message" })).toHaveFocus();
-    expect(onCreateChat).not.toHaveBeenCalled();
   });
 
   it("stages a file before the chat exists and sends it with the first message", async () => {

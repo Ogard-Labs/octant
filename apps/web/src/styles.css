@@ -3977,11 +3977,31 @@ html[data-octant-increased-contrast="true"] .workspace-split .workspace-pane[dat
   font-size: var(--oct-text-xs);
   font-weight: var(--oct-weight-regular);
 }
-/* The host is a plain span there, so it draws the inset the controls beside it
-   have of their own. */
+/* The host is a plain span there, so it draws the inset and the gap the controls
+   beside it have of their own. */
 .composer-row .host-selector {
+  gap: var(--oct-composer-mark-gap);
   min-width: 0;
-  padding-inline-start: var(--oct-space-2);
+  padding-inline: var(--oct-space-2);
+}
+/* With a choice of hosts the name is a select. It reaches under the mark, so the
+   two are one control with one fill. */
+.composer-row .host-selector--interactive {
+  position: relative;
+  padding-inline: 0;
+}
+.composer-row .host-selector--interactive > .host-selector__environment-icon {
+  position: absolute;
+  inset-inline-start: var(--oct-space-2);
+  pointer-events: none;
+}
+.composer-row .host-selector--interactive .host-selector__select {
+  padding-inline-start: calc(
+    var(--oct-space-2) + var(--oct-icon-md) + var(--oct-composer-mark-gap)
+  );
+}
+.composer-row .host-selector__environment-icon {
+  color: inherit;
 }
 
 .host-selector__health {
@@ -4064,13 +4084,13 @@ html[data-octant-increased-contrast="true"] .workspace-split .workspace-pane[dat
   background: var(--oct-bg);
 }
 
-/* Chat and Code list a thread's generated images above the transcript, outside
-   its scroller. Unbounded, one image at a wide pane pushed the conversation to a
-   few pixels and clipped the card's actions, so the list keeps a share of the
-   pane and scrolls inside it. Work lists them inside its transcript, which
-   already scrolls. */
+/* Chat lists a thread's generated images above the transcript and Code above
+   the composer, both outside its scroller. Unbounded, one image at a wide pane
+   pushed the conversation to a few pixels and clipped the card's actions, so
+   the list keeps a share of the pane and scrolls inside it. Work lists them
+   inside its transcript, which already scrolls. */
 .chat-workspace__conversation > .generated-image-list,
-.code-thread-workspace > .generated-image-list {
+.code-thread-workspace > .thread-foot--images {
   flex: 0 1 auto;
   min-height: 0;
   max-height: min(50vh, 32rem);

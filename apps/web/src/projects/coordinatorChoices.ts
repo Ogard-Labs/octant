@@ -11,7 +11,7 @@ import {
 import { accessLevelName } from "@octant/domain/access-level-names";
 
 /**
- * The level a coordinator's workers start at, as the New coordinator draft
+ * The level a coordinator's workers start at, as a coordinator draft's Limits
  * and Make coordinator both offer it (docs/design/coordinator-threads.md
  * § Starting workers). The first entry fixes no level.
  */
@@ -20,7 +20,7 @@ export const COORDINATOR_WORKER_LEVELS: ReadonlyArray<{
   readonly label: string;
   /** The same choice under a "Workers start at" heading, short enough for a submenu at phone width. */
   readonly menuLabel: string;
-  /** The choice as one part of the New coordinator draft's settings line. */
+  /** The choice as one part of what the draft's Limits button says is set. */
   readonly summary: string;
   readonly level?: CoordinatorWorkerLevel;
 }> = [
@@ -49,15 +49,15 @@ function fixedLevel(level: CoordinatorWorkerLevel, summary: string) {
 /**
  * A coordinator's three bounds, with the default and the most a person may
  * set. The labels say what each bound counts in a person's words: "Wakes an
- * hour" and "Rounds" read as jargon on the New coordinator draft, where they
- * were the first thing under the heading.
+ * hour" and "Rounds" read as jargon to a person setting up their first
+ * coordinator.
  */
 export const COORDINATOR_BOUND_FIELDS: ReadonlyArray<{
   readonly bound: keyof CoordinatorBounds;
   readonly label: string;
   /** One line under the label saying what the number limits. */
   readonly detail: string;
-  /** The value as one part of the New coordinator draft's settings line. */
+  /** The value as one part of what the draft's Limits button says is set. */
   readonly summary: (value: number) => string;
   readonly default: number;
   readonly max: number;

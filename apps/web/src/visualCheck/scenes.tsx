@@ -50,6 +50,7 @@ import {
 } from "../shell/threadNotices";
 import { DEFAULT_THEME_SETTINGS, type ThemeSettings } from "@octant/contracts/theme";
 import type { AutomationEventSourceChoice } from "@octant/contracts";
+import { LOCAL_HOST_ID, type HostId, type HostIdentity } from "@octant/contracts/host";
 import { decodePaneId, decodeWindowId, decodeWorkspaceLayoutNode } from "@octant/contracts/shell";
 import { defaultShellSettings, defaultWindowWorkspace } from "@octant/domain/shell-policy";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -319,14 +320,29 @@ const SLASH_COMMANDS: ReadonlyArray<OctantCommand> = [
   },
 ];
 
+/** The computers a new thread may start on, so the page names the one it will. */
+const NEW_THREAD_HOSTS: ReadonlyArray<HostIdentity> = [
+  { hostId: LOCAL_HOST_ID, displayName: "Studio", health: "healthy", capabilities: ["code"] },
+  {
+    hostId: "00000000-0000-4000-8000-000000000631" as HostId,
+    displayName: "Mac mini",
+    health: "healthy",
+    capabilities: ["code"],
+  },
+];
+
 /**
- * New thread as the window draws it, from its own component: the question,
- * the box with the Project, its branch and Create from leading the row under
- * it and the model and access control at its end, Code's four suggestions,
- * and at the page's foot the line of counts and the way to Home. With
- * `prompt`, that text waits in the box, as a row on Home hands it over.
+ * New thread as the window draws it, from its own component: the question with
+ * the Project's name in it, the box, and under the box the computer, the
+ * worktree and the branch, then Coordinator and the access level. With
+ * `prompt`, that text waits in the box, as a row on Home hands it over. With
+ * `coordinator`, its thread will hand work to others.
  */
-function NewThreadScene(props: { readonly prompt?: string; readonly errorMessage?: string }) {
+function NewThreadScene(props: {
+  readonly prompt?: string;
+  readonly errorMessage?: string;
+  readonly coordinator?: boolean;
+}) {
   const groups = modelPickerGroups();
   const chosen = groups[0];
   const model = chosen?.sections[0]?.models[0]?.model.id;
@@ -334,10 +350,13 @@ function NewThreadScene(props: { readonly prompt?: string; readonly errorMessage
     <PlanUsageProvider client={planUsageClient()} instances={RAIL_ACCOUNTS}>
       <DraftThreadWorkspace
         branchName="feature/settings-setup-guides"
-        foot={{ needYou: 2, working: 2, onOpenHome: noop }}
+        hosts={NEW_THREAD_HOSTS}
         mode="code"
         onCancel={noop}
+        onCoordinate={noop}
+        onCreateCodeThread={noop}
         onCreateThread={noop}
+        onSelectHost={noop}
         onSelectProvider={noop}
         projectId={CODE_PROJECT.id}
         projectName="Octant"
@@ -347,6 +366,16 @@ function NewThreadScene(props: { readonly prompt?: string; readonly errorMessage
         {...(model === undefined ? {} : { selectedModelId: model })}
         {...(props.prompt === undefined ? {} : { pendingPrompt: props.prompt })}
         {...(props.errorMessage === undefined ? {} : { errorMessage: props.errorMessage })}
+        {...(props.coordinator === true
+          ? {
+              coordinator: {
+                projectId: CODE_PROJECT.id,
+                choices: {},
+                onCancel: noop,
+                onChoicesChange: noop,
+              },
+            }
+          : {})}
       />
     </PlanUsageProvider>
   );
@@ -1025,6 +1054,7 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     render: () => ACCESS_LEVEL_RENDERERS.find((r) => r.id === "qa-paired-devices")?.render(),
   },
   { id: "new-thread", render: () => <NewThreadScene /> },
+  { id: "new-thread-coordinator", render: () => <NewThreadScene coordinator /> },
   { id: "new-thread-no-project", render: () => <FolderlessDraftScene /> },
   { id: "new-thread-tools-off", render: () => <FolderlessDraftScene toolsOff /> },
   { id: "new-thread-projects", render: () => <NewThreadProjectsScene /> },

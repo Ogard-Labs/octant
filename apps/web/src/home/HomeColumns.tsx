@@ -10,10 +10,16 @@ export function HomeColumns(props: {
   readonly side: ReadonlyArray<ReactNode>;
   /** Nothing waits, works or has finished: the drawn ground stands behind the page. */
   readonly quiet?: boolean;
+  /** What a quiet page with nothing in either column says instead. */
+  readonly empty?: ReactNode;
 }) {
   const { main, side } = props;
   if (main.length === 0 && side.length === 0) {
-    return props.quiet === true ? <div className="home-columns" data-quiet="" /> : null;
+    return props.quiet === true ? (
+      <div className="home-columns" data-quiet="">
+        {props.empty}
+      </div>
+    ) : null;
   }
   return (
     <div

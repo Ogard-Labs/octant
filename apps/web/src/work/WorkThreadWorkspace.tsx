@@ -4299,7 +4299,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
           </OctantDialogPresence>
 
           {props.canvasClient === undefined ? null : (
-            <div className="thread-column">
+            <div className="thread-column thread-foot">
               <CanvasThreadReferenceCardList
                 cards={threadCanvases.cards.filter(
                   (card) => !canvasPlacement.placed.has(String(card.canvasId)),
@@ -4319,11 +4319,12 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
               onClose={() => setLessonSource(undefined)}
             />
           )}
-          <ThreadVideoClips
-            className="thread-column"
-            scopeId={decodeImageGenerationScopeId(String(props.threadId))}
-            threadKind="work-thread"
-          />
+          <div className="thread-column thread-foot">
+            <ThreadVideoClips
+              scopeId={decodeImageGenerationScopeId(String(props.threadId))}
+              threadKind="work-thread"
+            />
+          </div>
           {/* A server's sign-in is a notice of the composer's, not a card in
               the stack: nothing waits on the answer, and dismissing it asks
               the host nothing. */}

@@ -651,7 +651,6 @@ const DESTINATIONS = {
 const CHROME_ACTIONS: WindowControlsContainerProps["actions"] = {
   openThreadSearch: noop,
   recoverZen: async () => undefined,
-  startNewCoordinator: noop,
   startNewThread: noop,
 };
 const SEARCH_NOW = Date.parse(VISUAL_NOW);
@@ -1111,7 +1110,6 @@ function ShellWindowScene(props: {
           sidebar={
             <ShellSidebar
               accountCurrent={settingsOpen}
-              onNewCoordinator={noop}
               {...(reader ? { activeDestination: "inbox" as const } : {})}
               {...(projectPage ? { activeDestination: "projects" as const } : {})}
               codeNavigation={{ actions: DESTINATIONS }}

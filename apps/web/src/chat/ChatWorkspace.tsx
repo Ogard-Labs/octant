@@ -2337,15 +2337,16 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
               onEdit={readOnly ? undefined : (command) => void props.controller.execute(command)}
             />
           )}
-          <ThreadVideoClips
-            className="thread-column"
-            scopeId={
-              activeThreadId === undefined
-                ? undefined
-                : decodeImageGenerationScopeId(String(activeThreadId))
-            }
-            threadKind="chat-thread"
-          />
+          <div className="thread-column thread-foot">
+            <ThreadVideoClips
+              scopeId={
+                activeThreadId === undefined
+                  ? undefined
+                  : decodeImageGenerationScopeId(String(activeThreadId))
+              }
+              threadKind="chat-thread"
+            />
+          </div>
           <OctantDialogPresence>
             {!readOnly && rewind !== undefined ? (
               <RewindDialog

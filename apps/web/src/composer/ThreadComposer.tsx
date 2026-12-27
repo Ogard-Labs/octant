@@ -32,13 +32,11 @@ import {
 import { returnCompactionNotice } from "../context/ReturnCompactionNotice";
 import { useComposerReturnCompaction } from "../context/returnCompaction";
 import type { PickerGroup } from "@octant/domain";
-import { StartPlanUsageStrip } from "../usage/ComposerPlanUsage";
 import {
   PendingHandoffAnnouncement,
   TranscriptHandoff,
   type TranscriptHandoffEntry,
 } from "../transcript/TranscriptHandoff";
-import "./composer-plan-usage.css";
 import { ComposerAttachButton } from "./ComposerAttachButton";
 import { ComposerMenuActionProvider } from "./ComposerMenuActions";
 import {
@@ -145,7 +143,12 @@ export interface ThreadComposerRow {
   readonly extras?: ReactNode;
   /** The model and its reasoning level, in the strip. */
   readonly model?: ReactNode;
-  /** The access level with its word, after the model. */
+  /**
+   * What else a new thread can be made as (a coordinator), before the access
+   * level on a start screen's line. A thread's own composer never takes it.
+   */
+  readonly startOptions?: ReactNode;
+  /** The access level with its word: after the model, or on a start screen's line. */
   readonly access?: ReactNode;
   /**
    * The microphone, just before Send: it writes into the prompt, so it stands
@@ -165,11 +168,13 @@ export interface ComposerPendingHandoff {
 /**
  * The one composer frame Chat, Work and Code share. It owns the anatomy: the
  * `.composer` frame, and inside it the notice pill and the box, which is one
- * line to write in (the plus, the message field, drafts, microphone, Send or
- * Stop) over a strip that says where the thread runs and how. Every capability
- * (chips, typeaheads, pickers, notices) is passed in by the surface and
- * rendered only when given. State, wiring and the message control itself stay
- * with the surface: the component takes over markup, not behaviour.
+ * line to write in (the plus, the message field, microphone, Send or Stop)
+ * over a strip that says where the thread runs and how. On a start screen the
+ * box keeps only what the message needs (the plus, the model, the microphone
+ * and Send), and where and how the new thread runs is a quiet line under it.
+ * Every capability (chips, typeaheads, pickers, notices) is passed in by the
+ * surface and rendered only when given. State, wiring and the message control
+ * itself stay with the surface: the component takes over markup, not behaviour.
  */
 export interface ThreadComposerProps {
   readonly presentation?: "follow-up";
@@ -184,19 +189,12 @@ export interface ThreadComposerProps {
   /** Appended after `composer`; positions the frame within the surface. */
   readonly className?: string | undefined;
   /**
-   * Where a new thread will run (Project, Where, computer, branch), leading a
-   * start screen's strip. A thread's own composer never takes it: its place is
-   * already fixed.
+   * Where a new thread will run (computer, folder or worktree, branch), leading
+   * the line under a start screen's box. Giving it is what makes this a start
+   * screen's composer. A thread's own never takes it: its place is already
+   * fixed.
    */
   readonly startContext?: ReactNode;
-  /**
-   * The provider a new thread will send to. Its remaining plan usage is one
-   * quiet line above a start screen's box, at its right edge. A thread's own
-   * composer never takes it: the Environment panel's Usage row says it.
-   */
-  readonly planUsage?: {
-    readonly providerInstanceId: string | undefined;
-  };
   readonly queue?: ReactNode;
   /**
    * The boundary the next message will cross (a new session on another
@@ -312,12 +310,6 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
   // A thread's note field and queue line join the card that waits above.
   const frameRef = useRef<HTMLElement>(null);
   const cardFoot = useCardFoot(frameRef, followUp && !props.held);
-  // Remaining plan usage renders as a calm centered pill strip below the
-  // composer on start screens that pass `planUsage` directly.
-  const startRow =
-    props.startContext === undefined || props.planUsage === undefined ? null : (
-      <StartPlanUsageStrip providerInstanceId={props.planUsage.providerInstanceId} />
-    );
   // The offer to compact before the next message, once the thread's prompt
   // cache has probably expired. Only a thread's own composer makes it.
   const returnNotice = followUp ? returnCompactionNotice(returnCompaction) : undefined;
@@ -396,7 +388,8 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
   const { held } = props;
   const isStart = props.startContext !== undefined;
   // One place in the frame, whatever it holds: straight above a thread's box,
-  // and straight under a start screen's, where nothing is above the box.
+  // and on a start screen under the line below the box, so what it says moves
+  // neither of them.
   const noticePill = held ? null : (
     <ComposerNoticePill
       idPrefix={noticeIdPrefix}
@@ -405,7 +398,6 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
       start={isStart}
     />
   );
-  const [draftTools, setDraftTools] = useState<HTMLSpanElement | null>(null);
   const [stripNotes, setStripNotes] = useState<HTMLSpanElement | null>(null);
   const { row } = props;
   const sendCell = (
@@ -414,11 +406,6 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
       compactingNoteId={sendHeld ? compactingNoteId : undefined}
       dictate={row.dictate}
       dictation={dictation}
-      draftTools={
-        props.stash !== undefined && (isStart || props.stash.newThreadDraft !== undefined) ? (
-          <span className="composer-draft-tools" ref={setDraftTools} />
-        ) : null
-      }
     />
   );
   // A composer whose surface has nothing to say about where or how the thread
@@ -457,24 +444,23 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
         {sendCell}
       </div>
       {props.stash === undefined ? null : (
-        <ComposerStashControls binding={props.stash} surface={surfaceRef} draftTools={draftTools} />
+        <ComposerStashControls binding={props.stash} surface={surfaceRef} />
       )}
       {hasStrip ? (
         <div
-          aria-label="Where and how the thread runs"
+          aria-label={isStart ? "Model and tools" : "Where and how the thread runs"}
           className="composer-row"
           role="group"
-          {...(isStart ? { "data-start": "true" } : {})}
         >
           <div className="composer-row__where">
-            {isStart ? props.startContext : followUp ? props.context : null}
+            {!isStart && followUp ? props.context : null}
             {row.extras}
             {isStart ? null : <ComposerOutsideContentMark />}
             <span className="composer-row__notes" ref={setStripNotes} />
           </div>
           <div className="composer-row__how">
             {row.model}
-            {row.access}
+            {isStart ? null : row.access}
             {isStart ? null : (
               <Suspense fallback={null}>
                 <ComposerContextMeter />
@@ -486,6 +472,20 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
       {props.typeahead}
     </>
   );
+  const startLine = isStart ? (
+    <div
+      aria-label="Where and how the thread runs"
+      className="composer-row"
+      data-start="true"
+      role="group"
+    >
+      <div className="composer-row__where">{props.startContext}</div>
+      <div className="composer-row__how">
+        {row.startOptions}
+        {row.access}
+      </div>
+    </div>
+  ) : null;
   const body = (
     <>
       {held ? null : <ComposerFollowUpSuggestions />}
@@ -546,6 +546,7 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
             {message}
           </div>
         )}
+        {held ? null : startLine}
         {isStart ? noticePill : null}
         {/* Keeps its place whether or not the thread is held, so the info
             panel is never remounted. Its "Review required" stands in the strip
@@ -555,7 +556,6 @@ function ComposerSurface(props: ThreadComposerProps & { readonly held: boolean }
             <div className="composer-info">{props.info}</div>
           </ThreadInfoTriggerSlot>
         ) : null}
-        {held ? null : startRow}
       </div>
     </>
   );
@@ -623,9 +623,8 @@ function sendRefused(send: ThreadComposerSend, compactingNoteId: string | undefi
 }
 
 /**
- * The field's trailing edge: a start screen's drafts, the microphone, then
- * Send, and Stop while a response streams (in Send's place while there is
- * nothing to send).
+ * The field's trailing edge: the microphone, then Send, and Stop while a
+ * response streams (in Send's place while there is nothing to send).
  */
 function ComposerSendCell(props: {
   readonly actions: ThreadComposerActions;
@@ -634,7 +633,6 @@ function ComposerSendCell(props: {
   readonly dictate: ReactNode;
   /** Set while one runs: Send waits until its words are in the prompt. */
   readonly dictation: ComposerDictation | undefined;
-  readonly draftTools?: ReactNode;
 }) {
   const refused = sendRefused(props.actions.send, props.compactingNoteId);
   const { dictation } = props;
@@ -683,7 +681,6 @@ function ComposerSendCell(props: {
     const { send } = props.actions;
     return (
       <div className="composer-field__actions">
-        {props.draftTools}
         {props.dictate}
         <OctantButton
           aria-describedby={props.compactingNoteId}
@@ -708,7 +705,6 @@ function ComposerSendCell(props: {
   const stopInPlace = sending && send.empty === true;
   return (
     <div className="composer-field__actions" ref={cellRef}>
-      {props.draftTools}
       {props.dictate}
       {sending && stop.forceStop !== undefined ? (
         <OctantButton

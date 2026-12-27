@@ -1,7 +1,6 @@
 import { homeDetail, homeGreeting, type HomeThreadCounts } from "../home/homeCounts";
 import { HomeColumns } from "../home/HomeColumns";
 import { HomeRowsSkeleton } from "../home/HomeRowsSkeleton";
-import { ComposerOutline } from "../shell/NewThreadLoading";
 
 export type SurfaceLoadingProps =
   | {
@@ -60,8 +59,7 @@ export interface HomeOutlineProps {
 
 /**
  * Home while its code loads: the title and its line of counts as the page
- * draws them, the composer's box, and a section only for what the window
- * already counts. A place held for a section that then has nothing in it is a
+ * draws them, and a section only for what the window already counts. A place held for a section that then has nothing in it is a
  * page that empties as it arrives. Its rules are start-up CSS, so it is the
  * first thing seen even before the reader pages' code arrives.
  */
@@ -83,11 +81,6 @@ function HomeOutline(props: HomeOutlineProps) {
       </div>
       <div aria-hidden="true" className="surface__body">
         <div className="surface__inner">
-          <div className="home-composer">
-            <div className="welcome">
-              <ComposerOutline />
-            </div>
-          </div>
           <HomeColumns
             main={props.sections.map(({ id, rows }) => (
               <div className="home-section" data-widget={id} key={id}>

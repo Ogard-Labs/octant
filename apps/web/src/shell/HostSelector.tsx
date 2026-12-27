@@ -7,7 +7,7 @@ import {
   type CreateHostViewScope,
 } from "@octant/domain";
 import { useEffect, useMemo, useState } from "react";
-import { Cloud } from "../ui/icons";
+import { Monitor } from "../ui/icons";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantStatusDot, type OctantStatusTone } from "../ui/base/OctantStatusDot";
 
@@ -107,7 +107,7 @@ function HostStatusLabel(props: {
       role="status"
     >
       {props.environment ? (
-        <Cloud aria-hidden="true" className="host-selector__environment-icon" size={16} />
+        <Monitor aria-hidden="true" className="host-selector__environment-icon" size={16} />
       ) : (
         <OctantStatusDot tone={dotTone(props.health)} />
       )}
@@ -210,7 +210,7 @@ export function HostSelector(props: HostSelectorProps) {
       data-testid="host-selector"
     >
       {environment ? (
-        <Cloud aria-hidden="true" className="host-selector__environment-icon" size={16} />
+        <Monitor aria-hidden="true" className="host-selector__environment-icon" size={16} />
       ) : (
         <OctantStatusDot tone={dotTone(health)} />
       )}

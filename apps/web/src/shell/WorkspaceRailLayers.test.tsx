@@ -206,8 +206,8 @@ describe("WorkspaceRailLayers", () => {
 
     expect(await screen.findByRole("region", { name: "New thread" })).toBeVisible();
     expect(screen.queryByRole("region", { name: "Pull requests" })).not.toBeInTheDocument();
-    // It opens on Home, whose composer holds the draft.
-    expect(screen.getByRole("region", { name: "Home" })).toBeVisible();
+    // It is a page of its own, not Home with a composer.
+    expect(screen.queryByRole("region", { name: "Home" })).not.toBeInTheDocument();
   });
 
   it("opens the host-scoped GitHub issue browser from the gated Issues row", async () => {

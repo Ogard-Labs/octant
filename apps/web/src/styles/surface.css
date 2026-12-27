@@ -693,9 +693,9 @@
 
 /* ── Welcome composer ──────────────────────────────────────────────────
    New thread is one column in Chat, Work and Code alike: the question, the
-   raised `.composer` directly under it, that mode's suggestions, and the foot
-   line at the pane's foot. One definition serves all three; the per-mode
-   adapters only decide which controls sit in the composer's strip. Once a
+   raised `.composer` directly under it with the line that says where and how
+   the thread runs, and nothing else to read. One definition serves all three;
+   the per-mode adapters only decide which controls sit on that line. Once a
    thread exists the composer is docked at the pane's foot, 12px above it, as
    before. */
 
@@ -704,9 +704,9 @@
    it can move it. The question once took the free height and put the composer
    at the foot until a list under it arrived, then rode it up about 200px
    (measured: 446px, 314px, 217px over 1.7s); with no list, a centred column
-   would still move whenever the window or the foot line changed. */
+   would still move whenever the window or the line under it changed. */
 .welcome {
-  --oct-welcome-top: max(min(8vh, 64px), 30vh - 48px);
+  --oct-welcome-top: max(min(8vh, 64px), round(34vh - 50px, 1px));
   container: new-thread / inline-size;
   display: flex;
   width: min(100% - var(--oct-thread-gutter), var(--oct-composer-width));
@@ -717,14 +717,24 @@
   min-height: 100%;
   padding-block: var(--oct-welcome-top) 12px;
   margin: 0 auto;
-  gap: var(--oct-space-4);
+  gap: var(--oct-space-6);
 }
 
+/* The heading always holds the room of its two lines and stands on its foot,
+   so the note a coordinator puts under the question lifts the question and
+   leaves the composer where it was. In whole pixels, as the column's top is:
+   on half of one the box's edge was drawn soft. */
 .welcome__heading {
   display: grid;
   flex: 0 0 auto;
+  align-content: end;
   justify-items: center;
   gap: var(--oct-space-2);
+  min-height: round(
+    up,
+    calc(var(--oct-text-title) * 1.2 + var(--oct-space-2) + var(--oct-text-sm) * 1.5),
+    2px
+  );
   text-align: center;
 }
 
@@ -741,124 +751,32 @@
   padding-top: calc(var(--oct-welcome-top) + var(--oct-pane-header-h));
 }
 
-/* A mode's suggested first prompts: one row of plain chips under the box,
-   centred on it. Cards with a glyph and a line each were four more boxes under
-   the box (maintainer request, 2026-12-03). Typed into, the composer no longer
-   takes a suggestion: Code's chips go out of sight and keep their room, so the
-   foot line never moves. */
-.start-suggestions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--oct-space-2);
-}
-
-.start-suggestions [data-variant="chip"] {
-  min-height: var(--oct-rail-button-h);
-  color: var(--oct-fg);
-  background-color: color-mix(in srgb, var(--oct-fg) 6%, var(--octant-workspace-base) 86%);
-}
-
-.start-suggestions [data-variant="chip"]:is(:hover, :focus-visible) {
-  background-color: color-mix(in srgb, var(--oct-fg) 10%, var(--octant-workspace-base) 86%);
-  color: var(--oct-fg-strong);
-}
-
-.start-suggestions [data-variant="chip"]:active {
-  background-color: color-mix(in srgb, var(--oct-fg) 14%, var(--octant-workspace-base) 86%);
-}
-
-.start-suggestions[data-away="true"] {
-  visibility: hidden;
-}
-
-/* New thread's foot line: what needs the person, what is working, and Home.
-   One height whatever it says, at the column's foot, so a count that comes or
-   goes moves nothing above it. The full run centres symmetrically beneath the
-   composer (maintainer decision, 2026-12-06); holding Home fixed on a 3-column
-   grid pushed the entire count run into the left half and left the right half
-   empty. On narrow columns the counts shorten gracefully while Home stays whole
-   at the end. */
+/* The way to the tour, at the page's foot until the person has taken it or put
+   it away. It takes the column's free height, so it moves nothing above it. */
 .new-thread-foot {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-width: 0;
-  height: var(--oct-composer-cell);
+  min-height: var(--oct-composer-cell);
   margin: auto 0 0;
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
-  line-height: var(--oct-composer-cell);
-  white-space: nowrap;
-}
-
-.new-thread-foot__counts {
-  min-width: 0;
-  flex: 0 1 auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.new-thread-foot__counts:empty {
-  display: none;
-}
-
-.new-thread-foot__count {
-  color: var(--oct-fg-strong);
-  font-weight: var(--oct-weight-medium);
-  font-variant-numeric: tabular-nums;
-}
-
-/* The link is the line's one cell tall, its recipe's border inside it: at
-   its own height the line's 28px of text and that 1px border made it 30px in
-   the 28px line, which then clipped the bottom off its focus edge. The line
-   clips nothing now; only the counts shorten. The link's inline room keeps
-   its inset edge off the letters and stands for the space after the last
-   count's dot, which the line's end drops. */
-.new-thread-foot__home {
-  flex: none;
-  height: var(--oct-composer-cell);
-  padding: 0 var(--oct-space-1);
-  font: inherit;
-}
-
-/* The one part that is as long as a person made it, so it gives way first. */
-.new-thread-foot__finished {
-  min-width: 0;
-  flex: 0 1 auto;
-}
-
-.new-thread-foot__finished > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 /* While the composer loads, New thread is drawn in its own outline: a bar for
    the question at its line's height, the box at its size (the composer's own
-   start-up classes), the strip's two ends in its own parts and the
-   suggestions' chips. */
+   start-up classes) and a bar at each end of the line under it. */
 .new-thread-loading__question {
   width: min(100%, 280px);
   height: calc(26 * var(--oct-text-step));
 }
 
-/* Each end's bar stands in a cell of the row's height, as the controls it
-   stands for do, so the row's parts are as tall as the real ones: 12px and
-   8px above and below make the row's 28px cell. */
+/* Each bar stands in a cell of the line's height, as the controls it stands
+   for do: 12px, and 8px above and below. */
 .new-thread-loading__chip {
   width: 72px;
   height: 12px;
-  margin-block: var(--oct-space-2);
-}
-
-.new-thread-loading__pill {
-  width: 104px;
-  height: round(2rem, 2px);
-}
-
-.welcome__mark {
-  margin-bottom: var(--oct-space-2);
-  color: var(--octant-text-primary);
+  margin: var(--oct-space-2);
 }
 
 .welcome__heading > .oct-title--hero {
@@ -1649,14 +1567,15 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
    without the wash's dark stain on the glass.
 
    The same glow holds every line of text the start screen sets straight on
-   the ground, in either material: where to begin, and the foot line's counts
-   and Home. Under Glass Strong, Ridges' full-strength dither ran straight
-   under the headers of the list that then stood under the composer
-   (maintainer request, 2026-11-29). Home's list stands on
+   the ground, in either material: the note under the question, the line under
+   the box and the way to the tour. Under Glass Strong, Ridges' full-strength
+   dither ran straight under the headers of the list that then stood under the
+   composer (maintainer request, 2026-11-29). Home's list stands on
    its own page, which hides the ground, and a Home with nothing to list keeps
-   the ground clear of its title and composer. Nothing else is covered, blurred
-   or recoloured: the ground keeps its strength around the letters. */
-.shell--app-backdrop.shell-frame :is(.welcome__question, .welcome__status, .new-thread-foot) {
+   the ground clear of its words. Nothing else is covered, blurred or
+   recoloured: the ground keeps its strength around the letters. */
+.shell--app-backdrop.shell-frame
+  :is(.welcome__question, .welcome__status, .composer-row[data-start], .new-thread-foot) {
   text-shadow:
     0 0 var(--oct-space-1) var(--octant-stage-page),
     0 0 var(--oct-space-3) var(--octant-stage-page);
@@ -1965,93 +1884,39 @@ html:not([data-octant-reduced-transparency="true"], [data-octant-increased-contr
 /* ── Home ──────────────────────────────────────────────────────────── */
 
 /* The outline and the loaded page use the same geometry: the greeting with the
-   counts under it, the composer, and the sections in their columns. */
+   counts under it, and the sections in their columns. */
 
-/* Home is read at a glance, so its two controls are quiet and how old the
-   page is says itself only when a read failed. */
+/* Home is read at a glance, so its two icon controls are quiet beside New
+   thread, and how old the page is says itself only when a read failed. */
 .home-page .surface-header__freshness:not([data-failed]) {
   display: none;
 }
 
-.home-page .surface-header__actions > button:not(:hover, :focus-visible) {
+.home-page .surface-header__actions > button[data-size="icon"]:not(:hover, :focus-visible) {
   color: var(--oct-meta);
+}
+
+/* The counts are a sentence, so they take the lines they need. In a narrow
+   window New thread is its mark alone, which leaves the greeting its name. */
+.home-page .surface-header__detail {
+  white-space: normal;
+}
+
+@container surface-head (width < 480px) {
+  .home-page .surface-header__actions > button > span {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 /* What stands under the header is laid out by the page's own width, never the
    window's. */
 .home-page > .surface__body > .surface__inner {
   container: home-page / inline-size;
-}
-
-/* The composer the workspace lends Home, as wide as the page's own column.
-   Its room is held at the size the empty composer has, so the sections under
-   it do not move when it arrives. */
-.home-composer {
-  --oct-thread-measure: 100%;
-  display: grid;
-  min-height: 89px;
-  align-content: start;
-  margin-bottom: var(--oct-space-8);
-}
-
-/* At a phone's width the composer's strip is two lines. */
-@container home-page (max-width: 440px) {
-  .home-composer {
-    min-height: 125px;
-  }
-}
-
-.home-composer .welcome {
-  width: 100%;
-  min-height: 0;
-  padding-block: 0;
-  gap: var(--oct-space-2);
-}
-
-.home-composer .welcome__heading {
-  justify-items: start;
-  text-align: start;
-}
-
-.home-composer .welcome__heading:empty {
-  display: none;
-}
-
-/* Prompts to try belong to a Home with nothing on it: the person's own work
-   stands under the box as soon as there is any. */
-.home-page:not(:has(> .surface__body .home-columns[data-quiet])) .start-suggestions {
-  display: none;
-}
-
-.home-composer .start-suggestions {
-  justify-content: start;
-}
-
-/* The header stands close over the box and the page fades out under it, so the
-   passing line above the box was cut through its words. Here it stands under
-   the box, where the pill does, in the room before the sections, and what the
-   page says there steps aside while it passes. */
-.home-composer .composer-progress {
-  top: 100%;
-  bottom: auto;
-}
-
-.home-composer .composer-progress__line {
-  padding-block: var(--oct-space-1) 0;
-}
-
-.home-composer .welcome:has(.composer-progress__line) > [role="status"] {
-  opacity: 0;
-}
-
-.home-composer__elsewhere {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--oct-space-2) var(--oct-space-3);
-  margin: 0;
-  color: var(--oct-fg-2);
-  font-size: var(--oct-text-sm);
 }
 
 /* The work, and beside it the plan's limits and the week's numbers, which go

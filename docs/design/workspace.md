@@ -1055,8 +1055,10 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
   dock's Workers section reads, so a worker this window cannot see is never
   listed, and it is offered only for a thread on this window's host.
 - **Worker cards.** In the coordinator's transcript, each worker it started
-  has a small card (title, model with that note, live state in the panel's words) at the end of the turn that was running when the host created the
-  worker, from host facts, never agent text. Clicking a card opens the worker.
+  has a small card (title, model with that note, live state in the panel's
+  words) at the end of the turn that was running when the host created the
+  worker, from host facts, never agent text. A card is as wide as its words and
+  never as wide as the composer. Clicking a card opens the worker.
   A worker the transcript cannot place (created before the first turn, or turns
   not loaded yet) is listed at the end of the transcript. A worker started from
   an approved proposal is placed by when the host created it, which is the

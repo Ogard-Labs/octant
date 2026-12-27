@@ -6,20 +6,10 @@ import {
   sendingTyped,
   withTypedSend,
 } from "@octant/client-runtime/typed-composer-text";
-import {
-  decodeThreadWorkingDirectory,
-  type CoordinatorBounds,
-  type CoordinatorWorkerLevel,
-  type ThreadWorkingFolderChoice,
-} from "@octant/contracts";
+import { decodeThreadWorkingDirectory, type ThreadWorkingFolderChoice } from "@octant/contracts";
 import { ApprovedWorkingFolderControl } from "../environment/ApprovedWorkingFolderControl";
-import {
-  COORDINATOR_BOUND_FIELDS,
-  COORDINATOR_WORKER_LEVELS,
-} from "../projects/coordinatorChoices";
 import { serverCodeThreadProviderGroups } from "../code/composer/serverCodeComposer";
 import { useDraftModelOptions } from "../providers/useDraftModelOptions";
-import { modelDisplayName } from "../providers/providerModelLabel";
 import type { AutoReview } from "../code/autoReview";
 import {
   NewTaskDraftsContext,
@@ -56,7 +46,6 @@ import {
 } from "@octant/contracts/projects";
 import { localHostDisplayName } from "@octant/client-runtime";
 import type { FolderBrowseClient } from "@octant/client-runtime/folder-browse-client";
-import type { NativeHarnessClient } from "@octant/client-runtime/native-harness-client";
 import type {
   PermissionPersistence,
   ProviderExecutionPolicy,
@@ -80,18 +69,13 @@ import { CreateFromControl } from "../composer/CreateFromControl";
 import { useLinearIssuesCreateAvailable } from "../linear/linearIssuesReadAhead";
 import {
   draftThreadModePresentation,
-  effectiveWorkerRoleSlot,
   resolveCodeNewThreadWorkspace,
-  WORKER_ROLE_NAMES,
-  WORKER_ROLE_ORDER,
-  workerRolesConfigured,
   type CreateHostViewScope,
   type ModelPickerSelection,
   type PickerGroup,
-  type WorkerRoles,
 } from "@octant/domain";
 import { defaultPermissionModeFor } from "@octant/domain/guardrail-policy";
-import { BookOpen, Bug, FileSearch, FlaskConical, Network, X } from "../ui/icons";
+import { X } from "../ui/icons";
 import {
   Suspense,
   useCallback,
@@ -102,12 +86,10 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
-  type ReactNode,
 } from "react";
 import { joinDefaultFolderDisplayPath } from "../settings/defaultFolderDisplay";
 import {
   CodeComposerAdapter,
-  type CodeComposerSuggestion,
   type CodeComposerSubmitInput,
 } from "../code/composer/CodeComposerAdapter";
 import { useWorktreeRemoteFacts } from "../code/composer/useWorktreeRemoteFacts";
@@ -121,11 +103,15 @@ import {
   type ComposerProjectEntry,
 } from "../projects/ComposerProjectSelector";
 import { isScratchProject } from "../projects/scratchProject";
-import { CoordinatorBoundsDialog, ProjectCreateDialog } from "./deferredSurfaces";
-import { DockModuleBoundary } from "./DockModuleBoundary";
+import { ProjectCreateDialog } from "./deferredSurfaces";
+import {
+  COORDINATOR_NOTE,
+  COORDINATOR_PLACEHOLDER,
+  CoordinatorOption,
+  type CoordinatorDraft,
+} from "./CoordinatorOption";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { ToolsOffDraftComposer, useToolsOffDraft } from "../composer/ToolsOffDraft";
-import { StartPlanUsageStrip } from "../usage/ComposerPlanUsage";
 import { ThreadComposer } from "../composer/ThreadComposer";
 import {
   useNewTaskComposerStash,
@@ -133,9 +119,7 @@ import {
 } from "../composer/useNewTaskComposerStash";
 import { ComposerVoiceButton } from "../voice/ComposerVoiceButton";
 import { HostSelector } from "./HostSelector";
-import { ChatStarterIdeas } from "../chat/ChatStarterIdeas";
 import { WelcomeHeading } from "../composer/WelcomeHeading";
-import { ComposerOnHomeContext, useStartPlaceholder } from "../home/homeComposerSlot";
 import type { OctantHostBridge } from "./hostBridge";
 import {
   serverCodeProjectFor,
@@ -146,7 +130,7 @@ import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { createTerminalSessionClient } from "@octant/client-runtime/terminal-session-client";
 import { TERMINAL_SESSION_TOOL_NAMES } from "../terminalSessions/terminalSessionsReadAhead";
 import { ComposerInput, type ComposerInputElement } from "../composer/ComposerInput";
-import { NewThreadFoot, type NewThreadFootProps } from "./NewThreadFoot";
+import { NewThreadFoot } from "./NewThreadFoot";
 import { DraftEnvironment } from "./DraftEnvironment";
 import { useComposerSendKeys } from "../composer/composerSendKey";
 import type { DraftStartStay } from "../composer/draftStartStay";
@@ -169,10 +153,12 @@ export interface DraftThreadWorkspaceProps {
   /** Opens the draft's branch choice on first draw — the branch-menu entry lands here. */
   readonly startFromOpen?: boolean;
   /**
-   * Present while this Code draft was opened with New coordinator. It applies
-   * only while that Project stays selected.
+   * Present while this Code draft's thread is to become a coordinator. It
+   * applies only while that Project stays selected.
    */
   readonly coordinator?: CoordinatorDraft;
+  /** Makes the draft a coordinator's, in this Code Project; absent where the window cannot. */
+  readonly onCoordinate?: (projectId: ProjectId) => void;
   readonly hosts?: ReadonlyArray<HostIdentity>;
   readonly selectedHostId?: HostId;
   readonly fixedHostId?: HostId;
@@ -293,12 +279,6 @@ export interface DraftThreadWorkspaceProps {
   readonly pendingMessage?: string;
   readonly onCancelFirstTurn?: () => void;
   /**
-   * The line at the column's foot: how many threads need the person, how many
-   * are working, and the way to Home. New thread lists no threads itself; Home
-   * does, one step away.
-   */
-  readonly foot?: NewThreadFootProps;
-  /**
    * Text handed over from elsewhere, such as a Canvas plan task, to start the
    * composer with. Nothing is created until the person sends it.
    */
@@ -325,53 +305,7 @@ export interface DraftThreadWorkspaceProps {
   };
 }
 
-/**
- * Ready-made first prompts for a Code thread. Four, because they stand on one
- * row of chips under the composer, each led by its mark as Chat's are. Each is a complete instruction the
- * agent can act on in any repository, so choosing one is a real start rather
- * than a label to finish; the chip's description is the instruction itself,
- * so nobody has to choose one to find out what it asks.
- */
-const CODE_SUGGESTIONS: ReadonlyArray<CodeComposerSuggestion> = [
-  {
-    id: "fix-failing-test",
-    label: "Fix a failing test",
-    icon: Bug,
-    prompt:
-      "Run the test suite, find the failing test, and fix the root cause without weakening the test.",
-  },
-  {
-    id: "add-tests",
-    label: "Add missing tests",
-    icon: FlaskConical,
-    prompt:
-      "Find the least-tested module that matters most and add focused tests for its observable behavior.",
-  },
-  {
-    id: "explain-codebase",
-    label: "Explain this codebase",
-    icon: BookOpen,
-    prompt:
-      "Explain how this repository is organised: entry points, main modules, how data flows, and how to run it.",
-  },
-  {
-    id: "review-changes",
-    label: "Review my changes",
-    icon: FileSearch,
-    prompt:
-      "Review the uncommitted changes on this branch for bugs, missing tests, and unclear code, and list what to fix.",
-  },
-];
-
 export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
-  // The thread about to start may choose its agents' model, as an open thread
-  // does. A coordinator's draft keeps none: its agents follow model roles.
-  const agentsChoice = useDraftAgentsChoice(
-    props.coordinator === undefined &&
-      (props.mode === "chat" || props.mode === "work" || props.mode === "code")
-      ? props.mode
-      : undefined,
-  );
   // A rejected path must survive the picker moving between Where and its own
   // chip. Otherwise hiding developer controls could submit the last valid path.
   const [folderChoice, setFolderChoice] = useState<{
@@ -395,6 +329,20 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
       props.onSelectUnfiled();
     }
   };
+  const coordinator =
+    props.mode === "code" &&
+    props.coordinator !== undefined &&
+    String(props.coordinator.projectId) === String(selectedProjectId)
+      ? props.coordinator
+      : undefined;
+  // The thread about to start may choose its agents' model, as an open thread
+  // does. A coordinator's draft keeps none: its agents follow model roles.
+  const agentsChoice = useDraftAgentsChoice(
+    coordinator === undefined &&
+      (props.mode === "chat" || props.mode === "work" || props.mode === "code")
+      ? props.mode
+      : undefined,
+  );
   useEffect(() => setLocalProjectId(props.projectId), [props.projectId]);
   const drafts = useContext(NewTaskDraftsContext);
   const draftScope = useContext(NewTaskDraftScopeContext);
@@ -638,6 +586,10 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     props.projectId === undefined ? undefined : props.projectName,
   );
   const [addFolderOpen, setAddFolderOpen] = useState(false);
+  // Where the Project's picker stood when its menu opened. It keeps that place
+  // until the menu closes: adding a Project from GitHub chooses the Project
+  // before its last step, and a picker that moved then took the menu with it.
+  const [pickerHeld, setPickerHeld] = useState<"line" | "question">();
   const projectFixedHostId =
     props.fixedHostId ??
     (props.projectId !== undefined
@@ -697,14 +649,12 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     props.mode === "code" &&
     props.codeScratchFolders === true &&
     props.codeDefaultFolderThreads !== false &&
-    props.coordinator === undefined &&
     props.onCreateCodeThread !== undefined;
   const scratchFolderEntry: ComposerProjectEntry | undefined =
     codeScratchFolders || (props.mode === "work" && props.workScratchFolders === true)
       ? { kind: "scratch-folder" }
       : undefined;
   const defaultFolderEntry =
-    props.coordinator === undefined &&
     scratchFolderEntry === undefined &&
     props.defaultFolder !== undefined &&
     props.onEnsureDefaultProject !== undefined
@@ -725,7 +675,6 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
   // A selected Project can be cleared without provisioning a folder. Choosing
   // the default folder on a blank draft still provisions it on the host.
   const canClearProject =
-    props.coordinator === undefined &&
     selectedProjectId !== undefined &&
     scratchFolderEntry === undefined &&
     (props.mode === "work" || (props.mode === "code" && props.codeDefaultFolderThreads === true));
@@ -881,8 +830,6 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     else props.onAttachFolder?.();
   }
 
-  const footNode = props.foot === undefined ? null : <NewThreadFoot {...props.foot} />;
-
   const renderWorkingFolder = (inline: boolean) =>
     workingFolder === undefined ? null : (
       <ApprovedWorkingFolderControl
@@ -909,41 +856,50 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
         section.models.some((model) => model.unavailableReason === undefined),
       ),
     );
-  const folderControl =
-    props.mode === "chat" || props.mode === "code" || props.mode === "work" ? (
-      <>
-        <ComposerProjectSelector
-          {...(props.creating === undefined ? {} : { disabled: props.creating })}
-          entries={projectEntries}
-          emphasize={hasCodeModel && selectedProjectId === undefined && !codeScratchFolders}
-          onAddFolder={addFolder}
-          {...(defaultFolderEntry?.disabled === true && props.onOpenCodeSettings !== undefined
-            ? { onOpenCodeSettings: props.onOpenCodeSettings }
-            : {})}
-          onSelect={(entry) => {
-            if (entry.kind === "saved-project" || entry.kind === "server-project") {
-              selectProject(entry.projectId);
-              setSelectedProjectLabel(entry.displayName);
-            } else if (entry.kind === "unfiled" || entry.kind === "scratch-folder") {
-              selectUnfiled();
-            } else if (
-              entry.kind === "default-folder" &&
-              props.onEnsureDefaultProject !== undefined &&
-              (props.mode === "work" || props.mode === "code")
-            ) {
-              void props.onEnsureDefaultProject(props.mode).then((ensured) => {
-                if (ensured === undefined) return;
-                selectProject(ensured.projectId);
-                setSelectedProjectLabel(ensured.name);
-              });
-            }
-          }}
-          {...(projectSelection === undefined ? {} : { selection: projectSelection })}
-          {...(githubProjectSource === undefined ? {} : { github: githubProjectSource })}
-        />
-        {props.mode === "code" ? null : renderWorkingFolder(false)}
-      </>
-    ) : null;
+  // A chosen Project stands in the question, its picker in the name's place,
+  // so the page says where the thread will start once. Until one is chosen the
+  // picker leads the line under the box.
+  const pickerPlace = pickerHeld ?? (selectedProjectName === undefined ? "line" : "question");
+  const projectPicker = (
+    <ComposerProjectSelector
+      {...(props.creating === undefined ? {} : { disabled: props.creating })}
+      entries={projectEntries}
+      emphasize={hasCodeModel && selectedProjectId === undefined && !codeScratchFolders}
+      onAddFolder={addFolder}
+      onOpenChange={(open) => setPickerHeld(open ? pickerPlace : undefined)}
+      {...(defaultFolderEntry?.disabled === true && props.onOpenCodeSettings !== undefined
+        ? { onOpenCodeSettings: props.onOpenCodeSettings }
+        : {})}
+      onSelect={(entry) => {
+        if (entry.kind === "saved-project" || entry.kind === "server-project") {
+          selectProject(entry.projectId);
+          setSelectedProjectLabel(entry.displayName);
+        } else if (entry.kind === "unfiled" || entry.kind === "scratch-folder") {
+          selectUnfiled();
+        } else if (
+          entry.kind === "default-folder" &&
+          props.onEnsureDefaultProject !== undefined &&
+          (props.mode === "work" || props.mode === "code")
+        ) {
+          void props.onEnsureDefaultProject(props.mode).then((ensured) => {
+            if (ensured === undefined) return;
+            selectProject(ensured.projectId);
+            setSelectedProjectLabel(ensured.name);
+          });
+        }
+      }}
+      presentation={pickerPlace}
+      {...(projectSelection === undefined ? {} : { selection: projectSelection })}
+      {...(githubProjectSource === undefined ? {} : { github: githubProjectSource })}
+    />
+  );
+  const projectQuestion = pickerPlace === "question" ? projectPicker : undefined;
+  const folderControl = (
+    <>
+      {pickerPlace === "line" ? projectPicker : null}
+      {props.mode === "code" ? null : renderWorkingFolder(false)}
+    </>
+  );
   const addFolderDialog = (
     <OctantDialogPresence>
       {addFolderOpen && props.onCreateProject !== undefined ? (
@@ -982,7 +938,6 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
   const toolsOff = useToolsOffDraft(
     props.mode === "code" &&
       selectedProjectId === undefined &&
-      props.coordinator === undefined &&
       props.todoSource === undefined &&
       createFromSelection === undefined &&
       props.onCreateCodeThread !== undefined,
@@ -1003,24 +958,20 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
         />
       );
     }
-    const coordinatorSettings =
-      props.coordinator === undefined ||
-      props.coordinator.onChoicesChange === undefined ||
-      String(props.coordinator.projectId) !== String(selectedProjectId) ? undefined : (
-        <CoordinatorDraftSettings
-          choices={props.coordinator.choices ?? {}}
-          onChoicesChange={props.coordinator.onChoicesChange}
-        >
-          {props.coordinator.modelRouting === undefined ||
-          selectedProject?.type !== "code" ? null : (
-            <CoordinatorDraftRouting
-              key={selectedProject.id}
-              {...props.coordinator.modelRouting}
-              groups={props.providerGroups}
-              project={selectedProject}
-            />
-          )}
-        </CoordinatorDraftSettings>
+    const { onCoordinate } = props;
+    // A coordinator is a Code Project's thread on this host, so the choice
+    // stands only where the window can start one there.
+    const startOptions =
+      selectedProject?.type !== "code" ||
+      props.onCreateCodeThread === undefined ||
+      (coordinator === undefined && onCoordinate === undefined) ? null : (
+        <CoordinatorOption
+          coordinator={coordinator}
+          disabled={props.creating === true}
+          groups={props.providerGroups}
+          onStart={() => onCoordinate?.(selectedProject.id)}
+          project={selectedProject}
+        />
       );
     const projectAvailable = selectedProject !== undefined || selectedServerProject !== undefined;
     // The access of the Project this draft names, whichever Project the window
@@ -1053,15 +1004,18 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
           : nextStep === undefined
             ? {}
             : { setupHint: nextStep })}
-        {...(projectAvailable && hasCodeModel ? { suggestions: CODE_SUGGESTIONS } : {})}
         {...(props.onCreateCodeThread !== undefined && props.codeStartsInBackground === true
           ? { startsInBackground: true }
           : {})}
-        {...(footNode === null ? {} : { foot: footNode })}
-        {...(coordinatorSettings === undefined ? {} : { afterComposer: coordinatorSettings })}
+        foot={<NewThreadFoot />}
+        projectQuestion={projectQuestion}
+        startOptions={startOptions}
+        {...(coordinator === undefined
+          ? {}
+          : { headingNote: COORDINATOR_NOTE, placeholder: COORDINATOR_PLACEHOLDER })}
         {...(promptRequest === undefined ? {} : { promptRequest })}
         {...hostSelectorBinding}
-        {...(props.coordinator === undefined &&
+        {...(coordinator === undefined &&
         selectedServerProject === undefined &&
         (selectedProject?.type === "code" || selectedProjectId === undefined)
           ? { draftProject: selectedProject?.type === "code" ? selectedProject : null }
@@ -1078,10 +1032,6 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
           : { baseRepository: connectedBaseRepository })}
         {...(props.branchName === undefined ? {} : { branchName: props.branchName })}
         {...(props.startFromOpen === true ? { startFromOpen: true } : {})}
-        {...(props.coordinator === undefined ||
-        String(props.coordinator.projectId) !== String(selectedProjectId)
-          ? {}
-          : { heading: <CoordinatorDraftHeading coordinator={props.coordinator} /> })}
         newThreadWorkspace={newThreadWorkspace}
         {...(worktreeRemoteFacts === undefined ? {} : { worktreeRemoteFacts })}
         defaultPermissionMode={defaultPermissionMode}
@@ -1199,7 +1149,8 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
           {...(props.startsInBackground === true ? { startsInBackground: true } : {})}
           {...(props.workScratchFolders === true ? { allowNoProject: true } : {})}
           {...(promptRequest === undefined ? {} : { promptRequest })}
-          {...(footNode === null ? {} : { foot: footNode })}
+          foot={<NewThreadFoot />}
+          projectQuestion={projectQuestion}
           {...hostSelectorBinding}
           {...(selectedProjectId === undefined ? {} : { projectId: selectedProjectId })}
           {...(selectedProjectName === undefined ? {} : { projectName: selectedProjectName })}
@@ -1333,8 +1284,6 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     props.selectedModelId,
   );
 
-  const presentation = draftThreadModePresentation(props.mode);
-  const placeholder = useStartPlaceholder(presentation.composerPlaceholder);
   const [prompt, setPrompt] = useNewTaskPrompt();
   const typedScope = useNewTaskTypedScope();
   const artifactRequest = useArtifactCommandRequest(typedScope);
@@ -1571,7 +1520,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
     <section aria-label="New thread" className="draft-thread">
       <div className="welcome">
         <div className="welcome__heading">
-          <WelcomeHeading />
+          <WelcomeHeading project={projectQuestion} projectName={selectedProjectName} />
         </div>
         <div className="composer-stack">
           <ThreadComposer
@@ -1664,7 +1613,7 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
                   atMenu.sync(event.currentTarget.value, event.currentTarget.selectionStart);
                 }}
                 onKeyDown={handleKeyDown}
-                placeholder={placeholder}
+                placeholder={draftThreadModePresentation(props.mode).composerPlaceholder}
                 ref={textareaRef}
                 value={prompt}
               />
@@ -1715,204 +1664,9 @@ export function DraftThreadWorkspace(props: DraftThreadWorkspaceProps) {
           />
         </div>
 
-        <ChatStarterIdeas
-          disabled={props.creating === true}
-          onChoose={(idea) => {
-            setPrompt(idea);
-            textareaRef.current?.focus();
-          }}
-        />
-        <StartPlanUsageStrip
-          providerInstanceId={
-            props.selectedProviderInstanceId === undefined
-              ? undefined
-              : String(props.selectedProviderInstanceId)
-          }
-        />
-        {footNode}
+        <NewThreadFoot />
       </div>
       {environment}
     </section>
   );
-}
-
-/**
- * The start screen's question for a draft opened with New coordinator. The
- * thread it starts becomes a coordinator before its first message
- * (docs/design/coordinator-threads.md), and the way back to an ordinary
- * thread stays one click away. Its settings sit under the composer
- * ({@link CoordinatorDraftSettings}): above it, a select and three number
- * fields came before the box the person types the work into.
- */
-function CoordinatorDraftHeading(props: { readonly coordinator: CoordinatorDraft }) {
-  // Home's title already asks what to build, so there a coordinator is one line
-  // over the box.
-  if (useContext(ComposerOnHomeContext)) {
-    return (
-      <p className="oct-row-detail welcome__status">
-        New coordinator: one thread plans the work and hands it to workers.{" "}
-        <OctantButton onClick={props.coordinator.onCancel} type="button" variant="link">
-          Start an ordinary thread instead
-        </OctantButton>
-      </p>
-    );
-  }
-  return (
-    <>
-      <Network aria-hidden="true" className="welcome__mark" size={24} />
-      <h1 className="oct-title oct-title--hero welcome__question">New coordinator</h1>
-      <p className="oct-row-detail welcome__status">
-        One thread plans the work and hands it to workers.
-      </p>
-      <p className="oct-row-detail welcome__status">
-        <OctantButton onClick={props.coordinator.onCancel} type="button" variant="link">
-          Start an ordinary thread instead
-        </OctantButton>
-      </p>
-    </>
-  );
-}
-
-/**
- * The New coordinator draft's settings under the composer, with
- * the defaults filled in, and Change… to edit them in the same dialog a
- * running coordinator's limits use, plus the workers' level.
- */
-function CoordinatorDraftSettings(props: {
-  readonly children: ReactNode;
-  readonly choices: CoordinatorDraftChoices;
-  readonly onChoicesChange: (choices: CoordinatorDraftChoices) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const { choices } = props;
-  const level =
-    COORDINATOR_WORKER_LEVELS.find((entry) => entry.level === choices.workerLevel) ??
-    COORDINATOR_WORKER_LEVELS[0];
-  const parts = [
-    ...(level === undefined ? [] : [level.summary]),
-    ...COORDINATOR_BOUND_FIELDS.map((field) =>
-      field.summary(choices.bounds?.[field.bound] ?? field.default),
-    ),
-  ];
-  return (
-    <div aria-label="Coordinator settings" role="group">
-      <div className="coordinator-draft-settings">
-        <span className="oct-row-detail">{parts.join(" · ")}</span>
-        <OctantButton onClick={() => setOpen(true)} size="sm" type="button" variant="link">
-          Change…
-        </OctantButton>
-      </div>
-      {props.children}
-      {open ? (
-        <DockModuleBoundary onClose={() => setOpen(false)}>
-          <Suspense fallback={null}>
-            <CoordinatorBoundsDialog
-              bounds={choices.bounds}
-              onClose={() => setOpen(false)}
-              onSave={(bounds, workerLevel) => {
-                props.onChoicesChange({
-                  ...(workerLevel?.level === undefined ? {} : { workerLevel: workerLevel.level }),
-                  ...(Object.keys(bounds).length === 0 ? {} : { bounds }),
-                });
-                setOpen(false);
-              }}
-              title="New coordinator"
-              workerLevel={{ level: choices.workerLevel }}
-            />
-          </Suspense>
-        </DockModuleBoundary>
-      ) : null}
-    </div>
-  );
-}
-
-interface CoordinatorModelRouting {
-  readonly client: Pick<NativeHarnessClient, "routing" | "projectRoutingState">;
-  readonly settingsOpen: boolean;
-  readonly onOpenSettings: () => void;
-  readonly onOpenProject: (project: ProjectSummary) => void;
-}
-
-function CoordinatorDraftRouting(
-  props: CoordinatorModelRouting & {
-    readonly groups: ReadonlyArray<PickerGroup>;
-    readonly project: ProjectSummary;
-  },
-) {
-  const { client, settingsOpen, project } = props;
-  const [roles, setRoles] = useState<WorkerRoles | null>();
-  useEffect(() => {
-    // Settings leaves the draft mounted. Read again when it closes.
-    if (settingsOpen) return;
-    const controller = new AbortController();
-    const { signal } = controller;
-    setRoles(undefined);
-    void Promise.all([client.routing(signal), client.projectRoutingState(project.id, signal)])
-      .then(([host, state]) => {
-        if (!signal.aborted)
-          setRoles({ host: host.configuration, project: state.override?.configuration });
-      })
-      .catch(() => {
-        if (!signal.aborted) setRoles(null);
-      });
-    return () => controller.abort();
-  }, [client, project.id, settingsOpen]);
-
-  // The host checks availability and chooses a model only when a worker starts.
-  const builder =
-    roles && workerRolesConfigured(roles)
-      ? effectiveWorkerRoleSlot(roles, "default")?.candidates[0]
-      : undefined;
-  const overrides = WORKER_ROLE_ORDER.filter((role) =>
-    roles?.project?.slots.some((slot) => String(slot.id) === role),
-  ).map((role) => WORKER_ROLE_NAMES[role]);
-  const source =
-    overrides.length === 0 ? "Settings" : `Project overrides Settings for ${overrides.join(", ")}`;
-  const summary =
-    roles === undefined
-      ? "Loading worker model routing…"
-      : roles === null
-        ? "Worker model routing is unavailable."
-        : builder === undefined
-          ? "Workers use the coordinator’s model by default."
-          : `Worker models vary by role · Builder prefers ${modelDisplayName(props.groups, builder)} · ${source}`;
-  return (
-    <div className="coordinator-draft-settings">
-      <span aria-live="polite" className="oct-row-detail">
-        {summary}
-      </span>
-      <OctantButton onClick={props.onOpenSettings} size="sm" type="button" variant="link">
-        Edit model routing
-      </OctantButton>
-      {builder !== undefined && overrides.length > 0 ? (
-        <OctantButton
-          onClick={() => props.onOpenProject(project)}
-          size="sm"
-          type="button"
-          variant="link"
-        >
-          Project overview → Models
-        </OctantButton>
-      ) : null}
-    </div>
-  );
-}
-
-/**
- * What a person may set while creating a coordinator: the level fixed for
- * its workers, which the host accepts only while the thread is made a
- * coordinator, and its wake, round and start bounds.
- */
-export interface CoordinatorDraftChoices {
-  readonly workerLevel?: CoordinatorWorkerLevel;
-  readonly bounds?: CoordinatorBounds;
-}
-
-/** A draft opened with New coordinator: its Project and the way back to an ordinary thread. */
-export interface CoordinatorDraft {
-  readonly projectId: ProjectId;
-  readonly onCancel: () => void;
-  readonly choices?: CoordinatorDraftChoices;
-  readonly modelRouting?: CoordinatorModelRouting;
-  readonly onChoicesChange?: (choices: CoordinatorDraftChoices) => void;
 }

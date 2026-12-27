@@ -48,7 +48,11 @@ describe("CodeWhereControl", () => {
 
     await user.click(chip());
     await user.click(screen.getByRole("radio", { name: /New worktree/ }));
-    expect(chip()).toHaveTextContent("New worktree · from main");
+    // Each fact behind its own mark, and one name for the control that says both.
+    const facts = Array.from(chip().querySelectorAll(".code-where__part"));
+    expect(facts.map((fact) => fact.textContent)).toEqual(["New worktree", "From main"]);
+    expect(facts.every((fact) => fact.querySelector("svg") !== null)).toBe(true);
+    expect(chip()).toHaveAccessibleName("Where this thread works: New worktree · from main");
   });
 
   it("is a plain menu: the two choices, the branch, the subfolder, and Remember", async () => {
@@ -152,7 +156,8 @@ describe("CodeWhereControl", () => {
         subfolderValid={false}
       />,
     );
-    expect(chip()).toHaveTextContent("subfolder not usable");
+    expect(chip()).toHaveTextContent("Subfolder not usable");
+    expect(chip()).toHaveAccessibleName(/subfolder not usable$/);
     await user.click(chip());
     const row = screen.getByRole("button", { name: /^Subfolder/ });
     expect(row).toHaveTextContent("Not usable");

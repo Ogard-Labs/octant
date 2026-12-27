@@ -1,10 +1,8 @@
 import { chordFromEvent, isShadowedKeybinding, sameChord } from "@octant/domain";
 import { useContext, useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { useKeybindings } from "../keybindings/useKeybindings";
 import { isApplePlatform } from "../platform";
 import { OctantAlert } from "../ui/base/OctantAlert";
-import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { SavedDraftsDialog } from "./SavedDraftsDialog";
 import { Archive, Bookmark, Trash2 } from "../ui/icons";
@@ -39,7 +37,6 @@ export function ComposerStashActions(props: ComposerStashControlsProps) {
       key={composerStashRecoveryKey(location)}
       reconcilePurges={scope?.reconcilePurges}
       surface={props.surface}
-      draftTools={props.draftTools}
     />
   );
 }
@@ -143,41 +140,6 @@ function BoundComposerStashActions(
           {stash.notice.text}
         </OctantAlert>
       )}
-      {/* One button before the microphone. While there is nothing to keep it
-          opens what was kept before; once something is written it keeps that.
-          Both are in the plus menu whichever of them stands here. */}
-      {props.draftTools &&
-        createPortal(
-          hasContent ? (
-            <OctantButton
-              aria-label="Save draft"
-              disabled={save.disabled}
-              key="save"
-              onClick={save.onSelect}
-              size="icon"
-              title={binding.unavailable ?? "Save draft and clear the composer"}
-              type="button"
-              variant="ghost"
-            >
-              <Archive aria-hidden="true" size={16} />
-            </OctantButton>
-          ) : (
-            <OctantButton
-              aria-haspopup="dialog"
-              aria-label="Saved drafts"
-              disabled={browse.disabled}
-              key="browse"
-              onClick={browse.onSelect}
-              size="icon"
-              title="Saved drafts"
-              type="button"
-              variant="ghost"
-            >
-              <Bookmark aria-hidden="true" size={16} />
-            </OctantButton>
-          ),
-          props.draftTools,
-        )}
       {confirmingDiscard ? (
         <OctantConfirmDialog
           confirmLabel="Discard draft"
