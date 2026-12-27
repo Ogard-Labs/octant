@@ -16,8 +16,10 @@ import { ListRow, ListSection } from "../ui/NativeChrome";
 import { Text, TextInput } from "../ui/Text";
 import { ToolButton } from "../ui/ToolButton";
 import { FOLDER_COLOUR_LABELS, FOLDER_ICONS, folderHue, FolderMark } from "./FolderMark";
-import { folderNameKey, type PhoneFolder } from "./threadFolders";
+import { folderNameKey, type FolderPart, type PhoneFolder } from "./threadFolders";
 import { useThreadFolders, type FolderChange } from "./useThreadFolders";
+
+const shareKey = ({ hostId, folder }: FolderPart) => `${hostId}:${folder.id}`;
 
 /** A folder's name, icon and colour, whether it is pinned, and its deletion. */
 export function FolderSheet(props: { readonly folder: PhoneFolder; readonly onClose: () => void }) {
@@ -31,9 +33,17 @@ export function FolderSheet(props: { readonly folder: PhoneFolder; readonly onCl
   const [icon, setIcon] = useState(folder.icon);
   const [colour, setColour] = useState(folder.colour);
   const typed = name.trim();
+  // The folder's shares as they stand now. One computer may have taken a new
+  // name, or let the folder go, while another refused, and the person tries again.
+  const own = new Set(folder.parts.map(shareKey));
+  const parts = current.folders
+    .flatMap((entry) => entry.parts)
+    .filter((part) => own.has(shareKey(part)));
   // Two folders of one name would show as one here and stay two on a computer.
   const taken = current.folders.some(
-    (entry) => entry.key !== folder.key && folderNameKey(entry.name) === folderNameKey(typed),
+    (entry) =>
+      folderNameKey(entry.name) === folderNameKey(typed) &&
+      entry.parts.some((part) => !own.has(shareKey(part))),
   );
   const edited = typed !== folder.name || icon !== folder.icon || colour !== folder.colour;
   const label = formatScreenshotSafeLabel(folder.name);
@@ -42,7 +52,7 @@ export function FolderSheet(props: { readonly folder: PhoneFolder; readonly onCl
     if (busy) return;
     setBusy(true);
     setFailure(undefined);
-    const failed = await change(folder, wanted);
+    const failed = await change({ ...folder, parts }, wanted);
     setBusy(false);
     if (failed !== undefined) {
       hapticFailure();

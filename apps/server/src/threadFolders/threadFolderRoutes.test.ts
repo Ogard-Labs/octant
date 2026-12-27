@@ -174,6 +174,27 @@ describe("thread folder routes", () => {
         { kind: "remote-device", actorId: DEVICE, deviceId: DEVICE },
       ]);
 
+      // A rule files threads the person never touched, so it is set at the computer.
+      const rule = { ...DEFAULT_THREAD_FOLDER_RULE, enabled: true };
+      const { folders } = (await made?.json()) as { folders: ReadonlyArray<{ id: string }> };
+      for (const command of [
+        { ...make, name: "Ruled", rule },
+        {
+          kind: "save-folder-rule",
+          mode: "code",
+          folderId: folders[0]?.id,
+          rule,
+          applyToExisting: true,
+        },
+      ]) {
+        const refused = await fixture.fromDevice(
+          "host-person",
+          "/api/thread-folders/commands",
+          command,
+        );
+        expect(refused?.status).toBe(403);
+      }
+
       for (const admittedBy of ["hub-roster", undefined] as const) {
         const list = await fixture.fromDevice(admittedBy, "/api/thread-folders?mode=code");
         expect(list?.status).toBe(403);

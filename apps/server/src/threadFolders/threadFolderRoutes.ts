@@ -5,6 +5,7 @@ import {
   decodeThreadFolderRelatedSuggestionsRequest,
   decodeThreadFolderRulePreviewRequest,
   decodeThreadFolderUndoRequest,
+  type ThreadFolderCommand,
 } from "@octant/contracts/thread-folders";
 import { Schema } from "effect";
 import { principalActsAsHostPerson } from "../clientPrincipal";
@@ -17,6 +18,11 @@ import { ThreadFolderServiceError, type ThreadFolderServiceApi } from "./threadF
 const METHODS = "GET, POST, OPTIONS";
 const HEADERS = "content-type, x-octant-window-capability";
 const isMode = Schema.is(OctantMode);
+
+/** A rule files threads the person never touched, so no device sets one. */
+const setsFolderRule = (command: ThreadFolderCommand): boolean =>
+  command.kind === "save-folder-rule" ||
+  (command.kind === "create-folder" && command.rule !== undefined);
 
 export interface ThreadFolderRouteDependencies {
   readonly service: ThreadFolderServiceApi;
@@ -185,6 +191,15 @@ export function createThreadFolderRouteHandler(dependencies: ThreadFolderRouteDe
             "invalid",
             "Thread folder command is invalid.",
             400,
+            origin,
+            allowedHttpOrigin,
+          );
+        }
+        if (principal.kind === "remote-device" && setsFolderRule(command)) {
+          return failure(
+            "unauthorized",
+            "Folder rules are set at the computer that keeps the folders.",
+            403,
             origin,
             allowedHttpOrigin,
           );

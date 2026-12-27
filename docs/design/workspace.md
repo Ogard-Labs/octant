@@ -1291,8 +1291,9 @@ Saved folders, memberships, rules and the two choices stay on disk.
 - **On the phone:** The person's own paired phone reads the folders, files
   threads and changes folders on the computers that keep them. The host
   journals each change as that device's and answers no other paired device:
-  folder names and what is in them are the person's own. Folder rules, agent
-  proposals and their undo stay on the computer. A computer keeps folders
+  folder names and what is in them are the person's own. A folder rule is set at
+  the computer, which refuses one from any device. Agent proposals and their
+  undo stay there too. A computer keeps folders
   apart for each kind, and the phone lists every kind from every computer, so
   it shows folders of one name as one. Filing a thread where its computer, or
   its kind there, has no such folder makes one with the same name, icon and

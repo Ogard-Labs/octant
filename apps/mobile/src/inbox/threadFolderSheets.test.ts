@@ -18,9 +18,18 @@ import {
 
 const state = vi.hoisted(() => {
   Object.assign(globalThis, { __DEV__: true, IS_REACT_ACT_ENVIRONMENT: true });
-  return { own: [] as unknown[], hosts: [] as unknown[], confirm: true };
+  return {
+    own: [] as unknown[],
+    /** With those asleep; the same as `own` until a test puts one to sleep. */
+    held: [] as unknown[],
+    hosts: [] as unknown[],
+    confirm: true,
+  };
 });
-vi.mock("./useOwnComputers", () => ({ useOwnComputers: () => state.own }));
+vi.mock("./useOwnComputers", () => ({
+  useOwnComputers: (options?: { readonly asleep?: boolean }) =>
+    options?.asleep === true ? state.held : state.own,
+}));
 vi.mock("../session/MobileSessionContext", () => ({
   useMobileSession: () => ({ hosts: state.hosts }),
 }));
@@ -65,8 +74,8 @@ const row = (
   freshness: "2026-12-17T10:00:00.000Z",
 });
 
-/** A sample computer; `refuses` turns every change down. */
-function computer(hostId: string, options: { readonly refuses?: boolean } = {}) {
+/** A sample computer; while `refuses` it turns every change down. */
+function computer(hostId: string, options: { refuses?: boolean } = {}) {
   let settings = { ...defaultShellSettings(), threadFoldersEnabled: true };
   const answer = createMockThreadFolders({
     clock: sampleClock(),
@@ -133,6 +142,7 @@ const launch = () => {
 
 async function pair(...computers: ReadonlyArray<ReturnType<typeof computer>>) {
   state.own = [...computers];
+  state.held = state.own;
   state.hosts = computers.map(({ hostId }) => ({ hostId, label: `My ${hostId}` }));
   await show();
 }
@@ -228,6 +238,38 @@ describe("a folder's own sheet", () => {
     expect(find("mobile-folder-save")?.getAttribute("aria-disabled")).toBe("true");
   });
 
+  it("tries a half-done rename and a half-done deletion again until every computer took it", async () => {
+    const asked = { refuses: true };
+    const [studio, laptop] = [computer("studio"), computer("laptop", asked)];
+    await pair(studio, laptop);
+    await openFolder();
+    await type("mobile-folder-name", "Spring launch");
+    await press("mobile-folder-save");
+    // The computer that refused is named, though the other has the new name by now.
+    expect(named().toSorted()).toEqual(["Launch week", "Spring launch"]);
+    expect(find("mobile-folder-failure")?.textContent).toMatch(/^My laptop: /);
+    asked.refuses = false;
+    await press("mobile-folder-save");
+    expect(named()).toEqual(["Spring launch"]);
+    expect(onClose).toHaveBeenCalled();
+
+    const [spring] = folders.current.folders;
+    if (spring === undefined) throw new Error("No folder");
+    await show();
+    onClose.mockReset();
+    asked.refuses = true;
+    await show(createElement(FolderSheet, { folder: spring, onClose }));
+    await press("mobile-folder-delete");
+    expect(find("mobile-folder-failure")?.textContent).toMatch(/^My laptop: /);
+    studio.commands.length = 0;
+    asked.refuses = false;
+    await press("mobile-folder-delete");
+    // The computer that already let it go is not asked again.
+    expect(studio.commands).toEqual([]);
+    expect(named()).toEqual([]);
+    expect(onClose).toHaveBeenCalled();
+  });
+
   it("pins it, and deletes it only once the person confirms, leaving its threads in no folder", async () => {
     const studio = computer("studio");
     await pair(studio);
@@ -257,4 +299,24 @@ it("turns folders off on one computer and leaves the other's", async () => {
   ]);
   expect(folders.canFile(row(LOOSE, "code"))).toBe(true);
   expect(folders.canFile(row(LOOSE, "code", "laptop"))).toBe(false);
+});
+
+it("keeps a sleeping computer's folders in the list, and drops an unpaired one's", async () => {
+  const [studio, laptop] = [computer("studio"), computer("laptop")];
+  await pair(studio, laptop);
+  const onLaptop = row(CODE, "code", "laptop");
+  state.own = [studio];
+  await show();
+  expect(folders.current.folderOf(onLaptop)).toBe(launch());
+  expect(folders.canFile(onLaptop)).toBe(false);
+  expect(folders.computers.map(({ hostId }) => hostId)).toEqual(["studio"]);
+  state.own = [];
+  await show();
+  expect(folders.on).toBe(true);
+  state.held = [studio];
+  await show();
+  expect(folders.current.folderOf(onLaptop)).toBeUndefined();
+  state.held = [];
+  await show();
+  expect(folders.on).toBe(false);
 });

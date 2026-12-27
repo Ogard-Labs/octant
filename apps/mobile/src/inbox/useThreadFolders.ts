@@ -39,7 +39,7 @@ export type FolderChange =
   | { readonly kind: "delete" };
 
 export interface ThreadFolders {
-  /** The person's own computers that answered, each with its switch. */
+  /** The person's own computers that answer now, each with its switch. */
   readonly computers: ReadonlyArray<{
     readonly hostId: string;
     readonly label: string;
@@ -104,6 +104,8 @@ function commandFor(change: FolderChange, part: PhoneFolder["parts"][number]): T
 export function usePairedThreadFolders(): ThreadFolders {
   const { hosts } = useMobileSession();
   const own = useOwnComputers();
+  // A computer that goes to sleep keeps its folders in the list, as its threads stay in it.
+  const held = useOwnComputers({ asleep: true });
   const [known, setKnown] = useState<Known>(new Map());
   const load = useCallback(
     () =>
@@ -121,24 +123,32 @@ export function usePairedThreadFolders(): ThreadFolders {
   });
   useEffect(() => {
     setKnown((current) => {
-      const next = new Map([...current].filter(([transport]) => own.includes(transport)));
+      const next = new Map(current);
       for (const { transport, answer } of value ?? []) {
-        if (own.includes(transport) && answer.status !== "unavailable") next.set(transport, answer);
+        if (answer.status !== "unavailable") next.set(transport, answer);
       }
       return next;
     });
-  }, [value, own]);
+  }, [value]);
+  useEffect(() => {
+    setKnown((current) =>
+      [...current.keys()].every((transport) => held.includes(transport))
+        ? current
+        : new Map([...current].filter(([transport]) => held.includes(transport))),
+    );
+  }, [held, known]);
 
   const current = useMemo(
     () =>
       phoneFolders(
-        own.flatMap((transport) => {
+        held.flatMap((transport) => {
           const answer = known.get(transport);
           return answer?.status === "on" ? [{ hostId: transport.hostId, lists: answer.lists }] : [];
         }),
       ),
-    [own, known],
+    [held, known],
   );
+  const anyOn = held.some((transport) => known.get(transport)?.status === "on");
   const computers = useMemo(
     () =>
       own.flatMap((transport) => {
@@ -207,7 +217,7 @@ export function usePairedThreadFolders(): ThreadFolders {
     const on = new Set(computers.filter((entry) => entry.on).map((entry) => entry.hostId));
     return {
       computers,
-      on: on.size > 0,
+      on: anyOn,
       current,
       canFile: (row) => on.has(row.hostId) && !row.toolsOff && row.status !== "archived",
       file: (rows, choice) =>
@@ -237,5 +247,5 @@ export function usePairedThreadFolders(): ThreadFolders {
         }
       },
     };
-  }, [own, hosts, computers, current, reload]);
+  }, [own, hosts, computers, current, anyOn, reload]);
 }
