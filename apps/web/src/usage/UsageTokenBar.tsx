@@ -67,8 +67,10 @@ export function UsageTokenBar(props: { readonly totals: LocalUsageHistoryTokenTo
           <li key={part.key}>
             <span className="provider-history__token-swatch" data-token={part.key} aria-hidden />
             <span>{part.label}</span>
-            <strong>{part.value === undefined ? "Unavailable" : compactTokens(part.value)}</strong>
-            {/* The host withholds a partly measured total, so the count stands alone. */}
+            {part.value === undefined ? null : <strong>{compactTokens(part.value)}</strong>}
+            {/* The host withholds a partly measured total, so the count stands
+                alone. A figure nobody has is said in the legend's own ink: at
+                the figures' size "Unavailable" was the largest word here. */}
             {part.coverage !== undefined &&
             part.coverage.measured > 0 &&
             part.coverage.measured < part.coverage.total ? (
@@ -76,6 +78,8 @@ export function UsageTokenBar(props: { readonly totals: LocalUsageHistoryTokenTo
                 {part.coverage.measured.toLocaleString("en")} of{" "}
                 {part.coverage.total.toLocaleString("en")} requests measured
               </small>
+            ) : part.value === undefined ? (
+              <small>Not reported</small>
             ) : null}
           </li>
         ))}

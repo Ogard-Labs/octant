@@ -37,6 +37,12 @@ import { useSidebarDrawerViewport } from "./useShellPresentation";
  * keeps the width the placement rules measured for it. */
 const UNPINNED_CARD_INSET = 8;
 
+/** The least room between the conversation and a card in the margin beside it. */
+const MARGIN_CARD_GAP = 24;
+
+/** What stands at a thread's foot, as wide as the conversation over it. */
+const CONVERSATION_FOOT = ".thread-composer, .composer-notices--alone";
+
 const paneOf = (card: HTMLElement): Element | null => card.closest(".workspace-pane");
 
 /** The surfaces that show a thread itself, which the Back row calls "thread". */
@@ -90,6 +96,54 @@ function usePaneFits(host: HTMLElement | null, minimum: number) {
 }
 
 /**
+ * Whether the empty margin beside a centred conversation holds the card. It is
+ * read from the conversation's width, which is the same with and without a
+ * column beside it wherever the margin is this wide, so the answer never turns
+ * on the place the card has. A pane with another page in the thread's place
+ * shows no conversation, and has no margin to lend.
+ */
+function useMarginHolds(host: HTMLElement | null, room: number, active: boolean) {
+  const pane = active ? (host?.closest(".workspace-pane") ?? null) : null;
+  const [holds, setHolds] = useState(false);
+  useLayoutEffect(() => {
+    if (pane === null) {
+      setHolds(false);
+      return;
+    }
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      const width = pane.getBoundingClientRect().width;
+      if (width === 0) return;
+      const conversation = Math.max(
+        0,
+        ...Array.from(
+          pane.querySelectorAll(CONVERSATION_FOOT),
+          (foot) => foot.getBoundingClientRect().width,
+        ),
+      );
+      setHolds(conversation > 0 && (width - conversation) / 2 >= room);
+    };
+    const schedule = () => {
+      if (frame === 0) frame = requestAnimationFrame(measure);
+    };
+    measure();
+    const resize = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(schedule);
+    resize?.observe(pane);
+    // The conversation can arrive after the card, and another page can take its place.
+    const mutations =
+      typeof MutationObserver === "undefined" ? undefined : new MutationObserver(schedule);
+    mutations?.observe(pane, { childList: true, subtree: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      resize?.disconnect();
+      mutations?.disconnect();
+    };
+  }, [pane, room]);
+  return holds;
+}
+
+/**
  * How Environment stands to the side panel: apart from it, in its empty column
  * while the thread's pane has room of its own ("lent"), or in place of the
  * tools because the pane has none ("covering").
@@ -112,9 +166,10 @@ export interface FloatingEnvironmentProps {
 /**
  * Environment's card, under a header that names it and holds Pin and Close
  * wherever the card stands, so neither ever moves. Unpinned it is only as tall
- * as what it holds. Beside the thread it keeps a track of its own; while the
- * side panel holds a tool it floats over the thread instead, which keeps its
- * width. Pinned it is a column of the pane.
+ * as what it holds. It floats in the margin beside the conversation where that
+ * holds it, so opening it moves nothing, and has a track of its own where it
+ * does not. While the side panel holds a tool it floats over the thread, which
+ * keeps its width. Pinned it is a column of the pane.
  * Pin and Close stay mounted outside the scroll area while the thread's
  * details arrive or change, so they keep the keyboard and stay within reach on
  * a short pane.
@@ -148,7 +203,20 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
   // so the card floats over it there. A pin asks for the column by name.
   const floats =
     canPin && !maximized && props.tools !== undefined && !lendsPicker && !(pinned && fits);
-  const placement = useTools ? "tools" : floats ? "over" : fits ? "column" : "thread";
+  const margin = useMarginHolds(
+    host,
+    inspector + MARGIN_CARD_GAP,
+    canPin && !pinnedHere && !useTools && !floats && fits,
+  );
+  const placement = useTools
+    ? "tools"
+    : floats
+      ? "over"
+      : margin
+        ? "margin"
+        : fits
+          ? "column"
+          : "thread";
   const stand: EnvironmentStand = !useTools ? "apart" : canPin && fits ? "lent" : "covering";
   const { onStand } = props;
   useLayoutEffect(() => {
@@ -162,14 +230,15 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
     placement === "thread" && host?.classList.contains("workspace-pane__environment") === true;
   // The thread's live cards float in the corner this card takes: the pane says
   // how much of it is taken, and they stand beside it (styles.css).
+  const overThread = floats || placement === "margin";
   useLayoutEffect(() => {
-    const pane = floats ? host?.closest<HTMLElement>(".workspace-pane") : null;
+    const pane = overThread ? host?.closest<HTMLElement>(".workspace-pane") : null;
     if (!pane) return;
     pane.style.setProperty("--octant-environment-over-width", `${String(inspector)}px`);
     return () => {
       pane.style.removeProperty("--octant-environment-over-width");
     };
-  }, [floats, host, inspector]);
+  }, [overThread, host, inspector]);
   const phone = useSidebarDrawerViewport();
   const cardRef = useRef<HTMLElement | null>(null);
   const clearance = useComposerClearance(cardRef, sheet || floats, paneOf);
@@ -205,7 +274,7 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
     // Only the view that takes the thread's place has a Back row. Elsewhere
     // Close takes focus. Beside the thread, and floating over it, the card
     // leaves focus where the person has it.
-    const beside = placement === "column" || placement === "over";
+    const beside = placement === "column" || placement === "margin" || placement === "over";
     if (!maximized && !beside)
       (back.current ?? closeButton.current)?.focus({ preventScroll: true });
     // A resize can remove Back while it holds focus. Keep Escape available.
@@ -263,7 +332,7 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
   }, [card, host, pinnedHere, placement, maximized]);
 
   // The unpinned card ends on a row of its own: what the thread can be given.
-  const footed = floats || (placement === "column" && !pinnedHere);
+  const footed = overThread || (placement === "column" && !pinnedHere);
   const pinLabel = pinnedHere ? "Unpin Environment" : "Pin Environment to thread";
   const note =
     props.note === undefined ? null : <p className="floating-environment__note">{props.note}</p>;
@@ -271,7 +340,7 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
   // Browser picture-in-picture cards dock, always in view: inside the pinned
   // column, under its sections, and under the unpinned card at its width.
   const pictures =
-    canPin && placement === "column" ? (
+    canPin && (placement === "column" || placement === "margin") ? (
       <div
         className="floating-environment__pictures"
         ref={holdEnvironmentPictureSlot}

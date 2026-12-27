@@ -58,6 +58,10 @@
   color: var(--oct-muted);
   font-size: var(--oct-type-meta);
 }
+/* A line that is said keeps clear of the heading under it. */
+.provider-history__content:has(> .provider-history__status:not(:empty)) {
+  padding-top: calc(var(--oct-space-12) + var(--oct-space-3));
+}
 .provider-history__overview {
   display: grid;
   grid-template-columns: minmax(17rem, 1fr) minmax(0, 1.6fr);
@@ -328,6 +332,7 @@
 .provider-history__tokens ul {
   display: flex;
   flex-wrap: wrap;
+  align-items: baseline;
   gap: var(--oct-space-2) var(--oct-space-5);
   margin: 0;
   padding: 0;
@@ -511,6 +516,14 @@
 }
 .settings-view .provider-history__totals {
   grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+/* Four totals before the token bar, which is what is left without prices, are
+   one row: three and a stray one left most of a second row empty. */
+@container settings-content (min-width: 781px) {
+  .settings-view
+    .provider-history__totals:has(> .provider-history__tokens:nth-child(5):last-child) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 /* The toolbar's last control ends on the rows' control edge, as every Settings

@@ -1,9 +1,9 @@
-Technical preview
+A calmer Octant
 
-- Work and Code: chats and folder work in Work, repositories in Code, each
-  with its own Projects and threads.
-- Several providers behind the same threads: Claude Code, Codex, the Octant
-  Harness and other agents.
-- Tools beside the thread: Terminal, Review, Browser and Files.
-- Guardrails on by default: setup asks which mode new threads start in.
-- Signed updates: Octant never replaces itself until you relaunch.
+- Environment is a card beside the thread. Pin it to keep it open; the thread
+  keeps its full width.
+- The live Browser card shows the page you last looked at, with other pages
+  stacked behind it.
+- A Private page you open stays until you close it.
+- Search shows what follows a match, also in long answers.
+- Working, Snoozed and Settled stay at the foot of the sidebar.

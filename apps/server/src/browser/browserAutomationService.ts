@@ -346,6 +346,8 @@ interface OwnedContext {
    * first server's session.
    */
   dedicated: boolean;
+  /** The person opened the page at a window of this computer. See `staysOpen`. */
+  openedByPerson: boolean;
   readonly action: ToolActionRequest;
   readonly abort: AbortController;
   actionTail: Promise<void>;
@@ -849,6 +851,11 @@ export class BrowserAutomationService {
       agentRecordingNotKept: undefined,
       pageRecorded: false,
       dedicated,
+      openedByPerson:
+        input.openedByPerson === true &&
+        input.profileCaller === undefined &&
+        this.#executionOwner === undefined &&
+        !this.#isUnattendedScope(input.windowId, input.threadId),
       action: input.action,
       abort: new AbortController(),
       actionTail: Promise.resolve(),
@@ -1179,6 +1186,7 @@ export class BrowserAutomationService {
           persist();
           input.bind(replacement.record.contextId, replacement.record.authority);
           replacement.dedicated = false;
+          replacement.openedByPerson = previous.openedByPerson;
           // A page the person opened is still the person's open page in the new
           // profile: record the replacement and end the old record, which the
           // switch superseded rather than the person closing.
@@ -4959,6 +4967,16 @@ export class BrowserAutomationService {
       owned.cancelExpiry = undefined;
       return;
     }
+    if (staysOpen(owned)) {
+      // No deadline, but the thread's authority can still end without a call
+      // on the page, which an idle deadline used to clean up after.
+      owned.cancelExpiry?.();
+      owned.cancelExpiry = this.#schedule(owned.record.policy.sessionTimeoutMs, () => {
+        if (this.#authorityIsActive(owned)) this.#scheduleExpiry(owned);
+        else this.#revokeAuthority(owned);
+      });
+      return;
+    }
     const deadline = browserContextExpiresAt(owned.record, {
       lastActivityAt: owned.lastActivityAt,
       ...(owned.keptUntil === undefined ? {} : { keptUntil: owned.keptUntil }),
@@ -5014,6 +5032,7 @@ export class BrowserAutomationService {
   }
 
   #expired(owned: OwnedContext): boolean {
+    if (staysOpen(owned)) return false;
     // A page handed to the person for a sign-in the agent asked for lives as
     // long as that card waits, and the card has no expiry.
     if (owned.waitingForPerson === "sign-in" || owned.waitingAsks > 0) return false;
@@ -5489,6 +5508,19 @@ function expiredSnapshot(
   };
 }
 
+/**
+ * A Private page the person opened at this computer stays until they close it:
+ * what it holds is kept nowhere else, so an idle deadline threw away a page
+ * they had only stopped looking at.
+ */
+function staysOpen(owned: OwnedContext): boolean {
+  return (
+    owned.openedByPerson &&
+    owned.record.state === "active" &&
+    storedBrowserProfile(owned.record.policy.profile) === undefined
+  );
+}
+
 function snapshot(owned: OwnedContext): BrowserAutomationSnapshot {
   return {
     status: owned.status,
@@ -5498,6 +5530,7 @@ function snapshot(owned: OwnedContext): BrowserAutomationSnapshot {
     evidence: [...owned.evidence],
     ...(owned.failure === undefined ? {} : { failure: owned.failure }),
     ...(owned.waitingForPerson === undefined ? {} : { waitingForPerson: owned.waitingForPerson }),
+    ...(staysOpen(owned) ? { staysOpen: true as const } : {}),
     ...(owned.remoteHolder === undefined ? {} : { remoteHolder: owned.remoteHolder }),
     ...(owned.recording === undefined
       ? {}

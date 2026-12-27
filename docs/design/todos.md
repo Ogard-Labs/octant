@@ -276,8 +276,9 @@ A to-do may be started again; each start adds a link.
   "Reset filters" clears them. The filter is held by the open page.
 - **Rows.** 48px: a round check and the title, and at the row's end its tags,
   its Projects and, once started, how far the newest thread has come, which
-  opens that thread. A narrow column puts the tags and Projects under the
-  title. Start (Start again for a started to-do, Tick off once its thread is
+  opens that thread. The Projects stand in one 152px column down the list, so
+  a tag never takes their place. A narrow column puts the tags and Projects
+  under the title. Start (Start again for a started to-do, Tick off once its thread is
   settled) and a more menu (Edit, Move up, Move down, Drop or Bring back,
   Delete) appear at the end on hover and keyboard focus. Selecting a row
   opens it in place for the title, notes, tags and this host's Projects; a

@@ -1338,6 +1338,38 @@ describe("ComposerModelPicker", () => {
     expect(screen.queryByRole("button", { name: /^Reasoning/ })).not.toBeInTheDocument();
   });
 
+  it("names the model a provider's default entry resolves to, beside a level that says Default too", () => {
+    const [group] = groups();
+    if (group === undefined) throw new Error("The fixture has a provider.");
+    const named = {
+      ...group,
+      sections: group.sections.map((section) => ({
+        ...section,
+        models: section.models.map((entry) =>
+          entry.model.id === modelOne
+            ? { ...entry, model: { ...entry.model, displayName: "Default (Opus 5.5)" } }
+            : entry,
+        ),
+      })),
+    };
+    const shared = {
+      groups: [named],
+      modelOptions: [{ id: "effort", displayName: "Effort", values: ["low", "high"] }],
+      onSelect: vi.fn(),
+      selectedModelId: modelOne,
+      selectedProviderInstanceId: providerA,
+    };
+    const view = render(<ComposerModelPicker {...shared} onModelOptionChange={vi.fn()} />);
+    const trigger = () => screen.getByRole("button", { name: "Provider and model" });
+    expect(trigger().textContent).toBe("Opus 5.5");
+    expect(screen.getByRole("button", { name: "Reasoning: Default" })).toBeVisible();
+    view.unmount();
+
+    // With no level beside it, the entry keeps the name the list gives it.
+    render(<ComposerModelPicker {...shared} />);
+    expect(trigger().textContent).toBe("Default (Opus 5.5)");
+  });
+
   it("opens the model menu from the level's button with the keyboard on the level, and gives the keyboard back to it", async () => {
     const user = userEvent.setup();
     render(

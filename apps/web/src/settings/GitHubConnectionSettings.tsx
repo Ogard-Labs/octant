@@ -12,7 +12,7 @@ import { MaskedIdentity } from "../privacy/MaskedIdentity";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
-import { IntegrationServiceCard } from "./IntegrationServiceCard";
+import { IntegrationServiceCard, IntegrationServiceStatus } from "./IntegrationServiceCard";
 import { SettingRow, SettingsFold, SettingsState, SettingsStateWord } from "./primitives";
 
 /**
@@ -147,27 +147,33 @@ export function GitHubConnectionSettings({
 
   if (snapshotState.kind === "loading") {
     return (
-      <section aria-label="GitHub" className="github-settings" id="settings-github">
+      <IntegrationServiceStatus id="settings-github" mark="github" name="GitHub">
         <SettingsState kind="loading">Loading GitHub status…</SettingsState>
-      </section>
+      </IntegrationServiceStatus>
     );
   }
 
   if (snapshotState.kind === "error") {
     return (
-      <section aria-label="GitHub" className="github-settings" id="settings-github">
+      <IntegrationServiceStatus
+        action={
+          <OctantButton
+            onClick={() => {
+              setSnapshotState({ kind: "loading" });
+              void refresh();
+            }}
+            type="button"
+            variant="secondary"
+          >
+            Retry
+          </OctantButton>
+        }
+        id="settings-github"
+        mark="github"
+        name="GitHub"
+      >
         <SettingsState kind="error">{display.text(snapshotState.message)}</SettingsState>
-        <OctantButton
-          onClick={() => {
-            setSnapshotState({ kind: "loading" });
-            void refresh();
-          }}
-          type="button"
-          variant="secondary"
-        >
-          Retry
-        </OctantButton>
-      </section>
+      </IntegrationServiceStatus>
     );
   }
 

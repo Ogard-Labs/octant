@@ -338,7 +338,7 @@ describe("WorkThreadEnvironment", () => {
     expect(screen.getByTitle("/Users/example/Dev/Research")).toHaveTextContent("~/Dev/Research");
   });
 
-  it("displays No Project and offers Turn into project for a scratch-folder thread", async () => {
+  it("displays No Project and offers Turn into Project for a scratch-folder thread", async () => {
     const user = userEvent.setup();
     const onTurnIntoProject = vi.fn();
     const scratchProject: ProjectSummary = {
@@ -362,7 +362,7 @@ describe("WorkThreadEnvironment", () => {
     await openEnvironment();
 
     expect(screen.getByText(/No Project · 2026-12-11-research-brief/)).toBeVisible();
-    await user.click(screen.getByRole("button", { name: /Turn into project/ }));
+    await user.click(screen.getByRole("button", { name: /Turn into Project/ }));
     expect(onTurnIntoProject).toHaveBeenCalledOnce();
   });
 });

@@ -604,9 +604,6 @@ export function ExtensionsSettingsView(props: ExtensionsSettingsViewProps) {
           props.accountTools
         ) : connectorsView === "connectors" ? (
           <LibraryView
-            {...(props.accountTools === undefined
-              ? {}
-              : { onOpenAccountTools: () => setConnectorsView("account-tools") })}
             busyExtensionId={libraryBusyId}
             connectClient={props.client}
             disabled={false}

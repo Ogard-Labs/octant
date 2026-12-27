@@ -842,7 +842,7 @@ describe("ProjectThreadRows", () => {
     expect(onPinThread).toHaveBeenCalledWith("thread-one", true);
   });
 
-  it("draws Archive in the danger ink in a thread's right-click menu and no other row", async () => {
+  it("draws no row of a thread's right-click menu in the danger ink, since an archived thread comes back", async () => {
     render(
       <ProjectThreadRows
         actions={{ onArchiveThread: vi.fn(), onPinThread: vi.fn() }}
@@ -856,12 +856,10 @@ describe("ProjectThreadRows", () => {
       keys: "[MouseRight]",
     });
 
-    expect(await screen.findByRole("menuitem", { name: "Archive" })).toHaveAttribute(
-      "data-destructive",
+    const menu = (await screen.findByRole("menuitem", { name: "Archive" })).closest(
+      '[role="menu"]',
     );
-    expect(screen.getByRole("menuitem", { name: "Pin to sidebar" })).not.toHaveAttribute(
-      "data-destructive",
-    );
+    expect(menu?.querySelector("[data-destructive]")).toBeNull();
   });
 
   it("places a thread in a new split pane from its own right-click menu", async () => {

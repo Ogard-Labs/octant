@@ -45,8 +45,12 @@ const DISPLAY_TIGHTENING: ReadonlyArray<readonly [rule: string, why: string]> = 
   ["styles/surface.css .oct-title--hero", "the hero title, 39px"],
   ["styles/surface.css .oct-page-title", "the page title, 22px"],
   [
-    "styles/surface.css .surface:not(.surface--wide) .surface-header .oct-page-title",
-    "the title of a page of its own column, 28px",
+    "styles/surface.css :is(.surface, .pr-page) .surface-header .oct-page-title",
+    "a page's title, 28px",
+  ],
+  [
+    "styles/navigator.css .navigator-panel--start .navigator-panel__header h2",
+    "Navigator's name while its page is empty, 28px as every page's title",
   ],
   [
     "styles/settings.css .settings-view__list-title",

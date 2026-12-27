@@ -274,12 +274,24 @@
   gap: var(--oct-space-2);
 }
 
+/* The role's models are one list in one hairline box: a box per model read as
+   a stack of cards. */
 .model-role__chips {
   display: grid;
-  gap: var(--oct-space-2);
   margin: 0;
   padding: 0;
+  border: 1px solid var(--oct-hairline);
+  border-radius: var(--oct-radius-sm);
   list-style: none;
+}
+
+.model-role__chips > .model-role__chip {
+  border: 0;
+  border-radius: 0;
+}
+
+.model-role__chips > .model-role__chip + .model-role__chip {
+  border-top: 1px solid var(--oct-hairline);
 }
 
 /* A model in the role: its place in the order, the model, and what Octant
@@ -363,7 +375,7 @@
 }
 
 /* On a model's line the chooser gives way before the line breaks, so the
-   three actions keep the line's end on a Project's page too. */
+   menu keeps the line's end on a Project's page too. */
 .model-role .model-role__chip > .composer-model-picker,
 .model-role .model-role__chip .model-role__held {
   flex: 1 1 var(--oct-settings-control, 180px);

@@ -177,7 +177,7 @@ export interface FilePictures {
 }
 
 /** Twice the size a row draws an icon at, so it stays sharp on a dense screen. */
-const ICON_PIXELS = 36;
+const ICON_PIXELS = 44;
 
 /**
  * Reads application icons once each: a window asks for the list every time

@@ -2,7 +2,7 @@
    the dialog. The roles are one table: a role's name, the models it runs on in
    words and the one choice of whose list that is. Only a role the coordinator
    chose for itself opens under its row, where a model's place, chooser,
-   reasoning level and three actions take one line, so the dialog is the wide
+   reasoning level and menu take one line, so the dialog is the wide
    size. The body scrolls between the title and the answers as a form dialog's
    does, so a coordinator with many roles keeps Done in view. */
 
@@ -77,7 +77,11 @@
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--oct-space-2);
-  padding-block: var(--oct-space-2) 0;
+  padding-block: var(--oct-space-2);
+}
+
+.coordinator-model-routing__row + .coordinator-model-routing__row {
+  border-top: 1px solid var(--oct-hairline);
 }
 
 .coordinator-model-routing__row .oct-row-detail {

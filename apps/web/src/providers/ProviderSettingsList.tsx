@@ -33,7 +33,7 @@ import {
   subscriptionDescriptorIdOf,
   supportsProviderCliUpdate,
 } from "@octant/domain";
-import { CircleCheck, ChevronDown, ChevronLeft, ChevronUp, Ellipsis } from "../ui/icons";
+import { ChevronDown, ChevronLeft, ChevronUp, Ellipsis } from "../ui/icons";
 import {
   useCallback,
   useContext,
@@ -1255,18 +1255,7 @@ function ProviderRow(props: ProviderRowProps) {
         <ProviderGlyph displayName={name} driverKind={props.instance.driverKind} size={20} />
       </span>
       <span className="prov-main">
-        <span className="prov-name oct-row-label">
-          {name}
-          {detectedLocally ? (
-            <span
-              aria-label="Detected locally"
-              className="provider-settings__local-mark"
-              title="Detected locally on this computer"
-            >
-              <CircleCheck aria-hidden="true" size={16} />
-            </span>
-          ) : null}
-        </span>
+        <span className="prov-name oct-row-label">{name}</span>
         {/* One status line under the name: state, model count, maker and runtime. */}
         <span className="prov-observation">
           <span className="prov-status">
@@ -1286,6 +1275,9 @@ function ProviderRow(props: ProviderRowProps) {
               ? null
               : `${props.observed.models.length} ${props.observed.models.length === 1 ? "model" : "models"}`}
           </span>
+          {detectedButDisabled ? (
+            <span className="prov-models oct-meta">Found on this computer</span>
+          ) : null}
           {meta === name ? null : <span className="prov-meta oct-meta">{meta}</span>}
         </span>
         {rowNote === undefined ? null : (

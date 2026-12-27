@@ -227,7 +227,12 @@ import { CodeTurnReviewPreviewCard } from "./CodeTurnReviewPreviewCard";
 import { HarnessRetryStatus } from "../transcript/HarnessRetryStatus";
 import { ProjectHookResultsPanel } from "../transcript/ProjectHookResultsPanel";
 import { TurnActivityRows } from "../transcript/TurnActivityRows";
-import { NO_TURN_ACTIVITY, runningCommand, runningStepTitle } from "../transcript/turnActivity";
+import {
+  fileEditsIn,
+  NO_TURN_ACTIVITY,
+  runningCommand,
+  runningStepTitle,
+} from "../transcript/turnActivity";
 import { latestTurnTasks, splitTurnTasks } from "./transcriptActivity";
 import { usePublishThreadTaskList } from "../transcript/threadTaskLists";
 import { ThreadTasksPanel } from "../transcript/ThreadTasksPanel";
@@ -3481,6 +3486,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                             <CodeTurnReviewPreviewCard
                               proof={proof}
                               preview={message.reviewPreview}
+                              editedFiles={activity !== undefined && fileEditsIn(activity) > 0}
                               settled={
                                 message.status !== "incomplete" && message.status !== "waiting"
                               }

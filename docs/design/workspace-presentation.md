@@ -1303,9 +1303,13 @@ panel's does.
    the thread a second time, and where the thread had no width to spare it hid
    the tool the person had just opened; as one line of facts under the header,
    which it was for a day, it had to be opened before it could be used.
-3. Otherwise measure the focused pane. At the default size, reserve 328px
+3. Otherwise measure the focused pane. Where the empty margin beside a centred
+   conversation holds the card (its 328px and 24px of clearance), it stands
+   there and takes no track, so opening and closing it moves nothing. Why: in
+   a wide window the conversation stepped 170px aside for a card that had
+   390px of empty margin beside it. In a narrower pane, reserve 328px
    for Environment and 12px of clearance where at least 480px remains for
-   the thread. The two widths grow with the interface type. **Pinned**, it
+   the thread. The widths grow with the interface type. **Pinned**, it
    keeps this column beside a tool too, wherever the thread has the room: in
    an unsplit workspace the tool column can then temporarily give back width
    down to 400px (568px for a split). Never borrow from another thread pane.
@@ -1355,6 +1359,9 @@ wider than that, they run to the sheet's edge. The card's 8px comes out of its
 own width, never the thread's. Why: both stood full height in the same track,
 so the pin moved one hairline and read as doing nothing. Close dismisses the inspector
 without changing that choice.
+Environment is the thread's card and not one of the panel's tools: hiding the side
+panel leaves an open card as it is, and a card the person closed does not come back
+with the panel. The narrow window's sheet hides with the panel it stands in for.
 Beside the thread, the foot of the region's column also holds the thread's Browser
 picture-in-picture, in view while the rows scroll and never more than half the
 column's height
@@ -1843,7 +1850,9 @@ technology.
    checkout in the chosen one and remembers it. With one application there is
    no chevron. A button shows the application's own icon when the desktop app
    can read it from the installed application, and Octant's glyph for that kind
-   of application otherwise, never the system's blank placeholder. The
+   of application otherwise, never the system's blank placeholder. The icon's
+   tile fills an 18px slot and has a hairline rim, so a dark tile keeps its
+   shape on a dark card. The
    applications are the host's own fixed list
    ([Tool lifecycles](workspace-tool-lifecycles.md)); the window names a thread
    and an application from that list and never sends or receives a path. A
@@ -2456,7 +2465,7 @@ wrap at narrow widths. Each pair has a **Preview branches** action and
 closing the dialog returns focus to that action while it remains visible.
 
 A narrow window stacks the lanes as a grouped list, and each thread keeps the
-lane's card there (project and age, title, one line of status, the footer),
+lane's card there (project, or **No Project**, and age, title, one line of status, the footer),
 12px apart as in a lane.
 Under a status heading, as in a status lane, the card's own status word is
 said only to a screen reader, which the heading already says to everyone else;
@@ -2572,9 +2581,12 @@ in words. **Tidy** and a space's name stand in the same material at the top; a
 space's × is offered over its name under the pointer or the keyboard.
 
 Threads, Add, Navigator and Appearance open in one place, at the desk's left
-edge between the spaces bar and the dock, 400px wide, under one head with one ×.
+edge beside the dock, 400px wide, under one head with one ×. A sheet stands on the
+dock's own line (above the dock in a window under 1320px) and grows up from it, so
+it comes out next to the key that opened it (maintainer decision, 2026-12-27; it
+hung from the top corner before).
 One is open at a time: opening another takes its place, and pressing the key of
-the open one closes it. A sheet is as tall as what it holds up to that room and
+the open one closes it. A sheet is as tall as what it holds up to the spaces bar and
 scrolls under its head. On a wall the cards stand beside it; in a window under
 880px wide a card beside it would be narrower than the wall allows, so the wall
 keeps the whole width and the sheet lies over it. In the middle of the desk, a
@@ -2707,13 +2719,14 @@ Issues, Linear and Pull requests say when the list last refreshed in the
 header before its Refresh ("Updated 6m ago", or "Last refresh
 failed"), never in the list. Refresh stays at every width; only a page too
 narrow for the words lets them step aside. Like Projects, To-dos and Board, these
-headers draw no rule under themselves. Beside its title Pull requests carries
-**Saved views** in words, the repository choice and one **…** menu holding the
-repositories' settings, and **Babysit pull requests** joins the header's actions.
+headers draw no rule under themselves. Pull requests has the repository choice
+under its title, where Issues and Linear have theirs, and **Saved views** in words,
+one **…** menu holding the repositories' settings and **Babysit pull requests** as
+the header's actions.
 What shapes the list stands on one toolbar row over it, the same on all three
 pages (maintainer decision, 2026-12-27): the search, then **Filter** and **Sort**
-as words, each where the page has it. The quick choices and the list's count
-share the line under that. Linear's team, state, assignee and Project are groups
+as words, each where the page has it. The quick choices stand on the line under
+that, with the list's count while it says more than they do. Linear's team, state, assignee and Project are groups
 of its one **Filter** menu; as four selects over the list they took two rows and
 said "All" four times. No bare icon stands beside the title or over the list, the
 side panel's list included: four icons there read as one unlabelled cluster, and
@@ -3076,7 +3089,10 @@ the notes' first line as a one-line strong headline, the next paragraph as a
 muted two-line summary, and a quiet "Find out what's new" button with a
 trailing arrow that opens the notes dialog. A "Dismiss" icon button sits top
 right. Either one acknowledges
-the update, so the card shows once. The collapsed icon rail never draws the
+the update, so the card shows once. Octant remembers which notes were
+acknowledged as well as the version, and an update that brings the same notes
+shows no card: "New" over words already read taught people to dismiss it. A
+release that announces something therefore changes its notes too. The collapsed icon rail never draws the
 card and does not acknowledge it; it waits for the sidebar to open. A browser
 or remote client has no card.
 

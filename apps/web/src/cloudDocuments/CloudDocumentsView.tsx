@@ -6,7 +6,7 @@ import { useHideAccountIdentities } from "../privacy/hideAccountIdentities";
 import { useFileDisplay } from "../privacy/displayMask";
 import { PaneBar } from "../shell/PaneBar";
 import { OctantButton } from "../ui/base/OctantButton";
-import { Cloud, Mail, Plus } from "../ui/icons";
+import { ChevronRight, Cloud, Mail, Plus } from "../ui/icons";
 import { CloudPane } from "./CloudPane";
 import { CloudDocumentReader } from "./CloudDocumentReader";
 import { CloudFolder } from "./CloudFolder";
@@ -87,13 +87,24 @@ export function CloudDocumentsView(props: {
                       <span aria-hidden="true" className="cloud-document-account__icon">
                         {location.service === "mail" ? <Mail size={16} /> : <Cloud size={16} />}
                       </span>
-                      <span className="min-w-0">
-                        <span className="cloud-document-account__name">
-                          {rootLabel(location, display)} ·{" "}
-                          {hiding || display.enabled ? "Account " + (index + 1) : location.account}
+                      <span className="cloud-document-account__words">
+                        <span className="cloud-document-account__head">
+                          <span className="cloud-document-account__name">
+                            {rootLabel(location, display)}
+                          </span>
+                          <span className="oct-meta">{rootAccess(location)}</span>
                         </span>
-                        <span className="oct-meta block">{display.text(rootDetail(location))}</span>
+                        <span className="oct-meta block">
+                          {hiding || display.enabled ? "Account " + (index + 1) : location.account}
+                          {" · "}
+                          {display.text(location.route)}
+                        </span>
                       </span>
+                      <ChevronRight
+                        aria-hidden="true"
+                        className="cloud-document-row__open"
+                        size={16}
+                      />
                     </OctantButton>
                     {hiding && !display.enabled && (
                       <MaskedIdentity kind="account" value={location.account} />
@@ -129,12 +140,8 @@ function rootLabel(root: CloudRoot, display: ReturnType<typeof useFileDisplay>) 
   return display.text(root.label);
 }
 
-function rootDetail(root: CloudRoot) {
-  return (
-    root.route +
-    " · " +
-    (root.service === "mail" || root.access === "read-only" ? "Read only" : "Read and write")
-  );
+function rootAccess(root: CloudRoot) {
+  return root.service === "mail" || root.access === "read-only" ? "Read only" : "Read and write";
 }
 
 function CloudBrowser(props: {
@@ -153,13 +160,14 @@ function CloudBrowser(props: {
   const label = rootLabel(root, display);
   const detail = (
     <>
-      {label} ·{" "}
+      {/* At the account's own files the pane's title is this name already. */}
+      {path.length === 0 ? null : <>{label} · </>}
       {display.enabled ? (
         "Account " + (documents.roots.indexOf(root) + 1)
       ) : (
         <MaskedIdentity kind="account" value={root.account} />
       )}{" "}
-      · {display.text(rootDetail(root))}
+      · {display.text(root.route + " · " + rootAccess(root))}
     </>
   );
   if (entry && entry.kind !== "folder") {

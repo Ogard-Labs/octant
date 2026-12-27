@@ -14,17 +14,21 @@ export function CodeTurnReviewPreviewCard(props: {
   readonly undoDisabled?: boolean;
   readonly reviewUnavailable?: string;
   readonly settled: boolean;
+  /** The turn's own tools edited files. */
+  readonly editedFiles: boolean;
 }) {
   const capture = props.preview.capture;
   const finalMissing = props.settled && capture?.final !== true;
   const firstFile = capture?.changedFiles.files[0];
   // A complete snapshot says nothing the changed files below do not: every
-  // answer carried this row, and on most it only said "No files changed".
+  // answer carried this row, and on most it only said "No files changed". A
+  // missing one matters where the turn edited files, whose changes it would
+  // have shown: a folder without Git has none, and every reply of a plain chat
+  // carried a line about it.
   const notable =
-    capture === undefined ||
-    props.preview.status !== "ready" ||
-    finalMissing ||
-    capture.diff.truncated === true;
+    capture === undefined
+      ? props.editedFiles
+      : props.preview.status !== "ready" || finalMissing || capture.diff.truncated === true;
   return (
     <section aria-label="Captured turn changes">
       {/* The host's notes about the checkout read as one quiet line under the

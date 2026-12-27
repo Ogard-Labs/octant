@@ -318,11 +318,18 @@ button.environment-link:active {
   }
 }
 
-/* An application's own icon keeps its colours; it is a picture, not a glyph. */
+/* An application's own icon keeps its colours; it is a picture, not a glyph.
+   The system draws its tile inside a clear margin of a tenth on every side, so
+   the picture is drawn past its 18px slot and the tile fills it. The rim gives
+   a dark tile an edge on a dark surface: without it a half-dark icon looked
+   cut in two and the others were smudges. */
 .environment-application-icon {
-  width: 18px;
-  height: 18px;
+  width: 22px;
+  height: 22px;
+  margin: -2px;
+  max-width: none;
   object-fit: contain;
+  filter: drop-shadow(0 0 0.5px color-mix(in srgb, var(--oct-fg) 55%, transparent));
 }
 
 .environment-git-group__state,

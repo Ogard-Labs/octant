@@ -1660,9 +1660,11 @@ Its words are one
 line: the name, then the model in the muted ink, which gives way first and is whole in
 its tooltip, then "Replying…", which is never cut. Zen's panel has a
 taller head with the model under the name. Before the first message the view is
-its start page: the places to act fill the column in the list pages' own parts,
-and the setup line, while no model is chosen, stands where the composer will.
-With a conversation what needs the person is one card over it. On the rail Navigator uses the rounded square of a tool.
+its start page, and opens as every page does: the face at 32px and the name in the
+page title's 28px, with no line under them and no Close, since the rail and any row
+leave it. The places to act follow in the list pages' own parts, and the setup line,
+or the composer once a model is chosen, stands right under them: at the window's
+foot it left half the page empty between the two. With a conversation what needs the person is one card over it. On the rail Navigator uses the rounded square of a tool.
 Its status dot sits in the upper trailing corner, clear of the account
 ring. Hover and focus identify the bot and state, with a count for waiting
 requests. The account stays circular. Its card names the account, remaining
@@ -1832,8 +1834,10 @@ and the panel's inset is 20px on every side.
 
 Environment is headed by its name, Pin and Close wherever it stands, in view
 outside its scrolling rows. Beside a thread, unpinned it is a card clear of the
-pane's edges and as tall as its content, and beside an open tool that card floats
-over the thread. Pinned it is a full-height column on the pane line.
+pane's edges and as tall as its content. It stands in the margin beside the
+conversation where that holds it, and beside an open tool it floats over the
+thread, which keeps its width in both. Pinned it is a full-height column on the
+pane line.
 Its rows have the navigation row's height and share 16px edges with the inset
 hairlines between its four parts, which draw no captions.
 A 16px glyph leads each row. Values and 28px buttons end on the trailing edge.
@@ -2812,10 +2816,12 @@ switch row: its label, one line under it, and the switch at the row's end,
 drawn as every other switch; turning it over leaves the menu open. The other
 items under them stay plain rows ([OctantMenu](#octantmenu)).
 
-**Destructive row.** A row that discards, archives or deletes is set
+**Destructive row.** A row that discards or deletes is set
 `destructive`: label and icon in the danger ink at rest and when highlighted,
 and the same hover fill as every row, never a red fill (maintainer request,
-2026-11-16). It changes how the row looks and nothing it does. A destructive
+2026-11-16). It changes how the row looks and nothing it does. Archive is an
+ordinary row, last and in a group of its own: the thread or Project comes back
+from the Archive, and red on what can be undone took the word from what cannot. A destructive
 button on a page (a Settings row's Remove…) is the same look on the outline
 button: danger ink on the ordinary ground. Only a dialog's own answer that
 cannot be undone is filled ([OctantConfirmDialog](#octantconfirmdialog)).
@@ -3186,11 +3192,12 @@ Surface (measure 960px and centred, or wide)
   ends in an ellipsis. It is
   drawn by `SurfaceHeader` (Settings by its own header in the same role), and
   no page sets another size, weight or tracking on it, Home included (a
-  contract test holds this). A list page's title is 28px (`--oct-text-2xl`) and starts
+  contract test holds this). A page's title is 28px (`--oct-text-2xl`) and starts
   64px down the page (7% of a short window, never under the window row), with its
-  detail on a line of its own under it (maintainer decision, 2026-12-26). A wide page
-  is a workspace and keeps its 22px title in the window's row, with the
-  detail after it on the same baseline. The title stands on the content's left edge. The header's
+  detail, and a choice of what the page shows, on a line of its own under it. That
+  holds for a board and a page with a reader as for a list (maintainer decision,
+  2026-12-27): with a 22px title in the window's row, those changed the name's size
+  and place from one page to the next. The title stands on the content's left edge. The header's
   actions end on the content's right edge, on the title's row. Detail is a fact
   that changes (a count, a date), never a sentence about the page.
 - **One order.** Every header reads the title, its detail, what the page shows
@@ -3203,7 +3210,9 @@ Surface (measure 960px and centred, or wide)
   button (maintainer decision, 2026-12-27). All that narrows a list beyond its
   search is in the one **Filter** menu, which counts what is on; a page never
   sets out its filters as a row of selects. A page with a reader keeps the row
-  over its list, and a second line under it for quick choices and the count.
+  over its list, and a second line under it for quick choices. A count stands
+  there only while it says more than the choices do: a search's matches, or how
+  old an unread list is.
 - **Nothing says nothing.** A part with no rows is not drawn, and neither is a
   count of zero in a heading. When a page's first question has no rows, the
   header's detail answers it (Inbox: "Nothing needs you").

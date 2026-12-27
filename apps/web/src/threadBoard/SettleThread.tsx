@@ -59,7 +59,6 @@ export function SettleThread(props: {
           ? [
               ...(onOpenThread === undefined ? [] : [{ label: "Open thread", value: "open" }]),
               {
-                description: "Put away under Settled",
                 disabled: settling,
                 icon: <CircleCheck aria-hidden="true" size={16} />,
                 label: "Settle",

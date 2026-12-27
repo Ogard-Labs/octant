@@ -74,13 +74,7 @@ export function ProviderUsageHistoryWorkspace(props: {
 }) {
   const display = useSettingsDisplay();
   const [range, setRange] = useState<UsageHistoryRange>("30d");
-  // Cost first: it is the question a person opens this page with, and it is
-  // the one the Octant ledger structurally cannot answer, which is why that
-  // view led for so long. Tokens and Limits stay one control away.
-  const [view, setView] = useState<HistoryView>("cost");
-  const activeView: HistoryView = view === "limits" && props.limits === undefined ? "cost" : view;
-  const metric: HistoryMetric = activeView === "tokens" ? "tokens" : "cost";
-  const hideCostMeasure = display.enabled && metric === "cost";
+  const [chosenView, setView] = useState<HistoryView>();
   const [basis, setBasis] = useState<HistoryCostBasis>("apiEstimateUsd");
   const [breakdown, setBreakdown] = useState<"model" | "day">("model");
   const [revision, setRevision] = useState(0);
@@ -112,6 +106,18 @@ export function ProviderUsageHistoryWorkspace(props: {
   const current = result?.client === props.client && result.range === range ? result : undefined;
   const data = current?.data;
   const busy = current === undefined || current.busy;
+  const unpriced = data !== undefined && nothingPriced(data);
+  // Cost first: it is the question a person opens this page with, and it is
+  // the one the Octant ledger structurally cannot answer. A plan that bills no
+  // request leaves it unanswerable here too, and the page then opened on a
+  // dash, an empty chart and two apologies, so it opens on what was counted.
+  const openingView: HistoryView = unpriced ? "tokens" : "cost";
+  const activeView: HistoryView =
+    chosenView === undefined || (chosenView === "limits" && props.limits === undefined)
+      ? openingView
+      : chosenView;
+  const metric: HistoryMetric = activeView === "tokens" ? "tokens" : "cost";
+  const hideCostMeasure = display.enabled && metric === "cost";
   const cost = display.enabled ? undefined : data?.cost;
   const costBasis = availableCostBasis(cost, basis);
   const visibleBasis = display.enabled ? undefined : costBasis;
@@ -157,6 +163,14 @@ export function ProviderUsageHistoryWorkspace(props: {
       <OctantToggleGroupItem value="day">Day</OctantToggleGroupItem>
     </OctantToggleGroup>
   );
+  // Nothing was billed by the request, so what is left of the plan is the
+  // question the figures under it cannot answer.
+  const planLimits =
+    unpriced && props.limits !== undefined ? (
+      <OctantButton onClick={() => setView("limits")} size="sm" type="button" variant="secondary">
+        See plan limits
+      </OctantButton>
+    ) : undefined;
   return (
     <section className="provider-history" aria-label="Local provider usage history">
       <header
@@ -287,6 +301,7 @@ export function ProviderUsageHistoryWorkspace(props: {
                   ? "provider-history__overview provider-history__overview--empty"
                   : "provider-history__overview"
               }
+              {...(planLimits === undefined ? {} : { actions: planLimits })}
               embedded={props.embedded === true}
               title="Overview"
             >
@@ -363,7 +378,9 @@ export function ProviderUsageHistoryWorkspace(props: {
                             {provider.totals.sessionCount === 1 ? "session" : "sessions"}
                           </small>
                           {hideCostMeasure ? null : (
-                            <small>{providerShare(provider, metric, visibleBasis, primary)}</small>
+                            <small>
+                              {providerShare(provider, metric, visibleBasis, primary, unpriced)}
+                            </small>
                           )}
                         </li>
                       );
@@ -649,13 +666,16 @@ function providerShare(
   metric: HistoryMetric,
   basis: HistoryCostBasis | undefined,
   total: number | undefined,
+  /** Nothing in the period has a price: the page says so once, not on every row. */
+  unpriced: boolean,
 ): string {
   const share = usageShareOf(usageMetricValue(row, metric, basis), total);
   const lead =
     share === undefined
       ? "Share unavailable"
       : `${Math.round(share * 100)}% of ${metric === "cost" ? "cost" : "tokens"}`;
-  if (basis === undefined) return lead;
+  if (unpriced && metric === "cost") return `${compactTokens(row.totals.totalTokens)} tokens`;
+  if (unpriced || basis === undefined) return lead;
   const cost = row.cost[basis];
   const other =
     metric === "cost"
@@ -664,6 +684,14 @@ function providerShare(
         ? "cost unavailable"
         : dollars(cost);
   return `${lead} · ${other}`;
+}
+/** Whether the period has requests and not one of them, by any source, has a price. */
+function nothingPriced(data: LocalUsageHistoryResponse): boolean {
+  return (
+    data.totals.requestCount > 0 &&
+    data.cost.apiEstimateUsd === undefined &&
+    data.cost.providerRecordedUsd === undefined
+  );
 }
 function swatchStyle(providerKey: string): CSSProperties | undefined {
   const color = historyProviderColor(providerKey);
