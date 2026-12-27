@@ -12,6 +12,7 @@ import {
   BUNDLED_MANAGED_TOOL_RELEASES,
   MANAGED_TOOLS,
   platformPackageName,
+  type ManagedToolDescriptor,
 } from "./managedToolRelease";
 
 const execFile = promisify(execFileCallback);
@@ -75,11 +76,26 @@ describe("managed tool service", () => {
     directory = await mkdtemp(join(tmpdir(), "octant-managed-tools-data-"));
     bundledDirectory = await mkdtemp(join(tmpdir(), "octant-managed-tools-bundled-"));
     for (const descriptor of platformTools) {
+      if (descriptor.shipInApp === false) continue;
       const tool = join(bundledDirectory, descriptor.tool);
       await mkdir(dirname(join(tool, descriptor.entrypoint)), { recursive: true });
       await writeFile(join(tool, descriptor.entrypoint), "process.exit(0);\n");
     }
   });
+
+  async function seedInstalledRelease(descriptor: ManagedToolDescriptor, version: string) {
+    const toolRoot = join(directory, "managed-tools", descriptor.tool);
+    const releaseDirectory = join(toolRoot, version);
+    const entrypoint = join(releaseDirectory, descriptor.entrypoint);
+    const name =
+      platformPackageName(descriptor, process.platform, process.arch) ?? descriptor.packageName;
+    await mkdir(dirname(entrypoint), { recursive: true });
+    await writeFile(join(releaseDirectory, "package.json"), JSON.stringify({ name, version }));
+    await writeFile(entrypoint, "process.exit(0);\n");
+    await chmod(entrypoint, 0o755);
+    await writeFile(join(toolRoot, "current.json"), JSON.stringify({ version }));
+    return entrypoint;
+  }
 
   afterEach(async () => {
     await rm(directory, { recursive: true, force: true });
@@ -127,7 +143,7 @@ describe("managed tool service", () => {
     }
   });
 
-  it("reports every platform tool as available from the bundled copy", async () => {
+  it("reports bundled tools as available and leaves OpenCode for an explicit download", async () => {
     const service = makeService();
     try {
       const status = await service.status();
@@ -138,12 +154,16 @@ describe("managed tool service", () => {
         platformTools.map((descriptor) => descriptor.tool),
       );
       for (const tool of status.tools) {
-        expect(tool.available).toBe(true);
+        const bundled = tool.tool !== "opencode";
+        expect(tool.available).toBe(bundled);
         expect(tool.installed).toBe(false);
         expect(tool.channel).toBe("npm");
         expect(tool.version).toBe(
-          BUNDLED_MANAGED_TOOL_RELEASES.find((release) => release.packageName === tool.packageName)
-            ?.version,
+          bundled
+            ? BUNDLED_MANAGED_TOOL_RELEASES.find(
+                (release) => release.packageName === tool.packageName,
+              )?.version
+            : "0.0.0",
         );
       }
     } finally {
@@ -273,7 +293,10 @@ describe("managed tool service", () => {
         version: nextVersion,
         bin: { [descriptor.tool]: descriptor.entrypoint },
       }),
-      [descriptor.entrypoint]: "setInterval(() => {}, 1000);\n",
+      [descriptor.entrypoint]:
+        descriptor.tool === "serve-sim"
+          ? 'process.exit(process.argv[2] === "--help" ? 0 : 1);\n'
+          : "setInterval(() => {}, 1000);\n",
     };
     const tarball = await makePackageTarball(descriptor.packageName, nextVersion, files);
     const tarballUrl = `https://registry.npmjs.org/${descriptor.packageName}/-/${descriptor.packageName}-${nextVersion}.tgz`;
@@ -317,26 +340,33 @@ describe("managed tool service", () => {
     }
   });
 
-  it("restores an already installed release instead of the bundled one", async () => {
+  it("prefers a newer bundled tool to an older installed update after an app upgrade", async () => {
+    const descriptor = platformTools[0];
+    if (descriptor === undefined) throw new Error("expected a platform tool");
+    const bundled = BUNDLED_MANAGED_TOOL_RELEASES.find(
+      (release) => release.packageName === descriptor.packageName,
+    );
+    if (bundled === undefined) throw new Error("expected a bundled tool");
+    const previous = await seedInstalledRelease(descriptor, "0.1.1");
+    const service = makeService();
+    try {
+      const status = await service.status();
+      const tool = status.tools.find((entry) => entry.tool === descriptor.tool);
+      expect(tool?.installed).toBe(false);
+      expect(tool?.version).toBe(bundled.version);
+      const spec = await service.launchSpec(descriptor.tool, []);
+      expect(spec?.args[0]).toBe(join(bundledDirectory, descriptor.tool, descriptor.entrypoint));
+      expect(existsSync(previous)).toBe(true);
+    } finally {
+      await service.close();
+    }
+  });
+
+  it("restores an installed release newer than the bundled one", async () => {
     const descriptor = platformTools[0];
     if (descriptor === undefined) throw new Error("expected a platform tool");
     const version = "98.0.1";
-    const toolRoot = join(directory, "managed-tools", descriptor.tool);
-    const releaseDirectory = join(toolRoot, version);
-    await mkdir(join(releaseDirectory, "dist"), { recursive: true });
-    await writeFile(
-      join(releaseDirectory, "package.json"),
-      JSON.stringify({
-        name: descriptor.packageName,
-        version,
-        bin: { [descriptor.tool]: descriptor.entrypoint },
-      }),
-    );
-    const entrypoint = join(releaseDirectory, descriptor.entrypoint);
-    await writeFile(entrypoint, "process.exit(0);\n");
-    await chmod(entrypoint, 0o755);
-    await mkdir(toolRoot, { recursive: true });
-    await writeFile(join(toolRoot, "current.json"), JSON.stringify({ version }));
+    const entrypoint = await seedInstalledRelease(descriptor, version);
 
     const service = makeService();
     try {
@@ -356,7 +386,8 @@ describe("managed tool service", () => {
     if (descriptor === undefined) throw new Error("OpenCode descriptor missing");
     const platformPackage = platformPackageName(descriptor, process.platform, process.arch);
     if (platformPackage === undefined) throw new Error("OpenCode has no build for this host");
-    const nextVersion = "2.0.23";
+    const previous = await seedInstalledRelease(descriptor, "2.0.22");
+    const nextVersion = "2.6.7";
     const fileBase = platformPackage.slice(platformPackage.lastIndexOf("/") + 1);
     const tarball = await makePackageTarball(fileBase, nextVersion, {
       "package.json": JSON.stringify({ name: platformPackage, version: nextVersion }),
@@ -391,13 +422,10 @@ describe("managed tool service", () => {
       expect(tool?.message).toBe(
         "The new tool did not start. The previous verified tool is retained.",
       );
-      expect(tool?.version).toBe(
-        BUNDLED_MANAGED_TOOL_RELEASES.find((release) => release.packageName === "@opencode/cli")
-          ?.version,
-      );
-      expect(tool?.installed).toBe(false);
+      expect(tool?.version).toBe("2.0.22");
+      expect(tool?.installed).toBe(true);
       const spec = await service.launchSpec("opencode", ["--version"]);
-      expect(spec?.command).toBe(join(bundledDirectory, "opencode", descriptor.entrypoint));
+      expect(spec?.command).toBe(previous);
       expect(spec?.env.ELECTRON_RUN_AS_NODE).toBeUndefined();
       expect(await readFile(outside, "utf8")).toBe("user-installed\n");
     } finally {
@@ -411,7 +439,8 @@ describe("managed tool service", () => {
     if (descriptor === undefined) throw new Error("OpenCode descriptor missing");
     const platformPackage = platformPackageName(descriptor, process.platform, process.arch);
     if (platformPackage === undefined) throw new Error("OpenCode has no build for this host");
-    const nextVersion = "2.0.24";
+    await seedInstalledRelease(descriptor, "2.0.22");
+    const nextVersion = "2.6.7";
     const fileBase = platformPackage.slice(platformPackage.lastIndexOf("/") + 1);
     const tarball = await makePackageTarball(fileBase, nextVersion, {
       "package.json": JSON.stringify({ name: platformPackage, version: nextVersion }),
@@ -442,7 +471,8 @@ describe("managed tool service", () => {
       const tool = status.tools.find((entry) => entry.tool === "opencode");
       expect(tool?.update).toBe("failed");
       expect(tool?.message).toBe("Tool archive hash does not match.");
-      expect(tool?.installed).toBe(false);
+      expect(tool?.version).toBe("2.0.22");
+      expect(tool?.installed).toBe(true);
       expect(await readFile(outside, "utf8")).toBe("user-installed\n");
     } finally {
       await service.close();

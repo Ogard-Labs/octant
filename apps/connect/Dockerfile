@@ -3,7 +3,7 @@
 #   docker build -f apps/connect/Dockerfile -t octant-connect .
 #
 # compose.yaml beside this file runs it with its proxy and share service.
-FROM oven/bun:1.4.4 AS build
+FROM oven/bun:1.5.0 AS build
 WORKDIR /src
 COPY . .
 # --ignore-scripts: the service is pure TypeScript, so the native modules other
@@ -15,7 +15,7 @@ RUN bun install --frozen-lockfile --ignore-scripts --filter '@octant/connect' \
 
 # What runs holds three files of program, the pages, their typeface and nothing else of the
 # repository. compose.notifications.yaml runs the third, in a container of its own.
-FROM oven/bun:1.4.4
+FROM oven/bun:1.5.0
 RUN mkdir /data && chown bun:bun /data \
   && printf '#!/bin/sh\nexec bun /app/adminCli.js "$@"\n' > /usr/local/bin/octant-connect \
   && chmod 755 /usr/local/bin/octant-connect

@@ -3,8 +3,8 @@ import tailwindcss from "@tailwindcss/vite";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
-import { ciTestSequence } from "../../scripts/ci-test-shards";
-import { keepFontsAsFiles } from "./vite.fonts";
+import { ciTestSequence } from "../../scripts/ci-test-shards.ts";
+import { keepFontsAsFiles } from "./vite.fonts.ts";
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
 const workspacePackagesDir = path.resolve(rootDir, "../../packages");
@@ -28,6 +28,7 @@ const domSetupFiles =
 const appTestFiles = ["src/App.test.tsx", "src/App.workspace.test.tsx"];
 
 const domTestFilesWithoutJsx = [
+  "src/jsdomCompatibility.test.ts",
   "src/apple/useAppleSimulatorPaneOffer.test.ts",
   "src/android/useAndroidEmulatorPaneOffer.test.ts",
   "src/browser/browserCookieImport.test.ts",
@@ -57,7 +58,28 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   build: {
     assetsInlineLimit: keepFontsAsFiles,
-    rollupOptions: {
+    rolldownOptions: {
+      // Keep shared dependencies cacheable across changes to the app shell.
+      // Only split code the window already needs at startup. Grouping entire
+      // packages would pull lazy views and their schemas onto the first load.
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: "vendor",
+              tags: ["$initial"],
+              test: /[\\/]node_modules[\\/]/,
+              includeDependenciesRecursively: false,
+            },
+            {
+              name: "workspace",
+              tags: ["$initial"],
+              test: isWorkspacePackageSource,
+              includeDependenciesRecursively: false,
+            },
+          ],
+        },
+      },
       treeshake: {
         // The contract schemas are top-level `Schema` calls Rolldown cannot
         // prove pure, and the workspace packages' barrels re-export every

@@ -64,9 +64,13 @@ export function confineManagedDeviceTool(input: {
     )
       return undefined;
     const env: NodeJS.ProcessEnv = { ...input.environment, TMPDIR: state, TMP: state, TEMP: state };
-    // The Linux capsule mounts canonical paths; the helper must name those
-    // same locations when a configured SDK or device-state folder is a link.
-    if (input.tool === "serve-avd") {
+    if (input.tool === "serve-sim") {
+      // Keep short commands and update probes in this sandbox and process.
+      // The default control daemon would keep workers alive after desktop quit.
+      env.SERVE_SIM_CONTROL = "0";
+    } else {
+      // The Linux capsule mounts canonical paths; the helper must name those
+      // same locations when a configured SDK or device-state folder is a link.
       for (const key of ["ANDROID_HOME", "ANDROID_SDK_ROOT", "ANDROID_USER_HOME"]) {
         const path = env[key];
         if (path !== undefined) env[key] = canonical(path);

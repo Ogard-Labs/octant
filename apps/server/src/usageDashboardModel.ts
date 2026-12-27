@@ -266,12 +266,10 @@ export function buildUsageDashboard(
         unavailableCount: coverage.get("unavailable") ?? 0,
       },
       requestsWithUnavailableUsage: totals.unavailableRequestCount,
-      coverage: QUALITIES.map(
-        (quality): UsageCoverageSlice => ({
-          quality,
-          requestCount: coverage.get(quality) ?? 0,
-        }),
-      ),
+      coverage: QUALITIES.map((quality): UsageCoverageSlice => ({
+        quality,
+        requestCount: coverage.get(quality) ?? 0,
+      })),
       ...(peakDay === undefined ? {} : { peakDay }),
       ...(peakModel === undefined ? {} : { peakModel }),
       excludedRecordCount,
@@ -551,18 +549,16 @@ function buildBreakdown(
     const buckets = dimensions.get(dimension);
     if (buckets === undefined || buckets.size === 0) continue;
     const sorted = [...buckets.values()].sort(compareBuckets);
-    const rows = sorted.slice(0, limit).map(
-      (entry): UsageBreakdownRow => ({
-        key: entry.key,
-        label: entry.available ? entry.key : UNAVAILABLE_LABEL,
-        availability: entry.available ? "recorded" : "unavailable",
-        inputTokens: entry.totals.inputTokens,
-        outputTokens: entry.totals.outputTokens,
-        requestCount: entry.totals.requestCount,
-        unavailableRequestCount: entry.totals.unavailableRequestCount,
-        ...(dimension === "context-category" ? { plannedTokens: entry.totals.plannedTokens } : {}),
-      }),
-    );
+    const rows = sorted.slice(0, limit).map((entry): UsageBreakdownRow => ({
+      key: entry.key,
+      label: entry.available ? entry.key : UNAVAILABLE_LABEL,
+      availability: entry.available ? "recorded" : "unavailable",
+      inputTokens: entry.totals.inputTokens,
+      outputTokens: entry.totals.outputTokens,
+      requestCount: entry.totals.requestCount,
+      unavailableRequestCount: entry.totals.unavailableRequestCount,
+      ...(dimension === "context-category" ? { plannedTokens: entry.totals.plannedTokens } : {}),
+    }));
     groups.push({ dimension, rows, truncated: sorted.length > rows.length });
   }
   return groups;

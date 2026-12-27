@@ -14,17 +14,15 @@ const project: ServerProject = {
 };
 
 it("offers Forward a port for a server Project and states that anything on this computer can reach it", async () => {
-  const forwardCommand = vi.fn(
-    async (): Promise<ServerPortForwardResult> => ({
-      kind: "forward",
-      view: {
-        projectId: String(project.id),
-        remotePort: 5432,
-        localPort: 5432,
-        status: "listening",
-      },
-    }),
-  );
+  const forwardCommand = vi.fn(async (): Promise<ServerPortForwardResult> => ({
+    kind: "forward",
+    view: {
+      projectId: String(project.id),
+      remotePort: 5432,
+      localPort: 5432,
+      status: "listening",
+    },
+  }));
   render(
     <ServerProjectPortForward
       project={project}

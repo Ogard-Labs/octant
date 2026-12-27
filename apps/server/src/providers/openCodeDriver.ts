@@ -1597,13 +1597,10 @@ function adaptListedSession(
 }
 
 /**
- * The event stream's fetch: the subscription's abort cancels the request only
- * while the stream is opening. Once it is open the SDK cancels its own reader
- * on abort, and that cancel must find the body still readable. Bun's fetch
- * errors a body whose request's signal aborts, so the cancel rejected with
- * the abort error, outside anything that could catch it (SDK 1.18.0), and the
- * host ended on the unhandled rejection as each OpenCode turn released its
- * session.
+ * Abort the request only while the stream is opening. Once it opens, the
+ * SDK calls reader.cancel() on abort without handling its returned promise.
+ * Aborting Bun's fetch at the same time errors the body, so that promise can
+ * reject and end the host as a turn releases its session.
  */
 function eventStreamFetch(signal: AbortSignal): typeof fetch {
   const open = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
@@ -1710,7 +1707,7 @@ export function makeOfficialOpenCodeClient(
         ),
       ),
     deleteSession: async (sessionId) => {
-      // The pinned SDK 1.18.0 has no v2 session delete; 2.0.22 serves
+      // The SDK's v2.session has no delete method. OpenCode 2.0.22 serves
       // `DELETE /api/session/{sessionID}` and answers 204.
       const response = await fetch(
         new URL(`/api/session/${encodeURIComponent(sessionId)}`, server.url).toString(),
@@ -1728,13 +1725,12 @@ export function makeOfficialOpenCodeClient(
         throw new Error(`OpenCode 2 session delete failed with status ${response.status}.`);
       }
     },
-    // The pinned SDK 1.18.0 names no 2.x session list, message list or fork;
-    // 2.0.22 and 2.2.0 serve `GET /api/session`, `GET
-    // /api/session/{id}/message` and `POST /api/session/{id}/fork` (opencode
-    // source, `protocol/src/groups/session.ts` and `message.ts`).
-    // One page holds at most 100, so the list follows `cursor.next` as the
-    // message list does; a folder with more than the pages read is reported
-    // incomplete rather than cut silently.
+    // The SDK's v2.session.list and messages attach directory and
+    // location[directory] to both URLs. Direct reads keep the directory
+    // filter on the session list and send x-opencode-directory on both.
+    // The SDK has no v2.session.fork.
+    // Follow `cursor.next` on pages of at most 100 sessions. Report the
+    // list as incomplete if the next page would exceed the read limit.
     listSessions: async () => {
       const sessions: OpenCodeListedSession[] = [];
       let cursor: string | undefined;
@@ -1871,10 +1867,9 @@ export function makeOfficialOpenCodeClient(
         mutationOptions(),
       );
       const files = openCodePromptFiles(attachments);
-      // The pinned SDK 1.18.0 sends `v2.session.prompt` with a nested
-      // `prompt:{text,files}` body, but OpenCode 2.0.22 expects a flat
-      // `{text,files,resume}` body and answers 400 "Missing key at [text]"
-      // for the nested shape. Send the flat body directly.
+      // The SDK's v2.session.prompt nests text and files under `prompt`.
+      // OpenCode 2.0.22 requires `{text,files,resume}` and answers 400
+      // "Missing key at [text]" for the nested shape.
       const promptUrl = new URL(`/api/session/${encodeURIComponent(sessionId)}/prompt`, server.url);
       const response = await fetch(promptUrl.toString(), {
         method: "POST",
@@ -1944,8 +1939,8 @@ export function makeOfficialOpenCodeClient(
       await runSessionCommand(server, projectRoot, { sessionId, ...command });
     },
     replyPermission: async (sessionId, requestId, reply) => {
-      // The pinned SDK 1.18.0 sends `{reply}`, which 2.0.22 answers 400;
-      // its reply route requires `{decision}`. Send that body directly.
+      // The SDK sends `{reply}`. OpenCode 2.0.22 requires `{decision}`
+      // and answers 400 for the SDK body.
       const response = await fetch(
         new URL(
           `/api/session/${encodeURIComponent(sessionId)}/permission/${encodeURIComponent(requestId)}/reply`,

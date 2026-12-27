@@ -14,14 +14,14 @@ import {
 import { dirname, join, resolve } from "node:path";
 import { Cache } from "../node_modules/@electron/get/dist/Cache.js";
 
-const version = "45.5.0";
+const version = "45.8.2";
 const archiveName = `electron-v${version}-darwin-arm64.zip`;
-const archiveId = 788739236;
-const archiveBytes = 120872990;
-const archiveHash = "00d345b061064de7e6e2c02bec7ffa1adb7ef488fe4b673bd8ad3e059a182245";
-const manifestId = 788754597;
+const archiveId = 899120422;
+const archiveBytes = 121176633;
+const archiveHash = "4b70082b29acbb746d1a0d4f20290ca7f988f2c07a29a2082b2b3b88bac79b1e";
+const manifestId = 899276508;
 const manifestBytes = 6740;
-const manifestHash = "054c448bc59cbb549fdec34b866e62828ca74a124d195d47ce0423423e9ff2b7";
+const manifestHash = "237eecd4ebdd6734364b87ee292e359ecd78e05182f68e957df123ba54b20a0d";
 const browserUrl = `https://github.com/electron/electron/releases/download/v${version}/${archiveName}`;
 const releaseUrl = `https://api.github.com/repos/electron/electron/releases/tags/v${version}`;
 const repositoryRoot = resolve(import.meta.dirname, "..");
@@ -232,7 +232,7 @@ async function main(): Promise<void> {
     console.log("Owned Browser QA Electron cache removed.");
     return;
   }
-  if (process.argv.length !== 2 || Bun.version !== "1.4.4")
+  if (process.argv.length !== 2 || Bun.version !== "1.5.0")
     throw Error("Unexpected fixture arguments or Bun version.");
   const installed: unknown = JSON.parse(
     await readFile(join(repositoryRoot, "node_modules/electron/package.json"), "utf8"),

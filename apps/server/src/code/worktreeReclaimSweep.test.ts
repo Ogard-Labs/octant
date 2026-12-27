@@ -74,12 +74,10 @@ function setup(
       return { status: "reclaimed", receipt: receipt(threadId, "reclaimed", true) };
     },
   );
-  const abandon = vi.fn(
-    async (receiptId: string): Promise<ManagedWorktreeReclaimResult> => ({
-      status: "restored",
-      receipt: receipt(receiptId.replace("receipt-", ""), "ready"),
-    }),
-  );
+  const abandon = vi.fn(async (receiptId: string): Promise<ManagedWorktreeReclaimResult> => ({
+    status: "restored",
+    receipt: receipt(receiptId.replace("receipt-", ""), "ready"),
+  }));
   const sweep = new WorktreeReclaimSweep({
     cleanup: () => (options.choicesNow ? options.choicesNow() : options.choices),
     threads: () => threads as never,

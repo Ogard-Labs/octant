@@ -88,24 +88,23 @@ function setup(
   >["openSshHostSessionBrowser"],
   closeSshHostSessionBrowser = vi.fn(async (_attachment: string) => undefined),
 ) {
-  const memberInstall = vi.fn(
-    async (command: MemberInstallCommand): Promise<MemberInstallResult> =>
-      command.kind === "list-member-computers"
-        ? {
-            kind: "member-computers",
-            members: managed
-              ? [
-                  {
-                    serverId: server.serverId,
-                    artifactVersion: "1.2.3",
-                    target: "linux-x64",
-                    listenAddress: "192.168.1.20",
-                    listenPort: 8443,
-                  },
-                ]
-              : [],
-          }
-        : answer(command),
+  const memberInstall = vi.fn(async (command: MemberInstallCommand): Promise<MemberInstallResult> =>
+    command.kind === "list-member-computers"
+      ? {
+          kind: "member-computers",
+          members: managed
+            ? [
+                {
+                  serverId: server.serverId,
+                  artifactVersion: "1.2.3",
+                  target: "linux-x64",
+                  listenAddress: "192.168.1.20",
+                  listenPort: 8443,
+                },
+              ]
+            : [],
+        }
+      : answer(command),
   );
   const user = userEvent.setup();
   const client = {

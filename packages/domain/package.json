@@ -262,12 +262,12 @@
     "@formulajs/formulajs": "4.6.1",
     "@octant/contracts": "workspace:*",
     "@octant/theme": "workspace:*",
-    "mdast-util-to-markdown": "2.1.2",
+    "mdast-util-to-markdown": "2.2.6",
     "remark-gfm": "4.0.1",
     "remark-parse": "11.0.0"
   },
   "devDependencies": {
-    "tsdown": "0.22.5",
+    "tsdown": "0.23.13",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

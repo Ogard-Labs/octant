@@ -48,9 +48,9 @@ async function fixture() {
   };
   const listeners = new Map<string, (...args: readonly unknown[]) => void>();
   const apply = vi.fn(() => {});
-  const prepare = vi.fn(
-    async (): Promise<{ readonly kind: "closed" | "failed" }> => ({ kind: "closed" }),
-  );
+  const prepare = vi.fn(async (): Promise<{ readonly kind: "closed" | "failed" }> => ({
+    kind: "closed",
+  }));
   const recover = vi.fn(async (_message: string) => {});
   const current = vi.fn(() => true);
   const canApply = vi.fn(() => true);

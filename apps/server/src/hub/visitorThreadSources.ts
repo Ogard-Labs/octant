@@ -201,11 +201,10 @@ function readWork(work: WorkVisitorThreads | undefined, threadId: string): Visit
           ];
     return transcript
       .filter((entry) => entry.text.trim() !== "")
-      .map(
-        (entry): Message =>
-          entry.role === "user"
-            ? asked(entry.text, copiedTurnSender(turn))
-            : { role: "agent", text: entry.text },
+      .map((entry): Message =>
+        entry.role === "user"
+          ? asked(entry.text, copiedTurnSender(turn))
+          : { role: "agent", text: entry.text },
       );
   });
   const latest = turns.at(-1);

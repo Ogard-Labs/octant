@@ -8,7 +8,7 @@
 services:
   # Copies the keys to where only the services' user can read them.
   notifications-setup:
-    image: oven/bun:1.4.4
+    image: oven/bun:1.5.0
     user: "0:0"
     network_mode: none
     read_only: true

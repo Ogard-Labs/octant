@@ -26,9 +26,10 @@ function host(
 }
 
 function ready(cpuPercent = 42, disk = true) {
-  return vi.fn(
-    async (): Promise<ResourceRead> => ({ status: "ready", snapshot: snapshot(cpuPercent, disk) }),
-  );
+  return vi.fn(async (): Promise<ResourceRead> => ({
+    status: "ready",
+    snapshot: snapshot(cpuPercent, disk),
+  }));
 }
 
 function computers(overrides: Partial<ComputersSource> = {}): HomeReadSources {

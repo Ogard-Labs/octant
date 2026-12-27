@@ -27,13 +27,11 @@ export function threadBrowserPagesOf(
     if (key === shown) continue;
     const viewed = browserPageOf(state);
     const browsers = state.tabs.filter((tab) => tab.surface === "browser");
-    const pages = browsers.map(
-      (tab): ThreadBrowserPage => ({
-        tabId: tab.id,
-        contextId: tab.browserContextId,
-        ...(browsers.length > 1 && tab.id === viewed ? { viewed: true } : {}),
-      }),
-    );
+    const pages = browsers.map((tab): ThreadBrowserPage => ({
+      tabId: tab.id,
+      contextId: tab.browserContextId,
+      ...(browsers.length > 1 && tab.id === viewed ? { viewed: true } : {}),
+    }));
     if (pages.some((page) => page.contextId !== undefined)) next.set(key, pages);
   }
   return previous !== undefined && JSON.stringify([...previous]) === JSON.stringify([...next])

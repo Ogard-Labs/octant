@@ -72,8 +72,7 @@ export const ADAPTER_ROOTS: Readonly<Record<string, AdapterRoot>> = {
   OctantMenuPopup: { selector: '[data-slot="dropdown-menu-content"]', portalled: true },
   OctantMenuGroup: { selector: '[role="group"] [role="menuitem"]', portalled: true },
   OctantMenuGroupLabel: {
-    selector:
-      '[data-slot="dropdown-menu-content"] [role="presentation"], [data-slot="dropdown-menu-content"] [id*="group"]',
+    selector: '[data-slot="dropdown-menu-group-label"]',
     portalled: true,
   },
   OctantMenuItem: { selector: '[role="menuitem"]', portalled: true },

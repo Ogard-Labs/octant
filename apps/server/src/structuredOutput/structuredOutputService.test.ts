@@ -280,20 +280,22 @@ async function runAgainWithClaimAwaitingEvidence(withOutput: boolean) {
   await host.start();
   // The workflow's write of the evidence never lands here, so the claim has none when the person acts.
   const original = Journal.prototype.append;
-  vi.spyOn(Journal.prototype, "append").mockImplementation(
-    function (this: Journal, input, options) {
-      if (JSON.stringify(input).includes(`"eventName":"${LAUNCH_ACCEPTED_EVENT}"`)) {
-        // As if another writer always got there first: the driver reads again and finds nothing recorded.
-        throw new ConcurrencyConflict({
-          aggregateType: "scripted-workflow-run",
-          aggregateId: "any",
-          expectedVersion: 0,
-          actualVersion: 1,
-        });
-      }
-      return original.call(this, input, options);
-    },
-  );
+  vi.spyOn(Journal.prototype, "append").mockImplementation(function (
+    this: Journal,
+    input,
+    options,
+  ) {
+    if (JSON.stringify(input).includes(`"eventName":"${LAUNCH_ACCEPTED_EVENT}"`)) {
+      // As if another writer always got there first: the driver reads again and finds nothing recorded.
+      throw new ConcurrencyConflict({
+        aggregateType: "scripted-workflow-run",
+        aggregateId: "any",
+        expectedVersion: 0,
+        actualVersion: 1,
+      });
+    }
+    return original.call(this, input, options);
+  });
   const held = heldReply();
   let firstTurns = 0;
   host.provider.respond = (request) => {

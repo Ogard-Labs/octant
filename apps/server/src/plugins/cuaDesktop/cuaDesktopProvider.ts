@@ -141,15 +141,13 @@ export const CUA_DESKTOP_PLACEMENTS: ReadonlyArray<DesktopPlacement> = [
     billed: false,
     choosesMachine: true,
   },
-  ...CUA_CLOUD_PLACEMENTS.map(
-    (cloud): DesktopPlacement => ({
-      id: cloud.id,
-      displayName: cloud.displayName,
-      locality: "cloud",
-      billed: true,
-      billedIfHostStopsMinutes: cloud.stopsMinutes,
-    }),
-  ),
+  ...CUA_CLOUD_PLACEMENTS.map((cloud): DesktopPlacement => ({
+    id: cloud.id,
+    displayName: cloud.displayName,
+    locality: "cloud",
+    billed: true,
+    billedIfHostStopsMinutes: cloud.stopsMinutes,
+  })),
 ];
 
 const SPACE = "/cua.daemon.v1.SpaceService";

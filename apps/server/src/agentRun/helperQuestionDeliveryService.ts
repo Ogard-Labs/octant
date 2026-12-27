@@ -536,12 +536,10 @@ export class HelperQuestionDeliveryService {
         port,
         mark: {
           kind: "helper-question",
-          requests: batch.map(
-            (question): HelperQuestionRequest => ({
-              runId: question.runId,
-              requestId: question.requestId,
-            }),
-          ),
+          requests: batch.map((question): HelperQuestionRequest => ({
+            runId: question.runId,
+            requestId: question.requestId,
+          })),
         },
         prompt: this.#wakeNote(batch),
       };

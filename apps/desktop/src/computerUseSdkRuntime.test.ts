@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const native = vi.hoisted(() => ({
   callTool: vi.fn(),
+  createOptions: vi.fn((options: unknown) => options),
   stop: vi.fn(async () => {}),
   destroyClient: vi.fn(),
   destroyHost: vi.fn(),
@@ -12,8 +13,8 @@ const native = vi.hoisted(() => ({
   currentPermissions: vi.fn(),
   openPermissionSettings: vi.fn(async () => {}),
   openExternal: vi.fn(async () => {}),
-  contractVersion: "0.9.0",
-  driverVersion: "0.38.0",
+  contractVersion: "0.10.0",
+  driverVersion: "0.86.0",
 }));
 vi.mock("./computerUseDriverRelease", () => ({
   verifyComputerDriverBinary: vi.fn(async () => {}),
@@ -22,7 +23,7 @@ vi.mock("@trycua/cua-driver", () => ({
   requestMacOsPermissions: native.requestPermissions,
   currentMacOsPermissionStatus: native.currentPermissions,
   EmbeddedPermissionMode: { Standard: "standard" },
-  EmbeddedDriverHostOptions: { create: (options: unknown) => options },
+  EmbeddedDriverHostOptions: { create: native.createOptions },
   EmbeddedCuaDriverHost: {
     withOptions: () => ({
       start: async () => ({
@@ -53,7 +54,7 @@ import {
 let root: string;
 beforeEach(async () => {
   vi.clearAllMocks();
-  native.contractVersion = "0.9.0";
+  native.contractVersion = "0.10.0";
   root = await mkdtemp(join(tmpdir(), "octant-runtime-test-"));
 });
 afterEach(async () => {
@@ -70,19 +71,19 @@ function health(status: string) {
 }
 function start() {
   return startComputerDriverRuntime({
-    driver: { path: "fixture", version: "0.38.0" },
+    driver: { path: "fixture", version: "0.86.0" },
     profileDirectory: root,
     onExit: () => {},
   });
 }
 describe("Embedded computer runtime contract", () => {
   it("admits a driver whose contract differs only by patch", async () => {
-    native.contractVersion = "0.9.7";
+    native.contractVersion = "0.10.7";
     native.callTool.mockResolvedValue(health("pass"));
     const runtime = await start();
     await runtime.close();
   });
-  it.each(["0.10.0", "0.8.0", "1.9.0", "0.9"])(
+  it.each(["0.11.0", "0.9.0", "1.10.0", "0.10"])(
     "refuses a driver speaking contract %s and closes native resources",
     async (contract) => {
       native.contractVersion = contract;
@@ -105,6 +106,13 @@ describe("Embedded computer runtime identity", () => {
     native.callTool.mockResolvedValue(health("pass"));
     const runtime = await start();
     try {
+      expect(native.createOptions).toHaveBeenCalledWith(
+        expect.objectContaining({
+          permissionMode: "standard",
+          approveCapabilityManifest: false,
+          dangerouslyBypassApprovals: false,
+        }),
+      );
       expect(native.callTool).toHaveBeenCalledWith(
         "health_report",
         JSON.stringify({ include: ["bundle_identity"] }),

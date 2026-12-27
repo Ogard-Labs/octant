@@ -39,13 +39,11 @@ describe("Work promotion routes", () => {
   });
 
   it("lists proposals for an authenticated window", async () => {
-    const list = vi.fn(
-      async (): Promise<WorkPromotionList> => ({
-        proposals: [proposedProposal],
-        artifactRefs: [],
-        deliveryTargets: [],
-      }),
-    );
+    const list = vi.fn(async (): Promise<WorkPromotionList> => ({
+      proposals: [proposedProposal],
+      artifactRefs: [],
+      deliveryTargets: [],
+    }));
     const route = routeFixture({ list });
     const response = await route(request("/api/work/promotions"));
     expect(response?.status).toBe(200);
@@ -58,13 +56,11 @@ describe("Work promotion routes", () => {
   });
 
   it("filters list requests by originProjectId", async () => {
-    const list = vi.fn(
-      async (): Promise<WorkPromotionList> => ({
-        proposals: [proposedProposal],
-        artifactRefs: [],
-        deliveryTargets: [],
-      }),
-    );
+    const list = vi.fn(async (): Promise<WorkPromotionList> => ({
+      proposals: [proposedProposal],
+      artifactRefs: [],
+      deliveryTargets: [],
+    }));
     const route = routeFixture({ list });
     await route(
       request(
@@ -75,12 +71,10 @@ describe("Work promotion routes", () => {
   });
 
   it("executes promotion commands for an authenticated window", async () => {
-    const execute = vi.fn(
-      async (): Promise<WorkPromotionCommandResult> => ({
-        kind: "work-promotion-proposed",
-        proposal: proposedProposal,
-      }),
-    );
+    const execute = vi.fn(async (): Promise<WorkPromotionCommandResult> => ({
+      kind: "work-promotion-proposed",
+      proposal: proposedProposal,
+    }));
     const route = routeFixture({ execute });
     const command = {
       kind: "propose-work-promotion",

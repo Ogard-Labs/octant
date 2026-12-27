@@ -162,10 +162,10 @@ async function ensureGrammar(core: HighlighterCore, grammar: string): Promise<vo
 function toCodeToken(token: ThemedToken, foreground: string): CodeToken {
   // Shiki's font style is a bit set: 1 italic, 2 bold.
   const style = token.fontStyle ?? 0;
-  const plain = token.color === undefined || token.color.toLowerCase() === foreground;
+  const { color } = token;
   return {
     text: token.content,
-    ...(plain ? {} : { color: token.color }),
+    ...(color === undefined || color.toLowerCase() === foreground ? {} : { color }),
     ...((style & 1) === 0 ? {} : { italic: true }),
     ...((style & 2) === 0 ? {} : { bold: true }),
   };

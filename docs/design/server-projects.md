@@ -294,7 +294,7 @@ checks never change registry/configuration or journal state.
   they are not run on a server.
   - The runtime's program starts in the Project's folder on the server through
     the Project's connection as a stream to a long-running program (`codex
-app-server --listen stdio://` after `codex --version` there; for Claude Code,
+    app-server --listen stdio://` after `codex --version` there; for Claude Code,
     the Agent SDK's own launch of `claude` after `claude --version` there), and
     speaks its protocol over that stream. Octant's own tools travel inside that
     protocol (Claude Code's in-process MCP server, `canUseTool` and the SDK's
@@ -1349,7 +1349,7 @@ forward the journal still shows open, since no forward outlives its run.
 
 A Code Project may be bound to a folder on one of the person's registered
 servers over SSH (maintainer decision, 2026-10-31, replacing the 2026-10-29
-removal; [Server Projects]() owns the detail).
+removal; [Server Projects](#server-projects) owns the detail).
 Inference, approvals, every authority check, and the journal stay on this
 host; a thread's files, shell, Git, and terminals are on the server. A person
 may instead run Claude Code or Codex itself on the server, signed in there, so

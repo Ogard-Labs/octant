@@ -78,7 +78,7 @@ try:
             provider_capsule = []
     for name, number in [('EPERM', errno.EPERM), ('ENOSYS', errno.ENOSYS)]:
         prefix = capsule+[str(checker), name]
-        for runtime_name, runtime in [('bun-1.4.4', bun), ('node-runner', node)]:
+        for runtime_name, runtime in [('bun-1.5.0', bun), ('node-runner', node)]:
             directory = temporary/(name+'-'+runtime_name)
             directory.mkdir()
             result = run(prefix+[str(runtime), str(source), str(directory), str(checker), str(number)],

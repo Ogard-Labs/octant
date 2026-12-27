@@ -38,12 +38,10 @@ export function CodeLineAttributionPopover(props: {
     if (request?.kind !== "read") return;
     const abort = new AbortController();
     void client(request.query, abort.signal)
-      .catch(
-        (): CodeLineAttributionResult => ({
-          status: "unavailable",
-          message: "Line attribution could not be read.",
-        }),
-      )
+      .catch((): CodeLineAttributionResult => ({
+        status: "unavailable",
+        message: "Line attribution could not be read.",
+      }))
       .then((result) => {
         if (!abort.signal.aborted) setAnswer({ request, result });
       });

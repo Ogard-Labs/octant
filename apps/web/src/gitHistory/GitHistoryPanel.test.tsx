@@ -47,8 +47,9 @@ const page = decodeGitHistoryResult({
   nextCursor: null,
 });
 beforeEach(() => {
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(480);
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(640);
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(480);
-  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(640);
 });
 afterEach(() => {
   cleanup();

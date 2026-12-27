@@ -1,11 +1,11 @@
 # Fetch the pinned NSIS release for this job and point OCTANT_MAKENSIS at it.
 #
 # The hosted Windows images carry no NSIS, so CI and the release workflow
-# download one exact zip and refuse it unless its SHA-256 matches. The hash was
-# taken from the file and its MD5 matched the one SourceForge lists for it.
+# download one exact zip and refuse it unless its SHA-256 matches. The digest
+# matched downloads from two independent SourceForge mirrors.
 $ErrorActionPreference = 'Stop'
-$octantNsisVersion = '3.11'
-$octantNsisSha256 = 'C7D27F780DDB6CFFB4730138CD1591E841F4B7EDB155856901CDF5F214394FA1'
+$octantNsisVersion = '3.13'
+$octantNsisSha256 = 'BA63DFFC4410EE89193E1CB5A41989991BD77C61068DA17E3156D136B7B0B3D8'
 $octantNsisUrl = "https://downloads.sourceforge.net/project/nsis/NSIS%203/$octantNsisVersion/nsis-$octantNsisVersion.zip"
 $octantNsisRoot = Join-Path $env:RUNNER_TEMP "octant-nsis-$octantNsisVersion"
 if (Test-Path -LiteralPath $octantNsisRoot) { throw 'Refusing a pre-existing NSIS folder' }

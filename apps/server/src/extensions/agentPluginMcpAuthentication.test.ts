@@ -161,12 +161,10 @@ describe("MCP authentication retirement", () => {
     connect.mockResolvedValue(transport);
     const check = vi.fn(async () => "unchanged" as const);
     const rejected = vi.fn(async () => undefined);
-    const recordExternalContentIngestion = vi.fn(
-      (): ExternalContentIngestionResult => ({
-        kind: "recorded",
-        taint: { externalContentIngested: true, ingestedSources: ["mcp-tool"] },
-      }),
-    );
+    const recordExternalContentIngestion = vi.fn((): ExternalContentIngestionResult => ({
+      kind: "recorded",
+      taint: { externalContentIngested: true, ingestedSources: ["mcp-tool"] },
+    }));
     let approved = false;
     const subject = manager(async () => approved, {
       isUserAddedSource: () => true,

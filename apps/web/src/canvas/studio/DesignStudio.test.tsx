@@ -866,9 +866,9 @@ describe("DesignStudio", () => {
     );
     seedCardRect();
     const nwHandleAgain = screen.getByRole("button", { name: "Resize nw" });
-    fireEvent.pointerDown(nwHandleAgain, { clientX: 100, clientY: 100, pointerId: 2 });
-    fireEvent.pointerMove(nwHandleAgain, { clientX: 106, clientY: 94, pointerId: 2 });
-    fireEvent.pointerUp(nwHandleAgain, { clientX: 106, clientY: 94, pointerId: 2 });
+    fireEvent.pointerDown(nwHandleAgain, { clientX: 100, clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(nwHandleAgain, { clientX: 106, clientY: 94, pointerId: 1 });
+    fireEvent.pointerUp(nwHandleAgain, { clientX: 106, clientY: 94, pointerId: 1 });
 
     expect(current.frames[0]?.html).toContain("left: calc(50% + 20px)");
     expect(current.frames[0]?.html).toContain("top: 2rem");
@@ -1021,9 +1021,9 @@ describe("DesignStudio", () => {
     seedDom();
     fireEvent.click(screen.getByTestId("design-layer-select-sheet"));
     const nwHandleSheet = screen.getByRole("button", { name: "Resize nw" });
-    fireEvent.pointerDown(nwHandleSheet, { clientX: 100, clientY: 100, pointerId: 2 });
-    fireEvent.pointerMove(nwHandleSheet, { clientX: 106, clientY: 106, pointerId: 2 });
-    fireEvent.pointerUp(nwHandleSheet, { clientX: 106, clientY: 106, pointerId: 2 });
+    fireEvent.pointerDown(nwHandleSheet, { clientX: 100, clientY: 100, pointerId: 1 });
+    fireEvent.pointerMove(nwHandleSheet, { clientX: 106, clientY: 106, pointerId: 1 });
+    fireEvent.pointerUp(nwHandleSheet, { clientX: 106, clientY: 106, pointerId: 1 });
 
     expect(current.frames[0]?.html).toContain(
       'data-octant-id="sheet" style="width: 190px; height: 90px; margin-left: 50px; margin-top: 50px"',

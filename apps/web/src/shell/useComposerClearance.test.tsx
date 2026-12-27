@@ -39,17 +39,17 @@ describe("what the narrow sheet stands clear of", () => {
     ["the line a request is folded to", ["folded", "thread-composer"], "152"],
     ["the pill of a thread that is only read", ["composer-notices--alone"], "58"],
   ])("stops over %s", (_what, foot, clearance) => {
-    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
-      function (this: Element) {
-        if (this.classList.contains("thread-composer")) return box(700, 780);
-        // The folded stack keeps 24px free over its line.
-        if (this.classList.contains("ask-fold")) return box(656, 692);
-        if (this.hasAttribute("data-folded")) return box(632, 708);
-        if (this.classList.contains("ask-stack")) return box(500, 690);
-        if (this.classList.contains("composer-notices--alone")) return box(750, 786);
-        return box(0, 800);
-      },
-    );
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      if (this.classList.contains("thread-composer")) return box(700, 780);
+      // The folded stack keeps 24px free over its line.
+      if (this.classList.contains("ask-fold")) return box(656, 692);
+      if (this.hasAttribute("data-folded")) return box(632, 708);
+      if (this.classList.contains("ask-stack")) return box(500, 690);
+      if (this.classList.contains("composer-notices--alone")) return box(750, 786);
+      return box(0, 800);
+    });
     render(<Sheet foot={foot} />);
     expect(screen.getByTestId("sheet")).toHaveTextContent(clearance);
   });

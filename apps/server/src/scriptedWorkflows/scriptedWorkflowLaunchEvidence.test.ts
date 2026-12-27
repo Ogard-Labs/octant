@@ -193,12 +193,13 @@ function failAppends(host: RealWorkflowHost, names: ReadonlyArray<EventName>) {
 function failTurnReads(requestId: string) {
   const failing = { on: true };
   const original = WorkTurnService.prototype.observeTurn;
-  vi.spyOn(WorkTurnService.prototype, "observeTurn").mockImplementation(
-    function (this: WorkTurnService, id) {
-      if (failing.on && String(id) === requestId) return { status: "read-failed" };
-      return original.call(this, id);
-    },
-  );
+  vi.spyOn(WorkTurnService.prototype, "observeTurn").mockImplementation(function (
+    this: WorkTurnService,
+    id,
+  ) {
+    if (failing.on && String(id) === requestId) return { status: "read-failed" };
+    return original.call(this, id);
+  });
   return failing;
 }
 
@@ -721,11 +722,12 @@ describe("a claim whose thread may not exist", () => {
     expect(threadId).toBeDefined();
     // On the next start the thread is gone, and nothing recorded a purge of it.
     const read = WorkThreadProjection.prototype.read;
-    vi.spyOn(WorkThreadProjection.prototype, "read").mockImplementation(
-      function (this: WorkThreadProjection, id) {
-        return String(id) === threadId ? undefined : read.call(this, id);
-      },
-    );
+    vi.spyOn(WorkThreadProjection.prototype, "read").mockImplementation(function (
+      this: WorkThreadProjection,
+      id,
+    ) {
+      return String(id) === threadId ? undefined : read.call(this, id);
+    });
     await crash(host);
 
     await waitForEvent(host, runId, "launch-uncertain");
@@ -838,12 +840,14 @@ describe("a lookup of a claim's evidence", () => {
     const reads = failTurnReads(requestId);
     const stopRequests: unknown[] = [];
     const stopTurn = WorkTurnService.prototype.cancelFirstTurn;
-    vi.spyOn(WorkTurnService.prototype, "cancelFirstTurn").mockImplementation(
-      function (this: WorkTurnService, windowId, command) {
-        stopRequests.push(command);
-        return stopTurn.call(this, windowId, command);
-      },
-    );
+    vi.spyOn(WorkTurnService.prototype, "cancelFirstTurn").mockImplementation(function (
+      this: WorkTurnService,
+      windowId,
+      command,
+    ) {
+      stopRequests.push(command);
+      return stopTurn.call(this, windowId, command);
+    });
     await crash(host);
 
     await settled(1_300);
@@ -900,17 +904,19 @@ describe("a lookup of a claim's evidence", () => {
     const stop = new Gate();
     const stopRequested: string[] = [];
     const cancelTurn = WorkTurnService.prototype.cancelFirstTurn;
-    vi.spyOn(WorkTurnService.prototype, "cancelFirstTurn").mockImplementation(
-      async function (this: WorkTurnService, windowId, command) {
-        stopRequested.push(
-          typeof command === "object" && command !== null && "requestId" in command
-            ? String(command.requestId)
-            : "",
-        );
-        await stop.arrive();
-        return cancelTurn.call(this, windowId, command);
-      },
-    );
+    vi.spyOn(WorkTurnService.prototype, "cancelFirstTurn").mockImplementation(async function (
+      this: WorkTurnService,
+      windowId,
+      command,
+    ) {
+      stopRequested.push(
+        typeof command === "object" && command !== null && "requestId" in command
+          ? String(command.requestId)
+          : "",
+      );
+      await stop.arrive();
+      return cancelTurn.call(this, windowId, command);
+    });
 
     await settled(1_400);
     // Not awaited: past the deadline the workflow stops the claim's turn by

@@ -184,7 +184,7 @@ deliverable and keeps every gate above:
      the POSIX sandboxed shell, which refused every one), in the terminal
      shell Settings › Editor & terminal names
      (Windows PowerShell by default) from a `.ps1` (`-NoProfile
--NonInteractive -ExecutionPolicy Bypass -File`) or `.cmd` script in its
+     -NonInteractive -ExecutionPolicy Bypass -File`) or `.cmd` script in its
      own script folder, with the Windows names a shell needs in its
      environment, and ends the command's tree on timeout or cancellation. A
      command's failure reaches the result: PowerShell running a `-File`
@@ -393,7 +393,7 @@ refuse by name on Windows.
   copy first runs that copy's own uninstaller in update mode, which keeps the
   Start menu and Apps list entries. A package path containing `$`, a quote,
   a control character, or one that would pass 259 characters under the longest
-  possible user profile refuses the build. NSIS 3.11 is fetched per job and
+  possible user profile refuses the build. NSIS 3.13 is fetched per job and
   pinned by SHA-256, because the hosted Windows images carry none.
 - **Signing.** Every Windows program in a release is signed with Authenticode
   through Azure Artifact Signing, in `release-windows.yml`, called by every

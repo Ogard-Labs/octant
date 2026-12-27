@@ -107,34 +107,34 @@ let nodeWidth = 0;
  */
 function barOfWidth(width: number) {
   barWidth = width;
-  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(
-    function (this: HTMLElement) {
-      return this.classList.contains("dock-tile__bar") ||
-        this.classList.contains("dock-tile__row") ||
-        this.classList.contains("bottom-utility-panel__controls")
-        ? barWidth
-        : 0;
-    },
-  );
-  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(
-    function (this: HTMLElement) {
-      const ruler = this.dataset.ruler ?? "";
-      return ruler.startsWith("full:")
-        ? 150
-        : ruler.startsWith("named:")
-          ? 90
-          : ruler.startsWith("text:")
-            ? textWidth
-            : 0;
-    },
-  );
-  vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(
-    function (this: HTMLElement) {
-      // The split title reserves a 16px mark and an 8px gap before its name.
-      if (this.classList.contains("dock-tile__name")) return 68;
-      return this.classList.contains("dock-tile__lead") ? 92 : 0;
-    },
-  );
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return this.classList.contains("dock-tile__bar") ||
+      this.classList.contains("dock-tile__row") ||
+      this.classList.contains("bottom-utility-panel__controls")
+      ? barWidth
+      : 0;
+  });
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    const ruler = this.dataset.ruler ?? "";
+    return ruler.startsWith("full:")
+      ? 150
+      : ruler.startsWith("named:")
+        ? 90
+        : ruler.startsWith("text:")
+          ? textWidth
+          : 0;
+  });
+  vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    // The split title reserves a 16px mark and an 8px gap before its name.
+    if (this.classList.contains("dock-tile__name")) return 68;
+    return this.classList.contains("dock-tile__lead") ? 92 : 0;
+  });
 }
 
 afterEach(() => {
@@ -456,12 +456,12 @@ describe("a bar's measurement", () => {
       true,
     );
     // The interface size grew: the same words now need 300px, the bar the same.
-    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(
-      function (this: HTMLElement) {
-        const ruler = this.dataset.ruler ?? "";
-        return ruler.startsWith("full:") ? 300 : ruler.startsWith("named:") ? 90 : 0;
-      },
-    );
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const ruler = this.dataset.ruler ?? "";
+      return ruler.startsWith("full:") ? 300 : ruler.startsWith("named:") ? 90 : 0;
+    });
     act(() => {
       for (const callback of callbacks) callback([], {} as ResizeObserver);
     });
@@ -796,11 +796,11 @@ describe("cues that are never cut", () => {
       ]);
       return null;
     }
-    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
-      function (this: HTMLElement) {
-        return this.classList.contains("dock-tile__tool-cues") ? 96 : 0;
-      },
-    );
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains("dock-tile__tool-cues") ? 96 : 0;
+    });
     barOfWidth(280);
     render(dockOf(<Drawn />));
     const bar = document.querySelector(".dock-tile__bar") as HTMLElement;

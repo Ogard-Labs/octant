@@ -42,7 +42,7 @@ describe("local usage API-equivalent pricing", () => {
     if (result.kind !== "api-estimate") return;
     expect(result.amount).toBeCloseTo(0.012 + 0.0006 + 0.0025 + 0.012, 10);
     expect(result.currency).toBe("USD");
-    expect(result.pricingRevision).toBe("2026-09-09");
+    expect(result.pricingRevision).toBe("2026-12-27");
     expect(result.source.url).toBe("https://developers.openai.com/api/docs/pricing");
   });
 
@@ -71,6 +71,65 @@ describe("local usage API-equivalent pricing", () => {
     expect(long.kind).toBe("api-estimate");
     if (short.kind !== "api-estimate" || long.kind !== "api-estimate") return;
     expect(long.amount).toBeGreaterThan(short.amount);
+  });
+
+  it("prices the current models of both providers at their listed rates", () => {
+    // One million tokens of each kind, except that each prompt stays inside the
+    // short tier: [input, cached input, default cache write, output].
+    const listed: ReadonlyArray<
+      readonly ["openai" | "anthropic", string, readonly [number, number, number, number]]
+    > = [
+      ["openai", "gpt-6.3-astra", [8, 0.4, 10, 40]],
+      ["openai", "gpt-6.2-sol", [2, 0.1, 2.5, 10]],
+      ["openai", "gpt-6.1-terra", [1, 0.05, 1.25, 5]],
+      ["openai", "gpt-6-luna", [0.1, 0.01, 0.125, 0.5]],
+      ["openai", "gpt-5.6-sol", [5, 0.5, 6.25, 30]],
+      ["anthropic", "claude-fable-5-2", [8, 0.2, 10, 40]],
+      ["anthropic", "claude-mythos-5-2", [8, 0.2, 10, 40]],
+      ["anthropic", "claude-opus-5-6", [4, 0.2, 5, 20]],
+      ["anthropic", "claude-opus-5-5", [4, 0.2, 5, 20]],
+      ["anthropic", "claude-sonnet-5-6", [2, 0.1, 2.5, 10]],
+      ["anthropic", "claude-haiku-5-5", [0.1, 0.01, 0.125, 0.5]],
+    ];
+    for (const [provider, modelId, [input, cached, write, output]] of listed) {
+      const result = estimateApiEquivalentCost(
+        provider,
+        record({
+          modelId,
+          ...(provider === "anthropic" ? { cacheWriteDuration: "5-minute" as const } : {}),
+        }),
+      );
+      if (result.kind !== "api-estimate") throw new Error(`${modelId}: ${result.reason}`);
+      expect(result.amount, modelId).toBeCloseTo(
+        0.06 * input + 0.03 * cached + 0.01 * write + 0.01 * output,
+        10,
+      );
+    }
+  });
+
+  it("charges the whole request at the higher tier once a prompt passes the model's threshold", () => {
+    const uncached = (modelId: string, inputTokens: number) =>
+      record({
+        modelId,
+        inputTokens,
+        uncachedInputTokens: inputTokens,
+        cacheReadInputTokens: 0,
+        cacheWriteInputTokens: 0,
+        outputTokens: 100_000,
+      });
+    const amount = (provider: "openai" | "anthropic", modelId: string, inputTokens: number) => {
+      const result = estimateApiEquivalentCost(provider, uncached(modelId, inputTokens));
+      if (result.kind !== "api-estimate") throw new Error(`${modelId}: ${result.reason}`);
+      return result.amount;
+    };
+
+    expect(amount("anthropic", "claude-haiku-5-5", 100_000)).toBeCloseTo(0.01 + 0.05, 10);
+    expect(amount("anthropic", "claude-haiku-5-5", 200_000)).toBeCloseTo(0.1 + 0.25, 10);
+    expect(amount("openai", "gpt-6.3-astra", 272_000)).toBeCloseTo(2.176 + 4, 10);
+    expect(amount("openai", "gpt-6.3-astra", 400_000)).toBeCloseTo(6.4 + 6, 10);
+    expect(amount("openai", "gpt-5.5", 400_000)).toBeCloseTo(4 + 4.5, 10);
+    // Every other current Claude model has one rate across its whole context window.
+    expect(amount("anthropic", "claude-opus-5-6", 900_000)).toBeCloseTo(3.6 + 2, 10);
   });
 
   it("prices Claude cache writes with the declared five-minute or one-hour TTL", () => {

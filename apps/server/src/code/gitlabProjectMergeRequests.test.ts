@@ -198,9 +198,9 @@ function fixture(
         rows: [githubRow],
       })),
   );
-  const githubDetail = vi.fn(
-    async (): Promise<ForgePullRequestReviewResult> => ({ status: "unavailable" }),
-  );
+  const githubDetail = vi.fn(async (): Promise<ForgePullRequestReviewResult> => ({
+    status: "unavailable",
+  }));
   const recordDelivery = vi.fn();
   const recordMerge = vi.fn();
   const mergeByIdentity = vi.fn(async () => ({ status: "merged" }) as const);

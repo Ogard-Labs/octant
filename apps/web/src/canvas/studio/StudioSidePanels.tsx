@@ -153,12 +153,10 @@ export function StudioAssetsPanel({
     setSystemBusy(true);
     setSystemStatus(undefined);
     void onAddSystemComponent(id)
-      .catch(
-        (): DesignStudioAgentOutcome => ({
-          status: "refused",
-          message: "The thread did not take the request. Try again.",
-        }),
-      )
+      .catch((): DesignStudioAgentOutcome => ({
+        status: "refused",
+        message: "The thread did not take the request. Try again.",
+      }))
       .then((outcome) => {
         setSystemBusy(false);
         setSystemStatus(
@@ -365,12 +363,10 @@ export function StudioAssetsPanel({
               setBusy(true);
               setStatus(undefined);
               void onGenerateImage(selectedLayerId, imagePrompt.trim())
-                .catch(
-                  (): DesignStudioAgentOutcome => ({
-                    status: "refused",
-                    message: "The thread did not take the request. Try again.",
-                  }),
-                )
+                .catch((): DesignStudioAgentOutcome => ({
+                  status: "refused",
+                  message: "The thread did not take the request. Try again.",
+                }))
                 .then((outcome) => {
                   setBusy(false);
                   if (outcome.status === "sent") {

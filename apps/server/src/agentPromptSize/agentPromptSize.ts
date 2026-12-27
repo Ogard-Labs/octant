@@ -541,9 +541,11 @@ function promptInstructions(
   tools: ReadonlyArray<ProviderToolDefinition>,
 ): ReadonlyArray<ProviderContextBlock> {
   const mode = modeOf(context);
-  const lines = appToolHostLines(tools).map(
-    (line): ProviderContextBlock => ({ kind: "instructions", text: line.text, tool: line.tool }),
-  );
+  const lines = appToolHostLines(tools).map((line): ProviderContextBlock => ({
+    kind: "instructions",
+    text: line.text,
+    tool: line.tool,
+  }));
   if (isChild(context)) return lines;
   // A Claude Work or Code lead whose person turned on artifact delivery is
   // given the longer artifact rule in place of the Canvas rule; no other

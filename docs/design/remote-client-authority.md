@@ -364,7 +364,7 @@
   - **Access activity and change notices** (maintainer decision, 2026-11-22).
     Both are read from the journal on each request, so no projection holds
     them and a rebuild neither loses nor invents one. `GET
-/api/access-activity` answers the newest 200 devices added (the
+    /api/access-activity` answers the newest 200 devices added (the
     `device-approved` record, with its level), removed (a revoke, a sign-out
     of other devices, a self-revoke, an expiry) and re-levelled
     (`remote.device-access-level-changed@1`, old and new), each with its time,
@@ -606,16 +606,16 @@
   first, and `start_work` then accepts an explicit Full access for that grant
   alone (maintainer decision, 2026-11-13).
   It reaches only `POST /api/agent-access/claim` and `POST
-/api/agent-access/mcp` on the listener's pre-auth surface, LAN-private and
+  /api/agent-access/mcp` on the listener's pre-auth surface, LAN-private and
   Tailscale sources only, authenticated by a signed bridge proof, a bearer
   agent key, or an OAuth token (`oat_`) an app received by signing in. The
   sign-in routes sit on the same pre-auth surface, each judged by its own
   handler: `GET /.well-known/oauth-protected-resource/api/agent-access/mcp`
   (and its root form) and `GET /.well-known/oauth-authorization-server`,
   `POST /oauth/agent-access/register`, `GET` and `POST
-/oauth/agent-access/authorize` (the sign-in page, the only one that takes a
+  /oauth/agent-access/authorize` (the sign-in page, the only one that takes a
   query, under a policy only the page itself writes), and `POST
-/oauth/agent-access/token` and `/oauth/agent-access/revoke`. They answer only
+  /oauth/agent-access/token` and `/oauth/agent-access/revoke`. They answer only
   on the listener's Tailscale name with the Tailscale certificate and on the
   loopback server; a LAN address with the listener's own certificate refuses
   them. A sign-in finishes only with a sign-in code the person made for a
@@ -1192,7 +1192,7 @@
       the method and path are exactly one of these pairs, the path and query
       being already in canonical form (no scheme, authority, second slash, dot
       segment, backslash, control character, or fragment): `GET
-/api/remote/hello`; `POST` `/api/remote/pairing`,
+      /api/remote/hello`; `POST` `/api/remote/pairing`,
       `/api/remote/pairing/status`, `/api/remote/negotiate`,
       `/api/remote/auth/challenge`, `/api/remote/auth/session`,
       `/api/remote/auth/server-proxy-session`, `/api/remote/auth/sign-out`,

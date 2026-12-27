@@ -152,40 +152,42 @@ function installHostCrash(open: ReadonlyArray<string> = []): HostCrash {
       }
     }
   });
-  vi.spyOn(Journal.prototype, "append").mockImplementation(
-    function (this: Journal, input, options) {
-      const aggregateType = aggregateTypeOf(input);
-      if (dead.has(this) && (aggregateType === undefined || !stayOpen.has(aggregateType))) {
-        throw new Error("The host crashed.");
-      }
-      const current = armed;
-      const hit =
-        current !== undefined &&
-        appendedEvents(input).some(
-          (event) =>
-            event.eventName === current.cut.event &&
-            (current.cut.payloadHas === undefined ||
-              JSON.stringify(event.payload).includes(current.cut.payloadHas)),
-        );
-      if (hit && current.cut.when === "before") {
-        armed = undefined;
+  vi.spyOn(Journal.prototype, "append").mockImplementation(function (
+    this: Journal,
+    input,
+    options,
+  ) {
+    const aggregateType = aggregateTypeOf(input);
+    if (dead.has(this) && (aggregateType === undefined || !stayOpen.has(aggregateType))) {
+      throw new Error("The host crashed.");
+    }
+    const current = armed;
+    const hit =
+      current !== undefined &&
+      appendedEvents(input).some(
+        (event) =>
+          event.eventName === current.cut.event &&
+          (current.cut.payloadHas === undefined ||
+            JSON.stringify(event.payload).includes(current.cut.payloadHas)),
+      );
+    if (hit && current.cut.when === "before") {
+      armed = undefined;
+      dead.add(this);
+      current.died();
+      throw new Error("The host crashed.");
+    }
+    const committed = append.call(this, input, options);
+    if (hit) {
+      armed = undefined;
+      if ((depth.get(this) ?? 0) > 0) {
+        pending.set(this, current.died);
+      } else {
         dead.add(this);
         current.died();
-        throw new Error("The host crashed.");
       }
-      const committed = append.call(this, input, options);
-      if (hit) {
-        armed = undefined;
-        if ((depth.get(this) ?? 0) > 0) {
-          pending.set(this, current.died);
-        } else {
-          dead.add(this);
-          current.died();
-        }
-      }
-      return committed;
-    },
-  );
+    }
+    return committed;
+  });
   return {
     arm: (cut) =>
       new Promise((resolve) => {

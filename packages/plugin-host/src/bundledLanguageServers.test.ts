@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 import {
   BUNDLED_TYPESCRIPT_LANGUAGE_SERVER,
@@ -7,6 +8,13 @@ import {
 } from "./bundledLanguageServers";
 
 describe("bundled language servers", () => {
+  it("matches the TypeScript package that supplies the platform binary", () => {
+    const installed = createRequire(import.meta.url)("typescript/package.json") as {
+      readonly version: string;
+    };
+    expect(BUNDLED_TYPESCRIPT_LANGUAGE_SERVER.version).toBe(installed.version);
+  });
+
   it("ships the TypeScript server as a reviewed static language-server component", () => {
     const bundled = bundledLanguageServerComponent(BUNDLED_TYPESCRIPT_LANGUAGE_SERVER);
     expect(bundled.manifest.source).toEqual({

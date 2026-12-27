@@ -353,13 +353,11 @@ describe("Apple Speech in Voice settings", () => {
   ) {
     const onSettingsChange = vi.fn<(patch: Partial<ShellSettings>) => void>();
     const localEngine = vi.fn(async () => engine);
-    const downloadLocalModel = vi.fn(
-      async (): Promise<SpeechLocalEngineStatus> => ({
-        status: "downloading",
-        language: "fr-FR" as never,
-        fraction: 0,
-      }),
-    );
+    const downloadLocalModel = vi.fn(async (): Promise<SpeechLocalEngineStatus> => ({
+      status: "downloading",
+      language: "fr-FR" as never,
+      fraction: 0,
+    }));
     const status = vi.fn(async () => {
       throw new Error("not under test");
     });

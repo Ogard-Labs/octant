@@ -52,12 +52,10 @@ function clients(
       clearFollowed: vi.fn(async () => []),
     },
     activeWork: {
-      read: vi.fn(
-        async (): Promise<ActiveWorkAnswer> => ({
-          status: "answered",
-          work: { rows, truncated: false },
-        }),
-      ),
+      read: vi.fn(async (): Promise<ActiveWorkAnswer> => ({
+        status: "answered",
+        work: { rows, truncated: false },
+      })),
     },
     openThread: vi.fn(),
   } satisfies NavigatorFollowingClients;

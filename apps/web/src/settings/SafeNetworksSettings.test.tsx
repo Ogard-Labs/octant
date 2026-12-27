@@ -473,12 +473,10 @@ describe("SafeNetworksSettings", () => {
     const read = vi.fn(async (projectId?: string) =>
       projectId === PROJECT_ID ? atlas : projectId === OTHER_PROJECT_ID ? beacon : view(),
     );
-    const command = vi.fn(
-      async (): Promise<SafeNetworksCommandResult> => ({
-        kind: "safe-networks-updated",
-        view: atlas,
-      }),
-    );
+    const command = vi.fn(async (): Promise<SafeNetworksCommandResult> => ({
+      kind: "safe-networks-updated",
+      view: atlas,
+    }));
     const user = userEvent.setup();
     render(<SafeNetworksSettings client={{ read, command }} projectNames={PROJECTS} />);
 

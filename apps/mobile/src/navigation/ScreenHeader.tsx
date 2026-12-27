@@ -241,17 +241,15 @@ export function ScreenHeader(props: {
       return symbol === undefined ? {} : { icon: { type: "sfSymbol" as const, name: symbol } };
     };
     const barItems = (): NativeStackHeaderItem[] => [
-      ...buttons.map(
-        (action): NativeStackHeaderItem => ({
-          type: "button",
-          label: action.label,
-          accessibilityLabel: action.label,
-          ...icon(action),
-          ...(action.disabled === undefined ? {} : { disabled: action.disabled }),
-          ...(action.testID === undefined ? {} : { identifier: action.testID }),
-          onPress: () => run(action.label),
-        }),
-      ),
+      ...buttons.map((action): NativeStackHeaderItem => ({
+        type: "button",
+        label: action.label,
+        accessibilityLabel: action.label,
+        ...icon(action),
+        ...(action.disabled === undefined ? {} : { disabled: action.disabled }),
+        ...(action.testID === undefined ? {} : { identifier: action.testID }),
+        onPress: () => run(action.label),
+      })),
       ...(menu.length === 0
         ? []
         : [

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { Effect } from "effect";
 import { describe, expect, it } from "vitest";
 import type { ProviderInstanceId } from "@octant/contracts";
+import { LOCAL_PRICING_REVISION } from "@octant/domain/local-usage-pricing";
 import {
   createClaudeLocalUsageHistorySource,
   createCodexLocalUsageHistorySource,
@@ -423,7 +424,7 @@ describe("local provider usage history", () => {
     expect(result.records[0]?.cost).toMatchObject({
       kind: "api-estimate",
       amount: 0.00011475,
-      pricingRevision: "2026-09-09",
+      pricingRevision: LOCAL_PRICING_REVISION,
       pricingSource: "https://platform.claude.com/docs/en/about-claude/pricing",
       cacheSavingsUsd: expect.any(Number),
     });
@@ -467,7 +468,7 @@ describe("local provider usage history", () => {
       cost: {
         kind: "api-estimate",
         amount: 0.0011475,
-        pricingRevision: "2026-09-09",
+        pricingRevision: LOCAL_PRICING_REVISION,
         pricingSource: "https://platform.claude.com/docs/en/about-claude/pricing",
       },
     });

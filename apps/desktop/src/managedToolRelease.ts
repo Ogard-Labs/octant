@@ -95,18 +95,17 @@ export const MANAGED_TOOLS: ReadonlyArray<ManagedToolDescriptor> = [
 ];
 
 /**
- * The version pinned into shipped app bundles. `integrity` is the registry's
- * published sha512 of the tarball — the package-level analogue of the driver
- * release's sha256; there is no publisher signature for an npm package, so the
- * hash plus the pinned URL is what we verify.
+ * Pins for bundled tools and a reference release for the on-demand OpenCode CLI.
+ * Verify each tarball against the pinned URL and the registry's SHA-512
+ * integrity hash. This verifies the bytes without authenticating the publisher.
  */
 export const BUNDLED_MANAGED_TOOL_RELEASES: ReadonlyArray<ManagedToolRelease> = [
   {
     packageName: "serve-sim",
-    version: "0.1.46",
-    url: "https://registry.npmjs.org/serve-sim/-/serve-sim-0.1.46.tgz",
+    version: "0.1.50",
+    url: "https://registry.npmjs.org/serve-sim/-/serve-sim-0.1.50.tgz",
     integrity:
-      "sha512-zdKNOv+6qbdCkhtUMEbzX0ymrb2EJK54dZvs+n3YOK15LEcpapGA9/NpSSYEphpI420kTgUWqKNmkxLoWWaVzg==",
+      "sha512-TOfpfTcXsyZ8BIZHK+2PTSQkKdrDXxl/M59wdrxszCks/APZx+5bccnoWlNfmZOqI4mqSNAXBgTv7e3lORBFWg==",
   },
   {
     packageName: "serve-avd",
@@ -117,10 +116,10 @@ export const BUNDLED_MANAGED_TOOL_RELEASES: ReadonlyArray<ManagedToolRelease> = 
   },
   {
     packageName: "@opencode/cli",
-    version: "2.0.22",
-    url: "https://registry.npmjs.org/@opencode/cli/-/cli-2.0.22.tgz",
+    version: "2.6.7",
+    url: "https://registry.npmjs.org/@opencode/cli/-/cli-2.6.7.tgz",
     integrity:
-      "sha512-BJzGgplZ3owjPh4Cq5vbe7zMSgYXugOMJmrdlRriUl/9/rKitvK/F+ruk5JJOlIe4fw0bQ+UBAvN8+XGbUqTPw==",
+      "sha512-T+EDqxKaa84+A3nfkIGPg6V6GTpHe8lCbeSGCMDELCbX3D9B+IzOW4+i9diM8sOx45HVUWwgrtdYBTQQz3cTkA==",
   },
 ];
 
@@ -350,9 +349,13 @@ export function maxSatisfyingVersion(
     if (trimmed.startsWith("^")) {
       lower = trimmed.slice(1);
       if (!VERSION.test(lower)) return;
-      const base = lower.split(".").map(Number);
-      if (base[0] === undefined) return;
-      upperExclusive = base[0] === 0 ? `0.${(base[1] ?? 0) + 1}.0` : `${base[0] + 1}.0.0`;
+      const [baseMajor, baseMinor, basePatch] = lower.split(".").map(Number);
+      if (baseMajor === undefined || baseMinor === undefined || basePatch === undefined) return;
+      // Caret ranges preserve the first nonzero component, including the
+      // patch for serve-sim's inspect-webkit dependency (^0.0.5).
+      if (baseMajor !== 0) upperExclusive = `${baseMajor + 1}.0.0`;
+      else if (baseMinor !== 0) upperExclusive = `0.${baseMinor + 1}.0`;
+      else upperExclusive = `0.0.${basePatch + 1}`;
     } else if (trimmed.startsWith("~")) {
       lower = trimmed.slice(1);
       if (!VERSION.test(lower)) return;

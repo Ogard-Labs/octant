@@ -233,23 +233,23 @@ describe("a device's state kept visible in a bar", () => {
   });
 
   it("reads the device's state first in the badged More menu at the dock's minimum, View only beside the folded actions", async () => {
-    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(
-      function (this: HTMLElement) {
-        return this.classList.contains("dock-tile__bar") ? 280 : 0;
-      },
-    );
-    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(
-      function (this: HTMLElement) {
-        return (this.dataset.ruler ?? "").startsWith("text:") ? 90 : 0;
-      },
-    );
-    vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(
-      function (this: HTMLElement) {
-        // The split title occupies 92px including its 16px icon and 8px gap.
-        if (this.classList.contains("dock-tile__name")) return 68;
-        return this.classList.contains("dock-tile__lead") ? 92 : 0;
-      },
-    );
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains("dock-tile__bar") ? 280 : 0;
+    });
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return (this.dataset.ruler ?? "").startsWith("text:") ? 90 : 0;
+    });
+    vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      // The split title occupies 92px including its 16px icon and 8px gap.
+      if (this.classList.contains("dock-tile__name")) return 68;
+      return this.classList.contains("dock-tile__lead") ? 92 : 0;
+    });
     const onShowApproval = vi.fn();
     const onKey = vi.fn();
     const tool = (

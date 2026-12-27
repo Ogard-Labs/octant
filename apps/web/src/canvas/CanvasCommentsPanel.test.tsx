@@ -766,9 +766,10 @@ describe("CanvasCommentsPanel", () => {
   });
 
   it("shows nothing at all to a workspace the host does not authorize", async () => {
-    const load = vi.fn(
-      async (): Promise<CanvasCommentsOutcome> => ({ kind: "unauthorized", canvasId }),
-    );
+    const load = vi.fn(async (): Promise<CanvasCommentsOutcome> => ({
+      kind: "unauthorized",
+      canvasId,
+    }));
     const { container } = render(
       <CanvasCommentsPanel
         author={author}

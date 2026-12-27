@@ -230,12 +230,10 @@ export function createAgentAccessListenerRouteHandler(
       signal,
       policy,
       ...(options.pollIntervalMs === undefined ? {} : { pollIntervalMs: options.pollIntervalMs }),
-    }).catch(
-      (error: unknown): ToolAnswer => ({
-        value: `Octant could not finish this call: ${error instanceof Error ? error.message : String(error)}`,
-        isError: true,
-      }),
-    );
+    }).catch((error: unknown): ToolAnswer => ({
+      value: `Octant could not finish this call: ${error instanceof Error ? error.message : String(error)}`,
+      isError: true,
+    }));
     const answer = (value: ToolAnswer) =>
       complete({
         content: [

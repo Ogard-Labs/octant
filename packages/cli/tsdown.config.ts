@@ -8,6 +8,7 @@ export default defineConfig([
   // stay external and are vendored next to it by scripts/package-headless.ts.
   {
     deps: {
+      neverBundle: ["bun:sqlite"],
       alwaysBundle: [CLI_INTERNAL_RUNTIME_PATTERN],
       onlyBundle: false,
     },
@@ -37,7 +38,7 @@ export default defineConfig([
   {
     deps: {
       alwaysBundle: [/^(?!@opentui\/core(?:\/|$))/],
-      neverBundle: [/^@opentui\/core(?:\/|$)/],
+      neverBundle: ["bun:sqlite", /^@opentui\/core(?:\/|$)/],
       onlyBundle: false,
     },
     entry: { "octant-nightly": "src/nightly/bin.ts" },

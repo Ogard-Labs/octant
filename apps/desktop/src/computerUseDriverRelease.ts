@@ -29,9 +29,9 @@ const SIGNATURE_CHECK_TIMEOUT_MS = 120_000;
 export const CUA_DRIVER_PUBLISHER_REQUIREMENT =
   'anchor apple generic and identifier "cua-driver" and certificate leaf[subject.OU] = "YCK386LBJ7"';
 export const BUNDLED_CUA_DRIVER: ComputerDriverRelease = {
-  version: "0.62.1",
-  url: "https://github.com/trycua/cua/releases/download/cua-driver-rs-v0.62.1/cua-driver-rs-0.62.1-darwin-universal-binary.tar.gz",
-  sha256: "05ed121a1c57c83c8af22914e93ea02b1795e5d971b6761deaf6d6edb951f5f8",
+  version: "0.86.0",
+  url: "https://github.com/trycua/cua/releases/download/cua-driver-rs-v0.86.0/cua-driver-rs-0.86.0-darwin-universal-binary.tar.gz",
+  sha256: "f9dbfea98afb8c8dc15f2e3e4bb89b0eedcc1a55219f74e93090c773b8d85c3f",
 };
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -157,8 +157,8 @@ async function listComputerDriverReleases(
  * The wire contract a driver release speaks, read from the manifest upstream
  * publishes at the release's tag. The driver's startup handshake still
  * decides; this only keeps Octant from downloading and restarting into a
- * driver its SDK cannot speak (0.54.0 moved the contract to 0.9 while this
- * build's predecessor spoke 0.8, and its updater kept retrying 0.62.1).
+ * driver its SDK cannot speak. The contract moved to 0.9 in driver 0.54.0
+ * and to 0.10 in 0.86.0.
  */
 async function computerDriverReleaseContract(version: string, signal: AbortSignal) {
   if (!VERSION.test(version)) throw new Error("Driver release is invalid.");

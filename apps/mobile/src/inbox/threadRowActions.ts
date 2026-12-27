@@ -261,15 +261,13 @@ export function settleableRows(
 
 function snoozeTimes(now: Date): ReadonlyArray<ThreadRowAction> {
   return [
-    ...resolveSnoozePresets(now, undefined, spokenLocale()).map(
-      (preset): ThreadRowAction => ({
-        id: `snooze-${preset.id}`,
-        label: tShared(preset.label),
-        icon: "time-outline",
-        value: preset.whenLabel,
-        run: { kind: "snooze", until: preset.until },
-      }),
-    ),
+    ...resolveSnoozePresets(now, undefined, spokenLocale()).map((preset): ThreadRowAction => ({
+      id: `snooze-${preset.id}`,
+      label: tShared(preset.label),
+      icon: "time-outline",
+      value: preset.whenLabel,
+      run: { kind: "snooze", until: preset.until },
+    })),
     {
       id: "snooze-indefinite",
       label: SNOOZE_COPY.indefinitely,

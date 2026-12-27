@@ -417,7 +417,7 @@ PR work.
   form in the dock.
 - Rename Publish to Delivery and suppress it when no real enabled target or
   actionable plan exists. Make Agents conditional on child state or `Add
-agent`, with the compact hierarchy status remaining in the thread header.
+  agent`, with the compact hierarchy status remaining in the thread header.
 - Move Project memory into Project Overview and Navigator into an app-wide
   popover launched from the bottom-left profile and Settings control.
 - Add the composer context meter and authoritative breakdown popover. Retire

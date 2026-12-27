@@ -1,6 +1,6 @@
 import type { ThreadBoardGroup } from "@octant/domain/thread-board-policy";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ThreadBoardBody } from "./ThreadBoardView";
 
 interface Card {
@@ -49,20 +49,26 @@ function Board(props: { readonly cards: ReadonlyArray<Card> }) {
 const drawn = () => screen.queryAllByRole("button").map((button) => button.textContent);
 
 describe("a dense board column", () => {
-  // jsdom lays nothing out; the scroller and the measured rows report heights.
-  const offsetHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight");
+  // jsdom lays nothing out. The board scrolls within the workspace pane.
   beforeEach(() => {
-    Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
-      configurable: true,
-      get(this: HTMLElement) {
-        if (this.hasAttribute("data-board-scroller")) return 600;
-        return this.hasAttribute("data-index") ? 132 : (offsetHeight?.get?.call(this) ?? 0);
-      },
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.hasAttribute("data-board-scroller") ? 600 : 0;
+    });
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.hasAttribute("data-board-scroller") ? 960 : 0;
+    });
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.hasAttribute("data-index") ? 132 : 0;
     });
   });
   afterEach(() => {
-    if (offsetHeight === undefined) Reflect.deleteProperty(HTMLElement.prototype, "offsetHeight");
-    else Object.defineProperty(HTMLElement.prototype, "offsetHeight", offsetHeight);
+    vi.restoreAllMocks();
   });
 
   it("draws every card of a column at or below the threshold", () => {

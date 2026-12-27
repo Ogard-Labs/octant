@@ -115,14 +115,12 @@ describe("ArchivedWorktreesSettings", () => {
       ],
     };
     const list = vi.fn(async () => [setWorktree]);
-    const remove = vi.fn(
-      async (): Promise<RemoveArchivedWorktreeResult> => ({
-        kind: "archived-worktree-refused",
-        reason: "initialized-submodule",
-        message:
-          "Octant kept this worktree because submodule libs/core is initialized. Push or move any submodule commits first.",
-      }),
-    );
+    const remove = vi.fn(async (): Promise<RemoveArchivedWorktreeResult> => ({
+      kind: "archived-worktree-refused",
+      reason: "initialized-submodule",
+      message:
+        "Octant kept this worktree because submodule libs/core is initialized. Push or move any submodule commits first.",
+    }));
     const listCleanedUp = vi.fn(async () => []);
     render(
       <ArchivedWorktreesSettings

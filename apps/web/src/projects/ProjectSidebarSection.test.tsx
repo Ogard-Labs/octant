@@ -1388,16 +1388,16 @@ describe("ProjectSidebarSection activity view", () => {
   // jsdom lays nothing out, so each drop zone is given a box: Pinned at the
   // top, Settled at the foot, the list around both.
   function layOutDropZones() {
-    return vi
-      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
-      .mockImplementation(function (this: HTMLElement) {
-        const zone = this.dataset.sidebarRowDrop;
-        const box = (top: number, height: number) => new DOMRect(0, top, 280, height);
-        if (zone === "pinned") return box(0, 100);
-        if (zone === "completed") return box(700, 100);
-        if (zone === "list") return box(0, 800);
-        return box(0, 0);
-      });
+    return vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const zone = this.dataset.sidebarRowDrop;
+      const box = (top: number, height: number) => new DOMRect(0, top, 280, height);
+      if (zone === "pinned") return box(0, 100);
+      if (zone === "completed") return box(700, 100);
+      if (zone === "list") return box(0, 800);
+      return box(0, 0);
+    });
   }
 
   function dragRowTo(row: HTMLElement, y: number) {
@@ -5234,6 +5234,10 @@ describe("ProjectSidebarSection long Status list", () => {
     window.localStorage.clear();
     const viewport = document.createElement("div");
     viewport.style.overflowY = "auto";
+    Object.defineProperties(viewport, {
+      clientHeight: { value: VIEWPORT },
+      clientWidth: { value: 320 },
+    });
     let scrollTop = 0;
     Object.defineProperty(viewport, "scrollTop", {
       configurable: true,
@@ -5249,7 +5253,7 @@ describe("ProjectSidebarSection long Status list", () => {
     const offsetHeight = vi
       .spyOn(HTMLElement.prototype, "offsetHeight", "get")
       .mockImplementation(function (this: HTMLElement) {
-        return this === viewport ? VIEWPORT : this.hasAttribute("data-index") ? ROW : 0;
+        return this.hasAttribute("data-index") ? ROW : 0;
       });
     const view = render(
       <ProjectSidebarSection

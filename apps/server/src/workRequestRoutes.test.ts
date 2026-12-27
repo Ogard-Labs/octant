@@ -66,18 +66,16 @@ describe("Work request routes", () => {
   });
 
   it("attributes person-only answers to an authenticated window or its paired Full device, never an agent", async () => {
-    const execute = vi.fn(
-      async (): Promise<WorkRequestCommandResult> => ({
-        kind: "work-request-resolved",
-        request: {
-          ...pendingRequest,
-          status: "resolved",
-          resolution: { kind: "approval", approved: true },
-          settledAt: "2026-08-10T08:05:00.000Z",
-          version: 2,
-        } as never,
-      }),
-    );
+    const execute = vi.fn(async (): Promise<WorkRequestCommandResult> => ({
+      kind: "work-request-resolved",
+      request: {
+        ...pendingRequest,
+        status: "resolved",
+        resolution: { kind: "approval", approved: true },
+        settledAt: "2026-08-10T08:05:00.000Z",
+        version: 2,
+      } as never,
+    }));
     const route = routeFixture({ execute });
     const command = {
       kind: "resolve-work-request",
@@ -243,19 +241,17 @@ describe("Work request routes", () => {
   });
 
   it("hands on a reason from a device paired at Full or at Approve and steer, and from a hub-introduced device within its Act item", async () => {
-    const execute = vi.fn(
-      async (): Promise<WorkRequestCommandResult> => ({
-        kind: "work-request-resolved",
-        request: {
-          ...pendingRequest,
-          status: "resolved",
-          resolution: { kind: "approval", approved: false },
-          settledAt: "2026-08-10T08:05:00.000Z",
-          version: 2,
-        } as never,
-        declineReason: "delivered",
-      }),
-    );
+    const execute = vi.fn(async (): Promise<WorkRequestCommandResult> => ({
+      kind: "work-request-resolved",
+      request: {
+        ...pendingRequest,
+        status: "resolved",
+        resolution: { kind: "approval", approved: false },
+        settledAt: "2026-08-10T08:05:00.000Z",
+        version: 2,
+      } as never,
+      declineReason: "delivered",
+    }));
     const route = routeFixture(
       { execute },
       {

@@ -1559,30 +1559,28 @@ describe("CodeThreadMetadataService cached GitHub evidence", () => {
   it("reconstructs already-cached PR evidence from the journal and never calls GitHub", async () => {
     const github = { observe: vi.fn() };
     const history = {
-      read: vi.fn(
-        (): CodeThreadOperationHistory => ({
-          status: "ok",
-          frames: [
-            frame(
-              {
-                kind: "operation-result",
-                result: {
-                  kind: "pull-request-state",
-                  operationId: decodeCodeOperationId(ids.operation),
-                  state: "created",
-                  number: 7,
-                  url: "https://github.com/acme/repo/pull/7",
-                  headRepository: "acme/repo",
-                  headBranch: "feature/x",
-                  baseRepository: "acme/repo",
-                  baseBranch: "development",
-                },
+      read: vi.fn((): CodeThreadOperationHistory => ({
+        status: "ok",
+        frames: [
+          frame(
+            {
+              kind: "operation-result",
+              result: {
+                kind: "pull-request-state",
+                operationId: decodeCodeOperationId(ids.operation),
+                state: "created",
+                number: 7,
+                url: "https://github.com/acme/repo/pull/7",
+                headRepository: "acme/repo",
+                headBranch: "feature/x",
+                baseRepository: "acme/repo",
+                baseBranch: "development",
               },
-              now,
-            ),
-          ],
-        }),
-      ),
+            },
+            now,
+          ),
+        ],
+      })),
     };
     const service = new CodeThreadMetadataService({
       git: { observe: () => gitObserved() },

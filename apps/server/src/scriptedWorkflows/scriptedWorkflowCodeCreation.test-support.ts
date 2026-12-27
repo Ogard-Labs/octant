@@ -85,26 +85,28 @@ export function crashAtCheckoutRecord(host: RealWorkflowHost): CheckoutCrash {
     died = resolve;
   });
   const append = Journal.prototype.append;
-  vi.spyOn(Journal.prototype, "append").mockImplementation(
-    function (this: Journal, input, options) {
-      const aggregateType = aggregateTypeOf(input);
-      if (dead.has(this) && (aggregateType === undefined || !STAYS_OPEN.has(aggregateType))) {
-        throw new Error("The host crashed.");
-      }
-      if (armed && recordsManagedWorktree(input)) {
-        armed = false;
-        const folder = listedWorktrees(host.codeRoot).at(-1);
-        if (folder === undefined) throw new Error("Code made no worktree before its record.");
-        execFileSync("git", ["-C", host.codeRoot, "worktree", "lock", "--", folder], {
-          env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" },
-        });
-        dead.add(this);
-        died(folder);
-        throw new Error("The host crashed.");
-      }
-      return append.call(this, input, options);
-    },
-  );
+  vi.spyOn(Journal.prototype, "append").mockImplementation(function (
+    this: Journal,
+    input,
+    options,
+  ) {
+    const aggregateType = aggregateTypeOf(input);
+    if (dead.has(this) && (aggregateType === undefined || !STAYS_OPEN.has(aggregateType))) {
+      throw new Error("The host crashed.");
+    }
+    if (armed && recordsManagedWorktree(input)) {
+      armed = false;
+      const folder = listedWorktrees(host.codeRoot).at(-1);
+      if (folder === undefined) throw new Error("Code made no worktree before its record.");
+      execFileSync("git", ["-C", host.codeRoot, "worktree", "lock", "--", folder], {
+        env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" },
+      });
+      dead.add(this);
+      died(folder);
+      throw new Error("The host crashed.");
+    }
+    return append.call(this, input, options);
+  });
   return { died: promise };
 }
 
