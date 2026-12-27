@@ -31,7 +31,8 @@ selected computer. **Done** closes the picker.
 
 The choice works before a model is configured and with the experimental
 Bots switch off. In that computer's workspace it follows Navigator on the
-rail, in the account menu, command palette, dock, panel, sender lines and Zen.
+rail, in the account menu, command palette, dock, panel, menu bar quick chat,
+sender lines and Zen.
 The journal stores only the built-in identifiers in `navigatorAssistant.avatar`
 and `navigatorAssistant.avatarColor`. Older records default to Robot and
 Automatic. Older clients that omit either field preserve the saved choice.

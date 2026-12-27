@@ -269,9 +269,22 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
       />
     );
 
+  const avatar = (
+    <OctantButton
+      aria-label="Change Navigator avatar"
+      className="navigator-panel__face"
+      onClick={() => props.onOpenSettings({ section: "navigator", setting: "navigator-avatar" })}
+      title="Change Navigator avatar"
+      type="button"
+      variant="bare"
+    >
+      <NavigatorAvatar />
+    </OctantButton>
+  );
   if (props.quickChat !== undefined) {
     return (
       <NavigatorQuickChat
+        avatar={avatar}
         model={model}
         replying={answering}
         onExpand={props.quickChat.onExpand}
@@ -311,18 +324,7 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
       props.onClose === undefined ? null : (
         <header className="navigator-panel__header">
           <div className="navigator-panel__identity">
-            <OctantButton
-              aria-label="Change Navigator avatar"
-              className="navigator-panel__face"
-              onClick={() =>
-                props.onOpenSettings({ section: "navigator", setting: "navigator-avatar" })
-              }
-              title="Change Navigator avatar"
-              type="button"
-              variant="bare"
-            >
-              <NavigatorAvatar />
-            </OctantButton>
+            {avatar}
             <div className="navigator-panel__about">
               <h2>Navigator</h2>
               {detail === undefined && !answering ? null : (
