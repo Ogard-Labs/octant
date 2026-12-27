@@ -735,6 +735,11 @@ export class CodeDebugService {
       return { status: "failed", reason: "launch-failed" };
     }
     const [debugPort] = ports.debug;
+    if (adapter.launchCommand !== undefined && debugPort === undefined) {
+      await this.#end(record, "start-failed");
+      return { status: "failed", reason: "launch-failed" };
+    }
+    const command = debugPort === undefined ? undefined : adapter.launchCommand?.(debugPort);
     const [childPort, childServerPort] = ports.child;
     const childPorts =
       childPort === undefined || childServerPort === undefined
@@ -753,8 +758,7 @@ export class CodeDebugService {
       ...(sandbox === undefined ? {} : { sandboxPolicy: sandbox }),
       sessionId: String(sessionId),
       ...(this.#platform === "windows" ? { unconfined: true as const } : {}),
-      executable,
-      ...(adapter.args === undefined ? {} : { args: adapter.args }),
+      ...(command ?? { executable, ...(adapter.args === undefined ? {} : { args: adapter.args }) }),
       installRoot: adapter.installRoot,
       checkoutRoot: paths.checkoutRoot,
       stateRoot: this.#stateRoot,
