@@ -3006,6 +3006,34 @@ describe("BrowserWorkspace", () => {
     expect(await screen.findByRole("img", { name: /· 5m idle/ })).toBeInTheDocument();
   });
 
+  it("says that the person's own Private page is open until they close it", async () => {
+    const browser = client();
+    vi.mocked(browser.inspectThread).mockResolvedValue({
+      status: "running",
+      threadId,
+      context,
+      staysOpen: true,
+      evidence: [],
+    } as any);
+    render(
+      <BrowserWorkspace
+        client={browser}
+        tab={
+          {
+            kind: "browser",
+            id: "90000000-0000-4000-8000-000000000023",
+            mode: "work",
+            title: "Browser",
+            threadId,
+          } as any
+        }
+      />,
+    );
+    expect(
+      await screen.findByRole("img", { name: /· open until you close it/ }),
+    ).toBeInTheDocument();
+  });
+
   it.each([
     ["personal", { kind: "personal" }, "The agent is using this page with the Personal profile"],
     [

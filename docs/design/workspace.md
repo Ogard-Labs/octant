@@ -3468,9 +3468,10 @@ each live in a context of their own. One page is in front, and the others wait
 behind it as the edges of one card, or of two where there are more. Its header
 says which page this is, as "1/3", and a press there brings the next one
 forward, round in the order of the page row, the thread's own first; the
-keyboard's focus goes along. The page of the thread's session, the one an agent
-works in, is in front until the person chooses another, and again when a new
-session starts. Collapsing folds them all to one pill, which counts the rest,
+keyboard's focus goes along. The page the side panel showed last is in front, so
+hiding the panel shows the page the person was looking at; without one it is the
+page of the thread's session, the one an agent works in. A new session after
+another comes to the front. Collapsing folds them all to one pill, which counts the rest,
 and dismissing takes them all away; a page that gets something to show
 later has its card. Why: a card each, one under another, took the thread's whole
 side for three pages (maintainer request, 2026-12-27).

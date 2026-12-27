@@ -50,6 +50,8 @@ export interface ThreadBrowserPage {
    * session.
    */
   readonly contextId?: string | undefined;
+  /** The page the side panel showed last, where it holds more than one. */
+  readonly viewed?: true;
 }
 
 /**
