@@ -2,7 +2,6 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
-  mkdtempSync,
   mkdirSync,
   readFileSync,
   realpathSync,
@@ -12,10 +11,10 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
+import { nativeSandboxTestDirectory } from "./nativeSandboxDirectory.test-support";
 import { configureSandboxRestrictionsAuthority } from "./sandboxRuntimePolicy";
 import { decodeSandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import { makeProcessConfinementLive, buildDenyDefaultSeatbeltProfile } from "./seatbeltProfile";
@@ -30,8 +29,11 @@ function heartbeat(path: string): string {
 
 describe.skipIf(process.platform !== "darwin")("native sandbox scope supervisor", () => {
   it("preserves stdio and cwd, revokes detached descendants after client death and recovers its receipt", async () => {
-    const root = realpathSync(mkdtempSync(join(tmpdir(), "octant-supervisor-")));
+    const root = nativeSandboxTestDirectory("octant-supervisor-");
     chmodSync(root, 0o700);
+    // The programs it starts keep their temporary files here too, and no Python cache elsewhere.
+    vi.stubEnv("TMPDIR", root);
+    vi.stubEnv("PYTHONPYCACHEPREFIX", undefined);
     const executable = join(root, "scope");
     const beat = join(root, "heartbeat");
     const extensionProbe = join(root, "extension-probe");
@@ -180,6 +182,28 @@ time.sleep(12)
       );
       expect(native.status, native.stderr).toBe(9);
       expect(native.stdout).toBe("native-provider");
+      expect(readdirSync(root).some((name) => name.endsWith(".scope"))).toBe(false);
+
+      // A launch macOS gives no helper runs nothing, and says so.
+      const unstarted = spawnSync(
+        "/usr/bin/sandbox-exec",
+        [
+          "-p",
+          '(version 1)(allow default)(deny process-exec (literal "/bin/launchctl"))',
+          executable,
+          "--run-native",
+          root,
+          "no-helper:epoch",
+          "--",
+          "/bin/sh",
+          "-c",
+          "printf ran",
+        ],
+        { cwd: root, encoding: "utf8", timeout: 10000 },
+      );
+      expect(unstarted.status, unstarted.stderr).toBe(125);
+      expect(unstarted.stdout).toBe("");
+      expect(unstarted.stderr).toContain("macOS did not start the sandbox helper");
       expect(readdirSync(root).some((name) => name.endsWith(".scope"))).toBe(false);
 
       // Recover even if both trusted control processes die before revocation.
@@ -527,6 +551,7 @@ raise SystemExit(os.waitstatus_to_exitcode(status))
       expect(terminal.stdout).toContain("terminal-ready");
       expect(readdirSync(root).some((name) => name.endsWith(".scope"))).toBe(false);
     } finally {
+      vi.unstubAllEnvs();
       child?.kill("SIGKILL");
       if (existsSync(executable)) {
         for (const ownedEpoch of [
