@@ -315,24 +315,16 @@ describe("GitHubConnectionSettings", () => {
     await user.tab();
     const enable = screen.getByRole("button", { name: "Enable Projects metadata" });
     expect(enable).toHaveFocus();
-    // Diagnostics comes before the page's destructive group, which sits last.
-    // Its head is a summary: a browser stops on it, this driver's Tab passes
-    // over it, so its place is read from the document.
+    // Both disclosure summaries are keyboard stops before the destructive action.
     const diagnostics = screen.getByText("Diagnostics", { selector: ".setfold__title" });
-    const head = diagnostics.closest("summary");
-    const link = screen.getByRole("link", { name: /GitHub application settings/ });
-    if (head === null) throw new Error("Expected the Diagnostics fold's head");
-    expect(enable.compareDocumentPosition(head) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
-    expect(head.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
     await user.tab();
-    expect(link).toHaveFocus();
-    // More about Log out is a summary too, between the link and the button.
-    const more = screen.getByLabelText("More about Log out");
-    const logOut = screen.getByRole("button", { name: "Log out on this computer" });
-    expect(link.compareDocumentPosition(more) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
-    expect(more.compareDocumentPosition(logOut) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(diagnostics.closest("summary")).toHaveFocus();
     await user.tab();
-    expect(logOut).toHaveFocus();
+    expect(screen.getByRole("link", { name: /GitHub application settings/ })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByLabelText("More about Log out")).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Log out on this computer" })).toHaveFocus();
 
     await user.click(diagnostics);
     expect(screen.getByText("read:org")).toBeVisible();

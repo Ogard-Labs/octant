@@ -3029,6 +3029,7 @@ describe("coordinators in a Project's thread list", () => {
     const viewport = document.createElement("div");
     viewport.style.overflowY = "auto";
     document.body.append(viewport);
+    Object.defineProperty(viewport, "clientHeight", { value: 160 });
     const offsetHeight = vi
       .spyOn(HTMLElement.prototype, "offsetHeight", "get")
       .mockImplementation(function (this: HTMLElement) {
