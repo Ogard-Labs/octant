@@ -83,6 +83,7 @@ class OctantStatusWidget : AppWidgetProvider() {
 
     @Synchronized
     internal fun choices(context: Context, id: Int): List<WidgetChoice>? {
+      OctantOutsideWords.load(context)
       if (!installed(context, id)) return null
       val json = read(cache(context)) ?: return emptyList()
       return LiveStatusNotificationParser.parseWidgetSnapshot(
@@ -92,6 +93,7 @@ class OctantStatusWidget : AppWidgetProvider() {
 
     @Synchronized
     fun update(context: Context, snapshotJson: String? = null, removeHost: String? = null): Boolean {
+      OctantOutsideWords.load(context)
       val now = System.currentTimeMillis()
       if (removeHost != null) removedThrough[removeHost] = now
       val cache = cache(context)
@@ -181,12 +183,10 @@ class OctantStatusWidget : AppWidgetProvider() {
       views.setTextViewTextSize(R.id.octant_widget_filter, TypedValue.COMPLEX_UNIT_SP, if (showTime) 14f else 12f)
       val background = if (unavailable) picker else open(context, view?.deepLink ?: "octant://threads")
       views.setOnClickPendingIntent(R.id.octant_widget, background)
-      val label = view?.label ?: context.getString(
-        if (unavailable) R.string.octant_widget_choose else R.string.octant_widget_all,
-      )
+      val label = view?.label ?: OutsideWords.text(if (unavailable) "Choose view" else "All threads")
       views.setOnClickPendingIntent(R.id.octant_widget_picker, picker)
       views.setTextViewText(R.id.octant_widget_filter, label)
-      views.setContentDescription(R.id.octant_widget_picker, context.getString(R.string.octant_widget_change, label))
+      views.setContentDescription(R.id.octant_widget_picker, OutsideWords.text("Change widget view, {0}", label))
       val updated = view?.let { LiveStatusNotificationParser.parseStaleEpochMs(it.updatedAt) }
       val time = if (showTime && updated != null) DateFormat.getTimeFormat(context).format(Date(updated)) else ""
       views.setTextViewText(R.id.octant_widget_time, time)
@@ -194,14 +194,14 @@ class OctantStatusWidget : AppWidgetProvider() {
       views.removeAllViews(R.id.octant_widget_rows)
       if (view == null || view.rows.isEmpty()) {
         val prompt = when {
-          unavailable -> R.string.octant_widget_unavailable
-          view == null -> R.string.octant_widget_refresh
-          view.hidesEveryName -> R.string.octant_widget_names_hidden
-          view.label != null -> R.string.octant_widget_no_matches
-          else -> R.string.octant_widget_empty
+          unavailable -> "View unavailable"
+          view == null -> "Open Octant to refresh"
+          view.hidesEveryName -> "Thread names are hidden here. Tap to change that."
+          view.label != null -> "No matching threads"
+          else -> "No open threads"
         }
         views.setViewVisibility(R.id.octant_widget_empty, View.VISIBLE)
-        views.setTextViewText(R.id.octant_widget_empty, context.getString(prompt))
+        views.setTextViewText(R.id.octant_widget_empty, OutsideWords.text(prompt))
         return views
       }
       views.setViewVisibility(R.id.octant_widget_empty, View.GONE)

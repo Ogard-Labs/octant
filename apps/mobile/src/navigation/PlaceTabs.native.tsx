@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Platform, StyleSheet, View, type ImageSourcePropType } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -6,9 +6,11 @@ import {
   Tabs,
   type TabsHostNavStateRequest,
   type TabsScreenAppearanceAndroid,
+  type TabsScreenAppearanceIOS,
 } from "react-native-screens";
 import { useTheme, withAlpha, type ThemeColors } from "../../design-system";
 import { MOBILE_COPY } from "../copy";
+import { badgeText } from "./badgeText";
 import { hapticSelect } from "../ui/haptics";
 import { hasLiquidGlass } from "../ui/systemVersion";
 import { NewButton } from "./NewButton";
@@ -83,6 +85,8 @@ export function androidTabBarAppearance(
     tabBarBackgroundColor: colors.surfaceElevatedSolid,
     tabBarItemLabelVisibilityMode: "unlabeled",
     tabBarItemActiveIndicatorColor: colors.selection,
+    tabBarItemBadgeBackgroundColor: colors.primary,
+    tabBarItemBadgeTextColor: colors.switchThumbOn,
     tabBarItemRippleColor: withAlpha(colors.textStrong, scheme === "dark" ? 0.16 : 0.12),
     normal: {
       tabBarItemIconColor: colors.textSecondary,
@@ -95,6 +99,13 @@ export function androidTabBarAppearance(
   };
 }
 
+/** The count on Inbox in the workbench's own badge colour, in each of the bar's layouts. */
+function iosTabBarAppearance(colors: ThemeColors): TabsScreenAppearanceIOS {
+  const badge = { tabBarItemBadgeBackgroundColor: colors.primary };
+  const item = { normal: badge, selected: badge };
+  return { stacked: item, inline: item, compactInline: item };
+}
+
 /** The system's own tab bar: icons only, each with a spoken label. */
 export function PlaceTabs(props: PlaceTabsProps) {
   const { colors, scheme } = useTheme();
@@ -105,8 +116,10 @@ export function PlaceTabs(props: PlaceTabsProps) {
   const pad = Platform.OS === "ios" && Platform.isPad;
   const androidIcons = useAndroidIcons(colors.ink);
   const androidAppearance = androidTabBarAppearance(colors, scheme);
+  const iosAppearance = useMemo(() => iosTabBarAppearance(colors), [colors]);
   const tabs = phoneTabs(props.phone);
   const selected = tabs.some((tab) => tab.id === props.active) ? props.active : "more";
+  const waiting = badgeText(props.inboxCount);
   const newInBar = NEW_IS_A_TAB && tabs.length < 5;
   // The native bar holds the selection; a request names the state it was
   // derived from, so a late one cannot undo a tap.
@@ -136,6 +149,7 @@ export function PlaceTabs(props: PlaceTabsProps) {
             ? request
             : { selectedScreenKey: selected, baseProvenance: provenance.current }
         }
+        tabBarHidden={props.tabsHidden}
         onTabSelected={(event) => {
           const { actionOrigin, hasTriggeredSpecialEffect, isRepeated, selectedScreenKey } =
             event.nativeEvent;
@@ -183,8 +197,9 @@ export function PlaceTabs(props: PlaceTabsProps) {
                     }),
                 standardAppearance: androidAppearance,
               }}
-              ios={
-                place.symbol !== undefined
+              ios={{
+                standardAppearance: iosAppearance,
+                ...(place.symbol !== undefined
                   ? {
                       icon: { type: "sfSymbol", name: place.symbol },
                       selectedIcon: {
@@ -197,8 +212,8 @@ export function PlaceTabs(props: PlaceTabsProps) {
                     : {
                         icon: { type: "templateSource", templateSource: icons[0] },
                         selectedIcon: { type: "templateSource", templateSource: icons[1] },
-                      }
-              }
+                      }),
+              }}
               key={place.id}
               screenKey={place.id}
               {...(place.id === "more"
@@ -210,6 +225,7 @@ export function PlaceTabs(props: PlaceTabsProps) {
                   }
                 : {})}
               {...(pad ? { title: place.label } : {})}
+              {...(place.id === "inbox" && waiting !== undefined ? { badgeValue: waiting } : {})}
               tabBarItemAccessibilityLabel={place.label}
               tabBarItemTestID={`mobile-tab-${place.id}`}
             >
@@ -244,7 +260,7 @@ export function PlaceTabs(props: PlaceTabsProps) {
           />
         ) : null}
       </Tabs.Host>
-      {newInBar || props.newHidden ? null : (
+      {newInBar || props.newHidden || props.tabsHidden ? null : (
         <NewButton disabled={props.newDisabled} onPress={props.onNew} />
       )}
     </View>

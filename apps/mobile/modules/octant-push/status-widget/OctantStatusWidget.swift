@@ -148,11 +148,11 @@ private struct WidgetSummary {
 
   func text(limit: Int = .max) -> String {
     var parts: [String] = []
-    if needsYou > 0 { parts.append("\(needsYou) waiting") }
-    if failed > 0 { parts.append("\(failed) failed") }
-    if working > 0 { parts.append("\(working) working") }
-    if outOfDate > 0 { parts.append("\(outOfDate) out of date") }
-    if done > 0 { parts.append("\(done) done") }
+    if needsYou > 0 { parts.append(OutsideWords.text("{0} waiting", needsYou)) }
+    if failed > 0 { parts.append(OutsideWords.text("{0} failed", failed)) }
+    if working > 0 { parts.append(OutsideWords.text("{0} working", working)) }
+    if outOfDate > 0 { parts.append(OutsideWords.text("{0} out of date", outOfDate)) }
+    if done > 0 { parts.append(OutsideWords.text("{0} done", done)) }
     return parts.isEmpty ? quiet ?? "" : parts.prefix(limit).joined(separator: " · ")
   }
 }
@@ -215,12 +215,12 @@ private struct AgentActivityWidgetView: View {
       if entry.view.unavailable {
         if countsOnly {
           Image(systemName: "questionmark.folder")
-            .accessibilityLabel("View unavailable")
+            .accessibilityLabel(OutsideWords.text("View unavailable"))
         } else {
           VStack(alignment: .leading, spacing: 3) {
-            Text("View unavailable")
+            Text(OutsideWords.text("View unavailable"))
               .font(.caption.weight(.semibold))
-            Text("Edit this widget to choose another view.")
+            Text(OutsideWords.text("Edit this widget to choose another view."))
               .font(.caption2)
               .foregroundStyle(.secondary)
           }
@@ -267,12 +267,12 @@ private struct AgentActivityWidgetView: View {
   /// What an empty widget says, and what a tap on it does about it.
   private var emptyText: String {
     if entry.view.snapshot?.hidesEveryName == true {
-      return "Thread names are hidden here. Tap to change that."
+      return OutsideWords.text("Thread names are hidden here. Tap to change that.")
     }
     if entry.view.snapshot?.hosts.isEmpty != false && savedTitle == nil {
-      return "Open Octant to load your threads."
+      return OutsideWords.text("Open Octant to load your threads.")
     }
-    return savedTitle == nil ? "No open threads" : "No open threads in this view"
+    return savedTitle == nil ? OutsideWords.text("No open threads") : OutsideWords.text("No open threads in this view")
   }
 
   private func lockScreenCircularView(counts: WidgetSummary) -> some View {
@@ -337,11 +337,11 @@ private struct AgentActivityWidgetView: View {
           .truncationMode(.middle)
         Spacer(minLength: 0)
         if savedTitle == nil && counts.needsYou > 0 {
-          Text("\(counts.needsYou) waiting")
+          Text(OutsideWords.text("{0} waiting", counts.needsYou))
             .font(.caption2.weight(.medium))
             .foregroundStyle(.orange)
         } else if savedTitle == nil && counts.working > 0 {
-          Text("\(counts.working) working")
+          Text(OutsideWords.text("{0} working", counts.working))
             .font(.caption2)
             .foregroundStyle(.secondary)
         }
@@ -396,8 +396,8 @@ private struct AgentActivityWidgetView: View {
               .truncationMode(.middle)
           } else {
             switch entry.view.snapshot?.arrangement {
-            case "projects": Label("Projects", systemImage: "folder")
-            default: Label("Threads", systemImage: "list.bullet")
+            case "projects": Label(OutsideWords.text("Projects"), systemImage: "folder")
+            default: Label(OutsideWords.text("Threads"), systemImage: "list.bullet")
             }
           }
           Spacer(minLength: 4)
@@ -496,8 +496,10 @@ private struct AgentActivityWidgetView: View {
 
 private extension WidgetConfiguration {
   func agentActivityPresentation() -> some WidgetConfiguration {
-    configurationDisplayName("Agent Activity")
-      .description("See which agents are working, waiting for you, or finished, and your latest threads.")
+    configurationDisplayName(OutsideWords.text("Agent Activity"))
+      .description(
+        OutsideWords.text(
+          "See which agents are working, waiting for you, or finished, and your latest threads."))
       .supportedFamilies([
         .systemSmall, .systemMedium, .systemLarge,
         .accessoryRectangular, .accessoryCircular, .accessoryInline,
@@ -565,7 +567,7 @@ struct AgentActivityWidget: Widget {
             .monospacedDigit()
             .multilineTextAlignment(.trailing)
             .frame(width: 56)
-            .accessibilityLabel("Turn elapsed")
+            .accessibilityLabel(OutsideWords.text("Turn elapsed"))
         } else if progress == nil, !textSize.isAccessibilitySize, let project = row.projectName {
           Text(project)
             .foregroundStyle(.secondary)
@@ -577,19 +579,19 @@ struct AgentActivityWidget: Widget {
     }
 
     private func shortLabel(stale: Bool) -> String {
-      if stale { return "Out of date" }
+      if stale { return OutsideWords.text("Out of date") }
       switch row.status {
-      case "approval-needed": return "Approval"
-      case "needs-input": return "Input"
+      case "approval-needed": return OutsideWords.text("Approval")
+      case "needs-input": return OutsideWords.text("Input")
       default: return label(stale: stale)
       }
     }
 
     private func label(stale: Bool) -> String {
-      if stale { return "Out of date" }
+      if stale { return OutsideWords.text("Out of date") }
       switch row.status {
-      case "approval-needed": return "Waiting for approval"
-      case "needs-input": return "Waiting for input"
+      case "approval-needed": return OutsideWords.text("Waiting for approval")
+      case "needs-input": return OutsideWords.text("Waiting for input")
       default: return WidgetSnapshotStore.statusLabel(for: row.status, staleAt: staleAt, now: now)
       }
     }
@@ -605,7 +607,7 @@ struct AgentActivityWidget: Widget {
       let limit = textSize >= .accessibility3 ? 1 : textSize.isAccessibilitySize ? 2 : textSize >= .xxLarge ? 3 : 5
       VStack(alignment: .leading, spacing: 4) {
         if activity.rows.isEmpty {
-          Text("No active threads")
+          Text(OutsideWords.text("No active threads"))
             .font(.caption)
             .foregroundStyle(.secondary)
         }
@@ -808,8 +810,9 @@ struct OctantControl: ControlWidget {
         Label(destination.title, systemImage: destination.symbol)
       }
     }
-    .displayName("Open Octant")
-    .description("Choose a project, start a draft, review decisions, or open a saved view.")
+    .displayName("\(OutsideWords.text("Open Octant"))")
+    .description(
+      "\(OutsideWords.text("Choose a project, start a draft, review decisions, or open a saved view."))")
   }
 }
 
