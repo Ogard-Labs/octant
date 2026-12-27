@@ -6,8 +6,8 @@ import type { ConnectAddress } from "@octant/contracts/octant-connect";
  * computer all read it here: a person signs in there without typing an address,
  * and a computer nobody set up otherwise sends phone notifications through it.
  *
- * It is undefined until that service runs. Octant then asks for an address to
+ * A build without one sets it to undefined. Octant then asks for an address to
  * sign in at, sends notifications through no service unless its person gives
  * one, and contacts nobody by itself.
  */
-export const PUBLIC_OCTANT_CONNECT = undefined as ConnectAddress | undefined;
+export const PUBLIC_OCTANT_CONNECT = "https://connect.octant.sh" as ConnectAddress | undefined;

@@ -536,7 +536,7 @@ it("offers Octant Connect beside pairing and as a topic, and nowhere in a sample
   expect(onOpenPage).toHaveBeenCalledTimes(2);
   await show("manage", { page: { kind: "connect" } });
   expect(seen("title")?.textContent).toBe("Octant Connect");
-  expect(seen("mobile-connect-address")).toBeDefined();
+  expect(seen("mobile-connect-email")).toBeDefined();
   const waits = async () => ({ signedIn: { standing: { kind: "waiting" } } });
   context.session = { ...pairedSession(), connect: { ...connect, status: waits }, computers };
   await show("manage", { onOpenPage });

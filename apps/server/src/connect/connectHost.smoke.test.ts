@@ -2355,6 +2355,38 @@ describe("a pass to publish a link", () => {
     },
     TEST_MS,
   );
+
+  it(
+    "goes to where the share service is now, without signing in again",
+    async () => {
+      const shareOrigin = "https://share.example.com";
+      const at = await service({
+        environment: {
+          OCTANT_CONNECT_SHARE_ORIGIN: shareOrigin,
+          OCTANT_CONNECT_SHARE_PASS_KEY: "k".repeat(43),
+        },
+      });
+      const host = computer();
+      await signIn(host, at);
+      // As it was when this computer signed in.
+      const { signedIn } = host.held.state;
+      if (signedIn === undefined) throw new Error("not signed in");
+      const before = "https://share.octant.example.com";
+      host.held.state = {
+        ...host.held.state,
+        signedIn: { ...signedIn, shareAddress: before as never },
+      };
+      const later = host.make();
+      expect(later.status().signedIn?.shareAddress).toBe(before);
+      later.start();
+      await vi.waitFor(() => expect(later.status().signedIn?.shareAddress).toBe(shareOrigin));
+      expect(
+        await later.sharePassFor({ serviceUrl: shareOrigin, shareId: "A".repeat(22) }),
+      ).toMatch(/^v1\./);
+      expect(host.held.state.signedIn).toMatchObject({ entryId: signedIn.entryId });
+    },
+    TEST_MS,
+  );
 });
 
 it("knows a service's close codes from the WebSocket's own", () => {

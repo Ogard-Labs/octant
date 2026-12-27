@@ -1167,10 +1167,12 @@ its acceptance.
   other way turns sending neither on nor off and leaves stored keys in place,
   and one way never stands in for the other when it fails.
 - **What a host starts with.** A host nobody set up sends through the service
-  its version of Octant comes with, with the switch on. This version comes with
-  none, so the switch is off and the way is own keys. A host set up before there
+  its version of Octant comes with, with the switch on. A build that comes with
+  none starts with the switch off and own keys. A host set up before there
   was a choice keeps its keys and its switch. Until a phone's own person turns
-  notifications on, a host sends nothing to anyone and asks no service anything.
+  notifications on, a host sends nothing to anyone. When a phone or a window reads
+  what the host can send, it asks the service which phones that serves, with
+  nothing about who asks.
 - While the switch is off (and the host has no hub Push grant), no request
   reaches a service, Apple or Google, `GET /api/remote/auth/push-token` reports
   `status: "unavailable"` with the exact reason (`off`, `no-credentials`, or
@@ -2240,8 +2242,9 @@ which drops saved pages and never drafts.
 - A host delivers push through a [phone notification
   service](octant-connect.md#phone-notifications), directly to APNs/FCM with the
   person's own credentials, or through its hub when Push is granted
-  ([decision M1](#maintainer-decisions)). Ogard Labs' own service does not run
-  yet, and no address for it is built in.
+  ([decision M1](#maintainer-decisions)). A host nobody set up otherwise uses Ogard
+  Labs' own, at [the address Octant comes
+  with](octant-connect.md#the-address-octant-comes-with).
 - A maintainer-operated service follows the Canvas public links shape: off by
   default, named in Settings, with a replaceable URL
   ([Canvas public links](canvas-public-links.md)).
@@ -2254,7 +2257,7 @@ names are still maintainer actions, not facts.
 
 | Id | Decision | Rule | Alternatives considered, and remaining gates |
 |-|
-| M1 | Push delivery path | Revised 2026-11-28: direct APNs and FCM delivery from any host (or a hub for spokes that grant Push) using the person's own push credentials in Settings › Notifications; no Octant-hosted push gateway. Revised again 2026-12-27: a host may also send through a [phone notification service](octant-connect.md#phone-notifications), a part of Octant Connect that Ogard Labs runs publicly for the published app and anyone can run for their own | The 2026-12-27 revision: only the published app's owner can hold its push keys, so without a service nobody with the App Store or TestFlight app could have notifications. Alerts are encrypted, cards carry status and counts. Gates: running the service, its address in Octant, its privacy notice. The 2026-11-28 revision replaced the 2026-10-26 sealed-push gateway design because iOS Live Activity updates cannot pass through a Notification Service Extension and maintaining an Octant-run relay/gateway added operational surface without protecting live-status payloads |
+| M1 | Push delivery path | Revised 2026-11-28: direct APNs and FCM delivery from any host (or a hub for spokes that grant Push) using the person's own push credentials in Settings › Notifications; no Octant-hosted push gateway. Revised again 2026-12-27: a host may also send through a [phone notification service](octant-connect.md#phone-notifications), a part of Octant Connect that Ogard Labs runs publicly for the published app and anyone can run for their own | The 2026-12-27 revision: only the published app's owner can hold its push keys, so without a service nobody with the App Store or TestFlight app could have notifications. Alerts are encrypted, cards carry status and counts. The service's address in Octant is `connect.octant.sh`. Gates: its privacy notice. The 2026-11-28 revision replaced the 2026-10-26 sealed-push gateway design because iOS Live Activity updates cannot pass through a Notification Service Extension and maintaining an Octant-run relay/gateway added operational surface without protecting live-status payloads |
 | M2 | Lock-screen text | Closed status words and computer label; thread, project, and automation names only when the person opts in to "Show thread names" (off by default), checked on the host against secret patterns and exact held host secrets | Rejected: thread titles always on; placeholder only |
 | M3 | Android internal distribution | EAS internal distribution (signed APK by link) now | Play internal testing track only when Phase E opens; it needs a Play Console account and fee |
 | M4 | Signing and publisher identity | Organization accounts before Phase E; internal tracks stay on the current accounts | Rejected: personal accounts for the store. Gate: creating the organization accounts (a D-U-N-S number; new personal Google developer accounts must run a closed test before production access) |

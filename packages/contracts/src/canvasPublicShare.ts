@@ -131,9 +131,9 @@ export const CanvasPublicShareServiceUrl = Schema.String.check(
 export type CanvasPublicShareServiceUrl = typeof CanvasPublicShareServiceUrl.Type;
 
 /**
- * A configured service address, or the empty string when none is set. Octant
- * operates no share service of its own, so a host starts with no address and
- * publishing is refused until the person sets one they run or trust. Link
+ * A configured service address, or the empty string when none is set. A host
+ * starts with no address, and publishing is refused until the person sets one
+ * they run or trust, or takes the one beside their Octant Connect. Link
  * records keep the strict URL, because a link only exists after a publish.
  */
 export const CanvasPublicLinkServiceAddress = Schema.Union([
