@@ -452,21 +452,16 @@ describe("WindowChrome", () => {
     expect(projectName).toContain("font-weight: var(--oct-weight-strong);");
     expect(projectName).not.toMatch(/text-transform|letter-spacing|mono/);
     // A thread row spends colour on its state mark and the Project's mark only:
-    // a running turn's spinner and age take the in-progress blue, which the
-    // accent swatch does not move, a wait on the person
-    // the warning tone, and the title is the one name in the row: regular in
+    // a running turn's mark takes its tone and its word stays quiet, a wait on
+    // the person takes the warning tone in both, and the title is the one name in the row: regular in
     // the reading ink, one step down when the thread is idle, and the strong
     // ink at medium weight on the selected row alone.
-    expect(cssRule('.sidebar-navigation__thread-state-word[data-activity="working"]')).toContain(
-      "var(--oct-in-progress)",
-    );
+    expect(styles).not.toContain('.sidebar-navigation__thread-state-word[data-activity="working"]');
     expect(cssRule('.sidebar-navigation__thread-state-word[data-activity="attention"]')).toContain(
       "var(--octant-warning-text)",
     );
-    // The time beside the word is a time: muted ink, regular weight.
-    const stateTime = cssRule(".sidebar-navigation__thread-state-time");
-    expect(stateTime).toContain("color: var(--oct-meta);");
-    expect(stateTime).toContain("font-weight: var(--oct-weight-regular);");
+    // The time beside the word is a time: muted ink.
+    expect(cssRule(".sidebar-navigation__thread-state-time")).toContain("color: var(--oct-meta);");
     expect(cssRule(".sidebar-navigation__thread-title")).toContain("color: var(--oct-fg);");
     expect(cssRule(".sidebar-navigation__thread-title")).not.toContain("font-weight");
     expect(

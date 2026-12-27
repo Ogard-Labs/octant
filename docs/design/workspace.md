@@ -1113,26 +1113,26 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
 The sidebar speaks about what a thread is doing now with one vocabulary, in
 descending strength: `working` (Working), `attention` (Needs you),
 `limited` (Limited), `failed` (Failed), `woke` (Snooze ended), `unread`
-(Finished), and `waiting` (Waiting). A row draws each as a word and its mark at the end of its
-first line, in the state's colour, with the time after it, and says it nowhere
-else on the row (maintainer decisions, 2026-12-04 and 2026-12-07; until then the
-word ended the second line and the time the first): Working
-with a spinner, Permission with a shield or Input with a question mark for
-Needs you (maintainer decision, 2026-12-23; a wait on the person is not a failure, so the alert mark is kept for
+(Finished), and `waiting` (Waiting). A row draws each as its mark and its word, which
+open its second line, with the time at that line's end, and says it nowhere
+else on the row (maintainer decisions, 2026-12-04 and 2026-12-27): Working
+with a spinner, Needs you with a shield for a permission or a question mark for a
+question (a wait on the person is not a failure, so the alert mark is kept for
 Limited), Limited, Failed with a crossed circle, Finished with a check mark,
-Waiting and Snooze ended. The time after the word is the age since the turn started,
+Waiting and Snooze ended. The time is the age since the turn started,
 since the thread last moved, or until a limit resets, and for Finished and Failed
-the plain age; with no state the line ends in the age alone. A pin, a rename
+the plain age, as it is with no state. A pin, a rename
 and a snooze move none of these ages
 ([Thread visibility and completion](#thread-visibility-and-completion)). The longer words stay in the tooltip and the row's accessible name, which
 says, for a wait on the person, Needs you: permission or
 Needs you: input. A turn that ended unread is Finished wherever it is said:
 on its row, in the row's tooltip and accessible name, in its hover card and on
-its Project's page, each with the row's check mark in the row's ink, and in the
+its Project's page, and in the
 status heading and the filter that keep such threads (maintainer decision,
 2026-12-20). Under the **Finished** heading the heading says it for its rows:
 a row there draws neither the word nor its mark and keeps its age, and its
-accessible name still says Finished. The heading and the filter said Ready for review until then, a
+accessible name still says Finished. Under **Needs you** a row says the kind of
+request, Permission or Input, in place of the state. The heading and the filter said Ready for review until then, a
 forge's word for a pull request that left draft, so one thread read Finished
 on its row and Ready for review over it. The stored ids (`ready-for-review`
 for the heading's fold, `unread` in a saved filter) keep their names.
@@ -1176,7 +1176,7 @@ side task started before side tasks ran as agents). The host projects the
 earliest start of those waits as the thread's `waitingSince`, never while a
 turn runs or waits on the person, and never for a settled or archived thread,
 and the row draws a fading-clock mark and the word Waiting, with "6m" at the end
-of its first line after the word (its tooltip "Waiting 6m"), as Working gives its elapsed
+of the line (the state's tooltip says "Waiting 6m"), as Working gives its elapsed
 time. It ranks last because a watch or wake-up stays on after it wakes the
 thread: ranked higher, every turn it started would hide behind "Waiting" and
 drop out of a view saved for Finished, so the row says Finished until the

@@ -206,7 +206,7 @@ describe("Working on Home", () => {
       }),
     );
 
-    expect(await screen.findByRole("button", { name: /Task 1/ })).toHaveTextContent("Permission");
+    expect(await screen.findByRole("button", { name: /Task 1/ })).toHaveTextContent("Needs you");
   });
 
   it("falls back to the Project name when the host reports no step, and names a remote host", async () => {
@@ -472,7 +472,7 @@ describe("Pinned threads on Home", () => {
     expect(facts).toContainEqual(["Docs · release/1.2", "2m"]);
     expect(facts).toContainEqual(["Octant · feature/home-widgets", "5m"]);
     // The glyph, tone and word the sidebar row gives the state.
-    const asks = within(section).getByRole("img", { name: "Permission" });
+    const asks = within(section).getByRole("img", { name: "Needs you" });
     expect(asks).toBeVisible();
     expect(asks).toHaveAttribute("data-tone", "held");
     expect(asks).toHaveAttribute("data-glyph", "shield");

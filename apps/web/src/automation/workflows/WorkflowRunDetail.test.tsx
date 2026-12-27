@@ -1,6 +1,6 @@
 import { SCRIPTED_WORKFLOW_PAUSE_REASONS } from "@octant/contracts/scripted-workflows";
 import type { ScriptedWorkflowRouteQuestion } from "@octant/contracts/scripted-workflow-routes";
-import { ASK_PRESENTATION } from "@octant/theme/status-presentation";
+import { NEEDS_YOU_PRESENTATION } from "@octant/theme/status-presentation";
 import { RUN_STATUS_PRESENTATION } from "@octant/theme/work-presentation";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -420,7 +420,7 @@ describe("the workflow run detail", () => {
     ["is paused", workflowPausedRunFixture("cut-off").run, "Paused"],
     ["is suspended", workflowRunFixture("suspended").run, "Suspended"],
     ["is being stopped", { status: "cancelling" }, "Cancelling"],
-    ["waits for an answer", workflowRunFixture("needs-you").run, "Input"],
+    ["waits for an answer", workflowRunFixture("needs-you").run, "Needs you"],
     ["waits for a time", { waiting: { on: "time" } }, "Waiting"],
     ["runs a command", { waiting: { on: "command" } }, "Working"],
     ["has ended", { status: "ended", outcome: "stopped" }, "Not finished"],
@@ -658,7 +658,7 @@ describe("the workflow run list", () => {
   it("names what a waiting run waits for", () => {
     const state = (waiting: Parameters<typeof workflowRunState>[0]["waiting"]) =>
       workflowRunState(workflowRunSummaryFixture(waiting === undefined ? {} : { waiting }), none);
-    expect(state({ on: "question" })).toEqual({ state: ASK_PRESENTATION["user-input"] });
+    expect(state({ on: "question" })).toEqual({ state: NEEDS_YOU_PRESENTATION["user-input"] });
     expect(state({ on: "command" })).toEqual({
       state: RUN_STATUS_PRESENTATION.running,
       note: "on a command",

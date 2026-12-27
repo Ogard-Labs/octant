@@ -1,5 +1,5 @@
 import {
-  ASK_PRESENTATION,
+  NEEDS_YOU_PRESENTATION,
   THREAD_STATUS_PRESENTATION,
   type AskPresentationState,
   type StatusPresentation,
@@ -507,7 +507,7 @@ function paneEnvironment(
 
 /**
  * What a pane or a tab says about its own thread, from the shared state table
- * as its sidebar row does: Working, or the Input or Permission it asks for.
+ * as its sidebar row does: Working, or Needs you with the glyph of what it asks.
  */
 function threadState(
   entry: WorkspaceTab,
@@ -522,7 +522,7 @@ function threadState(
   const thread = String(entry.threadId);
   if (props.runningThreadIds?.has(thread) === true) return THREAD_STATUS_PRESENTATION.working;
   const ask = props.waitingThreadAsks?.get(thread);
-  return ask === undefined ? undefined : ASK_PRESENTATION[ask];
+  return ask === undefined ? undefined : NEEDS_YOU_PRESENTATION[ask];
 }
 
 const threadTab = { name: "thread", icon: MessageCircle };

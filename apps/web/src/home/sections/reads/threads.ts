@@ -1,4 +1,7 @@
-import { ASK_PRESENTATION, THREAD_STATUS_PRESENTATION } from "@octant/theme/status-presentation";
+import {
+  NEEDS_YOU_PRESENTATION,
+  THREAD_STATUS_PRESENTATION,
+} from "@octant/theme/status-presentation";
 import { useMemo } from "react";
 import { useMinuteNow } from "../../../polling/useMinuteTick";
 import { threadRowShortAge } from "../../../projects/threadRowShortAge";
@@ -154,7 +157,7 @@ function pinnedThreadState(entry: PinnedThreadEntry): {
   readonly label: string;
 } {
   if (entry.awaitingInput === true || entry.awaitingKind !== undefined) {
-    return ASK_PRESENTATION[entry.awaitingKind === "user-input" ? "user-input" : "approval"];
+    return NEEDS_YOU_PRESENTATION[entry.awaitingKind === "user-input" ? "user-input" : "approval"];
   }
   if (entry.executing === true) return THREAD_STATUS_PRESENTATION.working;
   if (entry.markedDone === true || entry.completedAt !== undefined) {

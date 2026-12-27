@@ -666,7 +666,7 @@ describe("ChatTranscript", () => {
         <ChatPendingQuestions onAnswerQuestion={vi.fn()} view={view} />
       </ReplyDetailContext.Provider>,
     );
-    expect(screen.getByText("Input")).toBeVisible();
+    expect(screen.getByText("Needs you")).toBeVisible();
     expect(await screen.findByLabelText("Provider question")).toHaveTextContent("Proceed?");
     expect(screen.queryByRole("button", { name: /Web search/ })).not.toBeInTheDocument();
   });
@@ -1483,7 +1483,7 @@ describe("ChatTranscript", () => {
       </>,
     );
 
-    expect(screen.getByText("Input")).toBeVisible();
+    expect(screen.getByText("Needs you")).toBeVisible();
     expect(screen.getByText("Question 1 of 2")).toBeVisible();
     const card = screen.getByLabelText("Provider question");
     expect(card).toHaveTextContent("Proceed?");
@@ -1728,7 +1728,7 @@ describe("ChatTranscript", () => {
     });
     render(<ChatTranscript readOnly view={view} />);
 
-    expect(screen.getByText("Input")).toBeVisible();
+    expect(screen.getByText("Needs you")).toBeVisible();
     expect(screen.getByText("Proceed?")).toBeVisible();
     expect(screen.queryByLabelText("Provider question")).not.toBeInTheDocument();
   });

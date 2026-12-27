@@ -86,8 +86,8 @@ export type ThreadPresentationState = SidebarThreadStatus | "done";
 export const THREAD_STATUS_PRESENTATION = {
   working: { tone: "progress", glyph: "spinner", label: "Working" },
   // An older host does not say what it asks, and it only ever asked for
-  // approval; `ASK_PRESENTATION` says which when the host does.
-  attention: { tone: "held", glyph: "shield", label: "Permission" },
+  // approval; `NEEDS_YOU_PRESENTATION` has the glyph of either kind.
+  attention: { tone: "held", glyph: "shield", label: "Needs you" },
   limited: { tone: "held", glyph: "alert", label: "Limited" },
   failed: { tone: "negative", glyph: "x-circle", label: "Failed" },
   // Waiting on a watch, not on the person.
@@ -100,9 +100,20 @@ export const THREAD_STATUS_PRESENTATION = {
 /** What a thread waiting on the person asks for. */
 export type AskPresentationState = "approval" | "user-input";
 
+/**
+ * The kind of request, for an item that already stands under Needs you (a row
+ * in that group, a decision in a list of decisions). A thread, a turn or a run
+ * on its own says `NEEDS_YOU_PRESENTATION`.
+ */
 export const ASK_PRESENTATION = {
   approval: { tone: "held", glyph: "shield", label: "Permission" },
   "user-input": { tone: "held", glyph: "question", label: "Input" },
+} as const satisfies Readonly<Record<AskPresentationState, StatusPresentation>>;
+
+/** The state of whatever waits on the person: one word, with the glyph of what it asks. */
+export const NEEDS_YOU_PRESENTATION = {
+  approval: { ...ASK_PRESENTATION.approval, label: "Needs you" },
+  "user-input": { ...ASK_PRESENTATION["user-input"], label: "Needs you" },
 } as const satisfies Readonly<Record<AskPresentationState, StatusPresentation>>;
 
 export const PULL_REQUEST_PRESENTATION = {

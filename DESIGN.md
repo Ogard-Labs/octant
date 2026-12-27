@@ -323,9 +323,9 @@ worker, a workflow run and an automation run (maintainer decision, 2026-12-23):
 
 | Word       | Means                                                                     | Glyph         | Tone        |
 | ---------- | ------------------------------------------------------------------------- | ------------- | ----------- |
-| Needs you  | The group of what asks something of the person; each item says what       | question mark | Held        |
-| Input      | It asked a question, or to decide how to go on                            | question mark | Held        |
-| Permission | It asks to be allowed something                                           | shield        | Held        |
+| Needs you  | It waits on the person: a thread, a turn, a run, or the group of them     | see below     | Held        |
+| Input      | The kind of request: a question, or to decide how to go on                | question mark | Held        |
+| Permission | The kind of request: to be allowed something                              | shield        | Held        |
 | Working    | A turn or run is under way, never Running or In progress                  | spinner       | In progress |
 | Finished   | It came to an end. For a list of threads, see below the table             | check circle  | Positive    |
 | Waiting    | On something that is not the person: a watch, a restart, another thread   | fading clock  | Neutral     |
@@ -333,6 +333,17 @@ worker, a workflow run and an automation run (maintainer decision, 2026-12-23):
 | Settled    | Put aside until something happens in it. Said of a thread, never of a run | check circle  | Positive    |
 | Failed     | It stopped on an error                                                    | cross circle  | Negative    |
 | Limited    | A provider's usage limit holds it                                         | alert         | Held        |
+
+**Needs you** is the state's one word wherever a thread, a turn or a run says how it
+stands (maintainer decision, 2026-12-27). Its mark is that of what is asked, the
+shield or the question mark, and the question mark over a mixed group. **Input** and
+**Permission** name the kind where the state is said already: on an item under a
+**Needs you** heading, in a list of decisions, on a held call, on the request's own
+card, and in the longer words of a tooltip or a name ("Needs you: permission").
+
+A state's word stands beside its mark and takes the mark's colour only for what waits
+on the person or went wrong (Needs you, Limited, Failed). Every other word keeps
+the ink of its line.
 
 Of a thread, **Finished** is what is new to the person in the sidebar, on Home
 and in the menu bar (it ended and they have not opened it since) and what is not
@@ -1664,43 +1675,45 @@ down when open, always drawn and never only on hover; groups stand 12px apart, a
 them, and the first stands 8px under the head. A thread row has up to three
 groups of fields, one button with one accessible name ("title, Project, branch, pull
 request, status or time"). [Workspace](docs/design/workspace-presentation.md#sidebar)
-defines the fields and their order. Both arrangements keep
-the title and its state or time together over one line of details by default. Saved custom layouts keep their chosen fields and line breaks.
+defines the fields and their order. Both arrangements give the title its whole
+line by default, over one line that opens with the state and ends in the time.
+Saved custom layouts keep their chosen fields and line breaks.
 
-- **First line** (maintainer decision, 2026-12-26: the title leads the row it
-  names). The title, 14px on one line in the reading ink, strong while the thread is
-  open, asks or has finished unread, then the state or the time at the row's end. A
-  thread that waits on the person says **Asks** with the shield in the warning tone, a
-  finished turn nobody has looked at says **Done** with the check in the passing
-  colour, and either word stands alone, with the age in the accessible name; what kind
-  of request it is, Input or Permission, is on the hover card, the header and the card
-  itself. A running turn is an 8px accent dot before how long it has run. Limited
-  counts down, and an idle thread has its age. A title that gives way loses its middle,
-  so two that start alike still differ. A hover or keyboard preview wraps it whole.
-- **Second line** (muted ink). The 16px Project mark and the name, which keeps about
+- **First line** (maintainer decision, 2026-12-27). The title alone, 14px on one line
+  in the reading ink, strong while the thread is open, asks or has finished unread.
+  Nothing else stands on its line, so it is cut only where the sidebar ends. A title
+  that gives way loses its middle, so two that start alike still differ. A hover or
+  keyboard preview wraps it whole.
+- **Second line** (muted ink). The state first, when the thread has one: its 16px
+  mark and its word (**Needs you**, **Working**, **Finished**), a middle dot after it.
+  Then the 16px Project mark and the name, which keeps about
   eight letters; the Project tree names the Project in its heading and leaves it out
-  here. Then come the computer when it is another one, and at the line's
-  end linked work and the provider's mark. This line also holds the counted marks (running
+  here. Then come the computer when it is another one, and linked work. The provider's
+  mark and the time close the line, and they stay when chips leave it for want of
+  room; at the sidebar's usual width a row with a state gives the provider's place to
+  the Project's name. This line also holds the counted marks (running
   terminals and agents; the pull requests by state glyph and number with the
   rest counted, #1205 +2; the stack's size; one ticket chip with the issue it
   belongs to and how many other issues it wrote to, OCT-7 +2), each a 16px
   glyph, as is every glyph on the line, each with its words in a tooltip and the row's
   name, the worktree or branch chip in the mono face one step under the line
-  (12px), folded in the middle when long, and the provider's 12px mark at the
-  line's end. In a narrow sidebar the issue key truncates first, and where even
+  (12px), folded in the middle when long. In a narrow sidebar the issue key truncates first, and where even
   its short form does not fit, the list keeps the ticket alone. Who started
   the thread and a worker's coordinator are said on a line of their own, and a
   layout that carries the live step says on every Working row (while the view
   shows Status) what the turn is doing in plain words (Running bun bench.ts),
   followed for a server Project by the server's glyph and name in a hairline.
-- **A thread in a state** is said once (maintainer decisions, 2026-12-04,
-  2026-12-07 and 2026-12-26): the state's 16px mark and one word, in the state's
-  colour and the medium weight, end the first line: Asks (a shield) and Limited (an
-  alert mark) in the warning tone, Done (a check mark) in the passing colour; Waiting
-  (a fading clock) and Snooze ended (a clock) in the muted ink. Working alone has no
-  word, since its dot and its running time say it. A thread with no state has no word,
-  and the line ends in the time alone. The row draws no second mark or word
-  for the state anywhere else. In a custom layout without Time and status
+- **A thread in a state** is said once (maintainer decisions, 2026-12-04 and
+  2026-12-27), as the [state table](#colour-roles-and-surfaces)'s mark in its tone and its
+  word. The word takes the state's colour and the medium weight only where something
+  waits on the person or went wrong: Needs you and Limited in the warning tone, Failed in
+  the danger tone. Working, Finished, Waiting and Snooze ended keep the line's ink,
+  so a list of running and finished work stays quiet. The mark of Needs you says which
+  kind of request it is, a shield or a question mark; under a **Needs you** heading,
+  which says the state for its rows, the word is the kind, Permission or Input, and
+  under **Finished** the row draws neither. A row that names no place and carries
+  nothing is one line: its title, its state's mark and its time, with the word in the
+  tooltip and the name. In a custom layout without Time and status
   drawn with its label, the word stands in for a folded provider mark at the
   end of the middle or top line. What is asked and its answers are on the
   row's hover card, so a row keeps its height and nothing moves when a thread
@@ -3644,7 +3657,7 @@ stop and ask as [AGENTS.md](AGENTS.md#building-within-the-product-rules) require
   card again on what the person had half written. Only the person folds it:
   Escape, a new request and an answer elsewhere never do. The line has no
   answer and no cross, so a folded request is still waiting, and the sidebar,
-  the thread's header and Inbox keep saying Permission or Input. More requests
+  the thread's header and Inbox keep saying that it needs the person. More requests
   change the count, which is said aloud, and the line stays folded. The card is
   open again whenever the thread is opened again. The note field folds away with
   the card and keeps what is written in it, so one line is left, and the queue

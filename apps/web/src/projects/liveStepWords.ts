@@ -1,6 +1,6 @@
 import type { ThreadLiveStep } from "@octant/contracts";
 import { toolDisplayName, toolKind } from "@octant/domain/tool-kinds";
-import { ASK_PRESENTATION } from "@octant/theme/status-presentation";
+import { NEEDS_YOU_PRESENTATION } from "@octant/theme/status-presentation";
 
 /**
  * A file's own name from a checkout-relative or folded path ("…/notes.md"),
@@ -34,7 +34,7 @@ function listsAFolder(tool: string): boolean {
  */
 export function liveStepWords(step: ThreadLiveStep): string {
   if (step.kind === "waiting") {
-    return ASK_PRESENTATION[step.reason === "approval" ? "approval" : "user-input"].label;
+    return NEEDS_YOU_PRESENTATION[step.reason === "approval" ? "approval" : "user-input"].label;
   }
   const { tool, argument } = step;
   if (listsAFolder(tool)) {
