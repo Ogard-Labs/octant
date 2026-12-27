@@ -29,6 +29,8 @@ import { t } from "../language/translate";
 const BACK_ROOM = 112;
 const ITEM_ROOM = 50;
 const LEAST_TITLE_ROOM = 110;
+/** From here a bar holds two buttons and More beside a title of 200 points. */
+const TWO_BUTTONS_BAR = 462;
 // On an iPad the system's tab bar stands in the middle of a wide bar, so a
 // title beside Back has only the room left of it. A title wider than that went
 // into the bar's overflow menu, out of sight: on an iPad mini (iOS 27.2) the
@@ -49,30 +51,44 @@ export interface ScreenHeaderAction {
   readonly prominent?: boolean | undefined;
   /** Stands in the bar as a button however many actions the screen has; the first two that ask. */
   readonly bar?: boolean | undefined;
+  /** On a place, a way to another page that the bar's menu holds, so the bar stays quiet. */
+  readonly folds?: boolean | undefined;
 }
 
 /**
  * Which of a screen's actions stand in the bar and which fold into its one
- * system menu. A place keeps every action as a button, since its short name
- * stands at the leading edge, and two actions stay two buttons, since a menu
- * of one would cost a tap and save no room. Past two, the actions a screen
- * marks for the bar stay buttons, two at most, and the rest share the menu: a
- * Code thread keeps Changes and Files one tap away, which were three taps
- * through More and a sheet (maintainer request, 2026-11-30). A screen that
- * marks none keeps its first, so a long title keeps its room: with every
- * action a button, a Code thread's title kept 110 points of a 390-point bar
- * ("Polish the …"). Android and the browser fold the same way, into a More
- * button that lists the rest in a sheet.
+ * system menu. A place keeps its actions as buttons, since its short name
+ * stands at the leading edge, apart from those it marks to fold: Threads had
+ * four glyphs beside its name, and only search was in daily use (maintainer
+ * decision, 2026-12-27). Two actions stay two buttons, since a menu of one
+ * would cost a tap and save no room. Past two, the actions a screen marks for
+ * the bar stay buttons and the rest share the menu: a Code thread marks
+ * Changes and Files, which were three taps through More and a sheet
+ * (maintainer request, 2026-11-30). A bar wide enough for both keeps both. On
+ * an upright phone they left the title 140 of 402 points ("Speed up the
+ * sync…"), so there the first stands alone and the second leads the menu
+ * (maintainer decision, 2026-12-27). A screen that marks none keeps its first.
+ * Android and the browser fold the same way, into a More button that lists the
+ * rest in a sheet.
  */
 export function barActions(
   actions: ReadonlyArray<ScreenHeaderAction>,
   place: boolean,
+  barWidth: number,
 ): {
   readonly buttons: ReadonlyArray<ScreenHeaderAction>;
   readonly menu: ReadonlyArray<ScreenHeaderAction>;
 } {
-  if (place || actions.length <= 2) return { buttons: actions, menu: [] };
-  const marked = actions.filter((action) => action.bar === true).slice(0, 2);
+  if (place) {
+    return {
+      buttons: actions.filter((action) => action.folds !== true),
+      menu: actions.filter((action) => action.folds === true),
+    };
+  }
+  if (actions.length <= 2) return { buttons: actions, menu: [] };
+  const marked = actions
+    .filter((action) => action.bar === true)
+    .slice(0, barWidth >= TWO_BUTTONS_BAR ? 2 : 1);
   const buttons = marked.length === 0 ? actions.slice(0, 1) : marked;
   return { buttons, menu: actions.filter((action) => !buttons.includes(action)) };
 }
@@ -143,16 +159,16 @@ export function ScreenHeader(props: {
             onPress: selection.start,
           },
         ];
-  const ordinary = barActions(actions ?? [], props.place === true);
-  const { buttons } = ordinary;
-  const menu = [...select, ...ordinary.menu];
-  const items = buttons.length + (menu.length === 0 ? 0 : 1);
-  const [menuOpen, setMenuOpen] = useState(false);
   // The bar is as wide as the stack it belongs to, which in a split layout is a
   // column and not the window: sized from the window, a title ran past the list
   // column's bar. The stack measures itself; no view is added to the screen,
   // whose first view the system follows to find the list under the bar.
   const barWidth = useFrameSize((frame) => Math.round(frame.width), true);
+  const ordinary = barActions(actions ?? [], props.place === true, barWidth);
+  const { buttons } = ordinary;
+  const menu = [...select, ...ordinary.menu];
+  const items = buttons.length + (menu.length === 0 ? 0 : 1);
+  const [menuOpen, setMenuOpen] = useState(false);
   // The tab bar takes an iPad bar's centre only where there is one. A page on
   // the workbench's stage has none above it, yet its title was given the room
   // beside one: "Settings" read "S…" (iPad mini Simulator, iOS 27.2).

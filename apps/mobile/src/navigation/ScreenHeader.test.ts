@@ -226,16 +226,15 @@ it("keeps a place's actions and a pair of actions as buttons, since a menu would
 });
 
 it("keeps the actions a thread marks for the bar as buttons beside More, in the order it names them", async () => {
-  const options = await render({
-    title: "Polish the mobile review loop",
-    subtitle: "Octant",
-    actions: [
-      { ...action("Changes"), bar: true },
-      { ...action("Files"), bar: true },
-      action("Terminal"),
-      action("Thread details"),
-    ],
-  });
+  native.frameWidth = 844;
+  const actions = [
+    { ...action("Changes"), bar: true },
+    { ...action("Files"), bar: true },
+    action("Terminal"),
+    action("Thread details"),
+  ];
+  const thread = { title: "Polish the mobile review loop", subtitle: "Octant", actions };
+  const options = await render(thread);
   const items = barItems(options);
 
   expect(items.map((item) => (item.type === "button" ? item.label : item.type))).toEqual([
@@ -247,7 +246,43 @@ it("keeps the actions a thread marks for the bar as buttons beside More, in the 
   if (menu?.type !== "menu") throw new Error("The bar has no menu.");
   expect(menu.menu.items.map((entry) => entry.label)).toEqual(["Terminal", "Thread details"]);
   // The title gives up one more item's room, and no more.
-  expect(titleWidth(options)).toBe(402 - 112 - 3 * 50);
+  expect(titleWidth(options)).toBe(844 - 112 - 3 * 50);
+  act(() => root?.unmount());
+
+  // An upright phone has room for one of them and a title that can be read.
+  native.frameWidth = 402;
+  const upright = await render(thread);
+  const [first, more] = barItems(upright);
+  expect(first?.type === "button" ? first.label : undefined).toBe("Changes");
+  if (more?.type !== "menu") throw new Error("The bar has no menu.");
+  expect(more.menu.items.map((entry) => entry.label)).toEqual([
+    "Files",
+    "Terminal",
+    "Thread details",
+  ]);
+  expect(titleWidth(upright)).toBe(402 - 112 - 2 * 50);
+});
+
+it("keeps a place's everyday actions in its bar and the ones it marks in the menu, after Select", async () => {
+  const selection = { active: false, count: 0, start: vi.fn(), all: vi.fn(), end: vi.fn() };
+  const items = barItems(
+    await render({
+      title: "Threads",
+      place: true,
+      selection,
+      actions: [action("Refresh"), { ...action("Activity"), folds: true }],
+    }),
+  );
+  expect(items.map((item) => (item.type === "button" ? item.label : item.type))).toEqual([
+    "Refresh",
+    "menu",
+  ]);
+  const menu = items[1];
+  if (menu?.type !== "menu") throw new Error("The bar has no menu.");
+  expect(menu.menu.items.map((entry) => entry.label)).toEqual(["Select", "Activity"]);
+  const [, activity] = menu.menu.items;
+  if (activity?.type === "action") activity.onPress();
+  expect(pressed).toEqual(["Activity"]);
 });
 
 it("sizes a title to the bar of the column it heads, not the window", async () => {

@@ -466,11 +466,12 @@ export function PullRequestsScreen(props: {
           lineHeight: 20,
         },
         pillButton: {
-          height: PILL_HEIGHT,
+          minHeight: PILL_HEIGHT,
           flexDirection: "row",
           alignItems: "center",
           gap: 5,
           paddingHorizontal: 13,
+          paddingVertical: 5,
         },
         pillButtonActive: {},
         pillLabel: {

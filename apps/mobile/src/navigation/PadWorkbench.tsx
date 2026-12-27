@@ -21,12 +21,10 @@ import { MOBILE_COPY, MOBILE_PRODUCT_NAME } from "../copy";
 import { useAppearance } from "../appearance/AppearanceContext";
 import { IconButton } from "../ui/IconButton";
 import { InboxScreen } from "../inbox/InboxScreen";
-import { inboxStatusCounts } from "../inbox/inboxWorkPresentation";
-import { useMinute } from "../inbox/useMinute";
+import { useInboxCount } from "../inbox/useInboxCount";
 import { SidebarChecks, useThreadChecks } from "../inbox/useThreadSelection";
 import { ThreadChangeResult } from "../inbox/ThreadUndo";
 import { ActionMenu } from "../ui/ActionMenu";
-import { useThreadViews } from "../inbox/useThreadViews";
 import {
   shownArrangement,
   threadArrangementChoices,
@@ -113,7 +111,6 @@ export function PadWorkbench(props: PadWorkbenchProps) {
   const insets = useSafeAreaInsets();
   const { height } = useWindowDimensions();
   const { environment, hosts, hostsLoaded, health } = useMobileSession();
-  const { rows } = useThreadViews().focus;
   const [threadsState, keepThreads] = usePlaceList(livePlaceListState.threads);
   const [inboxState, keepInbox] = usePlaceList(livePlaceListState.inbox);
   const [prQuery, setPrQuery] = useState("");
@@ -130,8 +127,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
     return () => clearTimeout(timer);
   }, [props.searchFocusNonce]);
 
-  const now = useMinute();
-  const counts = useMemo(() => inboxStatusCounts(rows, now), [now, rows]);
+  const inboxCount = useInboxCount();
   const sidebarListKind: "threads" | "inbox" | "prs" =
     props.activePlace === "inbox" ? "inbox" : props.activePlace === "prs" ? "prs" : "threads";
 
@@ -636,7 +632,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
           <PadControls
             activePlace={selected}
             backgroundVisible={hasPicture}
-            inboxCount={counts.needsAttention}
+            inboxCount={inboxCount}
             insets={insets}
             moreSections={moreSections()}
             newDisabled={props.newDisabled}

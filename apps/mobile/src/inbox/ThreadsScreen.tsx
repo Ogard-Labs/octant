@@ -406,6 +406,17 @@ export function ThreadsScreen(props: {
         <ScreenHeader
           selection={selection}
           actions={[
+            ...(onQuickOpen === undefined
+              ? []
+              : [
+                  {
+                    label: MOBILE_COPY.goToAnything,
+                    icon: "search" as const,
+                    onPress: () => onQuickOpen(query),
+                    testID: "mobile-threads-go-to",
+                    folds: true,
+                  },
+                ]),
             ...(props.onOpenActivity
               ? [
                   {
@@ -413,6 +424,7 @@ export function ThreadsScreen(props: {
                     icon: "pulse-outline" as const,
                     onPress: () => props.onOpenActivity?.(),
                     testID: "mobile-open-activity",
+                    folds: true,
                   },
                 ]
               : []),
@@ -423,6 +435,7 @@ export function ThreadsScreen(props: {
                     icon: "checkbox-outline" as const,
                     onPress: props.onOpenTodos,
                     testID: "mobile-threads-open-todos",
+                    folds: true,
                   },
                 ]
               : []),
@@ -433,6 +446,7 @@ export function ThreadsScreen(props: {
                     icon: "calendar-outline" as const,
                     onPress: props.onOpenAutomations,
                     testID: "mobile-threads-open-automations",
+                    folds: true,
                   },
                 ]
               : []),
@@ -481,15 +495,6 @@ export function ThreadsScreen(props: {
                 onPress={() => props.onOpenActivity?.()}
                 testID="mobile-threads-focus"
                 last
-              />
-            ) : null}
-            {onQuickOpen !== undefined && !embedded ? (
-              <ListRow
-                icon="search"
-                label={MOBILE_COPY.goToAnything}
-                last
-                onPress={() => onQuickOpen(query)}
-                testID="mobile-threads-go-to"
               />
             ) : null}
             <ScrollView

@@ -72,9 +72,6 @@ function projectHue(name: string, colors: ThemeColors): string {
 
 const SMALL_SPINNER = 20;
 const TOUCH_SIZE = Platform.OS === "android" ? 48 : 44;
-const CHEVRON = 15;
-/** Room for the longest age, "59m", so chevrons beside ages stand in a column. */
-const AGE_WIDTH = 30;
 
 /** The system's menu acts on a held row; the row itself does nothing with it. */
 function holdForSystemMenu(): void {}
@@ -100,10 +97,10 @@ function WithoutMenu(props: ThreadRowMenuProps) {
  * A thread with turns the person has not read carries a dot at its leading edge.
  *
  * The sidebar keeps the same Project mark when a turn starts or finishes.
- * Compact folds optional details behind the disclosure. Expanding a row
- * never reveals a field the person hid in Thread views. The chevron ends the
- * second line, or stands before the age where a row has one line, so titles
- * and ages reach the row's edge; its button is laid over it at full size.
+ * Compact folds optional details away. Show details in the row's menu opens
+ * them, and the rest of what other rows cut short, and never reveals a field
+ * the person hid in Thread views. An arrow on every row said the same thing
+ * down the whole list (maintainer decision, 2026-12-27).
  */
 export const ThreadRow = memo(function ThreadRow(props: {
   readonly row: MobileInboxRow;
@@ -130,7 +127,6 @@ export const ThreadRow = memo(function ThreadRow(props: {
   const compact = threadDensity === "compact";
   const spacious = threadDensity === "spacious";
   const [expanded, setExpanded] = useState(false);
-  const [secondLineTop, setSecondLineTop] = useState<number>();
   const [snoozeOpen, setSnoozeOpen] = useState(false);
   const { health } = useMobileSession();
   const showProject = !hidden?.includes("project");
@@ -204,8 +200,8 @@ export const ThreadRow = memo(function ThreadRow(props: {
   const slim = rowStepsBack(state.kind);
   const named =
     state.kind !== "idle" && !slim && !(props.stateSaid === true && state.kind === "finished");
-  const padding = compact ? 6 : spacious ? 15 : 10;
-  const minimum = slim || compact ? TOUCH_SIZE : 60;
+  const padding = compact ? 5 : spacious ? 13 : 7;
+  const minimum = slim || compact ? TOUCH_SIZE : 52;
   const ink = threadRowInk(state.kind, colors);
   const letters = project === undefined ? "" : projectMonogram(project);
   // The Project's own picture where its folder has one; its letters otherwise.
@@ -221,12 +217,9 @@ export const ThreadRow = memo(function ThreadRow(props: {
   // Extend the selection behind the unread dot, keeping the same gutters
   // for the Project mark and age whether or not the row is selected.
   const gutter = inset ? SIDEBAR_ROW.gutter : space.md;
-  const bodyPadding = slim ? padding - 4 : padding;
+  const bodyPadding = slim ? Math.max(2, padding - 4) : padding;
   const lineGap = spacious ? 5 : 1;
-  // The lines as drawn, which the disclosure's button is laid over.
   const titleHeight = typography.rowLabel.lineHeight * fontScale;
-  const detailHeight = typography.detail.lineHeight * fontScale;
-  const chevron = glyph(CHEVRON);
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -267,16 +260,8 @@ export const ThreadRow = memo(function ThreadRow(props: {
           paddingRight: gutter,
           gap: lineGap,
         },
-        disclosure: {
-          position: "absolute",
-          height: TOUCH_SIZE,
-          width: TOUCH_SIZE,
-          borderRadius: radii.pill,
-        },
         // Centres a small mark on the title's first line.
         titleMark: { height: titleHeight, justifyContent: "center" },
-        chevronRoom: { paddingRight: chevron + space.sm },
-        chevron: { position: "absolute", right: 0, top: (detailHeight - chevron) / 2 },
         separator: {
           position: "absolute",
           left: inset || !showProject ? space.md : space.md + mark + (mark === 30 ? 12 : 10),
@@ -306,7 +291,6 @@ export const ThreadRow = memo(function ThreadRow(props: {
           lineHeight: typography.detail.lineHeight,
           fontVariant: ["tabular-nums"],
         },
-        ageColumn: { minWidth: AGE_WIDTH * fontScale, textAlign: "right" },
         about: { flex: 1, flexDirection: "row", alignItems: "center", gap: 5 },
         aboutAlone: { flexDirection: "row", alignItems: "center", gap: 5, flexWrap: "wrap" },
         // Keep the glyph and its label together as a large age or host wraps.
@@ -361,10 +345,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
     [
       bodyPadding,
       centered,
-      chevron,
       colors,
-      detailHeight,
-      fontScale,
       gutter,
       inset,
       large,
@@ -405,34 +386,23 @@ export const ThreadRow = memo(function ThreadRow(props: {
       pullRequests !== undefined);
   const detailed = expanded && expandable;
   const hasTime = state.age !== "" || state.wakes === true;
-  const linesOf = (open: boolean) => {
-    const details = open || (!slim && !compact);
-    const stacks = large || open;
-    // A pull request beside the state squeezed the computer down to "Studio M…"
-    // even with a short name in a 300-point sidebar.
-    const onBranch = branch !== undefined && details && !stacks;
-    const onTitle = slim && !stacks && !compact;
-    const below = pullRequests !== undefined && !onBranch && !onTitle && (open || !compact);
-    const second =
-      named ||
-      (large && hasTime) ||
-      below ||
-      (details && (place.length > 0 || roleLabel !== undefined || provider !== undefined)) ||
-      (open && project !== undefined);
-    return { details, stacks, onBranch, onTitle, below, second };
-  };
-  const {
-    details: showDetails,
-    stacks: stacked,
-    onBranch: pullRequestOnBranch,
-    onTitle: pullRequestOnTitle,
-    below: pullRequestBelow,
-    second: showMetadata,
-  } = linesOf(detailed);
-  // Opening a row leaves the chevron on the line it already stands on, so the
-  // next tap in the same place closes it again.
-  const chevronOnTitle = expandable && !linesOf(false).second;
-  const chevronBelow = expandable && !chevronOnTitle;
+  const showDetails = detailed || (!slim && !compact);
+  const stacked = large || detailed;
+  // A pull request beside the state squeezed the computer down to "Studio M…"
+  // even with a short name in a 300-point sidebar.
+  const pullRequestOnBranch = branch !== undefined && showDetails && !stacked;
+  const pullRequestOnTitle = slim && !stacked && !compact;
+  const pullRequestBelow =
+    pullRequests !== undefined &&
+    !pullRequestOnBranch &&
+    !pullRequestOnTitle &&
+    (detailed || !compact);
+  const showMetadata =
+    named ||
+    (large && hasTime) ||
+    pullRequestBelow ||
+    (showDetails && (place.length > 0 || roleLabel !== undefined || provider !== undefined)) ||
+    (detailed && project !== undefined);
   // The pull request's own state colours its glyph and number; its checks and
   // review say theirs on the thread's bar.
   const pullRequestInk =
@@ -497,18 +467,11 @@ export const ThreadRow = memo(function ThreadRow(props: {
         <Icon color={colors.textTertiary} name="time-outline" size={glyph(13)} />
       ) : null}
       {state.age === "" ? null : (
-        <Text numberOfLines={1} style={[styles.age, chevronOnTitle ? styles.ageColumn : null]}>
+        <Text numberOfLines={1} style={styles.age}>
           {state.age}
         </Text>
       )}
     </View>
-  );
-  const chevronGlyph = (
-    <Icon
-      color={colors.textTertiary}
-      name={detailed ? "chevron-up" : "chevron-down"}
-      size={chevron}
-    />
   );
   const pullRequestChipView =
     pullRequests === undefined ? null : (
@@ -523,33 +486,6 @@ export const ThreadRow = memo(function ThreadRow(props: {
         </Text>
       </View>
     );
-  /** Where the disclosure's button lies, its middle on the chevron. */
-  const disclosurePlace = () => {
-    const middle = (line: number) => (line - TOUCH_SIZE) / 2;
-    if (chevronOnTitle) {
-      const clock = state.wakes === true ? glyph(13) + (state.age === "" ? 0 : 3) : 0;
-      const column = clock + (state.age === "" ? 0 : AGE_WIDTH * fontScale);
-      const after = !hasTime || large ? 0 : column + space.sm;
-      return {
-        right: Math.max(0, gutter + after + middle(chevron)),
-        top: centered
-          ? middle(minimum + (spacious ? 10 : 0))
-          : Math.max(0, bodyPadding + middle(titleHeight)),
-      };
-    }
-    // Stacked lines wrap, so only drawing them says where the second one is.
-    if (stacked) {
-      const second = secondLineTop ?? bodyPadding + titleHeight + lineGap;
-      return { right: 0, top: Math.max(0, second + middle(detailHeight)) };
-    }
-    // The title above takes one line or two; what is under it has one height.
-    const branchHeight =
-      pullRequestOnBranch && pullRequests !== undefined
-        ? detailHeight
-        : typography.meta.lineHeight * fontScale;
-    const under = branch === undefined || !showDetails ? 0 : lineGap + branchHeight;
-    return { right: 0, bottom: Math.max(0, bodyPadding + under + middle(detailHeight)) };
-  };
   const content = (
     <ThreadRowSwipe
       leading={leading}
@@ -561,6 +497,9 @@ export const ThreadRow = memo(function ThreadRow(props: {
         onChanged={changed}
         onMoveToFolder={canFile ? () => setFiling(true) : undefined}
         onPromoteScratch={canPromoteScratch ? () => setPromoteOpen(true) : undefined}
+        details={
+          expandable ? { shown: detailed, toggle: () => setExpanded((value) => !value) } : undefined
+        }
         row={row}
         transport={transport}
       >
@@ -674,21 +613,10 @@ export const ThreadRow = memo(function ThreadRow(props: {
                 {pullRequestOnTitle && pullRequestChipView !== null ? (
                   <View style={styles.titleMark}>{pullRequestChipView}</View>
                 ) : null}
-                {chevronOnTitle ? <View style={styles.titleMark}>{chevronGlyph}</View> : null}
                 {large ? null : time}
               </View>
               {!showMetadata ? null : (
-                <View
-                  onLayout={
-                    stacked && chevronBelow
-                      ? ({ nativeEvent }) => setSecondLineTop(nativeEvent.layout.y)
-                      : undefined
-                  }
-                  style={[
-                    stacked ? styles.lines : styles.line,
-                    chevronBelow ? styles.chevronRoom : null,
-                  ]}
-                >
+                <View style={stacked ? styles.lines : styles.line}>
                   <View style={stacked ? styles.aboutAlone : styles.about}>
                     {named ? (
                       <View style={styles.state}>
@@ -736,7 +664,6 @@ export const ThreadRow = memo(function ThreadRow(props: {
                   ) : (
                     <ProviderMark driverKind={provider.driverKind} size={glyph(15)} />
                   )}
-                  {chevronBelow ? <View style={styles.chevron}>{chevronGlyph}</View> : null}
                 </View>
               )}
               {branch === undefined || !showDetails ? null : (
@@ -759,22 +686,6 @@ export const ThreadRow = memo(function ThreadRow(props: {
           </Pressable>
         )}
       </Menu>
-      {expandable ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={
-            detailed ? t`Hide details for ${title}` : t`Show details for ${title}`
-          }
-          aria-expanded={detailed}
-          onPress={() => setExpanded((value) => !value)}
-          style={({ pressed }) => [
-            styles.disclosure,
-            disclosurePlace(),
-            pressed ? styles.pressed : null,
-          ]}
-          testID={`mobile-thread-row-details-${row.mode}-${row.threadId}`}
-        />
-      ) : null}
       {showSnooze ? (
         <ThreadRowActionsSheet
           onChanged={changed}
