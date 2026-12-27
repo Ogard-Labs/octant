@@ -1822,11 +1822,10 @@ gave no verdict, or failed with no failing test counted says that first
 What a program printed stands in a well on the surface fill. No part is a card,
 and the panel's inset is 20px on every side.
 
-Environment keeps Pin and Close in view outside its scrolling
-rows. Beside a thread, unpinned it is a card clear of the pane's edges and
-as tall as its content, with no title bar: its rows say what it is, and Pin and
-Close end the last one. Pinned it is a full-height column on the pane line, under
-a header that names it, as it is in the side panel and the sheet.
+Environment is headed by its name, Pin and Close wherever it stands, in view
+outside its scrolling rows. Beside a thread, unpinned it is a card clear of the
+pane's edges and as tall as its content, and beside an open tool that card floats
+over the thread. Pinned it is a full-height column on the pane line.
 Its rows have the navigation row's height and share 16px edges with the inset
 hairlines between its four parts, which draw no captions.
 A 16px glyph leads each row. Values and 28px buttons end on the trailing edge.

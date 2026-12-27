@@ -1290,31 +1290,23 @@ panel's does.
 
 1. Use an already open, empty tool column first, under the panel's own bar.
    Its launcher returns when Environment closes. A hidden panel stays hidden. Asking for the picker while
-   inspecting shows it beside the line of item 2.
-2. Beside a panel that holds a tool, it is **one line** under the thread's
-   header, as wide as the thread (maintainer decision, 2026-12-27): the
-   computer, the branch, `2 to push`, what is uncommitted (`4 files`), and at
-   the far end the plan's tighter limit with the composer's ring (`60% left`)
-   and a chevron. It is 36px tall on the title's own inset, in the quiet ink,
-   with the pane's line under it. The words are the card's own and a fact with
-   nothing to say is not drawn. A thread without Git names its folder instead,
-   and a move that waits for the person leads the line in amber (**Move needs
-   you**). Under 560px the computer gives way and under 440px what waits to be
-   pushed; a long branch ends in an ellipsis first. The whole line is one
-   button: pressing it opens the full card over the thread, under the line at
-   the pane's trailing edge and no lower than 8px above what stands at the
-   thread's foot. The line again, **Close details** or Escape folds the card
-   and returns the keyboard to the line. Opening Environment leaves focus
-   where it was, since the line covers nothing. Why: as a card beside a tool
-   it narrowed the thread a second time, and where the thread had no width to
-   spare it hid the tool the person had just opened.
+   inspecting shows it beside the card of item 2.
+2. Beside a panel that holds a tool, it is a **card floating over the thread**
+   (maintainer decision, 2026-12-27): 8px under the thread's header and 8px
+   from the pane's trailing edge, at the card's own width, with a float's fill
+   and shadow, and no lower than 8px above what stands at the thread's foot.
+   The thread keeps its width under it, the tool stays in view, and opening the
+   card leaves focus where it was. Why: as a column beside a tool it narrowed
+   the thread a second time, and where the thread had no width to spare it hid
+   the tool the person had just opened; as one line of facts under the header,
+   which it was for a day, it had to be opened before it could be used.
 3. Otherwise measure the focused pane. At the default size, reserve 328px
    for Environment and 12px of clearance where at least 480px remains for
    the thread. The two widths grow with the interface type. **Pinned**, it
    keeps this column beside a tool too, wherever the thread has the room: in
    an unsplit workspace the tool column can then temporarily give back width
    down to 400px (568px for a split). Never borrow from another thread pane.
-   Without the room, a pinned Environment is the line of item 2 until there
+   Without the room, a pinned Environment floats as in item 2 until there
    is. A workspace with no thread pane of its own shows Environment in the
    tool column, under the panel's bar, whose tabs stay in reach; choosing one
    closes Environment. A native Browser page leaves the window while hidden
@@ -1337,22 +1329,20 @@ panel's does.
    a page that is not a thread the row names that page (**Back to Git**),
    because Back returns to what was in view. A row of the
    inspector that opens a tool in that pane (Commit or push, Create pull
-   request) closes the inspector, because the tool opens under it and could
-   not be seen.
+   request) closes the inspector, as it does the card of item 2, because the
+   tool opens under it and could not be seen.
 
-The Environment region keeps **Pin Environment to thread** and **Close
-Environment** in view outside one scrolling body. Pin and Unpin keep the thread's
-width and store the choice locally, including while the inspector borrows
-a pane. Beside the thread the pin says how the inspector stands in its
+The Environment region is headed by its name, **Pin Environment to thread** and
+**Close Environment**, at the top wherever it stands (maintainer decision,
+2026-12-27) and outside one scrolling body, so neither button ever moves. Pin and
+Unpin keep the thread's width and store the choice locally, including while the
+inspector borrows a pane. Beside the thread the pin says how the inspector stands in its
 track. Unpinned it is a card on the pane: 8px clear of the pane's top and
-trailing edge and 12px of its foot, with the card's corner and hairline,
-and only as tall as what it holds. The card draws no title bar: its rows say
-what it is, and Pin and Close end its last row, beside **Add…** or a draft's
-note (its heading stays for assistive technology). Pinned it is a column of the pane:
-flush and full height, on the pane line against the thread, with a header
-that names it, holds Pin and Close and has the same line under it. The sheet
-and the tool column keep that header too. Pressing Pin moves the button from
-the one place to the other and the keyboard goes with it. In a tool column it is one of the panel's own pages:
+trailing edge and 12px of its foot, with the card's corner and hairline, and only
+as tall as what it holds. The unpinned card ends with **Add…** or a
+draft's note, in view while its rows scroll. Pinned it is a column of the pane:
+flush and full height, on the pane line against the thread, with the same line
+under its header. In a tool column it is one of the panel's own pages:
 square, with no outline, between lines the panel already draws; a curve beside
 a straight divider read as a card inside a column. In any column wider than it
 needs, its rows stop at a phone's whole width (31rem, about 430px at the
@@ -1367,8 +1357,8 @@ picture-in-picture cards at its foot, under the body and in view while it
 scrolls: one column at the region's width, flat on its surface, taking no more
 than half its height and scrolling on their own past that
 ([Browser picture-in-picture and minimize](workspace.md#tool-lifecycles)).
-Unpinned as the card or the line, lent a tool column or shown as the sheet, it
-holds none, and the cards float over the thread.
+Unpinned, lent a tool column or shown as the sheet, it holds none, and the cards
+float over the thread.
 A draft's controls stay inside the draft column, even when the header shows
 only tools, so the Environment button never covers the inspector's Close button.
 Recalculate placement on resize and when focus moves to another pane.
@@ -1849,7 +1839,8 @@ technology.
    checkout in the chosen one and remembers it. With one application there is
    no chevron. A button shows the application's own icon when the desktop app
    can read it from the installed application, and Octant's glyph for that kind
-   of application otherwise. The applications are the host's own fixed list
+   of application otherwise, never the system's blank placeholder. The
+   applications are the host's own fixed list
    ([Tool lifecycles](workspace-tool-lifecycles.md)); the window names a thread
    and an application from that list and never sends or receives a path. A
    browser, another computer's thread and a checkout on a server get **Copy

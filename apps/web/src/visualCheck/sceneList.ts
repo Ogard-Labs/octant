@@ -585,12 +585,7 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
   // beside `shell-open-no-rail`, which draws the same window's unpinned card.
   { id: "shell-environment-pinned", waitFor: OPEN_IN_MENU },
   { id: "shell-environment-browser", full: true, waitFor: ".rail-usage-ring" },
-  {
-    id: "shell-environment-line-open",
-    full: true,
-    open: ".environment-line",
-    waitFor: ".rail-usage-ring",
-  },
+  { id: "shell-environment-browser-cards", waitFor: ".rail-usage-ring" },
   { id: "shell-project-page", waitFor: ".rail-usage-ring" },
   // The sidebar's default rows, flat and with headings on, at both
   // widths. The usage ring loads after the rows at both, so it is what to
