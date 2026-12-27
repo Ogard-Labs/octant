@@ -743,6 +743,16 @@ reconciliation, and Code carries it in the turn's `usage` operation frame
 reproduces the ledger exactly: a later price-table revision does not re-price
 history, and usage journaled before it carried a cost stays unpriced.
 
+The price table is a dated copy of the standard rates on the OpenAI and
+Anthropic price pages. A revision checks every listed model against those pages
+and moves the revision date, and Usage then prices local provider history
+again at the new rates. A model with a higher rate for long prompts is priced by
+the request's whole input, cached input included. An OpenAI cache write takes
+the default 30-minute rate, because the runtime does not record its lifetime; a
+Claude cache write without a lifetime stays unpriced. A model that leaves its
+page keeps the last rate it was listed at. A model neither page has listed
+stays unpriced rather than borrowing another model's rate.
+
 The native harness estimates each completed request on that request's model and
 input size before summing a multi-request turn. A turn's summed input must not
 select a long-context price tier that none of its requests used. Normalized
