@@ -10,10 +10,7 @@ import {
   type AutomationMode,
   type AutomationThreadDefinition,
 } from "@octant/contracts";
-import {
-  automationAuthoritySummary,
-  automationModeLabel,
-} from "@octant/domain/automation-center-model";
+import { automationAuthoritySummary } from "@octant/domain/automation-center-model";
 import { automationThreadOptions } from "@octant/domain/automation-editor-catalog";
 import { routineScheduleLabel } from "@octant/domain/routine-presentation";
 import {
@@ -59,11 +56,12 @@ import {
 import type { AutomationTarget } from "./automationsPresentation";
 import { useAutomationChange } from "./useAutomationChange";
 import { automationReadProblem, type AutomationReadProblem } from "./automationReads";
+import { ADD_PROJECT_COPY } from "../projects/addProjectCopy";
 import { spokenLabels, tParts, tShared } from "../language/translate";
 
 const MODES: ReadonlyArray<{ readonly id: AutomationMode; readonly label: string }> = (
   ["chat", "work", "code"] as const
-).map((id) => ({ id, label: automationModeLabel(id) }));
+).map((id) => ({ id, label: ADD_PROJECT_COPY.kinds[id] }));
 
 function phoneTimeZone(): string {
   return new Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -303,7 +301,6 @@ function AutomationForm(props: {
   };
 
   const { mode, trigger } = state;
-  const modeName = automationModeLabel(mode);
   const inThread = state.targetPolicy === "same-thread";
   const chosenModel = offer.model;
   const listedModel = catalog.models.find(
@@ -381,7 +378,7 @@ function AutomationForm(props: {
         footer={
           offer.projects.length === 0
             ? [
-                AUTOMATIONS_COPY.noProjects(modeName),
+                AUTOMATIONS_COPY.noProjects,
                 ...(mode === "code" ? [AUTOMATIONS_COPY.noProjectsCode] : []),
               ].join(" ")
             : mode === "code" && initial === undefined
@@ -404,7 +401,7 @@ function AutomationForm(props: {
             title={AUTOMATIONS_COPY.computer}
           />
         ) : null}
-        <View accessibilityLabel={AUTOMATIONS_COPY.mode} style={styles.segment}>
+        <View accessibilityLabel={AUTOMATIONS_COPY.projectKind} style={styles.segment}>
           <SegmentedControl
             onSelect={(next) => edit((previous) => withAutomationMode(previous, next, initial))}
             optionTestID={(id) => `mobile-automation-mode-${id}`}
@@ -533,7 +530,7 @@ function AutomationForm(props: {
           inThread && trigger.kind !== "once"
             ? AUTOMATIONS_COPY.freshNote
             : inThread && offer.threads.length === 0 && offer.currentThreadId === ""
-              ? AUTOMATIONS_COPY.noThreads(modeName)
+              ? AUTOMATIONS_COPY.noThreads
               : undefined
         }
       >

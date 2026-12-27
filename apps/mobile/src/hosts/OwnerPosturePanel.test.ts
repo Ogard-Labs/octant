@@ -95,7 +95,7 @@ describe("phone owner recovery across roster changes", () => {
     const { spoke, changePosture } = fixture("host", [work]);
     mount([spoke]);
     await press("Refresh access levels");
-    await press("Work thread: Work task");
+    await press("Thread: Work task");
     expect(buttons("Plan")).toHaveLength(1);
     expect(buttons("Auto")).toHaveLength(1);
     await press("Auto");

@@ -15,7 +15,7 @@ struct OpenProject: AppIntent {
 
 struct StartDraft: AppIntent {
   static let title: LocalizedStringResource = "Start Draft"
-  static let description = IntentDescription("Open a new chat to write a draft. Nothing is sent.")
+  static let description = IntentDescription("Open a new thread to write a draft. Nothing is sent.")
   static let openAppWhenRun = true
 
   @MainActor

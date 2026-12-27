@@ -85,8 +85,9 @@ describe("a new thread that waits", () => {
     expect(heldFromWaiting(heldToWait(held))).toEqual(held);
   });
 
-  it("is named after what it will be", () => {
-    expect(waitingStartTitle({ mode: "chat", start: {} })).toBe("New Chat");
+  it("names a pending thread by its Project when available", () => {
+    expect(waitingStartTitle({ mode: "chat", start: {} })).toBe("New thread");
+    expect(waitingStartTitle({ mode: "work", start: {} })).toBe("New thread");
     expect(waitingStartTitle({ mode: "code", start: { ownFolder: true } })).toBe("New thread");
     expect(waitingStartTitle({ mode: "code", start: { projectName: "Octant" } })).toBe(
       "New thread in Octant",

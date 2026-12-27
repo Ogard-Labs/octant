@@ -494,6 +494,12 @@ describe("mobile native extension targets and quick actions", () => {
       expect(widget).not.toContain("OctantShortcuts.swift in Sources");
       expect(phases[0]).toContain("OctantOpenIntent.swift in Sources");
       expect(phases[0]).toContain("OctantShortcuts.swift in Sources");
+      const shortcuts = readFileSync(
+        join(tempProject, "ios", "Octant", "OctantShortcuts.swift"),
+        "utf8",
+      );
+      expect(shortcuts).toContain("Open a new thread to write a draft. Nothing is sent.");
+      expect(shortcuts).toContain('ShortcutEntry.open("octant://new-chat")');
     } finally {
       rmSync(tempProject, { recursive: true, force: true });
     }

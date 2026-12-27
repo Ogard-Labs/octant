@@ -169,11 +169,7 @@ function OutboxMessages(props: {
             <ListRow
               label={title}
               accessibilityLabel={row ? t`Open ${title} on ${computer}` : undefined}
-              detail={
-                start?.ownFolder === true
-                  ? computer
-                  : `${computer} · ${MOBILE_COPY.outboxModes[mode]}`
-              }
+              detail={computer}
               last
               onPress={row ? () => props.onOpenThread(row) : undefined}
               testID={`mobile-outbox-open-${first.id}`}

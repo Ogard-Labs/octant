@@ -108,7 +108,7 @@ describe("cloneRepositoriesPresentation", () => {
       "corp · ghe.acme.internal",
     );
     expect(formatMobileCloneStatus({ kind: "completed", addedProject: true })).toBe(
-      "Added as Code Project",
+      "Added as Project",
     );
     expect(formatMobileCloneStatus({ kind: "completed", addedProject: false })).toBe(
       "Cloned to disk",

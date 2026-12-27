@@ -1235,11 +1235,11 @@ it("takes a failed first read's words off the page once a quiet read lands", asy
   const { state, transport } = computer();
   const { node, root } = await openScreen(transport, { health: "ready" });
   try {
-    expect(node.textContent).toContain("Could not load the Work thread.");
+    expect(node.textContent).toContain("Could not load the thread.");
     state.away = false;
     await returnToApp();
     expect(transcriptCalls.at(-1)?.workTurns).toEqual(workReads.turns);
-    expect(node.textContent).not.toContain("Could not load the Work thread.");
+    expect(node.textContent).not.toContain("Could not load the thread.");
   } finally {
     act(() => root.unmount());
   }

@@ -1,3 +1,4 @@
+import { THREAD_TYPE_LABELS } from "@octant/domain/thread-type-labels";
 import { useState } from "react";
 import { Alert, ScrollView, View } from "react-native";
 import { radii, space, typography, useTheme } from "../../design-system";
@@ -8,16 +9,17 @@ import { TextInput } from "../ui/Text";
 import { ToolButton } from "../ui/ToolButton";
 import { memberView, type CollectionMember, type ThreadCollection } from "./threadCollections";
 import type { useThreadViews } from "./useThreadViews";
-import { t } from "../language/translate";
+import { t, tShared } from "../language/translate";
 import type { SavedThreadFilter } from "./useThreadViews";
 
-const FILTER_MODES: Readonly<Record<SavedThreadFilter["mode"], string>> = {
-  all: t("All modes"),
-  chat: t("Chat"),
-  work: t("Work"),
-  code: t("Code"),
-  coordinators: t("Coordinators"),
-};
+/** Older saved views can still limit the threads included in a collection. */
+function filterScope(filter: SavedThreadFilter): string {
+  const projects = filterProjects(filter);
+  if (filter.mode === "all") return projects;
+  const scope =
+    filter.mode === "coordinators" ? t("Coordinators") : tShared(THREAD_TYPE_LABELS[filter.mode]);
+  return `${projects} · ${scope}`;
+}
 
 /** How many projects a saved filter covers. */
 export function filterProjects(filter: SavedThreadFilter): string {
@@ -142,11 +144,7 @@ export function ThreadCollectionEditor(props: {
                     }
                     disabled={pending || !filter.id}
                     accessory={selected ? "check" : "none"}
-                    detail={
-                      filter.id
-                        ? `${filterProjects(filter)} · ${FILTER_MODES[filter.mode]}`
-                        : t("Edit and save this filter first.")
-                    }
+                    detail={filter.id ? filterScope(filter) : t("Edit and save this filter first.")}
                     onPress={() => (selected ? remove(member) : setMembers([...members, member]))}
                     last={i === filters.length - 1}
                     testID={`mobile-collection-member-${member.hostId}-${member.filterId}`}

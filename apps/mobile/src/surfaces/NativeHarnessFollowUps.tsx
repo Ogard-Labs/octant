@@ -91,15 +91,13 @@ function outcomeOf(
 function runsWhere(created: NativeHarnessFollowUpCreation): string {
   if (created.kind === "same-thread") return MOBILE_COPY.followUpRunsHere;
   if (created.kind === "new-worktree") return MOBILE_COPY.followUpStartsWorktree;
-  return created.mode === "chat"
-    ? MOBILE_COPY.followUpStartsChat
-    : MOBILE_COPY.followUpStartsThread;
+  return MOBILE_COPY.followUpStartsThread;
 }
 
 function confirmLabel(created: NativeHarnessFollowUpCreation): string {
   if (created.kind === "same-thread") return MOBILE_COPY.followUpHere;
   if (created.kind === "new-worktree") return MOBILE_COPY.followUpNewWorktree;
-  return created.mode === "chat" ? MOBILE_COPY.followUpNewChat : MOBILE_COPY.followUpNewThread;
+  return MOBILE_COPY.followUpNewThread;
 }
 
 /** What a suggestion asks and where it runs, above what the person can do with it. */

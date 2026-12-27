@@ -114,7 +114,20 @@ describe("adding a Project from the phone", () => {
   const commands = () =>
     sent.filter((request) => request.path === "/api/projects/commands").map(({ body }) => body);
 
-  it("adds a Code Project from a folder further in, and opens it", async () => {
+  it("names Project choices by the access they support", async () => {
+    expect(find("mobile-add-project-kind-code")?.textContent).toBe("General");
+    expect(find("mobile-add-project-kind-work")?.textContent).toBe("Folder");
+    expect(find("mobile-add-project-kind-chat")?.textContent).toBe("Text");
+    expect(container.textContent).toContain("use Git when available.");
+    await press("mobile-add-project-kind-work");
+    expect(container.textContent).toContain(
+      "Agents in this Project read and change files in this folder.",
+    );
+    await press("mobile-add-project-kind-chat");
+    expect(container.textContent).toContain("They cannot open files or run commands.");
+  });
+
+  it("adds a Project from a folder further in, and opens it", async () => {
     await press("mobile-add-project-folder");
     expect(container.textContent).toContain("Choose folder on Studio Mac");
     await pressNamed("Open Projects");
@@ -173,7 +186,7 @@ describe("adding a Project from the phone", () => {
     expect(commands()).toHaveLength(1);
   });
 
-  it("adds a Chat Project by name and says where its chats start", async () => {
+  it("adds a text Project by name and says where its threads start", async () => {
     await press("mobile-add-project-kind-chat");
     expect(find("mobile-add-project-folder")).toBeNull();
     await press("mobile-add-project-save");
@@ -182,7 +195,7 @@ describe("adding a Project from the phone", () => {
     await press("mobile-add-project-save");
     expect(commands()).toMatchObject([{ kind: "create-chat-project", name: "Garden" }]);
     expect(find("mobile-add-project-done")?.textContent).toContain(
-      "“Garden” is added on Studio Mac",
+      "“Garden” is added on Studio Mac. Start threads for this Project on that computer.",
     );
     expect(find("mobile-add-project-open")).toBeNull();
   });

@@ -1477,12 +1477,12 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
               ) : null}
             </ListSection>
 
-            <ListSection title={t("Code Projects")}>
+            <ListSection title={t("Projects")}>
               <View style={styles.switchRow}>
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={styles.cardTitle}>{t("Add as Code Projects")}</Text>
+                  <Text style={styles.cardTitle}>{t("Add as Projects")}</Text>
                   <Text style={styles.cardDetail}>
-                    {t("Turn off to clone to disk only without creating Code Projects.")}
+                    {t("Turn off to clone to disk without adding Projects.")}
                   </Text>
                 </View>
                 <ThemeSwitch
@@ -1666,8 +1666,8 @@ export function CloneRepositoriesScreen(props: CloneRepositoriesScreenProps) {
               <Text style={styles.cardTitle}>{t`Clone plan on ${hostLabel}`}</Text>
               <Text style={styles.cardDetail}>
                 {addAsCodeProjects
-                  ? t("Verified checkouts will also be added as Code Projects.")
-                  : t("Repositories will clone to disk only (no Code Projects).")}
+                  ? t("Verified checkouts will also be added as Projects.")
+                  : t("Repositories will clone to disk only.")}
               </Text>
             </View>
             {step.entries.map((entry) => (

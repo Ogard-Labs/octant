@@ -159,7 +159,7 @@ describe("what the review says", () => {
       },
       "Studio Mac",
     );
-    expect(review.moves[1]?.text).toBe("Octant · Work · Strict on · Plan");
+    expect(review.moves[1]?.text).toBe("Octant · Strict on · Plan");
     expect(review.stays[0]?.text).toBe("Project files");
   });
 });

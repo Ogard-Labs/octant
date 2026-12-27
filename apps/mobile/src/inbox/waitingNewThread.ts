@@ -110,5 +110,5 @@ export function heldFromWaiting(files: ReadonlyArray<FileToWait>): ReadonlyArray
 export function waitingStartTitle(message: Pick<WaitingMessage, "mode" | "start">): string {
   if (message.start?.projectName !== undefined)
     return WAITING_FILES_COPY.newThreadIn(message.start.projectName);
-  return message.mode === "chat" ? WAITING_FILES_COPY.newChat : WAITING_FILES_COPY.newThread;
+  return WAITING_FILES_COPY.newThread;
 }

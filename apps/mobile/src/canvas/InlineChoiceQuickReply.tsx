@@ -92,7 +92,6 @@ export function InlineChoiceQuickReply(props: {
   readonly expectedSequence: number;
   readonly canMutate: boolean;
   readonly inline?: boolean;
-  readonly threadLabel?: string | undefined;
   readonly readOnlyReason?: string | undefined;
   readonly onSendInlineChoice?:
     | ((
@@ -109,7 +108,6 @@ export function InlineChoiceQuickReply(props: {
         canMutate={props.canMutate}
         onSend={props.onSendInlineChoice}
         readOnlyReason={props.readOnlyReason}
-        threadLabel={props.threadLabel ?? t("the thread")}
       />
     );
   }
@@ -135,7 +133,6 @@ export function InlineChoiceQuickReply(props: {
 function InlineThreadChoiceCard(props: {
   readonly block: CanvasChoiceBlock;
   readonly canMutate: boolean;
-  readonly threadLabel: string;
   readonly readOnlyReason: string | undefined;
   readonly onSend:
     | ((
@@ -145,7 +142,8 @@ function InlineThreadChoiceCard(props: {
     | undefined;
 }) {
   const { colors } = useTheme();
-  const { block, canMutate, onSend, threadLabel } = props;
+  const { block, canMutate, onSend } = props;
+  const sendToThread = t("Send to the thread");
   const compact = isCompactInlineChoice(block);
   const canSendNow = compact && canMutate && onSend !== undefined;
   const isQuickReplyBar =
@@ -454,7 +452,7 @@ function InlineThreadChoiceCard(props: {
         );
       })}
       <Pressable
-        accessibilityLabel={t`Send to ${threadLabel}`}
+        accessibilityLabel={sendToThread}
         accessibilityRole="button"
         disabled={!sendEnabled}
         onPress={() => void handleSend()}
@@ -471,7 +469,7 @@ function InlineThreadChoiceCard(props: {
               ? t("Sent")
               : isQuickReplyBar
                 ? t("Send")
-                : t`Send to ${threadLabel}`}
+                : sendToThread}
         </Text>
       </Pressable>
       {sentSummary === undefined ? null : (
@@ -479,7 +477,7 @@ function InlineThreadChoiceCard(props: {
           style={[styles.note, { color: colors.textSecondary }]}
           testID={`mobile-inline-choice-sent-${String(block.blockId)}`}
         >
-          {t`Sent to ${threadLabel}: ${sentSummary}`}
+          {t`Sent to the thread: ${sentSummary}`}
         </Text>
       )}
       {refusedMessage === undefined ? null : (

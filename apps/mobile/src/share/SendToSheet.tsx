@@ -489,27 +489,15 @@ export function SendToSheet(props: SendToSheetProps) {
                           />
                         );
                       }
-                      const detailParts = [
-                        destination.mode === "chat"
-                          ? t("Chat")
-                          : destination.mode === "work"
-                            ? t("Work")
-                            : t("Code"),
-                        ...(destination.projectName === undefined
-                          ? []
-                          : [formatScreenshotSafeLabel(destination.projectName)]),
-                      ];
                       return (
                         <ListRow
                           accessory="chevron"
-                          detail={detailParts.join(" · ")}
-                          icon={
-                            destination.mode === "code"
-                              ? "code-slash"
-                              : destination.mode === "work"
-                                ? "folder-outline"
-                                : "chatbubble-outline"
+                          detail={
+                            destination.projectName === undefined
+                              ? undefined
+                              : formatScreenshotSafeLabel(destination.projectName)
                           }
+                          icon="chatbubble-outline"
                           key={`thread:${destination.mode}:${destination.threadId}`}
                           label={formatScreenshotSafeLabel(destination.title)}
                           last={last}

@@ -6,7 +6,6 @@ import {
   automationBlockedMessage,
   automationFinishWaitSummary,
   automationMissedRunPolicyLabel,
-  automationModeLabel,
   automationRunIsActive,
   automationRunResultLabel,
   automationRunThreadTarget,
@@ -406,10 +405,10 @@ export function AutomationDetail(props: {
         />
         <Fact
           label={AUTOMATIONS_COPY.project}
-          value={`${formatScreenshotSafeLabel(
+          value={formatScreenshotSafeLabel(
             projectFor(hostId, String(automation.projectId))?.name ??
               AUTOMATIONS_COPY.projectUnnamed,
-          )} · ${automationModeLabel(automation.mode)}`}
+          )}
         />
         <Fact label={AUTOMATIONS_COPY.eachRun} last value={eachRunText(automation)} />
       </ListSection>

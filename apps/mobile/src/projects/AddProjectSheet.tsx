@@ -318,7 +318,11 @@ function AddProjectForm(props: {
         ) : null}
       </View>
       <Text style={styles.about}>
-        {kind === "chat" ? ADD_PROJECT_COPY.aboutChat : ADD_PROJECT_COPY.aboutFolder}
+        {kind === "chat"
+          ? ADD_PROJECT_COPY.aboutChat
+          : kind === "work"
+            ? ADD_PROJECT_COPY.aboutFolder
+            : ADD_PROJECT_COPY.aboutGeneral}
       </Text>
       {kind === "chat" ? null : (
         <ListSection title={ADD_PROJECT_COPY.folder}>

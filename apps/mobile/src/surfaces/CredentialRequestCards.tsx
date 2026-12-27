@@ -224,7 +224,7 @@ function PendingOneUseCredentialCard(
         )}
       </View>
       <Text style={caption}>
-        {t`Sent only to ${card.consumer} for this request, then discarded. Not saved or added to chat.`}
+        {t`Sent only to ${card.consumer} for this request, then discarded. Not saved or added to messages.`}
       </Text>
       <ApprovalDecisionButtons
         allowDisabled={!hasValue}

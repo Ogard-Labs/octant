@@ -7,7 +7,7 @@ import {
 } from "./threadSurfacePresentation";
 
 describe("the surfaces a thread offers on the phone", () => {
-  it("offers the conversation and the host's browser, and names the mode it is in", () => {
+  it("labels every conversation Thread and keeps the host's surface restrictions", () => {
     const full = { session: { actsAsHostPerson: false, accessLevel: "full" as const } };
     expect(listMobileThreadSurfaces({ mode: "work", ...full })).toEqual([
       { id: "chat", label: "Thread", reach: "interactive" },
@@ -17,7 +17,7 @@ describe("the surfaces a thread offers on the phone", () => {
     expect(
       listMobileThreadSurfaces({ mode: "chat", ...full }).map((surface) => surface.id),
     ).toEqual(["chat", "browser"]);
-    expect(listMobileThreadSurfaces({ mode: "chat", ...full })[0]?.label).toBe("Chat");
+    expect(listMobileThreadSurfaces({ mode: "chat", ...full })[0]?.label).toBe("Thread");
     // Standing unread or unreadable fails closed to read-only observable surfaces only.
     expect(listMobileThreadSurfaces({ mode: "code" })).toEqual([
       { id: "chat", label: "Thread", reach: "read-only" },

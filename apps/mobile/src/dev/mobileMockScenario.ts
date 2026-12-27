@@ -934,7 +934,7 @@ function samplePendingRequest(
     projectId: request.projectId,
     threadId: request.threadId,
     threadTitle:
-      threads.find((thread) => String(thread.id) === request.threadId)?.title ?? "Work thread",
+      threads.find((thread) => String(thread.id) === request.threadId)?.title ?? "Thread",
     requestedAt: request.requestedAt,
     answer: { requestId: request.requestId, expectedVersion: request.version },
   };
@@ -1185,7 +1185,7 @@ function createMockTransport(input: {
     repositoryId: REPOSITORY_ID,
     branchOf: (threadId) => SAMPLE_DELIVERIES[threadId]?.branch ?? REVIEW_BRANCH,
     titleOf: (threadId) =>
-      codeThreads.find((thread) => String(thread.id) === threadId)?.title ?? "Code",
+      codeThreads.find((thread) => String(thread.id) === threadId)?.title ?? "Thread",
     changes: [
       ...parseUnifiedDiff(MOCK_WORKING_TREE_DIFF).map(({ path }) => ({
         path,
@@ -2018,7 +2018,7 @@ function createMockTransport(input: {
           anchor === null ? -1 : turns.findIndex((turn) => String(turn.operationId) === anchor);
         if (anchor !== null && at < 0) {
           return mockJsonResponse(
-            { category: "stale", message: "That Code turn is no longer in this thread." },
+            { category: "stale", message: "That turn is no longer in this thread." },
             { status: 409 },
           );
         }
@@ -2456,7 +2456,7 @@ function createMockTransport(input: {
         if (command.kind === "create-chat-thread") {
           const thread = createChatThread({
             id: command.threadId ?? mockUuid(0x84, ++mockChatMutationSequence),
-            title: command.title ?? "New chat",
+            title: command.title ?? "New thread",
             updatedAt: clock.stamp(),
             earlier: clock.earlier,
           });

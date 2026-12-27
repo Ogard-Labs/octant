@@ -257,14 +257,12 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
     for (const item of agentMentionProjects(catalog?.projects ?? [])) {
       const title = safe(item.name);
       if (!title.toLowerCase().includes(filter.toLowerCase())) continue;
-      const detail = item.mode === "code" ? t("Code") : t("Work");
       rows.push({
         id: "project-" + item.projectId,
         icon: "folder-outline",
         title,
-        detail,
-        spoken:
-          item.mode === "code" ? t`Choose Code Project ${title}` : t`Choose Work Project ${title}`,
+        detail: t("Project"),
+        spoken: t`Choose Project ${title}`,
         more: true,
         choose: () => open({ computer, project: item }),
       });

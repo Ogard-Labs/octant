@@ -93,9 +93,8 @@ export const MOVE_COPY = {
       : t`Attachments are copied with their messages. Octant checks whether the model can use the files when you send your next message.`,
   attachment: (turn: number, size: string, image: boolean) =>
     image ? t`Turn ${turn} · ${size} · Camera metadata removed` : t`Turn ${turn} · ${size}`,
-  workProject: (project: string, access: string) => t`${project} · Work · Strict on · ${access}`,
-  workScratch: (access: string) =>
-    t`No Project · New scratch folder · Work · Strict on · ${access}`,
+  workProject: (project: string, access: string) => t`${project} · Strict on · ${access}`,
+  workScratch: (access: string) => t`No Project · New scratch folder · Strict on · ${access}`,
   recentHistory: t("The next message includes up to 12,000 characters of recent history."),
   projectFilesStay: t("Project files"),
   scratchFolderStays: t("The original folder"),

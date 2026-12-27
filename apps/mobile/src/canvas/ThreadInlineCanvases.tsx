@@ -47,12 +47,6 @@ interface UnconfirmedInlineChoiceSend {
   readonly canvasSelections: ReadonlyArray<CanvasContextSelection>;
 }
 
-const MODE_THREAD_LABELS: Readonly<Record<MobileInboxMode, string>> = {
-  chat: t("the Chat thread"),
-  work: t("the Work thread"),
-  code: t("the Code thread"),
-};
-
 interface InlineSettings {
   readonly transport: MobileRemoteTransport;
   readonly origin: string | undefined;
@@ -338,7 +332,6 @@ function ThreadCanvasItem({
                 ? t("This session cannot send answers to this thread.")
                 : undefined
           }
-          threadLabel={MODE_THREAD_LABELS[mode]}
           transport={transport}
         />
       ))}

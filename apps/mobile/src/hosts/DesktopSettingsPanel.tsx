@@ -651,7 +651,7 @@ export function DesktopSettingsPanel(props: DesktopSettingsPanelProps) {
         {!recipesLoaded ? (
           <Text style={styles.help}>{t("Loading Projects…")}</Text>
         ) : activeProject === undefined ? (
-          <Text style={styles.help}>{t("No Code or Work Projects on this computer yet.")}</Text>
+          <Text style={styles.help}>{t("No Projects with folders on this computer yet.")}</Text>
         ) : (
           <>
             {projects.length > 1 ? (

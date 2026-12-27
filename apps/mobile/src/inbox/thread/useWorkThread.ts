@@ -209,7 +209,7 @@ export function useWorkThread(input: ThreadHookInput, focusTurnId?: string) {
         identity,
         quiet: options?.quiet === true,
         ui,
-        failure: t("Could not load the Work thread."),
+        failure: t("Could not load the thread."),
         load: async () => {
           if (!metadataDue) {
             const transcript = await loadTurns();
@@ -297,7 +297,7 @@ export function useWorkThread(input: ThreadHookInput, focusTurnId?: string) {
       identity,
       quiet: true,
       ui,
-      failure: t("Could not load the Work thread."),
+      failure: t("Could not load the thread."),
       load: () => loadMobileWorkThread(transport, threadId),
       onLoaded: (loaded) => showRecord(number, identity, loaded),
       onFailed: () => undefined,

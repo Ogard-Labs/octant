@@ -192,7 +192,7 @@ export function IncomingMoveCards({
           </Text>
           <Text style={[mobileTypography.body, { color: colors.textPrimary }]}>{card.title}</Text>
           <Text style={[mobileTypography.body, { color: colors.textSecondary }]}>
-            {t`${card.mode} · ${card.threadId.slice(0, 8)} · Expires ${new Date(card.expiresAt).toLocaleTimeString(spokenLocale())}. Approval allows this transfer only. Confirm the move on ${card.source}.`}
+            {t`Thread ${card.threadId.slice(0, 8)} · Expires ${new Date(card.expiresAt).toLocaleTimeString(spokenLocale())}. Approval allows this transfer only. Confirm the move on ${card.source}.`}
           </Text>
           {notice && <Text style={{ color: colors.textSecondary }}>{tShared(notice)}</Text>}
           <ApprovalDecisionButtons

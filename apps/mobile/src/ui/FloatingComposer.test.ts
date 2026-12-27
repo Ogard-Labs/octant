@@ -648,6 +648,9 @@ it("reads only a picked computer and Project and binds its provider, model and r
   expect(authenticatedFetch).toHaveBeenCalledOnce();
   await click("mobile-at-computer-" + member);
   expect(host.textContent).not.toContain("Personal");
+  const choice = all("mobile-at-project-" + projectId)[0];
+  expect(choice?.getAttribute("aria-label")).toBe("Choose Project Research");
+  expect(choice?.textContent).not.toContain("Work");
   await click("mobile-at-project-" + projectId);
   expect(host.textContent).toContain("Remote");
   expect(all("mobile-at-destination")).toHaveLength(1);

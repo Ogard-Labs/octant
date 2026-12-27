@@ -61,14 +61,10 @@ export function listMobileThreadSurfaces(input: {
     })
     .map((surface) => ({
       id: surface.id,
-      label: surface.id === "chat" ? conversationLabel(input.mode) : surface.label,
+      label: surface.id === "chat" ? t("Thread") : surface.label,
       reach: remoteThreadSurfaceReach(surface, input.session),
     }))
     .filter((surface) => surface.reach !== "unavailable");
-}
-
-function conversationLabel(mode: MobileInboxMode): string {
-  return mode === "chat" ? t("Chat") : t("Thread");
 }
 
 /**
