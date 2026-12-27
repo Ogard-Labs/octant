@@ -1,5 +1,5 @@
 import { accessSync, constants, existsSync, realpathSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 
 export interface ManagedDeviceToolLaunch {
@@ -38,7 +38,7 @@ export function confineManagedDeviceTool(input: {
     const deviceRoots =
       input.tool === "serve-sim"
         ? [join(home, "Library", "Developer", "CoreSimulator")]
-        : [input.environment.ANDROID_USER_HOME ?? join(home, ".android")];
+        : androidDeviceRoots(input.environment, home);
     const readRoots = [
       ...new Set(
         [
@@ -71,7 +71,12 @@ export function confineManagedDeviceTool(input: {
     } else {
       // The Linux capsule mounts canonical paths; the helper must name those
       // same locations when a configured SDK or device-state folder is a link.
-      for (const key of ["ANDROID_HOME", "ANDROID_SDK_ROOT", "ANDROID_USER_HOME"]) {
+      for (const key of [
+        "ANDROID_HOME",
+        "ANDROID_SDK_ROOT",
+        "ANDROID_USER_HOME",
+        "ANDROID_AVD_HOME",
+      ]) {
         const path = env[key];
         if (path !== undefined) env[key] = canonical(path);
       }
@@ -120,6 +125,20 @@ export function confineManagedDeviceTool(input: {
               '(allow mach-lookup (global-name "com.apple.system.opendirectoryd.libinfo"))',
               '(allow file-read* (subpath "/private/var/run/com.apple.CoreSimulator"))',
               '(allow file-read* (subpath "/private/var/run/com.apple.security.cryptexd/mnt"))',
+              // `xcrun` reads whether Xcode's licence was accepted and resolves
+              // its SDK through /Library before it runs `simctl`. Refused
+              // either, serve-sim takes a booted Simulator for one it must
+              // start, and never answers.
+              '(allow file-read* (literal "/Library/Preferences/com.apple.dt.Xcode.plist"))',
+              '(allow file-read-metadata (literal "/Library"))',
+              // The person's cache of where Xcode's tools are, read only: it
+              // saves most of a second per call, and a tool that could write
+              // it could name the program the person's own `xcrun` runs next.
+              `(allow file-read* (literal ${quoted(xcrunCache(input.environment))}))`,
+              // Each input command asks whether the stream's process is still
+              // there before it sends. Signal 0 is that question and no more:
+              // no process outside this sandbox can be stopped with it.
+              "(allow signal (signal-number 0))",
             ]
           : []),
       ].join("\n");
@@ -162,6 +181,23 @@ export function confineManagedDeviceTool(input: {
     // Missing native sandbox support never launches the npm tool unconfined.
     return undefined;
   }
+}
+
+/**
+ * Where the Android emulator keeps its devices. The device list is often moved
+ * to another disk with a link at `~/.android/avd`, and a grant on the folder
+ * holding the link does not reach what it names.
+ */
+function androidDeviceRoots(environment: NodeJS.ProcessEnv, home: string): ReadonlyArray<string> {
+  const userHome = environment.ANDROID_USER_HOME ?? join(home, ".android");
+  const devices = [environment.ANDROID_AVD_HOME, join(userHome, "avd")].filter(
+    (path): path is string => path !== undefined && existsSync(path),
+  );
+  return [userHome, ...devices];
+}
+
+function xcrunCache(environment: NodeJS.ProcessEnv): string {
+  return join(canonical(environment.TMPDIR ?? tmpdir()), "xcrun_db");
 }
 
 function runtimeReadRoots(runtimePath: string, platform: NodeJS.Platform): ReadonlyArray<string> {

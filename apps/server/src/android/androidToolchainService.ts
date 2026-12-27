@@ -1,5 +1,6 @@
 import type { AndroidArtifactScope } from "./androidRuntimeStore";
 import { createHash, randomUUID } from "node:crypto";
+import { realpathSync } from "node:fs";
 import { access } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -2104,18 +2105,40 @@ function unavailableSdk(discoveredAt: string): AndroidSdkDiscovery {
  * the adb keys, and the emulator's lock and launch files, and a configured
  * `ANDROID_AVD_HOME` replaces where the AVDs themselves live. Without the
  * grant `emulator -list-avds` exits 0 with an empty list on a host that has
- * devices, so the pane reports none forever.
+ * devices, so the pane reports none forever. AVDs are large, so people move
+ * them to another disk and leave a link at `~/.android/avd`; a grant on the
+ * folder that holds a link does not reach what it names, so its target is
+ * granted too.
  */
 export function androidToolchainStorePaths(
   environment: Readonly<Record<string, string | undefined>>,
+  home: string = homedir(),
 ): ReadonlyArray<string> {
-  const paths = [join(homedir(), ".android")];
+  const store = join(home, ".android");
+  const paths = [store];
   const avdHome = environment.ANDROID_AVD_HOME;
   // An explicitly empty override is unset: an empty string is not an absolute
   // path, and forwarding it would make the confinement builder refuse every
   // Android command instead of just one override.
   if (avdHome !== undefined && avdHome !== "" && !paths.includes(avdHome)) paths.push(avdHome);
+  const moved = movedAvdStore(store, home);
+  if (moved !== undefined && !paths.includes(moved)) paths.push(moved);
   return paths;
+}
+
+/** Where a linked `~/.android/avd` leads, unless that is a folder holding the home itself. */
+function movedAvdStore(store: string, home: string): string | undefined {
+  try {
+    const target = realpathSync(join(store, "avd"));
+    const homeTarget = realpathSync(home);
+    if (target === join(realpathSync(store), "avd")) return undefined;
+    return target === homeTarget || homeTarget.startsWith(target === sep ? sep : `${target}${sep}`)
+      ? undefined
+      : target;
+  } catch {
+    // No store yet, or a link whose disk is not attached: nothing to add.
+    return undefined;
+  }
 }
 
 function androidEnv(

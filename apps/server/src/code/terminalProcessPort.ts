@@ -307,6 +307,25 @@ export function shellConfigurationReadRoots(
   return SHELL_CONFIGURATION_HOME_PATHS.map((entry) => join(homeDirectory, entry)).filter(exists);
 }
 
+/** The variables that name a shell's character set, in the order it reads them. */
+const TEXT_LOCALE_VARIABLES = ["LC_ALL", "LC_CTYPE", "LANG"] as const;
+
+/**
+ * The environment with a UTF-8 locale where it names none. An app opened from
+ * the Dock or at login on macOS inherits no locale, and a shell started from it
+ * reads each byte of "ø" as a character of its own. Terminal apps there set one
+ * for the shell they open. `LANG` ranks below the other two, so whatever the
+ * person's own shell files set still wins.
+ */
+function withTextLocale(
+  environment: Readonly<Record<string, string>>,
+  platform: NodeJS.Platform,
+): Readonly<Record<string, string>> {
+  if (platform !== "darwin") return environment;
+  if (TEXT_LOCALE_VARIABLES.some((name) => (environment[name] ?? "") !== "")) return environment;
+  return { ...environment, LANG: "en_US.UTF-8" };
+}
+
 export class TerminalProcessPort {
   readonly #ownedRoots = new Map<number, Promise<string | undefined>>();
 
@@ -440,7 +459,11 @@ export class TerminalProcessPort {
     });
   }
 
-  start(input: TerminalLaunchInput): TerminalProcessHandle {
+  start(launch: TerminalLaunchInput): TerminalProcessHandle {
+    const input = {
+      ...launch,
+      environment: withTextLocale(launch.environment, this.#dependencies.platform),
+    };
     const selection = input.sandboxPolicy ?? sandboxToolPolicy();
     const effective = selection === undefined ? input : { ...input, sandboxPolicy: selection };
     validateLaunch(input, this.#dependencies.platform);

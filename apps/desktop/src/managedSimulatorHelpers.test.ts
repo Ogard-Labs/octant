@@ -699,6 +699,47 @@ describe("managed simulator streams", () => {
     }
   });
 
+  it("sends the next input straight to the native helper after the stream did not start", async () => {
+    const native = nativeHelpers();
+    const managed = tools({ badHost: true });
+    const helpers = createManagedSimulatorHelpers(native, managed, {
+      fetch: fetchStream,
+      inputConnection: connected,
+    });
+    const starts = () => managed.commands.filter((args) => args.includes("--no-preview")).length;
+    try {
+      await helpers.send(udid, { op: "tap", x: 0.5, y: 0.25 }, 2_000);
+      await helpers.send(udid, { op: "tap", x: 0.5, y: 0.5 }, 2_000);
+      expect(starts()).toBe(1);
+      expect(native.send).toHaveBeenCalledTimes(2);
+      // Rotate has no other way through, so it always asks again.
+      await helpers.send(udid, { op: "rotate", orientation: "landscape" }, 2_000);
+      expect(starts()).toBe(2);
+      // Repaired input is a reason to try the stream again.
+      await helpers.send(udid, { op: "repair-input" }, 2_000);
+      await helpers.send(udid, { op: "tap", x: 0.5, y: 0.5 }, 2_000);
+      expect(starts()).toBe(3);
+    } finally {
+      helpers.dispose();
+    }
+  });
+
+  it("tries a stream that did not start again after the pause", async () => {
+    const managed = tools({ badHost: true });
+    const helpers = createManagedSimulatorHelpers(nativeHelpers(), managed, {
+      fetch: fetchStream,
+      inputConnection: connected,
+      retryMs: 0,
+    });
+    try {
+      await helpers.send(udid, { op: "tap", x: 0.5, y: 0.25 }, 2_000);
+      await helpers.send(udid, { op: "tap", x: 0.5, y: 0.5 }, 2_000);
+      expect(managed.commands.filter((args) => args.includes("--no-preview"))).toHaveLength(2);
+    } finally {
+      helpers.dispose();
+    }
+  });
+
   it("waits for serve-sim to report a screen size before using the stream", async () => {
     const native = nativeHelpers();
     let asked = 0;
