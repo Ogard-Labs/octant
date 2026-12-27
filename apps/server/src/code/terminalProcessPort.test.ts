@@ -277,7 +277,7 @@ describe("TerminalProcessPort", () => {
       shell: "/bin/zsh",
       cwd: "/private/repo",
       stateScope: "repo_test",
-      environment: { PATH: "/usr/bin", OCTANT_TOKEN: "secret" },
+      environment: { PATH: "/usr/bin", OCTANT_TOKEN: "secret", LANG: "nb_NO.UTF-8" },
       columns: 120,
       rows: 40,
     });
@@ -303,6 +303,7 @@ describe("TerminalProcessPort", () => {
           ...shellStateEnvironment(stateDirectory),
           PATH: "/usr/bin",
           OCTANT_TOKEN: "secret",
+          LANG: "nb_NO.UTF-8",
         },
         cols: 120,
         rows: 40,
@@ -672,6 +673,30 @@ describe("TerminalProcessPort", () => {
       }),
     ).toThrow(ProcessConfinementError);
   });
+
+  it.each([
+    ["none", {}, "en_US.UTF-8"],
+    ["only empty ones", { LANG: "", LC_ALL: "" }, "en_US.UTF-8"],
+    ["the person's own", { LANG: "nb_NO.UTF-8" }, "nb_NO.UTF-8"],
+    ["only a character set", { LC_CTYPE: "UTF-8" }, undefined],
+  ])(
+    "gives a macOS shell a UTF-8 locale when the app inherited %s",
+    (_inherited, environment: Readonly<Record<string, string>>, expected) => {
+      const pty = fakePty();
+      const spawn = vi.fn(() => pty);
+      new TerminalProcessPort({ spawn, killProcessGroup: vi.fn(), platform: "darwin" }).start({
+        shell: "/bin/zsh",
+        cwd: "/repo",
+        stateScope: "repo_test",
+        environment,
+        columns: 80,
+        rows: 24,
+        strict: false,
+      });
+
+      expect(launchedCall(spawn)[2].env.LANG).toBe(expected);
+    },
+  );
 
   it("starts a terminal whose host environment carries lowercase proxy names", () => {
     const pty = fakePty();
