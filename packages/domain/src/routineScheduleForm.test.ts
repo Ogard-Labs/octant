@@ -1,0 +1,126 @@
+import {
+  AUTOMATION_WEBHOOK_INTEGRATION_ID,
+  type AutomationEventSourceChoice,
+} from "@octant/contracts";
+import { describe, expect, it } from "vitest";
+import { automationTriggerIssues } from "./automationCenterModel";
+import { localInputFromUtcInstant } from "./localDateTime";
+import {
+  initialRoutineScheduleState,
+  routineEventFieldNote,
+  routineEventFieldShown,
+  routineEventSourceKey,
+  routineMissedRunOptions,
+  routineScheduleFormValue,
+  routineScheduleKindOptions,
+  routineWaitingEventsPlaceholder,
+  withRoutineEventSource,
+} from "./routineScheduleForm";
+
+const webhook = {
+  integrationId: AUTOMATION_WEBHOOK_INTEGRATION_ID,
+  sourceId: "deliveries",
+  label: "Webhook",
+  fields: [
+    {
+      id: "path",
+      label: "Path",
+      required: true,
+      options: [
+        { value: "build", label: "Build", note: { text: "Set a secret.", untilFilled: "secret" } },
+      ],
+    },
+  ],
+} as unknown as AutomationEventSourceChoice;
+
+describe("the schedule form", () => {
+  it("reads a weekly schedule back as the trigger it came from", () => {
+    const state = initialRoutineScheduleState({
+      kind: "weekly-local",
+      weekdays: [1, 3],
+      localTime: "07:30",
+      timeZone: "Europe/Oslo",
+    } as never);
+    expect(routineScheduleFormValue(state)).toEqual({
+      kind: "weekly-local",
+      weekdays: [1, 3],
+      localTime: "07:30",
+      timeZone: "Europe/Oslo",
+    });
+  });
+
+  it("turns the person's own clock into the instant a one-time run starts", () => {
+    const at = "2026-09-01T07:00:00.000Z";
+    const state = initialRoutineScheduleState({ kind: "once", scheduledAt: at } as never);
+    expect(state.onceLocal).toBe(localInputFromUtcInstant(at));
+    expect(routineScheduleFormValue(state)).toEqual({ kind: "once", scheduledAt: at });
+  });
+
+  it("reports an unset time instead of inventing one", () => {
+    const value = routineScheduleFormValue(initialRoutineScheduleState(undefined));
+    expect(automationTriggerIssues(value)).toEqual(["Choose a valid start time."]);
+  });
+
+  it("offers file and event starts only where they are allowed", () => {
+    expect(
+      routineScheduleKindOptions({ fileArrivals: false, integrationEvents: false }).map(
+        (option) => option.id,
+      ),
+    ).toEqual(["once", "interval", "weekly-local"]);
+    expect(
+      routineScheduleKindOptions({ fileArrivals: true, integrationEvents: true }).map(
+        (option) => option.id,
+      ),
+    ).toEqual(["once", "interval", "weekly-local", "file-arrival", "integration-event"]);
+  });
+
+  it("words the missed-run choice for files as what a gap leaves behind", () => {
+    expect(routineMissedRunOptions("file-arrival")[0]?.label).toBe(
+      "Skip net changes after a coverage gap",
+    );
+    expect(routineMissedRunOptions("once")[0]?.label).toBe("Skip missed runs");
+  });
+});
+
+describe("the event source fields", () => {
+  it("drops the last source's filters and takes the new source's limits", () => {
+    const before = {
+      ...initialRoutineScheduleState(undefined),
+      eventFilters: { label: "bug" },
+      sourceIdentity: "old",
+    };
+    const picked = withRoutineEventSource(before, webhook);
+    expect(picked).toMatchObject({
+      integrationId: AUTOMATION_WEBHOOK_INTEGRATION_ID,
+      sourceId: "deliveries",
+      sourceLabel: "Webhook",
+      sourceIdentity: "",
+      eventFilters: {},
+      automaticStartLimit: "8",
+    });
+    expect(routineEventSourceKey(picked)).toBe(routineEventSourceKey(webhook));
+    expect(
+      withRoutineEventSource(before, { ...webhook, readsBack: true } as never).automaticStartLimit,
+    ).toBe("");
+  });
+
+  it("shows a webhook condition once the one before it is filled", () => {
+    expect(routineEventFieldShown(webhook, "when-1", {})).toBe(true);
+    expect(routineEventFieldShown(webhook, "when-2", {})).toBe(false);
+    expect(routineEventFieldShown(webhook, "when-2", { "when-1": "a = b" })).toBe(true);
+    expect(routineEventFieldShown({ integrationId: "github" } as never, "when-2", {})).toBe(true);
+  });
+
+  it("keeps an option's note until the field it asks for is filled", () => {
+    const [field] = webhook.fields;
+    if (field === undefined) throw new Error("The fixture has a field.");
+    expect(routineEventFieldNote(field, { path: "build" })).toBe("Set a secret.");
+    expect(routineEventFieldNote(field, { path: "build", secret: "x" })).toBeUndefined();
+    expect(routineEventFieldNote(field, {})).toBeUndefined();
+  });
+
+  it("names no waiting limit until the source is known", () => {
+    expect(routineWaitingEventsPlaceholder(undefined)).toBe("");
+    expect(routineWaitingEventsPlaceholder(webhook)).toBe("32");
+  });
+});

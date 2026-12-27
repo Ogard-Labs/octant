@@ -23,7 +23,7 @@ import { absoluteTimeFormatter } from "../lib/relativeTime";
 import { ProjectNamed } from "../projects/ProjectMark";
 import { threadRowShortAge } from "../projects/threadRowShortAge";
 import { PageSection } from "../surface/PageSection";
-import { StatusMark } from "../ui/StatusMark";
+import { StateWord } from "../ui/StatusMark";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
 import { StateCell } from "../surface/SurfaceTableCells";
 import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
@@ -572,13 +572,12 @@ function AgentRunRow(props: {
             </span>
           </span>
           {project.projectId === undefined ? null : (
-            <span className="page-row__meta">
+            <span className="page-row__meta page-row__meta--project">
               <ProjectNamed {...project} />
             </span>
           )}
           <span className="page-row__meta page-row__meta--state" id={`${rowId}-state`}>
-            <StatusMark state={RUN_STATUS_PRESENTATION[summary.lifecycleStatus]} />
-            <span>{RUN_STATUS_PRESENTATION[summary.lifecycleStatus].label}</span>
+            <StateWord state={RUN_STATUS_PRESENTATION[summary.lifecycleStatus]} />
           </span>
           <time
             className="page-row__age"

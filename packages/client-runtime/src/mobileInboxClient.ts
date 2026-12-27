@@ -11,6 +11,7 @@ import {
   type CodeThreadReviewState,
   type ThreadBoardPullRequestSummaries,
   type ProviderModelOptionValues,
+  type SideChatDraftReturnReference,
   type ThreadSettledBy,
   type ThreadTurnProgress,
   type ThreadBoardPullRequestSummary,
@@ -134,6 +135,16 @@ export interface MobileInboxRow {
   readonly branch?: string;
   /** The thread's Project; a Chat with no folder has none. */
   readonly projectId?: string;
+  /**
+   * The thread this conversation is a Side Chat about. Only a row this phone
+   * made by opening the Side Chat has it: no computer lists one.
+   */
+  readonly sideChat?: {
+    readonly mode: MobileInboxMode;
+    readonly threadId: string;
+    readonly title: string;
+    readonly projectId?: string;
+  };
   /** Only the host's local window can send in this Chat. */
   readonly toolsOff?: true;
   /** The provider that answers here; a row known only from an ask has none. */
@@ -1619,6 +1630,8 @@ export async function sendMobileChatTurn(input: {
   /** Sent with the model change; an absent value leaves the thread's values as they are. */
   readonly modelOptionValues?: ProviderModelOptionValues;
   readonly attachmentIds?: ReadonlyArray<string>;
+  /** Side Chat replies in this draft; the host checks each again before it sends. */
+  readonly sideChatReturns?: ReadonlyArray<SideChatDraftReturnReference>;
   /** Explicitly starts a fresh provider session after an external tool catalog change. */
   readonly toolCatalogHandoff?: boolean;
 }): Promise<void> {
@@ -1649,6 +1662,9 @@ export async function sendMobileChatTurn(input: {
       ...(input.attachmentIds === undefined || input.attachmentIds.length === 0
         ? {}
         : { attachmentIds: [...input.attachmentIds] }),
+      ...(input.sideChatReturns === undefined || input.sideChatReturns.length === 0
+        ? {}
+        : { sideChatReturns: [...input.sideChatReturns] }),
       ...(input.typedByPerson === true ? { typedByPerson: true as const } : {}),
       ...(input.toolCatalogHandoff === true ? { toolCatalogHandoff: true } : {}),
     },

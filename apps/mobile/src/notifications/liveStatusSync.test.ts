@@ -125,6 +125,61 @@ describe("liveStatusSync & preferences", () => {
     );
   });
 
+  it("fills the widget's free rows with open threads at rest, named, newest first and never counted", () => {
+    const rest = (threadId: string, minute: number, extra: Partial<MobileInboxRow> = {}) =>
+      ({
+        hostId: hostA,
+        mode: "work",
+        threadId,
+        title: `Thread ${threadId}`,
+        status: "ready",
+        freshness: `2026-11-28T11:${minute}:00.000Z`,
+        ...extra,
+      }) satisfies MobileInboxRow;
+    const input = {
+      hosts: [{ hostId: hostA, label: "Home" }],
+      rows: [
+        rest("a", 10),
+        rest("b", 20),
+        rest("c", 30),
+        rest("d", 40),
+        rest("e", 50),
+        rest("f", 55),
+        rest("run", 12, { status: "running" }),
+        rest("settled", 58, { completedAt: "2026-11-28T11:58:00.000Z" }),
+        rest("archived", 59, { status: "archived" }),
+        rest("asleep", 57, { snooze: { until: "2026-12-28T11:58:00.000Z" } as never }),
+        rest("elsewhere", 58, { hostId: "elsewhere" }),
+      ],
+      projectName: () => "Atlas",
+      threadTitlesForHost: () => true,
+      nowMs: Date.parse("2026-11-28T12:00:00.000Z"),
+    };
+    const shown = buildMobileWidgetSnapshot(input).hosts[0];
+    expect(shown?.rows.map((row) => `${row.threadId} ${row.status}`)).toEqual([
+      "run working",
+      "f recent",
+      "e recent",
+      "d recent",
+      "c recent",
+      "b recent",
+    ]);
+    expect(shown?.rows[1]).toMatchObject({ title: "Thread f", projectName: "Atlas" });
+    expect(shown?.counts).toEqual({ needsYou: 0, failed: 0, working: 1, done: 0 });
+    expect(shown).not.toHaveProperty("namesHidden");
+
+    // Without its name such a row says nothing: the widget says why instead.
+    const hidden = buildMobileWidgetSnapshot({ ...input, threadTitlesForHost: () => false });
+    expect(hidden.hosts[0]).toMatchObject({ rows: [{ threadId: "run" }], namesHidden: true });
+    expect(JSON.stringify(hidden)).not.toMatch(/Thread|Atlas/);
+    const bare = buildMobileWidgetSnapshot({
+      ...input,
+      rows: [rest("run", 12, { status: "running" })],
+      threadTitlesForHost: () => false,
+    });
+    expect(bare.hosts[0]).not.toHaveProperty("namesHidden");
+  });
+
   it("omits thread titles and project names when Show thread names is off and orders at most five rows", () => {
     const nowMs = Date.parse("2026-11-28T12:00:00.000Z");
     const rows: ReadonlyArray<MobileInboxRow> = [

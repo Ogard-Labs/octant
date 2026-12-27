@@ -42,12 +42,15 @@ import { TrackerMentionSuggestions, type TrackerMentionScope } from "./TrackerMe
 import { hapticSend } from "./haptics";
 import { IconButton, type MobileIconName } from "./IconButton";
 import { useKeyboardHeight } from "./KeyboardRoom";
+import { ComposerSendButton, type ComposerSendChoice } from "./ComposerSendButton";
 import { NativeKeyboardScope } from "./NativeKeyboardScope";
 import { hasProviderMark, ProviderMark } from "./ProviderMark";
 import { SlashCommandSuggestions } from "./SlashCommandSuggestions";
 import { transcriptTarget } from "./transcriptLayout";
 import { WorkingPill } from "./WorkingPill";
 import type { ProviderSlashCommand } from "@octant/contracts";
+import { useTextScale } from "./textSizes";
+import { t, tShared } from "../language/translate";
 
 // The chip shares one line with the message, so its name stops growing before
 // it takes the message's room. The message itself follows the system size.
@@ -114,6 +117,8 @@ export interface FloatingComposerProps {
   readonly sendHeld?: boolean;
   /** Send's name when it does something other than send now. */
   readonly sendLabel?: string | undefined;
+  /** What Send does while a turn runs, and the other way a message can go. */
+  readonly sendChoice?: ComposerSendChoice | undefined;
   readonly editable?: boolean;
   /** Takes the keyboard as its page opens: a page opened to write its first message. */
   readonly autoFocus?: boolean;
@@ -158,7 +163,8 @@ export function FloatingComposer(props: FloatingComposerProps) {
   const { colors } = useTheme();
   // The system scales the line with the text but not a fixed height, so an
   // empty box at the largest accessibility sizes clipped its placeholder.
-  const { width, height, fontScale } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  const fontScale = useTextScale();
   const keyboard = useKeyboardHeight();
   const [focused, setFocused] = useState(false);
   const { onKeyboardChange } = props;
@@ -463,6 +469,17 @@ export function FloatingComposer(props: FloatingComposerProps) {
     props.onSubmit?.();
   };
 
+  const sendChoice = queues ? props.sendChoice : undefined;
+  const submitOther = () => {
+    if (sendChoice?.other === undefined) {
+      submitNow();
+      return;
+    }
+    if (!canSend) return;
+    hapticSend();
+    sendChoice.other.onSend();
+  };
+
   const handleKeyPress = (event: TextInputKeyPressEvent) => {
     const native = event.nativeEvent as TextInputKeyPressEvent["nativeEvent"] & {
       readonly shiftKey?: boolean;
@@ -495,9 +512,10 @@ export function FloatingComposer(props: FloatingComposerProps) {
       canSend,
       hardwareKeyboard: Platform.OS === "web",
     });
-    if (action === "send") {
+    if (action === "send" || action === "send-other") {
       event.preventDefault();
-      submitNow();
+      if (action === "send") submitNow();
+      else submitOther();
     }
   };
 
@@ -505,7 +523,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
     <>
       {props.onPressAttach !== undefined ? (
         <IconButton
-          accessibilityLabel="Add attachment"
+          accessibilityLabel={t("Add attachment")}
           name="add"
           onPress={props.onPressAttach}
           size={34}
@@ -515,7 +533,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
       ) : null}
       {inserts && (
         <IconButton
-          accessibilityLabel="Insert prompt, snippet or reference"
+          accessibilityLabel={t("Insert prompt, snippet or reference")}
           name="bookmark-outline"
           onPress={() => {
             resumeTyping.current = focused;
@@ -577,7 +595,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
     ) : (
       <ThreadControl
         accessible
-        accessibilityLabel={reason ? `${thread.fullLabel}. ${reason}` : thread.fullLabel}
+        accessibilityLabel={reason ? `${thread.fullLabel}. ${tShared(reason)}` : thread.fullLabel}
         {...(pressModel
           ? {
               onPress: pressModel,
@@ -642,7 +660,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
       ) : null}
       {showStop ? (
         <IconButton
-          accessibilityLabel="Stop"
+          accessibilityLabel={t("Stop")}
           name="stop"
           onPress={props.onStop}
           size={34}
@@ -652,14 +670,15 @@ export function FloatingComposer(props: FloatingComposerProps) {
         />
       ) : null}
       {showSend ? (
-        <IconButton
-          accessibilityLabel={queues ? MOBILE_COPY.queueSend : (props.sendLabel ?? "Send")}
+        <ComposerSendButton
+          choice={
+            sendChoice?.other === undefined
+              ? sendChoice
+              : { ...sendChoice, other: { ...sendChoice.other, onSend: submitOther } }
+          }
           disabled={!canSend}
-          name="arrow-up"
-          onPress={submitNow}
-          size={34}
-          testID="mobile-composer-send"
-          variant="send"
+          label={queues ? MOBILE_COPY.queueSend : (props.sendLabel ?? t("Send"))}
+          onSend={submitNow}
         />
       ) : null}
     </>
@@ -691,7 +710,7 @@ export function FloatingComposer(props: FloatingComposerProps) {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={props.queueSummary}
-              accessibilityHint="Dismisses the keyboard to show the message queue."
+              accessibilityHint={t("Dismisses the keyboard to show the message queue.")}
               onPress={Keyboard.dismiss}
               hitSlop={6}
               style={styles.queue}
@@ -790,7 +809,8 @@ export function FloatingComposer(props: FloatingComposerProps) {
               key="message"
               onShortcut={(id) => {
                 if (id === "return" && mentionKeyboard.current?.handleKey("Enter")) return;
-                if (id === "return" || id === "send") submitNow();
+                if (id === "return") submitNow();
+                else if (id === "send") submitOther();
               }}
               returnToSend={canSend}
               style={{ flex: 1 }}
@@ -887,8 +907,8 @@ export function FloatingComposer(props: FloatingComposerProps) {
           >
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`Use suggestion: ${suggestion}`}
-              accessibilityHint="Adds the text to your draft."
+              accessibilityLabel={t`Use suggestion: ${suggestion}`}
+              accessibilityHint={t("Adds the text to your draft.")}
               onPress={acceptSuggestion}
               testID="mobile-next-message-use"
               style={{ flexShrink: 1, justifyContent: "center", alignSelf: "stretch" }}
@@ -906,14 +926,14 @@ export function FloatingComposer(props: FloatingComposerProps) {
                   overflow: "hidden",
                 }}
               >
-                Space to use
+                {t("Space to use")}
               </Text>
             </Pressable>
             <View style={styles.spring} />
             {count > 1 && index !== null ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Next suggestion, ${index + 1} of ${count}`}
+                accessibilityLabel={t`Next suggestion, ${index + 1} of ${count}`}
                 onPress={() => setChoice({ key, index: (index + 1) % count })}
                 testID="mobile-next-message-cycle"
                 style={{ ...styles.line, alignSelf: "stretch", paddingHorizontal: 8 }}
@@ -922,13 +942,13 @@ export function FloatingComposer(props: FloatingComposerProps) {
                   maxFontSizeMultiplier={CONTROL_TEXT_SCALE}
                   style={{ ...typography.caption, color: colors.textSecondary }}
                 >
-                  {index + 1} of {count}
+                  {t`${index + 1} of ${count}`}
                 </Text>
                 <Icon color={colors.textSecondary} name="chevron-forward" size={14} />
               </Pressable>
             ) : null}
             <IconButton
-              accessibilityLabel="Dismiss suggestions"
+              accessibilityLabel={t("Dismiss suggestions")}
               name="close"
               variant="ghost"
               size={32}
@@ -950,16 +970,20 @@ export function FloatingComposer(props: FloatingComposerProps) {
       </ComposerSurface>
       {thread && explainingModel && reason ? (
         <Text accessibilityLiveRegion="polite" style={styles.footerHint}>
-          {reason}
+          {tShared(reason)}
         </Text>
       ) : null}
       {props.voice?.notice !== undefined ? (
         <Text style={styles.footerHint} testID="mobile-composer-voice-notice">
-          {props.voice.notice}
+          {tShared(props.voice.notice)}
         </Text>
       ) : null}
       {props.footerHint !== undefined ? (
-        <Text style={styles.footerHint}>{props.footerHint}</Text>
+        <Text style={styles.footerHint}>{tShared(props.footerHint)}</Text>
+      ) : sendChoice !== undefined && canSend ? (
+        <Text style={styles.footerHint} testID="mobile-composer-send-hint">
+          {sendChoice.hint}
+        </Text>
       ) : null}
       {inserts && (
         <ComposerInsertSheet

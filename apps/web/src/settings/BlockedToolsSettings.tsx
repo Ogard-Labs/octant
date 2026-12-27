@@ -53,7 +53,7 @@ const EXAMPLE: Readonly<Record<BlockableToolProvider, string>> = {
 
 /** What the section says the list does, in the person's words. */
 export const BLOCKED_TOOLS_FACT =
-  "Tools you block here are kept from that provider at every level, with or without Strict. Octant passes them to the provider's own deny setting where it has one, and refuses them itself otherwise.";
+  "Kept from that provider at every access level, with or without Strict.";
 
 /**
  * Settings › Permissions › Blocked tools. Empty until the person adds a tool;
@@ -183,7 +183,7 @@ export function BlockedToolsSettings(props: BlockedToolsSettingsProps) {
             ))
           )}
           <SettingRow
-            description="The tool's name as the provider names it, or server__tool for a tool of one of its MCP servers."
+            description="The provider's own name for it, or server__tool for one from an MCP server."
             more="Codex can block shell, view_image, web_search and MCP server tools."
             htmlFor={`${ids}-tool`}
             label="Block a tool"

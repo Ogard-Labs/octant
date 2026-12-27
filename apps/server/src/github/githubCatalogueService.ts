@@ -817,6 +817,24 @@ export class GithubCatalogueService {
     }
   }
 
+  /**
+   * Drops what this host kept of one repository's issues after a change of the
+   * person's own, so the next read shows it instead of the page before it.
+   */
+  forgetIssues(repository: { readonly owner: string; readonly name: string }): void {
+    const same = (value: unknown, name: string) =>
+      typeof value === "string" && value.toLowerCase() === name.toLowerCase();
+    for (const key of this.#cache.keys()) {
+      const read = JSON.parse(key) as Readonly<Record<string, unknown>>;
+      if (
+        read.kind === "assigned-work" ||
+        (same(read.owner, repository.owner) && same(read.name, repository.name))
+      ) {
+        this.#cache.delete(key);
+      }
+    }
+  }
+
   #storeCache(key: string, response: GithubCatalogueReadResponse): void {
     this.#cache.delete(key);
     this.#cache.set(key, { response, fetchedAt: this.#now() });

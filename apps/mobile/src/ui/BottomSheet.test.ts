@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, createElement } from "react";
+import { act, createElement, Fragment, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../../design-system/theme";
@@ -9,6 +9,8 @@ const system = vi.hoisted(() => ({
   sheet: undefined as
     | { readonly index: number; readonly swipes: boolean; readonly closes: () => void }
     | undefined,
+  /** Whether a sheet has gone as soon as it is asked away, as in a browser. */
+  goesAtOnce: false,
 }));
 vi.mock("react-native", async () => {
   const web = await vi.importActual<Record<string, unknown>>("react-native-web");
@@ -33,6 +35,11 @@ vi.mock("@expo/ui/community/bottom-sheet", () => ({
       swipes: props.enablePanDownToClose,
       closes: props.onClose,
     };
+    const { index, onClose } = props;
+    useEffect(() => {
+      if (system.goesAtOnce && index === -1) onClose();
+      // Only the change of place reports, as the system's own sheet does.
+    }, [index]);
     return null;
   },
 }));
@@ -58,6 +65,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   system.sheet = undefined;
+  system.goesAtOnce = false;
   vi.unstubAllGlobals();
 });
 
@@ -106,5 +114,34 @@ describe("a sheet that would lose something", () => {
     expect(system.sheet?.swipes).toBe(false);
     open();
     expect(system.sheet?.swipes).toBe(true);
+  });
+});
+
+describe("a sheet that hands over to another", () => {
+  const draw = (shown: "menu" | "next") => {
+    const sheet = (title: string, visible: boolean) =>
+      createElement(BottomSheet, { visible, title, onClose: () => undefined, children: null });
+    act(() =>
+      root.render(
+        createElement(ThemeProvider, {
+          preference: "dark",
+          children: createElement(
+            Fragment,
+            null,
+            shown === "next" ? sheet("Next", true) : null,
+            sheet("Menu", shown === "menu"),
+          ),
+        }),
+      ),
+    );
+  };
+
+  it("shows the next one even when the first is gone before it is drawn again", () => {
+    system.os = "web";
+    system.goesAtOnce = true;
+    draw("menu");
+    expect(system.sheet?.index).toBe(0);
+    draw("next");
+    expect(system.sheet?.index).toBe(0);
   });
 });

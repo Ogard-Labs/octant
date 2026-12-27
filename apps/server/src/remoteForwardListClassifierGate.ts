@@ -1,4 +1,10 @@
 import { PROJECT_HOOK_RESULTS_PATH, RUN_PROJECT_HOOK_PATH } from "@octant/contracts";
+import { PERSONAL_MOVE_COMMAND_PATH } from "@octant/contracts/thread-move-requests";
+import {
+  THREAD_VISITOR_LINK_SHARE_PATH,
+  THREAD_VISITOR_LINK_STOP_PATH,
+  THREAD_VISITOR_LINKS_PATH,
+} from "@octant/contracts/thread-visitor-links";
 import { classifyRemoteAction } from "@octant/domain";
 import { classifyProductAction } from "./authenticatedProductRoutes";
 import { createRemoteRoutePolicy, listDefaultRemoteAuthenticatedRoutes } from "./remoteRoutePolicy";
@@ -33,6 +39,12 @@ const LOCAL_ONLY_PROBES = [
   { path: "/api/speech/local-engine", method: "GET" },
   { path: "/api/speech/local-engine", method: "POST" },
   { path: "/api/desktop/agent-access", method: "GET" },
+  // The computer's whole visitor link list and the hub's switch. One thread's
+  // links have a route of their own.
+  { path: "/api/desktop/hub/visitors", method: "GET" },
+  { path: "/api/desktop/hub/visitors", method: "POST" },
+  { path: "/api/desktop/hub/visitors/share", method: "POST" },
+  { path: "/api/desktop/hub/visitors/stop", method: "POST" },
   { path: "/api/desktop/agent-access/commands", method: "POST" },
   { path: "/api/thread-mentions/commands", method: "POST" },
 ] as const;
@@ -130,12 +142,24 @@ const PRODUCT_PROBES = [
   { path: "/api/thread-message-queue/commands", method: "POST" },
   { path: "/api/plans?threadId=00000000-0000-4000-8000-000000000001", method: "GET" },
   { path: "/api/plans/commands", method: "POST" },
+  { path: "/api/goals?threadId=00000000-0000-4000-8000-000000000001", method: "GET" },
+  { path: "/api/goals/commands", method: "POST" },
+  { path: "/api/goal-loops?threadId=00000000-0000-4000-8000-000000000001", method: "GET" },
+  { path: "/api/goal-loops/commands", method: "POST" },
+  { path: "/api/side-chats/commands", method: "POST" },
   { path: "/api/thread-mentions/trackers", method: "POST" },
   { path: "/api/thread-mentions/agents", method: "POST" },
   { path: "/api/android/toolchain", method: "POST" },
   { path: "/api/android/artifacts", method: "POST" },
   { path: "/api/android/screen-stream", method: "POST" },
   { path: "/api/usage/hub-members", method: "GET" },
+  { path: PERSONAL_MOVE_COMMAND_PATH, method: "POST" },
+  {
+    path: `${THREAD_VISITOR_LINKS_PATH}?mode=chat&threadId=00000000-0000-4000-8000-000000000001`,
+    method: "GET",
+  },
+  { path: THREAD_VISITOR_LINK_SHARE_PATH, method: "POST" },
+  { path: THREAD_VISITOR_LINK_STOP_PATH, method: "POST" },
 ] as const;
 
 export interface ForwardListClassifierMismatch {

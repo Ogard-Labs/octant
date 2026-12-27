@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { FLEET_OFFER_WINDOWS_MEDIA_TYPE } from "@octant/contracts/fleet-activity";
+import {
+  FLEET_OFFER_WINDOWS_MEDIA_TYPE,
+  FLEET_WAIT_KIND_HEADER,
+} from "@octant/contracts/fleet-activity";
 import { createMenuBarFleetReader } from "./menuBarFleetRead";
 
 const roster = {
@@ -48,6 +51,7 @@ describe("menu-bar fleet read", () => {
         method: "GET",
         headers: {
           accept: FLEET_OFFER_WINDOWS_MEDIA_TYPE,
+          [FLEET_WAIT_KIND_HEADER]: "1",
           "x-octant-window-capability": "capability-1",
         },
         signal: expect.any(AbortSignal),
@@ -97,7 +101,11 @@ describe("menu-bar fleet read", () => {
       "http://127.0.0.1:4200/api/fleet-activity",
       expect.objectContaining({
         method: "GET",
-        headers: { accept: FLEET_OFFER_WINDOWS_MEDIA_TYPE, "x-octant-window-capability": "c" },
+        headers: {
+          accept: FLEET_OFFER_WINDOWS_MEDIA_TYPE,
+          [FLEET_WAIT_KIND_HEADER]: "1",
+          "x-octant-window-capability": "c",
+        },
         signal: expect.any(AbortSignal),
       }),
     );

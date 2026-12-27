@@ -546,7 +546,8 @@ describe("the Workflows page", () => {
 
     await user.click(screen.getByRole("tab", { name: "Definitions" }));
     const row = await screen.findByRole("listitem", { name: "triage" });
-    await user.click(within(row).getByRole("button", { name: "Disable" }));
+    await user.click(within(row).getByRole("button", { name: /^More actions for/ }));
+    await user.click(await screen.findByRole("menuitem", { name: "Disable…" }));
     await user.click(await screen.findByRole("button", { name: "Disable workflow" }));
     await waitFor(() => expect(client.command).toHaveBeenCalled());
     expect(commandsOf(client)[0]).toMatchObject({

@@ -1,11 +1,12 @@
 import { Platform } from "react-native";
 import { MOBILE_KEYBOARD_SHORTCUTS } from "../navigation/keyboardShortcuts";
 import { ListRow, ListSection } from "../ui/NativeChrome";
+import { t } from "../language/translate";
 
 const SPOKEN: ReadonlyArray<readonly [symbol: string, word: string]> = [
-  ["⇧", "Shift"],
-  ["⌘", "Command"],
-  ["↩", "Return"],
+  ["⇧", t("Shift")],
+  ["⌘", t("Command")],
+  ["↩", t("Return")],
 ];
 
 /** A shortcut in words: how a screen reader says it, and how Android writes it. */
@@ -15,17 +16,17 @@ export function shortcutWords(key: string, android: boolean): ReadonlyArray<stri
   const all = letter === "" ? words : [...words, letter];
   if (!android) return all;
   const named = all.map((word) =>
-    word === "Command" ? "Ctrl" : word === "Return" ? "Enter" : word,
+    word === "Command" ? t("Ctrl") : word === "Return" ? t("Enter") : word,
   );
-  return named.includes("Shift") ? ["Ctrl", ...named.filter((word) => word !== "Ctrl")] : named;
+  return named.includes("Shift") ? [t("Ctrl"), ...named.filter((word) => word !== "Ctrl")] : named;
 }
 
 export function KeyboardSettings() {
   const android = Platform.OS === "android";
   return (
     <ListSection
-      title="With a keyboard"
-      footer={android ? undefined : "Hold Command anywhere in Octant to see them."}
+      title={t("With a keyboard")}
+      footer={android ? undefined : t("Hold Command anywhere in Octant to see them.")}
     >
       {MOBILE_KEYBOARD_SHORTCUTS.map(({ id, key, title }, index) => {
         const words = shortcutWords(key, android);

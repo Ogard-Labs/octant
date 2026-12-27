@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { decodeWorkRequest, decodeWorkThread, HELD_STREAM_MEDIA_TYPE } from "@octant/contracts";
+import {
+  decodeSideChatDraftReturnReference,
+  decodeWorkRequest,
+  decodeWorkThread,
+  HELD_STREAM_MEDIA_TYPE,
+} from "@octant/contracts";
 import {
   answerMobileWorkQuestion,
   approveMobileWorkCoordinatorProposal,
@@ -859,6 +864,27 @@ describe("mobile work follow-through", () => {
     });
     expect(started[0]).toMatchObject({ fileMentionPaths: ["notes.md", "docs/plan.md"] });
     expect(started[1]).not.toHaveProperty("fileMentionPaths");
+  });
+
+  it("sends where a Side Chat reply in the draft came from", async () => {
+    const started: Array<Record<string, unknown>> = [];
+    const port = transport([], started);
+    const loaded = await loadMobileWorkThread(port, threadId);
+    const reference = {
+      sidecarThreadId: "00000000-0000-4000-8000-0000000000a1",
+      sourceThreadId: "00000000-0000-4000-8000-0000000000a2",
+      sourceMode: "work" as const,
+      turnId: "00000000-0000-4000-8000-0000000000a3",
+      attemptId: "00000000-0000-4000-8000-0000000000a4",
+      answerDigest: "a".repeat(64),
+    };
+    await sendMobileWorkTurn({
+      transport: port,
+      thread: loaded,
+      prompt: "Use this",
+      sideChatReturns: [decodeSideChatDraftReturnReference(reference)],
+    });
+    expect(started[0]).toMatchObject({ sideChatReturns: [reference] });
   });
 });
 

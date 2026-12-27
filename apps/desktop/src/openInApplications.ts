@@ -165,22 +165,45 @@ interface IconImage {
   readonly toDataURL: (options?: { readonly scaleFactor?: number }) => string;
 }
 
+/** The two ways Electron draws a file. */
+export interface FilePictures {
+  /** The icon the system gives the file's kind. A Windows executable's is its own. */
+  readonly getFileIcon: (path: string) => Promise<IconImage>;
+  /** The file as the system previews it. A Mac application's is its own icon. */
+  readonly createThumbnailFromPath: (
+    path: string,
+    size: { readonly width: number; readonly height: number },
+  ) => Promise<IconImage>;
+}
+
+/** Twice the size a row draws an icon at, so it stays sharp on a dense screen. */
+const ICON_PIXELS = 36;
+
 /**
  * Reads application icons once each: a window asks for the list every time
  * Environment opens, and an installed application's icon does not change while
- * Octant runs. Twice the drawn size, so it stays sharp on a dense screen.
+ * Octant runs. On a Mac the kind's icon is the same blank placeholder for every
+ * application, so the application is previewed instead, and one that cannot be
+ * previewed gets none.
  */
 export function applicationIconReader(
-  getFileIcon: (path: string) => Promise<IconImage>,
+  pictures: FilePictures,
+  platform: NodeJS.Platform,
 ): ReadApplicationIcon {
+  const draw =
+    platform === "darwin"
+      ? async (path: string) => {
+          const size = { width: ICON_PIXELS, height: ICON_PIXELS };
+          const image = await pictures.createThumbnailFromPath(path, size);
+          return image.isEmpty() ? undefined : image.toDataURL();
+        }
+      : async (path: string) => {
+          const image = await pictures.getFileIcon(path);
+          return image.isEmpty() ? undefined : image.toDataURL({ scaleFactor: 2 });
+        };
   const known = new Map<string, Promise<string | undefined>>();
   return (path) => {
-    const read =
-      known.get(path) ??
-      getFileIcon(path).then(
-        (image) => (image.isEmpty() ? undefined : image.toDataURL({ scaleFactor: 2 })),
-        () => undefined,
-      );
+    const read = known.get(path) ?? draw(path).catch(() => undefined);
     known.set(path, read);
     return read;
   };

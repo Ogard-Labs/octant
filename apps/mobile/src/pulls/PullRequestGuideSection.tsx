@@ -12,6 +12,7 @@ import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { Icon } from "../ui/Icon";
 import { ListNote, ListSection } from "../ui/NativeChrome";
 import { STATUS_GLYPH_ICONS, statusInk } from "../ui/statusPresentation";
+import { t, tShared } from "../language/translate";
 
 function anchorLabel(anchor: PullRequestGuideAnchor): string {
   return anchor.startLine === anchor.endLine
@@ -102,7 +103,12 @@ export function PullRequestGuideSection(props: {
           <ActivityIndicator color={colors.accent} />
         </View>
       ) : props.error !== undefined && props.view === undefined ? (
-        <ListNote last testID="mobile-pr-guide-error" text={props.error} tone={colors.danger} />
+        <ListNote
+          last
+          testID="mobile-pr-guide-error"
+          text={tShared(props.error)}
+          tone={colors.danger}
+        />
       ) : props.view === undefined ? (
         <ListNote
           last
@@ -177,7 +183,7 @@ export function PullRequestGuideSection(props: {
                   <View style={styles.anchors}>
                     {stop.anchors.map((anchor, anchorIndex) => (
                       <Pressable
-                        accessibilityLabel={`Open ${anchorLabel(anchor)}`}
+                        accessibilityLabel={t`Open ${anchorLabel(anchor)}`}
                         accessibilityRole="button"
                         key={`${String(anchor.path)}:${anchor.startLine}:${anchorIndex}`}
                         onPress={() => props.onOpenFile(String(anchor.path))}

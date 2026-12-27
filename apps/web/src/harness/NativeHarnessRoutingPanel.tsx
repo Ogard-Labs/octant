@@ -587,7 +587,7 @@ function RoutingPanel(props: RoutingPanelProps & { readonly routing: ModelRoleRo
             <SettingRow
               atDefault={helpers === DEFAULT_HELPERS_OF_STARTED_THREADS}
               defaultValue={HELPERS_DEFAULT_LABEL}
-              description="An agent runs on its thread's model unless you choose model roles, and a model tagged in a message always wins."
+              description="Agents use the thread's model or model roles, and a model tagged in a message wins."
               focused={props.focusedHelpers === true}
               label={HELPERS_LABEL}
               scope="host"
@@ -607,7 +607,7 @@ function RoutingPanel(props: RoutingPanelProps & { readonly routing: ModelRoleRo
               />
             </SettingRow>
             <SettingRow
-              description="Adds an Agents row to the model picker of a thread you start, where you choose the model its agents run on."
+              description="Adds an Agents row to a new thread's model picker."
               focused={props.focusedAgentModels === true}
               label={AGENT_MODELS_LABEL}
               scope="host"

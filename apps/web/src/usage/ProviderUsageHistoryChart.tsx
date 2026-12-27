@@ -10,7 +10,10 @@ import {
   type HistoryMetric,
   type HistoryCostBasis,
 } from "./usageHistoryPresentation";
-import { calendarDays, roundTicks } from "./usageChartGeometry";
+import {
+  usageCalendarDays as calendarDays,
+  usageChartTicks as roundTicks,
+} from "@octant/domain/usage-history-presentation";
 import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 
 const PLOT_START = 64;

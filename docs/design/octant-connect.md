@@ -10,7 +10,10 @@ and what a paired device may do; Connect changes neither.
 
 Ogard Labs runs no Connect service, and Octant has no default address for one.
 Everything in Octant works without it. See [Hosted Connect feasibility](#hosted-connect-feasibility)
-for the proposed alternative.
+for the proposed alternative. Keeping a person's artifacts on Connect, locked so
+that the service cannot read them, is designed and not built. The [Connect
+artifact library](connect-artifact-library.md) owns that, and the eight digits it
+needs where [accepting](#accept-once) shows six.
 
 ## What signing in gives
 
@@ -288,9 +291,20 @@ brings it to their own devices over a private network.
 - **What it shows:** how many people, computers and connections there are, how
   much is carried and by which accounts, which limits were met in the last day,
   mails that failed, memory, processor and disk, when the last backup was written
-  and when the certificate ends. It shows an account's address, how many apps it
-  has and when it was last used. It shows no names of computers, no network
-  address and nothing the relay carries.
+  and when the certificate ends. It draws how much was carried and the most
+  computers and connections at once for each half hour of the last day. Those are
+  totals for everybody together, held in memory, and start over with the service.
+  It shows an account's address, how many apps it has and when it was last used.
+  It shows no names of computers, no network address and nothing the relay
+  carries.
+- **How it is laid out:** an overview, the people and the security of the panel
+  itself, chosen in a sidebar that also says which service it is and whether
+  something needs a look. Where there is no room for a sidebar the choice is
+  along the top. The overview begins with what needs a look: somebody waiting, a mailed
+  code that alone opens the panel, no mail or mails that failed, a missing or late backup, a
+  certificate about to end, and a server or a service that is nearly full. When
+  nothing does, it says that everything is running. It has the look of octant.sh
+  and loads nothing from there or from anywhere else but itself.
 - **What it does:** adds, lets in, declines, removes and blocks addresses, signs
   an account out, deletes one, and sets the sign-up rules. The commands on the
   server do the same. It reads no profile, prints no code that signs in, and
@@ -591,8 +605,9 @@ out.
   and Connect while they do not, and [moves between them by
   itself](hub-and-spokes.md#your-own-devices-through-the-hub). No request waits
   for an address that has gone silent. A refused key, or a failure after a
-  request may have left, is never retried through Connect. The window and
-  phone say **Through a relay** while it is in use.
+  request may have left, is never retried through Connect. The window says
+  **Through Octant Connect** while it is in use and draws it on its
+  [connections map](hub-and-spokes.md), and the phone says **Through a relay**.
 - **Recovery is per computer.** When a relay cannot open, the phone can
   retry the connection with the saved pairing. The relay cannot tell the
   phone whether the computer would accept it. If the computer refuses

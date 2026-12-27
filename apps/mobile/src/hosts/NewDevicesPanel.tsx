@@ -12,6 +12,7 @@ import {
   type NewDeviceRow,
   type NewDevicesReading,
 } from "./newDevices";
+import { t, tShared } from "../language/translate";
 
 const NEW_DEVICES_POLL_MS = 15_000;
 
@@ -97,7 +98,7 @@ export function NewDevicesPanel(props: NewDevicesPanelProps) {
       if (!row.removesHere || row.deviceId === undefined) return;
       const transport = transports.find((candidate) => candidate.hostId === row.hostId);
       if (transport === undefined) {
-        setNotice({ tone: "problem", message: "That computer is not reachable right now." });
+        setNotice({ tone: "problem", message: t("That computer is not reachable right now.") });
         return;
       }
       setBusy(true);
@@ -105,7 +106,7 @@ export function NewDevicesPanel(props: NewDevicesPanelProps) {
       try {
         const result = await revokeMobilePairedDevice({ transport, deviceId: row.deviceId });
         if (result.status === "ok") {
-          setNotice({ tone: "info", message: `Removed from ${row.computer}.` });
+          setNotice({ tone: "info", message: t`Removed from ${row.computer}.` });
           await load();
         } else {
           setNotice({ tone: "problem", message: result.message });
@@ -122,7 +123,7 @@ export function NewDevicesPanel(props: NewDevicesPanelProps) {
       if (!row.removesHere) return;
       const transport = transports.find((candidate) => candidate.hostId === row.hostId);
       if (transport === undefined) {
-        setNotice({ tone: "problem", message: "That computer is not reachable right now." });
+        setNotice({ tone: "problem", message: t("That computer is not reachable right now.") });
         return;
       }
       setBusy(true);
@@ -130,7 +131,7 @@ export function NewDevicesPanel(props: NewDevicesPanelProps) {
       try {
         const result = await dismissMobileNewDeviceAlert({ transport, alertId: row.alertId });
         if (result.status === "ok") {
-          setNotice({ tone: "info", message: "Dismissed." });
+          setNotice({ tone: "info", message: t("Dismissed.") });
           await load();
         } else {
           setNotice({ tone: "problem", message: result.message });
@@ -198,25 +199,27 @@ export function NewDevicesPanel(props: NewDevicesPanelProps) {
 
   return (
     <View style={styles.panel} testID="mobile-new-devices">
-      <Text style={styles.title}>New devices</Text>
+      <Text style={styles.title}>{t("New devices")}</Text>
       <Text style={styles.help}>
         {canRemoveAny
-          ? "If you did not add a device, remove it here or from a window on that computer."
-          : "If you did not add a device, remove it from a window on that computer or an owner device."}
+          ? t("If you did not add a device, remove it here or from a window on that computer.")
+          : t(
+              "If you did not add a device, remove it from a window on that computer or an owner device.",
+            )}
       </Text>
       {busy ? <ActivityIndicator color={colors.accent} /> : null}
       {notice === undefined ? null : (
         <Text style={notice.tone === "problem" ? styles.problem : styles.help}>
-          {notice.message}
+          {tShared(notice.message)}
         </Text>
       )}
       {reading?.unanswered.length ? (
-        <Text style={styles.help}>No answer from {reading.unanswered.join(", ")}.</Text>
+        <Text style={styles.help}>{t`No answer from ${reading.unanswered.join(", ")}.`}</Text>
       ) : null}
       {reading?.rows.map((row) => (
         <View key={row.key} style={styles.box} testID="mobile-new-device">
           <Text style={styles.boxTitle}>{row.title}</Text>
-          {row.detail.length === 0 ? null : <Text style={styles.body}>{row.detail}</Text>}
+          {row.detail.length === 0 ? null : <Text style={styles.body}>{tShared(row.detail)}</Text>}
           <Text style={styles.mono} selectable>
             {row.fingerprint}
           </Text>
@@ -229,7 +232,7 @@ export function NewDevicesPanel(props: NewDevicesPanelProps) {
                 style={styles.removeButton}
                 testID={`mobile-new-device-remove-${row.deviceId}`}
               >
-                <Text style={styles.removeLabel}>Remove</Text>
+                <Text style={styles.removeLabel}>{t("Remove")}</Text>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
@@ -238,7 +241,7 @@ export function NewDevicesPanel(props: NewDevicesPanelProps) {
                 style={styles.button}
                 testID={`mobile-new-device-dismiss-${row.alertId}`}
               >
-                <Text style={styles.buttonLabel}>Dismiss</Text>
+                <Text style={styles.buttonLabel}>{t("Dismiss")}</Text>
               </Pressable>
             </View>
           ) : null}

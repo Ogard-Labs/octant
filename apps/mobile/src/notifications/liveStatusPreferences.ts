@@ -1,13 +1,13 @@
 import type { MobilePushStatusResult } from "@octant/client-runtime";
 import { createExpoSecureStringStorage } from "../hosts/expoSecureStorage";
+import type { MobileNotificationPermissionPort } from "./notificationPermissionPort";
 import type { PushRegistrationBookStorage } from "./pushRegistrationBook";
 
 /**
  * Per-computer display and live-status preferences on the phone:
  * - `liveStatus`: the person's own choice for the iOS Live Activity / Android
  *   ongoing notification of that computer. Absent until they make one; live
- *   status is then on wherever the computer can send to this phone
- *   (`followsLiveStatus`).
+ *   status is then on wherever something can show it (`liveStatusByDefault`).
  * - `offWithNotifications`: set beside an off that Turn off for this computer
  *   stored along with the alerts, so Turn on for this computer gives back
  *   only that off. An off chosen with the switch never carries it.
@@ -24,14 +24,31 @@ export interface HostLiveStatusPreference {
 
 /**
  * Whether this phone follows a computer's live status: the person's choice
- * when they made one, otherwise whether the computer can send to this phone.
- * Undefined while there is no choice and the computer has not answered yet.
+ * when they made one, otherwise the default. Undefined while there is no
+ * choice and the computer has not answered yet.
  */
 export function followsLiveStatus(
   preference: Pick<HostLiveStatusPreference, "liveStatus"> | undefined,
+  byDefault: boolean | undefined,
+): boolean | undefined {
+  return preference?.liveStatus ?? byDefault;
+}
+
+/**
+ * Live status with no choice made. An iPhone that shows Live Activities draws
+ * the card itself while Octant is open, so it follows a computer that cannot
+ * send too. Android's ongoing notification waits for one that can.
+ */
+export function liveStatusByDefault(
+  permission: Pick<
+    MobileNotificationPermissionPort,
+    "available" | "liveStatusSupported" | "platform"
+  >,
   canSend: boolean | undefined,
 ): boolean | undefined {
-  return preference?.liveStatus ?? canSend;
+  if (!permission.available) return false;
+  if (canSend === undefined) return undefined;
+  return canSend || (permission.platform === "ios" && permission.liveStatusSupported === true);
 }
 
 /**

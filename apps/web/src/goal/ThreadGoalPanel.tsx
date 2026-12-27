@@ -4,6 +4,13 @@ import { useEffect, useState } from "react";
 import type { GoalClient } from "@octant/client-runtime/goal-client";
 import type { GoalLoopClient } from "@octant/client-runtime/goal-loop-client";
 import type { ThreadGoalBudget } from "@octant/contracts";
+import {
+  EMPTY_GOAL_BUDGET_DRAFT,
+  goalBudgetDraftFrom,
+  goalBudgetFromDraft,
+  goalBudgetReading,
+  type GoalBudgetDraft,
+} from "@octant/domain";
 import { TriangleAlert, ChevronRight, CloudOff, LoaderCircle, Shield, Target } from "../ui/icons";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
@@ -45,7 +52,7 @@ export function ThreadGoalPanel(props: ThreadGoalPanelProps) {
   const [objective, setObjective] = useState("");
   const [revising, setRevising] = useState(false);
   const [revision, setRevision] = useState("");
-  const [budgetDraft, setBudgetDraft] = useState<BudgetDraft>(EMPTY_BUDGET_DRAFT);
+  const [budgetDraft, setBudgetDraft] = useState<GoalBudgetDraft>(EMPTY_GOAL_BUDGET_DRAFT);
   /** The budget as it was when Revise opened; the draft is compared with this, not the live goal. */
   const [budgetOpened, setBudgetOpened] = useState<ThreadGoalBudget>({});
 
@@ -82,7 +89,7 @@ export function ThreadGoalPanel(props: ThreadGoalPanelProps) {
             onComplete={() => void controller.complete()}
             onRevise={() => {
               setRevision(goal.objective);
-              setBudgetDraft(budgetDraftFrom(goal.budget));
+              setBudgetDraft(goalBudgetDraftFrom(goal.budget));
               setBudgetOpened(goal.budget);
               setRevising(true);
             }}
@@ -99,7 +106,7 @@ export function ThreadGoalPanel(props: ThreadGoalPanelProps) {
               onSubmit={(event) => {
                 event.preventDefault();
                 const trimmed = revision.trim();
-                const budget = budgetFromDraft(budgetDraft, budgetOpened);
+                const budget = goalBudgetFromDraft(budgetDraft, budgetOpened);
                 if (trimmed === "" || budget.kind === "invalid") return;
                 const saved =
                   budget.kind === "unchanged"
@@ -116,7 +123,7 @@ export function ThreadGoalPanel(props: ThreadGoalPanelProps) {
                 value={revision}
               />
               <GoalBudgetRow draft={budgetDraft} onChange={setBudgetDraft} />
-              {budgetFromDraft(budgetDraft, budgetOpened).kind === "invalid" ? (
+              {goalBudgetFromDraft(budgetDraft, budgetOpened).kind === "invalid" ? (
                 /* ui-boundary-exception: inline-field-error */
                 <p className="thread-goal__command-error" role="alert">
                   <TriangleAlert aria-hidden="true" size={16} />
@@ -127,7 +134,7 @@ export function ThreadGoalPanel(props: ThreadGoalPanelProps) {
                 disabled={
                   controller.pending ||
                   revision.trim() === "" ||
-                  budgetFromDraft(budgetDraft, budgetOpened).kind === "invalid"
+                  goalBudgetFromDraft(budgetDraft, budgetOpened).kind === "invalid"
                 }
                 type="submit"
                 variant="default"
@@ -208,11 +215,11 @@ export function ThreadGoalPanel(props: ThreadGoalPanelProps) {
  * 2026-11-17).
  */
 function GoalBudgetRow(props: {
-  readonly draft: BudgetDraft;
-  readonly onChange: (draft: BudgetDraft) => void;
+  readonly draft: GoalBudgetDraft;
+  readonly onChange: (draft: GoalBudgetDraft) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const value = budgetReading(props.draft);
+  const value = goalBudgetReading(props.draft);
   return (
     <OctantPopover
       align="end"
@@ -261,102 +268,6 @@ function GoalBudgetRow(props: {
       </div>
     </OctantPopover>
   );
-}
-
-/** What the budget row says: the limits that are set, or None, or that a field needs a fix. */
-function budgetReading(draft: BudgetDraft): string {
-  const turns = parseLimit(draft.turns);
-  const minutes = parseLimit(draft.minutes);
-  const tokens = parseLimit(draft.tokens);
-  if (turns.kind === "invalid" || minutes.kind === "invalid" || tokens.kind === "invalid") {
-    return "Needs a fix";
-  }
-  const parts = [
-    turns.kind === "set" ? `${turns.value.toLocaleString("en")} turns` : undefined,
-    minutes.kind === "set" ? `${minutes.value.toLocaleString("en")} min` : undefined,
-    tokens.kind === "set" ? `${tokens.value.toLocaleString("en")} tokens` : undefined,
-  ].filter((part) => part !== undefined);
-  return parts.length === 0 ? "None" : parts.join(" · ");
-}
-
-interface BudgetDraft {
-  readonly turns: string;
-  readonly minutes: string;
-  readonly tokens: string;
-}
-
-const EMPTY_BUDGET_DRAFT: BudgetDraft = { turns: "", minutes: "", tokens: "" };
-const MS_PER_MINUTE = 60_000;
-
-function budgetDraftFrom(budget: ThreadGoalBudget): BudgetDraft {
-  return {
-    turns: budget.turnBudget === undefined ? "" : String(budget.turnBudget),
-    minutes:
-      budget.timeBudgetMs === undefined
-        ? ""
-        : String(Math.ceil(budget.timeBudgetMs / MS_PER_MINUTE)),
-    tokens: budget.tokenBudget === undefined ? "" : String(budget.tokenBudget),
-  };
-}
-
-type ParsedLimit =
-  | { readonly kind: "none" }
-  | { readonly kind: "set"; readonly value: number }
-  | { readonly kind: "invalid" };
-
-function parseLimit(text: string): ParsedLimit {
-  const trimmed = text.trim();
-  if (trimmed === "") return { kind: "none" };
-  if (!/^\d+$/.test(trimmed)) return { kind: "invalid" };
-  const value = Number(trimmed);
-  return Number.isSafeInteger(value) && value > 0 ? { kind: "set", value } : { kind: "invalid" };
-}
-
-/**
- * The budget a revision sends, replacing the goal's whole budget.
- *
- * An untouched draft sends nothing, so the host keeps the budget it holds: the
- * panel re-reads an active goal every ten seconds, and a budget another window
- * lowered meanwhile would otherwise be replaced by this form's stale copy under
- * the refreshed version, with no conflict reported. Minutes are shown rounded
- * up, so a time limit the person left as shown keeps its exact stored value.
- */
-function budgetFromDraft(
-  draft: BudgetDraft,
-  opened: ThreadGoalBudget,
-):
-  | { readonly kind: "unchanged" }
-  | { readonly kind: "valid"; readonly budget: ThreadGoalBudget }
-  | { readonly kind: "invalid" } {
-  const turns = parseLimit(draft.turns);
-  const minutes = parseLimit(draft.minutes);
-  const tokens = parseLimit(draft.tokens);
-  if (turns.kind === "invalid" || minutes.kind === "invalid" || tokens.kind === "invalid") {
-    return { kind: "invalid" };
-  }
-  const shown = budgetDraftFrom(opened);
-  if (
-    draft.turns === shown.turns &&
-    draft.minutes === shown.minutes &&
-    draft.tokens === shown.tokens
-  ) {
-    return { kind: "unchanged" };
-  }
-  const timeUnchanged = opened.timeBudgetMs !== undefined && draft.minutes === shown.minutes;
-  const timeBudgetMs =
-    minutes.kind === "none"
-      ? undefined
-      : timeUnchanged
-        ? opened.timeBudgetMs
-        : minutes.value * MS_PER_MINUTE;
-  return {
-    kind: "valid",
-    budget: {
-      ...(turns.kind === "set" ? { turnBudget: turns.value } : {}),
-      ...(timeBudgetMs === undefined ? {} : { timeBudgetMs }),
-      ...(tokens.kind === "set" ? { tokenBudget: tokens.value } : {}),
-    },
-  };
 }
 
 const STATUS_COPY: Record<Exclude<GoalStatus, "ready">, string> = {

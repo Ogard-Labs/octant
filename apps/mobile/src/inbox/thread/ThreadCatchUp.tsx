@@ -4,6 +4,7 @@ import { BAR_TEXT_SCALE } from "../../navigation/stageBar";
 import { Text } from "../../ui/Text";
 import { IconButton } from "../../ui/IconButton";
 import type { MarkedRow } from "./readingPositions";
+import { t } from "../../language/translate";
 
 export const CATCH_UP_HEIGHT = Platform.OS === "android" ? 48 : 44;
 
@@ -29,8 +30,12 @@ export function ThreadCatchUp(props: {
   const count = files[0]?.mark?.files;
   const filesLabel =
     files.length > 1
-      ? `${files.length} turns with file changes`
-      : `${count}${files[0]?.mark?.truncated ? "+" : ""} ${count === 1 ? "file" : "files"} changed`;
+      ? t`${files.length} turns with file changes`
+      : files[0]?.mark?.truncated
+        ? t`${count ?? 0}+ files changed`
+        : count === 1
+          ? t`${count} file changed`
+          : t`${count ?? 0} files changed`;
   const action = (id: string, title: string, onPress: () => void) => (
     <Pressable
       accessibilityLabel={title}
@@ -61,20 +66,22 @@ export function ThreadCatchUp(props: {
           maxFontSizeMultiplier={textScale}
           style={[styles.heading, { color: colors.textSecondary }]}
         >
-          {first ? "Since last visit" : "Needs attention"}
+          {first ? t("Since last visit") : t("Needs attention")}
         </Text>
-        {jump("first-unread", "First unread", first)}
-        {props.question ? action("catch-up-question", "Question waiting", props.onQuestion) : null}
-        {props.failingPull !== undefined
-          ? action("catch-up-checks", `Checks failing · #${props.failingPull}`, props.onChecks)
+        {jump("first-unread", t("First unread"), first)}
+        {props.question
+          ? action("catch-up-question", t("Question waiting"), props.onQuestion)
           : null}
-        {jump("catch-up-failed", `${failed.length} failed`, failed[0])}
-        {jump("catch-up-completed", `${completed.length} completed`, completed[0])}
+        {props.failingPull !== undefined
+          ? action("catch-up-checks", t`Checks failing · #${props.failingPull}`, props.onChecks)
+          : null}
+        {jump("catch-up-failed", t`${failed.length} failed`, failed[0])}
+        {jump("catch-up-completed", t`${completed.length} completed`, completed[0])}
         {jump("catch-up-files", filesLabel, files[0])}
       </ScrollView>
       <IconButton
         name="close"
-        accessibilityLabel="Dismiss catch-up"
+        accessibilityLabel={t("Dismiss catch-up")}
         variant="ghost"
         size={CATCH_UP_HEIGHT}
         iconSize={16}

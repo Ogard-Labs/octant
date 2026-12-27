@@ -61,8 +61,14 @@ describe("ProviderDiscoverySection", () => {
 
   it("shows readiness badges", () => {
     render(<ProviderDiscoverySection {...defaultProps} />);
-    expect(screen.getByText("Ready")).toHaveAttribute("data-tone", "ok");
-    expect(screen.getByText("Needs sign-in")).toHaveAttribute("data-tone", "warn");
+    expect(screen.getByText("Ready").closest(".state-word")).toHaveAttribute(
+      "data-tone",
+      "positive",
+    );
+    expect(screen.getByText("Needs sign-in").closest(".state-word")).toHaveAttribute(
+      "data-tone",
+      "held",
+    );
   });
 
   it("shows onboarding guidance for unauthenticated candidates", () => {

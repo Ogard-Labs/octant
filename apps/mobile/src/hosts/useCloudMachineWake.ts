@@ -4,6 +4,7 @@ import {
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
 import type { ServerProjectCloudMachine } from "@octant/contracts/server-projects";
+import { t } from "../language/translate";
 
 export type MobileCloudMachineWakeStatus =
   | { readonly kind: "idle" }
@@ -67,7 +68,7 @@ export function useCloudMachineWake(input: {
           onWokeRef.current?.();
         }
       } catch {
-        setStatus({ kind: "failed", message: "This cloud computer could not be woken." });
+        setStatus({ kind: "failed", message: t("This cloud computer could not be woken.") });
       } finally {
         inFlightRef.current = false;
       }

@@ -25,6 +25,7 @@ import {
   decodeChatThreadView,
   decodeCodeBootstrap,
   decodeCodeBoardView,
+  decodeCodeCheckoutIdentity,
   decodeWorkThread,
   decodeWorkThreadBootstrap,
   decodeProjectBootstrap,
@@ -47,7 +48,18 @@ import {
   mockLocalServers,
   mockUsageQuery,
 } from "./mobileMockThreadPanes";
+import { createMockIssues } from "./mobileMockIssues";
+import { createMockAutomations } from "./mobileMockAutomations";
+import { createMockProjects } from "./mobileMockProjects";
+import { createMockCodeCommit } from "./mobileMockCodeCommit";
 import { createMockPullRequests } from "./mobileMockPullRequests";
+import { createMockMessageQueue } from "./mobileMockSteering";
+import { createMockUsageHistory } from "./mobileMockUsageHistory";
+import { createMockThreadMoves } from "./mobileMockMove";
+import { createMockThreadSharing } from "./mobileMockThreadSharing";
+import { createMockGoals } from "./mobileMockGoals";
+import { createMockSideChats } from "./mobileMockSideChats";
+import { createMockThreadFolders } from "./mobileMockThreadFolders";
 import { sampleClock, type SampleClock } from "./sampleClock";
 import {
   resolveMobileMockScenario,
@@ -465,6 +477,7 @@ function createCodeThread(
     readonly id?: string;
     readonly title?: string;
     readonly updatedAt?: string;
+    readonly executionPolicy?: CodeThread["executionPolicy"];
   } = {},
 ): CodeThread {
   const updatedAt = input.updatedAt ?? clock.now;
@@ -479,7 +492,7 @@ function createCodeThread(
     lifecycle,
     providerInstanceId: PROVIDER_ID,
     modelId: MODEL_ID,
-    executionPolicy: "approval-gated",
+    executionPolicy: input.executionPolicy ?? "approval-gated",
     permissionPersistence: "current-session",
     deliveryTarget: {
       branchIntent: SAMPLE_DELIVERIES[id]?.branch ?? REVIEW_BRANCH,
@@ -735,6 +748,7 @@ function projectBootstrap(clock: SampleClock) {
         pinned: true,
         rank: "1/1",
         binding: { canonicalRoot: "/Users/alex/Projects/octant" },
+        connectedRepository: { host: "github.com", owner: "acme", repository: "octant" },
         bindingRevisionId: BINDING_ID,
         codeAccessPersistence: "current-session",
         version: 2,
@@ -1017,6 +1031,8 @@ function createMockTransport(input: {
 }): MobileRemoteTransport {
   const { clock } = input;
   const chatThreads = [...input.chatThreads];
+  const usageHistory = createMockUsageHistory(clock.stamp);
+  const projects = createMockProjects(clock.stamp);
   // A sample to-do list, decided by the list host's own rules, so the phone's
   // To-dos screen shows and changes something without a computer.
   const todos = new Map<string, TodoRecord>(
@@ -1165,6 +1181,20 @@ function createMockTransport(input: {
       readonly text: string;
     }
   >();
+  const codeGit = createMockCodeCommit({
+    repositoryId: REPOSITORY_ID,
+    branchOf: (threadId) => SAMPLE_DELIVERIES[threadId]?.branch ?? REVIEW_BRANCH,
+    titleOf: (threadId) =>
+      codeThreads.find((thread) => String(thread.id) === threadId)?.title ?? "Code",
+    changes: [
+      ...parseUnifiedDiff(MOCK_WORKING_TREE_DIFF).map(({ path }) => ({
+        path,
+        index: " ",
+        worktree: "M",
+      })),
+      { path: "docs/notes/mobile-panes.md", index: "?", worktree: "?" },
+    ],
+  });
   const codeCheckout = {
     id: CHECKOUT_ID,
     repositoryId: REPOSITORY_ID,
@@ -1481,14 +1511,93 @@ function createMockTransport(input: {
     clock,
   );
 
+  const messageQueue = createMockMessageQueue({
+    mode: "work",
+    threadId: WORK_THREAD_ID,
+    clock,
+    onSteered: (message) => {
+      const turns = workTurns.get(WORK_THREAD_ID) ?? [];
+      const running = turns.findLast((turn) => turn.status === "running");
+      if (running === undefined) return;
+      const steered = Array.isArray(running.steeredMessages) ? running.steeredMessages : [];
+      running.steeredMessages = [...steered, { ...message, steeredAt: clock.stamp() }];
+    },
+  });
+  const issues = createMockIssues(clock);
+  const automations = createMockAutomations(
+    input.hostId,
+    {
+      studioHostId: STUDIO_HOST_ID,
+      travelHostId: MACBOOK_HOST_ID,
+      providerInstanceId: PROVIDER_ID,
+      modelId: MODEL_ID,
+      projects: projectBootstrap(clock).active,
+      codeCheckout: decodeCodeCheckoutIdentity(codeCheckout),
+      workThreadId: WORK_THREAD_ID,
+      codeThreadId: CODE_THREAD_ID,
+    },
+    clock,
+  );
+  const answerMove = createMockThreadMoves({
+    computers: [
+      { memberId: MACBOOK_HOST_ID, name: "Travel MacBook" },
+      { memberId: DEVBOX_HOST_ID, name: "Devbox" },
+    ],
+    reachable: MACBOOK_HOST_ID,
+    codeThreadIds: new Set(input.codeThreads.map((thread) => String(thread.id))),
+    workThreadIds: new Set(input.workThreads.map((thread) => String(thread.id))),
+    provider: { id: PROVIDER_ID, name: "Studio provider", model: "Balanced" },
+    project: { projectId: CODE_PROJECT_ID, bindingRevisionId: BINDING_ID },
+  });
+  const answerSharing = createMockThreadSharing({
+    clock,
+    provider: { id: PROVIDER_ID, model: MODEL_ID },
+  });
+  const goals = createMockGoals(
+    { workThreadId: WORK_THREAD_ID, codeThreadId: CODE_THREAD_ID },
+    clock,
+  );
+  const sideChats = createMockSideChats({
+    source(threadId) {
+      const held = (
+        mode: "chat" | "work" | "code",
+        threads: ReadonlyArray<ChatThread | WorkThread | CodeThread>,
+      ) => {
+        const thread = threads.find((entry) => String(entry.id) === threadId);
+        return thread === undefined
+          ? undefined
+          : { mode, title: thread.title, version: thread.version };
+      };
+      return held("chat", chatThreads) ?? held("work", workThreads) ?? held("code", codeThreads);
+    },
+    createConversation(id, title) {
+      const thread = createChatThread({
+        id,
+        title,
+        updatedAt: clock.stamp(),
+        earlier: clock.earlier,
+      });
+      chatViews.set(id, createChatView(thread, false, clock));
+    },
+    conversation: (threadId) => chatViews.get(threadId),
+    stamp: clock.stamp,
+  });
+
   let shellSettings: ShellSettingsReading = {
-    settings: { ...defaultShellSettings(), ...mockReplyDetail() },
+    settings: { ...defaultShellSettings(), ...mockReplyDetail(), threadFoldersEnabled: true },
     version: decodeAggregateVersion(1),
   };
+  const answerFolders = createMockThreadFolders({
+    clock,
+    on: () => shellSettings.settings.threadFoldersEnabled,
+    filed: { work: WORK_THREAD_ID, code: CODE_THREAD_ID },
+  });
 
   return {
     hostId: input.hostId,
     async authenticatedFetch(request) {
+      const queued = messageQueue(request);
+      if (queued !== undefined) return queued;
       if (request.method === "GET" && request.path === "/api/theme/bootstrap") {
         const preset = input.hostId === STUDIO_HOST_ID ? "moss" : "ember";
         return mockJsonResponse({
@@ -1509,6 +1618,8 @@ function createMockTransport(input: {
       // without its "?" reaches no route; the sample computer refuses it too.
       if (request.query !== undefined && request.query !== "" && !request.query.startsWith("?"))
         return new Response(null, { status: 404 });
+      const movedOrShared = answerMove(request) ?? answerSharing(request);
+      if (movedOrShared !== undefined) return mockJsonResponse(movedOrShared);
       if (request.method === "GET" && request.path === "/api/thread-next-messages") {
         const query = new URLSearchParams(request.query);
         const mode = query.get("mode");
@@ -1533,6 +1644,10 @@ function createMockTransport(input: {
       }
       const pullRequestAnswer = pullRequests(request);
       if (pullRequestAnswer !== undefined) return pullRequestAnswer;
+      const issueAnswer = issues(request);
+      if (issueAnswer !== undefined) return issueAnswer;
+      const automationAnswer = automations(request);
+      if (automationAnswer !== undefined) return automationAnswer;
       if (request.method === "GET" && request.path === "/api/agent-runs/parent-summary") {
         return mockJsonResponse(
           subagentSummary(new URLSearchParams(request.query ?? "").get("parentThreadId") ?? ""),
@@ -1621,6 +1736,9 @@ function createMockTransport(input: {
         (request.method === "POST" && request.path === "/api/provider-usage-limits/refresh")
       ) {
         return mockJsonResponse(sampleUsageLimits(clock));
+      }
+      if (request.method === "POST" && request.path === "/api/usage/local-history") {
+        return mockJsonResponse(usageHistory(String(request.body)));
       }
       if (request.method === "GET" && request.path === "/api/work/requests") {
         const threadId = new URLSearchParams(request.query ?? "").get("threadId");
@@ -1976,8 +2094,10 @@ function createMockTransport(input: {
         return mockJsonResponse(providerSnapshot(clock));
       }
       if (request.method === "GET" && request.path === "/api/projects/bootstrap") {
-        return mockJsonResponse(projectBootstrap(clock));
+        return mockJsonResponse(projects.withAdded(projectBootstrap(clock)));
       }
+      const projectAnswer = projects.answer(request, () => projectBootstrap(clock));
+      if (projectAnswer !== undefined) return projectAnswer;
       if (request.method === "GET" && request.path.endsWith("/events")) {
         return waitForAbort(request.signal);
       }
@@ -1994,6 +2114,10 @@ function createMockTransport(input: {
         return thread === undefined
           ? new Response("missing", { status: 404 })
           : mockJsonResponse({ thread, checkout: codeCheckout, lastSequence: 0 });
+      }
+      if (request.method === "POST") {
+        const git = codeGit.answer(request.path, String(request.body ?? "{}"));
+        if (git !== undefined) return mockJsonResponse(git);
       }
       if (request.method === "POST" && request.path === "/api/code/commands") {
         const command = JSON.parse(String(request.body ?? "{}")) as {
@@ -2180,15 +2304,14 @@ function createMockTransport(input: {
         }
         if (command.kind === "observe-git" && command.operationId !== undefined) {
           const diffId = globalThis.crypto.randomUUID();
-          const files = parseUnifiedDiff(MOCK_WORKING_TREE_DIFF, { retainSource: true });
+          const git = codeGit.checkout(command.threadId ?? CODE_THREAD_ID).observation();
+          const files = parseUnifiedDiff(MOCK_WORKING_TREE_DIFF, { retainSource: true }).filter(
+            (file) => git.changedPaths.includes(file.path),
+          );
           const text = files
             .filter((file) => !command.diffPaths || command.diffPaths.includes(file.path))
             .map(({ source }) => MOCK_WORKING_TREE_DIFF.slice(source?.start, source?.end))
             .join("");
-          const status = [
-            ...files.map(({ path }) => ({ path, index: " ", worktree: "M" })),
-            { path: "docs/notes/mobile-panes.md", index: "?", worktree: "?" },
-          ];
           const byteLength = new TextEncoder().encode(text).byteLength;
           codeEvidence.set(diffId, {
             contentId: diffId,
@@ -2200,14 +2323,10 @@ function createMockTransport(input: {
             kind: "git-observed",
             operationId: command.operationId,
             gitOperationId: command.gitOperationId,
-            head: codeCheckout.head,
-            stateToken: "9".repeat(64),
-            status,
-            changedPaths: status.map(({ path }) => path),
-            insertions: 6,
-            deletions: 2,
+            ...git,
+            insertions: files.reduce((sum, file) => sum + file.additions, 0),
+            deletions: files.reduce((sum, file) => sum + file.deletions, 0),
             diff: { contentId: diffId, digest: "8".repeat(64), byteLength, truncated: false },
-            remotes: [],
             upstream: null,
             worktrees: [],
           });
@@ -2469,9 +2588,14 @@ function createMockTransport(input: {
         request.path === `/api/projects/${CODE_PROJECT_ID}/environment`
       ) {
         const threadId = new URLSearchParams(request.query ?? "").get("threadId") ?? CODE_THREAD_ID;
-        return mockJsonResponse(
-          mockCodeEnvironment({ projectId: CODE_PROJECT_ID, threadId, checkoutId: CHECKOUT_ID }),
-        );
+        return mockJsonResponse({
+          ...mockCodeEnvironment({
+            projectId: CODE_PROJECT_ID,
+            threadId,
+            checkoutId: CHECKOUT_ID,
+          }),
+          ...codeGit.checkout(threadId).environment(),
+        });
       }
       if (request.method === "POST" && request.path === "/api/code/local-servers/commands") {
         const body = JSON.parse(String(request.body ?? "{}")) as {
@@ -2532,6 +2656,13 @@ function createMockTransport(input: {
           version: decodeAggregateVersion(shellSettings.version + 1),
         };
         return mockJsonResponse({ kind: "settings-replaced", ...shellSettings });
+      }
+      const folderAnswer = answerFolders(request);
+      if (folderAnswer !== undefined) return folderAnswer;
+      const goalAnswer = goals.answer(request);
+      if (goalAnswer !== undefined) return goalAnswer;
+      if (request.method === "POST" && request.path === "/api/side-chats/commands") {
+        return sideChats.command(request.body);
       }
       if (request.method === "GET" && request.path === "/api/plans") {
         return mockJsonResponse({ plan: null, history: [] });
@@ -2640,6 +2771,8 @@ export function createMobileMockScenario(
     id: CODE_RESUME_THREAD_ID,
     title: "Speed up the sync worker",
     updatedAt: hoursAgo(30),
+    // The one sample thread whose Git steps need no confirmation on the phone.
+    executionPolicy: "full-access",
   });
   const studioTransport = createMockTransport({
     hostId: STUDIO_HOST_ID,

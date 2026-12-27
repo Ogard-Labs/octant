@@ -10,7 +10,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   AUTOMATION_UI_TEST_IDS,
   automationSummaryFixture,
-} from "../automation/automationTestFixtures";
+} from "@octant/domain/automation-fixtures";
 import { EnvironmentFinishWaitPicker } from "./EnvironmentFinishWaitPicker";
 
 const THIS_THREAD = "bb000000-0000-4000-8000-000000000001";

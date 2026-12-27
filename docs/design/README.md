@@ -66,18 +66,19 @@ delivery progress.
 
 ### Data, memory, Canvas, and sync
 
-| Area                  | Owner                                                     | Read when changing                                                                                                         |
-| --------------------- | --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| Journal and replay    | [Journal, projections, and replay](journal-and-replay.md) | Storage, migrations, projections, diagnostics, replay, and restart recovery                                                |
-| Thread data           | [Thread data lifecycle](thread-data.md)                   | Taint, tool records, data retention, exports, drafts, and accepted messages                                                |
-| Memory                | [Project and person memory](memory.md)                    | Provider-owned, Project, and person memory, provenance, controls, and sync                                                 |
-| Canvas                | [Canvas](canvas.md)                                       | Canvas tool, recipes, preview, block catalogue, boards, comments, the `design` block, or the artifact library and its tags |
-| Canvas visuals        | [Canvas visuals](canvas-visuals.md)                       | Canvas charts, tables, metric blocks, mockups, designs, or the design frame kit                                            |
-| Artifact enhancements | [Artifact enhancements](artifact-enhancements.md)         | Accepted direction, looks and generator built: documents, sheets, decks, Design Studio, whiteboards, library kit           |
-| Design systems        | [Project design systems](design-systems.md)               | How a Project's `DESIGN.md` is read, listed, edited, created, given to turns, or lent to Canvas                            |
-| Canvas public links   | [Canvas public links](canvas-public-links.md)             | Public share links, their approval card, payload, terms, host records, or the share service                                |
-| Artifact replica sync | [Artifact replica sync](artifact-replica-sync.md)         | Replica entries, stores, membership, publish, pull, restore, the synced library, or store selection                        |
-| Artifact format       | [Artifact format](artifact-format.md)                     | The bytes of a bundle or a replica entry, canonical text, store keys and requests, the member listing, or the vectors      |
+| Area                     | Owner                                                     | Read when changing                                                                                                         |
+| ------------------------ | --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Journal and replay       | [Journal, projections, and replay](journal-and-replay.md) | Storage, migrations, projections, diagnostics, replay, and restart recovery                                                |
+| Thread data              | [Thread data lifecycle](thread-data.md)                   | Taint, tool records, data retention, exports, drafts, and accepted messages                                                |
+| Memory                   | [Project and person memory](memory.md)                    | Provider-owned, Project, and person memory, provenance, controls, and sync                                                 |
+| Canvas                   | [Canvas](canvas.md)                                       | Canvas tool, recipes, preview, block catalogue, boards, comments, the `design` block, or the artifact library and its tags |
+| Canvas visuals           | [Canvas visuals](canvas-visuals.md)                       | Canvas charts, tables, metric blocks, mockups, designs, or the design frame kit                                            |
+| Artifact enhancements    | [Artifact enhancements](artifact-enhancements.md)         | Accepted direction, looks and generator built: documents, sheets, decks, Design Studio, whiteboards, library kit           |
+| Design systems           | [Project design systems](design-systems.md)               | How a Project's `DESIGN.md` is read, listed, edited, created, given to turns, or lent to Canvas                            |
+| Canvas public links      | [Canvas public links](canvas-public-links.md)             | Public share links, their approval card, payload, terms, host records, or the share service                                |
+| Artifact replica sync    | [Artifact replica sync](artifact-replica-sync.md)         | Replica entries, stores, membership, publish, pull, restore, the synced library, or store selection                        |
+| Artifact format          | [Artifact format](artifact-format.md)                     | The bytes of a bundle or a replica entry, canonical text, store keys and requests, the member listing, or the vectors      |
+| Connect artifact library | [Connect artifact library](connect-artifact-library.md)   | The locked library on Octant Connect: its keys, rows of files, recovery, or deletion                                       |
 
 ### Providers, harness, and models
 

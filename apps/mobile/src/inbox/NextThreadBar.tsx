@@ -7,6 +7,7 @@ import { BAR_TEXT_SCALE } from "../navigation/stageBar";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { Icon } from "../ui/Icon";
 import { Text } from "../ui/Text";
+import { t } from "../language/translate";
 
 export const NEXT_THREAD_HEIGHT = 44;
 
@@ -69,7 +70,7 @@ export function NextThreadBar(props: {
     [colors],
   );
   const title = formatScreenshotSafeLabel(props.next.title);
-  const label = `${props.answered ? "Answered. " : ""}Next: ${title}`;
+  const label = props.answered ? t`Answered. Next: ${title}` : t`Next: ${title}`;
   return (
     <Pressable
       accessibilityLabel={label}
@@ -113,14 +114,14 @@ export function DecisionReviewHint(props: {
   const { colors } = useTheme();
   if (stack?.shown !== undefined) return null;
   const hint = props.demo
-    ? "This sample decision is read-only. Open a paired thread to answer a request."
+    ? t("This sample decision is read-only. Open a paired thread to answer a request.")
     : props.offline
-      ? "Reconnect to the computer to review this request."
+      ? t("Reconnect to the computer to review this request.")
       : props.readOnly
-        ? "This connection is read-only. Respond on the computer."
+        ? t("This connection is read-only. Respond on the computer.")
         : props.changesRequested
-          ? "Changes requested. Review the pull request."
-          : "No request is visible yet. Check this thread on the computer if it stays empty.";
+          ? t("Changes requested. Review the pull request.")
+          : t("No request is visible yet. Check this thread on the computer if it stays empty.");
   return (
     <Text
       testID="mobile-decision-hint"

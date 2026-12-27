@@ -15,8 +15,9 @@ import { nativeAppActivity, usePolledResource } from "../runtime/usePolledResour
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { Text } from "../ui/Text";
 import type { MobileStackParams } from "./routes";
+import { t } from "../language/translate";
 
-const names = { thread: "Thread", turn: "Message", diff: "Diff", design: "Design" };
+const names = { thread: t("Thread"), turn: t("Message"), diff: t("Diff"), design: t("Design") };
 
 /** Mounted inside the vault, only for a live connection to a paired computer. */
 export function PhoneContinuationNotice({
@@ -56,7 +57,7 @@ export function PhoneContinuationNotice({
     if (active.current !== transport || !nativeAppActivity.isActive()) return;
     const acceptDraft = kind === "open-with-draft" && hasDraft;
     if (acceptDraft && !mobileDraftsReady()) {
-      Alert.alert("Still restoring drafts", "Try again once your drafts are available.");
+      Alert.alert(t("Still restoring drafts"), t("Try again once your drafts are available."));
       return;
     }
     setAnswered(requestId);
@@ -67,7 +68,10 @@ export function PhoneContinuationNotice({
     if (acceptDraft && location.draftText) {
       const key = [hostKeyFingerprint, transport.hostId, target.mode, target.threadId].join(":");
       if (!acceptContinuationDraft(liveThreadDrafts, key, location.draftText))
-        Alert.alert("Your existing draft was kept", "The other draft stays on your computer.");
+        Alert.alert(
+          t("Your existing draft was kept"),
+          t("The other draft stays on your computer."),
+        );
     }
     onOpen({
       row: {
@@ -110,7 +114,7 @@ export function PhoneContinuationNotice({
               fontWeight: "600",
             }}
           >
-            Continue from {computer}
+            {t`Continue from ${computer}`}
           </Text>
           <Text
             numberOfLines={2}
@@ -145,10 +149,10 @@ export function PhoneContinuationNotice({
               >
                 <Text style={{ color: kind === "dismiss" ? colors.textSecondary : colors.accent }}>
                   {kind === "open-with-draft"
-                    ? "Open with draft"
+                    ? t("Open with draft")
                     : kind === "open"
-                      ? "Open"
-                      : "Dismiss"}
+                      ? t("Open")
+                      : t("Dismiss")}
                 </Text>
               </Pressable>
             ),

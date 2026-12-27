@@ -68,6 +68,12 @@ export function relayRoutesFor(input: {
   return routes;
 }
 
+/** A fetch over one of those ways, whose answers say which one carried them. */
+export function relayNamedFetch(route: RelayRoute, fetch: Fetch): Fetch {
+  const relay = "open" in route ? "connect" : "entrance";
+  return async (request, init) => markCarriedByRelay(await fetch(request, init), relay);
+}
+
 /**
  * What the host's private route told this device, as the address to keep:
  * undefined when the host lets no relay through for it, and also when the

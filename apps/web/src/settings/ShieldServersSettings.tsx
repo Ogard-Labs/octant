@@ -63,7 +63,7 @@ export interface ShieldServersSettingsProps {
 }
 
 export const SHIELD_SERVERS_INTRO =
-  "Agents reach these servers with your own SSH agent, or with a key Octant makes and keeps for one server. Octant never reads your key files.";
+  "Agents use your SSH agent, or a key Octant makes for one server. Your key files are never read.";
 export const SHIELD_SSH_AGENT_MISSING_NOTE =
   "No SSH agent is running for Octant, so SSH commands cannot sign in.";
 /** The profile fold's closed line: what every profile shares. */
@@ -1242,7 +1242,7 @@ export function ShieldServers(
                 <SettingRow
                   atDefault={view.localSshDiscovery !== true}
                   defaultValue="Off"
-                  description="Share unregistered SSH config aliases and local SSH readiness with agents outside Strict."
+                  description="Agents outside Strict see SSH config names you have not added."
                   focused={props.focusedSetting === "shield-servers-ssh-discovery"}
                   label="Share local SSH config with agents"
                   more="Agents also learn whether local SSH keys or 1Password SSH agent are ready so they can suggest connecting over SSH. Unregistered servers still ask before connecting."

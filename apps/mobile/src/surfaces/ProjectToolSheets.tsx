@@ -25,6 +25,7 @@ import { projectPageAddress } from "./projectToolsPresentation";
 import { TerminalScreen, type TerminalSnapshot } from "../terminal/terminalScreen";
 import { TerminalView } from "../terminal/TerminalView";
 import { createTerminalSender, type TerminalSender } from "../terminal/terminalSender";
+import { t, tShared } from "../language/translate";
 
 /**
  * The size a shell starts at before the terminal view has measured how many
@@ -322,7 +323,7 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
       <KeyboardPage style={styles.terminalBody}>
         <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
           {state.kind === "open" && state.view.runningProgram !== undefined
-            ? `Running: ${state.view.runningProgram} · ${MOBILE_COPY.projectToolsLifetime}`
+            ? t`Running: ${state.view.runningProgram} · ${MOBILE_COPY.projectToolsLifetime}`
             : MOBILE_COPY.projectToolsLifetime}
         </Text>
         {state.kind === "starting" ? <ActivityIndicator color={colors.accent} /> : null}
@@ -355,7 +356,7 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
             style={[mobileTypography.body, { color: colors.textPrimary }]}
             testID="mobile-project-terminal-refused"
           >
-            {state.message}
+            {tShared(state.message)}
           </Text>
         ) : null}
         {/* Drawn while the shell starts too, so it starts at the size that fits. */}
@@ -384,13 +385,15 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
           <View style={styles.choices}>
             {props.onRevokeBrowserGrant === undefined ? null : (
               <ToolButton
-                label="Revoke Browser access"
+                label={t("Revoke Browser access")}
                 onPress={() => {
                   const picked = String(state.terminalId);
                   void props
                     .onRevokeBrowserGrant?.(picked)
-                    .then((reply) => setNote(reply ?? "Revoked Browser access for this terminal."))
-                    .catch(() => setNote("Could not revoke Browser access."));
+                    .then((reply) =>
+                      setNote(reply ?? t("Revoked Browser access for this terminal.")),
+                    )
+                    .catch(() => setNote(t("Could not revoke Browser access.")));
                 }}
                 testID="mobile-project-terminal-revoke-browser"
               />
@@ -420,7 +423,9 @@ export function ProjectTerminalSheet(props: ProjectTerminalSheetProps) {
           </View>
         ) : null}
         {note === undefined ? null : (
-          <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>{note}</Text>
+          <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
+            {tShared(note)}
+          </Text>
         )}
       </KeyboardPage>
     </BottomSheet>
@@ -584,7 +589,7 @@ export function ProjectPageSheet(props: ProjectPageSheetProps) {
             style={[mobileTypography.body, { color: colors.textPrimary }]}
             testID="mobile-project-page-note"
           >
-            {note}
+            {tShared(note)}
           </Text>
         )}
       </ScrollView>

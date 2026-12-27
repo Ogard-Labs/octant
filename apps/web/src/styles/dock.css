@@ -164,6 +164,29 @@
   margin: var(--oct-space-2) var(--oct-space-2) var(--oct-space-3) 0;
 }
 
+/* Beside a tool the unpinned card floats over the thread, which keeps its
+   width: at the pane's trailing edge, under its header, and no lower than what
+   stands at the thread's foot. */
+.workspace-pane__environment > .floating-environment[data-placement="over"] {
+  --workspace-tool-chrome: transparent;
+
+  position: absolute;
+  z-index: var(--oct-z-overlay);
+  top: calc(var(--oct-pane-header-h) + var(--oct-space-2));
+  right: var(--oct-space-2);
+  max-width: calc(100% - 2 * var(--oct-space-2));
+  max-height: max(
+    240px,
+    calc(
+      100% - var(--oct-pane-header-h) - var(--oct-space-2) - var(--octant-side-sheet-clearance, 0px)
+    )
+  );
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
+  background: var(--octant-float);
+  box-shadow: var(--oct-shadow-float);
+}
+
 html[data-octant-increased-contrast="true"] .floating-environment {
   outline-color: var(--octant-border-strong);
 }
@@ -246,11 +269,19 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   flex: none;
 }
 
-/* The card's last row: what a person can add, then Pin and Close, the X on
-   the edge every row's last button ends on. */
-.floating-environment[data-placement="column"]:not([data-pinned="true"])
-  > .floating-environment__body {
+/* The unpinned card's last row: what a person can add, or a draft's note.
+   With neither there is no row, and the body keeps its own room below. */
+.floating-environment__body:has(
+  + .floating-environment__foot
+    > :is([data-octant-environment-foot]:not(:empty), .floating-environment__note)
+) {
   padding-bottom: 0;
+}
+
+.floating-environment__foot:not(
+  :has(> :is([data-octant-environment-foot]:not(:empty), .floating-environment__note))
+) {
+  display: none;
 }
 
 .floating-environment__foot {
@@ -258,9 +289,7 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   position: relative;
   flex: none;
   align-items: center;
-  gap: 2px;
-  padding-block: calc(var(--oct-space-3) / 2);
-  padding-inline: var(--oct-space-2) var(--floating-environment-action-inset);
+  padding: calc(var(--oct-space-3) / 2) var(--oct-space-2);
 }
 
 .floating-environment__foot::before {
@@ -290,10 +319,6 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 
 .floating-environment__body > .floating-environment__note {
   padding-inline: var(--oct-space-4);
-}
-
-.floating-environment__foot > .floating-environment__note {
-  margin-inline-end: auto;
 }
 
 .floating-environment__foot

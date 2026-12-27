@@ -10,6 +10,7 @@ import {
 import { space, typography, useTheme } from "../../design-system";
 import { ToolbarButton } from "../ui/NativeChrome";
 import { Text } from "../ui/Text";
+import { t } from "../language/translate";
 
 export function ChangedFilePager(props: {
   readonly files: ReadonlyArray<{ readonly path: string }>;
@@ -63,7 +64,7 @@ export function ChangedFilePager(props: {
         {files.length > 1 && index >= 0 ? (
           <View style={styles.steps}>
             <ToolbarButton
-              accessibilityLabel="Previous changed file"
+              accessibilityLabel={t("Previous changed file")}
               disabled={previous === undefined}
               icon="chevron-back"
               onPress={() => {
@@ -72,13 +73,13 @@ export function ChangedFilePager(props: {
               testID="mobile-pr-file-previous"
             />
             <Text
-              accessibilityLabel={`File ${index + 1} of ${files.length}, ${path}`}
+              accessibilityLabel={t`File ${index + 1} of ${files.length}, ${path}`}
               accessibilityLiveRegion="polite"
               style={[styles.position, { color: colors.textSecondary }]}
               testID="mobile-pr-file-position"
-            >{`${index + 1} of ${files.length}`}</Text>
+            >{t`${index + 1} of ${files.length}`}</Text>
             <ToolbarButton
-              accessibilityLabel="Next changed file"
+              accessibilityLabel={t("Next changed file")}
               disabled={next === undefined}
               icon="chevron-forward"
               onPress={() => {

@@ -302,7 +302,7 @@ describe("CodeSettingsView", () => {
 
     const requirement = screen.getByRole("switch", { name: "Require a Git repository" });
     expect(requirement).toBeChecked();
-    expect(screen.getByText(/in a plain folder or without a Project/)).toBeVisible();
+    expect(screen.getByText(/a thread can start without Git/)).toBeVisible();
     expect(screen.queryByRole("switch", { name: "Threads without a Project" })).toBeNull();
 
     await userEvent.setup().click(requirement);
@@ -435,7 +435,7 @@ describe("CodeSettingsView", () => {
 
     const services = screen.getByRole("switch", { name: "Language services" });
     expect(services).toBeChecked();
-    expect(screen.getByText(/from a TypeScript server that only reads the checkout/)).toBeVisible();
+    expect(screen.getByText(/from a server that only reads the checkout/)).toBeVisible();
 
     await userEvent.setup().click(services);
     expect(update).toHaveBeenLastCalledWith({
@@ -465,9 +465,7 @@ describe("CodeSettingsView", () => {
     expect(snapshotBoot).not.toBeChecked();
     // What each choice costs is on the row.
     expect(
-      screen.getByText(
-        "A saved snapshot can time out, but without one every boot is cold and takes about a minute.",
-      ),
+      screen.getByText("Without one, every boot is cold and takes about a minute."),
     ).toBeVisible();
 
     await userEvent.setup().click(snapshotBoot);

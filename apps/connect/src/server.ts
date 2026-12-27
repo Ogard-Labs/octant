@@ -8,6 +8,7 @@ import { clientAddress, networkKey, NetworkLimits, type Clock } from "./limits.t
 import { sendSmtpMail, type SendMail } from "./mail.ts";
 import { handlePages } from "./pages.ts";
 import { Panel } from "./panel.ts";
+import { Pulse } from "./pulse.ts";
 import { handlePasskeys, PASSKEY_BUCKETS } from "./passkeys.ts";
 import { Proofs } from "./proofs.ts";
 import { SignInProvider } from "./provider.ts";
@@ -69,6 +70,7 @@ export function startConnectService(
   const theAddress = () => address ?? "";
   const proofs = new Proofs(clock, theAddress);
   const tally = new Tally(clock);
+  const pulse = new Pulse(clock);
   const relay = new ConnectRelay({
     store,
     proofs,
@@ -76,6 +78,7 @@ export function startConnectService(
     carrier: { ...carrierLimits(config.accountMegabits), ...dependencies.relayLimits },
     limits: { known: config.maxSockets, ...dependencies.relayLimits },
     tally,
+    changes: (load) => pulse.beat(load),
     ...(dependencies.beatMs === undefined ? {} : { beatMs: dependencies.beatMs }),
   });
   const circles = new Circles({
@@ -172,6 +175,7 @@ export function startConnectService(
           mails: sendMail !== undefined,
           relay,
           tally,
+          pulse,
           clock,
           say: dependencies.say ?? console.log,
         });
@@ -204,6 +208,7 @@ export function startConnectService(
     store.admissions.sweep();
     relay.touch();
     relay.sweep();
+    pulse.beat(relay.use());
   }, SWEEP_MS);
 
   return {

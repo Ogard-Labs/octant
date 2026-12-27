@@ -52,6 +52,25 @@ describe("the location kept through a lock", () => {
     expect(locationAfterUnlock(saved, [{ ...host, hostKeyFingerprint: "other" }])).toBeUndefined();
   });
 
+  it("keeps an open issue by what names it, for a computer that is still paired", () => {
+    const issue = { forge: "linear", issueId: "id", identifier: "APP-31" } as const;
+    const saved = rememberLocation(
+      {
+        place: "prs",
+        pages: [
+          { name: "issue", params: { hostId: host.hostId, issue, title: "Private title" } },
+          { name: "issue", params: { hostId: "gone", issue } },
+        ],
+      },
+      [host],
+    );
+    if (!saved) throw new Error("Expected an unlock location");
+    expect(locationAfterUnlock(saved, [host])).toEqual({
+      place: "prs",
+      pages: [{ name: "issue", params: { hostId: host.hostId, issue } }],
+    });
+  });
+
   it("keeps a Settings page on a phone that has no computer yet", () => {
     const connect = { name: "settingsTopic", params: { page: { kind: "connect" } } };
     const thread = { name: "thread", params: { row: { hostId: host.hostId, threadId: "id" } } };

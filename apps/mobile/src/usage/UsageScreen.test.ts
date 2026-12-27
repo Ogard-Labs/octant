@@ -59,6 +59,8 @@ vi.mock("../../design-system", async () => ({
   ...(await import("../../design-system/theme")),
   ...(await import("../../design-system/tokens")),
 }));
+vi.mock("../ui/ChoicePill", () => ({ ChoicePill: () => null }));
+vi.mock("../ui/Icon", () => ({ Icon: () => null }));
 vi.mock("../navigation/ScreenHeader", () => ({ ScreenHeader: () => null }));
 vi.mock("../navigation/ScreenBody", () => ({
   ScreenBody: (props: { readonly children?: React.ReactNode }) => props.children ?? null,

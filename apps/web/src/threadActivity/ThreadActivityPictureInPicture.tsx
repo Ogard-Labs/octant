@@ -32,6 +32,7 @@ import { IconButton } from "../shell/IconButton";
 import { PageFavicon } from "../shell/PageFavicon";
 import { ApprovalOutsideContentNote } from "../composer/ApprovalOutsideContentNote";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantTooltip } from "../ui/base/OctantTooltip";
 import { computerUseApproveLabel } from "../computerUse/computerUseApprovalCopy";
 
 /** How often the desktop app's own picture of the page is refreshed while the Browser PiP shows. */
@@ -52,21 +53,15 @@ export interface ThreadBrowserPage {
 }
 
 /**
- * Where the thread's own Browser card stands when it is not in the floating
- * stack: at the foot of the pinned Environment column with the page cards, or
- * nowhere, because the page that holds the thread's session has a card of its
- * own.
- */
-export type SharedBrowserCardPlace = "dock" | "none" | undefined;
-
-/**
- * The cards of the thread's other Browser pages, and the place all its Browser
- * cards stand in. They load with the first Browser card. Until then, and for
- * good where they cannot load, the thread's own card floats alone.
+ * The Browser cards' stack: the thread's own card and one for each other page,
+ * one of them in front, and the place they stand in. It loads with the first
+ * Browser card. Until then, and for good where it cannot load, the thread's
+ * own card floats alone.
  */
 const ThreadBrowserCards = lazyOr<ThreadBrowserCardsProps>(
   () => import("./ThreadBrowserCards").then((module) => module.ThreadBrowserCards),
-  () => null,
+  ({ controls, sharedCard }) =>
+    sharedCard === undefined ? null : <BrowserPictureInPictureCard {...sharedCard} {...controls} />,
 );
 
 export type DesktopPageCapture = NonNullable<OctantHostBridge["captureBrowserSurfacePreview"]>;
@@ -81,17 +76,16 @@ export const NO_DESKTOP_PICTURE: DesktopPicture = { picture: undefined, answered
 
 export interface ThreadActivityPictureInPictureProps {
   /**
-   * Whether this thread's Browser is already on screen (a pane, the side panel,
-   * or the bottom panel). A picture-in-picture card of a page the person can
-   * already see would repeat it, so none is rendered and no pictures are polled
-   * while this is true.
+   * Whether this thread's Browser is already within reach on screen: shown by a
+   * pane or the bottom panel, or a tab of the open side panel. A
+   * picture-in-picture card would repeat it, so none is rendered and no
+   * pictures are polled while this is true.
    */
   readonly browserVisible?: boolean;
   /**
-   * The pages of this thread's Browser in the side panel, while the panel is
-   * not showing that Browser. Each page that lives in a context of its own
-   * gets a card of its own. Absent while the panel shows the Browser: its
-   * pages are then on screen or a press away in its page row.
+   * The pages of this thread's Browser in the side panel, while that panel is
+   * hidden. Each page that lives in a context of its own has a card in
+   * the stack. Absent while the panel is on screen, where they are a press away.
    */
   readonly browserPages?: ReadonlyArray<ThreadBrowserPage>;
   readonly browserClient?: BrowserAutomationClient;
@@ -126,13 +120,13 @@ export interface ThreadActivityPictureInPictureProps {
  * existing exact-thread clients, while Browser actions route through the
  * shell's reveal callbacks.
  *
- * When a thread has a live Browser session and its Browser tab is out of sight,
+ * When a thread has a live Browser session and its side panel is hidden,
  * a compact floating picture-in-picture card shows a live preview with open,
  * collapse, and dismiss controls. Every other page of the thread's Browser has
- * a card of its own while the side panel does not show the Browser. Computer
+ * a card behind it, a press away. Computer
  * Use keeps its approval and live status card in the same floating stack
- * without overlapping Browser previews. Where the Environment is pinned as a
- * column of this thread's pane, the Browser cards stand at its foot instead.
+ * without overlapping Browser previews. Where Environment stands beside the
+ * thread in this pane, the Browser cards stand at the foot of its column.
  */
 export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPictureProps) {
   const [computerSession, setComputerSession] = useState<ComputerUseSessionView>();
@@ -140,19 +134,16 @@ export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPic
   const [browserCollapsed, setBrowserCollapsed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [desktopPicture, setDesktopPicture] = useState<DesktopPicture>(NO_DESKTOP_PICTURE);
-  // The floating stack, and where the arrangement of Browser cards has put
-  // the thread's own card instead of it.
   const [stack, setStack] = useState<HTMLDivElement | null>(null);
-  const [sharedCardPlace, setSharedCardPlace] = useState<SharedBrowserCardPlace>();
+  // Whether the thread's own card is the one in front of the Browser cards.
+  const [sharedCardDrawn, setSharedCardDrawn] = useState(true);
   const activityGeneration = useRef(0);
   const threadKey = String(props.threadId);
   const browserInSight = props.browserVisible === true;
   const liveBrowserDismissed = useLiveBrowserCardDismissed(threadKey);
   const browserRestoreRevision = useBrowserCardRestoreRevision(threadKey);
-  // The thread's own card is not drawn where the page that holds the session
-  // has a card of its own, so this read then takes no picture.
-  const sharedCardDrawn = sharedCardPlace !== "none";
 
+  // Behind another page's card nothing shows its picture, so none is taken.
   const wantsBrowserPicture =
     !browserInSight &&
     sharedCardDrawn &&
@@ -285,13 +276,13 @@ export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPic
     props.enabled !== false &&
     currentBrowserSnapshot !== undefined &&
     browserSessionContext !== undefined;
-  const showBrowserPreview =
+  const browserCardAvailable =
     hasLiveBrowser &&
     !browserInSight &&
     !browserDismissed &&
-    sharedCardDrawn &&
     currentBrowserSnapshot !== undefined &&
     browserPageDrawn(currentBrowserSnapshot);
+  const showBrowserPreview = browserCardAvailable && sharedCardDrawn;
 
   const previousBrowserKey = useRef(
     browserSessionContext === undefined ? undefined : `${threadKey}:${browserSessionContext}`,
@@ -312,8 +303,12 @@ export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPic
 
   const capture = props.hostBridge?.captureBrowserSurfacePreview;
   const previewIntervalMs = props.previewIntervalMs;
+  // A card that comes to the front again shows its last picture until the next.
+  useEffect(
+    () => setDesktopPicture(NO_DESKTOP_PICTURE),
+    [browserCardAvailable, browserSessionContext, capture, threadKey],
+  );
   useEffect(() => {
-    setDesktopPicture(NO_DESKTOP_PICTURE);
     if (
       !showBrowserPreview ||
       browserCollapsed ||
@@ -526,23 +521,16 @@ export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPic
   );
 
   const sharedCard =
-    !showBrowserPreview || currentBrowserSnapshot === undefined ? null : (
-      <BrowserPictureInPictureCard
-        collapsed={browserCollapsed}
-        desktopPicture={desktopPicture.picture}
-        desktopAnswered={capture === undefined || desktopPicture.answered}
-        onCollapse={() => setBrowserCollapsed(true)}
-        onDismiss={dismissBrowserPreview}
-        onExpand={() => setBrowserCollapsed(false)}
-        {...(props.onShowBrowser === undefined ? {} : { onOpen: props.onShowBrowser })}
-        snapshot={currentBrowserSnapshot}
-      />
-    );
-  // Any Browser card brings the arrangement: it adds a card for each page
-  // that lives in a context of its own, and moves the cards into the pinned
-  // Environment column.
+    !browserCardAvailable || currentBrowserSnapshot === undefined
+      ? undefined
+      : {
+          desktopAnswered: capture === undefined || desktopPicture.answered,
+          desktopPicture: desktopPicture.picture,
+          ...(props.onShowBrowser === undefined ? {} : { onOpen: props.onShowBrowser }),
+          snapshot: currentBrowserSnapshot,
+        };
   const browserCards =
-    sharedCard !== null || (props.enabled !== false && props.browserPages !== undefined);
+    sharedCard !== undefined || (props.enabled !== false && props.browserPages !== undefined);
 
   const presentation = useMemo(
     () => ({
@@ -559,12 +547,17 @@ export function ThreadActivityPictureInPicture(props: ThreadActivityPictureInPic
         {hasComputerUse || browserCards ? (
           <div className="thread-activity-pip-stack" ref={setStack}>
             {computerUsePreview}
-            {sharedCardPlace === "dock" ? null : sharedCard}
             {browserCards ? (
               <ThreadBrowserCards
                 computerUse={hasComputerUse}
+                controls={{
+                  collapsed: browserCollapsed,
+                  onCollapse: () => setBrowserCollapsed(true),
+                  onDismiss: dismissBrowserPreview,
+                  onExpand: () => setBrowserCollapsed(false),
+                }}
                 frame={props}
-                onSharedCardPlace={setSharedCardPlace}
+                onSharedCardDrawn={setSharedCardDrawn}
                 sessionContext={browserSessionContext}
                 sharedCard={sharedCard}
                 stack={stack}
@@ -661,14 +654,27 @@ export function browserPageDrawn(snapshot: BrowserAutomationSnapshot): boolean {
   return url === undefined || !/^(?:about:blank|chrome-error:)/.test(url);
 }
 
-export function BrowserPictureInPictureCard(props: {
+/** What folds and dismisses the Browser cards: the one in front answers for them all. */
+export interface BrowserCardControls {
   readonly collapsed: boolean;
-  readonly desktopAnswered: boolean;
-  readonly desktopPicture: string | undefined;
   readonly onCollapse: () => void;
   readonly onDismiss: () => void;
   readonly onExpand: () => void;
+}
+
+/** What the thread's own Browser card shows. */
+export interface SharedBrowserCard {
+  readonly desktopAnswered: boolean;
+  readonly desktopPicture: string | undefined;
   readonly onOpen?: () => void;
+  readonly snapshot: BrowserAutomationSnapshot;
+}
+
+export interface BrowserPictureInPictureCardProps extends BrowserCardControls, SharedBrowserCard {
+  /** Which of several cards this is, and what brings the next one to the front. */
+  readonly deck?:
+    | { readonly count: number; readonly onNext: () => void; readonly position: number }
+    | undefined;
   /**
    * A page of the side panel's Browser, as its pane last named it. The person
    * browses a native page without the host seeing the new title or address,
@@ -676,8 +682,10 @@ export function BrowserPictureInPictureCard(props: {
    * the card is one of several and is named for its page.
    */
   readonly page?: { readonly host: string | undefined; readonly title: string | undefined };
-  readonly snapshot: BrowserAutomationSnapshot;
-}) {
+}
+
+export function BrowserPictureInPictureCard(props: BrowserPictureInPictureCardProps) {
+  const deck = props.deck;
   const activeListedContext = props.snapshot.contexts?.find((entry) =>
     isActiveBrowserContextState(entry.context.state),
   );
@@ -727,6 +735,9 @@ export function BrowserPictureInPictureCard(props: {
             />
             <PageFavicon src={observation?.faviconDataUrl} />
             <span className="thread-activity-pip__pill-label">{title}</span>
+            {deck === undefined ? null : (
+              <span className="thread-activity-pip__browser-meta">+{deck.count - 1}</span>
+            )}
             <Eye aria-hidden="true" className="thread-activity-pip__pill-icon" size={16} />
           </OctantButton>
           <span className="thread-activity-pip__header-actions">
@@ -773,6 +784,7 @@ export function BrowserPictureInPictureCard(props: {
       aria-label={label}
       className="thread-activity-pip thread-activity-pip--browser"
       data-activity-kind="browser"
+      data-deck={deck === undefined ? undefined : Math.min(deck.count, 3)}
       role="group"
     >
       <section
@@ -795,6 +807,20 @@ export function BrowserPictureInPictureCard(props: {
             </span>
           </span>
           <span className="thread-activity-pip__header-actions">
+            {deck === undefined ? null : (
+              <OctantTooltip label="Next page">
+                <OctantButton
+                  aria-label={`Next page, ${deck.position} of ${deck.count} is in front`}
+                  className="thread-activity-pip__next"
+                  onClick={deck.onNext}
+                  size="sm"
+                  type="button"
+                  variant="ghost"
+                >
+                  {deck.position}/{deck.count}
+                </OctantButton>
+              </OctantTooltip>
+            )}
             {props.onOpen === undefined ? null : (
               <IconButton icon={PanelRight} label="Open in side panel" onClick={props.onOpen} />
             )}

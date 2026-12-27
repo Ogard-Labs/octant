@@ -6,6 +6,7 @@ import {
   type TodoCommand,
   type TodoListView,
 } from "@octant/contracts/todos";
+import { t } from "../language/translate";
 
 export interface MobileTodoQuickAddDraft {
   readonly id: string;
@@ -71,9 +72,9 @@ export function mobileTodoDetail(
     ...(todo.state !== "open"
       ? []
       : options.unlinked === true
-        ? ["Thread started, not linked"]
+        ? [t("Thread started, not linked")]
         : todo.threads.length > 0
-          ? ["Started"]
+          ? [t("Started")]
           : []),
   ];
   return parts.length === 0 ? undefined : parts.join(" · ");

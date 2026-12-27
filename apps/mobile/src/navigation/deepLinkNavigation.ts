@@ -4,6 +4,7 @@ import {
   type MobileDeepLinkTarget,
   type MobileComputersDeepLinkTarget,
 } from "../notifications/deepLinks";
+import { t } from "../language/translate";
 
 /**
  * Resolve a deep-link URL into an inbox row the navigator can open.
@@ -49,17 +50,18 @@ export function inboxRowFromDeepLinkTarget(
     hostId: target.hostId,
     threadId: target.threadId,
     mode,
-    title: "Thread",
+    title: t("Thread"),
     status: "active",
     freshness: PLACEHOLDER_FRESHNESS,
   };
 }
 
 // Defined here because the shared copy file is owned elsewhere in this change.
-export const DEEP_LINK_HOST_NOT_PAIRED = "That computer isn't paired on this phone.";
+export const DEEP_LINK_HOST_NOT_PAIRED = t("That computer isn't paired on this phone.");
 
-export const DEEP_LINK_HOSTS_UNREADABLE =
-  "Couldn't read the computers paired on this phone, so that link wasn't opened.";
+export const DEEP_LINK_HOSTS_UNREADABLE = t(
+  "Couldn't read the computers paired on this phone, so that link wasn't opened.",
+);
 
 /**
  * A link to a computer this phone never paired would open a thread screen that

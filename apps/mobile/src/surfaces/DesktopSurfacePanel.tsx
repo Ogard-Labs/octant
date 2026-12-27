@@ -31,6 +31,7 @@ import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { Icon } from "../ui/Icon";
 import { Text, TextInput } from "../ui/Text";
 import { drawnScreenIn } from "./simulatorSurfacePresentation";
+import { t, tShared } from "../language/translate";
 
 export interface DesktopSurfacePanelProps {
   readonly transport: MobileRemoteTransport;
@@ -85,12 +86,12 @@ function formatUsdCents(cents: number): string {
 
 function formatRemainingTtl(expiresAt: string): string {
   const ms = Date.parse(expiresAt) - Date.now();
-  if (Number.isNaN(ms) || ms <= 0) return "Expiring";
+  if (Number.isNaN(ms) || ms <= 0) return t("Expiring");
   const minutes = Math.ceil(ms / 60_000);
-  if (minutes < 60) return `${String(minutes)}m left`;
+  if (minutes < 60) return t`${String(minutes)}m left`;
   const hours = Math.floor(minutes / 60);
   const rem = minutes % 60;
-  return rem === 0 ? `${String(hours)}h left` : `${String(hours)}h ${String(rem)}m left`;
+  return rem === 0 ? t`${String(hours)}h left` : t`${String(hours)}h ${String(rem)}m left`;
 }
 
 function leaseLabel(
@@ -110,46 +111,46 @@ function leaseStateLabel(state: DesktopLease["state"]): string {
   switch (state) {
     case "requested":
     case "provisioning":
-      return "Starting…";
+      return t("Starting…");
     case "ready":
-      return "Ready";
+      return t("Ready");
     case "releasing":
-      return "Ending…";
+      return t("Ending…");
     case "released":
-      return "Ended";
+      return t("Ended");
     case "release-failed":
-      return "Release failed";
+      return t("Release failed");
     case "refused":
-      return "Refused";
+      return t("Refused");
     case "failed":
-      return "Failed";
+      return t("Failed");
   }
 }
 
 function refusalCopy(reason: string): string {
   switch (reason) {
     case "no-provider-configured":
-      return "Configure a desktop provider in Project settings on your computer first.";
+      return t("Configure a desktop provider in Project settings on your computer first.");
     case "provider-disabled":
-      return "This desktop provider is disabled on the host.";
+      return t("This desktop provider is disabled on the host.");
     case "provider-unavailable":
-      return "The desktop provider is not available right now.";
+      return t("The desktop provider is not available right now.");
     case "needs-setup":
-      return "Finish setting up this desktop provider on the host.";
+      return t("Finish setting up this desktop provider on the host.");
     case "not-permitted":
-      return "This session cannot operate this thread's desktop.";
+      return t("This session cannot operate this thread's desktop.");
     case "spend-cap-unset":
-      return "Set a monthly desktop spend cap on the host before starting a billed desktop.";
+      return t("Set a monthly desktop spend cap on the host before starting a billed desktop.");
     case "spend-cap-reached":
-      return "The monthly desktop spend cap has been reached.";
+      return t("The monthly desktop spend cap has been reached.");
     case "session-readable":
-      return "This desktop's screen cannot be viewed safely over its current route.";
+      return t("This desktop's screen cannot be viewed safely over its current route.");
     case "view-limit":
-      return "Too many desktop views are already open for this lease.";
+      return t("Too many desktop views are already open for this lease.");
     case "view-ended":
-      return "The desktop view closed. Reopen it to keep watching.";
+      return t("The desktop view closed. Reopen it to keep watching.");
     default:
-      return "The host refused this desktop request.";
+      return t("The host refused this desktop request.");
   }
 }
 
@@ -265,7 +266,7 @@ export function DesktopSurfacePanel(props: DesktopSurfacePanelProps) {
         setNotice(refusalCopy(answer.reason));
       }
     } catch {
-      if (mountedRef.current) setNotice("This computer could not be reached.");
+      if (mountedRef.current) setNotice(t("This computer could not be reached."));
     } finally {
       if (mountedRef.current) setLoading(false);
     }
@@ -334,7 +335,7 @@ export function DesktopSurfacePanel(props: DesktopSurfacePanelProps) {
         }
       })
       .catch(() => {
-        if (active && mountedRef.current) setNotice("Could not open the desktop view.");
+        if (active && mountedRef.current) setNotice(t("Could not open the desktop view."));
       });
     return () => {
       active = false;
@@ -396,7 +397,7 @@ export function DesktopSurfacePanel(props: DesktopSurfacePanelProps) {
         setChosenLeaseId(String(answer.lease.leaseId));
       }
     } catch {
-      if (mountedRef.current) setNotice("This computer could not be reached.");
+      if (mountedRef.current) setNotice(t("This computer could not be reached."));
     } finally {
       if (mountedRef.current) setBusyAction(undefined);
       void refresh();
@@ -425,14 +426,14 @@ export function DesktopSurfacePanel(props: DesktopSurfacePanelProps) {
       const estimate =
         start.spend === undefined
           ? ""
-          : ` Estimated up to ${formatUsdCents(start.spend.estimateUsdCents)}.`;
+          : t` Estimated up to ${formatUsdCents(start.spend.estimateUsdCents)}.`;
       const where = start.machine?.displayName ?? start.provider.displayName;
       Alert.alert(
-        start.asks === "billed" ? "Start billed desktop?" : "Start remote desktop?",
-        `Start a disposable desktop on ${where}?${estimate}`,
+        start.asks === "billed" ? t("Start billed desktop?") : t("Start remote desktop?"),
+        t`Start a disposable desktop on ${where}?${estimate}`,
         [
-          { text: "Cancel", style: "cancel" },
-          { text: "Start desktop", onPress: executeStart },
+          { text: t("Cancel"), style: "cancel" },
+          { text: t("Start desktop"), onPress: executeStart },
         ],
       );
       return;
@@ -442,12 +443,12 @@ export function DesktopSurfacePanel(props: DesktopSurfacePanelProps) {
 
   const confirmRelease = (lease: DesktopLease) => {
     Alert.alert(
-      "Release desktop?",
-      "This ends the disposable desktop and discards anything not saved back to the thread.",
+      t("Release desktop?"),
+      t("This ends the disposable desktop and discards anything not saved back to the thread."),
       [
-        { text: "Cancel", style: "cancel" },
+        { text: t("Cancel"), style: "cancel" },
         {
-          text: "Release",
+          text: t("Release"),
           style: "destructive",
           onPress: () =>
             void runAction("release", { kind: "release", threadId, leaseId: lease.leaseId }),
@@ -478,7 +479,7 @@ export function DesktopSurfacePanel(props: DesktopSurfacePanelProps) {
         event: { kind: "pointer", action: "up", button: "left", x, y },
       });
     } catch {
-      if (mountedRef.current) setNotice("Could not send tap to desktop.");
+      if (mountedRef.current) setNotice(t("Could not send tap to desktop."));
     }
   };
 
@@ -495,7 +496,7 @@ export function DesktopSurfacePanel(props: DesktopSurfacePanelProps) {
         event: { kind: "text", text: trimmed },
       });
     } catch {
-      if (mountedRef.current) setNotice("Could not send text to desktop.");
+      if (mountedRef.current) setNotice(t("Could not send text to desktop."));
     }
   };
 
@@ -517,7 +518,7 @@ export function DesktopSurfacePanel(props: DesktopSurfacePanelProps) {
         event: { kind: "key", action: "up", key },
       });
     } catch {
-      if (mountedRef.current) setNotice("Could not send key to desktop.");
+      if (mountedRef.current) setNotice(t("Could not send key to desktop."));
     }
   };
 
@@ -654,19 +655,19 @@ export function DesktopSurfacePanel(props: DesktopSurfacePanelProps) {
         <View style={styles.headerMeta}>
           <Text style={styles.title}>
             {selectedLease === undefined
-              ? "Disposable desktop"
+              ? t("Disposable desktop")
               : leaseLabel(selectedLease, providers)}
           </Text>
           <Text style={styles.subtitle}>
             {selectedLease === undefined
               ? overview?.start.status === "refused"
                 ? refusalCopy(overview.start.reason)
-                : "No desktop running for this thread."
+                : t("No desktop running for this thread.")
               : `${leaseStateLabel(selectedLease.state)}${
                   selectedLease.state === "ready"
                     ? ` · ${formatRemainingTtl(selectedLease.expiresAt)}`
                     : ""
-                }${!interactive ? " · Watching only" : ""}`}
+                }${!interactive ? t(" · Watching only") : ""}`}
           </Text>
         </View>
         {loading || busyAction !== undefined ? (
@@ -692,7 +693,7 @@ export function DesktopSurfacePanel(props: DesktopSurfacePanelProps) {
                 testID={`mobile-desktop-lease-${String(index)}`}
               >
                 <Text style={styles.leaseChipLabel}>
-                  {`Desktop ${String(index + 1)} · ${leaseStateLabel(lease.state)}`}
+                  {t`Desktop ${String(index + 1)} · ${leaseStateLabel(lease.state)}`}
                 </Text>
               </Pressable>
             );
@@ -712,7 +713,7 @@ export function DesktopSurfacePanel(props: DesktopSurfacePanelProps) {
       >
         {frameUri !== undefined && isReady ? (
           <Pressable
-            accessibilityLabel="Disposable desktop screen"
+            accessibilityLabel={t("Disposable desktop screen")}
             onPress={(event) => void handleStageTap(event)}
             style={styles.frame}
             testID="mobile-desktop-frame-press"
@@ -740,16 +741,16 @@ export function DesktopSurfacePanel(props: DesktopSurfacePanelProps) {
             <Icon color={colors.textTertiary} name="desktop-outline" size={28} />
             <Text style={styles.emptyText}>
               {loading
-                ? "Checking disposable desktops…"
+                ? t("Checking disposable desktops…")
                 : selectedLease === undefined
                   ? canStart
-                    ? "Start a disposable desktop to watch and interact here."
+                    ? t("Start a disposable desktop to watch and interact here.")
                     : overview?.start.status === "refused"
                       ? refusalCopy(overview.start.reason)
-                      : "No disposable desktop is active for this thread."
+                      : t("No disposable desktop is active for this thread.")
                   : selectedLease.state === "ready"
-                    ? "Waiting for the first desktop frame…"
-                    : `Desktop is ${leaseStateLabel(selectedLease.state).toLowerCase()}.`}
+                    ? t("Waiting for the first desktop frame…")
+                    : t`Desktop is ${leaseStateLabel(selectedLease.state).toLowerCase()}.`}
             </Text>
           </View>
         )}
@@ -764,7 +765,7 @@ export function DesktopSurfacePanel(props: DesktopSurfacePanelProps) {
             style={[styles.actionButton, styles.primaryButton]}
             testID="mobile-desktop-start"
           >
-            <Text style={[styles.actionLabel, styles.primaryLabel]}>Start desktop</Text>
+            <Text style={[styles.actionLabel, styles.primaryLabel]}>{t("Start desktop")}</Text>
           </Pressable>
         ) : null}
         {interactive && isReady && selectedLease !== undefined ? (
@@ -783,7 +784,7 @@ export function DesktopSurfacePanel(props: DesktopSurfacePanelProps) {
               style={styles.actionButton}
               testID="mobile-desktop-extend"
             >
-              <Text style={styles.actionLabel}>Extend +30m</Text>
+              <Text style={styles.actionLabel}>{t("Extend +30m")}</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -792,7 +793,7 @@ export function DesktopSurfacePanel(props: DesktopSurfacePanelProps) {
               style={styles.actionButton}
               testID="mobile-desktop-release"
             >
-              <Text style={[styles.actionLabel, styles.dangerLabel]}>Release</Text>
+              <Text style={[styles.actionLabel, styles.dangerLabel]}>{t("Release")}</Text>
             </Pressable>
           </>
         ) : null}
@@ -810,7 +811,7 @@ export function DesktopSurfacePanel(props: DesktopSurfacePanelProps) {
             style={styles.actionButton}
             testID="mobile-desktop-retry-release"
           >
-            <Text style={[styles.actionLabel, styles.dangerLabel]}>Retry release</Text>
+            <Text style={[styles.actionLabel, styles.dangerLabel]}>{t("Retry release")}</Text>
           </Pressable>
         ) : null}
       </View>
@@ -819,10 +820,10 @@ export function DesktopSurfacePanel(props: DesktopSurfacePanelProps) {
         <>
           <View style={styles.inputRow}>
             <TextInput
-              accessibilityLabel="Type into disposable desktop"
+              accessibilityLabel={t("Type into disposable desktop")}
               onChangeText={setTypedText}
               onSubmitEditing={() => void sendTypedText()}
-              placeholder="Type text into desktop…"
+              placeholder={t("Type text into desktop…")}
               placeholderTextColor={colors.textTertiary}
               returnKeyType="send"
               style={styles.textInput}
@@ -836,11 +837,11 @@ export function DesktopSurfacePanel(props: DesktopSurfacePanelProps) {
               style={styles.actionButton}
               testID="mobile-desktop-text-send"
             >
-              <Text style={styles.actionLabel}>Send</Text>
+              <Text style={styles.actionLabel}>{t("Send")}</Text>
             </Pressable>
           </View>
           <View style={styles.actionsRow}>
-            {(["Enter", "Escape", "Backspace", "Tab"] as const).map((keyName) => (
+            {([t("Enter"), t("Escape"), t("Backspace"), t("Tab")] as const).map((keyName) => (
               <Pressable
                 accessibilityRole="button"
                 key={keyName}
@@ -857,7 +858,7 @@ export function DesktopSurfacePanel(props: DesktopSurfacePanelProps) {
 
       {notice === undefined ? null : (
         <Text accessibilityLiveRegion="polite" style={styles.notice} testID="mobile-desktop-notice">
-          {notice}
+          {tShared(notice)}
         </Text>
       )}
     </View>

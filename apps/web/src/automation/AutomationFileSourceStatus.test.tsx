@@ -10,7 +10,10 @@ import {
   useAutomationCenterController,
   type AutomationCenterController,
 } from "./useAutomationCenterController";
-import { automationDefinitionFixture, automationSummaryFixture } from "./automationTestFixtures";
+import {
+  automationDefinitionFixture,
+  automationSummaryFixture,
+} from "@octant/domain/automation-fixtures";
 
 const definition = automationDefinitionFixture({
   trigger: {

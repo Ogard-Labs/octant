@@ -63,7 +63,7 @@ import { ProjectMark } from "./ProjectMark";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import { OctantContextMenu } from "../ui/base/OctantContextMenu";
-import { RAIL_PROJECT_LIMIT } from "../shell/SidebarRail";
+import { RAIL_FULL_REASON, RAIL_PROJECT_LIMIT } from "../shell/SidebarRail";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
 import { OctantField, OctantFieldLabel } from "../ui/base/OctantField";
@@ -157,7 +157,11 @@ import {
   SIDEBAR_THREAD_STATUS_ORDER,
   tallySidebarProjectStatus,
 } from "@octant/domain/sidebar-thread-status-policy";
-import { THREAD_STATUS_PRESENTATION, type StatusTone } from "@octant/theme/status-presentation";
+import {
+  ASK_PRESENTATION,
+  THREAD_STATUS_PRESENTATION,
+  type StatusTone,
+} from "@octant/theme/status-presentation";
 import {
   groupThreadsByProject,
   nestFollowUpThreads,
@@ -182,6 +186,7 @@ import {
   sidebarRowShowsComputer,
   sidebarThreadRowLabel,
   similarTitles,
+  type SidebarThreadRowState,
 } from "./SidebarThreadRowContent";
 import { threadRowMenuIsEmpty, type ThreadRowActions } from "./ThreadRowMenu";
 import {
@@ -288,6 +293,23 @@ const GROUP_TONE: Readonly<Record<string, StatusTone>> = {
   [FINISHED_GROUP_ID]: THREAD_STATUS_PRESENTATION.unread.tone,
 };
 
+/**
+ * What a row says of its state under a heading that already says it. A finished
+ * row leaves the word and its mark to the heading and keeps its age; one that
+ * needs the person says what it asks for instead. The spoken name says it all.
+ */
+function stateUnderHeading(
+  state: SidebarThreadRowState | undefined,
+  heading: string | undefined,
+  asks: "approval" | "user-input" | undefined,
+): SidebarThreadRowState | undefined {
+  if (state?.status === "unread" && heading === FINISHED_GROUP_ID) return undefined;
+  if (state?.status === "attention" && heading === NEEDS_YOU_GROUP_ID) {
+    return { ...state, word: ASK_PRESENTATION[asks ?? "approval"].label };
+  }
+  return state;
+}
+
 /** Thread rows a Project or the Chats group shows before folding behind Show more. */
 const SIDEBAR_THREAD_LIMIT = 8;
 type ProjectSort = "manual" | "updated" | "name";
@@ -324,9 +346,6 @@ function CodeProjectViewGlyph(props: {
  * read as data loss.
  */
 const FILTERED_THREADS_EMPTY_MESSAGE = "No threads match. Nothing was deleted. Clear the filters.";
-
-/** Why Pin to rail is disabled once the rail holds as many Projects as it draws. */
-const RAIL_FULL_REASON = `The rail holds ${RAIL_PROJECT_LIMIT} Projects`;
 
 const PROJECT_SORT_ITEMS: ReadonlyArray<OctantMenuItem> = [
   {
@@ -2265,7 +2284,7 @@ function ActivityThreadList(props: {
               // by a drag aimed at a pane that ended over the list, or by one
               // dropped back where it started.
               {...(group.id === PINNED_GROUP_ID ? { inPinnedGroup: true } : {})}
-              {...(group.id === FINISHED_GROUP_ID ? { underFinished: true } : {})}
+              {...(group.unheaded === true ? {} : { headedBy: group.id })}
               actions={commands}
               isOpen={openThreadSet?.has(projectThreadRowKey(thread)) === true}
               key={projectThreadRowKey(thread)}
@@ -2348,8 +2367,8 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
   /** Another thread in the list starts with the same two words. */
   readonly similarTitle?: boolean;
   readonly thread: SidebarActivityThread;
-  /** The row stands under the Finished heading, which says the word for it. */
-  readonly underFinished?: boolean;
+  /** The heading the row stands under, which says a state for every row below it. */
+  readonly headedBy?: string;
 }) {
   const shows = useSidebarRowProperties();
   const layout = useSidebarRowLayout();
@@ -2429,12 +2448,7 @@ const ActivityThreadButton = memo(function ActivityThreadButton(props: {
         now,
       })
     : NO_THREAD_ROW_STATE;
-  // Under the Finished heading a finished row leaves the word and its mark to
-  // the heading and keeps its age. Its spoken name still says it.
-  const shownState =
-    props.underFinished === true && rowState.state?.status === "unread"
-      ? undefined
-      : rowState.state;
+  const shownState = stateUnderHeading(rowState.state, props.headedBy, props.thread.awaitingKind);
   const workingLine = useWorkingRowLine(
     props.thread,
     showsLiveStep && rowState.state?.status === "working",

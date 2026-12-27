@@ -10,6 +10,7 @@ import { space, typography, useTheme } from "../../design-system";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { Text } from "../ui/Text";
+import { t } from "../language/translate";
 
 interface SearchAnswer {
   readonly text: string;
@@ -127,9 +128,9 @@ export function SearchProgress({
   if (!pending && !unavailable.length && !truncated) return null;
   const count = total - pending - unavailable.length;
   const parts = [
-    pending ? "Searching messages…" : undefined,
-    total > 1 || unavailable.length ? `${count} of ${total} searched` : undefined,
-    truncated ? "More matches available. Narrow your search." : undefined,
+    pending ? t("Searching messages…") : undefined,
+    total > 1 || unavailable.length ? t`${count} of ${total} searched` : undefined,
+    truncated ? t("More matches available. Narrow your search.") : undefined,
   ].filter(Boolean);
   return (
     <View style={styles.container}>
@@ -149,9 +150,9 @@ export function SearchProgress({
           testID={`mobile-search-retry-${id}`}
         >
           <Text style={[styles.text, { color: colors.textSecondary, flex: 1 }]}>
-            {formatScreenshotSafeLabel(label(id))} · Unavailable
+            {t`${formatScreenshotSafeLabel(label(id))} · Unavailable`}
           </Text>
-          <Text style={[styles.text, { color: colors.accent }]}>Retry</Text>
+          <Text style={[styles.text, { color: colors.accent }]}>{t("Retry")}</Text>
         </Pressable>
       ))}
     </View>

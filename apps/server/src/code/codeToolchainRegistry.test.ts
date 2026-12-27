@@ -1,5 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { chmodSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  realpathSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -50,6 +57,79 @@ function baseSettings(overrides: Partial<CodeSettings> = {}): CodeSettings {
 }
 
 describe("CodeToolchainRegistry", () => {
+  it.skipIf(process.platform === "win32")(
+    "binds the Mac Python preset approval to the adapter and its interpreter",
+    async () => {
+      const root = await makeTempDir();
+      const python = join(root, "python3.14");
+      const first = makeExecutable(root, "runtime");
+      const second = makeExecutable(root, "replacement");
+      symlinkSync(first, python);
+      const adapter = makeExecutable(root, "debugpy-adapter", `#!${python}\n`);
+      const registry = new CodeToolchainRegistry({
+        platform: "darwin",
+        settings: () => undefined,
+        env: () => ({ PATH: root }),
+      });
+      const [before] = registry.debugAdapterComponents();
+      expect(await before?.executable()).toBe(adapter);
+      expect(before?.launchCommand?.(40123).executable).toBe(python);
+      expect(before?.args).toEqual([]);
+
+      // A new symlink target with identical bytes can select a different Python installation.
+      unlinkSync(python);
+      symlinkSync(second, python);
+      expect(await before?.executable()).toBeUndefined();
+      const [moved] = registry.debugAdapterComponents();
+      expect(moved?.packageState.packageDigest).not.toBe(before?.packageState.packageDigest);
+      writeFileSync(second, "#!/bin/sh\nexit 1\n");
+      expect(await moved?.executable()).toBeUndefined();
+      const [changed] = registry.debugAdapterComponents();
+      expect(changed?.packageState.packageDigest).not.toBe(moved?.packageState.packageDigest);
+      unlinkSync(python);
+      expect(registry.debugAdapterComponents()).toEqual([]);
+      expect(
+        registry.inventory().debugAdapters.find((item) => item.id === "python-debugpy")?.available,
+      ).toBe(false);
+    },
+  );
+
+  it("leaves Linux presets, custom adapters, and non-Python launchers alone", async () => {
+    const root = await makeTempDir();
+    const python = makeExecutable(root, "python");
+    const executablePath = makeExecutable(root, "debugpy-adapter", `#!${python}\n`);
+    const registry = (platform: NodeJS.Platform, settings?: CodeSettings) =>
+      new CodeToolchainRegistry({
+        platform,
+        settings: () => settings,
+        env: () => ({ PATH: root }),
+      });
+    expect(registry("linux").debugAdapterComponents()[0]?.launchCommand).toBeUndefined();
+    const [preset] = registry("darwin").debugAdapterComponents();
+    if (preset === undefined) throw new Error("Missing Python preset");
+    const settings = baseSettings({
+      codeToolchains: {
+        disabledPresetIds: ["python-debugpy"],
+        customDebugAdapters: [
+          {
+            id: randomUUID(),
+            displayName: "Custom",
+            executablePath,
+            args: ["--stdio"],
+            declaration: preset.declaration,
+            enabled: true,
+          },
+        ],
+      },
+    });
+    const [custom] = registry("darwin", settings).debugAdapterComponents();
+    expect(custom?.launchCommand).toBeUndefined();
+    expect(custom?.args).toEqual(["--stdio"]);
+    writeFileSync(executablePath, "#!/usr/bin/env python3\n");
+    expect(registry("darwin").debugAdapterComponents()[0]?.launchCommand).toBeUndefined();
+    expect(await preset.executable()).toBeUndefined();
+  });
+
   it("detects built-in LSP and DAP presets on absolute host PATH only and ignores relative PATH entries or non-executable files", async () => {
     const root = await makeTempDir();
     const binDir = join(root, "bin");

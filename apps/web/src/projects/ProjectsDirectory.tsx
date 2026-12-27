@@ -1,13 +1,14 @@
 import "../styles/projects-directory.css";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
 import type { ProjectAvailability, ProjectId, ProjectSummary } from "@octant/contracts/projects";
-import { Folder, FolderPlus, PanelLeft, Plus, Search } from "../ui/icons";
+import { Folder, FolderPlus, PanelLeft, Pin, PinOff, Plus, Search } from "../ui/icons";
 import { useDeferredValue, useId, useState } from "react";
 import { homeRelativePath, shortFolderPath } from "../lib/homeRelativePath";
 import { absoluteTimeFormatter, relativeTimeLabel } from "../lib/relativeTime";
 import { useMinuteTick } from "../polling/useMinuteTick";
+import { RAIL_FULL_REASON, RAIL_PROJECT_LIMIT } from "../shell/SidebarRail";
 import { Surface, SurfaceHeader } from "../surface/SurfaceHeader";
-import { OctantButton } from "../ui/base/OctantButton";
+import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { ProjectMark } from "./ProjectMark";
 import { NO_PROJECT_WORK, type ProjectWork } from "./projectThreadCounts";
@@ -25,7 +26,16 @@ export interface ProjectsDirectoryProps {
   readonly onDismiss?: () => void;
   readonly onOpenProject: (project: ProjectSummary) => void;
   readonly projects: ReadonlyArray<ProjectSummary>;
+  /** Pinning a Project to the icon rail from its card. Absent in a window that draws no rail. */
+  readonly railPins?: ProjectCardRailPins;
   readonly selectedProjectId?: ProjectId;
+}
+
+export interface ProjectCardRailPins {
+  readonly pinnedIds: ReadonlySet<string>;
+  /** The Projects the rail can draw a tile for; the others' cards offer no pin. */
+  readonly pinnableIds: ReadonlySet<string>;
+  readonly onChange: (projectId: ProjectId, pinned: boolean) => void;
 }
 
 export function ProjectsDirectory(props: ProjectsDirectoryProps) {
@@ -137,6 +147,7 @@ export function ProjectsDirectory(props: ProjectsDirectoryProps) {
               now={now}
               onOpen={() => props.onOpenProject(project)}
               project={project}
+              railPins={props.railPins}
               selected={String(project.id) === String(props.selectedProjectId)}
               status={projectStatus(project, props.availabilityByProject?.get(project.id))}
               work={
@@ -162,9 +173,11 @@ function ProjectCard(props: {
   readonly work: ProjectWork | undefined;
   readonly selected: boolean;
   readonly now: number;
+  readonly railPins: ProjectCardRailPins | undefined;
   readonly onOpen: () => void;
 }) {
   const { project, status, work } = props;
+  const railPins = props.railPins?.pinnableIds.has(String(project.id)) ? props.railPins : undefined;
   const describedBy = useId();
   const root = project.type === "chat" ? undefined : project.binding.canonicalRoot;
   return (
@@ -235,7 +248,39 @@ function ProjectCard(props: {
           )}
         </span>
       </OctantButton>
+      {railPins === undefined ? null : <RailPinButton project={project} railPins={railPins} />}
     </li>
+  );
+}
+
+/**
+ * Pins the card's Project to the icon rail, whose tile opens the Project's
+ * conversation. It stands beside the card's own button, not inside it, so a
+ * press pins and never opens the Project.
+ */
+function RailPinButton(props: {
+  readonly project: ProjectSummary;
+  readonly railPins: ProjectCardRailPins;
+}) {
+  const { project, railPins } = props;
+  const pinned = railPins.pinnedIds.has(String(project.id));
+  // Held back rather than disabled, so the pointer and the keyboard still
+  // reach the reason.
+  const railFull = !pinned && railPins.pinnedIds.size >= RAIL_PROJECT_LIMIT;
+  const Icon = pinned ? PinOff : Pin;
+  return (
+    <OctantIconButton
+      {...(railFull ? { "aria-disabled": true } : {})}
+      className="project-card__pin"
+      label={pinned ? `Unpin ${project.name} from rail` : `Pin ${project.name} to rail`}
+      onClick={() => {
+        if (!railFull) railPins.onChange(project.id, !pinned);
+      }}
+      title={railFull ? RAIL_FULL_REASON : pinned ? "Unpin from rail" : "Pin to rail"}
+      type="button"
+    >
+      <Icon aria-hidden="true" size={16} />
+    </OctantIconButton>
   );
 }
 

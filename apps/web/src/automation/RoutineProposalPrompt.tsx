@@ -18,8 +18,8 @@ import {
   automationMissedRunPolicyLabel,
   automationModeLabel,
   formatAutomationInstant,
-} from "./automationCenterModel";
-import { routineScheduleLabel, threadWaitPhrase } from "./routinePresentation";
+} from "@octant/domain/automation-center-model";
+import { routineScheduleLabel, threadWaitPhrase } from "@octant/domain/routine-presentation";
 
 const ACTIVE_PROPOSAL_POLL_MS = 500;
 const IDLE_PROPOSAL_POLL_MS = 5_000;

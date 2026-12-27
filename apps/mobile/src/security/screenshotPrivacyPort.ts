@@ -1,4 +1,5 @@
 import type { ScreenshotPrivacyMode } from "@octant/domain";
+import { t } from "../language/translate";
 
 /**
  * What the platform's capture protection keeps Octant's content out of.
@@ -47,7 +48,9 @@ export function createUnavailableScreenshotPrivacyPort(
 
 export function describeScreenshotProtection(coverage: ScreenshotProtectionCoverage): string {
   if (coverage === "screenshots-recording-and-recents") {
-    return "Screenshots, screen recordings, and the recents preview show no Octant content.";
+    return t("Screenshots, screen recordings, and the recents preview show no Octant content.");
   }
-  return "The app switcher and a recorded or mirrored screen show no Octant content. iOS cannot block a screenshot, so avoid taking one of sensitive thread content.";
+  return t(
+    "The app switcher and a recorded or mirrored screen show no Octant content. iOS cannot block a screenshot, so avoid taking one of sensitive thread content.",
+  );
 }

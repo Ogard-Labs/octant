@@ -6,7 +6,13 @@ import {
 } from "@octant/client-runtime";
 import type { RemotePushDeliveryItemV1, RemotePushNotificationKind } from "@octant/contracts";
 import { TASK_UPDATE_TITLE } from "@octant/domain/push-notification-policy";
+import {
+  formatEnableRefusal,
+  hostDeliveryBlock,
+  type EnablePhoneNotificationsRefusalReason,
+} from "../notifications/enablePhoneNotifications";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
+import { t, tShared } from "../language/translate";
 
 export interface RecentNotificationHostNotice {
   readonly hostId: string;
@@ -38,13 +44,13 @@ export interface RecentNotificationsSnapshot {
 }
 
 const KIND_LABELS: Readonly<Record<RemotePushNotificationKind, string>> = {
-  "approval-needed": "Approval needed",
-  waiting: "Waiting for you",
-  failure: "Thread failed",
-  completion: "Thread completed",
+  "approval-needed": t("Approval needed"),
+  waiting: t("Waiting for you"),
+  failure: t("Thread failed"),
+  completion: t("Thread completed"),
 };
 
-export const RECENT_NOTIFICATION_UNAVAILABLE_TITLE = "No longer available";
+export const RECENT_NOTIFICATION_UNAVAILABLE_TITLE = t("No longer available");
 
 export function recentNotificationKindLabel(kind: RemotePushNotificationKind): string {
   return KIND_LABELS[kind];
@@ -55,6 +61,8 @@ export interface RecentNotificationHostInput {
   readonly hostLabel: string;
   readonly deliveries: ReadonlyArray<RemotePushDeliveryItemV1>;
   readonly state: "loaded" | "push-unavailable" | "stale-or-unreachable" | "update-host";
+  /** What stands between a computer that cannot send and this phone. */
+  readonly blocked?: EnablePhoneNotificationsRefusalReason;
 }
 
 /**
@@ -81,21 +89,21 @@ export function buildRecentNotificationsSnapshot(input: {
         hostId: host.hostId,
         hostLabel: host.hostLabel,
         kind: "push-unavailable",
-        message: `${host.hostLabel} cannot send phone notifications right now.`,
+        message: formatEnableRefusal(host.blocked ?? "host-push-off", host.hostLabel),
       });
     } else if (host.state === "stale-or-unreachable") {
       notices.push({
         hostId: host.hostId,
         hostLabel: host.hostLabel,
         kind: "stale-or-unreachable",
-        message: `${host.hostLabel} could not be reached for recent notifications.`,
+        message: t`${host.hostLabel} could not be reached for recent notifications.`,
       });
     } else if (host.state === "update-host") {
       notices.push({
         hostId: host.hostId,
         hostLabel: host.hostLabel,
         kind: "update-host",
-        message: `Update Octant on ${host.hostLabel} to see recent notifications.`,
+        message: t`Update Octant on ${host.hostLabel} to see recent notifications.`,
       });
     }
 
@@ -108,7 +116,7 @@ export function buildRecentNotificationsSnapshot(input: {
         threadId: delivery.threadId,
         kind: delivery.kind,
         kindLabel: delivery.taskUpdate
-          ? TASK_UPDATE_TITLE[delivery.taskUpdate]
+          ? tShared(TASK_UPDATE_TITLE[delivery.taskUpdate])
           : recentNotificationKindLabel(delivery.kind),
         title:
           matched === undefined
@@ -133,6 +141,7 @@ export function buildRecentNotificationsSnapshot(input: {
 export async function fetchAllHostsRecentNotifications(input: {
   readonly hosts: ReadonlyArray<{ readonly hostId: string; readonly label: string }>;
   readonly transports: ReadonlyArray<MobileRemoteTransport>;
+  readonly platform: "ios" | "android";
 }): Promise<ReadonlyArray<RecentNotificationHostInput>> {
   const transportByHost = new Map(
     input.transports.map((transport) => [transport.hostId, transport]),
@@ -169,13 +178,15 @@ export async function fetchAllHostsRecentNotifications(input: {
           state: "stale-or-unreachable",
         };
       }
-      const pushUnavailable =
-        statusResult.status === "ready" && statusResult.push.status === "unavailable";
+      const blocked =
+        statusResult.status === "ready"
+          ? hostDeliveryBlock(statusResult, input.platform)
+          : undefined;
       return {
         hostId: host.hostId,
         hostLabel: host.label,
         deliveries: deliveriesResult.deliveries,
-        state: pushUnavailable ? "push-unavailable" : "loaded",
+        ...(blocked === undefined ? { state: "loaded" } : { state: "push-unavailable", blocked }),
       };
     }),
   );
@@ -186,11 +197,11 @@ export function formatNotificationAge(recordedAt: string, nowMs: number = Date.n
   const thenMs = Date.parse(recordedAt);
   if (!Number.isFinite(thenMs)) return "";
   const deltaSeconds = Math.max(0, Math.floor((nowMs - thenMs) / 1_000));
-  if (deltaSeconds < 60) return "Just now";
+  if (deltaSeconds < 60) return t("Just now");
   const minutes = Math.floor(deltaSeconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
+  if (minutes < 60) return t`${minutes}m ago`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
+  if (hours < 24) return t`${hours}h ago`;
   const days = Math.floor(hours / 24);
-  return `${days}d ago`;
+  return t`${days}d ago`;
 }

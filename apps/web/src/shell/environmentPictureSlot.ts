@@ -2,9 +2,9 @@ import { useSyncExternalStore } from "react";
 
 /**
  * Where a thread's Browser picture-in-picture cards dock: a place at the foot
- * of the Environment card, offered only while that card is pinned and stands
- * as a column of the focused thread's pane. The card hands the place over when
- * it mounts. The thread pane draws its cards into it when the place stands in
+ * of Environment's column, offered while Environment stands beside the focused
+ * thread in its pane, pinned or not. The card hands the place over when it
+ * mounts. The thread pane draws its cards into it when the place stands in
  * that pane, and floats them over the thread otherwise. Like the card's own
  * host (`environmentCardHost.ts`) this is a place in the page, not shared
  * state: the Environment is drawn by the dock and the cards by the thread.
@@ -17,7 +17,7 @@ function changed(): void {
 }
 
 /**
- * The pinned Environment card's ref callback for the place. Its cleanup lets go
+ * Environment's ref callback for the place. Its cleanup lets go
  * only of its own element: a card mounting in another pane may hold the place
  * already.
  */
@@ -39,7 +39,7 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-/** The place the pinned Environment column offers, else null. */
+/** The place Environment's column offers, else null. */
 export function useEnvironmentPictureSlot(): HTMLElement | null {
   return useSyncExternalStore(
     subscribe,

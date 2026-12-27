@@ -7,7 +7,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AutomationCenter, type AutomationCenterProps } from "./AutomationCenter";
-import type { AutomationEditorCatalog } from "./automationCenterModel";
+import type { AutomationEditorCatalog } from "@octant/domain/automation-center-model";
 import {
   AUTOMATION_UI_TEST_IDS,
   AUTOMATION_UI_TEST_NOW,
@@ -15,7 +15,7 @@ import {
   automationDefinitionFixture,
   automationRunFixture,
   automationSummaryFixture,
-} from "./automationTestFixtures";
+} from "@octant/domain/automation-fixtures";
 import { workflowRunFixture } from "./workflows/workflowTestFixtures";
 
 const workDraft = automationWorkDraftFixture();

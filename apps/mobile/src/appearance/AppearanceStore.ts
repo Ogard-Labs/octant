@@ -1,5 +1,6 @@
 import type { MobileThreadArrangement } from "../inbox/threadArrangement";
 import type { ExpoSecureStringStorage } from "@octant/client-runtime";
+import type { TurnSendPreference } from "@octant/client-runtime/thread-queue-rules";
 import { PHONE_LIMIT, shippedMobilePlaces, type Destination } from "../navigation/places";
 import { SIDEBAR_MAX, SIDEBAR_MIN } from "../navigation/columns";
 import {
@@ -78,6 +79,10 @@ export interface AppearanceLook {
 export const READING_SPEEDS = [0.75, 1, 1.25, 1.5, 2] as const;
 export type ReadingSpeed = (typeof READING_SPEEDS)[number];
 
+/** Shares of the usual size, from smallest to largest. Code and the terminal go further. */
+export const INTERFACE_TEXT_SIZES = [0.85, 0.9, 1, 1.1, 1.2, 1.35, 1.5] as const;
+export const CODE_TEXT_SIZES = [0.75, 0.85, 1, 1.15, 1.3, 1.5, 1.75, 2] as const;
+
 /** How the app behaves on this device; each is absent until the person changes it. */
 export interface GeneralPreferences {
   /** The screen stays on while a thread the person has open is working. */
@@ -85,6 +90,12 @@ export interface GeneralPreferences {
   readonly vibrationOff?: boolean;
   /** How fast a reply is read aloud; absent is the voice's own pace. */
   readonly readingSpeed?: ReadingSpeed;
+  /** What Send does while a turn runs; absent steers, as on the computer. */
+  readonly whileTurnRuns?: TurnSendPreference;
+  /** Each over the system's own text size; absent is the usual size. */
+  readonly interfaceTextSize?: number;
+  readonly codeTextSize?: number;
+  readonly terminalTextSize?: number;
 }
 
 export interface AppearancePreferences extends GeneralPreferences {
@@ -340,7 +351,9 @@ export function parseAppearancePreferences(raw: string | null): AppearancePrefer
     // A device that stored the retired Activity arrangement opens the list,
     // and the next save writes the list in its place.
     const threadArrangement: MobileThreadArrangement =
-      record.threadArrangement === "projects" ? "projects" : "status";
+      record.threadArrangement === "projects" || record.threadArrangement === "folders"
+        ? record.threadArrangement
+        : "status";
     const threadDensity: ThreadDensity =
       record.threadDensity === "compact" || record.threadDensity === "spacious"
         ? record.threadDensity
@@ -350,6 +363,10 @@ export function parseAppearancePreferences(raw: string | null): AppearancePrefer
       ? activitySections.filter((key) => hidden.includes(key))
       : [];
     const readingSpeed = READING_SPEEDS.find((speed) => speed === record.readingSpeed);
+    const size = (steps: ReadonlyArray<number>, key: string) => {
+      const kept = steps.find((step) => step === record[key]);
+      return kept === undefined || kept === 1 ? {} : { [key]: kept };
+    };
     const navigation = parseNavigation(record.navigation);
     const customThemes = parseCustomThemes(record.customThemes);
     const activeCustomThemeId =
@@ -363,6 +380,10 @@ export function parseAppearancePreferences(raw: string | null): AppearancePrefer
       ...(record.keepScreenOn === true ? { keepScreenOn: true } : {}),
       ...(record.vibrationOff === true ? { vibrationOff: true } : {}),
       ...(readingSpeed === undefined || readingSpeed === 1 ? {} : { readingSpeed }),
+      ...(record.whileTurnRuns === "queue" ? { whileTurnRuns: "queue" as const } : {}),
+      ...size(INTERFACE_TEXT_SIZES, "interfaceTextSize"),
+      ...size(CODE_TEXT_SIZES, "codeTextSize"),
+      ...size(CODE_TEXT_SIZES, "terminalTextSize"),
       threadArrangement,
       threadDensity,
       effect: parseEffect(record.effect),
@@ -475,6 +496,10 @@ export function createAppearanceStore(
       keepScreenOn: prefs.keepScreenOn,
       vibrationOff: prefs.vibrationOff,
       readingSpeed: prefs.readingSpeed,
+      whileTurnRuns: prefs.whileTurnRuns,
+      interfaceTextSize: prefs.interfaceTextSize,
+      codeTextSize: prefs.codeTextSize,
+      terminalTextSize: prefs.terminalTextSize,
       picture: prefs.picture,
       effect: prefs.effect,
       colorSchemePreference: prefs.colorSchemePreference,

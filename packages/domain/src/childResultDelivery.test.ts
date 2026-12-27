@@ -70,13 +70,25 @@ describe("child result delivery", () => {
     });
   });
 
+  it("names the agent by its last slash, and stays quick on a line that never closes", () => {
+    const named = finished.replace(`(${provider}/haiku)`, "(acme/models/large)");
+    expect(parseChildResultDelivery(named)[0]).toMatchObject({
+      role: "research",
+      providerInstanceId: "acme/models",
+      modelId: "large",
+    });
+    const endless = finished.replace(`(${provider}/haiku)`, " (a".repeat(200_000));
+    expect(parseChildResultDelivery(endless)).toEqual([{ kind: "raw", text: endless }]);
+  });
+
   it("does not take an ordinary message for a delivery", () => {
     expect(isChildResultDelivery("Please summarize this.")).toBe(false);
     expect(parseChildResultDelivery("Please summarize this.")).toEqual([]);
   });
 
   it("titles a result by who ran and how it ended", () => {
-    const titles = (text: string) => parseChildResultDelivery(text).map(childResultTitle);
+    const titles = (text: string) =>
+      parseChildResultDelivery(text).map((block) => childResultTitle(block));
     expect(titles(finished)).toEqual(["Research agent finished"]);
     expect(titles(ended)).toEqual(["Implement agent failed"]);
     expect(childResultTitle({ kind: "raw", text: "cut short" })).toBe("Agent result");
@@ -113,9 +125,9 @@ describe("child result delivery", () => {
         truncated: false,
       },
     ]);
-    expect(parseChildResultDelivery(sideTaskFinished).map(childResultTitle)).toEqual([
-      "Research agent finished",
-    ]);
+    expect(
+      parseChildResultDelivery(sideTaskFinished).map((block) => childResultTitle(block)),
+    ).toEqual(["Research agent finished"]);
   });
 
   it("reads a side-task agent that ended and one whose task is the prompt alone", () => {
@@ -138,9 +150,9 @@ describe("child result delivery", () => {
         text: "The person stopped it.",
       }),
     ]);
-    expect(parseChildResultDelivery(sideTaskEnded).map(childResultTitle)).toEqual([
-      "Research agent cancelled",
-    ]);
+    expect(parseChildResultDelivery(sideTaskEnded).map((block) => childResultTitle(block))).toEqual(
+      ["Research agent cancelled"],
+    );
   });
 
   it("splits a batch that holds a side-task agent and keeps an unreadable block raw", () => {

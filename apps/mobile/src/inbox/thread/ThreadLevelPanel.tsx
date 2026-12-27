@@ -15,6 +15,7 @@ import { accessLevelName } from "@octant/domain/access-level-names";
 import { useTheme } from "../../../design-system/theme";
 import type { FullAccessWarningStore } from "../../hosts/fullAccessWarningStore";
 import { radii, space as mobileSpacing } from "../../../design-system/tokens";
+import { t, tShared } from "../../language/translate";
 
 export interface ThreadLevelPanelProps {
   /** What the host said of this session; a restricted session is shown nothing. */
@@ -63,10 +64,10 @@ export function LevelChoices(props: LevelChoicesProps) {
   const choose = async (level: PermissionMode) => {
     if (level === "full-access" && !(await props.warnings.acknowledged(props.hostId))) {
       // The system's alert, so the warning cannot be scrolled past or missed.
-      Alert.alert(accessLevelName("full-access"), MOBILE_FULL_ACCESS_WARNING, [
-        { text: "Cancel", style: "cancel" },
+      Alert.alert(tShared(accessLevelName("full-access")), MOBILE_FULL_ACCESS_WARNING, [
+        { text: t("Cancel"), style: "cancel" },
         {
-          text: "Use Full access",
+          text: t("Use Full access"),
           style: "destructive",
           onPress: () => {
             void props.warnings.acknowledge(props.hostId);
@@ -103,18 +104,18 @@ export function LevelChoices(props: LevelChoicesProps) {
         {`${props.title}: ${
           props.current === undefined
             ? (props.withoutLevelLabel ?? "")
-            : accessLevelName(props.current)
+            : tShared(accessLevelName(props.current))
         }`}
       </Text>
       {props.choices
         .filter((level) => level !== props.current)
-        .map((level) => button(level, accessLevelName(level), () => void choose(level)))}
+        .map((level) => button(level, tShared(accessLevelName(level)), () => void choose(level)))}
       {props.withoutLevelLabel === undefined || props.current === undefined
         ? null
         : button("without-level", props.withoutLevelLabel, () => void apply(undefined))}
       {message === undefined ? null : (
         <Text accessibilityLiveRegion="polite" style={{ color: colors.textSecondary }}>
-          {message}
+          {tShared(message)}
         </Text>
       )}
     </View>
@@ -137,11 +138,11 @@ export function ThreadLevelPanel(props: ThreadLevelPanelProps) {
       onChanged={props.onChanged}
       onPick={async (level) =>
         level === undefined
-          ? { status: "refused", message: "A thread always has an access level." }
+          ? { status: "refused", message: t("A thread always has an access level.") }
           : changeMobileThreadLevel({ transport, subject, level })
       }
       testID="mobile-thread-level"
-      title="Access"
+      title={t("Access")}
       warnings={props.warnings}
     />
   );

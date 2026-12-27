@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, type ReactElement } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactElement } from "react";
 import type { StyleProp, ViewStyle } from "react-native";
 import { LegendList } from "@legendapp/list/react-native";
 import { useIsFocused } from "@react-navigation/native";
@@ -7,6 +7,10 @@ import type { MobileInboxRow } from "@octant/client-runtime";
 import { GroupHeading } from "../ui/GroupHeading";
 import { ListRow } from "../ui/NativeChrome";
 import { MOBILE_COPY } from "../copy";
+import { useTheme } from "../../design-system";
+import { FolderMark } from "./FolderMark";
+import { FolderSheet } from "./FolderSheet";
+import type { PhoneFolder } from "./threadFolders";
 import { ThreadRow } from "./ThreadRow";
 import { ThreadSelectionFooter, ThreadSelectionHeader } from "./ThreadSelectionBar";
 import type { ThreadSelection } from "./useThreadSelection";
@@ -18,6 +22,7 @@ import {
   type KeptListScroll,
   type PlaceList,
 } from "../navigation/placeListState";
+import { t } from "../language/translate";
 
 /**
  * On the web the list wraps its footer in a plain block element, and a row
@@ -68,6 +73,8 @@ export function ThreadList(props: {
   const scroll = useKeptListScroll(props.kept, () => items.map((item) => item.key));
   const onScroll = usePageScroll(scroll.onScroll);
   const settleAll = useSettleAll();
+  const { colors } = useTheme();
+  const [openFolder, setOpenFolder] = useState<PhoneFolder>();
   const settleable = useSettleableRows();
   const drawn = useRef<ReactElement | undefined>(undefined);
   const renderItem = useCallback(
@@ -75,6 +82,33 @@ export function ThreadList(props: {
       const settleRows =
         item.kind === "heading" && item.settleRows !== undefined ? settleable(item.settleRows) : [];
       const settles = keys === undefined && settleRows.length >= 2;
+      if (item.kind === "heading" && item.folder !== undefined) {
+        const { folder, needsYou, working } = item.folder;
+        return (
+          <GroupHeading
+            count={item.count}
+            folded={item.folded}
+            inset={inset}
+            label={item.label}
+            mark={<FolderMark colour={folder.colour} icon={folder.icon} size={20} />}
+            more={
+              keys === undefined
+                ? { label: t`Options for ${item.label}`, onPress: () => setOpenFolder(folder) }
+                : undefined
+            }
+            // An open folder's rows each say how they stand.
+            note={
+              needsYou && item.folded
+                ? { text: t("Needs you"), tone: colors.warning }
+                : working
+                  ? { text: t("Working"), tone: colors.textSecondary }
+                  : undefined
+            }
+            onToggle={onToggleGroup === undefined ? undefined : () => onToggleGroup(item.groupId)}
+            testID={`mobile-home-group-${item.groupId}-toggle`}
+          />
+        );
+      }
       return item.kind === "heading" ? (
         <GroupHeading
           // Settle all says how many, unless it would leave some of them.
@@ -87,7 +121,7 @@ export function ThreadList(props: {
           action={
             settles && !item.folded
               ? {
-                  label: `Settle all ${settleRows.length}`,
+                  label: t`Settle all ${settleRows.length}`,
                   onPress: () => settleAll(settleRows),
                 }
               : undefined
@@ -123,6 +157,7 @@ export function ThreadList(props: {
       );
     },
     [
+      colors,
       hiddenDetails,
       hideOlderCount,
       inset,
@@ -170,6 +205,13 @@ export function ThreadList(props: {
       {selection.active ? (
         <ThreadSelectionFooter inset={inset === true} selection={selection} />
       ) : null}
+      {openFolder === undefined ? null : (
+        <FolderSheet
+          folder={openFolder}
+          key={openFolder.key}
+          onClose={() => setOpenFolder(undefined)}
+        />
+      )}
     </>
   );
   return drawn.current;

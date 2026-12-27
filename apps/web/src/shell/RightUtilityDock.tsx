@@ -12,6 +12,7 @@ import {
 import "../styles/side-panel-sheet.css";
 import { useComposerClearance } from "./useComposerClearance";
 import { useTypographyProjection } from "../theme/TypographyProvider";
+import { useEnvironmentPinned } from "./environmentPinned";
 import { PaneDockToolsContext } from "./PaneDockTools";
 import { RightUtilityDockSurface, type DockPanelControls } from "./RightUtilityDockSurface";
 import type { PageIconState } from "./PageFavicon";
@@ -159,10 +160,14 @@ export function RightUtilityDock(props: RightUtilityDockProps) {
   const columnFixed = dockColumnIsFixed(surfaces);
   const tileColumns = sheet || (props.panel.split ?? props.panel.pagePair) === undefined ? 1 : 2;
   const { minimum } = environmentWidths(useTypographyProjection("ui").fontSize);
-  // A wide workspace can show all three columns by lending some of the
-  // Browser's default width to the thread. Never borrow from another pane.
+  // Pinned, Environment is a column of the thread's own beside the panel, and
+  // a wide workspace shows all three by lending it some of the Browser's
+  // default width. Never borrow from another pane. Unpinned it floats
+  // over the thread and needs no room.
+  const pinned = useEnvironmentPinned();
   const reserve =
     inspecting &&
+    pinned &&
     !cardOnly &&
     props.primaryMinimum === undefined &&
     surfaces.some((surface) => surface !== "environment") &&

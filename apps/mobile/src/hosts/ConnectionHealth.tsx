@@ -9,11 +9,12 @@ import { ListRow, ListSection } from "../ui/NativeChrome";
 import { messageTime } from "../ui/turnTime";
 import { ConnectionDiagnosisPanel } from "./ConnectionDiagnosisPanel";
 import { hostHealthTone } from "./hostHealthTone";
+import { t, tShared } from "../language/translate";
 
 export function connectionLabel(kind: MobileHostHealthKind): string {
-  if (kind === "unauthorized") return "Access denied";
-  if (kind === "incompatible") return "Update Octant";
-  if (kind === "connecting") return "Connecting…";
+  if (kind === "unauthorized") return t("Access denied");
+  if (kind === "incompatible") return t("Update Octant");
+  if (kind === "connecting") return t("Connecting…");
   return mobileHostHealthLabel(kind);
 }
 
@@ -27,11 +28,11 @@ export function updateGuidance(status: MobileHostHealth | undefined): string | u
 // notification service accepted it, not that a banner appeared on this phone.
 async function lastThreadNotification(transport: MobileRemoteTransport): Promise<string> {
   const result = await fetchMobilePushDeliveries(transport);
-  if (result.status === "update-host") return "Update Octant on this computer";
-  if (result.status !== "loaded" || result.hostId !== transport.hostId) return "Unavailable";
+  if (result.status === "update-host") return t("Update Octant on this computer");
+  if (result.status !== "loaded" || result.hostId !== transport.hostId) return t("Unavailable");
   const last = result.deliveries[0];
-  if (last === undefined) return "None in the last 7 days";
-  const outcome = { delivered: "Sent", failed: "Failed", "rate-limited": "Rate limited" };
+  if (last === undefined) return t("None in the last 7 days");
+  const outcome = { delivered: t("Sent"), failed: t("Failed"), "rate-limited": t("Rate limited") };
   return `${outcome[last.outcome]} · ${messageTime(last.recordedAt, new Date())}`;
 }
 
@@ -55,13 +56,13 @@ function connectionNow({ status, transport: known }: ConnectionProps) {
 }
 
 const updatedAt = (readAt: number) =>
-  `Updated ${messageTime(new Date(readAt).toISOString(), new Date())}`;
+  t`Updated ${messageTime(new Date(readAt).toISOString(), new Date())}`;
 
 /** The one thing that gets a computer back that is not connected. */
 function WayBack(props: ConnectionProps & { readonly kind: MobileHostHealthKind }) {
   const { colors } = useTheme();
   const pairAgain = props.kind === "unauthorized" ? props.onPairAgain : undefined;
-  const label = pairAgain ? "Pair again" : MOBILE_COPY.settingsReconnect;
+  const label = pairAgain ? t("Pair again") : MOBILE_COPY.settingsReconnect;
   return (
     <ListRow
       accessibilityLabel={`${label} ${pairAgain ? "with" : "to"} ${props.hostLabel}`}
@@ -105,7 +106,7 @@ export function ConnectionSummary(
         testID={`mobile-settings-computer-${hostId}`}
       >
         <ListRow
-          detail={detail === "" ? undefined : detail}
+          detail={detail === "" ? undefined : tShared(detail)}
           icon="desktop-outline"
           iconTone={
             tone === "negative"
@@ -168,26 +169,30 @@ export function ConnectionHealth(
   };
   const sync =
     transport === undefined
-      ? "Unavailable"
+      ? t("Unavailable")
       : refreshing
-        ? "Updating…"
+        ? t("Updating…")
         : readAt === undefined
-          ? "No confirmed update"
+          ? t("No confirmed update")
           : updatedAt(readAt);
   return (
     <ListSection testID={`mobile-computer-health-${hostId}`}>
       <ListRow
         icon="link-outline"
         iconTone={colors.paletteTeal}
-        label="Pairing"
+        label={t("Pairing")}
         detail={
-          kind === "unauthorized" ? "Refused" : transport ? "Confirmed" : "Saved on this phone"
+          kind === "unauthorized"
+            ? t("Refused")
+            : transport
+              ? t("Confirmed")
+              : t("Saved on this phone")
         }
       />
       <ListRow
         icon="desktop-outline"
         iconTone={colors.paletteBlue}
-        label="Connection"
+        label={t("Connection")}
         detail={
           kind === "ready" && props.through !== undefined
             ? `${connectionLabel(kind)} · ${props.through}`
@@ -200,19 +205,19 @@ export function ConnectionHealth(
       <ListRow
         icon="chatbubbles-outline"
         iconTone={colors.palettePurple}
-        label="Thread sync"
+        label={t("Thread sync")}
         detail={sync}
       />
       <ListRow
         icon="notifications-outline"
         iconTone={colors.paletteOrange}
-        label="Last thread notification"
+        label={t("Last thread notification")}
         detail={
           transport === undefined || !mobileNotificationPort.available
-            ? "Unavailable"
+            ? t("Unavailable")
             : receipt?.transport === transport
-              ? receipt.detail
-              : "Checking…"
+              ? tShared(receipt.detail)
+              : t("Checking…")
         }
       />
       {transport === undefined ? (
@@ -223,7 +228,7 @@ export function ConnectionHealth(
           disabled={refreshing}
           icon="refresh-outline"
           iconTone={colors.paletteGreen}
-          label="Refresh"
+          label={t("Refresh")}
           labelTone={colors.accent}
           last
           onPress={refresh}

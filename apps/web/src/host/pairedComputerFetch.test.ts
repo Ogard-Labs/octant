@@ -1,5 +1,6 @@
 import {
   carriedByRelay,
+  hostRelayOf,
   dialledOriginOf,
   hostRouteFailuresOf,
 } from "@octant/client-runtime/host-connection-failure";
@@ -93,6 +94,8 @@ describe("a request to a computer paired through the desktop app", () => {
       true,
     );
     expect(carriedByRelay(await fetchOver(ok).fetch(`${ORIGIN}/x`))).toBe(false);
+    const named = await fetchOver({ ...ok, relayed: true, relay: "connect" }).fetch(`${ORIGIN}/x`);
+    expect(hostRelayOf(named)).toBe("connect");
     const failed = await fetchOver({
       status: "unreachable",
       message: "Octant couldn't reach that computer.",

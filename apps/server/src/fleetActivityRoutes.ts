@@ -1,5 +1,6 @@
 import {
   FLEET_OFFER_WINDOWS_MEDIA_TYPE,
+  FLEET_WAIT_KIND_HEADER,
   decodeFleetActivity,
   decodeFleetActivityFailure,
   type FleetActivity,
@@ -34,16 +35,20 @@ export function createFleetActivityRouteHandler(dependencies: FleetActivityRoute
     path: FLEET_ACTIVITY_PATH,
     noun: "Fleet activity",
     plural: "Fleet states",
-    read: async (windowId, reader, request, principal) =>
-      decodeFleetActivity(
-        await dependencies.service.list(
-          windowId,
-          reader,
-          principal,
-          reader === "local-window" &&
-            request.headers.get("accept") === FLEET_OFFER_WINDOWS_MEDIA_TYPE,
-        ),
-      ),
+    read: async (windowId, reader, request, principal) => {
+      const menuBar =
+        reader === "local-window" &&
+        request.headers.get("accept") === FLEET_OFFER_WINDOWS_MEDIA_TYPE;
+      const activity = await dependencies.service.list(windowId, reader, principal, menuBar);
+      if (menuBar && request.headers.get(FLEET_WAIT_KIND_HEADER) === "1") {
+        return decodeFleetActivity(activity);
+      }
+      // Earlier desktops strictly decode the entire roster, including each thread.
+      return decodeFleetActivity({
+        ...activity,
+        threads: activity.threads.map(({ waitKind: _kind, ...thread }) => thread),
+      });
+    },
     decodeFailure: decodeFleetActivityFailure,
     windowAuthorityStore: dependencies.windowAuthorityStore,
     ...(dependencies.now === undefined ? {} : { now: dependencies.now }),

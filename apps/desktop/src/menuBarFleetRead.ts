@@ -1,5 +1,6 @@
 import {
   FLEET_OFFER_WINDOWS_MEDIA_TYPE,
+  FLEET_WAIT_KIND_HEADER,
   decodeFleetActivity,
   type FleetActivity,
 } from "@octant/contracts/fleet-activity";
@@ -77,6 +78,7 @@ export function createMenuBarFleetReader(options: MenuBarFleetReaderOptions) {
         method: "GET",
         headers: {
           accept: FLEET_OFFER_WINDOWS_MEDIA_TYPE,
+          [FLEET_WAIT_KIND_HEADER]: "1",
           "x-octant-window-capability": authority.capability,
         },
         signal: controller.signal,

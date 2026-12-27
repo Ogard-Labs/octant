@@ -35,6 +35,7 @@ import { ScreenBody } from "../navigation/ScreenBody";
 import { SIDEBAR_ROW } from "../ui/sidebarRow";
 import { SkeletonRows } from "../ui/SkeletonRows";
 import { useMinute } from "./useMinute";
+import { t, tShared } from "../language/translate";
 
 /** What waits on the person, followed by recent notifications from every paired computer. */
 export function InboxScreen(props: {
@@ -65,7 +66,11 @@ export function InboxScreen(props: {
       return;
     }
     const token = (recentRequest.current += 1);
-    const results = await fetchAllHostsRecentNotifications({ hosts, transports });
+    const results = await fetchAllHostsRecentNotifications({
+      hosts,
+      transports,
+      platform: Platform.OS === "android" ? "android" : "ios",
+    });
     if (recentRequest.current !== token) return;
     setRecentHostInputs(results);
   }, [environment.kind, hosts, transports]);
@@ -196,7 +201,7 @@ export function InboxScreen(props: {
             props.onOpenActivity
               ? [
                   {
-                    label: "Activity across computers",
+                    label: t("Activity across computers"),
                     icon: "pulse-outline",
                     onPress: props.onOpenActivity,
                     testID: "mobile-open-activity",
@@ -220,14 +225,14 @@ export function InboxScreen(props: {
           <>
             {showRecentSection ? (
               <View testID="mobile-inbox-recent-notifications">
-                <GroupHeading inset={embedded} label="Recent notifications" />
+                <GroupHeading inset={embedded} label={t("Recent notifications")} />
                 {recent.notices.map((notice) => (
                   <Text
                     key={`${notice.hostId}:${notice.kind}`}
                     style={styles.recentNotice}
                     testID={`mobile-recent-notice-${notice.hostId}`}
                   >
-                    {notice.message}
+                    {tShared(notice.message)}
                   </Text>
                 ))}
                 {recent.rows.map((entry, index) => {

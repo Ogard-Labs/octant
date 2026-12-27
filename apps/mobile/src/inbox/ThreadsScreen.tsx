@@ -21,9 +21,13 @@ import {
   type CollectionMember,
 } from "./threadCollections";
 import { ThreadViewsSheet } from "./ThreadViewsSheet";
+import { ADD_PROJECT_COPY } from "../projects/addProjectCopy";
+import { AddProjectSheet } from "../projects/AddProjectSheet";
+import { useProjectComputers } from "../projects/useProjectComputers";
+import { useThreadFolders } from "./useThreadFolders";
 import { useThreadViews } from "./useThreadViews";
 import { ChoicePill } from "../ui/ChoicePill";
-import { ListRow, ListSection } from "../ui/NativeChrome";
+import { ListNote, ListRow, ListSection } from "../ui/NativeChrome";
 import { searchHitsBesideList, threadMatchesQuery } from "./agentsListPresentation";
 import { EmptyPlace } from "../ui/EmptyPlace";
 import { useMobileThreadActions, useMobileThreads } from "./MobileThreadsContext";
@@ -41,8 +45,9 @@ import {
   arrangeMobileThreads,
   drawsGroupHeading,
   flattenThreadGroups,
-  MOBILE_THREAD_ARRANGEMENTS,
-  THREAD_SHELVES,
+  foldsGroup,
+  shownArrangement,
+  threadArrangementChoices,
   threadRowKey,
   type ThreadListItem,
   type MobileThreadArrangement,
@@ -53,10 +58,11 @@ import { ProjectActionsSheet } from "../surfaces/ProjectActionsSheet";
 import { IncomingMoveCards } from "../surfaces/ThreadMoveRequestCards";
 import { SkeletonRows } from "../ui/SkeletonRows";
 import { useRemoteSessionStanding } from "./useRemoteSessionStanding";
+import { t, tShared } from "../language/translate";
 
 export const THREAD_ROLE_OPTIONS = [
-  { id: "all", label: "All threads" },
-  { id: "coordinators", label: "Coordinators" },
+  { id: "all", label: t("All threads") },
+  { id: "coordinators", label: t("Coordinators") },
 ] as const;
 
 /** Chat, Work and Code threads from every paired computer, in one list. */
@@ -70,6 +76,7 @@ export function ThreadsScreen(props: {
   readonly onSelectRole: (role: ThreadRoleFilter) => void;
   /** Opens To-dos from the place's bar; absent where the list has no bar of its own. */
   readonly onOpenTodos?: (() => void) | undefined;
+  readonly onOpenAutomations?: (() => void) | undefined;
   /** Opens a thread; a message search hit also names the turn to scroll to. */
   readonly onOpenThread: OpenThread;
   /** Opens the Archived page: on the phone's stack, or the iPad's stage from its sidebar. */
@@ -94,7 +101,11 @@ export function ThreadsScreen(props: {
   const { loadOlderSettled, hostLabel } = useMobileThreadActions();
   useFollowThreadList();
   const [viewsOpen, setViewsOpen] = useState(false);
+  const [addingProject, setAddingProject] = useState(false);
+  const projectComputers = useProjectComputers();
   const shared = useThreadViews();
+  const threadFolders = useThreadFolders();
+  const arrangement = shownArrangement(props.arrangement, threadFolders.on);
   const { rows, restricted, ready } = shared.focus;
   const [actionsOpen, setActionsOpen] = useState(false);
   // The place keeps these, so folding or unfolding the phone keeps them too.
@@ -138,10 +149,10 @@ export function ThreadsScreen(props: {
       new Map(
         [...shared.byHost].map(([hostId, views]) => [
           hostId,
-          views.hidden[props.arrangement === "projects" ? "projects" : "activity"],
+          views.hidden[arrangement === "projects" ? "projects" : "activity"],
         ]),
       ),
-    [shared.byHost, props.arrangement],
+    [shared.byHost, arrangement],
   );
   const filteredRows = useMemo(() => {
     if (savedUnavailable) return [];
@@ -171,18 +182,29 @@ export function ThreadsScreen(props: {
       ),
     [filteredRows, query, projectName, hostLabel],
   );
+  // Folders alone draws its empty groups, and only in the whole list.
+  const whole =
+    query.trim() === "" &&
+    !restricted &&
+    collectionId === undefined &&
+    saved === undefined &&
+    heldProject === "all" &&
+    inboxHostFilter === "all" &&
+    props.role === "all";
   // A snooze that runs out moves its thread with no word from the computer.
   const now = useMinute();
   const groups = useMemo(
     () =>
       arrangeMobileThreads({
         rows: shown,
-        arrangement: props.arrangement,
+        arrangement,
         projectName,
         isScratchProject,
+        folders: threadFolders.current,
+        whole,
         now,
       }),
-    [isScratchProject, now, projectName, props.arrangement, shown],
+    [isScratchProject, now, projectName, arrangement, shown, threadFolders, whole],
   );
   // A computer in the view may have its first matching row on a later page.
   const viewHosts = hosts
@@ -211,13 +233,14 @@ export function ThreadsScreen(props: {
           index,
           id: group.id,
           count: group.rows.length,
-          arrangement: props.arrangement,
+          arrangement,
         })
           ? formatScreenshotSafeLabel(group.label)
           : undefined,
         rows: group.rows,
         folded: folded.has(group.id),
-        foldable: THREAD_SHELVES.has(group.id),
+        foldable: foldsGroup(group),
+        folder: group.folder,
       })),
       props.selectedKey,
       olderSettled,
@@ -228,7 +251,7 @@ export function ThreadsScreen(props: {
       return [...items, { kind: "older-settled", key: "older-settled", count: olderSettled }];
     }
     return items;
-  }, [folded, groups, hasSettledGroup, olderSettled, props.arrangement, props.selectedKey]);
+  }, [folded, groups, hasSettledGroup, olderSettled, arrangement, props.selectedKey]);
   const toggleGroup = useCallback(
     (groupId: string) => {
       const next = new Set(livePlaceListState.threads.read().folded);
@@ -309,7 +332,7 @@ export function ThreadsScreen(props: {
   // the list, and the computer and Project pills fit the column on one line.
   const showRolePill =
     props.role === "coordinators" || (!embedded && rows.some((row) => row.coordinator === true));
-  const showArrangementPill = !embedded || props.arrangement !== "status";
+  const showArrangementPill = !embedded || arrangement !== "status";
   // One computer leaves nothing to choose. A filter left on a computer that is
   // gone keeps the pill, which is where it is cleared.
   const showComputerPill = hosts.length > 1 || inboxHostFilter !== "all";
@@ -386,7 +409,7 @@ export function ThreadsScreen(props: {
             ...(props.onOpenActivity
               ? [
                   {
-                    label: "Activity across computers",
+                    label: t("Activity across computers"),
                     icon: "pulse-outline" as const,
                     onPress: () => props.onOpenActivity?.(),
                     testID: "mobile-open-activity",
@@ -400,6 +423,16 @@ export function ThreadsScreen(props: {
                     icon: "checkbox-outline" as const,
                     onPress: props.onOpenTodos,
                     testID: "mobile-threads-open-todos",
+                  },
+                ]
+              : []),
+            ...(props.onOpenAutomations
+              ? [
+                  {
+                    label: MOBILE_SCREEN_TITLES.automations,
+                    icon: "calendar-outline" as const,
+                    onPress: props.onOpenAutomations,
+                    testID: "mobile-threads-open-automations",
                   },
                 ]
               : []),
@@ -431,17 +464,17 @@ export function ThreadsScreen(props: {
               <ListRow
                 label={
                   shared.focus.active === "urgent"
-                    ? "Urgent only"
+                    ? t("Urgent only")
                     : shared.focus.active === "work"
-                      ? "Work focus"
-                      : "Personal focus"
+                      ? t("Work focus")
+                      : t("Personal focus")
                 }
                 detail={
-                  shared.focus.error ??
+                  tShared(shared.focus.error) ??
                   (shared.focus.collection
                     ? formatScreenshotSafeLabel(shared.focus.collection.name)
                     : shared.focus.collectionId
-                      ? "Collection unavailable"
+                      ? t("Collection unavailable")
                       : undefined)
                 }
                 inset={embedded}
@@ -476,7 +509,7 @@ export function ThreadsScreen(props: {
               )}
               <IconButton
                 name="options-outline"
-                accessibilityLabel="Thread views and details"
+                accessibilityLabel={t("Thread views and details")}
                 size={34}
                 onPress={() => {
                   setViewsOpen(true);
@@ -533,7 +566,7 @@ export function ThreadsScreen(props: {
                           id: "saved",
                           label: active
                             ? formatScreenshotSafeLabel(active.name)
-                            : "Filter unavailable",
+                            : t("Filter unavailable"),
                         },
                       ]
                     : []),
@@ -542,7 +575,7 @@ export function ThreadsScreen(props: {
                     label: formatScreenshotSafeLabel(c.name),
                   })),
                   ...(collectionId && !collection
-                    ? [{ id: collectionId, label: "Collection unavailable" }]
+                    ? [{ id: collectionId, label: t("Collection unavailable") }]
                     : []),
                   ...offeredProjects.map((entry) => ({
                     id: `${entry.hostId}:${entry.projectId}`,
@@ -553,6 +586,15 @@ export function ThreadsScreen(props: {
                   collectionId ?? (saved && saved.hostId === inboxHostFilter ? "saved" : projectId)
                 }
                 testID="mobile-threads-filter-project"
+                action={
+                  projectComputers.length === 0
+                    ? undefined
+                    : {
+                        label: ADD_PROJECT_COPY.addProject,
+                        icon: "add",
+                        onPress: () => setAddingProject(true),
+                      }
+                }
                 title={MOBILE_COPY.projects}
               />
               {showRolePill ? (
@@ -562,14 +604,14 @@ export function ThreadsScreen(props: {
                   options={THREAD_ROLE_OPTIONS}
                   selected={props.role}
                   testID="mobile-threads-role"
-                  title="Role"
+                  title={t("Role")}
                 />
               ) : null}
               {showArrangementPill ? (
                 <ChoicePill
                   onSelect={props.onSelectArrangement}
-                  options={MOBILE_THREAD_ARRANGEMENTS}
-                  selected={props.arrangement}
+                  options={threadArrangementChoices(threadFolders.on)}
+                  selected={arrangement}
                   testID="mobile-home-arrangement"
                   title={MOBILE_COPY.arrangement}
                 />
@@ -577,8 +619,8 @@ export function ThreadsScreen(props: {
             </ScrollView>
             {collectionMissing ? (
               <ListRow
-                label={collection ? "Some views are unavailable" : "Collection unavailable"}
-                detail="Choose another view or reconnect the computer."
+                label={collection ? t("Some views are unavailable") : t("Collection unavailable")}
+                detail={t("Choose another view or reconnect the computer.")}
                 inset={embedded}
                 onPress={() => setViewsOpen(true)}
                 last
@@ -589,10 +631,18 @@ export function ThreadsScreen(props: {
                 icon="pulse-outline"
                 accessory="chevron"
                 inset={embedded}
-                label={collection || active ? "View activity" : "Project overview"}
+                label={collection || active ? t("View activity") : t("Project overview")}
                 last
                 onPress={() => props.onOpenActivity?.(overviewId)}
                 testID="mobile-threads-project-overview"
+              />
+            ) : null}
+            {arrangement === "folders" && threadFolders.current.folders.length === 0 ? (
+              <ListNote
+                icon="folder-outline"
+                last
+                testID="mobile-threads-first-folder"
+                text={t("Hold a thread and choose Move to folder to make your first folder.")}
               />
             ) : null}
             <AwayRecap onOpenThread={props.onOpenThread} />
@@ -617,7 +667,7 @@ export function ThreadsScreen(props: {
               search={search}
               label={(id) =>
                 !hiddenDetails.has(id) || hiddenDetails.get(id)?.includes("computer")
-                  ? "Computer"
+                  ? t("Computer")
                   : hostLabel(id)
               }
             />
@@ -730,7 +780,7 @@ export function ThreadsScreen(props: {
       <ThreadViewsSheet
         visible={viewsOpen}
         shared={shared}
-        arrangement={props.arrangement}
+        arrangement={arrangement}
         onSelectArrangement={props.onSelectArrangement}
         project={heldProject}
         role={props.role}
@@ -749,6 +799,22 @@ export function ThreadsScreen(props: {
           });
           setViewsOpen(false);
         }}
+      />
+      <AddProjectSheet
+        computers={projectComputers}
+        onClose={() => setAddingProject(false)}
+        onOpen={({ hostId, projectId: added }) => {
+          if (inboxHostFilter !== "all") setInboxHostFilter(hostId);
+          onSelectRole("all");
+          keep({
+            search: "",
+            saved: undefined,
+            collectionId: undefined,
+            project: { hostId, projectId: added },
+          });
+        }}
+        startsOn={inboxHostFilter}
+        visible={addingProject}
       />
       <ThreadUndo />
       {canRunSelectedProjectActions &&

@@ -255,10 +255,14 @@ to the directory. Neither view adds a second sidebar. Other destinations
 replace the directory while preserving the underlying Project selection.
 
 **Pinning Projects to the rail.** A Project can be pinned to the icon rail from
-its row menu in the sidebar (Pin to rail, then Unpin from rail) or unpinned from
-the context menu of its tile (the context-menu key or Shift+F10 opens it from the
-keyboard). A pinned Project is a tile after Projects and More, under the rail's last
-divider, in the order it was pinned, in the rail beside the sidebar and in the
+its row menu in the sidebar or its card on the Projects page (Pin to rail, then
+Unpin from rail), or unpinned from the context menu of its tile (the context-menu
+key or Shift+F10 opens it from the keyboard). The card's pin stands beside the
+card's own button, so pressing it leaves the page open. It shows with the pointer
+or the keyboard on the card, and always on a touch screen. It is absent where the
+rail would draw no tile: an archived Project, a Project of a mode that is off, and
+a window without the rail. A pinned Project is a tile after Projects and More,
+under the rail's last divider, in the order it was pinned, in the rail beside the sidebar and in the
 collapsed rail, where it stands at the same height; it shows the Project's icon or its initial, is named in the
 label beside the rail, and is current while that Project is the open one.
 A pinned Code Project always opens its conversation and preserves the remembered
@@ -267,7 +271,7 @@ collapsed rail the automatic list follows them and fills
 what is left of six Project tiles without repeating a pinned one; the rail draws no more
 than six pinned tiles, so a long list of pins never pushes the account face out
 of the window; once six Projects are pinned, Pin to rail in another
-Project's menu is disabled with the reason "The rail holds 6 Projects" and
+Project's menu or on its card is held back with the reason "The rail holds 6 Projects" and
 Unpin from rail stays available, and pins saved beyond six are kept, and the Projects page still lists every Project. Pins
 are the shell setting `sidebarPinnedProjects`, a list of Project ids saved the
 way the sidebar destinations are; a store saved before pins decodes to none, and
@@ -370,7 +374,8 @@ reachable outside a thread; **Relink folder** and **Archive Project** (Archive o
 Chat Project) wait in a **More Project actions** menu at its right, and
 Archive keeps its confirmation. When the Project's folder is unavailable,
 **Choose new root** stays beside New thread, because it is then the remedy.
-Under the header the page has three tabs, in the page's 960px column:
+Under the header the page has three tabs, each as wide as the header, in the page's one
+column ([One column](../../DESIGN.md#page-shell)):
 
 - **Threads**, where the page opens: the Project's threads, with the Repository
   card (Folders on a Work Project) beside them, 304px wide, at 880px of page
@@ -745,9 +750,11 @@ navigation reads ([routes](host-reads-and-commands.md#sidebar-navigation-reads))
 Work bootstrap still validates Project roots, while
 the Work navigation read uses only active Work Project and thread projections plus
 in-process runtime state. Code bootstrap still observes waiting checkouts on the filesystem so a restart can
-recover them; available and unavailable checkouts are not re-probed, and the
-sidebar timer never walks the checkout tree. Hidden windows pause refreshes
-so background ticks do not contend with the next interaction.
+recover them, and so does the phone's thread list. Reading one thread does not. A window's bootstrap can be older
+than its access to the Project, so the window asks for one more when a thread opens on a checkout that still waits.
+Between two reads of one checkout the window keeps the later observation. Available and unavailable checkouts are
+not re-probed, and the sidebar timer never walks the checkout tree.
+Hidden windows pause refreshes so background ticks do not contend with the next interaction.
 
 ### Reply detail in the thread in front
 
@@ -822,8 +829,9 @@ Overview until switched). Its pane header keeps **Workers** beside
 routing…**). In a narrow pane Workers drops its word and keeps its icon and
 count, so the Project's name stays; narrower still, the switch offers only the
 view that is not open, and the Workers panel lies over the conversation. On
-Code it shows **New coordinator**, worker activity, pending decisions, the Project's reports, and a folded
-**Project brief**. The brief's
+Code it shows worker activity, pending decisions, the Project's reports, and a folded
+**Project brief**. It offers no **New coordinator**, because this conversation is the
+Project's one dedicated coordinator (maintainer decision, 2026-12-27). The brief's
 closed line says how workers start and whether they are reviewed on their own;
 opening it loads the model roles in use by name, the Project's and the
 orchestration instructions, and the Project's memory, with **Edit in
@@ -1113,26 +1121,26 @@ where a coordinator and its workers appear. Built; rendered against mocked threa
 The sidebar speaks about what a thread is doing now with one vocabulary, in
 descending strength: `working` (Working), `attention` (Needs you),
 `limited` (Limited), `failed` (Failed), `woke` (Snooze ended), `unread`
-(Finished), and `waiting` (Waiting). A row draws each as a word and its mark at the end of its
-first line, in the state's colour, with the time after it, and says it nowhere
-else on the row (maintainer decisions, 2026-12-04 and 2026-12-07; until then the
-word ended the second line and the time the first): Working
-with a spinner, Permission with a shield or Input with a question mark for
-Needs you (maintainer decision, 2026-12-23; a wait on the person is not a failure, so the alert mark is kept for
+(Finished), and `waiting` (Waiting). A row draws each as its mark and its word, which
+open its second line, with the time at that line's end, and says it nowhere
+else on the row (maintainer decisions, 2026-12-04 and 2026-12-27): Working
+with a spinner, Needs you with a shield for a permission or a question mark for a
+question (a wait on the person is not a failure, so the alert mark is kept for
 Limited), Limited, Failed with a crossed circle, Finished with a check mark,
-Waiting and Snooze ended. The time after the word is the age since the turn started,
+Waiting and Snooze ended. The time is the age since the turn started,
 since the thread last moved, or until a limit resets, and for Finished and Failed
-the plain age; with no state the line ends in the age alone. A pin, a rename
+the plain age, as it is with no state. A pin, a rename
 and a snooze move none of these ages
 ([Thread visibility and completion](#thread-visibility-and-completion)). The longer words stay in the tooltip and the row's accessible name, which
 says, for a wait on the person, Needs you: permission or
 Needs you: input. A turn that ended unread is Finished wherever it is said:
 on its row, in the row's tooltip and accessible name, in its hover card and on
-its Project's page, each with the row's check mark in the row's ink, and in the
+its Project's page, and in the
 status heading and the filter that keep such threads (maintainer decision,
 2026-12-20). Under the **Finished** heading the heading says it for its rows:
 a row there draws neither the word nor its mark and keeps its age, and its
-accessible name still says Finished. The heading and the filter said Ready for review until then, a
+accessible name still says Finished. Under **Needs you** a row says the kind of
+request, Permission or Input, in place of the state. The heading and the filter said Ready for review until then, a
 forge's word for a pull request that left draft, so one thread read Finished
 on its row and Ready for review over it. The stored ids (`ready-for-review`
 for the heading's fold, `unread` in a saved filter) keep their names.
@@ -1161,7 +1169,8 @@ Home's heading opens the Inbox, which lists every one.
 <a id="settling-a-finished-thread"></a>**A finished thread is settled where it
 is listed** (maintainer decision, 2026-12-24). Its Board card, its Inbox row and
 its [Active work](#active-work) row carry **Settle** wherever the sidebar offers
-it for that thread: the same command, refusal and Undo, and never on a thread
+it for that thread, in the time's place while the pointer or the focus is on the
+row: the same command, refusal and Undo, and never on a thread
 that has since started or asks something, a coordinator's worker, or one on a
 paired computer. Once the host accepts, the row leaves the list and its count,
 and the focus goes to the next row, or to the heading when none is left.
@@ -1176,7 +1185,7 @@ side task started before side tasks ran as agents). The host projects the
 earliest start of those waits as the thread's `waitingSince`, never while a
 turn runs or waits on the person, and never for a settled or archived thread,
 and the row draws a fading-clock mark and the word Waiting, with "6m" at the end
-of its first line after the word (its tooltip "Waiting 6m"), as Working gives its elapsed
+of the line (the state's tooltip says "Waiting 6m"), as Working gives its elapsed
 time. It ranks last because a watch or wake-up stays on after it wakes the
 thread: ranked higher, every turn it started would hide behind "Waiting" and
 drop out of a view saved for Finished, so the row says Finished until the
@@ -1281,6 +1290,16 @@ Saved folders, memberships, rules and the two choices stay on disk.
 - **Non-destructive management:** Moving a thread into or out of a folder never
   changes its status, Project, branch, or worktree. Deleting a folder returns
   its threads to unfiled (_Not in a folder_) and never deletes threads.
+- **On the phone:** The person's own paired phone reads the folders, files
+  threads and changes folders on the computers that keep them. The host
+  journals each change as that device's and answers no other paired device:
+  folder names and what is in them are the person's own. A folder rule is set at
+  the computer, which refuses one from any device. Agent proposals and their
+  undo stay there too. A computer keeps one
+  list of folders for Chat and Work and one for Code, and the phone lists every
+  thread from every computer, so it shows folders of one name as one. Filing a
+  thread where its computer's list has no such folder makes one with the same
+  name, icon and colour ([Mobile maturity](mobile-maturity.md)).
 - **Approval-gated agent organization:** When both **Thread folders** and **Let
   agents propose folders** are enabled, agents gain read-only `organize_threads`
   and proposal-only `file_threads`. Proposals never mutate folders until the
@@ -2003,6 +2022,11 @@ and line breaks. Require the exact row and column counts of one bounded A1
 rectangle (up to 4,096 cells). If the shape is uncertain, explain the limit
 and show the available text without assigning addresses. Show formulas as
 entered. Never calculate them or follow links.
+
+The range's address, that it is read only and that formulas are not calculated
+stand on one line over the table, which runs from edge to edge of the pane.
+A range edited as text keeps its columns: the mono face, one set of tab stops
+and no wrapping.
 
 Use the [workbook controls](workspace-presentation.md#content-tabs)
 for keyboard navigation and reading the full selected value. Keep the table
@@ -3334,10 +3358,11 @@ each page (maintainer request, 2026-11-29).
 The Inbox opens on **Needs you** on the shared list measure; a question and its choices keep their own reading
 measure inside it. It holds requests alone. The threads that came to an end
 stand under it in a list of their own, [Finished](#inbox-finished). With nothing
-to answer the list says "Nothing needs an answer", which claims no more than it
-knows: when finished threads stand below, the line adds how many ("8 finished
-threads to look at."), and with neither it is a page with nothing on it, the
-`OctantEmpty` line centred under the tabs, with **Start a thread**. With no
+to answer and finished threads listed, the line under the title says "Nothing needs
+you" and the page opens on Finished: a heading with a 0 over an empty part came first
+(maintainer decision, 2026-12-27). A count of 0 is not drawn on a tab. With neither it
+is a page with nothing on it, the `OctantEmpty` line centred under the tabs, with
+**Start a thread**. With no
 other source connected, Needs you is the list's heading rather than a tab to
 pick (no fill, no hover), and the filter is a named **Filter** button.
 While anything waits, the title is followed by today's date and how much of it
@@ -3355,9 +3380,8 @@ item seen. A source that is loading, empty or unavailable reports its own
 state inside its tab. Refresh keeps the last rows in place.
 Linear issue icons and identifiers use the workflow type for colour, with
 completed and cancelled issues distinct and unknown types neutral. The
-workspace's own state name stays visible, in the quiet chip the Linear page
-draws, so a state has one colour, its glyph's: a purple check beside a green
-Done chip gave it two.
+workspace's own state name stays visible in a quiet ink, so a state has one
+colour, its glyph's: a purple check beside a green Done chip gave it two.
 
 **Needs you** carries the count of what asks something. Its filter control reveals All,
 Urgent, Decide, Stuck and Finished with counts. They apply only to Needs you. All
@@ -3421,31 +3445,38 @@ Tests, Debugger, Environment, Routines, and Subagents—live in
 [Workspace tool lifecycles](workspace-tool-lifecycles.md).
 
 **Browser picture-in-picture and minimize.** While a thread owns a live Browser
-session and its shared Browser tab is not on screen (the side panel or bottom
-panel is closed, held back, or showing another tool, and no workspace pane shows
-that thread's Browser), the thread displays a floating Browser
-picture-in-picture card stacked with any Computer Use activity overlay at the
-trailing top corner. A page that failed to load or shows nothing (a blank
-page) floats no card: it floated as an empty white card, white in dark too,
+page and its side panel is hidden (closed or held back, and no pane or bottom
+panel shows that thread's Browser), the thread shows that page in a small live
+card. An open side panel floats none, whatever tool is in front: the Browser is
+a tab there, and a card over the thread took room where there is least of it
+(maintainer request, 2026-12-27). A page that failed to load or shows nothing (a blank
+page) has no card: it floated as an empty white card, white in dark too,
 over the controls under it, while the Browser tab itself says what went wrong.
-Opening the card restores that thread's existing Browser
+Opening the card restores that page's existing Browser
 tab in the side panel without creating or rebinding authority; collapsing folds
-it to a compact pill and stops screenshot polling; dismissing hides the card for
+it to a compact pill and stops screenshot polling; dismissing hides it for
 that session without ending the Browser session. From an open Browser tab's
-menu in the side panel or bottom panel, **Minimize to picture-in-picture** hides
-the Browser without closing its session (switching to another open tool tab when
-one exists, or hiding the panel when Browser is the only tool) and clears any
-prior dismissal or collapse so the live picture-in-picture card appears
-immediately ([Browser for agents: Results](browser-agent-tool.md#results)).
+menu in the side panel, **Minimize to picture-in-picture** hides the panel, its
+other tools with it, without closing the Browser's session, and clears any
+prior dismissal or collapse so the live card appears
+immediately ([Browser for agents: Results](browser-agent-tool.md#results)). The
+bottom panel's Browser tab offers it while the side panel is hidden.
 
-**Every page has a card.** The Browser's other pages in the side panel each
-live in a context of their own, and each has a card of its own while the side
-panel shows none of that thread's Browser pages: the panel is closed, held
-back or showing another tool. The thread's own card comes first and the pages
-follow in the order of the page row, each named for its page. A page still
-waiting for an address has nothing to show and no card; a page that failed to
-load or is blank has none either, as the thread's own has none. The window
-takes no picture of it meanwhile, and the host is asked to look at it again
+**Several pages share one card.** The Browser's other pages in the side panel
+each live in a context of their own. One page is in front, and the others wait
+behind it as the edges of one card, or of two where there are more. Its header
+says which page this is, as "1/3", and a press there brings the next one
+forward, round in the order of the page row, the thread's own first; the
+keyboard's focus goes along. The page of the thread's session, the one an agent
+works in, is in front until the person chooses another, and again when a new
+session starts. Collapsing folds them all to one pill, which counts the rest,
+and dismissing takes them all away; a page that gets something to show
+later has its card. Why: a card each, one under another, took the thread's whole
+side for three pages (maintainer request, 2026-12-27).
+
+A page still waiting for an address has nothing to show and no card; a page that
+failed to load or is blank has none either, as the thread's own has none. The
+window takes no picture of it meanwhile, and the host is asked to look at it again
 every few seconds, as the thread's own read keeps asking: a page the person
 drives records no action, so only a look tells the host where it went. Its
 card comes when it has something to show. A failed action ends nothing: the
@@ -3457,34 +3488,43 @@ one of those pages is shown once, by that page's card, and by none while that
 Browser is on screen in a pane or the bottom panel. Opening a card brings that
 page to the front of the Browser in the side panel; from a pane of a split
 that is not the focused one it focuses that pane first, as the pane's own
-buttons do, because the panel describes the focused pane's thread. Collapsing
-and dismissing act on that card alone. Hiding a side panel that shows the
-Browser (its toggle, its close, or the terminal's toggle while the Browser is
-beside it) minimizes the Browser as its menu does: every page's card shows, a
-dismissed one included. Hiding a panel that shows another tool hides no page
-and brings no card back. Why: with the panel collapsed the pages ran on with
-no sign of them in the thread, and a card dismissed once stayed away for the
-life of the page (maintainer request, 2026-12-20).
+buttons do, because the panel describes the focused pane's thread. Hiding a side
+panel that shows the Browser (its toggle, its close, or the terminal's toggle
+while the Browser is beside it) minimizes the Browser as its menu does: the card
+shows, a dismissed one included. Hiding a panel that shows another tool shows
+the card too, but brings no dismissed one back. Why: with the panel collapsed the
+pages ran on with no sign of them in the thread, and a card dismissed once stayed
+away for the life of the page (maintainer request, 2026-12-20).
 
-The cards float as one stack at the thread's trailing top corner, with the
-Computer Use card when there is one. A stack of two cards or more ends above
-the composer, and above the cards that ask over it, folded or open, and scrolls, so nothing
-lies over what the person is typing or answering: ending above the composer
-alone, the cards lay on a permission's answers wherever the thread's column
-reached under the stack, as in a narrower window. A single card stands as it
-always has. The stack draws no scrollbar: it is a
-float that takes no press of its own, so a thumb there could not be dragged,
+**The card keeps one place.** It stands at the foot of the thread's trailing
+edge, as wide as Environment's card and on its edges, with the page's icon, its
+name and the X in line with Environment's rows
+(maintainer request, 2026-12-27). Where Environment stands beside the thread,
+pinned or not, the card is at the foot of Environment's own column
+([Environment](workspace-presentation.md#right-dock-and-bottom-panel)); a column in
+another pane describes another thread and takes none. Without Environment it
+stands in the margin beside the composer, so opening or closing Environment
+does not move it. Where the thread leaves no such margin, the card is smaller
+and stands in the top corner, over what has scrolled furthest from the
+composer. A card keeps its fold and its page when it moves between
+the two.
+
+The Computer Use card asks for answers, so it always floats, in the top corner
+of the thread, and a Browser card that floats at the same time stands under it.
+In the corner the Browser card, alone or under that one, ends above the
+composer, and above the cards that ask over it, folded or open, and scrolls, so
+nothing lies over what the person is typing or answering, in a short window
+either: ending above the composer alone, the cards lay on a permission's answers
+wherever the thread's column reached under the stack, as in a narrower window. The stack draws no scrollbar:
+it is a float that takes no press of its own, so a thumb there could not be dragged,
 and it would stand beside the thread's. It scrolls under the wheel, a swipe
-and the keyboard's focus. Where the Environment is pinned as a
-column of the thread's own pane, the Browser cards stand at its foot instead
-([Environment](workspace-presentation.md#right-dock-and-bottom-panel)), and
-only the Computer Use card floats; a column pinned in another pane describes
-another thread and takes none. A card keeps its fold when it moves between
-the two. In the desktop app each expanded card takes its own picture from the
-window's view of its page, about every three seconds; elsewhere the page
-cards share the host's pictures, about one a second between those that are
-open, beside the thread's own card, which keeps the pace it has always had. A
-card that is folded or dismissed takes none. The page cards and their docking load with a
+and the keyboard's focus. Where Environment floats over the thread, the
+stack stands beside its card as far as the thread's width allows.
+
+In the desktop app the card in front takes its picture from the
+window's view of its page, about every three seconds; elsewhere the host takes
+one about every second. A page behind it, folded or dismissed takes none. The
+other pages, the stack and its docking load with a
 thread's first Browser card, and a window that cannot load them keeps the
 thread's own card floating alone.
 
@@ -3972,7 +4012,8 @@ second task in the same list). In bulk
 mode, the person selects multiple repositories (with search, owner filters, and Select visible),
 assigns a shared default parent folder (or the host's managed inventory) through a host-issued
 binding receipt (native picker or home-confined host folder browser, including on paired browsers
-and the phone app), may override the parent folder per repository or per owner and customize each
+and the phone app, which uses the same browser to
+[add a Project from an existing folder](mobile-maturity.md)), may override the parent folder per repository or per owner and customize each
 subfolder name, sees intra-batch destination collisions before confirming, and decides whether to
 add cloned repositories as Code Projects (enabled by default; turning it off sends
 `issueBinding: false` so repositories clone to disk without creating Projects).
@@ -4995,17 +5036,54 @@ menu bar: they are not notifications, and a stop is not in them.
 
 ## Desktop menu bar
 
-The menu bar is the closed-window fleet roster; the Inbox is the in-window list.
-It prioritizes Open Octant, New task, and three compact sections: **Needs you**,
-**Working**, and **Finished since you looked**, at most six rows each. Empty
-sections disappear. A row names the thread title, its mode, and its Project,
-and choosing it opens and focuses that thread in the main window, opening the
-window first when none is open. Local host contains status, browser access,
-applicable lifecycle controls, and redacted diagnostics; Quit Octant retains
-the existing active-work confirmation. The text beside the glyph is `!` while
-the host itself needs attention (provider readiness, a lost host), otherwise the
-count of threads that need the person. The status line and the diagnostics say
-why in plain words ("A provider needs setup (Settings › Providers)", "A provider
+The native menu bar keeps working with every window closed. A host problem
+comes first, then **Needs you** and **Open Inbox** while any thread needs
+an answer. **Bots**, **Open Octant**, **New thread…** and **Search threads…** precede
+**Working** and **Finished since you looked**. Each group shows its count
+and at most six rows. Empty groups disappear. Rows name the thread, mode and
+Project. A wait says **Permission** for an approval or **Input** for a question,
+decision or service offer when the host supplies the kind. Waiting and working
+rows show the short age of the oldest request or current turn when known.
+Choosing a row opens the thread, opening the window first if necessary. An
+offer stays with the window that raised it. Only the thread can answer it.
+
+**Bots** offers Navigator, the host's lead bot, while the host is running
+and supports it. A workspace can report the same status as the rail in
+words (needs you, replying, new reply or reply failed). Without a workspace
+there is no status to show. A bot's status adds nothing to the thread count.
+An identity reservation alone never supplies a conversation.
+
+On macOS choosing Navigator opens a compact text chat under the menu-bar
+icon. The local workspace opens in the background if necessary. Only that
+workspace, following a menu pick, can draw this named blank panel. The panel
+cannot navigate, redirect or open windows. It has no host credentials.
+The workspace opens Navigator on the host's configured model, shows the
+latest exchange with the same display masking and sends ordinary Chat turns
+without attaching the current page. The usual composer send key applies.
+By default Enter sends, Shift+Enter inserts a line
+break, and Escape or losing focus closes the panel. Its separate draft stays
+in the workspace until the host accepts the message or the workspace closes.
+**Open in Octant** opens the same conversation, where the person can answer
+cards and use the full composer. Model setup goes to Navigator settings.
+Other desktop systems and a refused panel open the full conversation directly.
+
+When all three groups are empty and the host is running, **Recent threads**
+offers up to two shortcuts from the last focused local window. Visits in that
+window come first. Its newest listed activity fills any remaining places.
+Only currently listed active threads in enabled modes and active Projects
+qualify, including unfiled Chat. The shell keeps these display hints in memory
+across window closure and drops them when the host changes. A shortcut still
+opens through the window's ordinary authorized navigation. Search opens the
+thread finder with the query focused.
+
+On macOS the aperture stands alone at rest. A steady dot means work is
+underway, a number takes its place for the count of threads needing the
+person, and `!` takes precedence for host trouble. Hovering gives counts
+without titles. A host warning names the problem at the top of the menu
+and offers Provider Settings for a provider problem or redacted diagnostics
+otherwise. Local host keeps status, browser access, applicable lifecycle
+controls and diagnostics. Quit Octant retains active-work confirmation.
+The status line and diagnostics describe the cause ("A provider needs setup (Settings › Providers)", "A provider
 stopped during a task", "The host did not answer"), from a category the host's
 health answer carries; that answer is unauthenticated, so it never names a
 provider. A provider whose check is still running raises nothing.
@@ -5015,7 +5093,7 @@ every window closed. The shell registers its own local-window authority for the
 menu bar with the desktop bridge secret it already holds, replaces it when the
 host instance changes, and revokes it when the menu bar goes; it reads exactly
 what any local window could. It polls `GET /api/fleet-activity` with the host
-probe (every 2 s while a window is visible, 10 s otherwise). Every row names its
+probe (every 5 s while a window is visible, 15 s otherwise). Every activity row names its
 `activitySource`:
 
 - **Needs you** is the pending-requests read
@@ -5034,8 +5112,8 @@ probe (every 2 s while a window is visible, 10 s otherwise). Every row names its
   open, whether or not that window is open now; a window bound to no Project
   adds none. A Chat thread's own approval is listed for any local window. Each parent is one needs-you
   row whose `activitySource` is `session`, and like every fleet row it carries
-  the thread title, mode, Project name, state, and time, never the request
-  text, the child's task, or its role. A thread that is both waiting and
+  the thread title, mode, Project name, state, time and optional wait kind,
+  never the request text, the child's task, or its role. A thread that is both waiting and
   running is listed once, as needs you.
 - **Working** is each mode's own navigation run state, the journaled fold the
   sidebar and board already use, so it is `journal`.
@@ -5051,14 +5129,20 @@ probe (every 2 s while a window is visible, 10 s otherwise). Every row names its
   toward the menu-bar number, and its row reads "seen in terminal". No current
   producer emits it: Octant does not scrape a PTY or screen for agent state.
 
-Each row's tooltip names its source ("read from the journal", "read from the
+Each activity row's tooltip names its source ("read from the journal", "read from the
 live session"). The menu bar raises no notifications; banners and the dock badge
 stay with the renderer's attention signals. The dock badge counts the threads
-that need the person (as the Inbox does), never a finished turn. Windows report only which thread
-they show, which clears that thread's done row and tells the shell the window
-can open a thread it is asked for. The read is answered to a local window or
-a paired device, like pending requests (maintainer decision, 2026-11-12; not built
-yet: today both are local-window only). Titles never enter the public health response or redacted
+that need the person (as the Inbox does), never a finished turn. A window
+reports which thread it shows, clearing that thread's finished row and
+signalling that the window can open a requested thread or destination.
+The last focused window also supplies the mode, thread ID, title and optional
+Project name for its two shortcuts. It can refresh labels and remove rows
+while in the background. Both the preload and shell bound these labels.
+Native display masking applies before shortening them.
+
+[Fleet activity](approvals.md#pending-requests-and-turn-decisions) answers
+a local window or a device the host's own person paired. Titles never enter
+the public health response or redacted
 diagnostics. Separately managed hosts retain their existing lifecycle
 restrictions. Nothing here writes provider MCP or hook configuration.
 

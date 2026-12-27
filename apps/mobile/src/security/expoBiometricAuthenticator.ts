@@ -1,6 +1,7 @@
 import * as LocalAuthentication from "expo-local-authentication";
 import { Platform } from "react-native";
 import type { BiometricAuthenticator } from "./BiometricGate";
+import { t } from "../language/translate";
 
 export function createExpoBiometricAuthenticator(): BiometricAuthenticator {
   return {
@@ -12,7 +13,7 @@ export function createExpoBiometricAuthenticator(): BiometricAuthenticator {
       try {
         const result = await LocalAuthentication.authenticateAsync({
           promptMessage: input.promptMessage,
-          cancelLabel: "Cancel",
+          cancelLabel: t("Cancel"),
           disableDeviceFallback: false,
           biometricsSecurityLevel: biometricsSecurityLevel(),
         });

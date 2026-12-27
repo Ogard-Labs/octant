@@ -106,8 +106,8 @@ export function WhatYouAllowedSettings(props: WhatYouAllowedSettingsProps) {
         <SettingRow
           description={
             transfers === ""
-              ? "No upload or download remembered; permissions for automations are listed there too."
-              : `${transfers} remembered; permissions for automations are listed there too.`
+              ? "No upload or download remembered; automations are listed there too."
+              : `${transfers} remembered; automations are listed there too.`
           }
           label="Browser files and automations"
           scope="host"

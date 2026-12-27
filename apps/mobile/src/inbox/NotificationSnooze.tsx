@@ -5,6 +5,7 @@ import { useMobileThreads } from "./MobileThreadsContext";
 import { ThreadRowActionsSheet } from "./ThreadRowActionsSheet";
 import { threadRowActions } from "./threadRowActions";
 import { useRowWatchOnly } from "./useThreadRowAction";
+import { t } from "../language/translate";
 
 /** A link identifies a thread, never its title, version or wake time. */
 export function NotificationSnooze({
@@ -54,15 +55,15 @@ export function NotificationSnooze({
       (offer) => offer.kind !== "action" && offer.id === "snooze",
     );
   const reason = !ready
-    ? "Couldn’t check this thread. Reconnect to the computer to snooze it."
+    ? t("Couldn’t check this thread. Reconnect to the computer to snooze it.")
     : watchOnly
-      ? "This phone has read-only access to this computer."
+      ? t("This phone has read-only access to this computer.")
       : row === undefined || row.completedAt !== undefined
-        ? "This thread is no longer active."
+        ? t("This thread is no longer active.")
         : snooze?.kind === "refused"
           ? snooze.reason
           : snooze?.kind !== "choice"
-            ? "This thread is already snoozed."
+            ? t("This thread is already snoozed.")
             : undefined;
 
   useEffect(() => {

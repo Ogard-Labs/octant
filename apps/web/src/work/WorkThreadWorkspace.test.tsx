@@ -1883,7 +1883,7 @@ describe("WorkThreadWorkspace", () => {
     });
   });
 
-  it("says a running turn held on a question waits for Input, and draws no Working line", async () => {
+  it("says a running turn held on a question needs the person, and draws no Working line", async () => {
     render(
       <WorkThreadWorkspace
         requestClient={
@@ -1921,7 +1921,7 @@ describe("WorkThreadWorkspace", () => {
       />,
     );
     await screen.findByRole("region", { name: "Provider question" });
-    expect(await within(screen.getByRole("log")).findByText("Input")).toBeVisible();
+    expect(await within(screen.getByRole("log")).findByText("Needs you")).toBeVisible();
     expect(screen.queryByText("Working")).not.toBeInTheDocument();
     expect(document.querySelector(".turn-live-line")).toBeNull();
   });
@@ -1974,8 +1974,9 @@ describe("WorkThreadWorkspace", () => {
       />,
     );
     const transcript = within(await screen.findByRole("log"));
-    expect(await transcript.findByText("Permission")).toBeVisible();
-    expect(transcript.queryByText("Input")).not.toBeInTheDocument();
+    // The shield of a permission, not the question mark of the one behind it.
+    const status = (await transcript.findByText("Needs you")).closest('[role="status"]');
+    expect(status?.querySelector("svg.octant-icon-shield")).not.toBeNull();
   });
 
   it("disables Stop turn for a running turn from another thread", async () => {

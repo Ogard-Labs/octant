@@ -60,6 +60,10 @@ public struct WidgetRowV1: Codable, Equatable, Hashable {
   }
 
   var visibleProject: String? { title == nil ? nil : projectName }
+
+  /// An open thread at rest. It fills a place no active thread needs, counts
+  /// as nothing and never goes out of date.
+  var resting: Bool { status == "recent" }
 }
 
 public struct WidgetHostSnapshotV1: Codable, Equatable, Hashable {
@@ -67,6 +71,8 @@ public struct WidgetHostSnapshotV1: Codable, Equatable, Hashable {
   public let computerName: String
   public let counts: WidgetCountsV1
   public let rows: [WidgetRowV1]
+  /// Open threads were left out because their names stay on the phone.
+  public let namesHidden: Bool?
   public let updatedAt: String
   public let staleAt: String
 
@@ -76,8 +82,10 @@ public struct WidgetHostSnapshotV1: Codable, Equatable, Hashable {
     counts: WidgetCountsV1,
     rows: [WidgetRowV1],
     updatedAt: String,
-    staleAt: String
+    staleAt: String,
+    namesHidden: Bool? = nil
   ) {
+    self.namesHidden = namesHidden
     self.hostId = hostId
     self.computerName = computerName
     self.counts = counts
@@ -173,6 +181,40 @@ public struct WidgetSnapshotV1: Codable, Equatable, Hashable {
     let deadlines = hosts.compactMap { WidgetSnapshotStore.parseISO($0.staleAt) }
     return Set(deadlines.filter { $0 > now }).sorted()
   }
+
+  /// The deadlines, and each midnight of the coming week, since a resting
+  /// thread and an old reading show the day they are from.
+  func redrawDates(after now: Date, calendar: Calendar = .current) -> [Date] {
+    let deadlines = staleDeadlines(after: now)
+    guard !hosts.isEmpty else { return [] }
+    let today = calendar.startOfDay(for: now)
+    let midnights = (1...7).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
+    return Set(deadlines + midnights).sorted()
+  }
+
+  /// Every computer was heard from recently enough to say how it stands now.
+  func isCurrent(at now: Date) -> Bool {
+    !hosts.isEmpty && hosts.allSatisfy { host in
+      WidgetSnapshotStore.parseISO(host.staleAt).map { $0 > now } ?? false
+    }
+  }
+
+  /// What a widget with nothing to report says: that all is done only while
+  /// that is known, then how old the answer is, and nothing before the first.
+  func quietText(
+    at now: Date, calendar: Calendar = .current, locale: Locale = .current
+  ) -> String? {
+    if isCurrent(at: now) { return "All caught up" }
+    guard let oldest = hosts.map(\.updatedAt).min() else { return nil }
+    let time = WidgetSnapshotStore.restingLabel(
+      updatedAt: oldest, now: now, calendar: calendar, locale: locale)
+    return time.isEmpty ? nil : "Updated \(time)"
+  }
+
+  /// Nothing to list, only because the person keeps thread names off widgets.
+  var hidesEveryName: Bool {
+    hosts.allSatisfy(\.rows.isEmpty) && hosts.contains { $0.namesHidden == true }
+  }
 }
 
 // WidgetKit persists only the choice ID. Resolve the label, rows and deadlines
@@ -189,7 +231,8 @@ struct WidgetActivityView {
   // Only unfiltered, single-target widgets open the leading thread. The
   // "saved:" namespace belongs to WidgetKit, not the phone's snapshot.
   func openURL(firstRow: WidgetRowV1? = nil) -> URL? {
-    if id == Self.allID { return firstRow?.deepLinkURL ?? URL(string: "octant://inbox") }
+    if snapshot?.hidesEveryName == true { return URL(string: "octant://notifications") }
+    if id == Self.allID { return firstRow?.deepLinkURL ?? URL(string: "octant://threads") }
     guard !unavailable else { return nil }
     let choice = id.hasPrefix("saved:") ? String(id.dropFirst("saved:".count)) : id
     let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()")
@@ -250,7 +293,7 @@ public enum WidgetSnapshotStore {
   public static let suiteInfoKey = "OctantStatusAppGroup"
   public static let fileName = "octant-widget-snapshot.json"
   public static let staleIntervalSeconds: TimeInterval = 10 * 60
-  public static let maxRowsPerHost = 5
+  public static let maxRowsPerHost = 6
 
   static let statusPriority: [String: Int] = [
     "approval-needed": 0,
@@ -258,6 +301,7 @@ public enum WidgetSnapshotStore {
     "failed": 2,
     "working": 3,
     "done": 4,
+    "recent": 5,
   ]
 
   // A checked alert can change which five rows fit on a computer. Use the
@@ -267,7 +311,7 @@ public enum WidgetSnapshotStore {
   ) -> Bool {
     let lp = statusPriority[left.status] ?? 99
     let rp = statusPriority[right.status] ?? 99
-    if min(lp, rp) < 3 || arrangement != "projects" {
+    if min(lp, rp) < 3 || left.resting != right.resting || arrangement != "projects" {
       if lp != rp { return lp < rp }
     } else {
       let order = (left.visibleProject ?? left.computerName)
@@ -436,7 +480,8 @@ public enum WidgetSnapshotStore {
         counts: counts,
         rows: hostRows,
         updatedAt: isoNow,
-        staleAt: isoStale
+        staleAt: isoStale,
+        namesHidden: existingHost?.namesHidden
       )
 
       var hosts = (current?.hosts ?? []).filter { $0.hostId != hostId }
@@ -459,7 +504,7 @@ public enum WidgetSnapshotStore {
   /// Unfinished rows (`working`, `needs-input`, `approval-needed`) read
   /// "Out of date" once `now` reaches or passes `staleAt`.
   public static func isRowOutOfDate(status: String, staleAt: String, now: Date) -> Bool {
-    if status == "done" || status == "failed" { return false }
+    if status == "done" || status == "failed" || status == "recent" { return false }
     guard let deadline = parseISO(staleAt) else { return true }
     return now >= deadline
   }
@@ -476,6 +521,27 @@ public enum WidgetSnapshotStore {
     case "done": return "Done"
     default: return "Update"
     }
+  }
+
+  /// When a resting thread last moved: the time today, the weekday within the
+  /// week, otherwise the date.
+  static func restingLabel(
+    updatedAt: String, now: Date, calendar: Calendar = .current, locale: Locale = .current
+  ) -> String {
+    guard let moved = parseISO(updatedAt) else { return "" }
+    let days = calendar.dateComponents(
+      [.day], from: calendar.startOfDay(for: moved), to: calendar.startOfDay(for: now)
+    ).day ?? 0
+    let formatter = DateFormatter()
+    formatter.calendar = calendar
+    formatter.timeZone = calendar.timeZone
+    formatter.locale = locale
+    switch days {
+    case ...0: formatter.setLocalizedDateFormatFromTemplate("jmm")
+    case 1..<7: formatter.setLocalizedDateFormatFromTemplate("EEE")
+    default: formatter.setLocalizedDateFormatFromTemplate("dMMM")
+    }
+    return formatter.string(from: moved)
   }
 
   public static func parseISO(_ text: String) -> Date? {
@@ -503,6 +569,7 @@ public enum WidgetSnapshotStore {
       case "approval-needed", "needs-input": needsYou += 1
       case "failed": failed += 1
       case "working": working += 1
+      case "recent": break
       default: done += 1
       }
     }

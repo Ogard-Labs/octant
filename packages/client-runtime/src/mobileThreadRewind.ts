@@ -108,6 +108,8 @@ export interface MobileTurnTargets {
   readonly rewindPrompt?: string;
   /** Turns the rewind removes, the first one included. */
   readonly removedTurns: number;
+  /** The finished Chat reply itself, which a Side Chat can offer to its source's draft. */
+  readonly reply?: { readonly turnId: string; readonly attemptId: string };
 }
 
 export interface MobileChatMessage {
@@ -180,6 +182,7 @@ export function mobileChatMessages(view: ChatThreadView): ReadonlyArray<MobileCh
           ? {}
           : { rewindPrompt: nextUser.body }),
         removedTurns: active.length - index - 1,
+        reply: { turnId: String(turn.id), attemptId: String(answered.id) },
       });
     }
   });

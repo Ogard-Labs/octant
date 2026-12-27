@@ -407,7 +407,7 @@ describe("authenticated product route dispatch", () => {
     expect(dispatch).not.toHaveBeenCalled();
   });
 
-  const pairedAt = (accessLevel: "approve-and-steer" | "read-only") =>
+  const pairedAt = (accessLevel?: "approve-and-steer" | "read-only" | "full") =>
     createRemoteDevicePrincipal({
       hostId: principal.hostId,
       deviceId: principal.deviceId,
@@ -417,7 +417,7 @@ describe("authenticated product route dispatch", () => {
       capabilityDigest: principal.capabilityDigest,
       sessionId: principal.sessionId,
       admittedBy: "host-person",
-      accessLevel,
+      ...(accessLevel === undefined ? {} : { accessLevel }),
     });
 
   it("holds a device paired below Full to its level before any route runs", async () => {
@@ -515,6 +515,29 @@ describe("authenticated product route dispatch", () => {
     expect(await refused?.json()).toMatchObject({ reasonCode: "device-access-level" });
     expect(classifyProductAction(new Request(`http://127.0.0.1${commands}`))).toBeUndefined();
     expect(dispatch).toHaveBeenCalledTimes(3);
+  });
+
+  it("moves a thread and changes its visitor links only for a Full device its person paired", async () => {
+    const dispatch = vi.fn(async () => Response.json({ ok: true }));
+    const product = createAuthenticatedProductDispatch({ dispatch });
+    const routes = [
+      ["/api/thread-move-requests/transfer", "POST"],
+      ["/api/thread-visitor-links?mode=code&threadId=t", "GET"],
+      ["/api/thread-visitor-links/share", "POST"],
+      ["/api/thread-visitor-links/stop", "POST"],
+    ] as const;
+    for (const [path, method] of routes) {
+      expect(
+        classifyProductAction(new Request(`https://octant.example${path}`, { method })),
+      ).toBeUndefined();
+      for (const device of [pairedAt("read-only"), pairedAt("approve-and-steer"), principal])
+        expect((await product({ ...handoff(path, method), principal: device }))?.status).toBe(403);
+    }
+    expect(dispatch).not.toHaveBeenCalled();
+    for (const [path, method] of routes)
+      expect(
+        (await product({ ...handoff(path, method), principal: pairedAt("full") }))?.status,
+      ).toBe(200);
   });
 
   it("a device paired read-only is refused an app's tool call before the route runs", async () => {
@@ -619,6 +642,21 @@ describe("authenticated product route dispatch", () => {
       (await product({ ...handoff("/api/thread-mentions/commands", "POST"), principal: steer }))
         ?.status,
     ).toBe(403);
+
+    // Goals, their loops and Side Chat belong to the host's own person at Full.
+    const full = pairedAt();
+    for (const [path, method] of [
+      ["/api/goals?threadId=1", "GET"],
+      ["/api/goals/commands", "POST"],
+      ["/api/goal-loops?threadId=1", "GET"],
+      ["/api/goal-loops/commands", "POST"],
+      ["/api/side-chats/commands", "POST"],
+    ] as const) {
+      expect((await product({ ...handoff(path, method), principal: full }))?.status).toBe(200);
+      for (const device of [reader, steer, principal]) {
+        expect((await product({ ...handoff(path, method), principal: device }))?.status).toBe(403);
+      }
+    }
 
     // Computer and agent discovery and combined usage stay Full host-person only.
     for (const device of [reader, steer, principal]) {

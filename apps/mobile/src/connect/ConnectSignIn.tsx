@@ -17,6 +17,7 @@ import { ConnectStep, StepButton, StepField, StepLinks } from "./ConnectStep";
 import { openConnectTrip } from "./connectTrip";
 import { keepSignInDraft, signInDraft } from "./signInDraft";
 import { refusalWords, useStep } from "./useStep";
+import { t, tShared } from "../language/translate";
 
 export type PhoneSignIn = Pick<
   ConnectDevice,
@@ -70,7 +71,7 @@ export function ConnectSignIn(props: {
           // Read again when the app was closed since the service was last asked.
           const found = about ?? (await connect.look(signIn.address));
           if ("status" in found && found.status === "refused") {
-            return connectRefusalWords(found.kind);
+            return tShared(connectRefusalWords(found.kind));
           }
           const service = "status" in found ? found.value : found;
           setAbout(service);
@@ -85,7 +86,9 @@ export function ConnectSignIn(props: {
   }
   // The browser is gone by the time its answer was refused, so it is said here.
   const refused =
-    failed === undefined ? undefined : connectCodeRefusalWords(failed.refusal, failed.signIn);
+    failed === undefined
+      ? undefined
+      : tShared(connectCodeRefusalWords(failed.refusal, failed.signIn));
   if (about === undefined) {
     return (
       <AddressStep
@@ -94,7 +97,7 @@ export function ConnectSignIn(props: {
         note={
           refused !== undefined || signedIn === undefined
             ? refused
-            : `This phone's sign-in to ${connectAddressName(signedIn.address)} has ended. Sign in again.`
+            : t`This phone's sign-in to ${connectAddressName(signedIn.address)} has ended. Sign in again.`
         }
         onAddress={setAddress}
         onFound={setAbout}
@@ -128,20 +131,20 @@ function AddressStep(props: {
   const { busy, problem, run, setProblem } = useStep();
   return (
     <ConnectStep
-      body="Your own, or that of someone you trust. Ogard Labs runs none."
-      note={props.note}
+      body={t("Your own, or that of someone you trust. Ogard Labs runs none.")}
+      note={tShared(props.note)}
       step={1}
-      title="Where is your Octant Connect?"
+      title={t("Where is your Octant Connect?")}
     >
       <StepField
-        action="Continue"
+        action={t("Continue")}
         busy={busy}
         input={{
           enterKeyHint: "go",
           keyboardType: "url",
           placeholder: "octant.example.com",
         }}
-        label="Address"
+        label={t("Address")}
         onChange={(value) => {
           props.onAddress(value);
           setProblem(undefined);
@@ -149,9 +152,9 @@ function AddressStep(props: {
         onSubmit={() =>
           void run(async () => {
             const origin = connectAddressFromTyped(address);
-            if (origin === undefined) return "Enter the name alone, such as octant.example.com.";
+            if (origin === undefined) return t("Enter the name alone, such as octant.example.com.");
             const found = await connect.look(origin);
-            if (found.status === "refused") return connectRefusalWords(found.kind);
+            if (found.status === "refused") return tShared(connectRefusalWords(found.kind));
             props.onFound(found.value);
             return undefined;
           })
@@ -164,7 +167,7 @@ function AddressStep(props: {
         <StepLinks
           links={[
             {
-              label: "I have none. Pair with a code",
+              label: t("I have none. Pair with a code"),
               onPress: props.onPairInstead,
               testID: "mobile-connect-pair-instead",
             },
@@ -209,15 +212,15 @@ function PersonStep(props: {
     <ConnectStep
       body={
         about.email
-          ? `${name} mails you an eight-digit code.`
-          : `${name} sends no mail. You print a code where it runs, for this address.`
+          ? t`${name} mails you an eight-digit code.`
+          : t`${name} sends no mail. You print a code where it runs, for this address.`
       }
-      note={props.note}
+      note={tShared(props.note)}
       step={2}
-      title="What is your email address?"
+      title={t("What is your email address?")}
     >
       <StepField
-        action={about.email ? "Send code" : "Continue"}
+        action={about.email ? t("Send code") : t("Continue")}
         busy={busy}
         input={{
           autoComplete: "email",
@@ -227,7 +230,7 @@ function PersonStep(props: {
           placeholder: "you@example.com",
           textContentType: "emailAddress",
         }}
-        label="Email address"
+        label={t("Email address")}
         onChange={(value) => {
           props.onEmail(value);
           setProblem(undefined);
@@ -238,7 +241,7 @@ function PersonStep(props: {
             try {
               asked = decodeUserEmailAddress(email.trim());
             } catch {
-              return "That is not an email address.";
+              return t("That is not an email address.");
             }
             props.onAsk();
             return refusalWords(await connect.askEmailCode(about, asked));
@@ -251,7 +254,7 @@ function PersonStep(props: {
       {passkey ? (
         <StepButton
           disabled={busy}
-          label="Use a passkey"
+          label={t("Use a passkey")}
           onPress={goToBrowser((service) => connect.askPasskey(service))}
           secondary
           testID="mobile-connect-passkey"
@@ -260,7 +263,7 @@ function PersonStep(props: {
       {provider === undefined ? null : (
         <StepButton
           disabled={busy}
-          label={`Sign in with ${provider.name}`}
+          label={t`Sign in with ${provider.name}`}
           onPress={goToBrowser((service) => connect.askProvider(service))}
           secondary
           testID="mobile-connect-provider"
@@ -270,7 +273,7 @@ function PersonStep(props: {
         disabled={busy}
         links={[
           {
-            label: "Use another Octant Connect",
+            label: t("Use another Octant Connect"),
             onPress: props.onChangeAddress,
             testID: "mobile-connect-change-address",
           },
@@ -286,13 +289,13 @@ function TripStep(props: { readonly connect: PhoneSignIn; readonly signIn: Conne
   const { busy, run } = useStep();
   return (
     <ConnectStep
-      body={connectCodeWords(signIn)}
+      body={tShared(connectCodeWords(signIn))}
       step={3}
       testID="mobile-connect-trip"
-      title="Finish in your browser"
+      title={t("Finish in your browser")}
     >
       <StepButton
-        label="Open it again"
+        label={t("Open it again")}
         onPress={() => void openConnectTrip(signIn, connect)}
         secondary
         testID="mobile-connect-open-again"
@@ -301,7 +304,7 @@ function TripStep(props: { readonly connect: PhoneSignIn; readonly signIn: Conne
         disabled={busy}
         links={[
           {
-            label: "Sign in another way",
+            label: t("Sign in another way"),
             onPress: () => void run(async () => refusalWords(await connect.stopSignIn())),
             testID: "mobile-connect-cancel",
           },
@@ -328,7 +331,7 @@ function CodeStep(props: {
   const enter = (typed: string): void =>
     void run(async () => {
       const refusal = await connect.enterCode(typed.trim());
-      return refusal === undefined ? undefined : connectCodeRefusalWords(refusal, signIn);
+      return refusal === undefined ? undefined : tShared(connectCodeRefusalWords(refusal, signIn));
     });
   // A whole code is sent as it is finished, typed, pasted or filled in from the
   // mail, and never the same one twice.
@@ -342,15 +345,15 @@ function CodeStep(props: {
   });
   return (
     <ConnectStep
-      body={connectCodeWords(signIn)}
+      body={tShared(connectCodeWords(signIn))}
       note={
-        props.renewed && mailed ? "A new code was asked for. Only the newest works." : undefined
+        props.renewed && mailed ? t("A new code was asked for. Only the newest works.") : undefined
       }
       step={3}
-      title={mailed ? "Type the code from the mail" : "Enter the code"}
+      title={mailed ? t("Type the code from the mail") : t("Enter the code")}
     >
       <StepField
-        action="Sign in"
+        action={t("Sign in")}
         busy={busy}
         code
         input={{
@@ -365,13 +368,13 @@ function CodeStep(props: {
           placeholder: mailed ? "0000 0000" : "XXXX-XXXX-XXXX-XXXX",
           textContentType: "oneTimeCode",
         }}
-        label="Code"
+        label={t("Code")}
         onChange={(value) => {
           setCode(groupedCode(value));
           setProblem(undefined);
         }}
         onSubmit={() => enter(code)}
-        problem={spent ? "That code has no tries left. Ask for a new one." : problem}
+        problem={spent ? t("That code has no tries left. Ask for a new one.") : problem}
         testID="mobile-connect-code"
         value={code}
       />
@@ -381,14 +384,14 @@ function CodeStep(props: {
           ...(mailed
             ? [
                 {
-                  label: "Send a new code",
+                  label: t("Send a new code"),
                   onPress: () => void run(() => props.onRenew(via.email)),
                   testID: "mobile-connect-new-code",
                 },
               ]
             : []),
           {
-            label: "Use another email address",
+            label: t("Use another email address"),
             onPress: () => void run(async () => refusalWords(await connect.stopSignIn())),
             testID: "mobile-connect-cancel",
           },

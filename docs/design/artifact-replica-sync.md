@@ -11,6 +11,9 @@ and its boundaries
 ([Architecture: persistence](../architecture.md#persistence)) and the membership
 and store-endpoint security rules
 ([Architecture: security and authority](../architecture.md#security-and-authority)).
+Whoever runs a folder or a bucket can read what is in it. A store that cannot,
+held by Octant Connect, is designed and not built:
+[Connect artifact library](connect-artifact-library.md).
 
 ## Entries
 

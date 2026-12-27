@@ -260,16 +260,21 @@ export function VoiceSettingsView(props: VoiceSettingsViewProps) {
       )}
       <SettingsSection title="Microphone">
         <div className="setgroup">
+          <MicrophonePicker
+            layout={(control, note) => (
+              <SettingRow
+                description={note}
+                focused={props.focusedSetting === settingId("microphone")}
+                label="Microphone"
+                scope="app"
+                settingId="microphone"
+              >
+                {control}
+              </SettingRow>
+            )}
+          />
           <SettingRow
-            focused={props.focusedSetting === settingId("microphone")}
-            label="Microphone"
-            scope="app"
-            settingId="microphone"
-          >
-            <MicrophonePicker />
-          </SettingRow>
-          <SettingRow
-            description="Records ten seconds and plays them back, kept on this computer unless you transcribe them."
+            description="Plays ten seconds back, kept on this computer unless transcribed."
             focused={props.focusedSetting === settingId("microphone-test")}
             label="Test microphone"
             scope="app"

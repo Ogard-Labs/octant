@@ -9,9 +9,10 @@ export interface OctantCollapsibleProps extends Omit<ComponentProps<"details">, 
   readonly summaryProps?: Omit<ComponentProps<"summary">, "children" | "className">;
   /**
    * Where the chevron sits. **start** leads the row; **end** closes a row whose
-   * label spans it, such as a section heading.
+   * label spans it, such as a section heading. **none** is for a summary that
+   * is itself a mark, such as a Settings row's details mark.
    */
-  readonly chevron?: "start" | "end";
+  readonly chevron?: "start" | "end" | "none";
   readonly chevronSize?: 12 | 16;
   readonly children?: ReactNode;
 }

@@ -270,7 +270,7 @@ describe("SettingRow", () => {
   });
 });
 
-describe("a SettingRow that keeps the rest behind More", () => {
+describe("a SettingRow that keeps the rest behind its details mark", () => {
   function row() {
     return render(
       <SettingRow
@@ -285,31 +285,31 @@ describe("a SettingRow that keeps the rest behind More", () => {
     );
   }
 
-  it("shows one sentence at rest and the rest once More is opened, and closes again", async () => {
+  it("shows one sentence at rest and the rest once the mark is pressed, and closes again", async () => {
     const user = userEvent.setup();
     row();
     const rest = screen.getByText(/refused at every access level/);
     expect(screen.getByText("Keeps agents out of these files.")).toBeVisible();
     expect(rest).not.toBeVisible();
 
-    const more = screen.getByText("More").closest("summary")!;
+    const more = screen.getByLabelText("More about Protected files");
     await user.click(more);
     expect(rest).toBeVisible();
     await user.click(more);
     expect(rest).not.toBeVisible();
   });
 
-  it("ties More to the sentence's last word even when the scope label follows it", () => {
+  it("ties the mark to the sentence's last word even when the scope label follows it", () => {
     row();
     const hint = document.getElementById("protected-files-description")!;
     // The scope label is out of the flow, so only the space before it could
-    // break; a no-break space keeps More from starting a line alone.
+    // break; a no-break space keeps the mark from starting a line alone.
     expect(hint.textContent).toBe("Keeps agents out of these files.\u00a0This computer");
   });
 
   it("comes before the control in the document, so Tab reaches it before a stacked control", () => {
     row();
-    const more = screen.getByText("More").closest("summary")!;
+    const more = screen.getByLabelText("More about Protected files");
     const control = screen.getByRole("button", { name: "Add file" });
     // Tab follows the document; the test window cannot tab to a summary, so
     // the order is read from the document itself.
@@ -318,17 +318,17 @@ describe("a SettingRow that keeps the rest behind More", () => {
 
   it("is a native disclosure, which the keyboard and find-in-page open without script", () => {
     row();
-    const more = screen.getByText("More").closest("summary")!;
+    const more = screen.getByLabelText("More about Protected files");
     expect(more.parentElement?.tagName).toBe("DETAILS");
     more.focus();
     expect(more).toHaveFocus();
   });
 
-  it("names the setting More is about, and keeps it out of the control's cell", () => {
+  it("names the setting the mark is about, and keeps it out of the control's cell", () => {
     row();
-    const more = screen.getByText("More").closest("summary")!;
+    const more = screen.getByLabelText("More about Protected files");
     expect(more).toHaveAccessibleName("More about Protected files");
-    // The control's cell holds the control alone: opening More adds a line
+    // The control's cell holds the control alone: opening the mark adds a line
     // under the sentence and leaves the control where it was.
     const control = screen.getByRole("button", { name: "Add file" }).parentElement!;
     expect(control).toHaveClass("setrow-control");
@@ -340,13 +340,13 @@ describe("a SettingRow that keeps the rest behind More", () => {
     expect(note).toContainElement(screen.getByText("Keeps agents out of these files."));
   });
 
-  it("draws no More on a row that has nothing further to say", () => {
+  it("draws no mark on a row that has nothing further to say", () => {
     render(
       <SettingRow description="One sentence." label="Plain" scope="app" settingId="plain">
         <button type="button">Go</button>
       </SettingRow>,
     );
-    expect(screen.queryByText("More")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^More about/)).not.toBeInTheDocument();
   });
 });
 
@@ -531,13 +531,15 @@ describe("shared Settings surfaces", () => {
 
   it("tones a state word for what works, what needs the person and what failed, and leaves off plain", () => {
     for (const [tone, painted] of [
-      ["ok", "ok"],
-      ["attention", "warn"],
-      ["failed", "danger"],
+      ["ok", "positive"],
+      ["attention", "held"],
+      ["failed", "negative"],
       ["off", null],
     ] as const) {
       const { unmount } = render(<SettingsStateWord tone={tone}>A word</SettingsStateWord>);
-      expect(screen.getByText("A word").getAttribute("data-tone")).toBe(painted);
+      const word = screen.getByText("A word").closest(".state-word") as HTMLElement;
+      expect(word.getAttribute("data-tone")).toBe(painted);
+      expect(word.querySelector("svg") !== null).toBe(painted !== null);
       unmount();
     }
   });

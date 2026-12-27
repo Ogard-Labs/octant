@@ -96,11 +96,12 @@ export function showsOwnedSharePayload(rows: ReadonlyArray<{ readonly text: stri
 }
 
 // OCR reads the trigger's em dash as a hyphen at the 13px interface size
-// ("sharehtml.org - Ready" on the hosted runner).
+// ("sharehtml.org - Ready" on the hosted runner), and can drop a space beside it
+// ("sharehtml.org —Ready").
 export function readyShareTrigger(
   rows: ReadonlyArray<{ readonly text: string }>,
 ): string | undefined {
-  return rows.find((row) => /^sharehtml\.org [—-] Ready$/.test(row.text))?.text;
+  return rows.find((row) => /^sharehtml\.org ?[—-] ?Ready$/.test(row.text))?.text;
 }
 
 // Vision can merge the two slashes in the selected Settings field. Match a

@@ -2203,7 +2203,7 @@ describe("App", () => {
 
     expect(await screen.findByRole("heading", { name: "Archive" })).toBeVisible();
     expect(await screen.findByText("Retired chat")).toBeVisible();
-    expect(screen.getByLabelText("Filter archive by Project")).toBeVisible();
+    expect(screen.getByRole("button", { name: /^Filter/ })).toBeVisible();
     expect(screen.queryByText("Chat")).toBeNull();
     expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining("/api/chat/archived?limit=50"),

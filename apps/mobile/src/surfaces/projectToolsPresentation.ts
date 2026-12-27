@@ -1,4 +1,5 @@
 import type { CanvasHtmlImportDrop, CanvasHtmlImportDropKind } from "@octant/contracts";
+import { t } from "../language/translate";
 
 /**
  * An address typed on a phone keyboard, as the desktop's Project page takes
@@ -11,14 +12,14 @@ export function projectPageAddress(typed: string): string | undefined {
 }
 
 const DROP_LABEL: Readonly<Record<CanvasHtmlImportDropKind, readonly [string, string]>> = {
-  "script-file": ["script file", "script files"],
+  "script-file": [t("script file"), t("script files")],
   stylesheet: ["stylesheet", "stylesheets"],
-  file: ["image, font, or media file", "images, fonts, or media files"],
-  link: ["link out of the page", "links out of the page"],
-  "embedded-document": ["embedded page", "embedded pages"],
-  "form-target": ["form destination", "form destinations"],
-  "page-setting": ["page setting", "page settings"],
-  "svg-animation": ["SVG animation", "SVG animations"],
+  file: [t("image, font, or media file"), t("images, fonts, or media files")],
+  link: [t("link out of the page"), t("links out of the page")],
+  "embedded-document": [t("embedded page"), t("embedded pages")],
+  "form-target": [t("form destination"), t("form destinations")],
+  "page-setting": [t("page setting"), t("page settings")],
+  "svg-animation": [t("SVG animation"), t("SVG animations")],
 };
 
 /** What the import took out of the page, one line per kind, in the desktop's words. */

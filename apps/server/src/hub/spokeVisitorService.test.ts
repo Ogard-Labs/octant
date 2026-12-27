@@ -333,6 +333,29 @@ describe("sharing a thread with a visitor", () => {
     expect(Object.keys(state.load().visitors ?? {}).sort()).toEqual(["links"]);
   });
 
+  it("says why a link would not work and journals the device that shared or stopped one", async () => {
+    let granted = false;
+    const context = setup({
+      granted: () => granted,
+      sendGrants: async () => ({ sent: true, hub: { memberId: HUB, publicOrigin: FRONT } }),
+    });
+    expect(context.service.setup()).toBe("not-allowed");
+    granted = true;
+    expect(context.service.setup()).toBe("no-address");
+    const device = { kind: "remote-device", deviceId: SPOKE as string } as never;
+    const link = await context.service.share(
+      { mode: "code", threadId: "thread-1", scope: "read" },
+      device,
+    );
+    if (link.status !== "shared") throw new Error(link.kind);
+    expect(context.service.setup()).toBe("ready");
+    await context.service.stop(link.linkId, device);
+    expect(context.records.map((row) => [row.change, row.actingPrincipal])).toEqual([
+      ["visitor-link-shared", device],
+      ["visitor-link-stopped", device],
+    ]);
+  });
+
   it("refuses to share while the Public item is unticked", async () => {
     const context = setup({ granted: () => false });
     expect(await context.service.share({ mode: "code", threadId: "t", scope: "read" })).toEqual({

@@ -9,14 +9,29 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react";
-import { queueMobileMessage } from "@octant/client-runtime";
+import {
+  holdMobileThreadAttachment,
+  openMobileWaitingThread,
+  queueMobileMessage,
+} from "@octant/client-runtime";
 import { MOBILE_COPY } from "../copy";
 import { createExpoSecureStringStorage } from "../hosts/expoSecureStorage";
 import { useMobileThreads } from "../inbox/MobileThreadsContext";
 import { useMobileSession } from "../session/MobileSessionContext";
-import { waitingFor, type Pairing, type WaitingMessage } from "./outbox";
+import { waitingFileBytes, waitingFor, type Pairing, type WaitingMessage } from "./outbox";
 import { sealedFile } from "./sealedFile";
-import { OutboxStore, type OutboxPorts } from "./outboxStore";
+import { phoneFiles } from "./phoneFiles";
+import { SealedFiles } from "./sealedFiles";
+import { fileShelf } from "./fileShelf";
+import { createMemoryShelf, createMockWaiting } from "../dev/mobileMockWaitingFiles";
+import {
+  OutboxStore,
+  type FileToWait,
+  type OutboxFilePorts,
+  type OutboxPorts,
+  type OutboxProgress,
+  type TakenBack,
+} from "./outboxStore";
 import { createSealedText } from "./sealedText";
 
 type OutboxPlace = "inbox" | "activity";
@@ -32,11 +47,29 @@ export interface OutboxApi {
   readonly unsaved: boolean;
   /** Keeps a message for its computer; the reason where it cannot. */
   readonly keep: (message: Omit<WaitingMessage, "pairing">) => string | undefined;
+  /** The same with files, or for a thread to be made; the files are sealed first. */
+  readonly keepWithFiles: (
+    message: Omit<WaitingMessage, "pairing">,
+    files: ReadonlyArray<FileToWait>,
+  ) => Promise<string | undefined>;
+  /** Takes a message off the list to be changed; undefined once it may have left. */
+  readonly takeBack: (message: WaitingMessage) => Promise<TakenBack | undefined>;
+  /** Opens a new thread that waits where it was written, to be changed. */
+  readonly editStart: (message: WaitingMessage) => void;
+  /** The New thread page, which takes such a thread back. */
+  readonly onEditStart: (edit: (message: WaitingMessage) => void) => () => void;
+  /** The message on its way now, and how far it is. */
+  readonly progress?: OutboxProgress | undefined;
   readonly remove: (id: string) => void;
   readonly tryAgain: (message: WaitingMessage) => void;
 }
 
 const Context = createContext<OutboxApi | undefined>(undefined);
+
+/** The outbox where there is one; a page drawn without it lets nothing wait. */
+export function useOutboxIfAny(): OutboxApi | undefined {
+  return useContext(Context);
+}
 
 export function useOutbox(): OutboxApi {
   const value = useContext(Context);
@@ -44,7 +77,11 @@ export function useOutbox(): OutboxApi {
   return value;
 }
 
-/** A waiting message goes through the thread's queue, as it would have at once. */
+/**
+ * A waiting message goes through the thread's queue, as it would have at once,
+ * but never into a turn that runs by then: the person wrote it without seeing
+ * that turn.
+ */
 export const sendWaitingMessage: OutboxPorts["send"] = ({ message, stillWanted, transport }) =>
   queueMobileMessage({
     transport,
@@ -54,6 +91,11 @@ export const sendWaitingMessage: OutboxPorts["send"] = ({ message, stillWanted, 
     ...(message.fileMentionPaths === undefined || message.fileMentionPaths.length === 0
       ? {}
       : { fileMentionPaths: message.fileMentionPaths }),
+    timing: "next-turn",
+    ...(message.sideChatReturns === undefined ? {} : { sideChatReturns: message.sideChatReturns }),
+    ...(message.files === undefined || message.files.length === 0
+      ? {}
+      : { attachmentIds: message.files.map((file) => file.id) }),
     typedByPerson: message.typedByPerson === true,
     stillWanted,
   });
@@ -68,6 +110,27 @@ const PORTS: Pick<OutboxPorts, "now" | "reasons" | "send"> = {
   send: (input) => sendWaitingMessage(input),
 };
 
+/** Files and new threads go to the computer as the open composer sends them. */
+export const waitingFilePorts: Omit<OutboxFilePorts, "sealed"> = {
+  upload: ({ bytes, file, message, transport }) =>
+    holdMobileThreadAttachment(message.mode, {
+      transport,
+      threadId: message.threadId,
+      attachmentId: file.id,
+      displayName: file.displayName,
+      mediaType: file.mediaType,
+      bytes,
+    }),
+  start: ({ message, transport }) => {
+    const { projectName: _projectName, ...start } = message.start ?? {};
+    return openMobileWaitingThread({
+      transport,
+      thread: { ...start, mode: message.mode, threadId: message.threadId },
+      prompt: message.text,
+    });
+  },
+};
+
 let liveStore: OutboxStore | undefined;
 function createLiveStore(): OutboxStore {
   const sealed = createSealedText({
@@ -76,16 +139,26 @@ function createLiveStore(): OutboxStore {
     keyName: "octant.outbox.key.v1",
     storage: createExpoSecureStringStorage(),
   });
-  return new OutboxStore({ ...PORTS, load: sealed.load, keep: sealed.keep });
-}
-
-/** The demo's messages are its own, are kept nowhere and sent nowhere. */
-function createDemoStore(): OutboxStore {
   return new OutboxStore({
     ...PORTS,
-    load: async () => null,
+    load: sealed.load,
+    keep: sealed.keep,
+    files: { ...waitingFilePorts, sealed: phoneFiles.sealed },
+  });
+}
+
+/** The demo's messages are samples and its own: kept in memory and sent nowhere. */
+function createDemoStore(): OutboxStore {
+  const sealed = new SealedFiles({
+    shelf: createMemoryShelf(fileShelf),
+    crypto: globalThis.crypto,
+  });
+  return new OutboxStore({
+    ...PORTS,
+    load: async () => JSON.stringify(await createMockWaiting(sealed, new Date())),
     keep: async () => undefined,
     send: async () => ({ status: "unreachable" }),
+    files: { ...waitingFilePorts, sealed },
   });
 }
 
@@ -120,8 +193,9 @@ export function OutboxProvider(props: {
   const [store] = useState(
     () => props.store ?? (live ? (liveStore ??= createLiveStore()) : createDemoStore()),
   );
-  const { outbox, unsaved } = useSyncExternalStore(store.subscribe, store.read);
+  const { outbox, progress, unsaved } = useSyncExternalStore(store.subscribe, store.read);
   useEffect(() => store.attach(), [store]);
+  useEffect(() => phoneFiles.noteWaiting(waitingFileBytes(outbox)), [outbox]);
   // Stay in the same sheet when the place moves between one and two columns.
   const [openAt, showAt] = useState<OutboxPlace>();
 
@@ -156,6 +230,7 @@ export function OutboxProvider(props: {
       store.keepHosts(new Set(hosts.map((host) => host.hostId)));
   }, [hosts, hostsError, hostsLoaded, outbox, store]);
 
+  const startEditor = useRef<(message: WaitingMessage) => void>(undefined);
   const messages = useMemo(
     () => outbox.messages.filter((message) => pairings.has(message.hostId)),
     [outbox, pairings],
@@ -181,6 +256,22 @@ export function OutboxProvider(props: {
         const status = store.keep({ ...message, pairing });
         return status === "added" ? undefined : MOBILE_COPY.outboxRefusal[status];
       },
+      keepWithFiles: async (message, files) => {
+        const pairing = pairings.get(message.hostId);
+        if (pairing === undefined) return MOBILE_COPY.outboxNoComputer;
+        if (toolsOff(message)) return MOBILE_COPY.toolsOffReadOnly;
+        const result = await store.keepWithFiles({ ...message, pairing }, files);
+        return result.status === "added" ? undefined : result.why;
+      },
+      takeBack: (message) => store.takeBack(message.id),
+      editStart: (message) => startEditor.current?.(message),
+      onEditStart: (edit) => {
+        startEditor.current = edit;
+        return () => {
+          if (startEditor.current === edit) startEditor.current = undefined;
+        };
+      },
+      progress,
       remove: (id) => store.remove(id),
       tryAgain: (message) => {
         const pairing = pairings.get(message.hostId);
@@ -194,7 +285,7 @@ export function OutboxProvider(props: {
         store.tryAgain(message.id, pairing);
       },
     }),
-    [messages, openAt, outbox, pairings, store, toolsOff, unsaved],
+    [messages, openAt, outbox, pairings, progress, store, toolsOff, unsaved],
   );
   return <Context.Provider value={value}>{props.children}</Context.Provider>;
 }

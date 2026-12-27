@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { AutomationEventSourceChoice } from "@octant/contracts";
 import { RoutineEventFields } from "./RoutineEventFields";
-import { initialRoutineScheduleState } from "./RoutineScheduleFields";
+import { initialRoutineScheduleState } from "@octant/domain/routine-schedule-form";
 
 const NOTE = "Signed body only: its query and headers are not signed.";
 

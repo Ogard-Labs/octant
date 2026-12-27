@@ -99,7 +99,7 @@ export function BoardViewMenu(props: { readonly choices: ReadonlyArray<BoardView
         }
         triggerClassName="code-board__view-toggle"
         triggerLabel="View"
-        triggerVariant="ghost"
+        triggerVariant="outline"
       >
         {props.choices.map((choice) => (
           <div className="code-board__view-row" key={choice.label}>
@@ -172,7 +172,7 @@ export function BoardFiltersToggle(props: {
       onClick={() => props.bar.setOpen(!props.bar.open)}
       ref={props.bar.toggleRef}
       type="button"
-      variant="ghost"
+      variant="outline"
     >
       <Filter aria-hidden="true" size={16} />
       <span>Filter</span>

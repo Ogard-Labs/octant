@@ -1,9 +1,18 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AppState, View } from "react-native";
 import { Text } from "../ui/Text";
 import { samePolledValue } from "../runtime/usePolledResource";
 import { loadMobileThreadRoutines } from "@octant/client-runtime";
-import type { MobileRemoteTransport, MobileThreadRoutine } from "@octant/client-runtime";
+import type {
+  AutomationClientCommand,
+  MobileRemoteTransport,
+  MobileThreadRoutine,
+} from "@octant/client-runtime";
+import {
+  decodeAggregateVersion,
+  decodeAutomationId,
+  decodeAutomationRunNowRequestId,
+} from "@octant/contracts";
 import { routineScheduleLabel } from "@octant/domain";
 import { useTheme } from "../../design-system/theme";
 import {
@@ -11,22 +20,35 @@ import {
   space as mobileSpacing,
   typography as mobileTypography,
 } from "../../design-system/tokens";
+import { OutcomeNote } from "../automations/AutomationFields";
+import { AUTOMATIONS_COPY } from "../automations/automationsCopy";
+import type { AutomationTarget } from "../automations/automationsPresentation";
+import { useAutomationChange } from "../automations/useAutomationChange";
 import { MOBILE_COPY } from "../copy";
+import { mobileId } from "../runtime/mobileId";
+import { ToolButton } from "../ui/ToolButton";
+import { spokenLabels } from "../language/translate";
 
 const REFRESH_MS = 10_000;
 
+const commandBase = (routine: MobileThreadRoutine) => ({
+  automationId: decodeAutomationId(routine.id),
+  expectedVersion: decodeAggregateVersion(routine.version),
+});
+
 /**
- * The routines a thread set up, read-only, so the phone shows that something
- * is scheduled and whether it waits for the person. A paired phone may read
- * routines but not change them: resuming or editing one is a window's job, so
- * the panel says where, and offers no button. It shows nothing when the thread
- * has no routine, and keeps the last answer when a read fails.
+ * The automations a thread set up: what is scheduled, whether it waits for the
+ * person, and the few things to do about it without leaving the thread. The
+ * computer decides each change. The panel shows nothing when the thread has no
+ * automation, and keeps the last answer when a read fails.
  */
 export function ThreadRoutinesPanel(props: {
   readonly transport: MobileRemoteTransport;
   readonly threadId: string;
   readonly mode: "chat" | "work" | "code";
   readonly projectId?: string | undefined;
+  /** Opens the automation's own page. */
+  readonly onOpen?: ((target: AutomationTarget) => void) | undefined;
 }) {
   const { colors } = useTheme();
   const { transport, threadId, mode, projectId } = props;
@@ -34,6 +56,11 @@ export function ThreadRoutinesPanel(props: {
     readonly threadId: string;
     readonly routines: ReadonlyArray<MobileThreadRoutine>;
   }>();
+  const { busy, change, outcome } = useAutomationChange(transport.hostId);
+  const reload = useRef<() => Promise<void>>(undefined);
+  const send = async (command: AutomationClientCommand, done: string) => {
+    if ((await change(command, done)) !== undefined) await reload.current?.();
+  };
   useEffect(() => {
     let disposed = false;
     let generation = 0;
@@ -76,6 +103,7 @@ export function ThreadRoutinesPanel(props: {
         if (isActive()) timer = setTimeout(() => void load(), REFRESH_MS);
       }
     };
+    reload.current = load;
     void load();
     const subscription =
       typeof AppState?.addEventListener === "function"
@@ -97,9 +125,9 @@ export function ThreadRoutinesPanel(props: {
   if (routines.length === 0) return null;
   return (
     <View style={{ gap: mobileSpacing.sm }} testID="mobile-thread-routines">
+      <OutcomeNote outcome={outcome} />
       {routines.map((routine) => (
         <View
-          accessibilityLabel={`${MOBILE_COPY.threadRoutineLabel}: ${routine.name}`}
           key={routine.id}
           style={{
             gap: mobileSpacing.xs,
@@ -117,14 +145,55 @@ export function ThreadRoutinesPanel(props: {
             {routine.name}
           </Text>
           <Text style={{ color: colors.textSecondary }}>
-            {routineScheduleLabel(routine.trigger)}
+            {routineScheduleLabel(routine.trigger, spokenLabels())}
             {routine.paused ? ` · ${MOBILE_COPY.threadRoutinePaused}` : ""}
           </Text>
-          {routine.paused ? (
-            <Text style={{ color: colors.textSecondary, ...mobileTypography.caption }}>
-              {MOBILE_COPY.threadRoutineResumeAtWindow}
-            </Text>
-          ) : null}
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: mobileSpacing.sm }}>
+            {props.onOpen === undefined ? null : (
+              <ToolButton
+                accessibilityLabel={AUTOMATIONS_COPY.actionOn(AUTOMATIONS_COPY.open, routine.name)}
+                label={AUTOMATIONS_COPY.open}
+                onPress={() =>
+                  props.onOpen?.({ hostId: transport.hostId, automationId: routine.id })
+                }
+                testID={`mobile-thread-routine-open-${routine.id}`}
+              />
+            )}
+            <ToolButton
+              accessibilityLabel={AUTOMATIONS_COPY.actionOn(
+                routine.paused ? AUTOMATIONS_COPY.resume : AUTOMATIONS_COPY.pause,
+                routine.name,
+              )}
+              disabled={busy}
+              label={routine.paused ? AUTOMATIONS_COPY.resume : AUTOMATIONS_COPY.pause}
+              onPress={() =>
+                void send(
+                  {
+                    kind: routine.paused ? "resume-automation" : "pause-automation",
+                    ...commandBase(routine),
+                  } as AutomationClientCommand,
+                  routine.paused ? AUTOMATIONS_COPY.done.resumed : AUTOMATIONS_COPY.done.paused,
+                )
+              }
+              testID={`mobile-thread-routine-toggle-${routine.id}`}
+            />
+            <ToolButton
+              accessibilityLabel={AUTOMATIONS_COPY.actionOn(AUTOMATIONS_COPY.runNow, routine.name)}
+              disabled={busy}
+              label={AUTOMATIONS_COPY.runNow}
+              onPress={() =>
+                void send(
+                  {
+                    kind: "run-now-automation",
+                    ...commandBase(routine),
+                    runNowRequestId: decodeAutomationRunNowRequestId(mobileId()),
+                  },
+                  AUTOMATIONS_COPY.done.runRequested,
+                )
+              }
+              testID={`mobile-thread-routine-run-${routine.id}`}
+            />
+          </View>
         </View>
       ))}
     </View>

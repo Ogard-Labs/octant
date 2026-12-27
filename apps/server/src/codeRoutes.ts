@@ -893,6 +893,31 @@ export interface CodeRouteDependencies {
   readonly now?: () => number;
 }
 
+/**
+ * Operations the host runs only, or on easier terms, for the person. An agent
+ * grant's session never speaks as them, whatever else it carries.
+ */
+const PERSONS_OWN_OPERATIONS: ReadonlySet<CodeOperationCommand["kind"]> = new Set([
+  "answer-provider-input",
+  "switch-git-branch",
+  "create-git-branch",
+  "pull-git",
+  "push-git",
+]);
+
+/**
+ * Git work that goes on when the phone's connection drops, and that a device
+ * revoked while it waited in the checkout's queue may no longer have done.
+ */
+const OUTLASTING_GIT_OPERATIONS: ReadonlySet<CodeOperationCommand["kind"]> = new Set([
+  "stage-git",
+  "unstage-git",
+  "discard-git-changes",
+  "commit-git",
+  "push-git",
+  "merge-run",
+]);
+
 export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
   const now = dependencies.now ?? Date.now;
   const heldStreams = new HeldStreamReaders();
@@ -1703,7 +1728,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
           const operationResult = decodeCodeOperationResult(
             await dependencies.service.executeOperation(authenticatedWindowId, operation, {
               initiator:
-                operation.kind === "answer-provider-input" && agentGrantSession
+                agentGrantSession && PERSONS_OWN_OPERATIONS.has(operation.kind)
                   ? "agent"
                   : operationInitiator,
               actor: callerActor,
@@ -1739,6 +1764,7 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
               // A queued Git operation must still belong to the initiating
               // request when it reaches the checkout.
               operation.kind === "switch-git-branch" ||
+              operation.kind === "create-git-branch" ||
               operation.kind === "pull-git" ||
               operation.kind === "rewind-code-thread" ||
               operation.kind === "restore-git-checkpoint" ||
@@ -1749,6 +1775,11 @@ export function createCodeRouteHandler(dependencies: CodeRouteDependencies) {
                 "reverse-git-hunks",
               ].includes(operation.kind)
                 ? { admissionCurrent: () => liveAdmissionCurrent() && admissionCurrent() }
+                : {}),
+              // These go on when the connection drops or the window closes,
+              // and stop only once the device that asked may no longer ask.
+              ...(callerKind === "remote-device" && OUTLASTING_GIT_OPERATIONS.has(operation.kind)
+                ? { admissionCurrent: () => principalContext.authorityEnded?.aborted === false }
                 : {}),
             }),
           );

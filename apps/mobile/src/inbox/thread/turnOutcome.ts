@@ -7,6 +7,7 @@ import {
 } from "@octant/domain/turn-outcome-words";
 import { MOBILE_COPY } from "../../copy";
 import { messageTime } from "../../ui/turnTime";
+import { tShared } from "../../language/translate";
 
 /**
  * How a turn that did not finish ended. "stopped" is the person's own Stop,
@@ -58,7 +59,7 @@ export function chatAttemptOutcome(attempt: ChatAttempt): TurnOutcome | undefine
   // A usage limit has a line of its own (`usageLimitLine`), with its reset.
   return attempt.failure === undefined || attempt.usageLimit !== undefined
     ? { kind: attempt.outcome }
-    : { kind: attempt.outcome, reason: chatAttemptFailureSentence(attempt.failure) };
+    : { kind: attempt.outcome, reason: tShared(chatAttemptFailureSentence(attempt.failure)) };
 }
 
 /**

@@ -1,4 +1,5 @@
 import type { MobileHostHealthKind } from "../session/MobileHostSessionHub";
+import { t, tShared } from "../language/translate";
 
 /**
  * The one line under the composer that says why the chosen host cannot take a
@@ -11,12 +12,12 @@ export function presentPlacementDisabledReason(input: {
   readonly healthDetail: string | undefined;
   readonly modelsFailed: boolean;
 }): string | undefined {
-  const label = input.hostLabel ?? "This host";
+  const label = input.hostLabel ?? t("This host");
   if (input.health === "stale") {
-    const detail = input.healthDetail?.replace(/^Last host refresh was /i, "last refresh ");
-    return `${label} is stale — ${detail ?? "last refresh is unknown"}. Refresh the host to send.`;
+    const detail = input.healthDetail?.replace(/^Last host refresh was /i, t("last refresh "));
+    return t`${label} is stale — ${tShared(detail) ?? t("last refresh is unknown")}. Refresh the host to send.`;
   }
-  if (input.health === "unavailable") return `${label} is unavailable.`;
-  if (input.modelsFailed) return `Couldn't load models from ${label}.`;
+  if (input.health === "unavailable") return t`${label} is unavailable.`;
+  if (input.modelsFailed) return t`Couldn't load models from ${label}.`;
   return undefined;
 }

@@ -43,7 +43,7 @@ import type { ChatController } from "../chat/useChatController";
 import type { CodeController } from "../code/useCodeController";
 import type { ThreadRestRow, ThreadRestOutcome } from "./threadRestRowActions";
 import type { NewTaskCreateFromSelection } from "../composer/useNewTaskPrompt";
-import type { RepositoryIssueRow } from "../github/readIssuesAcrossRepositories";
+import type { RepositoryIssueRow } from "@octant/client-runtime/github-issues-across-repositories";
 import type { AgentResultReviewRequest } from "../gitHistory/SavedAgentReview";
 import type { ChildPendingRequest } from "../pendingRequests/pendingRequests";
 import type { useProjectController } from "../projects/useProjectController";

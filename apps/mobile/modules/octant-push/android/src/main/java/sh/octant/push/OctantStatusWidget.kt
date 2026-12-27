@@ -155,7 +155,7 @@ class OctantStatusWidget : AppWidgetProvider() {
       )
       val rowHeight = maxOf(48f, 38f * context.resources.configuration.fontScale)
       fun sized(width: Float, height: Float): RemoteViews {
-        val limit = ((height - 40) / rowHeight).toInt().coerceIn(1, 5)
+        val limit = ((height - 40) / rowHeight).toInt().coerceIn(1, 6)
         return views(context, picker, view, unavailable, now, limit, width >= 180)
       }
       // Newer launchers give actual sizes for each orientation. The two
@@ -179,7 +179,7 @@ class OctantStatusWidget : AppWidgetProvider() {
       views.setImageViewResource(R.id.octant_widget_icon, context.applicationInfo.icon)
       views.setViewVisibility(R.id.octant_widget_icon, if (showTime) View.VISIBLE else View.GONE)
       views.setTextViewTextSize(R.id.octant_widget_filter, TypedValue.COMPLEX_UNIT_SP, if (showTime) 14f else 12f)
-      val background = if (unavailable) picker else open(context, view?.deepLink ?: "octant://inbox")
+      val background = if (unavailable) picker else open(context, view?.deepLink ?: "octant://threads")
       views.setOnClickPendingIntent(R.id.octant_widget, background)
       val label = view?.label ?: context.getString(
         if (unavailable) R.string.octant_widget_choose else R.string.octant_widget_all,
@@ -196,6 +196,7 @@ class OctantStatusWidget : AppWidgetProvider() {
         val prompt = when {
           unavailable -> R.string.octant_widget_unavailable
           view == null -> R.string.octant_widget_refresh
+          view.hidesEveryName -> R.string.octant_widget_names_hidden
           view.label != null -> R.string.octant_widget_no_matches
           else -> R.string.octant_widget_empty
         }
@@ -232,6 +233,7 @@ class OctantStatusWidget : AppWidgetProvider() {
         "counts" to with(host.counts) {
           mapOf("needsYou" to needsYou, "failed" to failed, "working" to working, "done" to done)
         },
+        "namesHidden" to host.namesHidden,
         "rows" to host.rows.map { row ->
           mapOf(
             "hostId" to host.hostId, "computerName" to host.computerName,

@@ -265,7 +265,7 @@ export function FederatedHostsLifecyclePanel(
   return (
     <SettingsSection
       className="federated-hosts-lifecycle"
-      description="Each computer keeps its own connection: a problem with one never blocks the others. Only a lost, revoked or expired key needs a new pairing."
+      description="Each computer keeps its own connection. Only a lost, revoked or expired key needs a new pairing."
       id="settings-federated-hosts"
       title="Your computers and devices"
     >

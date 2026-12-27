@@ -14,6 +14,7 @@ import type { ModelPreferences } from "../inbox/useModelPreferences";
 import { ToolButton } from "./ToolButton";
 import { radii, space, typography, useTheme } from "../../design-system";
 import { BottomSheet } from "./BottomSheet";
+import { t, tShared } from "../language/translate";
 
 export interface ModelOption {
   readonly id: string;
@@ -92,7 +93,7 @@ function groupModelOptions(options: ReadonlyArray<ModelOption>): ReadonlyArray<P
       ...group,
       key,
       label: !group.label
-        ? `Account ${index + 1}`
+        ? t`Account ${index + 1}`
         : sameName.length > 1
           ? `${group.label} ${ordinal}`
           : group.label,
@@ -131,7 +132,7 @@ export function ModelPickerSheet(props: ModelPickerSheetProps) {
       ? [
           selected.label,
           chosenGroup.label,
-          chosenReasoningLabel(settings, props.values ?? {}, "Default reasoning"),
+          chosenReasoningLabel(settings, props.values ?? {}, t("Default reasoning")),
         ]
           .filter(Boolean)
           .join(" · ")
@@ -206,7 +207,7 @@ export function ModelPickerSheet(props: ModelPickerSheetProps) {
   return (
     <BottomSheet
       onClose={props.onClose}
-      title="Model"
+      title={t("Model")}
       visible={props.visible}
       size={
         multiple || showApply || props.options.length > 3 || settings.length > 0 ? "full" : "half"
@@ -214,7 +215,7 @@ export function ModelPickerSheet(props: ModelPickerSheetProps) {
     >
       {props.options.length === 0 ? (
         <Text style={[styles.empty, quiet]} testID="mobile-model-empty">
-          Connect a computer to see its models. The phone never stores provider secrets.
+          {t("Connect a computer to see its models. The phone never stores provider secrets.")}
         </Text>
       ) : (
         <>
@@ -230,13 +231,13 @@ export function ModelPickerSheet(props: ModelPickerSheetProps) {
                     <>
                       {tab(
                         "favorites",
-                        "Favorites",
+                        t("Favorites"),
                         <Icon name="star" size={18} color={colors.textSecondary} />,
                         "mobile-model-favorites",
                       )}
                       {tab(
                         "recent",
-                        "Recent",
+                        t("Recent"),
                         <Icon name="time-outline" size={20} color={colors.textSecondary} />,
                         "mobile-model-recent",
                       )}
@@ -245,7 +246,7 @@ export function ModelPickerSheet(props: ModelPickerSheetProps) {
                   {multiple
                     ? tab(
                         "all",
-                        "All models",
+                        t("All models"),
                         <Icon name="layers-outline" size={19} color={colors.textSecondary} />,
                         "mobile-model-provider-all",
                       )
@@ -294,15 +295,21 @@ export function ModelPickerSheet(props: ModelPickerSheetProps) {
               testID="mobile-model-list"
             >
               {mixed
-                ? heading(term ? "Search results" : shelf === "favorites" ? "Favorites" : "Recent")
+                ? heading(
+                    term
+                      ? t("Search results")
+                      : shelf === "favorites"
+                        ? t("Favorites")
+                        : t("Recent"),
+                  )
                 : null}
               {visible.length === 0 ? (
                 <Text style={[styles.empty, quiet]} testID="mobile-model-no-matches">
                   {term
-                    ? "No models match."
+                    ? t("No models match.")
                     : shelf === "favorites"
-                      ? "Tap the star beside a model to save it here."
-                      : "Models you choose will appear here."}
+                      ? t("Tap the star beside a model to save it here.")
+                      : t("Models you choose will appear here.")}
                 </Text>
               ) : null}
               {visible.map(({ model, group }, index) => {
@@ -370,7 +377,9 @@ export function ModelPickerSheet(props: ModelPickerSheetProps) {
                         <Pressable
                           accessibilityRole="button"
                           accessibilityLabel={
-                            favorite ? `Remove ${name} from favorites` : `Add ${name} to favorites`
+                            favorite
+                              ? t`Remove ${name} from favorites`
+                              : t`Add ${name} to favorites`
                           }
                           accessibilityState={{ selected: favorite }}
                           onPress={() => preferences.toggle(model.id)}
@@ -400,7 +409,7 @@ export function ModelPickerSheet(props: ModelPickerSheetProps) {
                                 )
                               }
                               options={[
-                                { id: DEFAULT_CHOICE, label: "Default" },
+                                { id: DEFAULT_CHOICE, label: t("Default") },
                                 ...option.values.map((value) => ({
                                   id: valueChoice(value),
                                   label: modelSettingValueLabel(value),
@@ -427,26 +436,28 @@ export function ModelPickerSheet(props: ModelPickerSheetProps) {
             <Text
               style={[styles.notice, quiet]}
               testID="mobile-model-handoff"
-            >{`Your next message shares conversation context with ${chosenGroup.label}.`}</Text>
+            >{t`Your next message shares conversation context with ${chosenGroup.label}.`}</Text>
           ) : null}
           {props.settingsOnly && selected ? (
             <Text style={[styles.notice, quiet]}>
-              Only this model is available for this thread. You can still change its settings.
+              {t(
+                "Only this model is available for this thread. You can still change its settings.",
+              )}
             </Text>
           ) : null}
           {preferences?.temporary ? (
             <Text style={[styles.notice, quiet]}>
-              Favorites and recent models are available for this session only.
+              {t("Favorites and recent models are available for this session only.")}
             </Text>
           ) : null}
           {summary ? (
             <Text
-              accessibilityLabel={`Selected model, ${summary}`}
+              accessibilityLabel={t`Selected model, ${tShared(summary)}`}
               numberOfLines={2}
               style={[styles.notice, { color: colors.textPrimary, fontWeight: "500" }]}
               testID="mobile-model-selection"
             >
-              {summary}
+              {tShared(summary)}
             </Text>
           ) : null}
           {showSearch || showApply ? (
@@ -460,11 +471,11 @@ export function ModelPickerSheet(props: ModelPickerSheetProps) {
                 >
                   <Icon color={colors.textSecondary} name="search" size={18} />
                   <TextInput
-                    accessibilityLabel="Search models"
+                    accessibilityLabel={t("Search models")}
                     autoCapitalize="none"
                     autoCorrect={false}
                     onChangeText={setQuery}
-                    placeholder="Search models…"
+                    placeholder={t("Search models…")}
                     placeholderTextColor={colors.textSecondary}
                     style={[styles.input, { color: colors.textPrimary }]}
                     testID="mobile-model-search"
@@ -472,7 +483,7 @@ export function ModelPickerSheet(props: ModelPickerSheetProps) {
                   />
                   {query ? (
                     <Pressable
-                      accessibilityLabel="Clear search"
+                      accessibilityLabel={t("Clear search")}
                       accessibilityRole="button"
                       hitSlop={8}
                       onPress={() => setQuery("")}
@@ -486,7 +497,7 @@ export function ModelPickerSheet(props: ModelPickerSheetProps) {
               )}
               {onApply ? (
                 <ToolButton
-                  label="Apply"
+                  label={t("Apply")}
                   primary
                   disabled={!!props.applyDisabled || !selected}
                   onPress={async () => {

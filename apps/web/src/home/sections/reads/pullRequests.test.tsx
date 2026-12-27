@@ -3,7 +3,7 @@ import type { CodeProjectPullRequestView } from "@octant/contracts";
 import { act, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { automationSummaryFixture } from "../../../automation/automationTestFixtures";
+import { automationSummaryFixture } from "@octant/domain/automation-fixtures";
 import {
   homeSources,
   findSection,

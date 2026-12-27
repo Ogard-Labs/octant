@@ -9,6 +9,7 @@ import type {
 } from "@octant/contracts";
 import { activeChatTurns } from "@octant/domain/chat-policy";
 import { MOBILE_COPY } from "../copy";
+import { t } from "../language/translate";
 
 export interface MobileProviderSelection {
   readonly providerInstanceId: unknown;
@@ -65,16 +66,12 @@ export interface MobileChatTranscriptAnnotations {
 }
 
 const HEADING_FOR_KIND: Readonly<Record<MobileTranscriptHandoffKind, string>> = {
-  "context-handoff": "Context handoff",
-  "model-switch": "Model switch",
-  fork: "Forked context",
-  branch: "Branched context",
-  rewind: "Rewound context",
+  "context-handoff": t("Context handoff"),
+  "model-switch": t("Model switch"),
+  fork: t("Forked context"),
+  branch: t("Branched context"),
+  rewind: t("Rewound context"),
 };
-
-function count(value: number, one: string, many: string): string {
-  return `${value} ${value === 1 ? one : many}`;
-}
 
 function monogram(displayName: string): string {
   const words = displayName.trim().split(/\s+/);
@@ -139,31 +136,51 @@ interface HandoffOmissions {
 function omissionsDisclosure(omissions: HandoffOmissions): string {
   const left = [
     omissions.earlierMessages > 0
-      ? count(omissions.earlierMessages, "earlier message", "earlier messages")
+      ? omissions.earlierMessages === 1
+        ? t`${omissions.earlierMessages} earlier message`
+        : t`${omissions.earlierMessages} earlier messages`
       : undefined,
     omissions.missingBodies > 0
-      ? `${count(omissions.missingBodies, "message", "messages")} no longer stored`
+      ? omissions.missingBodies === 1
+        ? t`${omissions.missingBodies} message no longer stored`
+        : t`${omissions.missingBodies} messages no longer stored`
       : undefined,
     omissions.oversizedBodies > 0
-      ? `${count(omissions.oversizedBodies, "message", "messages")} too large to read`
+      ? omissions.oversizedBodies === 1
+        ? t`${omissions.oversizedBodies} message too large to read`
+        : t`${omissions.oversizedBodies} messages too large to read`
       : undefined,
     omissions.emptyBodies > 0
-      ? count(omissions.emptyBodies, "empty message", "empty messages")
+      ? omissions.emptyBodies === 1
+        ? t`${omissions.emptyBodies} empty message`
+        : t`${omissions.emptyBodies} empty messages`
       : undefined,
     omissions.unfinishedReplies > 0
-      ? count(omissions.unfinishedReplies, "unfinished reply", "unfinished replies")
+      ? omissions.unfinishedReplies === 1
+        ? t`${omissions.unfinishedReplies} unfinished reply`
+        : t`${omissions.unfinishedReplies} unfinished replies`
       : undefined,
     omissions.attachments > 0
-      ? count(omissions.attachments, "attachment", "attachments")
+      ? omissions.attachments === 1
+        ? t`${omissions.attachments} attachment`
+        : t`${omissions.attachments} attachments`
       : undefined,
   ].filter((part): part is string => part !== undefined);
+  const characters =
+    omissions.truncatedCharacters === 1
+      ? t`${omissions.truncatedCharacters} character`
+      : t`${omissions.truncatedCharacters} characters`;
   return [
-    left.length === 0 ? "" : ` Left out: ${left.join(", ")}.`,
+    left.length === 0 ? "" : t` Left out: ${left.join(", ")}.`,
     omissions.truncatedMessages > 0
-      ? ` ${count(omissions.truncatedMessages, "message was", "messages were")} shortened by ${count(omissions.truncatedCharacters, "character", "characters")}.`
+      ? omissions.truncatedMessages === 1
+        ? t` ${omissions.truncatedMessages} message was shortened by ${characters}.`
+        : t` ${omissions.truncatedMessages} messages were shortened by ${characters}.`
       : "",
     omissions.sourceTruncatedMessages > 0
-      ? ` ${count(omissions.sourceTruncatedMessages, "message was", "messages were")} already cut short when recorded.`
+      ? omissions.sourceTruncatedMessages === 1
+        ? t` ${omissions.sourceTruncatedMessages} message was already cut short when recorded.`
+        : t` ${omissions.sourceTruncatedMessages} messages were already cut short when recorded.`
       : "",
   ].join("");
 }
@@ -173,13 +190,13 @@ function accountMoveTextCauseDisclosure(cause: AccountMoveTextHandoffCause | und
     case undefined:
       return "";
     case "provider-cannot-carry":
-      return " This provider's session cannot be copied to another account.";
+      return t(" This provider's session cannot be copied to another account.");
     case "account-unavailable":
-      return " The previous account is no longer set up, so its session could not be copied.";
+      return t(" The previous account is no longer set up, so its session could not be copied.");
     case "session-not-copied":
-      return " The previous account's session could not be copied safely.";
+      return t(" The previous account's session could not be copied safely.");
     case "session-not-adopted":
-      return " The new account could not continue the copied session.";
+      return t(" The new account could not continue the copied session.");
   }
 }
 
@@ -199,64 +216,91 @@ export function formatMobileHandoffDisclosure(
       const inherited = "inherited" in handoff ? handoff.inherited : undefined;
       const cause = "accountMoveTextCause" in handoff ? handoff.accountMoveTextCause : undefined;
       return [
-        `Handed over ${count(handoff.messages, "recent message", "recent messages")} from ${label({
-          providerInstanceId: handoff.previousProviderInstanceId,
-          modelId: handoff.previousModelId,
-        })} as text.`,
+        handoff.messages === 1
+          ? t`Handed over ${handoff.messages} recent message from ${label({
+              providerInstanceId: handoff.previousProviderInstanceId,
+              modelId: handoff.previousModelId,
+            })} as text.`
+          : t`Handed over ${handoff.messages} recent messages from ${label({
+              providerInstanceId: handoff.previousProviderInstanceId,
+              modelId: handoff.previousModelId,
+            })} as text.`,
         inherited === undefined
           ? ""
-          : ` ${count(inherited.messages, "of them comes", "of them come")} from the conversation this was forked from, up to the reply it was forked from.`,
+          : inherited.messages === 1
+            ? t` ${inherited.messages} of them comes from the conversation this was forked from, up to the reply it was forked from.`
+            : t` ${inherited.messages} of them come from the conversation this was forked from, up to the reply it was forked from.`,
         omissionsDisclosure(handoff.omissions),
-        handoff.externalContentIngested ? " This thread has taken in outside content." : "",
+        handoff.externalContentIngested ? t(" This thread has taken in outside content.") : "",
         inherited?.externalContentIngested === true
-          ? " The thread it was forked from has taken in outside content."
+          ? t(" The thread it was forked from has taken in outside content.")
           : "",
-        " Hidden reasoning, tool activity and the previous session did not transfer.",
+        t(" Hidden reasoning, tool activity and the previous session did not transfer."),
         accountMoveTextCauseDisclosure(cause),
       ].join("");
     }
     case "account-move":
     case "account-move-native-session":
-      return `Moved from ${label({
+      return t`Moved from ${label({
         providerInstanceId: handoff.previousProviderInstanceId,
         modelId: handoff.previousModelId,
       })}. The provider's own session was copied into this account and continued, with its messages and tool activity.`;
     case "fork": {
       const sourceTaint = "forkedFrom" in handoff;
       return [
-        `Forked with ${count(handoff.messages, "recent message", "recent messages")} of the source conversation as text, up to the reply it was forked from.`,
+        handoff.messages === 1
+          ? t`Forked with ${handoff.messages} recent message of the source conversation as text, up to the reply it was forked from.`
+          : t`Forked with ${handoff.messages} recent messages of the source conversation as text, up to the reply it was forked from.`,
         omissionsDisclosure(handoff.omissions),
         handoff.externalContentIngested
           ? sourceTaint
-            ? " The source thread has taken in outside content."
-            : " This thread has taken in outside content."
+            ? t(" The source thread has taken in outside content.")
+            : t(" This thread has taken in outside content.")
           : "",
-        " Hidden reasoning, tool activity, the source's session and its later replies did not transfer.",
+        t(
+          " Hidden reasoning, tool activity, the source's session and its later replies did not transfer.",
+        ),
       ].join("");
     }
     case "fork-native-session":
-      return "Forked by continuing the source's own session up to the reply it was forked from, with its messages and tool activity. The source's later replies did not transfer.";
+      return t(
+        "Forked by continuing the source's own session up to the reply it was forked from, with its messages and tool activity. The source's later replies did not transfer.",
+      );
     case "branch":
       return [
-        `Branched with ${count(handoff.messages, "recent message", "recent messages")} of the original conversation as text, up to the reply it was branched from.`,
+        handoff.messages === 1
+          ? t`Branched with ${handoff.messages} recent message of the original conversation as text, up to the reply it was branched from.`
+          : t`Branched with ${handoff.messages} recent messages of the original conversation as text, up to the reply it was branched from.`,
         omissionsDisclosure(handoff.omissions),
-        handoff.externalContentIngested ? " The original thread has taken in outside content." : "",
-        " Hidden reasoning, tool activity, the original session and its later replies did not transfer.",
+        handoff.externalContentIngested
+          ? t(" The original thread has taken in outside content.")
+          : "",
+        t(
+          " Hidden reasoning, tool activity, the original session and its later replies did not transfer.",
+        ),
       ].join("");
     case "rewind": {
       const inherited = "inherited" in handoff ? handoff.inherited : undefined;
       return [
-        `After the rewind, a fresh session started with ${count(handoff.messages, "recent message", "recent messages")} of the kept conversation as text.`,
+        handoff.messages === 1
+          ? t`After the rewind, a fresh session started with ${handoff.messages} recent message of the kept conversation as text.`
+          : t`After the rewind, a fresh session started with ${handoff.messages} recent messages of the kept conversation as text.`,
         inherited === undefined
           ? ""
-          : ` ${count(inherited.messages, "of them comes", "of them come")} from the conversation this was forked from, up to the reply it was forked from.`,
+          : inherited.messages === 1
+            ? t` ${inherited.messages} of them comes from the conversation this was forked from, up to the reply it was forked from.`
+            : t` ${inherited.messages} of them come from the conversation this was forked from, up to the reply it was forked from.`,
         omissionsDisclosure(handoff.omissions),
-        handoff.externalContentIngested ? " This thread has taken in outside content." : "",
-        " The removed turns, hidden reasoning, tool activity and the previous session did not transfer.",
+        handoff.externalContentIngested ? t(" This thread has taken in outside content.") : "",
+        t(
+          " The removed turns, hidden reasoning, tool activity and the previous session did not transfer.",
+        ),
       ].join("");
     }
     case "rewind-native-session":
-      return "After the rewind, the provider continued its own session cut back to the last kept reply, with its messages and tool activity. The removed turns did not transfer.";
+      return t(
+        "After the rewind, the provider continued its own session cut back to the last kept reply, with its messages and tool activity. The removed turns did not transfer.",
+      );
   }
 }
 
@@ -354,8 +398,8 @@ export function resolveMobileTranscriptHandoff(input: {
     toNamed === undefined ? toMeta.modelLabel : `${toNamed.account} · ${toNamed.model}`;
 
   const accessibleLabel = differentInstance
-    ? `${heading} from ${fromMeta.fullLabel} to ${toMeta.fullLabel}`
-    : `${heading} from ${fromLabel} to ${toLabel}`;
+    ? t`${heading} from ${fromMeta.fullLabel} to ${toMeta.fullLabel}`
+    : t`${heading} from ${fromLabel} to ${toLabel}`;
 
   return {
     kind,
@@ -471,7 +515,7 @@ export function mobileChatTranscriptAnnotations(
         const text = attempt.describedImages
           .map(
             (image) =>
-              `${image.name} described by ${image.describedBy.model} (${image.describedBy.provider})`,
+              t`${image.name} described by ${image.describedBy.model} (${image.describedBy.provider})`,
           )
           .join(" · ");
         placeForAttempt(firstVisibleReply, lastVisibleAnchor, {

@@ -674,15 +674,16 @@ export interface WorkspaceViewProps {
     readonly threadId: string;
   }) => void;
   /**
-   * The thread whose Browser the dock or bottom panel is showing right now, so
-   * its preview stays out of the way of the page it would repeat.
+   * The thread whose side panel is on screen, or whose Browser the bottom panel
+   * is showing right now, so it floats no preview: the page is in view, or a
+   * tab in that panel away.
    */
   readonly browserToolThreadId?: string;
   /**
    * The pages of each thread's Browser in the side panel, by the panel's key
    * for the thread, for the thread's picture-in-picture cards. The thread
-   * whose Browser the panel shows right now is left out, whichever of its
-   * pages is in front: the rest stand in its page row, so none needs a card.
+   * whose panel is on screen is left out, whichever tool is in front: its pages
+   * are a press away there, so none needs a card.
    */
   readonly threadBrowserPages?: ThreadBrowserPages;
   /** Shows one page of a thread's Browser in the side panel: its card opens it by this. */
@@ -834,8 +835,6 @@ export interface WorkspaceViewProps {
     projectId: ProjectSummary["id"],
     options?: { readonly startFrom?: boolean | undefined },
   ) => void;
-  /** Starts a focused named coordinator draft in a Project. */
-  readonly onNewCoordinatorInProject?: (projectId: ProjectSummary["id"]) => void;
   /**
    * Opens the shared Move to Project request for a thread — the same dialog
    * sidebar rows open, never a second move surface.
@@ -2300,9 +2299,6 @@ function renderCodeTab(
         {...(props.onSelectPullRequest === undefined
           ? {}
           : { onSelectPullRequest: props.onSelectPullRequest })}
-        {...(props.onNewCoordinatorInProject === undefined
-          ? {}
-          : { onNewCoordinator: () => props.onNewCoordinatorInProject?.(project.id) })}
         {...(codeController.bootstrap?.threads === undefined
           ? {}
           : { codeThreads: codeController.bootstrap.threads })}
@@ -4418,8 +4414,8 @@ function paneIsActive(props: WorkspaceViewProps, paneId: PaneId): boolean {
 
 /**
  * What a thread's Browser preview needs from the shell: whether the Browser is
- * already on screen for this thread (a pane, or the dock or bottom panel
- * showing it), and how to bring it up.
+ * already within reach on screen for this thread (a pane or the bottom panel
+ * showing it, or its open side panel), and how to bring it up.
  */
 function threadBrowserPreview(
   props: WorkspaceViewProps,
@@ -4440,7 +4436,7 @@ function threadBrowserPreview(
 
 /**
  * What a thread's picture-in-picture needs for the other pages of its Browser:
- * the pages its side panel holds without showing them, and how to bring one
+ * the pages its hidden side panel holds, and how to bring one
  * up. A window that cannot bring a page up draws no card for it, and Chat has
  * no Browser and asks for none.
  */

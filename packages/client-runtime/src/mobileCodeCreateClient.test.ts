@@ -232,6 +232,65 @@ describe("mobile Code creation", () => {
     expect(commands[3]).toMatchObject({ threadId, attachmentIds: [fileId] });
   });
 
+  it.each(["current-checkout", "managed-worktree"] as const)(
+    "names the issue a %s thread starts from, except in a Project on a server",
+    async (workspace) => {
+      const issue = { issueContext: { owner: "acme", name: "octant", number: 412 } } as never;
+      const created = async (project: { readonly onServer?: true }) => {
+        const commands: Array<Record<string, unknown>> = [];
+        const authenticatedFetch = async (request: { path: string; body?: string }) => {
+          if (request.path !== "/api/code/commands")
+            return Response.json({
+              defaultExecutionPolicy: "full-access",
+              defaultPermissionPersistence: "project-default",
+              version: 1,
+              updatedAt: now,
+            });
+          const command = JSON.parse(request.body ?? "{}") as Record<string, unknown>;
+          commands.push(command);
+          if (command.kind === "prepare-code-project-checkout")
+            return Response.json({ kind: "checkout-prepared", bindingRevisionId, checkout });
+          if (command.kind === "get-worktree-remote-facts")
+            return Response.json({
+              kind: "worktree-remote-facts-retrieved",
+              projectId,
+              facts: { remotes: ["origin"], defaultRemote: "origin" },
+            });
+          if (command.kind === "list-code-worktree-branch-names")
+            return Response.json({
+              kind: "worktree-branch-names-listed",
+              projectId,
+              names: ["main"],
+              truncated: false,
+            });
+          // What was asked is all this looks at.
+          return new Response("stop here", { status: 503 });
+        };
+        await expect(
+          createMobileCodeFromPrompt({
+            transport: { hostId, authenticatedFetch } as unknown as MobileRemoteTransport,
+            prompt: "Work on acme/octant#412",
+            project: { projectId, name: "Octant", root: "/repos/octant", ...project },
+            workspace,
+            issue,
+            providerInstanceId,
+            modelId: "gpt-5.6",
+            threadId,
+          }),
+        ).rejects.toThrow();
+        return commands.at(-1);
+      };
+      expect(await created({})).toMatchObject({
+        kind:
+          workspace === "managed-worktree" ? "create-managed-code-thread" : "create-code-thread",
+        issueContext: { owner: "acme", name: "octant", number: 412 },
+      });
+      const onServer = await created({ onServer: true });
+      expect(onServer?.kind).toBe("create-code-thread");
+      expect(onServer).not.toHaveProperty("issueContext");
+    },
+  );
+
   it("starts a Code thread from the phone without reading the host's Code bootstrap", async () => {
     const paths: string[] = [];
     const fetch = vi.fn(async (request: { method: string; path: string }) => {

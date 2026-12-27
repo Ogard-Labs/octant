@@ -870,7 +870,8 @@ thread, from facts the host's board already has: the files changed and the pull
 request with its state ("4 files changed · Pull request #41"), or what a Work
 thread made. An empty or a stale fact is left out rather than said as none. At
 the row's end stands **Review**, which opens the thread on Review, when the
-thread changed files, else **Open**. A Chat row, and
+thread changed files, else **Open**; both show while the pointer or the focus is
+on the row. A Chat row, and
 one whose facts have not arrived, shows its Project and age and offers **Open**.
 
 #### Plan limits

@@ -19,8 +19,9 @@
 .pr-page__frame {
   display: grid;
   /* 384px: at the old 320px a title was cut after about 25 characters. One
-     width for every state, so choosing a row moves nothing. */
-  grid-template-columns: 384px minmax(0, 1fr);
+     width for every state, so choosing a row moves nothing. A wide window
+     gives the list its share, and most titles then stand on one line. */
+  grid-template-columns: clamp(384px, 26%, 560px) minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   height: 100%;
   min-height: 0;
@@ -83,40 +84,30 @@
   flex-shrink: 0;
 }
 
-.pr-page__list-header {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--oct-space-2);
-}
-
 .pr-page__list > .code-project-pull-requests {
   gap: var(--oct-space-2);
 }
 
-/* Keep the count and Repository together while both fit under the title. */
-.pr-page__list-sub {
+/* Under the search: the states to narrow by, and how many the list holds at
+   the line's end. */
+.pr-page__list-line {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: var(--oct-space-2);
-  min-height: var(--oct-rail-button-h);
+  min-height: 24px;
 }
 
 .pr-page__list-count {
   min-width: 0;
-  margin-inline-end: auto;
+  flex: 1 1 0;
   overflow: hidden;
+  text-align: end;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* Filter and Sort end the row, with a count before them or not. */
-.pr-page__list-tools {
-  display: flex;
-  flex: none;
-  margin-inline-start: auto;
-  align-items: center;
+.pr-page__list-count:first-child {
+  text-align: start;
 }
 
 .pr-page__list-actions {

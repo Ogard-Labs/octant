@@ -72,7 +72,8 @@ maintainer's device acceptance pass.
    four weights of the scale under one family name (`app.config.ts`). No file
    writes a text size as a number (maintainer request, 2026-11-30: at the
    desktop's 15 and 13 a transcript read as fine print beside the system's own
-   apps).
+   apps). The person's own text sizes (Settings › Appearance) multiply this
+   scale inside `Text`, so a style always names the usual size.
 2. **Platform parts** — the table above. Screens compose these and
    `ListSection`, `ListRow` and `ListNote` (`src/ui/NativeChrome.tsx`) rather
    than drawing page headings, chip rows, or free-floating text.

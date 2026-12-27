@@ -1,3 +1,4 @@
+import type { CodeLanguageServerPresetId } from "@octant/contracts";
 import type { SandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import { sandboxToolPolicy, trackSandboxChild } from "../process/sandboxRuntimePolicy";
 import { spawn as nodeSpawn, type ChildProcess } from "node:child_process";
@@ -30,6 +31,7 @@ import type {
   LanguageServerEgressScope,
   LanguageServerEgressStart,
 } from "./languageServerEgress";
+import { macSourceKitEnvironment } from "./sourceKitToolchain";
 
 /**
  * Launches one language server as a confined child of the host. Canonical:
@@ -55,6 +57,7 @@ const STOP_GRACE_MS = 2_000;
 const MINIMAL_PATH = "/usr/bin:/bin";
 
 export interface LanguageServerLaunchInput {
+  readonly presetId?: CodeLanguageServerPresetId;
   readonly sandboxPolicy?: SandboxPolicySelection;
   /** Stable owner of the receipt: one server per checkout, component, and class. */
   readonly ownerId: string;
@@ -236,6 +239,9 @@ export class LanguageServerProcessPort {
           HOME: input.cacheDirectory,
           TMPDIR: temporaryDirectory,
           PATH: MINIMAL_PATH,
+          ...(this.#platform === "darwin" && input.presetId === "sourcekit-lsp"
+            ? await macSourceKitEnvironment(input.executable, temporaryDirectory)
+            : {}),
           ...(network === undefined
             ? {}
             : proxiedLaunchEnvironment(network.endpoint, network.token)),

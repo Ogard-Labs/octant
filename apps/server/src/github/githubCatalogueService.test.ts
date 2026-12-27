@@ -301,6 +301,31 @@ describe("GithubCatalogueService", () => {
     ).resolves.toMatchObject({ kind: "repositories" });
   });
 
+  it("reads one repository's issues again once the person changed one of them", async () => {
+    const { service: catalogue, port } = service({ now: () => 0 });
+    const page = (name: string) =>
+      catalogue.read({ kind: "issues", owner: "octant", name, pageSize: 30 }, signal());
+    const issue = () =>
+      catalogue.read({ kind: "issue", owner: "octant", name: "octant", number: 7 }, signal());
+    const readAll = async () => {
+      await page("octant");
+      await page("site");
+      await issue();
+      await catalogue.read({ kind: "assigned-work" }, signal());
+    };
+    await readAll();
+    await readAll();
+    expect(port.listIssues).toHaveBeenCalledTimes(2);
+    expect(port.readIssue).toHaveBeenCalledOnce();
+    expect(port.listAssignedWork).toHaveBeenCalledOnce();
+    // GitHub's names ignore case, so another spelling is the same repository.
+    catalogue.forgetIssues({ owner: "Octant", name: "OCTANT" });
+    await readAll();
+    expect(port.listIssues).toHaveBeenCalledTimes(3);
+    expect(port.readIssue).toHaveBeenCalledTimes(2);
+    expect(port.listAssignedWork).toHaveBeenCalledTimes(2);
+  });
+
   it("serves a cached page while fresh instead of refetching", async () => {
     let clock = 0;
     const { service: catalogue, port } = service({ now: () => clock });

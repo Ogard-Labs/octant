@@ -315,73 +315,16 @@ function ConfirmMove({
     void run(action, {
       mode: preview.code ? "code" : preview.work ? "work" : "chat",
       send: async (threadId, next, signal) => {
-        if (preview.code) {
-          if (!("checkoutId" in next)) return false;
-          const { submitMovedCodeMessage } =
-            await import("@octant/client-runtime/thread-move-request-client");
-          return submitMovedCodeMessage({
-            transport: () => directTransport(stack, destination),
-            destination,
-            threadId,
-            next,
-            instruction,
-            signal,
-          });
-        }
-        const transport = directTransport(stack, destination);
-        if (!transport || signal.aborted) return false;
-        const response = await transport.authenticatedFetch({
-          method: "POST",
-          path: preview.work ? "/api/work/turns" : "/api/chat/commands",
+        const { sendMovedMessage } =
+          await import("@octant/client-runtime/thread-move-request-client");
+        return sendMovedMessage({
+          transport: () => directTransport(stack, destination),
+          preview,
+          threadId,
+          next,
+          instruction,
           signal,
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(
-            preview.work
-              ? {
-                  kind: "start-work-thread-turn",
-                  threadId,
-                  requestId: next.submissionId,
-                  turnId: next.submissionId,
-                  prompt: instruction,
-                  expectedFirstTurn: {
-                    threadVersion: next.expectedVersion,
-                    projectVersion: preview.work.project.version,
-                    providerVersion: preview.work.project.providerVersion,
-                  },
-                  authority: {
-                    hostId: "local",
-                    projectId: preview.work.project.projectId,
-                    bindingRevisionId: preview.work.project.bindingRevisionId,
-                    workingDirectory: ".",
-                    confinementPosture: "project-root-confined",
-                    providerInstanceId: preview.provider,
-                    modelId: preview.model,
-                  },
-                }
-              : { kind: "send-chat-turn", threadId, ...next, prompt: instruction },
-          ),
         });
-        if (!response.ok || !preview.work) return response.ok;
-        const receipt: unknown = await response.json();
-        if (
-          !receipt ||
-          typeof receipt !== "object" ||
-          !("kind" in receipt) ||
-          receipt.kind !== "accepted" ||
-          !("turn" in receipt)
-        )
-          return false;
-        const { turn } = receipt;
-        return (
-          !!turn &&
-          typeof turn === "object" &&
-          "threadId" in turn &&
-          turn.threadId === threadId &&
-          "requestId" in turn &&
-          turn.requestId === next.submissionId &&
-          "turnId" in turn &&
-          turn.turnId === next.submissionId
-        );
       },
     });
   }

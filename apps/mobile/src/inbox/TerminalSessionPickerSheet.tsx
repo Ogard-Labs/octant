@@ -10,6 +10,7 @@ import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { BottomSheet } from "../ui/BottomSheet";
 import { Icon } from "../ui/Icon";
 import { Text } from "../ui/Text";
+import { spokenLocale, t, tShared } from "../language/translate";
 
 export interface TerminalSessionPickerSheetProps {
   readonly visible: boolean;
@@ -21,8 +22,8 @@ export interface TerminalSessionPickerSheetProps {
 }
 
 const PROVIDER_NAMES: Readonly<Record<TerminalSessionSummary["provider"], string>> = {
-  claude: "Claude Code",
-  codex: "Codex",
+  claude: t("Claude Code"),
+  codex: t("Codex"),
 };
 
 /**
@@ -108,20 +109,21 @@ export function TerminalSessionPickerSheet(props: TerminalSessionPickerSheetProp
     <BottomSheet
       onClose={props.onClose}
       testID="mobile-terminal-session-picker"
-      title="Start from terminal session"
+      title={t("Start from terminal session")}
       visible={props.visible}
     >
       <ScrollView contentContainerStyle={styles.body}>
         <Text style={styles.note}>
-          Sessions from Claude Code and Codex in this Project&apos;s folder, continued as a
-          read-only text handoff.
+          {t(
+            "Sessions from Claude Code and Codex in this Project's folder, continued as a read-only text handoff.",
+          )}
         </Text>
         {loading ? (
           <ActivityIndicator color={colors.accent} />
         ) : error !== undefined ? (
-          <Text style={styles.note}>{error}</Text>
+          <Text style={styles.note}>{tShared(error)}</Text>
         ) : sessions.length === 0 ? (
-          <Text style={styles.note}>No recent terminal sessions found in this folder.</Text>
+          <Text style={styles.note}>{t("No recent terminal sessions found in this folder.")}</Text>
         ) : (
           <View style={styles.list}>
             {sessions.map((session, index) => {
@@ -147,7 +149,7 @@ export function TerminalSessionPickerSheet(props: TerminalSessionPickerSheetProp
                       {session.title}
                     </Text>
                     <Text numberOfLines={1} style={styles.rowMeta}>
-                      {`${PROVIDER_NAMES[session.provider]} · ${new Date(session.updatedAt).toLocaleString()}`}
+                      {`${PROVIDER_NAMES[session.provider]} · ${new Date(session.updatedAt).toLocaleString(spokenLocale())}`}
                     </Text>
                   </View>
                   {selected ? <Icon color={colors.accent} name="checkmark" size={18} /> : null}

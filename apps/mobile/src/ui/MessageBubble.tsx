@@ -11,6 +11,7 @@ import { MessageActions, type MessageActionItem } from "./MessageActions";
 import { MessageBlocks } from "./MessageBlocks";
 import { MessageMenu } from "./MessageMenu";
 import { ReadAloudContext } from "../voice/ReadAloudContext";
+import { READ_ALOUD_COPY } from "../voice/readAloudCopy";
 import { MOBILE_COPY } from "../copy";
 import { resolveChatMessageParts } from "./messageDocument";
 import { ReasoningPart } from "./ReasoningPart";
@@ -25,6 +26,7 @@ import {
 import { useScreenReaderRunning } from "./useScreenReader";
 import { messageTime } from "./turnTime";
 import { activityLine, transcriptTarget } from "./transcriptLayout";
+import { t } from "../language/translate";
 
 export interface MessageBubbleProps {
   readonly role: string;
@@ -102,7 +104,10 @@ export const MessageBubble = memo(function MessageBubble(props: MessageBubblePro
   // its actions are reached as the row's buttons while a screen reader runs.
   const screenReader = useScreenReaderRunning();
   const disabled = useContext(MessageActionsDisabledContext);
-  const actionRow = !disabled && (props.actionRow === true || revealed || screenReader);
+  const readAloud = useContext(ReadAloudContext);
+  const reading = !user && readAloud?.activeKey === props.body;
+  // A reply being read keeps its Pause and Stop in sight, however old it is.
+  const actionRow = !disabled && (props.actionRow === true || revealed || screenReader || reading);
   const heardAsOne = (text: string, actions: ReadonlyArray<MessageActionItem>) =>
     actions.length === 0 ? {} : messageAccessibility(spokenMessage(text), actions);
   const menuTitle = props.at === undefined ? undefined : messageTime(props.at, new Date());
@@ -143,12 +148,30 @@ export const MessageBubble = memo(function MessageBubble(props: MessageBubblePro
     [parts],
   );
 
-  const readAloud = useContext(ReadAloudContext);
-  const reading = readAloud?.activeKey === props.body;
   const readAloudAction: ReadonlyArray<MessageActionItem> =
-    readAloud === undefined || user || research || answer === ""
+    user || readAloud === undefined || research || answer === ""
       ? []
       : [
+          ...(reading && readAloud.state === "speaking"
+            ? [
+                {
+                  id: "read-aloud-pause",
+                  label: READ_ALOUD_COPY.pause,
+                  icon: "pause" as const,
+                  onPress: readAloud.pause,
+                },
+              ]
+            : []),
+          ...(reading && readAloud.state === "paused"
+            ? [
+                {
+                  id: "read-aloud-resume",
+                  label: READ_ALOUD_COPY.resume,
+                  icon: "play" as const,
+                  onPress: readAloud.resume,
+                },
+              ]
+            : []),
           {
             id: "read-aloud",
             label: reading ? MOBILE_COPY.readAloudStop : MOBILE_COPY.readAloud,
@@ -158,7 +181,7 @@ export const MessageBubble = memo(function MessageBubble(props: MessageBubblePro
         ];
   const copy: MessageActionItem = {
     id: "copy",
-    label: "Copy",
+    label: t("Copy"),
     icon: "copy-outline",
     onPress: async () => {
       await Clipboard.setStringAsync(user ? props.body : answer);

@@ -215,6 +215,16 @@
   overflow: auto;
 }
 
+/* A sheet runs from edge to edge of the pane, as in its own app: inset, its
+   last column read as cut off by a box. */
+.cloud-document-body .preview-workbook {
+  margin-inline: calc(-1 * var(--oct-space-5));
+}
+
+.cloud-document-body .preview-workbook__formula {
+  padding-inline: var(--oct-space-5);
+}
+
 .cloud-document-body .preview-workbook .preview-table :is(td, .rownum) {
   white-space: pre;
 }
@@ -222,6 +232,16 @@
 .cloud-document-text {
   white-space: pre-wrap;
   user-select: text;
+}
+
+/* A range edited as text keeps its columns: the mono face and wide stops line
+   its tabs up as the grid above them does. */
+.cloud-document-cells {
+  overflow-x: auto;
+  font-family: var(--oct-font-mono);
+  font-size: var(--oct-text-xs);
+  tab-size: 18;
+  white-space: pre;
 }
 
 /* A range keeps its own lines and scrolls sideways: wrapped, a date broke in

@@ -21,6 +21,7 @@ import { selectableModelSettings } from "../modelSettings";
 import { modelOptionForThread } from "./pendingAttachments";
 import { runMutation } from "./runMutation";
 import type { LiveRefreshOutcome, ThreadHookInput } from "./threadTypes";
+import { t } from "../../language/translate";
 
 type Subject =
   | { readonly mode: "work"; readonly thread: WorkThread; readonly started: boolean }
@@ -110,7 +111,7 @@ export function useThreadModelPicker(
     if (draft === undefined || visible) return;
     setDraft(undefined);
     if (sameThread && draft.version !== thread?.version)
-      ui.setError("The thread changed. Open the model picker again.");
+      ui.setError(t("The thread changed. Open the model picker again."));
   }, [draft, sameThread, thread?.version, ui, visible]);
 
   const selected = choices.find((choice) => choice.id === draft?.selectedId);
@@ -140,7 +141,7 @@ export function useThreadModelPicker(
         guard,
         identity,
         ui,
-        failure: "Check the thread before trying to change its model again.",
+        failure: t("Check the thread before trying to change its model again."),
         run: async () => {
           const result = await changeMobileThreadModel({
             transport,
@@ -170,7 +171,7 @@ export function useThreadModelPicker(
     restore: (saved: ModelDraft) => {
       if (!canOpen || saved.transport !== transport || saved.identity !== identity) return false;
       if (saved.version !== thread?.version) {
-        ui.setError("The thread changed. Open the model picker again.");
+        ui.setError(t("The thread changed. Open the model picker again."));
         return false;
       }
       const choice = choices.find((option) => option.id === saved.selectedId);

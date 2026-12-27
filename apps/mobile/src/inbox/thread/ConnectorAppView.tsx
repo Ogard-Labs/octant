@@ -21,6 +21,7 @@ import {
   type ConnectorAppTurn,
   type KeptConnectorApp,
 } from "./connectorApp";
+import { t, tShared } from "../../language/translate";
 
 type AppState =
   | { readonly kind: "asking" }
@@ -85,7 +86,7 @@ export function ConnectorAppView(props: {
         setState({
           kind: "waiting",
           app: outcome,
-          note: "The phone could not load the app's page.",
+          note: t("The phone could not load the app's page."),
         });
       } else if (page.kind === "paired" || page.kind === "direct") {
         setState({ kind: "running", app: outcome, page });
@@ -182,7 +183,7 @@ export function ConnectorAppView(props: {
             permissions: state.app.permissions,
             source: state.page,
             stop,
-            title: `App from ${formatScreenshotSafeLabel(state.app.serverName)}`,
+            title: t`App from ${formatScreenshotSafeLabel(state.app.serverName)}`,
           },
     [ask, askHost, state, stop],
   );
@@ -196,7 +197,7 @@ export function ConnectorAppView(props: {
           style={styles.label}
           testID={`${props.testID}-unavailable`}
         >
-          {state.kind === "retrying" ? "Opening app…" : state.reason}
+          {state.kind === "retrying" ? t("Opening app…") : state.reason}
         </Text>
         {state.kind === "disconnected" ? (
           <Pressable
@@ -206,7 +207,7 @@ export function ConnectorAppView(props: {
             style={styles.action}
             testID={`${props.testID}-retry`}
           >
-            <Text style={styles.actionText}>Retry</Text>
+            <Text style={styles.actionText}>{t("Retry")}</Text>
           </Pressable>
         ) : null}
       </View>
@@ -214,19 +215,19 @@ export function ConnectorAppView(props: {
   }
   const { app } = state;
   const leftOut = connectorAppLeftOutNote(app.leftOut);
-  const name = `App from ${formatScreenshotSafeLabel(app.serverName)}`;
+  const name = t`App from ${formatScreenshotSafeLabel(app.serverName)}`;
   const running = state.kind === "running";
   const canStop = running || state.kind === "starting";
   return (
     <View accessibilityLabel={name} style={styles.stack} testID={props.testID}>
       <View style={styles.bar}>
         <Text numberOfLines={1} style={styles.label}>
-          {`${name} · outside content`}
+          {t`${name} · outside content`}
         </Text>
         {running && expansion !== undefined ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Full screen"
+            accessibilityLabel={t("Full screen")}
             accessibilityState={{ disabled: expansion.blocked }}
             disabled={expansion.blocked}
             onPress={expansion.expand}
@@ -249,16 +250,18 @@ export function ConnectorAppView(props: {
           testID={`${props.testID}-${canStop ? "stop" : "run"}`}
         >
           <Icon color={colors.accent} name={canStop ? "stop" : "play-outline"} size={12} />
-          <Text style={styles.actionText}>{canStop ? "Stop" : "Run"}</Text>
+          <Text style={styles.actionText}>{canStop ? t("Stop") : t("Run")}</Text>
         </Pressable>
       </View>
       {app.strict && !canStop ? (
-        <Text style={styles.note}>Strict is on, so the app waits for Run and has no network.</Text>
+        <Text style={styles.note}>
+          {t("Strict is on, so the app waits for Run and has no network.")}
+        </Text>
       ) : null}
       {leftOut === undefined ? null : <Text style={styles.note}>{leftOut}</Text>}
       {state.kind === "waiting" && state.note !== undefined ? (
         <Text accessibilityLiveRegion="polite" style={styles.note}>
-          {state.note}
+          {tShared(state.note)}
         </Text>
       ) : null}
       {page === undefined ? null : <ConnectorAppSlot id={props.testID} page={page} />}

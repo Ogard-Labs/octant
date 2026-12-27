@@ -33,6 +33,7 @@ import { Text } from "../ui/Text";
 import { formatMobileCanvasChoiceMessage } from "./canvasChoiceState";
 import { InlineCanvasBlock, type StoppedVisuals } from "./InlineCanvasBlock";
 import { InlineChoiceQuickReply, type InlineChoiceSendResult } from "./InlineChoiceQuickReply";
+import { t } from "../language/translate";
 
 export interface LoadedInlineCanvas {
   readonly canvasId: string;
@@ -47,9 +48,9 @@ interface UnconfirmedInlineChoiceSend {
 }
 
 const MODE_THREAD_LABELS: Readonly<Record<MobileInboxMode, string>> = {
-  chat: "the Chat thread",
-  work: "the Work thread",
-  code: "the Code thread",
+  chat: t("the Chat thread"),
+  work: t("the Work thread"),
+  code: t("the Code thread"),
 };
 
 interface InlineSettings {
@@ -169,7 +170,7 @@ export function ThreadInlineCanvases(
     response: QuestionnaireResponse,
   ): Promise<InlineChoiceSendResult> => {
     if (transport === undefined)
-      return { status: "refused", message: "Reconnect to send your answer." };
+      return { status: "refused", message: t("Reconnect to send your answer.") };
     const key = `${item.canvasId}:${String(block.blockId)}:${JSON.stringify(response)}`;
     let attempt = unconfirmedChoiceSendsRef.current.get(key);
     if (attempt === undefined) {
@@ -211,7 +212,7 @@ export function ThreadInlineCanvases(
     }
     return {
       status: "refused",
-      message: "This computer did not confirm your answer. Try again.",
+      message: t("This computer did not confirm your answer. Try again."),
     };
   };
 
@@ -332,9 +333,9 @@ function ThreadCanvasItem({
           }
           readOnlyReason={
             !provenanceMatches
-              ? "Open this Canvas in its owning thread to answer."
+              ? t("Open this Canvas in its owning thread to answer.")
               : !props.canMutate
-                ? "This session cannot send answers to this thread."
+                ? t("This session cannot send answers to this thread.")
                 : undefined
           }
           threadLabel={MODE_THREAD_LABELS[mode]}

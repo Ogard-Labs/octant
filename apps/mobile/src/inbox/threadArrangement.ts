@@ -1,32 +1,67 @@
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { threadRowState } from "./threadRowState";
 import { mobileThreadShelf } from "./threadShelf";
+import type { PhoneFolder, PhoneFolders } from "./threadFolders";
+import { t } from "../language/translate";
 export { mobileThreadShelf, mobileThreadWoke } from "./threadShelf";
 
 /**
- * The desktop sidebar's two arrangements of one mode's threads
+ * The desktop sidebar's arrangements of one mode's threads
  * (docs/design/workspace.md › Sidebar): Status, the default, shown as List,
- * groups by what a thread needs from the person; Projects groups by Project.
- * Both hold the same threads.
+ * groups by what a thread needs from the person; Projects groups by Project;
+ * Folders by the person's own folders, while a computer has them on. All hold
+ * the same threads.
  */
-export type MobileThreadArrangement = "status" | "projects";
+export type MobileThreadArrangement = "status" | "projects" | "folders";
 
 export const MOBILE_THREAD_ARRANGEMENTS: ReadonlyArray<{
   readonly id: MobileThreadArrangement;
   readonly label: string;
 }> = [
   // The id stays: devices have stored it.
-  { id: "status", label: "List" },
-  { id: "projects", label: "Projects" },
+  { id: "status", label: t("List") },
+  { id: "projects", label: t("Projects") },
 ];
+
+const FOLDERS_ARRANGEMENT = { id: "folders", label: t("Folders") } as const;
+
+/** What the person may choose: Folders only while a computer has Thread folders on. */
+export function threadArrangementChoices(foldersOn: boolean): typeof MOBILE_THREAD_ARRANGEMENTS {
+  return foldersOn
+    ? [...MOBILE_THREAD_ARRANGEMENTS, FOLDERS_ARRANGEMENT]
+    : MOBILE_THREAD_ARRANGEMENTS;
+}
+
+/**
+ * The arrangement to draw. A choice of Folders is kept while no computer has
+ * them on, as when one is asleep, and the list is drawn until one does.
+ */
+export function shownArrangement(
+  chosen: MobileThreadArrangement,
+  foldersOn: boolean,
+): MobileThreadArrangement {
+  return chosen === "folders" && !foldersOn ? "status" : chosen;
+}
 
 export interface MobileThreadGroup {
   readonly id: string;
   readonly label: string;
   readonly rows: ReadonlyArray<MobileInboxRow>;
+  /** The person's own folder this group is, and how its threads stand. */
+  readonly folder?: FolderGroup | undefined;
 }
 
-const NO_PROJECT = "No Project";
+export interface FolderGroup {
+  readonly folder: PhoneFolder;
+  /** A thread in it waits on the person. */
+  readonly needsYou: boolean;
+  /** A thread of it runs, and so stands under Working until it is done. */
+  readonly working: boolean;
+}
+
+const NO_PROJECT = t("No Project");
+/** The threads in none of the person's folders. */
+const NOT_IN_A_FOLDER = "not-in-a-folder";
 
 /** Newest first, ties by id, as the host lists them. */
 function newestFirst(rows: ReadonlyArray<MobileInboxRow>): ReadonlyArray<MobileInboxRow> {
@@ -79,13 +114,13 @@ function byStatus(
     }
   }
   return [
-    { id: "pinned", label: "Pinned", rows: pinned },
-    { id: "needs-input", label: "Needs you", rows: needsInput },
+    { id: "pinned", label: t("Pinned"), rows: pinned },
+    { id: "needs-input", label: t("Needs you"), rows: needsInput },
     // A folded heading is remembered under this id.
-    { id: "ready-for-review", label: "Finished", rows: finished },
-    { id: "waiting", label: "Waiting", rows: waiting },
-    { id: "idle", label: "Idle", rows: idle },
-    { id: "working", label: "Working", rows: working },
+    { id: "ready-for-review", label: t("Finished"), rows: finished },
+    { id: "waiting", label: t("Waiting"), rows: waiting },
+    { id: "idle", label: t("Idle"), rows: idle },
+    { id: "working", label: t("Working"), rows: working },
   ].filter((group) => group.rows.length > 0);
 }
 
@@ -104,7 +139,7 @@ function byProject(
   for (const row of rows) {
     const noProject = row.projectId === undefined || isScratchProject?.(row) === true;
     const key = noProject ? "" : `${row.hostId}:${row.projectId}`;
-    const label = noProject ? NO_PROJECT : (projectName(row) ?? "Project");
+    const label = noProject ? NO_PROJECT : (projectName(row) ?? t("Project"));
     const group = groups.get(key);
     if (group === undefined) groups.set(key, { label, rows: [row] });
     else group.rows.push(row);
@@ -112,6 +147,72 @@ function byProject(
   return [...groups.entries()]
     .sort(([leftKey], [rightKey]) => (leftKey === "" ? 1 : rightKey === "" ? -1 : 0))
     .map(([key, group]) => ({ id: key === "" ? "no-project" : key, ...group }));
+}
+
+const waitsOnPerson = (row: MobileInboxRow, now: Date): boolean => {
+  const { kind } = threadRowState(row, now, false);
+  return kind === "asking" || kind === "input" || kind === "changes-requested";
+};
+
+/**
+ * Folders, as the desktop's: Pinned first, each of the person's folders in
+ * their order, the threads in none, and Working last. An empty folder stands
+ * only in the whole list, where the person can still rename or delete it; a
+ * search or a filter leaves it out.
+ */
+function byFolder(
+  rows: ReadonlyArray<MobileInboxRow>,
+  now: Date,
+  folders: PhoneFolders,
+  showEmpty: boolean,
+): ReadonlyArray<MobileThreadGroup> {
+  const pinned: MobileInboxRow[] = [];
+  const working: MobileInboxRow[] = [];
+  const unfiled: MobileInboxRow[] = [];
+  const filed = new Map<PhoneFolder, MobileInboxRow[]>();
+  const runs = new Set<PhoneFolder>();
+  for (const row of rows) {
+    if (row.pinned === true) {
+      pinned.push(row);
+      continue;
+    }
+    const folder = folders.folderOf(row);
+    if (threadRowState(row, now, false).kind === "working") {
+      working.push(row);
+      if (folder !== undefined) runs.add(folder);
+      continue;
+    }
+    if (folder === undefined) {
+      unfiled.push(row);
+      continue;
+    }
+    const held = filed.get(folder);
+    if (held === undefined) filed.set(folder, [row]);
+    else held.push(row);
+  }
+  return [
+    ...(pinned.length > 0 ? [{ id: "pinned", label: t("Pinned"), rows: pinned }] : []),
+    ...folders.folders.flatMap((folder): ReadonlyArray<MobileThreadGroup> => {
+      const held = filed.get(folder) ?? [];
+      if (held.length === 0 && !showEmpty && !runs.has(folder)) return [];
+      return [
+        {
+          id: folder.key,
+          label: folder.name,
+          rows: held,
+          folder: {
+            folder,
+            needsYou: held.some((row) => waitsOnPerson(row, now)),
+            working: runs.has(folder),
+          },
+        },
+      ];
+    }),
+    ...(unfiled.length > 0
+      ? [{ id: NOT_IN_A_FOLDER, label: t("Not in a folder"), rows: unfiled }]
+      : []),
+    ...(working.length > 0 ? [{ id: "working", label: t("Working"), rows: working }] : []),
+  ];
 }
 
 /**
@@ -126,6 +227,10 @@ export function arrangeMobileThreads(input: {
   readonly arrangement: MobileThreadArrangement;
   readonly projectName: (row: MobileInboxRow) => string | undefined;
   readonly isScratchProject?: (row: MobileInboxRow) => boolean;
+  /** The person's folders, for Folders. */
+  readonly folders?: PhoneFolders;
+  /** Whether nothing narrows the list, so a folder with no threads may stand in it. */
+  readonly whole?: boolean;
   readonly now?: Date;
 }): ReadonlyArray<MobileThreadGroup> {
   const now = input.now ?? new Date();
@@ -137,11 +242,13 @@ export function arrangeMobileThreads(input: {
   const arranged =
     input.arrangement === "projects"
       ? byProject(active, input.projectName, input.isScratchProject)
-      : byStatus(active, now);
+      : input.arrangement === "folders" && input.folders !== undefined
+        ? byFolder(active, now, input.folders, input.whole === true)
+        : byStatus(active, now);
   return [
     ...arranged,
-    ...(snoozed.length > 0 ? [{ id: "snoozed", label: "Snoozed", rows: snoozed }] : []),
-    ...(putAway.length > 0 ? [{ id: "settled", label: "Settled", rows: putAway }] : []),
+    ...(snoozed.length > 0 ? [{ id: "snoozed", label: t("Snoozed"), rows: snoozed }] : []),
+    ...(putAway.length > 0 ? [{ id: "settled", label: t("Settled"), rows: putAway }] : []),
   ];
 }
 
@@ -153,6 +260,7 @@ export interface ThreadListGroup {
   readonly rows: ReadonlyArray<MobileInboxRow>;
   readonly folded: boolean;
   readonly foldable: boolean;
+  readonly folder?: FolderGroup | undefined;
 }
 
 export type ThreadListItem =
@@ -167,6 +275,7 @@ export type ThreadListItem =
       readonly foldable: boolean;
       /** The threads a heading-wide settle would put away; absent where the heading offers none. */
       readonly settleRows?: ReadonlyArray<MobileInboxRow>;
+      readonly folder?: FolderGroup;
     }
   | {
       readonly kind: "row";
@@ -200,6 +309,10 @@ export const offersSettleAll = (groupId: string, count: number): boolean =>
 
 /** The groups below the list, which are the person's to fold. */
 export const THREAD_SHELVES: ReadonlySet<string> = new Set(["working", "snoozed", "settled"]);
+
+/** Whether the person may fold a group: the shelves, and in Folders every folder too. */
+export const foldsGroup = (group: MobileThreadGroup): boolean =>
+  THREAD_SHELVES.has(group.id) || group.folder !== undefined || group.id === NOT_IN_A_FOLDER;
 
 /**
  * Whether a group draws its heading. List's first group goes without one,
@@ -248,6 +361,7 @@ export function flattenThreadGroups(
         folded: group.folded,
         foldable: group.foldable,
         ...(offersSettleAll(group.id, group.rows.length) ? { settleRows: group.rows } : {}),
+        ...(group.folder === undefined ? {} : { folder: group.folder }),
       });
     }
     if (group.folded) continue;

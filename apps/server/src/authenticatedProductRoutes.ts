@@ -28,6 +28,7 @@ export interface AuthenticatedProductDispatchHandoff {
   /** What the person called an outside agent; only its grant's session names one. */
   readonly agentName?: string;
   readonly abortSignal?: AbortSignal;
+  readonly authorityEnded?: AbortSignal;
   readonly sessionNow?: () => number;
   readonly freshness?: "current" | "rotation-due";
   readonly requestFacts?: unknown;
@@ -80,6 +81,7 @@ export function createAuthenticatedProductDispatch(
       principal: handoff.principal,
       ...(handoff.agentName === undefined ? {} : { agentName: handoff.agentName }),
       ...(handoff.abortSignal === undefined ? {} : { abortSignal: handoff.abortSignal }),
+      ...(handoff.authorityEnded === undefined ? {} : { authorityEnded: handoff.authorityEnded }),
       ...(handoff.sessionNow === undefined ? {} : { sessionNow: handoff.sessionNow }),
     });
     bindPrincipalRouteContext(handoff.request, context);
@@ -564,6 +566,17 @@ export function classifyProductAction(request: Request): string | undefined {
     return method === "GET" || method === "HEAD" ? "project.overview.read" : undefined;
   }
   if (path === "/api/plans/commands") {
+    return undefined;
+  }
+  // A thread's Goal, its loop and its Side Chat are the host's own person's:
+  // a Full device passes without a catalogued action, every other is refused.
+  if (
+    path === "/api/goals" ||
+    path === "/api/goals/commands" ||
+    path === "/api/goal-loops" ||
+    path === "/api/goal-loops/commands" ||
+    path === "/api/side-chats/commands"
+  ) {
     return undefined;
   }
   // Read-only `#` pull-request and issue search for the composer; thread-mention

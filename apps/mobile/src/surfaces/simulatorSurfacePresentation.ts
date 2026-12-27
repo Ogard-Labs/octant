@@ -6,6 +6,7 @@ import {
 } from "@octant/contracts/apple-toolchain";
 import { decodeAppleRpcEnvelope } from "@octant/contracts/apple-toolchain-rpc";
 import { decidesCodeEffectsByApproval } from "@octant/domain";
+import { t } from "../language/translate";
 
 /** A finger's position on the stage, in the stage's own points, and when it was there. */
 export interface TouchSample {
@@ -139,26 +140,27 @@ export function simulatorInputAccess(input: {
   // A device its person paired at Full or at Approve and steer drives the
   // Simulator; Read only and a device only the hub introduced watch.
   if (!input.actsAsHostPerson && input.accessLevel !== "approve-and-steer") {
-    return { kind: "closed", reason: "Watching only. Using this Simulator stays on the Mac." };
+    return { kind: "closed", reason: t("Watching only. Using this Simulator stays on the Mac.") };
   }
   if (input.executionPolicy === "plan") {
     return {
       kind: "closed",
-      reason: "This thread has Plan access, so it cannot use the Simulator.",
+      reason: t("This thread has Plan access, so it cannot use the Simulator."),
     };
   }
   if (!decidesCodeEffectsByApproval(input.executionPolicy) || input.grantLive) {
     return { kind: "open" };
   }
   if (input.canAskApproval) {
-    return { kind: "ask", reason: "Allow input to use this Simulator from here." };
+    return { kind: "ask", reason: t("Allow input to use this Simulator from here.") };
   }
-  return { kind: "closed", reason: "Input needs Full access, or an approval on the computer." };
+  return { kind: "closed", reason: t("Input needs Full access, or an approval on the computer.") };
 }
 
 /** The line above the screen while input is open. */
-export const SIMULATOR_INPUT_NOTE =
-  "Tap or swipe on the screen to use it. Building and booting stay on the Mac.";
+export const SIMULATOR_INPUT_NOTE = t(
+  "Tap or swipe on the screen to use it. Building and booting stay on the Mac.",
+);
 
 /**
  * Which booted Simulator the view shows: the one the person chose, then the

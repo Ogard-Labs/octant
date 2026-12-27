@@ -28,12 +28,17 @@ import { ThreadChangeResult } from "../inbox/ThreadUndo";
 import { ActionMenu } from "../ui/ActionMenu";
 import { useThreadViews } from "../inbox/useThreadViews";
 import {
-  MOBILE_THREAD_ARRANGEMENTS,
+  shownArrangement,
+  threadArrangementChoices,
   type MobileThreadArrangement,
 } from "../inbox/threadArrangement";
+import { useThreadFolders } from "../inbox/useThreadFolders";
 import type { ThreadRoleFilter } from "../inbox/threadFilters";
 import { THREAD_ROLE_OPTIONS, ThreadsScreen } from "../inbox/ThreadsScreen";
-import { PullRequestsScreen } from "../pulls/PullRequestsScreen";
+import { PullsAndIssuesScreen } from "../issues/PullsAndIssuesScreen";
+import { useIssueStage } from "../issues/issueStage";
+import { useIssuesPlace } from "../issues/issuesPlace";
+import { ISSUES_COPY } from "../issues/issuesCopy";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { Icon } from "../ui/Icon";
 import { KeyboardRoom } from "../ui/KeyboardRoom";
@@ -49,6 +54,7 @@ import { PlaceSplitHost } from "./PlaceSplitHost";
 import type { OpenThread, MobilePullRequestRouteParams } from "./routes";
 import type { ScreenHeaderAction } from "./ScreenHeader";
 import type { StagePageActions } from "./StageHeaderBar";
+import { t } from "../language/translate";
 
 const SidebarStack = createNativeStackNavigator<{ readonly list: undefined }>();
 
@@ -75,6 +81,7 @@ export interface PadWorkbenchProps {
   readonly onOpenSettings: () => void;
   readonly onOpenActivity: (viewId?: string) => void;
   readonly onOpenTodos: () => void;
+  readonly onOpenAutomations: () => void;
   /** Opens the computers' archived threads on the stage, from the foot of the threads list. */
   readonly onOpenArchived: () => void;
   readonly onQuickOpen: (initial?: string) => void;
@@ -110,6 +117,8 @@ export function PadWorkbench(props: PadWorkbenchProps) {
   const [threadsState, keepThreads] = usePlaceList(livePlaceListState.threads);
   const [inboxState, keepInbox] = usePlaceList(livePlaceListState.inbox);
   const [prQuery, setPrQuery] = useState("");
+  const issueStage = useIssueStage();
+  const issuesListed = useIssuesPlace().list === "issues";
   const [searchFocused, setSearchFocused] = useState(false);
   const searchInputRef = useRef<TextInputRef>(null);
 
@@ -144,7 +153,9 @@ export function PadWorkbench(props: PadWorkbenchProps) {
     sidebarListKind === "inbox"
       ? MOBILE_COPY.searchInbox
       : sidebarListKind === "prs"
-        ? MOBILE_COPY.searchPullRequests
+        ? issuesListed
+          ? ISSUES_COPY.search
+          : MOBILE_COPY.searchPullRequests
         : MOBILE_COPY.searchThreads;
   const setActiveQuery = (next: string) => {
     if (sidebarListKind === "inbox") {
@@ -213,6 +224,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
 
   // The page's actions first, then how the sidebar's threads are narrowed
   // and arranged, then the destinations kept off the rail.
+  const foldersOn = useThreadFolders().on;
   const { pageActions, role, arrangement, onSelectRole, onSelectArrangement, onQuickOpen } = props;
   // What the list opens takes the stage, which the search field's keyboard would cover.
   const leaveSearch = useCallback(() => searchInputRef.current?.blur(), []);
@@ -238,6 +250,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
     if (id === "settings") props.onOpenSettings();
     else if (id === "activity") props.onOpenActivity();
     else if (id === "todos") props.onOpenTodos();
+    else if (id === "automations") props.onOpenAutomations();
     else {
       props.onSelectPlace(id);
       return;
@@ -245,7 +258,10 @@ export function PadWorkbench(props: PadWorkbenchProps) {
     if (props.sidebar.overlays) props.onDismissSidebar();
   };
   const selected =
-    props.page === "settings" || props.page === "activity" || props.page === "todos"
+    props.page === "settings" ||
+    props.page === "activity" ||
+    props.page === "todos" ||
+    props.page === "automations"
       ? props.page
       : props.activePlace;
   const moreSections = (): ReadonlyArray<MoreMenuSection> => {
@@ -265,7 +281,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
         ? [
             {
               id: "roles",
-              title: "Role",
+              title: t("Role"),
               icon: "options-outline" as const,
               folded: true,
               items: THREAD_ROLE_OPTIONS.map((option) => ({
@@ -280,10 +296,10 @@ export function PadWorkbench(props: PadWorkbenchProps) {
               title: MOBILE_COPY.arrangement,
               icon: "layers-outline" as const,
               folded: true,
-              items: MOBILE_THREAD_ARRANGEMENTS.map((option) => ({
+              items: threadArrangementChoices(foldersOn).map((option) => ({
                 id: option.id,
                 label: option.label,
-                checked: arrangement === option.id,
+                checked: shownArrangement(arrangement, foldersOn) === option.id,
                 onPress: () => onSelectArrangement(option.id),
               })),
             },
@@ -302,7 +318,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
             ? [
                 {
                   id: "conversation",
-                  label: "Conversation only",
+                  label: t("Conversation only"),
                   icon: "expand-outline" as const,
                   onPress: props.onConversationOnly,
                 },
@@ -435,12 +451,14 @@ export function PadWorkbench(props: PadWorkbenchProps) {
                   selectedKey={props.selectedThreadKey}
                 />
               ) : sidebarListKind === "prs" ? (
-                <PullRequestsScreen
+                <PullsAndIssuesScreen
                   embeddedInSidebar
                   externalQuery={prQuery}
                   onExternalQueryChange={setPrQuery}
                   onOpen={props.onOpenPullRequest}
+                  onOpenIssue={issueStage.open}
                   onOpenThread={openThread}
+                  selectedIssueKey={issueStage.openKey}
                   selectedKey={props.selectedPullRequestKey}
                 />
               ) : (
@@ -488,7 +506,7 @@ export function PadWorkbench(props: PadWorkbenchProps) {
           variant="ghost"
           size={HEADER_CONTROL}
           iconSize={HEADER_GLYPH}
-          accessibilityLabel="Activity across computers"
+          accessibilityLabel={t("Activity across computers")}
           testID="mobile-sidebar-activity"
           onPress={() => props.onOpenActivity()}
         />

@@ -317,8 +317,12 @@
   scroll-padding: var(--oct-control-height) 0 0 9ch;
 }
 
+/* Cells read in the interface face with tabular figures, as a spreadsheet's
+   do; the mono face made every column wider than what it holds. */
 .preview-workbook .preview-table {
   --grid-base: var(--octant-workspace-base, var(--oct-bg));
+  font-family: inherit;
+  font-size: var(--oct-text-detail);
 }
 
 .preview-workbook .preview-table td {

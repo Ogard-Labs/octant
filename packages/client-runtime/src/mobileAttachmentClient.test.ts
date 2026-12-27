@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  holdMobileThreadAttachment,
   MOBILE_ATTACHMENT_MAX_BYTES,
   mobileAttachmentOffer,
+  mobileModeAttachmentOffer,
   uploadMobileChatAttachment,
   uploadMobileCodeAttachment,
   uploadMobileWorkAttachment,
@@ -196,5 +198,48 @@ describe("uploading a phone attachment to the thread's own route", () => {
         bytes: photo,
       }),
     ).rejects.toMatchObject({ category: "rejected" });
+  });
+});
+
+describe("putting a file that waited on the computer", () => {
+  const upload = (transport: MobileRemoteTransport) => ({
+    transport,
+    threadId,
+    attachmentId,
+    displayName: "notes.txt",
+    mediaType: "text/plain",
+    bytes: Uint8Array.from([1, 2, 3]),
+  });
+  const hold = (answer: () => Response, mode: "chat" | "code" = "code") =>
+    holdMobileThreadAttachment(mode, upload(recordingTransport(answer).transport));
+
+  it("tells held, refused, unclear and out of reach apart", async () => {
+    const reference = {
+      attachmentId,
+      displayName: "notes.txt",
+      mediaType: "text/plain",
+      byteLength: 3,
+      digest,
+    };
+    expect(await hold(() => Response.json(reference))).toEqual({ status: "held" });
+    expect((await hold(() => new Response("", { status: 415 }))).status).toBe("refused");
+    // An older computer answers a repeat with a conflict; the message settles it.
+    expect(await hold(() => new Response("", { status: 409 }))).toEqual({ status: "unclear" });
+    expect(await hold(() => new Response("", { status: 409 }), "chat")).toEqual({
+      status: "unclear",
+    });
+    expect(
+      await hold(() => {
+        throw new Error("offline");
+      }),
+    ).toEqual({ status: "unreachable" });
+  });
+
+  it("offers what the mode takes while the computer's models are not read", () => {
+    for (const mode of ["chat", "work", "code"] as const)
+      expect(mobileModeAttachmentOffer(mode)).toEqual({
+        sources: ["camera", "library", "file"],
+        mediaTypes: ["*/*"],
+      });
   });
 });

@@ -12,6 +12,7 @@ import {
 import { githubPullRequestUrl } from "../threadBoard/githubPullRequestUrl";
 import { firstSelectableProviderSelection } from "../providers/firstSelectableProviderSelection";
 import { ACCESS_LEVEL_RENDERERS } from "./accessLevelScenes";
+import { ConnectionsMapScene } from "./connectionsMapScene";
 import { COORDINATOR_RENDERERS } from "./coordinatorScenes";
 import { MESSAGE_SENDER_RENDERERS } from "./messageSenderScenes";
 import { SceneDictation } from "./sceneDictation";
@@ -61,7 +62,7 @@ import { INITIAL_ARTIFACT_FILTERS } from "../artifacts/useArtifactLibrary";
 import { AutomationCenter } from "../automation/AutomationCenter";
 import { AutomationEventSourceStatus } from "../automation/AutomationEventSourceStatus";
 import { RoutineEventFields } from "../automation/RoutineEventFields";
-import { initialRoutineScheduleState } from "../automation/RoutineScheduleFields";
+import { initialRoutineScheduleState } from "@octant/domain/routine-schedule-form";
 import { CodeWhereControl } from "../code/composer/CodeWhereControl";
 import { PermissionModePicker } from "../code/PermissionModePicker";
 import { PullRequestActionsContext, type PullRequestActions } from "../code/PullRequestActionsMenu";
@@ -1250,6 +1251,8 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
       />
     ),
   },
+  { id: "settings-connections-map", render: () => <ConnectionsMapScene /> },
+  { id: "settings-connections-map-details", render: () => <ConnectionsMapScene /> },
   { id: "settings-octant-connect", render: () => <OctantConnectScene /> },
   {
     id: "settings-octant-connect-list",
@@ -1463,6 +1466,11 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
           onCloneRepositories={noop}
           onOpenProject={noop}
           projects={DIRECTORY_PROJECTS}
+          railPins={{
+            pinnedIds: new Set([String(CODE_PROJECT.id)]),
+            pinnableIds: new Set(DIRECTORY_PROJECTS.map((project) => String(project.id))),
+            onChange: noop,
+          }}
           selectedProjectId={CODE_PROJECT.id}
           workByProject={
             new Map(

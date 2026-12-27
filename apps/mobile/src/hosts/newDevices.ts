@@ -1,6 +1,7 @@
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import { readMobileNewDeviceAlerts } from "@octant/client-runtime/new-device-alerts-client";
 import { NEW_DEVICE_ALERTS_PATH, type NewDeviceAlertView } from "@octant/contracts";
+import { t } from "../language/translate";
 
 export interface NewDeviceRow {
   readonly key: string;
@@ -85,9 +86,9 @@ export async function revokeMobilePairedDevice(input: {
       headers: { "content-type": "application/json" },
     });
     if (response.ok) return { status: "ok" };
-    return { status: "refused", message: "Couldn't remove that device. Try again." };
+    return { status: "refused", message: t("Couldn't remove that device. Try again.") };
   } catch {
-    return { status: "refused", message: "Couldn't reach that computer. Try again." };
+    return { status: "refused", message: t("Couldn't reach that computer. Try again.") };
   }
 }
 
@@ -104,9 +105,9 @@ export async function dismissMobileNewDeviceAlert(input: {
       headers: { "content-type": "application/json" },
     });
     if (response.ok) return { status: "ok" };
-    return { status: "refused", message: "Couldn't dismiss that alert. Try again." };
+    return { status: "refused", message: t("Couldn't dismiss that alert. Try again.") };
   } catch {
-    return { status: "refused", message: "Couldn't reach that computer. Try again." };
+    return { status: "refused", message: t("Couldn't reach that computer. Try again.") };
   }
 }
 
@@ -118,7 +119,9 @@ function newDeviceRow(
 ): NewDeviceRow {
   // Each computer on a hub reports the same join, so say which one this is.
   const where =
-    alert.kind === "hub-member" ? `joined the hub, seen by ${computer}` : `paired with ${computer}`;
+    alert.kind === "hub-member"
+      ? t`joined the hub, seen by ${computer}`
+      : t`paired with ${computer}`;
   return {
     key: `${hostId}:${String(alert.alertId)}`,
     hostId,
@@ -128,7 +131,7 @@ function newDeviceRow(
     removesHere: removesHere && alert.kind === "paired-device",
     computer,
     title: `${alert.name} ${where}`,
-    detail: [alert.privateAddress, alert.kind === "hub-member" ? alert.role : "paired device"]
+    detail: [alert.privateAddress, alert.kind === "hub-member" ? alert.role : t("paired device")]
       .filter((part) => part !== undefined)
       .join(" · "),
     fingerprint:

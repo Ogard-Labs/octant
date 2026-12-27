@@ -10,6 +10,7 @@ import {
 } from "react-native";
 import { radii, space, typography, useTheme } from "../../../design-system";
 import { MOBILE_COPY } from "../../copy";
+import { WAITING_FILES_COPY } from "../../outbox/waitingFilesCopy";
 import { Icon } from "../../ui/Icon";
 import { IconButton } from "../../ui/IconButton";
 import { ImagePreviewModal } from "../../ui/ImagePreviewModal";
@@ -25,11 +26,16 @@ const TARGET = Platform.OS === "android" ? 48 : 44;
 export function ComposerAttachments(props: {
   readonly attachments: ReadonlyArray<PendingAttachment>;
   readonly uploading: boolean;
+  /** The files are being sealed on this phone for a message that waits. */
+  readonly saving?: boolean;
+  /** The computer answers, so a file still on this phone is on its way. */
+  readonly reached?: boolean;
   readonly onRemove: (id: string) => void;
 }) {
   const { colors } = useTheme();
   const [opened, setOpened] = useState<PendingAttachment | undefined>(undefined);
-  if (props.attachments.length === 0 && !props.uploading) return null;
+  const { reached = true, saving = false } = props;
+  if (props.attachments.length === 0 && !props.uploading && !saving) return null;
   const styles = StyleSheet.create({
     scroll: { flexGrow: 0 },
     row: {
@@ -64,7 +70,34 @@ export function ComposerAttachments(props: {
       backgroundColor: colors.surfaceSolid,
     },
     pressed: { opacity: 0.7 },
+    badge: {
+      position: "absolute",
+      right: 2,
+      bottom: 2,
+      width: 20,
+      height: 20,
+      borderRadius: radii.pill,
+      alignItems: "center",
+      justifyContent: "center",
+      backgroundColor: colors.surfaceSolid,
+    },
   });
+  const place = (file: PendingAttachment) =>
+    file.onPhone === undefined ? null : file.onPhone === "refused" ? (
+      <Icon color={colors.danger} name="alert-circle-outline" size={14} />
+    ) : reached ? (
+      <ActivityIndicator color={colors.textSecondary} size="small" />
+    ) : (
+      <Icon color={colors.textSecondary} name="time-outline" size={14} />
+    );
+  const spoken = (file: PendingAttachment) =>
+    file.onPhone === undefined
+      ? file.displayName
+      : file.onPhone === "refused"
+        ? WAITING_FILES_COPY.notTaken(file.displayName)
+        : reached
+          ? WAITING_FILES_COPY.goingUp(file.displayName)
+          : WAITING_FILES_COPY.onPhone(file.displayName);
   return (
     <>
       <ScrollView
@@ -88,7 +121,14 @@ export function ComposerAttachments(props: {
             />
           );
           return attachment.previewUri === undefined ? (
-            <View key={attachment.id} style={styles.chip}>
+            <View
+              key={attachment.id}
+              style={[
+                styles.chip,
+                attachment.onPhone === "refused" && { borderColor: colors.danger },
+              ]}
+              testID={`mobile-thread-pending-file-${attachment.id}`}
+            >
               <Icon
                 color={colors.textSecondary}
                 name={
@@ -98,15 +138,16 @@ export function ComposerAttachments(props: {
                 }
                 size={16}
               />
-              <Text numberOfLines={1} style={styles.name}>
+              <Text accessibilityLabel={spoken(attachment)} numberOfLines={1} style={styles.name}>
                 {attachment.displayName}
               </Text>
+              {place(attachment)}
               {remove}
             </View>
           ) : (
             <View key={attachment.id} style={styles.item}>
               <Pressable
-                accessibilityLabel={MOBILE_COPY.attachmentPreview(attachment.displayName)}
+                accessibilityLabel={MOBILE_COPY.attachmentPreview(spoken(attachment))}
                 accessibilityRole="button"
                 hitSlop={{ top: (TARGET - 44) / 2, bottom: (TARGET - 44) / 2 }}
                 onPress={() => setOpened(attachment)}
@@ -118,15 +159,20 @@ export function ComposerAttachments(props: {
                   source={{ uri: attachment.previewUri }}
                   style={styles.thumbnail}
                 />
+                {attachment.onPhone === undefined ? null : (
+                  <View style={styles.badge}>{place(attachment)}</View>
+                )}
               </Pressable>
               {remove}
             </View>
           );
         })}
-        {props.uploading ? (
+        {props.uploading || saving ? (
           <View style={[styles.chip, { paddingRight: 12 }]} testID="mobile-thread-uploading">
             <ActivityIndicator color={colors.textSecondary} size="small" />
-            <Text style={styles.name}>{MOBILE_COPY.attachUploading}</Text>
+            <Text style={styles.name}>
+              {saving ? WAITING_FILES_COPY.keeping : MOBILE_COPY.attachUploading}
+            </Text>
           </View>
         ) : null}
       </ScrollView>

@@ -29,6 +29,8 @@ export interface PrincipalRouteContext {
    */
   readonly agentName?: string;
   readonly abortSignal?: AbortSignal;
+  /** Aborts when a paired device's authority ends, and not when its connection does. */
+  readonly authorityEnded?: AbortSignal;
   readonly sessionNow?: () => number;
 }
 
@@ -40,6 +42,7 @@ export interface ResolvePrincipalRouteContextInput {
   readonly principal?: ClientPrincipal;
   readonly agentName?: string;
   readonly abortSignal?: AbortSignal;
+  readonly authorityEnded?: AbortSignal;
   readonly sessionNow?: () => number;
 }
 
@@ -177,7 +180,7 @@ export function resolvePrincipalRouteContext(
 
   if (input.principal !== undefined) {
     assertNoPrincipalIdentityInPayload(input.request, input.body);
-    return makeContext(input.principal, input.abortSignal, input.sessionNow, input.agentName);
+    return makeContext(input.principal, input);
   }
   if (input.store === undefined || input.now === undefined) {
     throw new ClientPrincipalError("unavailable", "Authenticated route authority is unavailable.");
@@ -190,7 +193,10 @@ export function resolvePrincipalRouteContext(
     now: input.now,
     ...(input.body === undefined ? {} : { body: input.body }),
   });
-  return makeContext(principal, input.abortSignal, input.sessionNow);
+  return makeContext(principal, {
+    abortSignal: input.abortSignal,
+    sessionNow: input.sessionNow,
+  });
 }
 
 /**
@@ -230,15 +236,24 @@ export function authenticateRouteWindowId(input: ResolvePrincipalRouteContextInp
 
 function makeContext(
   principal: ClientPrincipal,
-  abortSignal: AbortSignal | undefined,
-  sessionNow: (() => number) | undefined,
-  agentName?: string,
+  {
+    abortSignal,
+    agentName,
+    authorityEnded,
+    sessionNow,
+  }: {
+    readonly abortSignal?: AbortSignal | undefined;
+    readonly agentName?: string | undefined;
+    readonly authorityEnded?: AbortSignal | undefined;
+    readonly sessionNow?: (() => number) | undefined;
+  },
 ): PrincipalRouteContext {
   const scopeId = principalScopeId(principal);
   return Object.freeze({
     principal,
     scopeId,
     ...(abortSignal === undefined ? {} : { abortSignal }),
+    ...(authorityEnded === undefined ? {} : { authorityEnded }),
     ...(sessionNow === undefined ? {} : { sessionNow }),
     ...(agentName === undefined ? {} : { agentName }),
   });

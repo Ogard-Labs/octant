@@ -336,7 +336,7 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
   const pushSenderRow =
     onOpenPushSender === undefined ? null : (
       <SettingRow
-        description="A hub can send its other computers' notifications with this computer's keys."
+        description="A hub can send its other computers' notifications with this one's keys."
         label="Push for other computers"
         scope="host"
         settingId="notifications-push-sender"

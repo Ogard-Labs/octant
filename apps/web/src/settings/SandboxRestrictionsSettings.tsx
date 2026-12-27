@@ -579,7 +579,7 @@ export function SandboxRestrictionsSettings(props: SandboxRestrictionsSettingsPr
                     settingId="sandbox-policy-local-services"
                     scope={rowScope}
                     label="Local service exceptions"
-                    description="Allow an exact address and port through the proxy while blocking other ambient local services."
+                    description="An exact address and port; every other local service stays blocked."
                     more="The service's effects are a separate authority."
                   >
                     {/* The address field and Add end the row like every other

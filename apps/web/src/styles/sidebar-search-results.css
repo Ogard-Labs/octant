@@ -112,47 +112,39 @@ html[data-octant-density="compact"] :is(.sidebar-search-result, .sidebar-search-
 .sidebar-search-result__age,
 .sidebar-search-result__state {
   flex: none;
-  margin-inline-start: auto;
   color: var(--oct-meta);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-/* The state in the row's own colours: the word carries it, so the colour is
-   never the only signal. */
+.sidebar-search-result__age {
+  margin-inline-start: auto;
+  padding-inline-start: var(--oct-space-1);
+}
+
+/* The state as the list's row draws it: the mark in its tone, and the word in
+   its ink only where something waits on the person or went wrong. */
 .sidebar-search-result__state {
-  position: relative;
   display: inline-flex;
   align-items: center;
-  align-self: center;
-  gap: var(--oct-space-1);
-  font-weight: var(--oct-weight-medium);
+  gap: var(--oct-icon-gap);
 }
 
-.sidebar-search-result__state[data-status="working"] {
-  font-weight: var(--oct-weight-regular);
-}
-
-.sidebar-search-result__state[data-status="working"]::before {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: var(--oct-radius-pill);
-  background: var(--octant-accent);
-  content: "";
+.sidebar-search-result__state::after {
+  margin-inline-end: var(--oct-space-1);
+  color: var(--oct-meta);
+  content: "·";
 }
 
 .sidebar-search-result__state[data-status="attention"],
 .sidebar-search-result__state[data-status="limited"] {
   color: var(--octant-warning-text);
-}
-
-.sidebar-search-result__state[data-status="unread"] {
-  color: var(--oct-success-fg);
+  font-weight: var(--oct-weight-medium);
 }
 
 .sidebar-search-result__state[data-status="failed"] {
   color: var(--oct-danger-fg);
+  font-weight: var(--oct-weight-medium);
 }
 
 /* The open result's fill takes the list's open-row lift for the same reason. */

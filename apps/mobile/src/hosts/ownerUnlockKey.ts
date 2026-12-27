@@ -17,9 +17,10 @@ import {
 } from "@octant/client-runtime";
 import type { BiometricAuthenticator } from "../security/BiometricGate";
 import { beginMobileHighRiskPrompt } from "../security/mobileAuthPromptState";
+import { t } from "../language/translate";
 
 const KEY_ALGORITHM = { name: "ECDSA", namedCurve: "P-256" } as const;
-const PROMPT = "Unlock this action on your computer";
+const PROMPT = t("Unlock this action on your computer");
 
 export type UnlockKeyRead =
   | { readonly status: "read"; readonly pkcs8: string }

@@ -10,9 +10,10 @@ COPY . .
 # workspaces declare are never loaded and must not be compiled in this image.
 RUN bun install --frozen-lockfile --ignore-scripts --filter '@octant/connect' \
   && bun build apps/connect/src/main.ts apps/connect/src/adminCli.ts --target=bun --outdir=/out \
-  && cp -R apps/connect/src/page /out/page
+  && cp -R apps/connect/src/page /out/page \
+  && cp node_modules/@fontsource-variable/geist/LICENSE /out/geist-LICENSE
 
-# What runs holds two files of program, the page and nothing else of the repository.
+# What runs holds two files of program, the pages, their typeface and nothing else of the repository.
 FROM oven/bun:1.4.4
 RUN mkdir /data && chown bun:bun /data \
   && printf '#!/bin/sh\nexec bun /app/adminCli.js "$@"\n' > /usr/local/bin/octant-connect \

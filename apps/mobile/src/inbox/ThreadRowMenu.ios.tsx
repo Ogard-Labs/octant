@@ -7,10 +7,16 @@ import { MOBILE_COPY } from "../copy";
 import { OPEN_BESIDE_ACTION, OpenBesideContext, openBesideFor } from "./openBeside";
 import { ThreadRowActionsSheet } from "./ThreadRowActionsSheet";
 import type { ThreadRowMenuProps } from "./ThreadRowMenu";
-import { threadRowActions, type ThreadRowAction } from "./threadRowActions";
+import {
+  threadRowActions,
+  type ThreadRowAction,
+  type ThreadRowActionOffer,
+} from "./threadRowActions";
 import { useRowWatchOnly, useThreadRowAction } from "./useThreadRowAction";
+import { tShared } from "../language/translate";
 
 const PROMOTE_SCRATCH_ACTION = "promote-scratch";
+const MOVE_TO_FOLDER_ACTION = "move-to-folder";
 
 function item(action: ThreadRowAction): MenuAction {
   const symbol = systemSymbol(action.icon);
@@ -21,20 +27,38 @@ function item(action: ThreadRowAction): MenuAction {
   };
 }
 
+/** A choice opens a menu of its own; a refused action still says its name, and why once tapped. */
+function offered(offer: ThreadRowActionOffer): MenuAction {
+  if (offer.kind === "action") return item(offer.action);
+  const symbol = systemSymbol(offer.icon);
+  const image = symbol === undefined ? {} : { image: symbol };
+  return offer.kind === "choice"
+    ? { id: offer.label, title: offer.label, ...image, subactions: offer.actions.map(item) }
+    : { id: offer.id, title: offer.label, ...image };
+}
+
 /** A thread row with its actions in the system's menu, the row lifted over it. */
 export function ThreadRowMenu(props: ThreadRowMenuProps) {
   const [open, setOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [customSnooze, setCustomSnooze] = useState(false);
   const watchOnly = useRowWatchOnly(props.row);
   const openBeside = openBesideFor(useContext(OpenBesideContext), props.row);
   const offers = threadRowActions(props.row, new Date(), { watchOnly });
+  // More stands after everything else a person can do with the thread.
+  const direct = offers.filter((offer) => offer.kind !== "choice" || offer.id !== "more");
   const { busy, run } = useThreadRowAction({
     row: props.row,
     transport: props.transport,
     onDone: props.onChanged,
-    onFailed: (message) => Alert.alert(formatScreenshotSafeLabel(props.row.title), message),
+    onFailed: (message) =>
+      Alert.alert(formatScreenshotSafeLabel(props.row.title), tShared(message)),
     onAskTitle: () => {
       setRenaming(true);
+      setOpen(true);
+    },
+    onAskWakeTime: () => {
+      setCustomSnooze(true);
       setOpen(true);
     },
   });
@@ -60,24 +84,17 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
                   image: "rectangle.split.2x1",
                 } satisfies MenuAction,
               ]),
-          ...offers.map((offer): MenuAction => {
-            if (offer.kind === "action") return item(offer.action);
-            if (offer.kind === "choice") {
-              const choiceSymbol = systemSymbol(offer.icon);
-              return {
-                id: offer.label,
-                title: offer.label,
-                ...(choiceSymbol === undefined ? {} : { image: choiceSymbol }),
-                subactions: offer.actions.map(item),
-              };
-            }
-            const symbol = systemSymbol(offer.icon);
-            return {
-              id: offer.id,
-              title: offer.label,
-              ...(symbol === undefined ? {} : { image: symbol }),
-            };
-          }),
+          ...direct.map(offered),
+          ...(props.onMoveToFolder === undefined
+            ? []
+            : [
+                {
+                  id: MOVE_TO_FOLDER_ACTION,
+                  title: MOBILE_COPY.moveToFolder,
+                  image: "folder",
+                } satisfies MenuAction,
+              ]),
+          ...offers.slice(direct.length).map(offered),
           ...(props.onPromoteScratch === undefined
             ? []
             : [
@@ -97,6 +114,10 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
             openBeside?.();
             return;
           }
+          if (nativeEvent.event === MOVE_TO_FOLDER_ACTION) {
+            props.onMoveToFolder?.();
+            return;
+          }
           if (nativeEvent.event === PROMOTE_SCRATCH_ACTION) {
             props.onPromoteScratch?.();
             return;
@@ -106,7 +127,7 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
           );
           // A menu has no room for a reason, so pressing the action says it.
           if (refused?.kind === "refused") {
-            Alert.alert(refused.label, refused.reason);
+            Alert.alert(refused.label, tShared(refused.reason));
             return;
           }
           // A row can stand for hours before its menu opens, so a snooze is
@@ -129,12 +150,15 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
       </MenuView>
       {open ? (
         <ThreadRowActionsSheet
+          customSnooze={customSnooze}
           onChanged={props.onChanged}
           onSelect={props.onSelect}
           onClose={() => {
             setOpen(false);
             setRenaming(false);
+            setCustomSnooze(false);
           }}
+          onMoveToFolder={props.onMoveToFolder}
           onPromoteScratch={props.onPromoteScratch}
           renaming={renaming}
           row={props.row}

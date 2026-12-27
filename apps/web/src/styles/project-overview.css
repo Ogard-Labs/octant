@@ -20,7 +20,7 @@
   --project-overview-side: 304px;
 
   display: grid;
-  max-width: var(--oct-surface-measure);
+  max-width: clamp(var(--oct-surface-measure), 58%, var(--oct-surface-measure-wide));
   grid-template-columns: minmax(0, 1fr);
   grid-auto-rows: auto;
   align-content: start;
@@ -64,11 +64,10 @@
   gap: var(--oct-space-2);
 }
 
-/* Rows read across the page's column, no wider: a control far from its name
-   is hard to follow. */
+/* Rows are as wide as the header over them: narrower, New thread stood 200px
+   past the end of every line it heads. */
 .project-overview__rows-part {
   display: grid;
-  max-width: 760px;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--oct-space-8);
   margin-block-start: var(--oct-space-4);

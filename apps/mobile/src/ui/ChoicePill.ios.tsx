@@ -1,4 +1,14 @@
-import { Host, HStack, Image, Menu, Section, Spacer, Text, Toggle } from "@expo/ui/swift-ui";
+import {
+  Button,
+  Host,
+  HStack,
+  Image,
+  Menu,
+  Section,
+  Spacer,
+  Text,
+  Toggle,
+} from "@expo/ui/swift-ui";
 import {
   accessibilityIdentifier,
   accessibilityLabel,
@@ -17,6 +27,7 @@ import {
 import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { useTheme } from "../../design-system";
 import type { ChoicePillProps } from "./ChoicePill";
+import { systemSymbol } from "./symbols";
 
 /** A filter as the system's own pull-down button, with its choice checked in the menu. */
 export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
@@ -26,6 +37,8 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
   const on = props.neutral !== undefined && props.selected !== props.neutral;
   const look = props.look ?? "pill";
   const setting = look === "setting";
+  const { action } = props;
+  const symbol = action === undefined ? undefined : systemSymbol(action.icon);
   const ink = on ? colors.accent : colors.textSecondary;
   return (
     <Host
@@ -94,6 +107,15 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
             />
           ))}
         </Section>
+        {action === undefined ? null : (
+          <Section>
+            <Button
+              label={action.label}
+              onPress={action.onPress}
+              {...(symbol === undefined ? {} : { systemImage: symbol })}
+            />
+          </Section>
+        )}
       </Menu>
     </Host>
   );

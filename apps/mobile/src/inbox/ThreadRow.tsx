@@ -6,7 +6,6 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  useWindowDimensions,
   View,
 } from "react-native";
 import { Text } from "../ui/Text";
@@ -38,6 +37,8 @@ import { PromoteScratchProjectSheet } from "./PromoteScratchProjectSheet";
 import { useProjectIcon } from "./projectIcons";
 import { threadRowActions } from "./threadRowActions";
 import { ThreadRowActionsSheet } from "./ThreadRowActionsSheet";
+import { MoveToFolderSheet } from "./MoveToFolderSheet";
+import { useThreadFolders } from "./useThreadFolders";
 import { ThreadRowMenu, type ThreadRowMenuProps } from "./ThreadRowMenu";
 import { ThreadRowSwipe, type SwipeAction } from "./ThreadRowSwipe";
 import { useMinute } from "./useMinute";
@@ -52,6 +53,8 @@ import {
   threadRowState,
   type ThreadRowState,
 } from "./threadRowState";
+import { useTextScale } from "../ui/textSizes";
+import { t, tShared } from "../language/translate";
 
 /** One hue per Project name, the same on every launch. */
 function projectHue(name: string, colors: ThemeColors): string {
@@ -161,6 +164,8 @@ export const ThreadRow = memo(function ThreadRow(props: {
     refresh,
   } = useMobileThreadActions();
   const [promoteOpen, setPromoteOpen] = useState(false);
+  const [filing, setFiling] = useState(false);
+  const canFile = useThreadFolders().canFile(row);
   const transport = transportFor(row.hostId);
   const project = showProject ? projectName(row) : undefined;
   const scratchProject =
@@ -207,7 +212,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
   const picture = useProjectIcon(transport, showProject ? row.projectId : undefined);
   const hue = project === undefined ? colors.textSecondary : projectHue(project, colors);
   // The glyphs stand for words, so they follow the text size as words would.
-  const { fontScale } = useWindowDimensions();
+  const fontScale = useTextScale();
   const large = fontScale >= LARGE_TEXT;
   const centered = !expanded && !large && (slim || (compact && !named));
   const glyph = (size: number) => Math.round(size * Math.min(Math.max(fontScale, 1), 2));
@@ -376,9 +381,9 @@ export const ThreadRow = memo(function ThreadRow(props: {
   const title = formatScreenshotSafeLabel(row.title);
   const roleLabel =
     row.coordinator === true
-      ? "Coordinator"
+      ? t("Coordinator")
       : row.coordinatorThreadId !== undefined
-        ? "Worker"
+        ? t("Worker")
         : undefined;
   const computer = hidden?.includes("computer")
     ? undefined
@@ -440,7 +445,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
     row,
     transport,
     onDone: changed,
-    onFailed: (message) => Alert.alert(title, message),
+    onFailed: (message) => Alert.alert(title, tShared(message)),
   });
   const leading: SwipeAction[] = [];
   const trailing: SwipeAction[] = [];
@@ -554,22 +559,25 @@ export const ThreadRow = memo(function ThreadRow(props: {
       <Menu
         onSelect={props.onSelect === undefined ? undefined : () => props.onSelect?.(row)}
         onChanged={changed}
+        onMoveToFolder={canFile ? () => setFiling(true) : undefined}
         onPromoteScratch={canPromoteScratch ? () => setPromoteOpen(true) : undefined}
         row={row}
         transport={transport}
       >
         {({ onLongPress, onOffer }) => (
           <Pressable
-            accessibilityActions={selecting ? [] : [{ name: "longpress", label: "Thread actions" }]}
+            accessibilityActions={
+              selecting ? [] : [{ name: "longpress", label: t("Thread actions") }]
+            }
             accessibilityLabel={[
               title,
-              props.checked === false ? "not selected" : "",
+              props.checked === false ? t("not selected") : "",
               row.unread === true ? MOBILE_COPY.unread : "",
               state.spoken,
               project === undefined ? "" : formatScreenshotSafeLabel(project),
               roleLabel ?? "",
               place,
-              branch === undefined ? "" : `Branch ${branch}`,
+              branch === undefined ? "" : t`Branch ${branch}`,
               pullRequests === undefined ? "" : pullRequestSpoken(pullRequests),
               provider === undefined ? "" : formatScreenshotSafeLabel(provider.displayName),
             ]
@@ -754,7 +762,9 @@ export const ThreadRow = memo(function ThreadRow(props: {
       {expandable ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${detailed ? "Hide" : "Show"} details for ${title}`}
+          accessibilityLabel={
+            detailed ? t`Hide details for ${title}` : t`Show details for ${title}`
+          }
           aria-expanded={detailed}
           onPress={() => setExpanded((value) => !value)}
           style={({ pressed }) => [
@@ -774,6 +784,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
           transport={transport}
         />
       ) : null}
+      {filing ? <MoveToFolderSheet onClose={() => setFiling(false)} rows={[row]} /> : null}
       {canPromoteScratch && scratchProject !== undefined && transport !== undefined ? (
         <PromoteScratchProjectSheet
           expectedVersion={scratchProject.version}

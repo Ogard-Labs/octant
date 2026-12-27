@@ -2425,7 +2425,7 @@ describe("the public-block visual language", () => {
         ".pr-detail__tablist",
         ".setnav",
         ".sidebar-rail__scroll",
-        ".thread-activity-pip-stack:has(> :nth-child(2))",
+        '.thread-activity-pip-stack:has(> [data-activity-kind="browser"]):not([data-at-foot])',
         ".transcript-outline__marks",
         ".workspace-content-tabs",
       ];
@@ -2723,7 +2723,7 @@ describe("shared recipes against the global stylesheets", () => {
     // rule strips the outline there. A field and the combobox share one rule.
     const system = readFileSync(join(webRoot, "styles/octant.css"), "utf8");
     expect(system).toMatch(
-      /\[data-slot="input"\]:focus-visible,\s*html\[data-octant-input="pointer"\] \[data-slot="textarea"\]:focus-visible,\s*html\[data-octant-input="pointer"\] \[data-slot="combobox-input-group"\]:focus-within\s*\{\s*border-color: color-mix\(in srgb, var\(--octant-text-strong\) 30%, transparent\);/,
+      /\[data-slot="input"\]:focus-visible,\s*html:not\(\[data-octant-input="keyboard"\]\) \[data-slot="textarea"\]:focus-visible,\s*html:not\(\[data-octant-input="keyboard"\]\) \[data-slot="combobox-input-group"\]:focus-within\s*\{\s*border-color: color-mix\(in srgb, var\(--octant-text-strong\) 30%, transparent\);/,
     );
   });
 

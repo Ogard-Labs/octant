@@ -131,6 +131,28 @@ private fun checkWidgetSnapshot() {
   check(parser.parseWidgetSnapshot(snapshot().replaceFirst("\"hostId\":\"Laptop\"", "\"hostId\":\"Other\"")) == null)
   check(parser.parseWidgetSnapshot(snapshot().replace("\"version\":1", "\"version\":2")) == null)
 
+  // Open threads at rest fill the places left, after every active one.
+  val quiet = host(
+    "Laptop", 0,
+    row("Laptop", "older", "recent", 40, ",\"title\":\"Notes\",\"projectName\":\"Atlas\""),
+    row("Laptop", "newer", "recent", 45, ",\"title\":\"Plan\",\"projectName\":\"Zoo\""),
+    row("Laptop", "run", "working", 30),
+  )
+  val resting = checkNotNull(parser.parseWidgetSnapshot(snapshot().replace("$laptop,$desktop", quiet)))
+  check(resting.rows.map { it.row.threadId } == listOf("run", "newer", "older"))
+  check(resting.rows[1].text(deadline) == ("Plan" to "Zoo · Laptop"))
+  val restingProjects = snapshot("projects").replace("$laptop,$desktop", quiet)
+  check(parser.parseWidgetSnapshot(restingProjects)?.rows?.map { it.row.threadId } == listOf("run", "older", "newer"))
+  val restingOnly = host("Laptop", 0, row("Laptop", "older", "recent", 40))
+  check(parser.parseWidgetSnapshot(snapshot().replace("$laptop,$desktop", restingOnly))?.nextRedrawMs(0) == null)
+  // A push describes active threads only.
+  check(parser.parseJson(restingOnly.dropLast(1) + ""","version":1,"occurredAt":"$now"}""") == null)
+  val nameless = host("Laptop", 0).dropLast(1) + ""","namesHidden":true}"""
+  val hidden = checkNotNull(parser.parseWidgetSnapshot(snapshot().replace("$laptop,$desktop", nameless))?.view(null))
+  check(hidden.hidesEveryName && hidden.deepLink == "octant://notifications")
+  val partly = parser.parseWidgetSnapshot(snapshot().replace(laptop, nameless))?.view(null)
+  check(partly?.hidesEveryName == false && partly.deepLink == "octant://threads")
+
   // A saved view can contain an unfinished row outside the all-threads limit.
   val outside = host("Laptop", 0, row("Laptop", "outside", "working", 40))
     .replace(stale, "2026-11-28T12:08:00.000Z")
@@ -148,7 +170,7 @@ private fun checkWidgetSnapshot() {
   check(second.label == "Laptop · View 2" && second.rows.isEmpty())
   check(second.deepLink == "octant://threads/view/Laptop%3A22222222-2222-4222-8222-222222222222")
   check(filtered.view(null)?.rows == parsed.rows)
-  check(filtered.view(null)?.deepLink == "octant://inbox")
+  check(filtered.view(null)?.deepLink == "octant://threads")
   check(filtered.view("deleted") == null && parsed.view("first") == null)
   check(parser.parseWidgetSnapshot(json, setOf("Laptop")) == removed)
   check(parser.parseWidgetSnapshot(json, removedThrough = mapOf("Laptop" to deadline)) == removed)

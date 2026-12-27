@@ -1,5 +1,5 @@
 import { DiffStat } from "../ui/DiffStat";
-import { ASK_PRESENTATION, type StatusPresentation } from "@octant/theme/status-presentation";
+import { NEEDS_YOU_PRESENTATION, type StatusPresentation } from "@octant/theme/status-presentation";
 import { RUN_STATUS_PRESENTATION, WORK_GROUP_PRESENTATION } from "@octant/theme/work-presentation";
 import { StatusMark } from "../ui/StatusMark";
 import "../styles/code-overview.css";
@@ -750,7 +750,7 @@ function threadState({ card, thread }: ThreadRowModel): ThreadStateReading | und
   if (thread !== undefined && (group === "needs-you" || group === "waiting")) return undefined;
   switch (card.statusReason) {
     case "decision-pending":
-      return { shown: ASK_PRESENTATION["user-input"], counted: "needs-you" };
+      return { shown: NEEDS_YOU_PRESENTATION["user-input"], counted: "needs-you" };
     case "awaiting-input":
       return { shown, counted: "needs-you" };
     case "interrupted":

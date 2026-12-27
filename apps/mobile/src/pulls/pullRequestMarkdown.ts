@@ -1,3 +1,4 @@
+import { t } from "../language/translate";
 export type PullRequestMarkdownBlock =
   | { readonly kind: "markdown"; readonly text: string }
   | { readonly kind: "details"; readonly summary: string; readonly body: string }
@@ -65,7 +66,7 @@ function extractImagesAndBadges(text: string): ReadonlyArray<PullRequestMarkdown
   const withoutHtmlImages = text.replace(HTML_IMG_RE, (tag) => {
     const src = readHtmlAttr(tag, "src")?.trim();
     if (src === undefined || !isSafeHttpUrl(src)) return "";
-    const alt = readHtmlAttr(tag, "alt")?.trim() || "Attached image";
+    const alt = readHtmlAttr(tag, "alt")?.trim() || t("Attached image");
     extractedImages.push({ alt, url: src });
     return "";
   });
@@ -74,7 +75,7 @@ function extractImagesAndBadges(text: string): ReadonlyArray<PullRequestMarkdown
     MD_IMG_RE,
     (_full, alt: string, url: string) => {
       if (!isSafeHttpUrl(url)) return "";
-      extractedImages.push({ alt: alt.trim() || "Attached image", url });
+      extractedImages.push({ alt: alt.trim() || t("Attached image"), url });
       return "";
     },
   );
@@ -139,7 +140,7 @@ export function parsePullRequestMarkdown(raw: string): ReadonlyArray<PullRequest
     if (match.index > cursor) {
       out.push(...extractImagesAndBadges(stripped.slice(cursor, match.index)));
     }
-    const summary = normalizeInlineMarkdown(match[1] ?? "Details") || "Details";
+    const summary = normalizeInlineMarkdown(match[1] ?? t("Details")) || t("Details");
     const body = normalizeInlineMarkdown(match[2] ?? "");
     if (body.length > 0) {
       out.push({ kind: "details", summary, body });

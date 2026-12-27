@@ -8,9 +8,10 @@ import {
 import type { MobileThreadViews } from "@octant/contracts";
 import { usePolledResource } from "../runtime/usePolledResource";
 import { useMobileSession } from "../session/MobileSessionContext";
-import { useMobileThreadActions } from "./MobileThreadsContext";
+import { useOwnComputers } from "./useOwnComputers";
 import { useThreadCollections } from "./useThreadCollections";
 import { useFocusProfiles } from "./useFocusProfiles";
+import { t } from "../language/translate";
 
 const EMPTY: MobileThreadViews = { filters: [], hidden: { activity: [], projects: [] } };
 
@@ -28,31 +29,12 @@ export function useThreadViews() {
 }
 
 export function usePairedThreadViews() {
-  const { transports, hosts, health, environment } = useMobileSession();
-  const { lastStanding } = useMobileThreadActions();
+  const { hosts, environment } = useMobileSession();
   const demo = environment.kind === "mock" && environment.offlineDemo;
   const [confirmed, setConfirmed] = useState<ReadonlyMap<MobileRemoteTransport, MobileThreadViews>>(
     new Map(),
   );
-  // A new pairing can have the same host ID but different rights. Only use
-  // answers from the transport that is still paired and acts as its person.
-  const key = transports
-    .filter(({ hostId }) => {
-      const standing = lastStanding(hostId);
-      return (
-        demo ||
-        (standing?.actsAsHostPerson === true &&
-          standing.accessLevel !== "read-only" &&
-          health.some((entry) => entry.hostId === hostId && entry.kind === "ready"))
-      );
-    })
-    .map((t) => t.hostId)
-    .join(",");
-  // Keep the polling callback stable when unrelated session data changes.
-  const eligible = useMemo(() => {
-    const ids = new Set(key.split(","));
-    return transports.filter((t) => ids.has(t.hostId));
-  }, [transports, key]);
+  const eligible = useOwnComputers();
   const load = useCallback(
     () =>
       Promise.all(
@@ -98,7 +80,7 @@ export function usePairedThreadViews() {
   }, [demo, eligible, confirmed]);
   const sources = eligible.map((transport) => ({
     transport,
-    label: hosts.find((h) => h.hostId === transport.hostId)?.label ?? "Computer",
+    label: hosts.find((h) => h.hostId === transport.hostId)?.label ?? t("Computer"),
     views: byHost.get(transport.hostId),
   }));
   async function save(

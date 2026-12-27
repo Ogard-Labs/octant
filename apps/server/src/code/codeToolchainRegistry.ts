@@ -31,6 +31,7 @@ import {
 } from "@octant/contracts/extensions";
 import type { DebugAdapterPackageState } from "@octant/domain";
 import type { CodeLanguageServerComponent } from "./codeLanguageService";
+import { debugpyInterpreter, macOSDebugpyCommand } from "./macOSDebugpy";
 
 /**
  * Resolves Code language servers and debug adapters directly from host PATH
@@ -53,13 +54,18 @@ export interface CodeDebugAdapterComponent {
   readonly packageVersion: ExtensionPackageVersion;
   readonly declaration: ExtensionDebugAdapterDeclaration;
   /**
-   * The reviewed adapter state a confirmation covers. Its `packageDigest` is
-   * the binary's SHA-256 and its `lifecycleVersion` is the `CodeSettings`
-   * version, so any binary or settings change invalidates prior approvals.
+   * The digest covers the adapter and any host-selected interpreter.
+   * The lifecycle version covers CodeSettings. Changes to either
+   * invalidate prior approvals.
    */
   readonly packageState: DebugAdapterPackageState;
   /** The verified binary's absolute path, or undefined when the file changed. */
   readonly executable: () => Promise<string | undefined>;
+  /** Host-only command for a confined launch. Attach always uses the verified adapter directly. */
+  readonly launchCommand?: (debugPort: number) => {
+    readonly executable: string;
+    readonly args: ReadonlyArray<string>;
+  };
   /** Fixed arguments passed when launching the adapter binary. */
   readonly args?: ReadonlyArray<string>;
   /** The adapter binary's directory, readable inside the confined capsule. */
@@ -266,6 +272,11 @@ const DEBUG_ADAPTER_PRESETS: ReadonlyArray<BuiltInDebugAdapterPreset> = [
 interface VerifiedBinaryInfo {
   readonly resolvedPath: string;
   readonly digest: ExtensionContentDigest;
+  readonly shebang?: string;
+}
+
+interface DebugAdapterBinary extends VerifiedBinaryInfo {
+  readonly python?: { readonly path: string; readonly binary: VerifiedBinaryInfo };
 }
 
 interface DigestCacheEntry {
@@ -273,7 +284,7 @@ interface DigestCacheEntry {
   readonly ctimeMs: number;
   readonly size: number;
   readonly ino: number;
-  readonly digest: ExtensionContentDigest;
+  readonly binary: VerifiedBinaryInfo;
 }
 
 /** Files below 2 MiB are hashed directly so fast edits are always seen immediately. */
@@ -312,8 +323,9 @@ export class CodeToolchainRegistry {
       if (disabled.has(preset.id)) continue;
       const binary = this.#resolvePresetBinary(preset.candidates);
       if (binary === undefined) continue;
-      components.push(
-        this.#toLanguageServerComponent({
+      components.push({
+        presetId: preset.id,
+        ...this.#toLanguageServerComponent({
           order: `0\0${preset.id}`,
           id: preset.id,
           displayName: preset.displayName,
@@ -323,7 +335,7 @@ export class CodeToolchainRegistry {
           binary,
           settingsVersion: version,
         }),
-      );
+      });
     }
 
     for (const entry of custom) {
@@ -358,7 +370,7 @@ export class CodeToolchainRegistry {
 
     for (const preset of DEBUG_ADAPTER_PRESETS) {
       if (disabled.has(preset.id)) continue;
-      const binary = this.#resolvePresetBinary(preset.candidates);
+      const binary = this.#resolveDebugPreset(preset);
       if (binary === undefined) continue;
       components.push(
         this.#toDebugAdapterComponent({
@@ -440,7 +452,7 @@ export class CodeToolchainRegistry {
 
     const debugAdapters: CodeToolchainDebugAdapterEntry[] = [
       ...DEBUG_ADAPTER_PRESETS.map((preset) => {
-        const binary = this.#resolvePresetBinary(preset.candidates);
+        const binary = this.#resolveDebugPreset(preset);
         return {
           id: preset.id,
           adapterId: decodeExtensionComponentQualifiedId(`${preset.extensionId}/${preset.id}`),
@@ -522,11 +534,28 @@ export class CodeToolchainRegistry {
     readonly displayName: string;
     readonly args: ReadonlyArray<string>;
     readonly declaration: ExtensionDebugAdapterDeclaration;
-    readonly binary: VerifiedBinaryInfo;
+    readonly binary: DebugAdapterBinary;
     readonly settingsVersion: number;
   }): CodeDebugAdapterComponent & { readonly order: string } {
     const expectedPath = input.binary.resolvedPath;
     const expectedDigest = input.binary.digest;
+    const python = input.binary.python;
+    const packageDigest =
+      python === undefined
+        ? expectedDigest
+        : decodeExtensionContentDigest(
+            `sha256:${createHash("sha256")
+              .update(
+                JSON.stringify([
+                  expectedPath,
+                  expectedDigest,
+                  python.path,
+                  python.binary.resolvedPath,
+                  python.binary.digest,
+                ]),
+              )
+              .digest("hex")}`,
+          );
     return {
       order: input.order,
       adapter: decodeExtensionComponentQualifiedId(`${input.extensionId}/${input.componentId}`),
@@ -537,16 +566,47 @@ export class CodeToolchainRegistry {
       packageState: {
         extensionId: decodeToolExtensionId(input.extensionId),
         componentId: decodeExtensionComponentId(input.componentId),
-        packageDigest: expectedDigest,
+        packageDigest,
         lifecycleVersion: decodeAggregateVersion(input.settingsVersion),
       },
-      executable: async () =>
-        (await this.#verifyExecutableDigest(expectedPath, expectedDigest))
-          ? expectedPath
-          : undefined,
+      executable: async () => {
+        if (!(await this.#verifyExecutableDigest(expectedPath, expectedDigest))) return undefined;
+        if (
+          python !== undefined &&
+          !(await this.#verifyExecutableDigest(
+            python.binary.resolvedPath,
+            python.binary.digest,
+            python.path,
+          ))
+        ) {
+          return undefined;
+        }
+        return expectedPath;
+      },
+      ...(python === undefined
+        ? {}
+        : {
+            launchCommand: (debugPort: number) =>
+              macOSDebugpyCommand(python.path, expectedPath, debugPort),
+          }),
       args: input.args,
       installRoot: dirname(expectedPath),
     };
+  }
+
+  #resolveDebugPreset(preset: BuiltInDebugAdapterPreset): DebugAdapterBinary | undefined {
+    const adapter = this.#resolvePresetBinary(preset.candidates);
+    if (
+      this.#platform !== "darwin" ||
+      preset.id !== "python-debugpy" ||
+      adapter?.shebang === undefined
+    ) {
+      return adapter;
+    }
+    const path = debugpyInterpreter(adapter.shebang);
+    if (path === undefined) return adapter;
+    const binary = this.#inspectExecutablePath(path);
+    return binary === undefined ? undefined : { ...adapter, python: { path, binary } };
   }
 
   #resolvePresetBinary(candidates: ReadonlyArray<string>): VerifiedBinaryInfo | undefined {
@@ -601,13 +661,18 @@ export class CodeToolchainRegistry {
         cached.ctimeMs === metadata.ctimeMs &&
         cached.ino === metadata.ino
       ) {
-        return { resolvedPath, digest: cached.digest };
+        return cached.binary;
       }
     }
 
     let digest: ExtensionContentDigest;
+    let shebang: string | undefined;
     try {
       const bytes = readFileSync(resolvedPath);
+      if (this.#platform === "darwin" && bytes.toString("utf8", 0, 2) === "#!") {
+        const end = bytes.subarray(0, 512).indexOf("\n");
+        if (end > 0) shebang = bytes.toString("utf8", 0, end);
+      }
       digest = decodeExtensionContentDigest(
         `sha256:${createHash("sha256").update(bytes).digest("hex")}`,
       );
@@ -615,6 +680,7 @@ export class CodeToolchainRegistry {
       return undefined;
     }
 
+    const binary = { resolvedPath, digest, ...(shebang === undefined ? {} : { shebang }) };
     if (metadata.size >= DIRECT_HASH_THRESHOLD_BYTES) {
       if (this.#digestCache.size >= MAX_DIGEST_CACHE_ENTRIES) {
         const oldest = this.#digestCache.keys().next().value;
@@ -625,18 +691,19 @@ export class CodeToolchainRegistry {
         ctimeMs: metadata.ctimeMs,
         size: metadata.size,
         ino: metadata.ino,
-        digest,
+        binary,
       });
     }
-    return { resolvedPath, digest };
+    return binary;
   }
 
   async #verifyExecutableDigest(
     expectedPath: string,
     expectedDigest: ExtensionContentDigest,
+    launchPath = expectedPath,
   ): Promise<boolean> {
     try {
-      const resolvedPath = await realpath(expectedPath);
+      const resolvedPath = await realpath(launchPath);
       if (resolvedPath !== expectedPath) return false;
       const metadata = await stat(resolvedPath);
       if (!metadata.isFile() || !isExecutableFile(resolvedPath, metadata.mode, this.#platform)) {

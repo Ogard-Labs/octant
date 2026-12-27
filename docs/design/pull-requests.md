@@ -149,10 +149,14 @@ hold for every action in it:
   default; otherwise GitHub's answer decides, since that `HEAD` is what the
   remote said at clone time and stays behind a rename. When GitHub cannot
   tell, the push asks as a push to the default branch does. Only that
-  push of a `create` reaches a branch the thread does not own; any other push
-  of such a branch is still refused, because the host has no rule that tells
-  another thread's branch, or a shared one, from a branch the agent may
-  update. Not built, and failing closed: a named head that no worktree holds
+  push of a `create` lets an agent reach a branch the thread does not own; any
+  other agent push of such a branch is still refused, because the host has no
+  rule that tells another thread's branch, or a shared one, from a branch the
+  agent may update. The person's own push also reaches the branch the thread's
+  checkout stands on, which is another one after a switch or a new branch
+  (maintainer request, 2026-12-26): from a window or a device they paired at
+  Full, to the same name on the remote, and never forced. Git refuses it unless
+  the checkout is on that branch at the commit the person saw. Not built, and failing closed: a named head that no worktree holds
   (the host reads a branch's commit from the worktree that holds it), and a
   named head on a server thread, whose repository is on its server. Under
   Strict, the card names the branch and its worktree. Any other agent push goes
@@ -999,7 +1003,7 @@ hold for every action in it:
 
 | Action                                     | Who                                                                                                             | Approval                                                                                                                                                                                                                                                                                                                                                                           | Still refused                                                                                                                                                                   | Built                                                                                                                                                                                                                                                                                                                                 |
 | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Fast-forward push to its own branch        | Agent or person                                                                                                 | A person's push asks for each act below Full access, as a Git pane push does. An agent's push, sent only by `create` before it opens the pull request, shows no card outside Strict; under Strict one card below Full access names it with the pull request                                                                                                                        | A branch the thread does not own, except a `create` `head` a worktree of the same repository holds (as the default branch, it follows the default-branch row); any force option | Yes (`push-git`)                                                                                                                                                                                                                                                                                                                      |
+| Fast-forward push to its own branch        | Agent or person                                                                                                 | A person's push asks for each act below Full access, as a Git pane push does, and may also be of the branch the checkout stands on. An agent's push, sent only by `create` before it opens the pull request, shows no card outside Strict; under Strict one card below Full access names it with the pull request                                                                  | A branch the thread does not own, except a `create` `head` a worktree of the same repository holds (as the default branch, it follows the default-branch row); any force option | Yes (`push-git`)                                                                                                                                                                                                                                                                                                                      |
 | Open a pull request                        | Agent or person                                                                                                 | An agent's `create` pushes the thread's branch, or the `head` it names (a local branch checked out in a worktree of this repository), first, then opens it and adds its labels, with no card outside Plan and Strict; under Strict below Full access one card names every act. A person's Create commits what is staged, pushes and opens, each step asking as for a person's push | A repository outside the binding; a base outside it; a `head` no worktree holds (not built, failing closed)                                                                     | Yes, ready or draft (`create-pull-request`; an agent's `create` sends `push-git` first unless the remote already holds the head)                                                                                                                                                                                                      |
 | Open a draft pull request                  | Agent or person                                                                                                 | As for push                                                                                                                                                                                                                                                                                                                                                                        | As for opening                                                                                                                                                                  | Yes (`create-pull-request` with `draft`)                                                                                                                                                                                                                                                                                              |
 | Mark ready for review                      | Agent or person                                                                                                 | As for push                                                                                                                                                                                                                                                                                                                                                                        | A pull request the thread does not own                                                                                                                                          | Yes (`update-pull-request`, `draft: false`)                                                                                                                                                                                                                                                                                           |
@@ -1488,6 +1492,54 @@ the server appends `code.project-pull-request-action-recorded@1` as its own
 aggregate before the answer returns: the local user, the Project, the
 repository, the number, the action, the label names, the length of a comment
 (never its text), and the result.
+
+**The person's issue answers** (maintainer request, 2026-12-26). `POST
+/api/issues/actions` takes one answer to a GitHub or Linear issue, and `POST
+/api/issues/action-context` reads what the person's controls may name on one:
+its labels, people and, on Linear, its team's statuses. The phone offers them
+on an open issue; the computer's own issue browsers stay read-only.
+
+- **Actions.** On GitHub `comment`, `close` (completed or not planned),
+  `reopen`, `labels`, `assignees` and `create`. On Linear `comment`,
+  `set-state`, `labels`, `assign` and `create`. Nothing else decodes. One label
+  or assignee change adds and removes at most ten. A comment is at most 16 KiB
+  on GitHub and 4 KiB on Linear, a new issue's description 16 KiB and its title
+  256 characters.
+- **Who.** The person's tap is the approval, so only a local window or a device
+  the host's own person paired at Full gets past the route. A device below
+  Full, a hub-introduced device and an agent grant are refused before anything
+  decodes. Agents keep their own narrower rule under Linked issues below.
+  An answer goes on when the phone's connection drops. The host asks before
+  each thing it sends whether that device may still answer, so one revoked
+  while the issue was being read is refused `not-authorized` with nothing sent.
+- **Which account.** GitHub goes through the host's active github.com `gh`
+  login, which its issue pages are read with, and needs the GitHub integration
+  on. Linear goes through the connected account the issue was read with, and
+  needs its `write` scope. Any repository or team that account reaches can be
+  answered; no Project has to bind it.
+- **Checked first.** Before a GitHub write the host reads the repository and
+  the issue with that account. An archived repository, a locked conversation
+  without write access, issues turned off, a number that is a pull request, an
+  issue moved to another repository, a missing label or person, and labels or
+  assignees without triage access are each refused by name with nothing sent. A
+  label is never created. What the person wrote goes to `gh` as JSON on
+  standard input, never as an argument.
+- **Once.** Every request carries an id the client makes. The host journals
+  `issue.action-started@1` before it sends anything and
+  `issue.action-settled@1` with the outcome, under an aggregate of that id. The
+  same request again gets the first outcome back, or waits for it while it
+  runs. The same id with other content is refused `request-reused`. An answer
+  GitHub or Linear may have applied without saying so is `unconfirmed`, also
+  after a restart, and is never sent again by the host. The records name the
+  issue, the action, the labels and people, and the length of any text, never
+  the text itself; they carry the window or device as actor.
+- **Afterwards.** The host drops its cached issue pages of that repository, so
+  the next read shows the change.
+- **An older host** has no such route and answers 404. The phone then still
+  reads issues and says that Octant on that computer needs an update before it
+  can answer them.
+
+GitLab and Jira have no issue reading on the host, so neither is offered.
 
 **Redraft description** appears in Description for open or draft GitHub
 pull requests the person opened with Create from a linked thread's primary
@@ -2232,8 +2284,11 @@ take is refused rather than ignored.
   on the host or a device the person paired may allow the ask, and the links
   are read again once it is allowed. The tools reach the host's checks and
   writes through one injected port (`LinkedIssueUpdatePort`), never the
-  tracker services themselves, and the Linear plugin's write operations are
-  refused on the client-facing integration route. A GitHub write
+  tracker services themselves. The Linear plugin's write operations are
+  refused on the client-facing integration route for every client, because
+  nothing there says whose act a write is; the person's own issue answers reach
+  them only through their own route, which checks that first (maintainer
+  request, 2026-12-26). A GitHub write
   needs the GitHub integration effective and first proves triage or push
   permission on the repository;
   a Linear write needs the `write` scope. Each attempt is journaled as

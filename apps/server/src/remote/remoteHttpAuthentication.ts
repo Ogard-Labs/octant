@@ -274,6 +274,12 @@ export interface RemoteClientPrincipalHandoff {
    * must stop work immediately — a revoke/rotate has invalidated the session.
    */
   readonly abortSignal?: AbortSignal;
+  /**
+   * Aborts only when the device's authority ends: it was revoked, its key or
+   * level changed, or remote access was paused. A dropped connection leaves it
+   * alone, so work that outlives its request can still ask whether it may go on.
+   */
+  readonly authorityEnded?: AbortSignal;
   /** Gateway's shared monotonic clock so long-lived routes match gateway session expiry checks. */
   readonly sessionNow?: () => number;
 }
@@ -852,6 +858,7 @@ export function createRemoteHttpAuthentication(
         ...handoff,
         request: bindAbortSignal(handoff.request, combinedSignal),
         abortSignal: combinedSignal,
+        authorityEnded: registryAbort.signal,
         ...(options.sessionNow === undefined ? {} : { sessionNow: options.sessionNow }),
       };
       const response = await options.productDispatch(dispatchHandoff);

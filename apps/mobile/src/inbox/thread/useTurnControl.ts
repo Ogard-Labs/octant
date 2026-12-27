@@ -3,20 +3,41 @@ import { AppState } from "react-native";
 import {
   editMobileQueuedMessage,
   loadMobileMessageQueue,
+  moveMobileQueuedMessage,
+  pauseMobileMessageQueue,
   queueMobileMessage,
   removeMobileQueuedMessage,
+  resumeMobileMessageQueue,
   sendMobileQueuedMessageNow,
+  type MobileQueueChangeResult,
+  type MobileRemoteTransport,
   type MobileSendResult,
   type MobileStopResult,
 } from "@octant/client-runtime";
-import type { ThreadMessageQueueSnapshot } from "@octant/contracts";
+import type { SideChatDraftReturnReference, ThreadMessageQueueSnapshot } from "@octant/contracts";
+import { MOBILE_COPY } from "../../copy";
 import { hapticFailure, hapticSuccess } from "../../ui/haptics";
-import type { UnansweredMessage } from "../threadDrafts";
+import { messageIdentity, type UnansweredMessage } from "../threadDrafts";
 import { runMutation } from "./runMutation";
+import { STEERING_COPY } from "./steeringCopy";
 import type { ThreadHookInput } from "./threadTypes";
+import { t } from "../../language/translate";
 
 // The queue empties as turns end, so it is read as often as the transcript is.
 const QUEUE_REFRESH_MS = 4_000;
+/** The computer offers a message to the running turn just after it takes it, so its answer cannot say yet. */
+const SENT_READ_MS = 1_000;
+
+const HOLD_WORDS: Readonly<Partial<Record<string, string>>> = STEERING_COPY.held;
+
+/** A held queue sends and resumes nothing, and says why in the words shown above it. */
+async function tellingWhyHeld(
+  answer: Promise<MobileQueueChangeResult>,
+): Promise<MobileQueueChangeResult> {
+  const result = await answer;
+  if (result.status !== "refused" || result.reason === undefined) return result;
+  return { ...result, message: HOLD_WORDS[result.reason] ?? result.message };
+}
 
 export interface TurnControl {
   /** The computer's own queue; undefined where this phone may not read or use one. */
@@ -28,8 +49,15 @@ export interface TurnControl {
   readonly queueUnread: boolean;
   /** A change to the queue is on its way. */
   readonly pending: boolean;
-  /** Queues the draft; `typedByPerson` when the person typed it on this phone. */
-  readonly queueMessage: (typedByPerson: boolean) => Promise<void>;
+  /** The message just sent, until the queue has said what becomes of it. */
+  readonly settling: string | undefined;
+  /** What the queue says became of the message sent last, once it has; for a screen reader. */
+  readonly sentWords: string | undefined;
+  /**
+   * Sends the draft through the queue; `typedByPerson` when the person typed it
+   * on this phone, `timing` to keep it out of the turn that runs.
+   */
+  readonly queueMessage: (typedByPerson: boolean, timing?: "next-turn") => Promise<void>;
   readonly removeQueued: (messageId: string) => Promise<void>;
   /** Resolves true once the computer holds the new words. */
   readonly editQueued: (
@@ -38,6 +66,9 @@ export interface TurnControl {
     typedByPerson: boolean,
   ) => Promise<boolean>;
   readonly sendQueuedNow: (messageId: string) => Promise<void>;
+  readonly moveQueued: (messageId: string, step: -1 | 1) => Promise<void>;
+  readonly pauseQueue: () => Promise<void>;
+  readonly resumeQueue: () => Promise<void>;
   /** Stops the running turn; undefined while none runs that this phone may stop. */
   readonly stop: (() => Promise<void>) | undefined;
 }
@@ -59,7 +90,8 @@ export function useTurnControl(
       readonly text: string;
       readonly typedByPerson: boolean;
       readonly fileMentionPaths?: ReadonlyArray<string>;
-    }) => boolean;
+      readonly sideChatReturns?: ReadonlyArray<SideChatDraftReturnReference>;
+    }) => boolean | Promise<boolean>;
     readonly onStopped: () => void;
   },
 ): TurnControl {
@@ -69,6 +101,17 @@ export function useTurnControl(
   const threadId = target?.threadId;
   const [queue, setQueue] = useState<ThreadMessageQueueSnapshot | undefined>();
   const [queueUnread, setQueueUnread] = useState(true);
+  const [settling, setSettling] = useState<string>();
+  const [lastSent, setLastSent] = useState<string>();
+  const sentNow = (messageId: string) => {
+    setSettling(messageId);
+    setLastSent(messageId);
+  };
+  // One that has left the queue is in the transcript, which speaks for itself.
+  const sentItem =
+    settling === undefined
+      ? queue?.items.find((item) => String(item.messageId) === lastSent)
+      : undefined;
   const shown = useRef(identity);
   shown.current = identity;
 
@@ -88,8 +131,22 @@ export function useTurnControl(
   useEffect(() => {
     setQueue(undefined);
     setQueueUnread(true);
+    setSettling(undefined);
     void read();
   }, [read]);
+  useEffect(() => {
+    if (settling === undefined) return;
+    let current = true;
+    const timer = setTimeout(() => {
+      void read().then(() => {
+        if (current) setSettling(undefined);
+      });
+    }, SENT_READ_MS);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [read, settling]);
   const waiting = (queue?.items.length ?? 0) > 0;
   useEffect(() => {
     if (!live && !waiting) return;
@@ -105,7 +162,9 @@ export function useTurnControl(
   const [pending, setPending] = useState(false);
 
   const change = async (
-    run: (snapshot: ThreadMessageQueueSnapshot) => Promise<MobileSendResult>,
+    run: (
+      snapshot: ThreadMessageQueueSnapshot,
+    ) => Promise<MobileSendResult | MobileQueueChangeResult>,
     failure: string,
     onDone: (status: "queued" | "refused" | "unreachable") => void,
   ) => {
@@ -120,9 +179,11 @@ export function useTurnControl(
       failure,
       run: () => run(queue),
       onDone: (result) => {
-        if (result.status === "refused") {
+        if (result.status === "refused" || result.status === "changed") {
           hapticFailure();
           ui.setError(result.message);
+          if (result.status === "changed") setQueue(result.snapshot);
+          else void read();
           onDone("refused");
           return;
         }
@@ -134,12 +195,33 @@ export function useTurnControl(
     changing.current = false;
     setPending(false);
   };
+  const manage = (
+    run: (
+      transport: MobileRemoteTransport,
+      snapshot: ThreadMessageQueueSnapshot,
+    ) => Promise<MobileQueueChangeResult>,
+    failure: string,
+  ): Promise<void> =>
+    transport === undefined || shown.current !== identity
+      ? Promise.resolve()
+      : change(
+          (snapshot) => run(transport, snapshot),
+          failure,
+          () => undefined,
+        );
 
   return {
     queue,
     queueUnread,
     pending,
-    queueMessage: async (typedByPerson) => {
+    settling,
+    sentWords:
+      sentItem === undefined
+        ? undefined
+        : sentItem.steering === true
+          ? MOBILE_COPY.queueSteering
+          : MOBILE_COPY.queueWaitsForNextTurn,
+    queueMessage: async (typedByPerson, timing) => {
       const prompt = input.prompt.trim();
       if (transport === undefined || prompt.length === 0) return;
       // The same words and files again are the same message until the computer
@@ -150,10 +232,13 @@ export function useTurnControl(
         input.fileMentionPaths.length > 0
           ? input.fileMentionPaths
           : undefined;
-      const words =
-        mentionPaths === undefined
-          ? JSON.stringify([prompt, input.attachmentIds])
-          : JSON.stringify([prompt, input.attachmentIds, mentionPaths]);
+      const { sideChatReturns } = input;
+      const words = messageIdentity({
+        prompt,
+        attachmentIds: input.attachmentIds,
+        mentionPaths,
+        sideChatReturns,
+      });
       if (changing.current || shown.current !== identity) return;
       const messageId =
         input.unanswered?.words === words ? input.unanswered.id : globalThis.crypto.randomUUID();
@@ -169,32 +254,41 @@ export function useTurnControl(
             prompt,
             attachmentIds: input.attachmentIds,
             ...(mentionPaths === undefined ? {} : { fileMentionPaths: mentionPaths }),
+            ...(timing === undefined ? {} : { timing }),
+            ...(sideChatReturns === undefined ? {} : { sideChatReturns }),
             typedByPerson,
           }),
-        "The message could not be queued.",
+        t("The message could not be queued."),
         (status) => {
+          const done = () => {
+            input.noteUnanswered(undefined);
+            input.setPrompt("");
+            input.onQueued();
+          };
           if (status === "refused") {
             input.noteUnanswered(undefined);
             return;
           }
           if (status === "unreachable") {
-            // Files do not wait on the phone, so a message with them stays here.
-            const held =
-              input.attachmentIds.length === 0 &&
-              input.onUnanswered({
-                id: messageId,
-                text: prompt,
-                typedByPerson,
-                ...(mentionPaths === undefined ? {} : { fileMentionPaths: mentionPaths }),
-              });
-            if (!held) {
-              ui.setError("No answer came. Your draft stays here; send it again.");
-              return;
-            }
-          } else hapticSuccess();
-          input.noteUnanswered(undefined);
-          input.setPrompt("");
-          input.onQueued();
+            const settle = (held: boolean) => {
+              if (held) done();
+              else ui.setError(t("No answer came. Your draft stays here; send it again."));
+            };
+            const held = input.onUnanswered({
+              id: messageId,
+              text: prompt,
+              typedByPerson,
+              ...(mentionPaths === undefined ? {} : { fileMentionPaths: mentionPaths }),
+              ...(sideChatReturns === undefined ? {} : { sideChatReturns }),
+            });
+            // Its files are sealed first, and the words stay until they are.
+            if (typeof held === "boolean") settle(held);
+            else void held.then(settle);
+            return;
+          }
+          hapticSuccess();
+          sentNow(messageId);
+          done();
         },
       );
     },
@@ -202,7 +296,7 @@ export function useTurnControl(
       if (transport === undefined) return;
       await change(
         (snapshot) => removeMobileQueuedMessage({ transport, snapshot, messageId }),
-        "The message could not be removed.",
+        t("The message could not be removed."),
         () => undefined,
       );
     },
@@ -212,7 +306,7 @@ export function useTurnControl(
       await change(
         (snapshot) =>
           editMobileQueuedMessage({ transport, snapshot, messageId, prompt, typedByPerson }),
-        "The message could not be changed.",
+        t("The message could not be changed."),
         (status) => {
           saved = status === "queued";
         },
@@ -222,11 +316,29 @@ export function useTurnControl(
     sendQueuedNow: async (messageId) => {
       if (transport === undefined || shown.current !== identity) return;
       await change(
-        (snapshot) => sendMobileQueuedMessageNow({ transport, snapshot, messageId }),
-        "The message could not be sent now.",
-        () => undefined,
+        (snapshot) =>
+          tellingWhyHeld(sendMobileQueuedMessageNow({ transport, snapshot, messageId })),
+        t("The message could not be sent now."),
+        (status) => {
+          if (status === "queued") sentNow(messageId);
+        },
       );
     },
+    moveQueued: (messageId, step) =>
+      manage(
+        (via, snapshot) => moveMobileQueuedMessage({ transport: via, snapshot, messageId, step }),
+        STEERING_COPY.moveFailed,
+      ),
+    pauseQueue: () =>
+      manage(
+        (via, snapshot) => pauseMobileMessageQueue({ transport: via, snapshot }),
+        STEERING_COPY.pauseFailed,
+      ),
+    resumeQueue: () =>
+      manage(
+        (via, snapshot) => tellingWhyHeld(resumeMobileMessageQueue({ transport: via, snapshot })),
+        STEERING_COPY.resumeFailed,
+      ),
     stop:
       input.stopTurn === undefined || identity === undefined
         ? undefined
@@ -238,7 +350,7 @@ export function useTurnControl(
               identity,
               gate,
               ui,
-              failure: "The turn could not be stopped. Nothing changed.",
+              failure: t("The turn could not be stopped. Nothing changed."),
               run: stopTurn,
               onDone: (result) => {
                 if (result.status === "refused") {

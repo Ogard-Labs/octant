@@ -113,6 +113,9 @@ describe("mobile fork and rewind", () => {
     // The last reply has no later turn to rewind to.
     expect(replyTwo?.targets?.rewindFromId).toBeUndefined();
     expect(replyTwo?.targets?.forkThroughId).toBe(uuid(2));
+    // Only a reply names itself, for a Side Chat to offer to its source's draft.
+    expect(replyTwo?.targets?.reply).toMatchObject({ turnId: uuid(2) });
+    expect(two?.targets?.reply).toBeUndefined();
   });
 
   it("orders Chat messages by active turn and attempt even when host content ids sort backwards", () => {

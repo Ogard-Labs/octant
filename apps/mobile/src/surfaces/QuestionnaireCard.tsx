@@ -36,6 +36,7 @@ import { useKeyboardHeight } from "../ui/KeyboardRoom";
 import { ShownAskContext } from "./AskSlot";
 import { mobileSpacing, mobileTypography } from "../theme/tokens";
 import { AskCard, AskCardHead } from "./AskCard";
+import { t, tShared } from "../language/translate";
 
 /**
  * What the card answers: a questionnaire, answered with its whole response,
@@ -292,7 +293,7 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={progress}
-              accessibilityHint="Choose a question"
+              accessibilityHint={t("Choose a question")}
               accessibilityState={{ expanded: jumpOpen }}
               onPress={() => setJumpOpen(!jumpOpen)}
               style={styles.progress}
@@ -553,7 +554,7 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
                       style={styles.option}
                     >
                       <Text style={[mobileTypography.caption, { color: colors.textSecondary }]}>
-                        Remove
+                        {t("Remove")}
                       </Text>
                     </Pressable>
                   </View>
@@ -594,7 +595,7 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
                     accessibilityRole="alert"
                     style={[mobileTypography.caption, { color: colors.textSecondary }]}
                   >
-                    {fileNote.message}
+                    {tShared(fileNote.message)}
                   </Text>
                 )}
               </>
@@ -649,8 +650,8 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
                   {focused !== "comment" &&
                   focused !== undefined &&
                   questions[focused]?.options.length
-                    ? "Show choices"
-                    : "Done"}
+                    ? t("Show choices")
+                    : t("Done")}
                 </Text>
               </Pressable>
             ) : (
@@ -714,7 +715,7 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
               accessibilityLiveRegion="polite"
               style={[mobileTypography.caption, { color: colors.textSecondary }]}
             >
-              {fileProblem}
+              {tShared(fileProblem)}
             </Text>
           )}
           {!onLastStep || files.length === 0 || answer === undefined ? null : (
@@ -737,7 +738,7 @@ export function QuestionnaireCard(props: QuestionnaireCardProps) {
           style={[mobileTypography.caption, { color: colors.textSecondary }]}
           testID="mobile-questionnaire-note"
         >
-          {note}
+          {tShared(note)}
         </Text>
       )}
     </AskCard>

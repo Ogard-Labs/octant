@@ -23,6 +23,7 @@ import {
 import { radii, space, typography, useTheme } from "../../design-system";
 import { Text, TextInput } from "../ui/Text";
 import { applyAcceptedChoiceChanges } from "./canvasChoiceState";
+import { t, tShared } from "../language/translate";
 
 export type InlineChoiceSendResult =
   | { readonly status: "sent" }
@@ -108,7 +109,7 @@ export function InlineChoiceQuickReply(props: {
         canMutate={props.canMutate}
         onSend={props.onSendInlineChoice}
         readOnlyReason={props.readOnlyReason}
-        threadLabel={props.threadLabel ?? "the thread"}
+        threadLabel={props.threadLabel ?? t("the thread")}
       />
     );
   }
@@ -268,12 +269,12 @@ function InlineThreadChoiceCard(props: {
           })
           .filter((part) => part.length > 0)
           .join(" · ");
-        setSentSummary(summary || "Sent");
+        setSentSummary(summary || t("Sent"));
       } else {
         setRefusedMessage(result.message);
       }
     } catch {
-      setRefusedMessage("Could not send your answer. Try again.");
+      setRefusedMessage(t("Could not send your answer. Try again."));
     } finally {
       setBusy(false);
     }
@@ -282,7 +283,9 @@ function InlineThreadChoiceCard(props: {
   if (!canSendNow) {
     const reason =
       props.readOnlyReason ??
-      (!compact ? "Open this Canvas to answer." : "Open this Canvas beside its thread to answer.");
+      (!compact
+        ? t("Open this Canvas to answer.")
+        : t("Open this Canvas beside its thread to answer."));
     return (
       <View
         style={[
@@ -318,7 +321,7 @@ function InlineThreadChoiceCard(props: {
             </View>
           </View>
         ))}
-        <Text style={[styles.note, { color: colors.textSecondary }]}>{reason}</Text>
+        <Text style={[styles.note, { color: colors.textSecondary }]}>{tShared(reason)}</Text>
       </View>
     );
   }
@@ -421,19 +424,19 @@ function InlineThreadChoiceCard(props: {
                       { color: draft.custom ? colors.accent : colors.textPrimary },
                     ]}
                   >
-                    Other…
+                    {t("Other…")}
                   </Text>
                 </Pressable>
               ) : null}
             </View>
             {draft.custom && sentSummary === undefined ? (
               <TextInput
-                accessibilityLabel={`Written answer for ${question.prompt}`}
+                accessibilityLabel={t`Written answer for ${question.prompt}`}
                 editable={!busy}
                 onChangeText={(text) =>
                   updateDraft(question, (current) => ({ ...current, customText: text }))
                 }
-                placeholder="Write another option…"
+                placeholder={t("Write another option…")}
                 placeholderTextColor={colors.textTertiary}
                 style={[
                   styles.input,
@@ -451,7 +454,7 @@ function InlineThreadChoiceCard(props: {
         );
       })}
       <Pressable
-        accessibilityLabel={`Send to ${threadLabel}`}
+        accessibilityLabel={t`Send to ${threadLabel}`}
         accessibilityRole="button"
         disabled={!sendEnabled}
         onPress={() => void handleSend()}
@@ -463,12 +466,12 @@ function InlineThreadChoiceCard(props: {
       >
         <Text style={[styles.submitLabel, { color: colors.proceedLabel }]}>
           {busy
-            ? "Sending…"
+            ? t("Sending…")
             : sentSummary !== undefined
-              ? "Sent"
+              ? t("Sent")
               : isQuickReplyBar
-                ? "Send"
-                : `Send to ${threadLabel}`}
+                ? t("Send")
+                : t`Send to ${threadLabel}`}
         </Text>
       </Pressable>
       {sentSummary === undefined ? null : (
@@ -476,7 +479,7 @@ function InlineThreadChoiceCard(props: {
           style={[styles.note, { color: colors.textSecondary }]}
           testID={`mobile-inline-choice-sent-${String(block.blockId)}`}
         >
-          Sent to {threadLabel}: {sentSummary}
+          {t`Sent to ${threadLabel}: ${sentSummary}`}
         </Text>
       )}
       {refusedMessage === undefined ? null : (
@@ -484,7 +487,7 @@ function InlineThreadChoiceCard(props: {
           style={[styles.note, { color: colors.danger }]}
           testID={`mobile-inline-choice-error-${String(block.blockId)}`}
         >
-          {refusedMessage}
+          {tShared(refusedMessage)}
         </Text>
       )}
     </View>
@@ -605,7 +608,7 @@ function SavedDecisionFormCard(props: {
 
       if (draft.custom) {
         if (trimmedCustom.length === 0) {
-          setNotice(`Write an answer for "${question.prompt}".`);
+          setNotice(t`Write an answer for "${question.prompt}".`);
           return;
         }
         changes.push({
@@ -628,7 +631,7 @@ function SavedDecisionFormCard(props: {
         }
       } else {
         if (!questionAnswerIsAllowed(question, { selectedOptionIds: draft.selected })) {
-          setNotice(`Select a valid option for "${question.prompt}".`);
+          setNotice(t`Select a valid option for "${question.prompt}".`);
           return;
         }
         changes.push({
@@ -643,7 +646,7 @@ function SavedDecisionFormCard(props: {
     }
 
     if (changes.length === 0) {
-      setNotice("Choose an option before saving.");
+      setNotice(t("Choose an option before saving."));
       return;
     }
 
@@ -679,7 +682,7 @@ function SavedDecisionFormCard(props: {
               }
               return remaining;
             });
-            setNotice("Saved.");
+            setNotice(t("Saved."));
             const refreshed = await loadMobileCanvasChoiceAnswers(transport, canvasId).catch(
               () => undefined,
             );
@@ -712,9 +715,9 @@ function SavedDecisionFormCard(props: {
           setNotice(result.message);
           return;
         }
-        setNotice("The answers changed on this computer; try again.");
+        setNotice(t("The answers changed on this computer; try again."));
       } catch {
-        if (mountedRef.current) setNotice("Could not save that choice.");
+        if (mountedRef.current) setNotice(t("Could not save that choice."));
       } finally {
         if (mountedRef.current) setBusy(false);
       }
@@ -747,7 +750,7 @@ function SavedDecisionFormCard(props: {
                 style={[styles.earlierAnswer, { color: colors.textSecondary }]}
                 testID={`mobile-canvas-choice-stale-${question.id}`}
               >
-                Earlier answer: {formatAnswerSummary(question, stale)}
+                {t`Earlier answer: ${formatAnswerSummary(question, stale)}`}
               </Text>
             )}
             <View style={styles.chipRow}>
@@ -832,19 +835,19 @@ function SavedDecisionFormCard(props: {
                       { color: draft.custom ? colors.accent : colors.textPrimary },
                     ]}
                   >
-                    Other…
+                    {t("Other…")}
                   </Text>
                 </Pressable>
               ) : null}
             </View>
             {canMutate && draft.custom ? (
               <TextInput
-                accessibilityLabel={`Written answer for ${question.prompt}`}
+                accessibilityLabel={t`Written answer for ${question.prompt}`}
                 editable={!busy}
                 onChangeText={(text) =>
                   editQuestion(question, (current) => ({ ...current, customText: text }))
                 }
-                placeholder="Write another option…"
+                placeholder={t("Write another option…")}
                 placeholderTextColor={colors.textTertiary}
                 style={[
                   styles.input,
@@ -862,17 +865,17 @@ function SavedDecisionFormCard(props: {
                 style={[styles.note, { color: colors.textPrimary }]}
                 testID={`mobile-canvas-choice-custom-readonly-${question.id}`}
               >
-                Written answer: {draft.customText}
+                {t`Written answer: ${draft.customText}`}
               </Text>
             ) : null}
             {canMutate && allowNote ? (
               <TextInput
-                accessibilityLabel={`Note for ${question.prompt}`}
+                accessibilityLabel={t`Note for ${question.prompt}`}
                 editable={!busy}
                 onChangeText={(text) =>
                   editQuestion(question, (current) => ({ ...current, note: text }))
                 }
-                placeholder="Optional note"
+                placeholder={t("Optional note")}
                 placeholderTextColor={colors.textTertiary}
                 style={[
                   styles.input,
@@ -883,10 +886,12 @@ function SavedDecisionFormCard(props: {
                   },
                 ]}
                 testID={`mobile-canvas-choice-note-${question.id}`}
-                value={draft.note}
+                value={tShared(draft.note)}
               />
             ) : !canMutate && draft.note.length > 0 ? (
-              <Text style={[styles.note, { color: colors.textSecondary }]}>Note: {draft.note}</Text>
+              <Text
+                style={[styles.note, { color: colors.textSecondary }]}
+              >{t`Note: ${tShared(draft.note)}`}</Text>
             ) : null}
           </View>
         );
@@ -906,7 +911,7 @@ function SavedDecisionFormCard(props: {
           testID={`mobile-canvas-choice-submit-${String(block.blockId)}`}
         >
           <Text style={[styles.submitLabel, { color: colors.proceedLabel }]}>
-            {busy ? "Saving…" : "Save choice"}
+            {busy ? t("Saving…") : t("Save choice")}
           </Text>
         </Pressable>
       ) : null}
@@ -915,7 +920,7 @@ function SavedDecisionFormCard(props: {
           style={[styles.note, { color: colors.textSecondary }]}
           testID={`mobile-canvas-choice-notice-${String(block.blockId)}`}
         >
-          {notice}
+          {tShared(notice)}
         </Text>
       )}
     </View>

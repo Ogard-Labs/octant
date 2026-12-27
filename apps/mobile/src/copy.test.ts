@@ -26,6 +26,7 @@ describe("mobile package identity", () => {
       thread: "Thread",
       settings: "Settings",
       todos: "To-dos",
+      automations: "Automations",
       usage: "Usage",
       cloneRepos: "Clone repositories",
     });

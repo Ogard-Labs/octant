@@ -323,9 +323,9 @@ worker, a workflow run and an automation run (maintainer decision, 2026-12-23):
 
 | Word       | Means                                                                     | Glyph         | Tone        |
 | ---------- | ------------------------------------------------------------------------- | ------------- | ----------- |
-| Needs you  | The group of what asks something of the person; each item says what       | question mark | Held        |
-| Input      | It asked a question, or to decide how to go on                            | question mark | Held        |
-| Permission | It asks to be allowed something                                           | shield        | Held        |
+| Needs you  | It waits on the person: a thread, a turn, a run, or the group of them     | see below     | Held        |
+| Input      | The kind of request: a question, or to decide how to go on                | question mark | Held        |
+| Permission | The kind of request: to be allowed something                              | shield        | Held        |
 | Working    | A turn or run is under way, never Running or In progress                  | spinner       | In progress |
 | Finished   | It came to an end. For a list of threads, see below the table             | check circle  | Positive    |
 | Waiting    | On something that is not the person: a watch, a restart, another thread   | fading clock  | Neutral     |
@@ -333,6 +333,17 @@ worker, a workflow run and an automation run (maintainer decision, 2026-12-23):
 | Settled    | Put aside until something happens in it. Said of a thread, never of a run | check circle  | Positive    |
 | Failed     | It stopped on an error                                                    | cross circle  | Negative    |
 | Limited    | A provider's usage limit holds it                                         | alert         | Held        |
+
+**Needs you** is the state's one word wherever a thread, a turn or a run says how it
+stands (maintainer decision, 2026-12-27). Its mark is that of what is asked, the
+shield or the question mark, and the question mark over a mixed group. **Input** and
+**Permission** name the kind where the state is said already: on an item under a
+**Needs you** heading, in a list of decisions, on a held call, on the request's own
+card, and in the longer words of a tooltip or a name ("Needs you: permission").
+
+A state's word stands beside its mark and takes the mark's colour only for what waits
+on the person or went wrong (Needs you, Limited, Failed). Every other word keeps
+the ink of its line.
 
 Of a thread, **Finished** is what is new to the person in the sidebar, on Home
 and in the menu bar (it ended and they have not opened it since) and what is not
@@ -599,8 +610,8 @@ transparent desktop window can skip that blur.
   maintainer saw menus and popovers that "still had glass" (a white ring, a lit
   top line and a drop) beside cards that wear one outline. The surfaces that
   kept a glass rim after that wear the same outline: the activity
-  picture-in-picture (its own drop under it; docked at the foot of a pinned
-  Environment column it keeps the outline alone, flat on that surface) and Zen's
+  picture-in-picture (its own drop under it; docked at the foot of
+  Environment's column it keeps the outline alone, flat on that surface) and Zen's
   panes and bars (one outline
   at the ink's 20%, their long soft shadow under it).
   None draws a lit inner line or a brighter border, under Glass or anywhere
@@ -1241,9 +1252,11 @@ its fills from the float (`--octant-float-control`, `-hover`, `-pressed`,
 ### Focus
 
 One indicator, declared once in `octant.css`: a 2px inset outline
-(`outline-offset: -2px`) in `--oct-focus-edge` (the ink at 62%), following the
-control's radius, on `:focus-visible` while focus moves by keyboard
-(`data-octant-input`). A checked box or a switch that is on, filled with the
+(`outline-offset: -2px`) in `--oct-focus-edge` (the ink at 50%, at least 3:1),
+following the control's radius, on `:focus-visible` once a key has moved the focus
+(`data-octant-input="keyboard"`). Focus that a page or a dialog places when it opens
+draws none before that: Settings opened with a white frame round its search
+(maintainer decision, 2026-12-27). A checked box or a switch that is on, filled with the
 accent, inverts it to `--oct-focus-edge-on-accent`; the solid-ink primary
 button takes the page colour as its edge. A focused text field or text area
 draws no 2px edge, however focus arrived: it shows its caret and its own edge
@@ -1672,43 +1685,45 @@ down when open, always drawn and never only on hover; groups stand 12px apart, a
 them, and the first stands 8px under the head. A thread row has up to three
 groups of fields, one button with one accessible name ("title, Project, branch, pull
 request, status or time"). [Workspace](docs/design/workspace-presentation.md#sidebar)
-defines the fields and their order. Both arrangements keep
-the title and its state or time together over one line of details by default. Saved custom layouts keep their chosen fields and line breaks.
+defines the fields and their order. Both arrangements give the title its whole
+line by default, over one line that opens with the state and ends in the time.
+Saved custom layouts keep their chosen fields and line breaks.
 
-- **First line** (maintainer decision, 2026-12-26: the title leads the row it
-  names). The title, 14px on one line in the reading ink, strong while the thread is
-  open, asks or has finished unread, then the state or the time at the row's end. A
-  thread that waits on the person says **Asks** with the shield in the warning tone, a
-  finished turn nobody has looked at says **Done** with the check in the passing
-  colour, and either word stands alone, with the age in the accessible name; what kind
-  of request it is, Input or Permission, is on the hover card, the header and the card
-  itself. A running turn is an 8px accent dot before how long it has run. Limited
-  counts down, and an idle thread has its age. A title that gives way loses its middle,
-  so two that start alike still differ. A hover or keyboard preview wraps it whole.
-- **Second line** (muted ink). The 16px Project mark and the name, which keeps about
+- **First line** (maintainer decision, 2026-12-27). The title alone, 14px on one line
+  in the reading ink, strong while the thread is open, asks or has finished unread.
+  Nothing else stands on its line, so it is cut only where the sidebar ends. A title
+  that gives way loses its middle, so two that start alike still differ. A hover or
+  keyboard preview wraps it whole.
+- **Second line** (muted ink). The state first, when the thread has one: its 16px
+  mark and its word (**Needs you**, **Working**, **Finished**), a middle dot after it.
+  Then the 16px Project mark and the name, which keeps about
   eight letters; the Project tree names the Project in its heading and leaves it out
-  here. Then come the computer when it is another one, and at the line's
-  end linked work and the provider's mark. This line also holds the counted marks (running
+  here. Then come the computer when it is another one, and linked work. The provider's
+  mark and the time close the line, and they stay when chips leave it for want of
+  room; at the sidebar's usual width a row with a state or linked work gives the
+  provider's place to the Project's name, the pull request and the issue. This line also holds the counted marks (running
   terminals and agents; the pull requests by state glyph and number with the
   rest counted, #1205 +2; the stack's size; one ticket chip with the issue it
   belongs to and how many other issues it wrote to, OCT-7 +2), each a 16px
   glyph, as is every glyph on the line, each with its words in a tooltip and the row's
   name, the worktree or branch chip in the mono face one step under the line
-  (12px), folded in the middle when long, and the provider's 12px mark at the
-  line's end. In a narrow sidebar the issue key truncates first, and where even
+  (12px), folded in the middle when long. In a narrow sidebar the issue key truncates first, and where even
   its short form does not fit, the list keeps the ticket alone. Who started
   the thread and a worker's coordinator are said on a line of their own, and a
   layout that carries the live step says on every Working row (while the view
   shows Status) what the turn is doing in plain words (Running bun bench.ts),
   followed for a server Project by the server's glyph and name in a hairline.
-- **A thread in a state** is said once (maintainer decisions, 2026-12-04,
-  2026-12-07 and 2026-12-26): the state's 16px mark and one word, in the state's
-  colour and the medium weight, end the first line: Asks (a shield) and Limited (an
-  alert mark) in the warning tone, Done (a check mark) in the passing colour; Waiting
-  (a fading clock) and Snooze ended (a clock) in the muted ink. Working alone has no
-  word, since its dot and its running time say it. A thread with no state has no word,
-  and the line ends in the time alone. The row draws no second mark or word
-  for the state anywhere else. In a custom layout without Time and status
+- **A thread in a state** is said once (maintainer decisions, 2026-12-04 and
+  2026-12-27), as the [state table](#colour-roles-and-surfaces)'s mark in its tone and its
+  word. The word takes the state's colour and the medium weight only where something
+  waits on the person or went wrong: Needs you and Limited in the warning tone, Failed in
+  the danger tone. Working, Finished, Waiting and Snooze ended keep the line's ink,
+  so a list of running and finished work stays quiet. The mark of Needs you says which
+  kind of request it is, a shield or a question mark; under a **Needs you** heading,
+  which says the state for its rows, the word is the kind, Permission or Input, and
+  under **Finished** the row draws neither. A row that names no place and carries
+  nothing is one line: its title, its state's mark and its time, with the word in the
+  tooltip and the name. In a custom layout without Time and status
   drawn with its label, the word stands in for a folded provider mark at the
   end of the middle or top line. What is asked and its answers are on the
   row's hover card, so a row keeps its height and nothing moves when a thread
@@ -1815,11 +1830,10 @@ gave no verdict, or failed with no failing test counted says that first
 What a program printed stands in a well on the surface fill. No part is a card,
 and the panel's inset is 20px on every side.
 
-Environment keeps Pin and Close in view outside its scrolling
-rows. Beside a thread, unpinned it is a card clear of the pane's edges and
-as tall as its content, with no title bar: its rows say what it is, and Pin and
-Close end the last one. Pinned it is a full-height column on the pane line, under
-a header that names it, as it is in the side panel and the sheet.
+Environment is headed by its name, Pin and Close wherever it stands, in view
+outside its scrolling rows. Beside a thread, unpinned it is a card clear of the
+pane's edges and as tall as its content, and beside an open tool that card floats
+over the thread. Pinned it is a full-height column on the pane line.
 Its rows have the navigation row's height and share 16px edges with the inset
 hairlines between its four parts, which draw no captions.
 A 16px glyph leads each row. Values and 28px buttons end on the trailing edge.
@@ -1867,7 +1881,9 @@ float follows [Translucency](#translucency).
   20% pressed, the label then taking a quarter of the strong ink as a
   destructive menu row does; never a fill at rest: a pink fill in a confirm and on a
   Settings row beside a menu's red text read as two danger styles, so every
-  danger control in a page or a menu matches the destructive menu row), `danger`
+  danger control in a page or a menu matches the destructive menu row; on a Settings
+  row its label rests in the reading ink and takes the danger ink when pointed at,
+  focused or asking, outside a destructive group), `danger`
   (the one filled red, `--oct-danger-fill` with white on it: a dialog's answer
   that cannot be undone, and nothing outside a dialog), `link`, `bare`, `rail`, `chip` (24px, border,
   muted ink). Sizes `xs` 20, `sm` 24, `default` 28, `lg` 32, `icon-xs` 20,
@@ -1936,9 +1952,11 @@ float follows [Translucency](#translucency).
 - **Tokens.** 20px tall, `--oct-radius-sm`, 8px inline padding, 4px gap,
   `--oct-fg-soft` fill, no border; the word at the small size (13px), weight 500;
   a 16px glyph. Beside a glyph the word is the neutral ink (`--oct-fg-2`) in
-  every tone and the glyph takes the tone's colour. With no glyph the word takes
-  it for `positive` (`--oct-success-fg`) and `negative` (`--oct-danger-fg`) only.
-  The word and the fill never carry amber or the accent.
+  every tone but `held`, and the glyph takes the tone's colour. `held` (**Needs
+  you** in a thread's header) takes the warning ink on 14% of the held mark, so
+  what waits on the person is found at a glance (maintainer decision, 2026-12-27).
+  With no glyph the word takes the tone for `positive` (`--oct-success-fg`) and
+  `negative` (`--oct-danger-fg`). No chip carries the accent.
 - **Accessibility.** The word carries the state; the glyph is decorative.
 - **Don't** round a chip into a pill: the round badge is for a count or a tag.
 
@@ -2401,6 +2419,12 @@ is costly to render mounts only while open.
 - **Anatomy.** The state's 16px glyph in its tone's ink (`ui/StatusMark.tsx`),
   beside the state's word. Working turns; `still` holds it for a heading over a
   group where nothing runs.
+- **With its word** (`StateWord`). Wherever a list, a table, a page row or
+  Settings says a state, it is this pair: the mark, 8px, the word. The word takes
+  the mark's colour for `held` and `negative` only (Needs you, Limited, Failed);
+  every other word keeps its line's ink, so a list of running and finished work
+  stays quiet. A row under a heading that names the state draws neither
+  (maintainer decision, 2026-12-27: one state had looked four ways).
 - **Accessibility.** Hidden from a screen reader, which reads the word.
 - **Don't** pick a glyph or an ink for a state in a feature: take the entry.
 
@@ -3147,7 +3171,7 @@ Every list, board, reader and preference page is a `Surface`:
 Surface (measure 960px and centred, or wide)
 
   SurfaceHeader   the top row: title · detail · scope · freshness, Refresh · actions
-  surface-toolbar search · filters · view switch
+  surface-toolbar search · Filter · Sort · View
   SurfaceSection  the page section heading: 15px/600 in the reading ink
                   over a hairline
     surface-row   label + detail left, control right
@@ -3172,9 +3196,17 @@ Surface (measure 960px and centred, or wide)
 - **One order.** Every header reads the title, its detail, what the page shows
   where a person picks it there (a repository, a saved view), how fresh that is
   with Refresh, and then the page's actions, with the one filled action last
-  (maintainer decision, 2026-12-23). Search, **Filter** and the view stand on the
-  toolbar row under it. Refresh stood in five places in three forms, so a person
-  looked for it on each page.
+  (maintainer decision, 2026-12-23). Refresh stood in five places in three forms,
+  so a person looked for it on each page.
+- **One toolbar.** The row under the header has the search on the left edge and
+  **Filter**, **Sort** and **View** at the end, in that order, each an outline
+  button (maintainer decision, 2026-12-27). All that narrows a list beyond its
+  search is in the one **Filter** menu, which counts what is on; a page never
+  sets out its filters as a row of selects. A page with a reader keeps the row
+  over its list, and a second line under it for quick choices and the count.
+- **Nothing says nothing.** A part with no rows is not drawn, and neither is a
+  count of zero in a heading. When a page's first question has no rows, the
+  header's detail answers it (Inbox: "Nothing needs you").
 - **Refresh** is one icon button in the header, named by the page ("Refresh
   board"), with "Updated 3m ago" before it. The age counts from the last
   answer, the page's own reads included, and says "Checking…" before a first
@@ -3196,7 +3228,10 @@ Surface (measure 960px and centred, or wide)
   (`--oct-surface-measure`, 960px), centred in the stage, with a 24px gutter where
   the stage is narrower (maintainer decision, 2026-12-26; pages stood against the left
   gutter before and left half of a wide window empty on one side): Home, Inbox, To-dos,
-  Projects, Agents, Automations, Workflows, Artifacts, Archive. No page sets its own; four pages had four
+  Projects, a Project's page, Agents, Automations, Workflows, Artifacts, Archive. On a wide
+  stage the column grows with it, to 58% of the stage and at most 1240px
+  (`--oct-surface-measure-wide`): at 960px a 2400px window was mostly margin. A page's
+  header and every tab under it have the column's whole width. No page sets its own; four pages had four
   right edges in one window. Boards, and pages with a reader beside their list,
   take the pane's full width (`measure="wide"`): the Board, To review, Issues, Linear, Pull requests, the agents graph, and
   Agents while a detail is open. An open automation and an open workflow run stand
@@ -3205,8 +3240,13 @@ Surface (measure 960px and centred, or wide)
 - **One list.** A list page's parts are `PageSection`: the part's name in 15px/600 at the
   start, its count at the end, and the strong hairline under both. Its rows are a
   `page-list`: 48px, 60px with a second line, a faint hairline between them, the name on
-  the page's left edge and what places it (Project, state, time) at the end. The wash
-  under the pointer reaches 12px past both edges, so it never cuts into the words. A
+  the page's left edge and what places it (Project, state, time) at the end, each in a
+  column of its own (152px, 104px, 72px) so marks and times stand under each other. The wash
+  under the pointer reaches 12px past both edges, so it never cuts into the words. What a
+  row offers (**Settle**, **Restore**, **Review**, **Open**) shows in the time's place while
+  the pointer or the focus is on the row, and always where there is no pointer to hover with:
+  a button on every row at rest outweighed what the rows said (maintainer decision,
+  2026-12-27). An answer a row asks for (**Allow once**, **Deny**) is always shown. A
   part that is history (Done, Finished) is folded to its heading, which is then the
   button that opens it. A page says where things stand with parts, never with a switch
   between states: a switch hid what it did not show.
@@ -3320,11 +3360,11 @@ The kit is `settings/primitives.tsx`; contents are in
   fold's content edge. A whole page with nothing on it is one boxed group
   (`SettingsEmptyPage`): a mark (or the marks of the services it can hold), a
   title, one sentence and one button, since sections that each say "nothing yet" say one thing four times.
-- **State words** (`SettingsStateWord`): plain words at the row's end or under
-  its label, never a chip beside a button, which read as a second button.
-  The positive ink for what works, the held ink for what needs the person, the
-  danger ink for what failed, and the secondary ink for what is off, not
-  installed or not looked for. A state that is what the person expects
+- **State words** (`SettingsStateWord`): the [status mark](#statusmark) and its
+  word at the row's end or under its label, never a chip beside a button, which
+  read as a second button. A ticked circle for what works, an amber mark and word
+  for what needs the person, a red one for what failed; what is off, not
+  installed or not looked for is a word alone in the secondary ink. A state that is what the person expects
   (Installed, beside a list of installed things) is left out.
 - **Row**: at least 52px, 12px above and under (16px at the sides in a box),
   label 14px, detail 13px, control at
@@ -3352,21 +3392,20 @@ The kit is `settings/primitives.tsx`; contents are in
   rail, as a row a person presses does. A compact row is
   36px, one line, and a name that opens its detail reads as the name, with no
   fill until the pointer is on it. A row with no detail keeps no empty second
-  line: its label stands on the middle of the control beside it. The detail is one sentence, and only where the label and the
-  control do not already say it, wrapped so no word stands alone
-  on its last line (with More beside it the sentence is inline and the page's
-  paragraph rule did not reach it); what the row has to say beyond it
-  (a further fact with a consequence for the person: an exception, the rest of a
-  safety condition, never the mechanism) waits behind
-  **More**, a quiet disclosure at the end of the sentence's last line (it
-  takes a line of its own only when the sentence fills the line), which opens
-  below it and moves nothing beside it. An action with its sentence, such as
+  line: its label stands on the middle of the control beside it. The detail is one sentence of about 70 characters, which fits one
+  line beside the control, and only where the label and the control do not already say
+  it. What the row has to say beyond it (a further fact with a consequence for the
+  person: an exception, the rest of a safety condition, never the mechanism) waits
+  behind the **details mark**: the 16px info glyph in meta ink at the end of the
+  sentence's last line, named "More about" the row (maintainer decision, 2026-12-27).
+  It opens below the sentence and moves nothing beside it. As a chevron and the word
+  More it stood on every other row and read before the setting did. An action with its sentence, such as
   Restore or Export my data, is such a row with its button at the trailing
   edge, never a card that holds the button alone. A value control (a stepper, a select)
   whose setting has a default names it beside the control in meta ink,
   "Default 8", once the value differs; while the value is the default the note
   takes no room (kept at its width, an unseen note narrowed every sentence on
-  Limits and pushed More onto a line of its own). In narrow Appearance rows the
+  Limits). In narrow Appearance rows the
   note reserves a line below the choices instead. A switch needs no
   default note. Its sentence says what on does.
 - **Per-account choices**: a rule that can differ per provider account
@@ -3652,7 +3691,7 @@ stop and ask as [AGENTS.md](AGENTS.md#building-within-the-product-rules) require
   card again on what the person had half written. Only the person folds it:
   Escape, a new request and an answer elsewhere never do. The line has no
   answer and no cross, so a folded request is still waiting, and the sidebar,
-  the thread's header and Inbox keep saying Permission or Input. More requests
+  the thread's header and Inbox keep saying that it needs the person. More requests
   change the count, which is said aloud, and the line stays folded. The card is
   open again whenever the thread is opened again. The note field folds away with
   the card and keeps what is written in it, so one line is left, and the queue
@@ -4109,9 +4148,8 @@ The cells tables have in common are components in
 - `LeadingMark` is what leads a row, in one 20px column: the Project's mark, a
   provider's logo or the icon of a kind. It is there only where it tells rows
   apart, and it is decoration, since the row's words name what it shows.
-- `StateCell` is the entry of the [state table](#colour-roles-and-surfaces):
-  its glyph in its tone, its word in the row's ink, never a coloured word or a
-  chip, and one quiet line under it only for what the word leaves out (what it
+- `StateCell` is the entry of the [state table](#colour-roles-and-surfaces) as
+  its [mark and word](#statusmark), never a chip, and one quiet line under it only for what the word leaves out (what it
   waits for, or when it happened).
 - `AgeCell` is how long ago ("4m ago") with the exact time on hover. `Age` is
   the same words inside a sentence.
@@ -4361,9 +4399,9 @@ that page again scrolled under Glass with the sidebar hidden, where a pinned hea
 fill was a bar; Navigator's panel open beside the stage; and the sidebar's thread
 search holding text, its results in the list's place with the open thread's row
 and, under the resting pointer, the row the keyboard is on; and a thread whose
-hidden side panel holds a Browser of three pages, with a picture-in-picture
-card for each stacked over the thread, and with the same cards at the foot of
-a pinned Environment column. macOS draws the window
+hidden side panel holds a Browser of three pages, with one picture-in-picture
+card in front of the others in the margin beside the thread, and with the same
+cards at the foot of Environment's column, pinned and not. macOS draws the window
 buttons, so their room is empty in a picture. The ground scenes
 (`groundScenes.tsx`) draw the application ground under the sidebar and a start
 screen or the Agents page: every background, every effect, each Glass level

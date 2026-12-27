@@ -6,7 +6,7 @@ import {
   automationDefinitionFixture,
   automationRunFixture,
   automationSummaryFixture,
-} from "./automationTestFixtures";
+} from "@octant/domain/automation-fixtures";
 import { useAutomationCenterController } from "./useAutomationCenterController";
 
 const definition = automationDefinitionFixture();

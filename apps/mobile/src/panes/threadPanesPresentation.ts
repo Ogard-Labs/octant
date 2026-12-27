@@ -6,6 +6,7 @@ import type {
 } from "@octant/client-runtime";
 import type { CodeBoardCard, LocalServerListener } from "@octant/contracts";
 import { formatExactCount, formatTokenCount } from "@octant/domain";
+import { t } from "../language/translate";
 
 export type MobileThreadPaneId = "environment" | "review" | "files" | "context" | "agents";
 
@@ -24,17 +25,17 @@ export function listMobileThreadPanes(
   hasGitCheckout: boolean,
 ): ReadonlyArray<MobileThreadPaneOption> {
   const every: ReadonlyArray<MobileThreadPaneOption> = [
-    { id: "context", label: "Context" },
-    { id: "agents", label: "Agents" },
+    { id: "context", label: t("Context") },
+    { id: "agents", label: t("Agents") },
   ];
   if (mode === "chat") return every;
-  if (mode === "work" || !hasGitCheckout) return [{ id: "files", label: "Files" }, ...every];
+  if (mode === "work" || !hasGitCheckout) return [{ id: "files", label: t("Files") }, ...every];
   // Short labels fit a five-segment bar on a phone; the sheet's title names
   // each pane in full.
   return [
-    { id: "environment", label: "Env" },
-    { id: "review", label: "Review" },
-    { id: "files", label: "Files" },
+    { id: "environment", label: t("Env") },
+    { id: "review", label: t("Review") },
+    { id: "files", label: t("Files") },
     ...every,
   ];
 }
@@ -72,12 +73,12 @@ export function changedFileRow(
   file: MobileDiffFile,
   truncated: boolean,
 ): { readonly detail?: string; readonly value?: string; readonly opens: boolean } {
-  if (file.binary) return { detail: "Binary file", opens: false };
-  if (file.withoutDiff === true) return { detail: "New file", opens: false };
+  if (file.binary) return { detail: t("Binary file"), opens: false };
+  if (file.withoutDiff === true) return { detail: t("New file"), opens: false };
   if (file.pendingDiffPaths || (file.lines.length === 0 && truncated))
-    return { detail: "Cut at phone's limit", opens: true };
+    return { detail: t("Cut at phone's limit"), opens: true };
   return {
-    ...(file.lines.length === 0 ? { detail: "No patch lines" } : {}),
+    ...(file.lines.length === 0 ? { detail: t("No patch lines") } : {}),
     value: diffstatText(file.additions, file.deletions),
     opens: true,
   };
@@ -143,23 +144,26 @@ export interface ContextMeterPresentation {
  */
 export function contextMeterPresentation(meter: MobileContextMeter): ContextMeterPresentation {
   if (meter.kind === "not-planned") {
-    return { label: "No context plan yet", note: "The host plans the context on the next turn." };
+    return {
+      label: t("No context plan yet"),
+      note: t("The host plans the context on the next turn."),
+    };
   }
   if (meter.kind === "unreported") {
     return {
-      label: "Not reported",
-      note: "The provider has not reported this thread's context window.",
+      label: t("Not reported"),
+      note: t("The provider has not reported this thread's context window."),
     };
   }
   const fraction = Math.min(1, meter.usedTokens / meter.windowTokens);
   const percent = Math.floor(fraction * 100);
   return {
     fraction,
-    label: `${formatTokenCount(meter.usedTokens)} of ${formatTokenCount(meter.windowTokens)} (${percent}%)`,
+    label: t`${formatTokenCount(meter.usedTokens)} of ${formatTokenCount(meter.windowTokens)} (${percent}%)`,
     note:
       meter.source === "provider-reported"
-        ? "As the provider reported it after the latest turn."
-        : "The host's plan for the next turn.",
+        ? t("As the provider reported it after the latest turn.")
+        : t("The host's plan for the next turn."),
   };
 }
 
@@ -170,12 +174,12 @@ export function contextMeterPresentation(meter: MobileContextMeter): ContextMete
  */
 export function subagentSummary(agents: CodeBoardCard["childAgents"]): string {
   const parts = [
-    agents.active > 0 ? `${agents.active} working` : undefined,
-    agents.unacknowledgedResults > 0 ? `${agents.unacknowledgedResults} to review` : undefined,
-    agents.completed > 0 ? `${agents.completed} done` : undefined,
-    agents.failed > 0 ? `${agents.failed} failed` : undefined,
+    agents.active > 0 ? t`${agents.active} working` : undefined,
+    agents.unacknowledgedResults > 0 ? t`${agents.unacknowledgedResults} to review` : undefined,
+    agents.completed > 0 ? t`${agents.completed} done` : undefined,
+    agents.failed > 0 ? t`${agents.failed} failed` : undefined,
   ].filter((part): part is string => part !== undefined);
-  return parts.length === 0 ? "None" : parts.join(" · ");
+  return parts.length === 0 ? t("None") : parts.join(" · ");
 }
 
 /** One local server as a row: what it is and whether the host found it answering. */
@@ -185,10 +189,10 @@ export function localServerRow(listener: LocalServerListener): {
 } {
   const health =
     listener.health === "listening"
-      ? "Listening"
+      ? t("Listening")
       : listener.health === "unresponsive"
-        ? "Not answering"
-        : "Not determined";
+        ? t("Not answering")
+        : t("Not determined");
   return {
     label: `${listener.framework ?? listener.processName} · :${listener.port}`,
     detail: health,

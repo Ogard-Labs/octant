@@ -6,6 +6,7 @@ import { useId, useState } from "react";
 import { useSettingsDisplay } from "../privacy/displayMask";
 import { MaskedIdentity } from "../privacy/MaskedIdentity";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
+import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 import {
   OctantField,
   OctantFieldDescription,
@@ -119,22 +120,8 @@ export function CloudDocumentConnectDialog(props: {
         picker ? "Open Google Picker" : google ? "Continue to Google" : "Continue to Microsoft"
       }
     >
-      {google ? (
-        <OctantFieldDescription>
-          <GoogleClientGuidance /> Use a standard Desktop client separate from your MCP client.
-          Enable the Google Picker and Drive APIs and any Docs, Sheets or Slides APIs you use. Enter
-          only the public ID.
-        </OctantFieldDescription>
-      ) : (
+      {google ? null : (
         <>
-          <OctantFieldDescription>
-            In Microsoft Entra, register separate public desktop apps for Files and Mail. Reusing
-            one can combine permissions or invalidate access. Match your account type and use
-            delegated permissions, no secret and this redirect URI.
-            <span className="oct-meta block select-all wrap-anywhere">
-              http://localhost/octant/documents/microsoft
-            </span>
-          </OctantFieldDescription>
           <fieldset className="settings-form-dialog__choices">
             <legend>Account type</legend>
             <OctantToggleGroup
@@ -217,6 +204,37 @@ export function CloudDocumentConnectDialog(props: {
           maxLength={256}
           aria-invalid={clientId.length > 0 && invalidClient}
         />
+        <OctantCollapsible
+          className="cloud-document-client-help"
+          summary="Where to get this ID"
+          summaryClassName="oct-meta"
+        >
+          {google ? (
+            <ol>
+              <li>
+                <GoogleClientGuidance />
+              </li>
+              <li>Enable the Google Picker and Drive APIs, and Docs, Sheets or Slides if used.</li>
+              <li>Create a standard Desktop client separate from your MCP client.</li>
+              <li>Paste its public ID above. Leave the secret out.</li>
+            </ol>
+          ) : (
+            <ol>
+              <li>
+                In Microsoft Entra, register separate public desktop apps for Files and Mail.
+                Reusing one can combine permissions or invalidate access.
+              </li>
+              <li>Match your account type, with delegated permissions and no secret.</li>
+              <li>
+                Add this redirect URI:{" "}
+                <span className="cloud-document-client-help__uri">
+                  http://localhost/octant/documents/microsoft
+                </span>
+              </li>
+              <li>Paste the app's ID above.</li>
+            </ol>
+          )}
+        </OctantCollapsible>
         {current !== undefined && (
           <OctantFieldDescription>
             To narrow access, you may need a different client ID if earlier permissions still apply.

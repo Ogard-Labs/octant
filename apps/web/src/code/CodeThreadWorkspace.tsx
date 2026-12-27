@@ -87,7 +87,10 @@ import {
   strictKeptSentence,
   type PickerGroup,
 } from "@octant/domain";
-import { ASK_PRESENTATION, THREAD_STATUS_PRESENTATION } from "@octant/theme/status-presentation";
+import {
+  NEEDS_YOU_PRESENTATION,
+  THREAD_STATUS_PRESENTATION,
+} from "@octant/theme/status-presentation";
 import { ChevronDown, X } from "../ui/icons";
 import { StatusMark } from "../ui/StatusMark";
 import { OctantMenu } from "../ui/base/OctantMenu";
@@ -1499,7 +1502,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
   // A turn the host parked itself (a rate limit, an unconfirmed checkout, a
   // lost session) is waiting on nothing the person can click.
   const waitingState =
-    openAsk === undefined ? THREAD_STATUS_PRESENTATION.waiting : ASK_PRESENTATION[openAsk];
+    openAsk === undefined ? THREAD_STATUS_PRESENTATION.waiting : NEEDS_YOU_PRESENTATION[openAsk];
   const heldOn = busy ? openAsk : undefined;
   const queueFollowUp =
     busy ||
@@ -3117,7 +3120,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                         ? waitingState
                         : THREAD_STATUS_PRESENTATION.waiting
                       : message.status === "incomplete" && heldOn !== undefined
-                        ? ASK_PRESENTATION[heldOn]
+                        ? NEEDS_YOU_PRESENTATION[heldOn]
                         : undefined;
                   const workedFor =
                     message.role === "assistant" &&

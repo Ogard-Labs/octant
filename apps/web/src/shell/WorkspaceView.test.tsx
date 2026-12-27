@@ -192,11 +192,13 @@ describe("WorkspaceView welcome", () => {
       />,
     );
     await act(() => vi.dynamicImportSettled());
-    // The button appears only after the lazily loaded coordinator panel and its read
-    // settle; under CI load that took longer than the default one second.
+    // The page, then the coordinator panel and its read, load lazily; under CI load
+    // each took longer than the default one second.
     // No proposal waits, so the coordinator row, which stands in the page's
     // settings, is shut until it is pressed.
-    await userEvent.click(await screen.findByRole("tab", { name: "Settings" }));
+    await userEvent.click(
+      await screen.findByRole("tab", { name: "Settings" }, { timeout: 10_000 }),
+    );
     await userEvent.click(
       await screen.findByRole(
         "button",
@@ -824,6 +826,8 @@ describe("WorkspaceView Code tab registration", () => {
 
   it("renders a live Browser picture-in-picture preview while hidden and opens the Browser tab on request", async () => {
     const user = userEvent.setup();
+    // The cards' own code replaces the plain card as it arrives; have it first.
+    await import("../threadActivity/ThreadBrowserCards");
     const base = propsFor(codeTab("code-overview", "Browser owner"));
     const onRevealBrowserActivity = vi.fn();
     const onOpenSurface = vi.fn();
@@ -863,9 +867,12 @@ describe("WorkspaceView Code tab registration", () => {
         "30000000-0000-4000-8000-000000000001",
       ),
     );
-    const preview = await screen.findByRole("group", { name: "Browser preview" });
-    expect(preview).toBeVisible();
-    expect(preview.querySelector("img")).toHaveAttribute("src", "data:image/jpeg;base64,AQID");
+    // Asked for anew each time: the first card is replaced as the code arrives.
+    await waitFor(() => {
+      const preview = screen.getByRole("group", { name: "Browser preview" });
+      expect(preview).toBeVisible();
+      expect(preview.querySelector("img")).toHaveAttribute("src", "data:image/jpeg;base64,AQID");
+    });
     await waitFor(() =>
       expect(onRevealBrowserActivity).toHaveBeenCalledWith({
         paneId: ids.pane,
@@ -877,7 +884,7 @@ describe("WorkspaceView Code tab registration", () => {
     expect(onOpenSurface).not.toHaveBeenCalled();
     expect(onOpenThreadBrowser).not.toHaveBeenCalled();
 
-    await user.click(within(preview).getByRole("button", { name: "Open in side panel" }));
+    await user.click(screen.getByRole("button", { name: "Open in side panel" }));
     expect(onOpenThreadBrowser).toHaveBeenCalledWith({
       paneId: ids.pane,
       threadId: String(codeIds.thread),

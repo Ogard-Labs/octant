@@ -11,6 +11,7 @@ import {
 } from "@octant/client-runtime";
 import { useTheme } from "../../design-system/theme";
 import { radii, space as mobileSpacing } from "../../design-system/tokens";
+import { t, tShared } from "../language/translate";
 
 /**
  * One Code thread's wake switches on the phone, read and changed through the
@@ -49,7 +50,9 @@ export function OwnerThreadWakeControls(props: {
     setMessage(
       ownerThreadWakeNotice(
         result,
-        `${OWNER_THREAD_WAKE_LABELS[wakeSwitch]} is ${next ? "on" : "off"}. Read the switches again to see the current state.`,
+        next
+          ? t`${tShared(OWNER_THREAD_WAKE_LABELS[wakeSwitch])} is on. Read the switches again to see the current state.`
+          : t`${tShared(OWNER_THREAD_WAKE_LABELS[wakeSwitch])} is off. Read the switches again to see the current state.`,
       ).message,
     );
     inFlight.current = false;
@@ -76,11 +79,11 @@ export function OwnerThreadWakeControls(props: {
   const row = (wakeSwitch: OwnerThreadWakeSwitch, on: boolean) => (
     <View key={wakeSwitch} style={{ gap: mobileSpacing.sm }}>
       <Text style={{ color: colors.textPrimary }}>
-        {OWNER_THREAD_WAKE_LABELS[wakeSwitch]}: {on ? "On" : "Off"}
+        {tShared(OWNER_THREAD_WAKE_LABELS[wakeSwitch])}: {on ? t("On") : t("Off")}
       </Text>
       {button(
         `wake:${wakeSwitch}`,
-        `${on ? "Turn off" : "Turn on"} ${OWNER_THREAD_WAKE_LABELS[wakeSwitch]}`,
+        `${on ? t("Turn off") : t("Turn on")} ${tShared(OWNER_THREAD_WAKE_LABELS[wakeSwitch])}`,
         () => void change(wakeSwitch, !on),
       )}
     </View>
@@ -88,15 +91,16 @@ export function OwnerThreadWakeControls(props: {
   return (
     <View style={{ gap: mobileSpacing.sm }} testID="mobile-owner-thread-wake">
       <Text style={{ color: colors.textSecondary }}>
-        Wake switches let other threads start turns on this one while nobody is watching. Each
-        change asks for its own fresh unlock.
+        {t(
+          "Wake switches let other threads start turns on this one while nobody is watching. Each change asks for its own fresh unlock.",
+        )}
       </Text>
-      {button("wake:read", "Read wake switches", () => void read())}
+      {button("wake:read", t("Read wake switches"), () => void read())}
       {wake === undefined ? null : row("message-wake", wake.messageWake)}
       {wake?.coordinatorWake === undefined ? null : row("coordinator-wake", wake.coordinatorWake)}
       {message === "" ? null : (
         <Text accessibilityLiveRegion="polite" style={{ color: colors.textSecondary }}>
-          {message}
+          {tShared(message)}
         </Text>
       )}
     </View>

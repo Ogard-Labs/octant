@@ -1,3 +1,5 @@
+import { MAX_SIDE_CHAT_DRAFT_RETURNS, type SideChatDraftReturnReference } from "@octant/contracts";
+
 /** One message, under the id its computer knows it by, whose answer was lost. */
 export interface UnansweredMessage {
   readonly words: string;
@@ -9,6 +11,8 @@ export interface KeptDraft {
   readonly thread: string;
   readonly text: string;
   readonly fileMentions?: ReadonlyArray<string>;
+  /** The Side Chat replies its words took in, which the computer checks as it is sent. */
+  readonly sideChatReturns?: ReadonlyArray<SideChatDraftReturnReference>;
   readonly mode?: DraftMode;
   readonly projectId?: string;
   readonly unanswered?: UnansweredMessage;
@@ -27,6 +31,23 @@ export interface ThreadDrafts {
   readonly readMode: (thread: string) => DraftMode | undefined;
   readonly readFileMentions: (thread: string) => ReadonlyArray<string>;
   readonly keepFileMentions: (thread: string, paths: ReadonlyArray<string>) => void;
+  readonly readSideChatReturns: (thread: string) => ReadonlyArray<SideChatDraftReturnReference>;
+  /**
+   * Puts a Side Chat reply after the words already written, and keeps where it
+   * came from with them. Nothing is sent.
+   */
+  readonly addSideChatReply: (
+    thread: string,
+    text: string,
+    reference: SideChatDraftReturnReference,
+  ) => "added" | "already-there" | "full";
+  /** Gives a message that comes back to the composer its references again; false when they do not fit. */
+  readonly bringBackSideChatReturns: (
+    thread: string,
+    references: ReadonlyArray<SideChatDraftReturnReference>,
+  ) => boolean;
+  /** Words put into a draft from another screen, which an open composer takes over. */
+  readonly onPutIn: (listener: (thread: string, text: string) => void) => () => void;
   /** The words were sent; what was written since stays. */
   readonly sent: (thread: string, text: string) => void;
   readonly onSent: (listener: (thread: string, text: string) => void) => () => void;
@@ -46,6 +67,29 @@ export interface ThreadDrafts {
 }
 
 const EMPTY_MENTIONS: ReadonlyArray<string> = [];
+const NO_RETURNS: ReadonlyArray<SideChatDraftReturnReference> = [];
+
+const sameReference = (a: SideChatDraftReturnReference, b: SideChatDraftReturnReference) =>
+  a.sidecarThreadId === b.sidecarThreadId && a.turnId === b.turnId && a.attemptId === b.attemptId;
+
+/**
+ * What makes two sends the same message: its words, files, mentions and Side
+ * Chat replies. A lost answer is asked for under the same id only for these.
+ */
+export function messageIdentity(message: {
+  readonly prompt: string;
+  readonly attachmentIds: ReadonlyArray<string>;
+  readonly mentionPaths: ReadonlyArray<string> | undefined;
+  readonly sideChatReturns: ReadonlyArray<SideChatDraftReturnReference> | undefined;
+}): string {
+  const { prompt, attachmentIds, mentionPaths, sideChatReturns } = message;
+  return JSON.stringify([
+    prompt,
+    attachmentIds,
+    ...(mentionPaths === undefined || mentionPaths.length === 0 ? [] : [mentionPaths]),
+    ...(sideChatReturns === undefined || sideChatReturns.length === 0 ? [] : [{ sideChatReturns }]),
+  ]);
+}
 
 /**
  * What is being written, by thread. The phone seals it (`keptDraftsStore`),
@@ -57,10 +101,12 @@ export function createThreadDrafts(now: () => number = Date.now): ThreadDrafts {
   const modes = new Map<string, DraftMode>();
   const projects = new Map<string, string>();
   const mentions = new Map<string, ReadonlyArray<string>>();
+  const returns = new Map<string, ReadonlyArray<SideChatDraftReturnReference>>();
   const unanswered = new Map<string, UnansweredMessage>();
   const unclear = new Map<string, string>();
   const changedAt = new Map<string, number>();
   const listeners = new Set<(thread: string, text: string) => void>();
+  const putIn = new Set<(thread: string, text: string) => void>();
   const watchers = new Set<() => void>();
   const changed = (thread: string) => {
     changedAt.set(thread, now());
@@ -77,6 +123,7 @@ export function createThreadDrafts(now: () => number = Date.now): ThreadDrafts {
       if (text.trim().length === 0) {
         held.delete(thread);
         mentions.delete(thread);
+        returns.delete(thread);
         modes.delete(thread);
         projects.delete(thread);
       } else {
@@ -100,10 +147,40 @@ export function createThreadDrafts(now: () => number = Date.now): ThreadDrafts {
       else mentions.set(thread, paths);
       if (before.join("\n") !== paths.join("\n")) changed(thread);
     },
+    readSideChatReturns: (thread) => returns.get(thread) ?? NO_RETURNS,
+    addSideChatReply: (thread, text, reference) => {
+      const before = returns.get(thread) ?? NO_RETURNS;
+      if (before.some((held) => sameReference(held, reference))) return "already-there";
+      if (before.length >= MAX_SIDE_CHAT_DRAFT_RETURNS) return "full";
+      const written = held.get(thread) ?? "";
+      const next = written.length === 0 ? text : `${written}\n\n${text}`;
+      held.set(thread, next);
+      returns.set(thread, [...before, reference]);
+      for (const listener of putIn) listener(thread, next);
+      changed(thread);
+      return "added";
+    },
+    bringBackSideChatReturns: (thread, references) => {
+      const before = returns.get(thread) ?? NO_RETURNS;
+      const added = references.filter(
+        (reference) => !before.some((held) => sameReference(held, reference)),
+      );
+      if (before.length + added.length > MAX_SIDE_CHAT_DRAFT_RETURNS) return false;
+      if (added.length > 0) {
+        returns.set(thread, [...before, ...added]);
+        changed(thread);
+      }
+      return true;
+    },
+    onPutIn: (listener) => {
+      putIn.add(listener);
+      return () => putIn.delete(listener);
+    },
     sent: (thread, text) => {
       if (held.get(thread) === text) {
         held.delete(thread);
         mentions.delete(thread);
+        returns.delete(thread);
         modes.delete(thread);
         projects.delete(thread);
       }
@@ -129,7 +206,7 @@ export function createThreadDrafts(now: () => number = Date.now): ThreadDrafts {
     },
     keepOnly: (kept) => {
       let dropped = false;
-      for (const map of [held, modes, projects, mentions, unanswered, unclear, changedAt])
+      for (const map of [held, modes, projects, mentions, returns, unanswered, unclear, changedAt])
         for (const thread of [...map.keys()])
           if (!kept(thread)) {
             map.delete(thread);
@@ -140,6 +217,7 @@ export function createThreadDrafts(now: () => number = Date.now): ThreadDrafts {
     entries: () =>
       [...new Set([...held.keys(), ...unanswered.keys(), ...unclear.keys()])].map((thread) => {
         const files = mentions.get(thread);
+        const sideChat = returns.get(thread);
         const mode = modes.get(thread);
         const projectId = projects.get(thread);
         const pending = unanswered.get(thread);
@@ -148,6 +226,7 @@ export function createThreadDrafts(now: () => number = Date.now): ThreadDrafts {
           thread,
           text: held.get(thread) ?? "",
           ...(files === undefined ? {} : { fileMentions: files }),
+          ...(sideChat === undefined ? {} : { sideChatReturns: sideChat }),
           ...(mode === undefined ? {} : { mode }),
           ...(projectId === undefined ? {} : { projectId }),
           ...(pending === undefined ? {} : { unanswered: pending }),
@@ -165,6 +244,7 @@ export function createThreadDrafts(now: () => number = Date.now): ThreadDrafts {
         if (entry.mode !== undefined) modes.set(thread, entry.mode);
         if (entry.projectId !== undefined) projects.set(thread, entry.projectId);
         if (entry.fileMentions !== undefined) mentions.set(thread, entry.fileMentions);
+        if (entry.sideChatReturns !== undefined) returns.set(thread, entry.sideChatReturns);
         if (entry.unanswered !== undefined) unanswered.set(thread, entry.unanswered);
         if (entry.mayBeSent !== undefined) unclear.set(thread, entry.mayBeSent);
         changedAt.set(thread, entry.at);

@@ -46,6 +46,12 @@ export function rememberLocation(
         if (paired(hostId)) pages.push({ name, params: { hostId, target, forgeHost, initialTab } });
         break;
       }
+      case "issue": {
+        // An issue's params name it and hold none of its words.
+        const { hostId, issue } = params as MobileStackParams["issue"];
+        if (paired(hostId)) pages.push({ name, params: { hostId, issue } });
+        break;
+      }
       case "settings":
       case "settingsTopic": {
         const page = (params as MobileStackParams["settings"] | undefined)?.page;
@@ -57,9 +63,15 @@ export function rememberLocation(
       case "counted":
         pages.push({ name, params });
         break;
+      case "automation": {
+        const { hostId, automationId } = params as MobileStackParams["automation"];
+        if (paired(hostId)) pages.push({ name, params: { hostId, automationId } });
+        break;
+      }
       case "newThread":
       case "archived":
       case "todos":
+      case "automations":
       case "usage":
         pages.push({ name });
         break;

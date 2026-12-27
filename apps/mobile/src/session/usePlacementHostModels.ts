@@ -9,6 +9,7 @@ import {
   type MobileRemoteTransport,
 } from "@octant/client-runtime";
 import { createRequestGuard } from "../inbox/requestGuard";
+import { t } from "../language/translate";
 
 export function usePlacementHostModels(transport: MobileRemoteTransport | undefined): {
   readonly catalog: ProviderRegistrySnapshot | undefined;
@@ -42,7 +43,7 @@ export function usePlacementHostModels(transport: MobileRemoteTransport | undefi
       if (requests.isCurrent(request)) {
         setRead({
           transport,
-          error: cause instanceof Error ? cause.message : "Could not load host models.",
+          error: cause instanceof Error ? cause.message : t("Could not load host models."),
         });
       }
     } finally {

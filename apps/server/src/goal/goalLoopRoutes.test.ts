@@ -1,5 +1,6 @@
 import type { ThreadGoal } from "@octant/contracts";
 import { describe, expect, it, vi } from "vitest";
+import { bindPrincipalRouteContext } from "../principalRouteContext";
 import type { WindowAuthorityStore } from "../windowAuthorityStore";
 import { createGoalLoopRouteHandler } from "./goalLoopRoutes";
 import { GoalLoopService } from "./goalLoopService";
@@ -84,6 +85,79 @@ function start(body: Record<string, unknown> = {}) {
     }),
   });
 }
+
+const deviceId = "00000000-0000-4000-8000-000000000399";
+const fullDevice = { kind: "remote-device", deviceId, admittedBy: "host-person" };
+
+function fromDevice(request: Request, principal: object): Request {
+  const headers = new Headers(request.headers);
+  headers.delete("x-octant-window-capability");
+  const paired = new Request(request, { headers });
+  bindPrincipalRouteContext(paired, {
+    principal: principal as never,
+    scopeId: deviceId as never,
+  });
+  return paired;
+}
+
+const read = () => new Request(`http://127.0.0.1/api/goal-loops?threadId=${ids.thread}`);
+
+describe("steering a goal loop from a paired device", () => {
+  it("lets the person's own Full device start, pause, resume and stop a loop as itself", async () => {
+    const loopService = service();
+    const execute = vi.spyOn(loopService, "execute");
+    const handle = createGoalLoopRouteHandler({
+      service: loopService,
+      windowAuthorityStore: authStore(),
+      authorizeThread: () => true,
+    });
+    const send = async (body: Record<string, unknown>) =>
+      await (await handle(fromDevice(start(body), fullDevice)))?.json();
+
+    expect(await send({})).toMatchObject({ loop: { status: "running", version: 1 } });
+    for (const [kind, expectedVersion, status] of [
+      ["pause-goal-loop", 1, "paused"],
+      ["resume-goal-loop", 2, "running"],
+      ["stop-goal-loop", 3, "stopped"],
+    ] as const) {
+      expect(
+        await send({
+          kind,
+          expectedVersion,
+          loopId: undefined,
+          goalId: undefined,
+          ceiling: undefined,
+          trigger: undefined,
+        }),
+      ).toMatchObject({ loop: { status } });
+    }
+    expect((await handle(fromDevice(read(), fullDevice)))?.status).toBe(200);
+    expect(execute).toHaveBeenLastCalledWith(expect.anything(), {
+      kind: "remote-device",
+      actorId: deviceId,
+      deviceId,
+    });
+  });
+
+  it.each([
+    ["a read-only device", { ...fullDevice, accessLevel: "read-only" }],
+    ["an approve-and-steer device", { ...fullDevice, accessLevel: "approve-and-steer" }],
+    ["a hub-introduced device", { ...fullDevice, admittedBy: "hub-roster" }],
+    ["an agent grant", { ...fullDevice, origin: "octant-agent-access" }],
+  ])("refuses %s both the read and the command", async (_name, principal) => {
+    const loopService = service();
+    const execute = vi.spyOn(loopService, "execute");
+    const handle = createGoalLoopRouteHandler({
+      service: loopService,
+      windowAuthorityStore: authStore(),
+      authorizeThread: () => true,
+    });
+
+    expect((await handle(fromDevice(read(), principal)))?.status).toBe(403);
+    expect((await handle(fromDevice(start(), principal)))?.status).toBe(403);
+    expect(execute).not.toHaveBeenCalled();
+  });
+});
 
 describe("steering a goal loop over the API", () => {
   it("starts a loop and reads it back for an authenticated local window", async () => {

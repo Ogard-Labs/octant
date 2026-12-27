@@ -1252,7 +1252,11 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
   const colSpan = activeSheet.columns.length + 1;
 
   return (
-    <div className="canvas-spreadsheet" data-testid="canvas-spreadsheet-block">
+    <div
+      className="canvas-spreadsheet"
+      data-editable={editRuntime === undefined ? undefined : "true"}
+      data-testid="canvas-spreadsheet-block"
+    >
       <div className="canvas-spreadsheet__header">
         <strong className="canvas-spreadsheet__title">{evaluated.title}</strong>
         {editable ? (
@@ -1317,8 +1321,10 @@ export function SpreadsheetBlock({ block, editRuntime }: SpreadsheetBlockProps) 
       )}
 
       <div
+        // A sheet to edit has its row of actions in view, and the bar with it: hidden
+        // under them, the bar left an empty line over the grid.
         className={
-          still
+          still || editRuntime !== undefined
             ? "canvas-spreadsheet__formula-bar"
             : "canvas-spreadsheet__formula-bar canvas-block__tools"
         }
