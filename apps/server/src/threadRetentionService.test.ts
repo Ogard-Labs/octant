@@ -392,7 +392,7 @@ describe("ThreadRetentionService", () => {
     const { connection, journal, runtime, service } = openHarness();
     const projectId = "c1000000-0000-4000-8000-0000000000a1";
     const canvasId = "c1000000-0000-4000-8000-0000000000a3";
-    seedChatThread(journal, connection, ids.thread, "Has a artifact", "body");
+    seedChatThread(journal, connection, ids.thread, "Has an artifact", "body");
     appendCanvas(journal, canvasId, projectId, ids.thread);
     expect(runtime.canvasProjection.getById(decodeCanvasId(canvasId))).toBeDefined();
     await service.purge(
@@ -406,7 +406,7 @@ describe("ThreadRetentionService", () => {
     const { connection, journal, canvasNetwork, service } = openHarness();
     const canvasId = decodeCanvasId("c1000000-0000-4000-8000-0000000000a3");
     const keptCanvasId = decodeCanvasId("c1000000-0000-4000-8000-0000000000a4");
-    seedChatThread(journal, connection, ids.thread, "Has a artifact", "body");
+    seedChatThread(journal, connection, ids.thread, "Has an artifact", "body");
     appendCanvas(journal, String(canvasId), "c1000000-0000-4000-8000-0000000000a1", ids.thread);
     canvasNetwork.set(canvasId, true);
     canvasNetwork.set(keptCanvasId, true);

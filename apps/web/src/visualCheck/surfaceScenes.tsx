@@ -2427,7 +2427,7 @@ export const SURFACE_RENDERERS: ReadonlyArray<SurfaceRenderer> = [
     id: "terminal-pane",
     render: () => <TerminalScene />,
     // The engine paints its rows once the replay is written.
-    settled: drawn(".xterm-rows > div, .xterm-screen artifact"),
+    settled: drawn(".xterm-rows > div, .xterm-screen canvas"),
   },
   { id: "files-pane", render: () => <FilesScene /> },
   { id: "review-pane", render: () => <ReviewScene />, settled: drawn(".unified-diff") },

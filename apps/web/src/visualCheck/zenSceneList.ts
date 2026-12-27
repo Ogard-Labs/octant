@@ -8,7 +8,7 @@ import type { SceneMeta } from "./sceneList";
 export const ZEN_SCENES: ReadonlyArray<SceneMeta> = [
   {
     id: "zen-desk",
-    waitFor: ".zen-el .xterm-rows > div, .zen-el .xterm-screen artifact",
+    waitFor: ".zen-el .xterm-rows > div, .zen-el .xterm-screen canvas",
     full: true,
   },
   { id: "zen-threads", waitFor: ".zen-threads .page-row", full: true },

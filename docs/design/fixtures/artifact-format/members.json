@@ -4,215 +4,215 @@
   "floors": [
     {
       "since": 3,
-      "requirement": "Mockup blocks require Canvas schema version 3 or newer."
+      "requirement": "Mockup blocks require artifact schema version 3 or newer."
     },
     {
       "since": 20,
-      "requirement": "A Canvas owned by its thread requires Canvas schema version 20."
+      "requirement": "An artifact owned by its thread requires artifact schema version 20."
     },
     {
       "since": 4,
-      "requirement": "A thread presentation requires Canvas schema version 4."
+      "requirement": "A thread presentation requires artifact schema version 4."
     },
     {
       "since": 5,
-      "requirement": "Treemap blocks require Canvas schema version 5."
+      "requirement": "Treemap blocks require artifact schema version 5."
     },
     {
       "since": 6,
-      "requirement": "Heatmap blocks require Canvas schema version 6."
+      "requirement": "Heatmap blocks require artifact schema version 6."
     },
     {
       "since": 7,
-      "requirement": "Bar-list blocks require Canvas schema version 7."
+      "requirement": "Bar-list blocks require artifact schema version 7."
     },
     {
       "since": 8,
-      "requirement": "Entity-relationship, swimlane, and mind map blocks require Canvas schema version 8."
+      "requirement": "Entity-relationship, swimlane, and mind map blocks require artifact schema version 8."
     },
     {
       "since": 7,
-      "requirement": "A metric sparkline, goodDirection, or caption requires Canvas schema version 7."
+      "requirement": "A metric sparkline, goodDirection, or caption requires artifact schema version 7."
     },
     {
       "since": 9,
-      "requirement": "Design blocks require Canvas schema version 9."
+      "requirement": "Design blocks require artifact schema version 9."
     },
     {
       "since": 10,
-      "requirement": "Comparison matrix blocks require Canvas schema version 10."
+      "requirement": "Comparison matrix blocks require artifact schema version 10."
     },
     {
       "since": 11,
-      "requirement": "Math blocks require Canvas schema version 11."
+      "requirement": "Math blocks require artifact schema version 11."
     },
     {
       "since": 12,
-      "requirement": "A mockup's catalog components, devices, fidelity, variants, callouts, or more than 64 nodes require Canvas schema version 12."
+      "requirement": "A mockup's catalog components, devices, fidelity, variants, callouts, or more than 64 nodes require artifact schema version 12."
     },
     {
       "since": 13,
-      "requirement": "A table row id requires Canvas schema version 13."
+      "requirement": "A table row id requires artifact schema version 13."
     },
     {
       "since": 14,
-      "requirement": "Funnel, radar, and sankey charts require Canvas schema version 14."
+      "requirement": "Funnel, radar, and sankey charts require artifact schema version 14."
     },
     {
       "since": 15,
-      "requirement": "Dashboard blocks require Canvas schema version 15."
+      "requirement": "Dashboard blocks require artifact schema version 15."
     },
     {
       "since": 16,
-      "requirement": "A design document size or theme requires Canvas schema version 16."
+      "requirement": "A design document size or theme requires artifact schema version 16."
     },
     {
       "since": 17,
-      "requirement": "Design assets require Canvas schema version 17."
+      "requirement": "Design assets require artifact schema version 17."
     },
     {
       "since": 18,
-      "requirement": "A design that runs script requires Canvas schema version 18."
+      "requirement": "A design that runs script requires artifact schema version 18."
     },
     {
       "since": 19,
-      "requirement": "Tabs and columns require Canvas schema version 19."
+      "requirement": "Tabs and columns require artifact schema version 19."
     },
     {
       "since": 19,
-      "requirement": "Diagram edge styles and tones, group tones, and the plan's Gantt view require Canvas schema version 19."
+      "requirement": "Diagram edge styles and tones, group tones, and the plan's Gantt view require artifact schema version 19."
     },
     {
       "since": 21,
-      "requirement": "Frame notes, brand tokens, captured-page assets, and diagram icons, details, and nested groups require Canvas schema version 21."
+      "requirement": "Frame notes, brand tokens, captured-page assets, and diagram icons, details, and nested groups require artifact schema version 21."
     },
     {
       "since": 22,
-      "requirement": "A chart title, subtitle, point note, or point emphasis requires Canvas schema version 22."
+      "requirement": "A chart title, subtitle, point note, or point emphasis requires artifact schema version 22."
     },
     {
       "since": 23,
-      "requirement": "Flow blocks require Canvas schema version 23."
+      "requirement": "Flow blocks require artifact schema version 23."
     },
     {
       "since": 24,
-      "requirement": "The mockup library requires Canvas schema version 24."
+      "requirement": "The mockup library requires artifact schema version 24."
     },
     {
       "since": 25,
-      "requirement": "A deck block requires Canvas schema version 25."
+      "requirement": "A deck block requires artifact schema version 25."
     },
     {
       "since": 26,
-      "requirement": "Flow callouts require Canvas schema version 26."
+      "requirement": "Flow callouts require artifact schema version 26."
     },
     {
       "since": 27,
-      "requirement": "A choice block requires Canvas schema version 27."
+      "requirement": "A choice block requires artifact schema version 27."
     },
     {
       "since": 29,
-      "requirement": "A choice block's sections and per-question notes require Canvas schema version 29."
+      "requirement": "A choice block's sections and per-question notes require artifact schema version 29."
     },
     {
       "since": 28,
-      "requirement": "A Canvas design system requires Canvas schema version 28."
+      "requirement": "An artifact design system requires artifact schema version 28."
     },
     {
       "since": 30,
-      "requirement": "An image block that draws a generated image requires Canvas schema version 30."
+      "requirement": "An image block that draws a generated image requires artifact schema version 30."
     },
     {
       "since": 31,
-      "requirement": "Video blocks, spreadsheets, spreadsheet-bound charts, editable mockup layout/style/breakpoint fields, stateful flow scenarios, and named directions require Canvas schema version 31."
+      "requirement": "Video blocks, spreadsheets, spreadsheet-bound charts, editable mockup layout/style/breakpoint fields, stateful flow scenarios, and named directions require artifact schema version 31."
     },
     {
       "since": 32,
-      "requirement": "Design Studio custom frame sizes and declarative design fonts require Canvas schema version 32."
+      "requirement": "Design Studio custom frame sizes and declarative design fonts require artifact schema version 32."
     },
     {
       "since": 33,
-      "requirement": "A chart's orientation, scale, unit, reference lines, value labels, or grouped-bar callouts, a metric's target, and an image block's kept copy, Browser capture, title, or badge require Canvas schema version 33."
+      "requirement": "A chart's orientation, scale, unit, reference lines, value labels, or grouped-bar callouts, a metric's target, and an image block's kept copy, Browser capture, title, or badge require artifact schema version 33."
     },
     {
       "since": 34,
-      "requirement": "Map blocks require Canvas schema version 34."
+      "requirement": "Map blocks require artifact schema version 34."
     },
     {
       "since": 35,
-      "requirement": "A brand that names its color-scheme or a bundled face, or a design system that declares faces, requires Canvas schema version 35."
+      "requirement": "A brand that names its color-scheme or a bundled face, or a design system that declares faces, requires artifact schema version 35."
     },
     {
       "since": 36,
-      "requirement": "A choice block's candidates require Canvas schema version 36."
+      "requirement": "A choice block's candidates require artifact schema version 36."
     },
     {
       "since": 37,
-      "requirement": "The deck kit requires Canvas schema version 37."
+      "requirement": "The deck kit requires artifact schema version 37."
     },
     {
       "since": 38,
-      "requirement": "Running brands and kit libraries require Canvas schema version 38."
+      "requirement": "Running brands and kit libraries require artifact schema version 38."
     },
     {
       "since": 43,
-      "requirement": "Design components require Canvas schema version 43."
+      "requirement": "Design components require artifact schema version 43."
     },
     {
       "since": 44,
-      "requirement": "React in the kit and scripts written as JSX require Canvas schema version 44."
+      "requirement": "React in the kit and scripts written as JSX require artifact schema version 44."
     },
     {
       "since": 45,
-      "requirement": "Whiteboard blocks require Canvas schema version 45."
+      "requirement": "Whiteboard blocks require artifact schema version 45."
     },
     {
       "since": 46,
-      "requirement": "A design's motion requires Canvas schema version 46."
+      "requirement": "A design's motion requires artifact schema version 46."
     },
     {
       "since": 47,
-      "requirement": "A design that reads the Canvas's tables and sheets requires Canvas schema version 47."
+      "requirement": "A design that reads the artifact's tables and sheets requires artifact schema version 47."
     },
     {
       "since": 48,
-      "requirement": "Waterfall, bullet, and slope charts require Canvas schema version 48."
+      "requirement": "Waterfall, bullet, and slope charts require artifact schema version 48."
     },
     {
       "since": 49,
-      "requirement": "A chart's data story requires Canvas schema version 49."
+      "requirement": "A chart's data story requires artifact schema version 49."
     },
     {
       "since": 50,
-      "requirement": "Named ranges and sheet summaries require Canvas schema version 50."
+      "requirement": "Named ranges and sheet summaries require artifact schema version 50."
     },
     {
       "since": 51,
-      "requirement": "A picture on a whiteboard requires Canvas schema version 51."
+      "requirement": "A picture on a whiteboard requires artifact schema version 51."
     },
     {
       "since": 52,
-      "requirement": "A deck slide that shows a design that runs script requires Canvas schema version 52."
+      "requirement": "A deck slide that shows a design that runs script requires artifact schema version 52."
     },
     {
       "since": 53,
-      "requirement": "reveal.js in the kit requires Canvas schema version 53."
+      "requirement": "reveal.js in the kit requires artifact schema version 53."
     },
     {
       "since": 54,
-      "requirement": "A flow transition's motion requires Canvas schema version 54."
+      "requirement": "A flow transition's motion requires artifact schema version 54."
     },
     {
       "since": 55,
-      "requirement": "A format on a range of cells requires Canvas schema version 55."
+      "requirement": "A format on a range of cells requires artifact schema version 55."
     },
     {
       "since": 56,
-      "requirement": "A metric or table that reads a sheet requires Canvas schema version 56."
+      "requirement": "A metric or table that reads a sheet requires artifact schema version 56."
     },
     {
       "since": 58,
-      "requirement": "Having the agent suggest its changes requires Canvas schema version 58."
+      "requirement": "Having the agent suggest its changes requires artifact schema version 58."
     }
   ],
   "bundle": {

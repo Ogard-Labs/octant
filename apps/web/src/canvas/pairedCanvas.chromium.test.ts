@@ -273,7 +273,7 @@ async function checkPublishingReceipt(page: Page, origin: string, artifacts: str
       // Ready to be pressed: Enter on a button still held back does nothing.
       await button("Approve export").click({ trial: true });
       await button("Approve export").press("Enter");
-      const description = dialog.getByText("Exported. Version 1 · artifact page · Public link");
+      const description = dialog.getByText("Exported. Version 1 · Artifact page · Public link");
       await description.waitFor();
       await page.waitForFunction(() =>
         document.activeElement?.textContent?.startsWith("Exported. Version 1"),

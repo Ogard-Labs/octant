@@ -215,7 +215,7 @@ describe("What's new after an update", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Find out what's new" }));
 
     const dialog = await screen.findByRole("dialog", { name: "What's new" });
-    expect(dialog).toHaveAccessibleDescription("Octant 0.2.0 · artifact comments");
+    expect(dialog).toHaveAccessibleDescription("Octant 0.2.0 · Artifact comments");
     expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
       "Point at a block and say what is wrong.",
       "Reply in place.",

@@ -870,7 +870,7 @@ describe("CanvasWorkspaceTab", () => {
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: "Signed Q3 report" })).toBeInTheDocument();
     });
-    expect(screen.queryByRole("button", { name: /Refresh canvas/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Refresh artifact/i })).toBeNull();
   });
 
   it("offers no refresh control when the canvas carries no refreshable source", async () => {
@@ -892,7 +892,7 @@ describe("CanvasWorkspaceTab", () => {
     await waitFor(() => {
       expect(client.get).toHaveBeenCalled();
     });
-    expect(screen.queryByRole("button", { name: /Refresh canvas/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Refresh artifact/i })).toBeNull();
     expect(refresh).not.toHaveBeenCalled();
   });
 
@@ -917,7 +917,7 @@ describe("CanvasWorkspaceTab", () => {
     render(<CanvasWorkspaceTab tab={canvasTab} client={client} />);
 
     await openCanvasTool("Refresh…");
-    fireEvent.click(await screen.findByRole("button", { name: /Refresh canvas/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /Refresh artifact/i }));
 
     await waitFor(() => {
       expect(screen.getByTestId("canvas-refresh-status")).toHaveTextContent("Artifact refreshed.");
@@ -954,7 +954,7 @@ describe("CanvasWorkspaceTab", () => {
     render(<CanvasWorkspaceTab tab={canvasTab} client={client} />);
 
     await openCanvasTool("Refresh…");
-    fireEvent.click(await screen.findByRole("button", { name: /Refresh canvas/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /Refresh artifact/i }));
     fireEvent.click(await screen.findByRole("button", { name: /Cancel refresh/i }));
 
     await waitFor(() => {
@@ -994,7 +994,7 @@ describe("CanvasWorkspaceTab", () => {
     render(<CanvasWorkspaceTab tab={{ ...canvasTab, mode: "work" }} client={client} />);
 
     await openCanvasTool("Refresh…");
-    fireEvent.click(await screen.findByRole("button", { name: /Refresh canvas/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /Refresh artifact/i }));
 
     // The scope the host published travels back verbatim; a fabricated
     // `chat-virtual` scope is exactly what the server denies as a mismatch.
@@ -1025,7 +1025,7 @@ describe("CanvasWorkspaceTab", () => {
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: "Signed Q3 report" })).toBeInTheDocument();
     });
-    expect(screen.queryByRole("button", { name: /Refresh canvas/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Refresh artifact/i })).toBeNull();
     expect(refresh).not.toHaveBeenCalled();
   });
 

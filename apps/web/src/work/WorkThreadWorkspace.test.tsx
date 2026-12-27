@@ -1347,7 +1347,7 @@ describe("WorkThreadWorkspace", () => {
     expect(document.querySelector("[data-compaction-divider]")).toBeNull();
     const transcript = screen.getByRole("region", { name: "Thread workspace" });
     expect(transcript.textContent).toMatch(
-      /Summarize the brief[\s\S]*Turn one canvas[\s\S]*Here is the confined summary\.[\s\S]*Context handoff[\s\S]*Model One[\s\S]*Model Two[\s\S]*Continue on the remote provider/,
+      /Summarize the brief[\s\S]*Turn one artifact[\s\S]*Here is the confined summary\.[\s\S]*Context handoff[\s\S]*Model One[\s\S]*Model Two[\s\S]*Continue on the remote provider/,
     );
   });
 

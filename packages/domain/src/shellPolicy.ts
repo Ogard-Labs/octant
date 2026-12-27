@@ -1146,7 +1146,7 @@ function validateTabContext(
     // because the Canvas itself has none to match.
     if (tab.projectId === null) {
       if (mode !== "chat") {
-        reject("invalid-layout", "a artifact tab naming no Project rests only in the chat layout");
+        reject("invalid-layout", "an artifact tab naming no Project rests only in the chat layout");
       }
     } else if (context.projectId === null) {
       reject(

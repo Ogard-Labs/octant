@@ -3863,7 +3863,7 @@ gallery. An entry shows its title, type, account, thread and date, the
 published snapshot when the publish named a local file, and **Open on
 claude.ai**; a page made from a type with no local file (`/design`,
 `/slides`) shows a card with its type and no snapshot. A thread updating a
-page it published adds a version to the same entry. **Copy into Octant**
+page it published adds a version to the same entry. **Copy into Artifacts**
 turns an HTML snapshot into a Canvas document through the
 [HTML importer](#html-import). A **Source** filter (Canvas, Claude) and the
 kind filter apply to both: Claude's types (Design, Slides, Docs, Dashboard,
@@ -3886,7 +3886,7 @@ thread's journal order, not a time: a Work step has no time of its own, so a
 publish and the update after it in one turn are ordered by the turn's place
 and the step's place in it, and a Code publish by its frame's cursor.
 
-Copy into Octant is built for an HTML snapshot. The library has no thread
+Copy into Artifacts is built for an HTML snapshot. The library has no thread
 of its own for a create to name, so the copy is created where the page was
 made: `POST /api/artifacts/claude-copy` names the page's mode, thread and
 tool call and the title the person confirmed (the form starts from the
@@ -5123,7 +5123,7 @@ assistant made for them, into a new Canvas. **Import HTML…** sits at the start
 Create Canvas form's footer wherever a person can create a Canvas (today the
 Chat thread's Canvas tools); pressed, the import form takes the create form's
 place until its Cancel, and it takes a file the person chooses or markup they
-paste. The artifact library's **Copy into Octant** runs the same import on a
+paste. The artifact library's **Copy into Artifacts** runs the same import on a
 Claude page's kept snapshot ([Artifact library and tags](#artifact-library-and-tags)). It opens a new Canvas in the same thread and Project a create there
 would, and nothing else: the page is the whole document, one `design` block.
 The feature and its copy say "HTML page"; Octant reads no assistant's own

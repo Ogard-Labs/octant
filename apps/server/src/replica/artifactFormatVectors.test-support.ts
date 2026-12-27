@@ -1715,7 +1715,7 @@ export function buildArtifactFormatVectors(): ArtifactFormatVectors {
   const westVersion = publishVersion({
     writer: west,
     about:
-      "West publishes its own artifact three slots later: one of its slots held another file and two were still empty. The document declares an earlier artifact schema version.",
+      "West publishes its own artifact three slots later: one of its slots held another file and two were still empty. The document declares an earlier Canvas schema version.",
     document: notesV1,
     origin: west,
     projectName: "Field notes",
@@ -1927,7 +1927,7 @@ export function buildArtifactFormatVectors(): ArtifactFormatVectors {
   publishVersion({
     writer: stray,
     about:
-      "A valid entry from a computer that is not a member. It does not count. The document declares the first artifact schema version.",
+      "A valid entry from a computer that is not a member. It does not count. The document declares the first Canvas schema version.",
     document: elsewhereV1,
     origin: stray,
     projectName: "Elsewhere",
@@ -3404,7 +3404,7 @@ function refusedFiles(input: {
     ),
     refusal(
       "definition-declaring-a-later-version",
-      `An entry whose document and block declare artifact schema version ${String(UNKNOWN_CANVAS_SCHEMA_VERSION)}, which no reader knows. It is laid out as every entry is, its content hash is taken over its bundle as written, and North signed those bytes. A reader cannot check a document from a later build, so it does not take the entry.`,
+      `An entry whose document and block declare Canvas schema version ${String(UNKNOWN_CANVAS_SCHEMA_VERSION)}, which no reader knows. It is laid out as every entry is, its content hash is taken over its bundle as written, and North signed those bytes. A reader cannot check a document from a later build, so it does not take the entry.`,
       "unreadable",
       (at) => {
         const { body } = versionBody({

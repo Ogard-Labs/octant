@@ -336,7 +336,7 @@ describe("a page that loads a library of the kit", () => {
     const addOn =
       "https://cdn.jsdelivr.net/npm/three@0.188.0/examples/jsm/controls/OrbitControls.js";
     const result = imported(
-      `<html><head><script src="https://unpkg.com/three@0.188.0"></script><script src="${addOn}"></script></head><body><artifact id="scene"></canvas><script>new THREE.Scene();</script></body></html>`,
+      `<html><head><script src="https://unpkg.com/three@0.188.0"></script><script src="${addOn}"></script></head><body><canvas id="scene"></canvas><script>new THREE.Scene();</script></body></html>`,
     );
     expect(result.block.libraries).toEqual(["three"]);
     expect(result.dropped).toEqual([{ kind: "script-file", count: 1, examples: [addOn] }]);

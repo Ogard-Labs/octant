@@ -1088,7 +1088,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Your instructions",
           scope: "host",
           keywords:
-            "instructions rules system prompt custom instructions providers models canvas routines board",
+            "instructions rules system prompt custom instructions providers models artifact canvas routines board",
         },
         {
           id: settingId("orchestration-instructions"),
@@ -2669,7 +2669,7 @@ export const octantSettingsRegistry: SettingsRegistry = createSettingsRegistry({
           label: "Public links",
           scope: "host",
           keywords:
-            "public links canvas publish share anyone with the link service stores can read switch off on",
+            "public links artifact canvas publish share anyone with the link service stores can read switch off on",
         },
         {
           id: settingId("public-link-service"),

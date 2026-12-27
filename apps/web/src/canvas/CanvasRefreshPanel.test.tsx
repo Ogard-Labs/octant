@@ -100,7 +100,7 @@ describe("CanvasRefreshPanel", () => {
     }));
     renderPanel({ onRefresh });
 
-    fireEvent.click(screen.getByRole("button", { name: /Refresh canvas/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Refresh artifact/i }));
 
     await waitFor(() => {
       expect(screen.getByTestId("canvas-refresh-status")).toHaveTextContent("Artifact refreshed.");
@@ -118,7 +118,7 @@ describe("CanvasRefreshPanel", () => {
     }));
     renderPanel({ onRefresh });
 
-    fireEvent.click(screen.getByRole("button", { name: /Refresh canvas/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Refresh artifact/i }));
 
     const status = await screen.findByRole("alert");
     expect(status).toHaveTextContent("Refreshing this artifact is not authorized here.");
@@ -132,7 +132,7 @@ describe("CanvasRefreshPanel", () => {
     }));
     renderPanel({ onRefresh });
 
-    fireEvent.click(screen.getByRole("button", { name: /Refresh canvas/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Refresh artifact/i }));
 
     await waitFor(() => {
       expect(screen.getByTestId("canvas-refresh-status")).toHaveTextContent(
@@ -155,7 +155,7 @@ describe("CanvasRefreshPanel", () => {
     }));
     renderPanel({ onRefresh, onCancel });
 
-    fireEvent.click(screen.getByRole("button", { name: /Refresh canvas/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Refresh artifact/i }));
     const cancel = await screen.findByRole("button", { name: /Cancel refresh/i });
     fireEvent.click(cancel);
 
@@ -183,7 +183,7 @@ describe("CanvasRefreshPanel", () => {
     }));
     renderPanel({ onRefresh, onCancel });
 
-    fireEvent.click(screen.getByRole("button", { name: /Refresh canvas/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Refresh artifact/i }));
     fireEvent.click(await screen.findByRole("button", { name: /Cancel refresh/i }));
 
     await waitFor(() => {
@@ -200,7 +200,7 @@ describe("CanvasRefreshPanel", () => {
     }));
     renderPanel({ onRefresh, onCancel });
 
-    fireEvent.click(screen.getByRole("button", { name: /Refresh canvas/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Refresh artifact/i }));
     fireEvent.click(await screen.findByRole("button", { name: /Cancel refresh/i }));
 
     const status = await screen.findByRole("alert");
@@ -215,7 +215,7 @@ describe("CanvasRefreshPanel", () => {
     });
     renderPanel({ onRefresh, onCancel });
 
-    fireEvent.click(screen.getByRole("button", { name: /Refresh canvas/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Refresh artifact/i }));
     fireEvent.click(await screen.findByRole("button", { name: /Cancel refresh/i }));
 
     const status = await screen.findByRole("alert");
@@ -253,7 +253,7 @@ describe("CanvasRefreshPanel", () => {
     expect(skill).toHaveTextContent("No skill");
 
     await chooseSelectFieldOption(user, skill, "Review");
-    fireEvent.click(screen.getByRole("button", { name: /Refresh canvas/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Refresh artifact/i }));
 
     await waitFor(() => {
       expect(onRefresh).toHaveBeenCalled();
@@ -268,10 +268,10 @@ describe("CanvasRefreshPanel", () => {
     const onRefresh = vi.fn(() => new Promise<CanvasRefreshResult>(() => {}));
     renderPanel({ onRefresh });
 
-    fireEvent.click(screen.getByRole("button", { name: /Refresh canvas/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Refresh artifact/i }));
 
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: /Refresh canvas/i })).toHaveAttribute(
+      expect(screen.getByRole("button", { name: /Refresh artifact/i })).toHaveAttribute(
         "aria-disabled",
         "true",
       );

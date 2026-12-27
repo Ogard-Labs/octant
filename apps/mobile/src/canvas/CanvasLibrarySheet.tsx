@@ -165,7 +165,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
         setCreateNotice(result.message);
       }
     } catch {
-      setCreateNotice(t("Could not copy the Claude artifact into Octant."));
+      setCreateNotice(t("Could not copy the Claude artifact into Artifacts."));
     } finally {
       setCopyingClaudeId(undefined);
     }
@@ -487,7 +487,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
                     accessory="none"
                     detail={
                       copyingClaudeId === entry.toolCallId
-                        ? t("Copying into Octant…")
+                        ? t("Copying into Artifacts…")
                         : `${entry.artifactType} · ${formatScreenshotSafeLabel(entry.projectName)}`
                     }
                     icon="copy-outline"
@@ -500,7 +500,7 @@ export function CanvasLibrarySheet(props: CanvasLibrarySheetProps) {
                         : undefined
                     }
                     testID={`mobile-canvas-claude-${entry.toolCallId}`}
-                    {...(canMutate ? { value: t("Copy into Octant") } : {})}
+                    {...(canMutate ? { value: t("Copy into Artifacts") } : {})}
                   />
                 ))}
               </ListSection>

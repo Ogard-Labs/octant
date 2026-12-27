@@ -1197,7 +1197,7 @@ export function ZenSurface(props: ZenSurfaceProps) {
                       ))
                     ) : element.kind === "canvas" ? (
                       (props.renderCanvas?.({ element }) ?? (
-                        <p role="status">This window cannot read a artifact.</p>
+                        <p role="status">This window cannot read an artifact.</p>
                       ))
                     ) : (
                       "Unsupported Zen element"
