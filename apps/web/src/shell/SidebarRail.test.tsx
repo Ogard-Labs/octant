@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { NavigatorAvatarContext } from "../bots/BotAvatar";
@@ -89,7 +89,8 @@ describe("SidebarRail", () => {
 
     rerender(rail({ ...quietActivity, asks: 2, replying: true }, true, "scout"));
     const asking = screen.getByRole("button", { name: "Navigator, 2 waiting for you" });
-    expect(asking.querySelector("use")).toHaveAttribute("href", "./bot-avatars.svg#scout-16");
+    await act(() => vi.dynamicImportSettled());
+    expect(asking.querySelector('[data-bot-avatar="scout"] path')).toBeInTheDocument();
     expect(asking.querySelector("svg")?.style.color).toContain("--octant-palette-teal");
     expect(asking).toHaveTextContent("2");
     expect(asking).toHaveAttribute("aria-expanded", "true");

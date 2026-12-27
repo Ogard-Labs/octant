@@ -1067,9 +1067,10 @@ exports register the same drawing, but for the globe:
   (`Info`), what the panel is, facts about the thread.
 - Navigator wears the avatar chosen in [Settings](docs/design/settings.md).
   The default is a solid robot head with a ball on its antenna (`BotSparkle`).
-  The original and the 40 designs in `bot-avatars.svg` use the surrounding ink
-  on Automatic. An explicit choice colors only the face in one of the eight
-  theme palette roles, including in Mono. Status marks keep their own colors.
+  The 40 designs in `botAvatarDrawings.tsx` render inline in each window,
+  including the packaged app. Automatic uses the surrounding ink. An explicit
+  choice colors only the face in one of the eight theme palette roles, including
+  in Mono. Status marks keep their own colors.
   The picker shows the 32px artwork and each control uses the 16px drawing.
   Agents keep the outlined head (`Bot`). A coordinator and its workers are
   joined points (`Network`).

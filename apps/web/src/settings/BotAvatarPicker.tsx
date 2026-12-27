@@ -1,6 +1,12 @@
-import { BOT_AVATAR_COLORS, type BotAvatarColor, type BotAvatarId } from "@octant/contracts";
+import {
+  BOT_AVATAR_COLORS,
+  BOT_AVATAR_IDS,
+  type BotAvatarColor,
+  type BotAvatarId,
+} from "@octant/contracts";
 import { useId, useState, type KeyboardEvent } from "react";
-import { BOT_AVATARS, BotAvatar } from "../bots/BotAvatar";
+import { BotAvatar } from "../bots/BotAvatar";
+import { BotAvatarArt } from "../bots/BotAvatarArt";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGroup";
 import { OctantListbox, OctantListboxOption } from "../ui/base/OctantListbox";
@@ -8,7 +14,13 @@ import { OctantPopover } from "../ui/base/OctantPopover";
 import { Check, ChevronDown } from "../ui/icons";
 
 const robot = { id: null, name: "Robot" };
-const choices = [robot, ...BOT_AVATARS];
+const choices = [
+  robot,
+  ...BOT_AVATAR_IDS.map((id) => ({
+    id,
+    name: id.charAt(0).toUpperCase() + id.slice(1),
+  })),
+];
 const colors = ["automatic", ...BOT_AVATAR_COLORS] as const;
 
 // The listbox handles horizontal movement and typeahead. Follow the column
@@ -44,7 +56,7 @@ export function BotAvatarPicker(props: {
       title="Choose a Navigator avatar"
       trigger={
         <>
-          <BotAvatar avatar={selected.id} avatarColor={props.avatarColor} />
+          <BotAvatar artwork={BotAvatarArt} avatar={selected.id} avatarColor={props.avatarColor} />
           <span className="min-w-0 flex-1 truncate text-start">{selected.name}</span>
           <ChevronDown className="text-muted-foreground" size={12} />
         </>
@@ -74,7 +86,7 @@ export function BotAvatarPicker(props: {
             selected={id === selected.id}
             variant="ghost"
           >
-            <BotAvatar avatar={id} avatarColor={props.avatarColor} large />
+            <BotAvatar artwork={BotAvatarArt} avatar={id} avatarColor={props.avatarColor} large />
             {name}
             {id === selected.id ? (
               <Check className="absolute top-1 right-1 text-primary" size={12} />

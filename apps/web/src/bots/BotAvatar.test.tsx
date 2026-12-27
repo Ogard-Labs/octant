@@ -1,16 +1,11 @@
-import { readFileSync } from "node:fs";
 import { BOT_AVATAR_COLORS, BOT_AVATAR_IDS, type BotAvatarColor } from "@octant/contracts";
-import { render } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, render } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { DockToolIcon } from "../shell/dockToolIcons";
 import { BotAvatar, NavigatorAvatarContext } from "./BotAvatar";
 
 describe("bot avatars", () => {
-  it("ships both the picker artwork and the rail drawing for every saved choice", () => {
-    const sprite = new DOMParser().parseFromString(
-      readFileSync("public/bot-avatars.svg", "utf8"),
-      "image/svg+xml",
-    );
+  it("renders every picker and rail face without external SVG references", async () => {
     const { container } = render(
       <>
         {BOT_AVATAR_IDS.map((id) => (
@@ -21,15 +16,17 @@ describe("bot avatars", () => {
         ))}
       </>,
     );
-    const references = Array.from(container.querySelectorAll("use"), (use) =>
-      use.getAttribute("href"),
+    await act(() => vi.dynamicImportSettled());
+    expect(container.querySelectorAll("svg[data-bot-avatar]")).toHaveLength(
+      BOT_AVATAR_IDS.length * 2,
     );
-    expect(references).toEqual(
-      BOT_AVATAR_IDS.flatMap((id) => [`./bot-avatars.svg#${id}`, `./bot-avatars.svg#${id}-16`]),
-    );
+    expect(container.querySelector("use, image, [href]")).toBeNull();
     for (const id of BOT_AVATAR_IDS) {
-      for (const drawing of [id, `${id}-16`]) {
-        expect(sprite.getElementById(drawing)?.querySelector("path"), drawing).toBeTruthy();
+      const faces = container.querySelectorAll(`svg[data-bot-avatar="${id}"]`);
+      expect(Array.from(faces, (face) => face.getAttribute("width"))).toEqual(["32", "16"]);
+      for (const face of faces) {
+        expect(face.querySelector("path")?.getAttribute("d"), id).toBeTruthy();
+        expect(face).toHaveAttribute("fill", "currentColor");
       }
     }
   });
@@ -48,7 +45,7 @@ describe("bot avatars", () => {
     for (const face of faces) expect(face.style.color).toContain(`--octant-palette-${color}`);
   });
 
-  it("updates Navigator's shape and color independently without changing the Agents icon", () => {
+  it("updates Navigator's shape and color independently without changing the Agents icon", async () => {
     const tools = (avatar: "kit" | "iris" | null, avatarColor: BotAvatarColor | null) => (
       <NavigatorAvatarContext value={{ avatar, avatarColor }}>
         <DockToolIcon surface="navigator" />
@@ -56,22 +53,23 @@ describe("bot avatars", () => {
       </NavigatorAvatarContext>
     );
     const { container, rerender } = render(tools("kit", "blue"));
-    expect(container.querySelector("use")).toHaveAttribute("href", "./bot-avatars.svg#kit-16");
+    await act(() => vi.dynamicImportSettled());
+    expect(container.querySelector('[data-bot-avatar="kit"] path')).toBeInTheDocument();
     rerender(tools("iris", "blue"));
-    expect(container.querySelector("use")).toHaveAttribute("href", "./bot-avatars.svg#iris-16");
+    expect(container.querySelector('[data-bot-avatar="iris"] path')).toBeInTheDocument();
     expect(container.querySelector("svg")?.style.color).toContain("--octant-palette-blue");
     expect(container.querySelector<SVGSVGElement>(".octant-icon-bot")?.style.color).toBe("");
     rerender(tools("iris", null));
     expect(container.querySelector("[data-avatar-color]")).toBeNull();
     expect(container.querySelector("svg")?.style.color).toBe("");
-    expect(container.querySelector("use")).toHaveAttribute("href", "./bot-avatars.svg#iris-16");
+    expect(container.querySelector('[data-bot-avatar="iris"] path')).toBeInTheDocument();
     rerender(tools(null, "pink"));
     expect(container.querySelector(".octant-icon-bot-sparkle")).toHaveAttribute(
       "data-avatar-color",
       "pink",
     );
     expect(container.querySelector("svg")?.style.color).toContain("--octant-palette-pink");
-    expect(container.querySelector("use")).toBeNull();
+    expect(container.querySelector("[data-bot-avatar]")).toBeNull();
     rerender(tools(null, null));
     expect(container.querySelector("svg")?.style.color).toBe("");
   });

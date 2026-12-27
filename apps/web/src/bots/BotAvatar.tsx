@@ -1,17 +1,20 @@
-import { BOT_AVATAR_IDS, type NavigatorAssistantSettings } from "@octant/contracts";
+import type { NavigatorAssistantSettings } from "@octant/contracts";
 import { createContext, useContext, type ComponentProps } from "react";
+import { lazyOr } from "../lib/lazyOr";
 import { BotSparkle, type IconComponent } from "../ui/icons";
-
-export const BOT_AVATARS = BOT_AVATAR_IDS.map((id) => ({
-  id,
-  name: id.charAt(0).toUpperCase() + id.slice(1),
-}));
+import type { AvatarArtProps } from "./BotAvatarArt";
 
 type AvatarChoice = Pick<NavigatorAssistantSettings, "avatar" | "avatarColor">;
 
 export const NavigatorAvatarContext = createContext<AvatarChoice | undefined>(undefined);
 
-/** Menus, the conversation and the rail all follow the same host setting. */
+// The default Robot needs no artwork download. Settings loads the whole
+// collection together so the picker can show every face immediately.
+const LazyAvatarArt = lazyOr<AvatarArtProps>(
+  async () => (await import("./BotAvatarArt")).BotAvatarArt,
+  ({ avatar: _avatar, large: _large, ...props }) => <BotSparkle {...props} />,
+);
+
 export const NavigatorAvatar: IconComponent = (props) => {
   const { avatar, avatarColor } = useContext(NavigatorAvatarContext) ?? {};
   return <BotAvatar {...props} avatar={avatar} avatarColor={avatarColor} />;
@@ -19,16 +22,15 @@ export const NavigatorAvatar: IconComponent = (props) => {
 
 type BotAvatarProps = ComponentProps<typeof BotSparkle> &
   AvatarChoice & {
-    /** The picker shows the full artwork. Controls use the drawing fitted to 16px. */
     readonly large?: boolean;
+    readonly artwork?: typeof LazyAvatarArt;
   };
 
 export function BotAvatar({
   avatar,
   avatarColor,
   large,
-  size: _size,
-  weight: _weight,
+  artwork: Artwork = LazyAvatarArt,
   ...props
 }: BotAvatarProps) {
   // A chosen hue belongs to the face alone, even in Mono. Automatic follows
@@ -41,22 +43,18 @@ export function BotAvatar({
           "data-avatar-color": avatarColor,
           style: { ...props.style, color: `var(--octant-palette-${avatarColor}, currentColor)` },
         };
-  if (avatar == null && !large) return <BotSparkle {...faceProps} />;
-  const edge = large ? 32 : 16;
+  if (avatar != null) return <Artwork {...faceProps} avatar={avatar} large={large === true} />;
+  if (!large) return <BotSparkle {...faceProps} />;
   return (
     <svg
-      aria-hidden={props["aria-label"] === undefined && props["aria-labelledby"] === undefined}
+      aria-hidden="true"
       {...faceProps}
-      width={edge}
-      height={edge}
+      width={32}
+      height={32}
       viewBox="0 0 16 16"
       focusable="false"
     >
-      {avatar == null ? (
-        <BotSparkle />
-      ) : (
-        <use href={`./bot-avatars.svg#${avatar}${large ? "" : "-16"}`} />
-      )}
+      <BotSparkle />
     </svg>
   );
 }
