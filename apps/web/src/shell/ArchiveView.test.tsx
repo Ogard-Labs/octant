@@ -136,7 +136,7 @@ describe("ArchiveView", () => {
     expect(
       screen.getByText(/Threads you archive are kept here.*Restore brings one back/),
     ).toBeVisible();
-    expect(screen.queryByLabelText("Filter archive by Project")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Filter/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
   });
 
@@ -150,7 +150,7 @@ describe("ArchiveView", () => {
     );
 
     expect(screen.getByRole("status", { name: "Loading archive" })).toBeInTheDocument();
-    expect(screen.queryByLabelText("Filter archive by Project")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Filter/ })).not.toBeInTheDocument();
     expect(screen.queryByText("Nothing archived")).not.toBeInTheDocument();
   });
 
