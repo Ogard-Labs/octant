@@ -302,11 +302,11 @@ signature is zeros, the signature holds with the row's writing key, it
   the locked files between them. Each names the one before it, so one that they pass
   over was signed later, or whoever set the end was not given it. It does not count, not
   even where this computer had read it.
-- **What a key file says of the one before it adds, and takes nothing else away.** It may
-  give any file, as only its own computer stands behind that. When it gives one from
-  before another key file that is there, it leads to none. When what it gives is a locked
-  file, or one that a note says was deleted, that one and what came before it count as
-  they would have.
+- **Beyond that, what a key file says of the one before it only adds.** It may give any
+  file, as only its own computer stands behind that. When it gives a locked file, or one
+  that a note says was deleted, that one and what came before it count as they would
+  have. When it gives one from further back than another key file that is there,
+  whoever sets an end names that other one, so that the end leads to it all the same.
 - **Where nothing leads back past a place, they name one file more:** the last one
   before it, with its newest key file. So a file that was lost by then, or one that
   names another before it than what was there, takes nothing along that whoever says so
@@ -358,8 +358,10 @@ show.
 - Two different files with the same row and number, both signed, mean that the writing
   key was copied. So does a file that names another before it than the one that is
   there. The computer keeps what it had read of that row and what that leads back to,
-  takes no more from it and says to take that computer off. Only the files of the row
-  itself show this, never what somebody else says of them.
+  takes no more from it and says to take that computer off. When it is handed another
+  than the one that was there before something it had read already, it leaves that out,
+  says that the place is missing and goes on. Only the files of the row itself show
+  this, never what somebody else says of them.
 - **What does not show:** a change that nobody this computer hears from has seen. If the
   computer that wrote it is silent, or the service keeps two computers wholly apart,
   only the service knows. The signed list has the same limit. Settings says when each
@@ -698,7 +700,8 @@ it none either.
   that another had read. The same goes before an end, where the file after a place was
   lost in a restore, or where this computer has not been given the key to it. One of
   theirs that somebody had read may take the place of a real one there, until the next
-  one can be read. It cannot take the place of a key file that the end leads back to.
+  one can be read. A key file of theirs cannot, where the end leads back to another or
+  past that place.
 - **What an artifact quotes can move its size.** Someone who can both put text into an
   artifact and see its size learns a little by trying. Fixed steps and one size for each
   version keep that slow.
