@@ -1,15 +1,18 @@
 import { AskStackContext } from "../surfaces/AskSlot";
 import { useContext, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, StyleSheet } from "react-native";
+import { Platform, Pressable, StyleSheet } from "react-native";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { space, typography, useTheme } from "../../design-system";
 import { BAR_TEXT_SCALE } from "../navigation/stageBar";
 import { formatScreenshotSafeLabel } from "../security/screenshotSafeLabel";
 import { Icon } from "../ui/Icon";
+import { LiquidGlassSurface } from "../ui/LiquidGlassSurface";
 import { Text } from "../ui/Text";
 import { t } from "../language/translate";
 
-export const NEXT_THREAD_HEIGHT = 44;
+const NEXT_THREAD_HEIGHT = 44;
+/** The same way on among a phone bar's own actions. */
+export const NEXT_THREAD_ACTION = "mobile-thread-next-open";
 
 /**
  * Whether the thread's ask was just answered: its computer reported a wait a
@@ -36,17 +39,66 @@ export function useJustAnswered(row: MobileInboxRow | undefined): boolean {
   return answered;
 }
 
-/** The next thread that needs the person, in the thread's own bar, never in a card. */
-export function NextThreadBar(props: {
+/**
+ * The next thread that needs the person, as one word at the end of the stage's
+ * title row. It took a line of its own over every thread, whether or not the
+ * person had just answered; only then does it name where it leads.
+ */
+export function NextThreadButton(props: {
   readonly next: MobileInboxRow;
   readonly answered: boolean;
-  readonly inline?: boolean;
-  /** Floating over the stage's list, which keeps one height clear for it. */
-  readonly onStage?: boolean;
   readonly onOpen: () => void;
 }) {
   const { colors } = useTheme();
-  const styles = useMemo(
+  const title = formatScreenshotSafeLabel(props.next.title);
+  return (
+    <LiquidGlassSurface interactive radius={BUTTON_HEIGHT / 2}>
+      <Pressable
+        accessibilityLabel={props.answered ? t`Answered. Next: ${title}` : t`Next: ${title}`}
+        accessibilityRole="button"
+        onPress={props.onOpen}
+        style={({ pressed }) => [styles.button, pressed ? styles.pressed : null]}
+        testID="mobile-thread-next"
+      >
+        <Text
+          maxFontSizeMultiplier={BAR_TEXT_SCALE}
+          numberOfLines={1}
+          style={[styles.word, { color: colors.textPrimary }]}
+        >
+          {props.answered ? t`Next: ${title}` : t("Next")}
+        </Text>
+        <Icon color={colors.accent} name="arrow-forward" size={15} />
+      </Pressable>
+    </LiquidGlassSurface>
+  );
+}
+
+// As tall as the round button at the row's other end, and as a finger needs.
+const BUTTON_HEIGHT = Platform.OS === "android" ? 48 : 44;
+
+const styles = StyleSheet.create({
+  button: {
+    minHeight: BUTTON_HEIGHT,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 14,
+  },
+  pressed: { opacity: 0.6 },
+  word: { maxWidth: 220, fontSize: typography.detail.fontSize, fontWeight: "500" },
+});
+
+/**
+ * The same way on under a phone's bar, for the moment after an answer. At any
+ * other time it is in the bar's own buttons, or its menu where they have no
+ * room beside the title.
+ */
+export function NextThreadBar(props: {
+  readonly next: MobileInboxRow;
+  readonly onOpen: () => void;
+}) {
+  const { colors } = useTheme();
+  const barStyles = useMemo(
     () =>
       StyleSheet.create({
         bar: {
@@ -58,7 +110,6 @@ export function NextThreadBar(props: {
           borderBottomWidth: StyleSheet.hairlineWidth,
           borderBottomColor: colors.hairline,
         },
-        inline: { flex: 1, paddingHorizontal: 0, borderBottomWidth: 0 },
         pressed: { backgroundColor: colors.controlHover },
         text: {
           flex: 1,
@@ -70,24 +121,16 @@ export function NextThreadBar(props: {
     [colors],
   );
   const title = formatScreenshotSafeLabel(props.next.title);
-  const label = props.answered ? t`Answered. Next: ${title}` : t`Next: ${title}`;
+  const label = t`Answered. Next: ${title}`;
   return (
     <Pressable
       accessibilityLabel={label}
       accessibilityRole="button"
       onPress={props.onOpen}
-      style={({ pressed }) => [
-        styles.bar,
-        props.inline ? styles.inline : null,
-        pressed ? styles.pressed : null,
-      ]}
+      style={({ pressed }) => [barStyles.bar, pressed ? barStyles.pressed : null]}
       testID="mobile-thread-next"
     >
-      <Text
-        maxFontSizeMultiplier={props.onStage ? BAR_TEXT_SCALE : undefined}
-        numberOfLines={1}
-        style={styles.text}
-      >
+      <Text numberOfLines={1} style={barStyles.text}>
         {label}
       </Text>
       <Icon color={colors.accent} name="arrow-forward" size={16} />

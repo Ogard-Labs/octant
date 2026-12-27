@@ -213,8 +213,9 @@ import { ThreadViewsContext } from "./useThreadViews";
 import { useMobileThreads } from "./MobileThreadsContext";
 import { nextThreadNeedingYou } from "./inboxFilters";
 import {
-  NEXT_THREAD_HEIGHT,
+  NEXT_THREAD_ACTION,
   NextThreadBar,
+  NextThreadButton,
   DecisionReviewHint,
   DecisionReviewBar,
   type DecisionReviewControl,
@@ -2589,16 +2590,13 @@ export function ThreadScreen(props: ThreadScreenProps) {
   }).value;
   const prediction =
     canSuggest && predicted?.scope === predictionScope ? predicted.prediction : undefined;
-  // On the stage the title, Next and Since last visit share one floating
-  // layer. Reserve their expanded height inside the list so folding them never
-  // moves the turn being read.
+  // On the stage the title and Since last visit share one floating layer.
+  // Reserve their expanded height inside the list so folding them never moves
+  // the turn being read.
   const [typing, setTyping] = useState(false);
   const reading = props.stageBar !== undefined && (awayFromEnd || typing || answering) && !fullView;
   const stageBarTopInset = props.stageBar?.topInset ?? 0;
-  const barHeight =
-    props.stageBar === undefined
-      ? 0
-      : stageBarTopInset + STAGE_BAR_HEIGHT + (nextThread === undefined ? 0 : NEXT_THREAD_HEIGHT);
+  const barHeight = props.stageBar === undefined ? 0 : stageBarTopInset + STAGE_BAR_HEIGHT;
   const catchUpHeight = props.stageBar === undefined ? 0 : CATCH_UP_HEIGHT;
   const transcriptTop = barHeight + (showChanges ? catchUpHeight : 0);
   // A turn shown from its start on return lands just before Since last visit
@@ -3055,6 +3053,22 @@ export function ThreadScreen(props: ThreadScreenProps) {
     onPress: () => setDetailsOpen(true),
     testID: "mobile-thread-details-open",
   };
+  // The stage has it at the end of its title; a review has its own way on.
+  const onward: ReadonlyArray<ScreenHeaderAction> =
+    nextThread === undefined ||
+    props.stageBar !== undefined ||
+    props.decisionReview !== undefined ||
+    fullView
+      ? []
+      : [
+          {
+            label: t`Next: ${formatScreenshotSafeLabel(nextThread.title)}`,
+            icon: "arrow-forward",
+            onPress: () => onOpenThread(nextThread),
+            testID: NEXT_THREAD_ACTION,
+            bar: true,
+          },
+        ];
   const everyHeaderAction: ReadonlyArray<ScreenHeaderAction> =
     sideChatSource !== undefined
       ? // The thread it is about has the panes and the rest; beside it, nothing leads back.
@@ -3068,11 +3082,12 @@ export function ThreadScreen(props: ThreadScreenProps) {
               onPress: () => props.onOpenThread(sideChatSource),
               testID: "mobile-side-chat-source",
             },
+            ...onward,
           ]
       : historyOnly || transport === undefined
-        ? []
+        ? onward
         : offlineDemo
-          ? [...moveAndShare.actions, detailsAction]
+          ? [...onward, ...moveAndShare.actions, detailsAction]
           : [
               // What a thread is opened for leads, and stands in the bar itself.
               ...(hasGitCheckout
@@ -3100,6 +3115,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
                       bar: true,
                     },
                   ]),
+              ...onward,
               ...(reopenMarkedThread === undefined ? [] : [reopenMarkedThread]),
               ...(continueOnDesktop === undefined
                 ? []
@@ -3181,6 +3197,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const headerActions = everyHeaderAction.filter(
     (action) =>
       saved.shown === undefined ||
+      action.testID === NEXT_THREAD_ACTION ||
       (action.testID === "mobile-thread-pull-request-open" &&
         props.onOpenPullRequest !== undefined &&
         selected.pullRequests?.projectId !== undefined &&
@@ -3200,15 +3217,15 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const queueSummary = queueSummaryWords(queue, MOBILE_COPY.queueSteering);
   const next = fullView ? null : props.decisionReview ? (
     <DecisionReviewBar {...props.decisionReview} />
-  ) : nextThread === undefined ? null : (
-    <NextThreadBar
+  ) : nextThread === undefined ? null : props.stageBar !== undefined ? (
+    <NextThreadButton
       answered={justAnswered}
-      inline={reading}
       next={nextThread}
       onOpen={() => onOpenThread(nextThread)}
-      onStage={props.stageBar !== undefined}
     />
-  );
+  ) : justAnswered ? (
+    <NextThreadBar next={nextThread} onOpen={() => onOpenThread(nextThread)} />
+  ) : null;
   const catchUp = showChanges ? (
     <ThreadCatchUp
       changes={changes}
