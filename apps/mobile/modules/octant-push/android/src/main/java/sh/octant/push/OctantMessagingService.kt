@@ -32,8 +32,7 @@ class OctantMessagingService : FirebaseMessagingService() {
       return
     }
     val fields = SealedPushText.fields(data) { NotificationKeyVault(this).keys() }
-    val hostId = fields?.get("hostId")
-    if (hostId != null && forgotten.contains(hostId)) return
+    if (SealedPushText.isFromRemoved(fields, forgotten)) return
     post(this, fields?.let { DirectNotificationParser.parse(it, forgotten) })
   }
 

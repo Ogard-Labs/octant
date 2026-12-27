@@ -31,29 +31,55 @@ class NotificationKeyVault(context: Context) {
   fun publicKey(hostId: String, deviceId: String): String? {
     val existing = decode(hostId, preferences.getString(entry(hostId), null))
     if (existing != null && existing.deviceId == deviceId) {
+      // In use again, so it no longer goes with a removal from earlier.
+      if (!preferences.edit().remove(removed(hostId)).commit()) return null
       return Base64Url.encode(X25519.publicKey(existing.privateKey))
     }
     val privateKey = ByteArray(X25519.KEY_BYTES).also { SecureRandom().nextBytes(it) }
     val sealed = encrypt("$deviceId\n${Base64Url.encode(privateKey)}") ?: return null
     // Committed before returning, so a key the computer is told about is never lost.
-    if (!preferences.edit().putString(entry(hostId), sealed).commit()) return null
+    val written = preferences.edit().putString(entry(hostId), sealed).remove(removed(hostId)).commit()
+    if (!written) return null
     return Base64Url.encode(X25519.publicKey(privateKey))
   }
 
   /** Every held key, for the receiver: a sealed alert does not name its computer. */
-  fun keys(): List<NotificationKey> =
-    preferences.all.mapNotNull { (name, value) ->
-      if (name.startsWith(ENTRY_PREFIX) && value is String) {
-        decode(name.removePrefix(ENTRY_PREFIX), value)
-      } else {
-        null
+  fun keys(): List<NotificationKey> {
+    val stored = preferences.all
+    val now = System.currentTimeMillis()
+    val spent =
+      stored.mapNotNull { (name, value) ->
+        if (name.startsWith(REMOVED_PREFIX) && value is Long && (now < value || now - value > LATE_MS)) {
+          name.removePrefix(REMOVED_PREFIX)
+        } else {
+          null
+        }
       }
+    if (spent.isNotEmpty()) {
+      val edit = preferences.edit()
+      for (hostId in spent) edit.remove(entry(hostId)).remove(removed(hostId))
+      edit.apply()
     }
+    return stored.mapNotNull { (name, value) ->
+      val hostId = name.removePrefix(ENTRY_PREFIX)
+      if (name.startsWith(ENTRY_PREFIX) && value is String && hostId !in spent) decode(hostId, value) else null
+    }
+  }
 
-  /** Whether no key for the computer is left. */
-  fun forget(hostId: String): Boolean = preferences.edit().remove(entry(hostId)).commit()
+  /**
+   * Notes that the computer was removed. A sealed alert does not say who it is
+   * from, so without the key a late one could only show the placeholder. The
+   * key is kept for as long as Google can hold such an alert, to recognise it
+   * and drop it, and then goes.
+   */
+  fun forget(hostId: String): Boolean {
+    if (!preferences.contains(entry(hostId))) return true
+    return preferences.edit().putLong(removed(hostId), System.currentTimeMillis()).commit()
+  }
 
   private fun entry(hostId: String) = ENTRY_PREFIX + hostId
+
+  private fun removed(hostId: String) = REMOVED_PREFIX + hostId
 
   private fun decode(hostId: String, stored: String?): NotificationKey? {
     if (stored == null) return null
@@ -116,6 +142,9 @@ class NotificationKeyVault(context: Context) {
   private companion object {
     const val PREFERENCES = "octant_push_keys"
     const val ENTRY_PREFIX = "host."
+    const val REMOVED_PREFIX = "removed."
+    /** Google holds an undelivered message for at most four weeks. */
+    const val LATE_MS = 28L * 24 * 60 * 60 * 1000
     const val ANDROID_KEYSTORE = "AndroidKeyStore"
     const val KEY_ALIAS = "octant-push-key-wrap"
     const val TRANSFORMATION = "AES/GCM/NoPadding"

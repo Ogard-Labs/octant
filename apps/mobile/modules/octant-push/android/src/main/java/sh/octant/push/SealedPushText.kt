@@ -41,6 +41,10 @@ object SealedPushText {
     return null
   }
 
+  /** Whether an alert is from a computer removed from this phone, so nothing is shown for it. */
+  fun isFromRemoved(fields: Map<String, String>?, forgotten: Set<String>): Boolean =
+    fields?.get("hostId")?.let(forgotten::contains) == true
+
   /** The opened JSON as the strings a direct message would have carried. */
   private fun directFields(json: String, key: NotificationKey): Map<String, String>? {
     val opened = MinimalJson.parse(json) as? Map<*, *> ?: return null

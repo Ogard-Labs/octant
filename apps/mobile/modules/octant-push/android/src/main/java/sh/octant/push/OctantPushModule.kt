@@ -110,8 +110,8 @@ class OctantPushModule : Module() {
     }
 
     // Removes delivered alerts and ongoing live-status notifications for one
-    // computer, deletes the key it sealed alerts to, and marks it forgotten so
-    // late messages from it are dropped.
+    // computer and marks it forgotten, so late messages from it are dropped.
+    // The key it sealed alerts to stays until none can be on its way.
     AsyncFunction("forgetHost") { hostId: String ->
       val forgotten = OctantForgottenHosts.forget(context, hostId)
       val keyForgotten = NotificationKeyVault(context).forget(hostId)

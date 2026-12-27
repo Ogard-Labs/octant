@@ -67,9 +67,11 @@ fun main() {
       // What the messaging service does with a message, up to the notification it posts.
       val data = (entry["data"] as Map<*, *>).entries.associate { (it.key as String) to (it.value as String) }
       val forgotten = (entry["forgottenHosts"] as List<*>).map { it as String }.toSet()
-      val parsed =
-        SealedPushText.fields(data, keys)?.let { DirectNotificationParser.parse(it, forgotten) }
-      if (parsed == null) {
+      val fields = SealedPushText.fields(data, keys)
+      val parsed = fields?.let { DirectNotificationParser.parse(it, forgotten) }
+      if (SealedPushText.isFromRemoved(fields, forgotten)) {
+        json(mapOf("status" to "dropped", "keysRead" to keysRead))
+      } else if (parsed == null) {
         json(mapOf("status" to "placeholder", "keysRead" to keysRead))
       } else {
         json(

@@ -148,6 +148,8 @@ interface Case {
   readonly keys?: ReadonlyArray<HeldKey>;
   readonly forgottenHosts?: ReadonlyArray<string>;
   readonly shown: Readonly<Record<string, unknown>>;
+  /** What Android does instead: it decides whether to show an alert at all, which an iPhone cannot. */
+  readonly onAndroid?: Readonly<Record<string, unknown>>;
 }
 
 const sealedWaiting = seal(waiting);
@@ -237,6 +239,7 @@ const cases: ReadonlyArray<Case> = [
     alert: sealedWaiting,
     forgottenHosts: [studio],
     shown: placeholder,
+    onAndroid: { status: "dropped" },
   },
   ...(
     [
@@ -278,6 +281,7 @@ function expectPhoneOpens(
   command: string,
   args: ReadonlyArray<string>,
   payloads: ReadonlyArray<object>,
+  shownFor: (entry: Case) => Readonly<Record<string, unknown>> = ({ shown }) => shown,
 ) {
   const answer = JSON.parse(
     execFileSync(command, [...args], {
@@ -293,7 +297,7 @@ function expectPhoneOpens(
   // The key the phone registers is the public half of the one it keeps.
   expect(answer.publicKeys).toEqual([studioKeys.textKey, laptopKeys.textKey]);
   expect(cases.map(({ name }, index) => ({ name, shown: answer.results[index] }))).toMatchObject(
-    cases.map(({ name, shown }) => ({ name, shown })),
+    cases.map((entry) => ({ name: entry.name, shown: shownFor(entry) })),
   );
 }
 
@@ -371,6 +375,7 @@ describe("an alert this computer sealed, on the phone", () => {
           ),
           ...held(entry),
         })),
+        ({ onAndroid, shown }) => onAndroid ?? shown,
       );
     },
     COMPILE_TIMEOUT_MS,
