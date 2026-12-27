@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { contrastRatio, parseHexColor } from "./color";
+import { contrastRatio, hexToOklch, parseHexColor } from "./color";
+import { paintedRoles, workspaceSurfaces } from "./contrast";
 import { CHART_SCALE_ROLE_IDS } from "./chartScales";
 import {
   DEFAULT_DARK_TOKENS,
@@ -28,55 +29,63 @@ function mixed(a: string, share: number, b: string): string {
 }
 
 describe("built-in theme preset catalog", () => {
-  it("publishes System, Light, Dark, Octant, and the tinted presets", () => {
+  it("publishes defaults, grouped black and neutral presets, and hue-sorted colour presets", () => {
     expect(BUILT_IN_THEME_PRESET_IDS).toEqual([
       "system",
       "light",
       "dark",
-      "octant",
-      "moss",
-      "lagoon",
-      "harbor",
-      "iris",
-      "rose",
-      "ember",
+      "monolith",
       "ink",
-      "coral",
-      "clay",
-      "sand",
-      "olive",
-      "mint",
-      "sky",
-      "slate",
-      "plum",
-      "ash",
       "obsidian",
       "onyx",
+      "carbon",
+      "slate",
+      "ash",
+      "crimson",
+      "coral",
+      "clay",
+      "ember",
+      "octant",
+      "sand",
+      "olive",
+      "moss",
+      "mint",
+      "lagoon",
+      "sky",
+      "harbor",
+      "cobalt",
+      "iris",
+      "plum",
+      "rose",
     ]);
     expect(THEME_PRESETS.map((preset) => preset.id)).toEqual(BUILT_IN_THEME_PRESET_IDS);
     expect(THEME_PRESETS.map((preset) => preset.displayName)).toEqual([
       "System",
       "Light",
       "Dark",
-      "Brass",
-      "Moss",
-      "Lagoon",
-      "Harbor",
-      "Iris",
-      "Rose",
-      "Ember",
+      "Monolith",
       "Ink",
-      "Coral",
-      "Clay",
-      "Sand",
-      "Olive",
-      "Mint",
-      "Sky",
-      "Slate",
-      "Plum",
-      "Ash",
       "Obsidian",
       "Onyx",
+      "Carbon",
+      "Slate",
+      "Ash",
+      "Crimson",
+      "Coral",
+      "Clay",
+      "Ember",
+      "Brass",
+      "Sand",
+      "Olive",
+      "Moss",
+      "Mint",
+      "Lagoon",
+      "Sky",
+      "Harbor",
+      "Cobalt",
+      "Iris",
+      "Plum",
+      "Rose",
     ]);
   });
 
@@ -199,35 +208,93 @@ describe("built-in theme preset catalog", () => {
     ).toEqual(BUILT_IN_THEME_PRESET_IDS);
   });
 
-  it("colours every tinted preset's accent and the default carries the blue accent", () => {
+  it("groups OLED black presets together, keeps neutral accents monochrome, and preserves vivid chromatic contrast", () => {
+    const monochrome = new Set(["monolith", "carbon"]);
+    const oled = ["monolith", "ink", "obsidian", "onyx"] as const;
     const tinted = THEME_PRESETS.filter(
       (preset) => !["system", "light", "dark", "octant"].includes(preset.id),
     );
-    expect(tinted).toHaveLength(18);
+    expect(tinted).toHaveLength(22);
     for (const preset of tinted) {
       for (const mode of ["light", "dark"] as const) {
         const tokens = preset.tokens[mode]!;
         const accent = parseHexColor(tokens.accent!);
         const spread =
           Math.max(accent.r, accent.g, accent.b) - Math.min(accent.r, accent.g, accent.b);
-        // A tinted accent has hue; a grey has none. Ash and Slate are the
-        // quiet ones and carry only a little.
-        expect(spread).toBeGreaterThan(["ash", "slate"].includes(preset.id) ? 8 : 40);
+        if (monochrome.has(preset.id)) {
+          expect(spread, `${preset.id} ${mode}`).toBeLessThanOrEqual(8);
+        } else {
+          // A tinted accent has hue; Ash and Slate are the quiet stones and carry less.
+          expect(spread, `${preset.id} ${mode}`).toBeGreaterThan(
+            ["ash", "slate"].includes(preset.id) ? 8 : 40,
+          );
+        }
         expect(validateThemePreset(preset).valid).toBe(true);
       }
     }
-    // The system preset carries the colour default accent (blue) now.
+    // The system preset carries the colour default accent (blue).
     const system = getThemePreset("system")!;
     const blue = parseHexColor(system.tokens.dark!.accent!);
     expect(Math.max(blue.r, blue.g, blue.b) - Math.min(blue.r, blue.g, blue.b)).toBeGreaterThan(40);
-    // The OLED presets' page is exactly black: those pixels switch off.
-    for (const id of ["ink", "obsidian", "onyx"]) {
+    // The OLED presets sit together and switch off sidebar/chrome pixels in dark mode.
+    for (const id of oled) {
       const dark = getThemePreset(id)!.tokens.dark!;
       expect(dark["app-background"]).toBe("#000000");
       expect(dark.chrome).toBe("#000000");
       expect(dark.sidebar).toBe("#000000");
     }
     expect(getThemePreset("moss")!.tokens.dark!["app-background"]).not.toBe("#000000");
+  });
+
+  it("clears UI accent contrast and avoids silent painted-role rewrites across every preset", () => {
+    const nonOledTinted = new Set([
+      "slate",
+      "ash",
+      "crimson",
+      "coral",
+      "clay",
+      "ember",
+      "octant",
+      "sand",
+      "olive",
+      "moss",
+      "mint",
+      "lagoon",
+      "sky",
+      "harbor",
+      "cobalt",
+      "iris",
+      "plum",
+      "rose",
+    ]);
+    for (const preset of THEME_PRESETS) {
+      for (const mode of preset.supportedModes) {
+        const tokens = preset.tokens[mode]!;
+        expect(
+          contrastRatio(tokens.accent!, tokens.workspace!),
+          `${preset.id} ${mode} accent on workspace`,
+        ).toBeGreaterThanOrEqual(3);
+        const surfaces = workspaceSurfaces(tokens, mode);
+        const painted = paintedRoles(tokens, surfaces, mode);
+        for (const role of [
+          "sidebar",
+          "text-secondary",
+          "text-muted",
+          "accent-text",
+          "success-text",
+          "danger-text",
+          "warning-text",
+        ]) {
+          expect(painted[role], `${preset.id} ${mode} ${role}`).toBe(tokens[role]);
+        }
+        if (mode === "light" && nonOledTinted.has(preset.id)) {
+          expect(
+            hexToOklch(tokens.workspace!).c,
+            `${preset.id} light workspace should retain tint`,
+          ).toBeGreaterThan(0.0005);
+        }
+      }
+    }
   });
 
   it("omits retired presets and falls back to the default tokens when their ids are stored", () => {

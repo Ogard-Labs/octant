@@ -218,16 +218,16 @@ describe("the Appearance page", () => {
     );
     expect(shownThemes(host)).toHaveLength(12);
     expect(find("mobile-appearance-preset-system-check")).not.toBeNull();
-    expect(find("mobile-appearance-preset-ink")).toBeNull();
+    expect(find("mobile-appearance-preset-carbon")).toBeNull();
 
-    await press("mobile-appearance-themes-all", "mobile-appearance-preset-ink");
-    expect(shownThemes(host).length).toBeGreaterThanOrEqual(42);
-    expect(state.setThemePresetId).toHaveBeenCalledWith("ink");
+    await press("mobile-appearance-themes-all", "mobile-appearance-preset-carbon");
+    expect(shownThemes(host).length).toBe(29);
+    expect(state.setThemePresetId).toHaveBeenCalledWith("carbon");
   });
 
   it("keeps the theme in use in sight when it is not among the first of its kind", () => {
-    const { find } = renderPanel({ preferences: { themePresetId: "ink" } });
-    expect(find("mobile-appearance-preset-ink-check")).not.toBeNull();
+    const { find } = renderPanel({ preferences: { themePresetId: "carbon" } });
+    expect(find("mobile-appearance-preset-carbon-check")).not.toBeNull();
   });
 
   it("hides the phone's own themes while it follows a paired computer's palette", () => {

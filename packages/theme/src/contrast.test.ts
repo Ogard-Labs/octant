@@ -24,7 +24,7 @@ describe("theme contrast validation", () => {
 });
 
 describe("the colours a window paints", () => {
-  const OLED = new Set(["ink", "obsidian", "onyx"]);
+  const OLED = new Set(["monolith", "ink", "obsidian", "onyx"]);
   const schemes = THEME_PRESETS.flatMap((preset) =>
     (["light", "dark"] as const).map((mode) => {
       const tokens = resolveThemePresetTokens(preset.id, mode);

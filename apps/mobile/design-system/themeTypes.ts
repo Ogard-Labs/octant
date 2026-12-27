@@ -9,30 +9,8 @@ export type SurfaceStylePreference = "glass" | "flat";
 /** Brand accent style: Cobalt colour or pure monochrome ink, matching desktop Settings. */
 export type AccentStylePreference = "colour" | "mono";
 
-/** Rich colorful and monochrome carbon dual-mode presets extending the desktop built-ins locally on mobile. */
-export type MobileExtendedPresetId =
-  | "horizon"
-  | "carbon"
-  | "graphite"
-  | "titanium"
-  | "tungsten"
-  | "basalt"
-  | "monolith"
-  | "cinder"
-  | "jade"
-  | "glacier"
-  | "aurora"
-  | "cobalt"
-  | "crimson"
-  | "amber"
-  | "violet"
-  | "forest"
-  | "marigold"
-  | "sakura"
-  | "turquoise"
-  | "copper"
-  | "nordic"
-  | "matcha";
+/** Mobile-specific dual-mode presets (Graphite and the four signature-ground themes). */
+export type MobileExtendedPresetId = "horizon" | "graphite" | "aurora" | "forest" | "nordic";
 
 /**
  * Dual-mode built-in theme presets available locally on the phone.
