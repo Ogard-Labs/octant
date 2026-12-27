@@ -70,14 +70,40 @@ export interface LibraryRowKeys {
   readonly receives: ConnectSealKey;
 }
 
-export function makeLibraryRowKeys(): LibraryRowKeys {
-  const writes = signerOf(generateKeyPairSync("ed25519").privateKey);
+const secretOf = (key: KeyObject): string =>
+  key.export({ type: "pkcs8", format: "der" }).toString("base64url");
+
+const keyFromSecret = (secret: string | undefined): KeyObject =>
+  createPrivateKey({ key: Buffer.from(secret ?? "", "base64url"), format: "der", type: "pkcs8" });
+
+/** A new row's keys, and the text that their computer keeps them as. Whoever has it can write there. */
+export function makeLibraryRow(): { readonly keys: LibraryRowKeys; readonly secret: string } {
+  const { privateKey } = generateKeyPairSync("ed25519");
+  const writes = signerOf(privateKey);
+  const receives = makeConnectSealKey();
+  return {
+    keys: { row: replicaInstanceIdOf(writes.publicKey), writes, receives },
+    secret: `${secretOf(privateKey)}.${secretOf(receives.privateKey)}`,
+  };
+}
+
+/** Throws where the text is not one that a row's keys were kept as. */
+export function readLibraryRow(secret: string): LibraryRowKeys {
+  const [writing, receiving] = secret.split(".");
+  const writes = signerOf(keyFromSecret(writing));
+  const privateKey = keyFromSecret(receiving);
+  const publicKey = createPublicKey(privateKey.export({ type: "pkcs8", format: "pem" }))
+    .export({ type: "spki", format: "der" })
+    .toString("base64url");
+  if (!isLibraryReceivingKey(publicKey)) throw new Error("The kept library keys cannot be used.");
   return {
     row: replicaInstanceIdOf(writes.publicKey),
     writes,
-    receives: makeConnectSealKey(),
+    receives: { privateKey, publicKey },
   };
 }
+
+export const makeLibraryRowKeys = (): LibraryRowKeys => makeLibraryRow().keys;
 
 /** The first bytes of every P-256 SubjectPublicKeyInfo with a whole point; its 64 bytes follow. */
 const P256_SPKI_PREFIX = Buffer.from(

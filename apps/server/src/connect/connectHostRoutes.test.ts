@@ -1,4 +1,5 @@
 import { decodeWindowId } from "@octant/contracts";
+import { CONNECT_LIBRARY_HOST_ROUTES } from "@octant/contracts/connect-library-host";
 import { CONNECT_HOST_ROUTES } from "@octant/contracts/octant-connect";
 import { describe, expect, it } from "vitest";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
@@ -7,6 +8,7 @@ import { createConnectHostRouteHandler } from "./connectHostRoutes";
 const capability = "A".repeat(43);
 const secret = "desktop-secret";
 const status = { reachable: false } as never;
+const library = { standing: "off" } as never;
 
 function routes(change: { readonly withoutBridge?: boolean } = {}) {
   const asked: unknown[] = [];
@@ -37,6 +39,13 @@ function routes(change: { readonly withoutBridge?: boolean } = {}) {
       addComputer: async (request) => {
         asked.push(request);
         return { status: "refused", kind: "offline" };
+      },
+    },
+    library: {
+      status: () => library,
+      command: async (command) => {
+        asked.push(command);
+        return { status: "ok", library };
       },
     },
   });
@@ -79,7 +88,10 @@ describe("Octant Connect routes on this computer", () => {
     await ask(CONNECT_HOST_ROUTES.open, wanted);
     const add = { hostId: wanted.hostId, devicePublicKey: "A".repeat(124) };
     await ask(CONNECT_HOST_ROUTES.addComputer, add);
-    expect(asked).toEqual([command, address, wanted, add]);
+    const turnOn = { kind: "turn-on", send: "new" };
+    expect(await (await ask(CONNECT_LIBRARY_HOST_ROUTES.status))?.json()).toEqual(library);
+    expect((await ask(CONNECT_LIBRARY_HOST_ROUTES.command, turnOn))?.status).toBe(200);
+    expect(asked).toEqual([command, address, wanted, add, turnOn]);
     expect(await ask("/api/desktop/other")).toBeUndefined();
   });
 
@@ -98,6 +110,11 @@ describe("Octant Connect routes on this computer", () => {
     expect((await routes({ withoutBridge: true }).ask(path, command))?.status).toBe(503);
     expect((await ask(path, { kind: "reach", reachable: "yes" }))?.status).toBe(400);
     expect((await ask(path, { ...command, extra: 1 }))?.status).toBe(400);
+    const { command: library } = CONNECT_LIBRARY_HOST_ROUTES;
+    const off = { kind: "turn-off" };
+    expect((await ask(library, off, { origin: "http://127.0.0.1:4100" }))?.status).toBe(401);
+    expect((await ask(library, off, {}, "http://100.101.102.103:4100"))?.status).toBe(401);
+    expect((await ask(library, { kind: "turn-on" }))?.status).toBe(400);
     expect((await ask(`${CONNECT_HOST_ROUTES.status}?x=1`))?.status).toBe(400);
     expect((await ask(path, { kind: "x".repeat(70_000) }))?.status).toBe(413);
     expect(asked).toEqual([]);

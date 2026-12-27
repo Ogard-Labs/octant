@@ -22,7 +22,13 @@ import {
 import { connectAddressFromTyped } from "@octant/domain";
 import { PUBLIC_OCTANT_CONNECT } from "@octant/domain/public-octant-connect";
 import { Schema } from "effect";
-import { failureMessage, type OpenedLocalControlSession } from "./localControl";
+import {
+  resolveConnectLibraryCliCommand,
+  runConnectLibraryCliCommand,
+  type ConnectLibraryCliCommand,
+} from "./connectLibraryCommand";
+import { read, saysYes, send, type Fail, type Say } from "./connectSession";
+import type { OpenedLocalControlSession } from "./localControl";
 
 export type ConnectCliCommand =
   | {
@@ -42,7 +48,8 @@ export type ConnectCliCommand =
   | { readonly action: "reach"; readonly reachable: boolean }
   /** `code` is the one the new device shows; without it, a terminal is asked. */
   | { readonly action: "accept"; readonly code?: string }
-  | { readonly action: "decline" | "put-back" | "start-over" | "sign-out" };
+  | { readonly action: "decline" | "put-back" | "start-over" | "sign-out" }
+  | { readonly action: "library"; readonly library: ConnectLibraryCliCommand };
 
 /**
  * `octant connect`: a person signs this computer in to their own Octant
@@ -103,6 +110,10 @@ export function resolveConnectCliCommand(
       const code = connectJoinCodeFrom(target);
       return code === undefined ? undefined : { action, code };
     }
+    case "library": {
+      const library = resolveConnectLibraryCliCommand(target, flags);
+      return library === undefined ? undefined : { action, library };
+    }
     case "decline":
     case "put-back":
     case "start-over":
@@ -127,12 +138,10 @@ export interface RunConnectCliCommandInput {
   readonly ask: ((question: string) => Promise<string | undefined>) | undefined;
   /** Waits before it looks again; tests pass an instant one. */
   readonly pause?: () => Promise<void>;
-  readonly stdout: { readonly write: (chunk: string) => unknown };
+  /** `isTTY` where a person reads it, and not a file or another command. */
+  readonly stdout: { readonly write: (chunk: string) => unknown; readonly isTTY?: boolean };
   readonly stderr: { readonly write: (chunk: string) => unknown };
 }
-
-type Say = (line: string) => void;
-type Fail = (line: string) => number;
 
 export async function runConnectCliCommand(input: RunConnectCliCommandInput): Promise<number> {
   const { command, commandName } = input;
@@ -189,6 +198,8 @@ export async function runConnectCliCommand(input: RunConnectCliCommandInput): Pr
       }
       case "accept":
         return await accept(input, command.code, say, fail);
+      case "library":
+        return await runConnectLibraryCliCommand(input, command.library, say, fail);
       case "decline":
         return await decline(input, say, fail);
       case "start-over": {
@@ -359,9 +370,6 @@ const askedAgo = ({ askedAt }: ConnectHostAsking): string => connectAskedAgo(ask
 /** Who asks, without the code: that is read off its own screen, never told by this computer. */
 const askingText = (asking: ConnectHostAsking): string =>
   `A new ${asking.name} asks to be accepted, asked ${askedAgo(asking)}.`;
-
-const saysYes = (answer: string | undefined): boolean =>
-  ["y", "yes"].includes(answer?.trim().toLowerCase() ?? "");
 
 /** Shows this computer's code, and asks what only its person can answer until it is accepted. */
 async function waitToBeAccepted(
@@ -535,29 +543,6 @@ async function signIn(
     const words = connectCodeRefusalWords(kind, signIn);
     if (kind !== "code-refused" || (connect.signIn?.triesLeft ?? 0) === 0) return fail(words);
     say(words);
-  }
-}
-
-async function send(session: OpenedLocalControlSession, path: string, body?: unknown) {
-  const response = await session.send(
-    body === undefined ? { path, method: "GET" } : { path, method: "POST", body },
-  );
-  if (response.status === 200) return response.body;
-  if (response.status === 404) {
-    throw new Error("The Octant running here has no Octant Connect. Update it and try again.");
-  }
-  if (response.status === 400) throw new Error(OTHER_VERSION);
-  throw new Error(failureMessage(response, "Octant could not do that right now."));
-}
-
-/** An Octant that was updated goes on running as it was until it is restarted. */
-const OTHER_VERSION = "This command and the running Octant are different versions. Restart Octant.";
-
-function read<A>(decode: (value: unknown) => A, value: unknown): A {
-  try {
-    return decode(value);
-  } catch {
-    throw new Error(OTHER_VERSION);
   }
 }
 

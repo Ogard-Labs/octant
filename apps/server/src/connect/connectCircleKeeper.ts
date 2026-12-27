@@ -16,6 +16,7 @@ import type {
 } from "@octant/contracts";
 import { decodeUtcTimestamp, type UtcTimestamp } from "@octant/contracts";
 import {
+  CONNECT_CIRCLE_MAX_ENTRIES,
   CONNECT_CIRCLE_ROUTES,
   decodeConnectCircleState,
   type ConnectCircleEntry,
@@ -63,7 +64,7 @@ export interface ConnectComputerIdentity {
 
 /** What it keeps between runs; a change names only what it changes. */
 export type ConnectCircleKept = Partial<
-  Pick<ConnectHostState, "circle" | "joining" | "shown" | "other">
+  Pick<ConnectHostState, "circle" | "joining" | "shown" | "other" | "matched">
 >;
 
 export interface ConnectCircleKeeperOptions {
@@ -267,22 +268,37 @@ export class ConnectCircleKeeper {
       this.#wrong = [...this.#wrong, now];
       return { refusal: unread ?? "wrong-code" };
     }
-    const { computer, joinId, name } = asked.shown;
+    const { joinId } = asked.shown;
     const key = publicKeyFingerprint(asked.member.publicKey);
     for (let turn = 0; ; turn += 1) {
       const held = await this.held();
       // Let in before, on another computer just now, or here by a write whose answer was lost.
-      if (held?.members.has(key) === true) return { accepted: { name, computer } };
+      if (held?.members.has(key) === true) return this.#letItIn(held, asked);
       const asking = this.#asksWith(code).find(({ shown }) => shown.joinId === joinId);
       if (asking === undefined) return { refusal: "not-found" };
       if (held !== undefined && connectCircleIsFull(held)) return { refusal: "list-full" };
       const refusal = await this.#sign([{ kind: "accept", member: asking.member }]);
       // What is done after it was written may fail by itself; being on the list is what counts.
-      if ((await this.held())?.members.has(key) === true) return { accepted: { name, computer } };
+      const after = await this.held();
+      if (after?.members.has(key) === true) return this.#letItIn(after, asked);
       // Another computer may have signed something in between; then once more, on top of it.
       if (refusal !== "circle-changed" || turn > 0) return { refusal: refusal ?? "circle-changed" };
       await this.#look();
     }
+  }
+
+  #letItIn(circle: ConnectCircle, { member, shown }: Asking): ConnectAccepted {
+    if (member.role === "computer") {
+      this.#match(circle.digests[acceptedAt(circle, publicKeyFingerprint(member.publicKey))]);
+    }
+    return { accepted: { name: shown.name, computer: shown.computer } };
+  }
+
+  /** Its person matched the digits of the computer that this entry let in. */
+  #match(entry: string | undefined): void {
+    const matched = this.#options.kept().matched ?? [];
+    if (entry === undefined || matched.includes(entry)) return;
+    this.#options.keep({ matched: [...matched, entry].slice(-CONNECT_CIRCLE_MAX_ENTRIES) });
   }
 
   #asksWith(code: string, among = this.#asking): ReadonlyArray<Asking> {
@@ -364,6 +380,10 @@ export class ConnectCircleKeeper {
     if (this.#standing.kind !== "confirm" || this.#standing.code !== code) return "not-found";
     if (circle === undefined) return "not-found";
     this.#hold(circle);
+    // The computer that the person typed the digits on, as it was in then.
+    const own = acceptedAt(circle, this.#options.identity().identityFingerprint);
+    const by = circle.entries[own]?.by;
+    if (by !== undefined) this.#match(circle.digests[acceptedAt(circle, by, own)]);
     return await this.sync();
   }
 
@@ -831,6 +851,17 @@ export class ConnectCircleKeeper {
     const toThisKey = [...this.#answered.values()].filter(({ key }) => key === member.publicKey);
     return this.#answered.size < ANSWERS && toThisKey.length < ANSWERS_TO_ONE_KEY;
   }
+}
+
+/** Where a computer was last let in, before a given place in the list. */
+function acceptedAt({ entries }: ConnectCircle, member: string, before = entries.length): number {
+  return entries.findLastIndex(
+    (entry, index) =>
+      index < before &&
+      entry.kind !== "remove" &&
+      entry.member.role === "computer" &&
+      publicKeyFingerprint(entry.member.publicKey) === member,
+  );
 }
 
 /**

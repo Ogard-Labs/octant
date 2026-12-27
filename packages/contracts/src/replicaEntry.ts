@@ -15,6 +15,7 @@
  * this host does not know how to read.
  */
 
+import { ConnectLibrarySyncStatus } from "./connectLibraryStanding";
 import { personDecides } from "./hostAnswer";
 import { NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 import { Schema } from "effect";
@@ -1168,6 +1169,8 @@ export const ReplicaSyncStatusView = Schema.Struct({
     }),
   ),
   status: ReplicaSyncStatus,
+  /** It syncs through Octant Connect instead, and the rest says nothing about that. */
+  connect: Schema.optional(ConnectLibrarySyncStatus),
 });
 export type ReplicaSyncStatusView = typeof ReplicaSyncStatusView.Type;
 

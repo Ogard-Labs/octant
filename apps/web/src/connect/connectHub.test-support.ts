@@ -1,3 +1,7 @@
+import type {
+  ConnectLibraryHostCommand,
+  ConnectLibraryHostStatus,
+} from "@octant/contracts/connect-library-host";
 import type { ConnectHostCommand, ConnectHostStatus } from "@octant/contracts/octant-connect";
 import { createHostFederationLifecycle } from "@octant/client-runtime/host-federation-lifecycle";
 import {
@@ -41,6 +45,23 @@ export function connectStatus(change: Partial<ConnectHostStatus> = {}): ConnectH
   };
 }
 
+/** A computer whose Octant Connect keeps artifacts, with nothing there and nothing on. */
+export function libraryStatus(
+  change: Partial<ConnectLibraryHostStatus> = {},
+): ConnectLibraryHostStatus {
+  return {
+    standing: "off",
+    offered: true,
+    address: CONNECT_ADDRESS,
+    waiting: 0,
+    space: { bytes: 0, mostBytes: 1024 ** 3 },
+    computers: [],
+    code: { kind: "none" },
+    earlier: 0,
+    ...change,
+  };
+}
+
 /** What a host calls every phone of that kind until it is accepted, whatever name it has. */
 export const PHONE_KIND = "iPhone or iPad";
 
@@ -66,9 +87,17 @@ export function connectHub(options: {
   /** Signing in with a passkey can work at every address. */
   readonly passkeys?: true;
   readonly account?: () => unknown;
+  readonly library?: ReturnType<typeof libraryStatus>;
+  /** What the library answers a command, besides how it stands after. */
+  readonly libraryAnswer?: (
+    command: ConnectLibraryHostCommand,
+    library: ConnectLibraryHostStatus,
+  ) => Readonly<Record<string, unknown>> | undefined;
 }) {
   let status = options.status;
+  let library = options.library;
   const commands: ConnectHostCommand[] = [];
+  const libraryCommands: ConnectLibraryHostCommand[] = [];
   const operations: string[] = [];
   const hub: HubAdministrationBridge = {
     hubAdministrationRequest: async (operation, body) => {
@@ -98,6 +127,16 @@ export function connectHub(options: {
           status = (answer as { readonly connect: ConnectHostStatus }).connect;
           return reply(answer);
         }
+        case "connect-library":
+          return library === undefined ? { status: 404, body: undefined } : reply(library);
+        case "connect-library-command": {
+          if (library === undefined) return { status: 404, body: undefined };
+          const command = body as ConnectLibraryHostCommand;
+          libraryCommands.push(command);
+          const answer = { status: "ok", library, ...options.libraryAnswer?.(command, library) };
+          library = answer.library;
+          return reply(answer);
+        }
         default:
           return { status: 404, body: undefined };
       }
@@ -106,9 +145,11 @@ export function connectHub(options: {
   return {
     hub,
     commands,
+    libraryCommands,
     operations,
     /** What changed on the host without a command from here; read at the next look. */
     change: (next: ConnectHostStatus) => void (status = next),
+    changeLibrary: (next: ConnectLibraryHostStatus) => void (library = next),
   };
 }
 

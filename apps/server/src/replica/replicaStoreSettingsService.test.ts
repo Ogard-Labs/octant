@@ -106,6 +106,7 @@ function host(
     readonly s3Transport?: S3Transport;
     /** Make the next settings write fail, the way a broken journal would. */
     readonly failNextAppend?: { armed: boolean };
+    readonly connectLibraryOn?: () => boolean;
   } = {},
 ) {
   const membershipProjection = new ReplicaMembershipProjection();
@@ -147,6 +148,9 @@ function host(
     ...(options.s3Transport === undefined ? {} : { s3Transport: options.s3Transport }),
     readFileFlags: async () => 0,
     memberOfReplica: () => membershipProjection.state().local !== undefined,
+    ...(options.connectLibraryOn === undefined
+      ? {}
+      : { connectLibraryOn: options.connectLibraryOn }),
   });
   const deviceKeys = memoryCredentials().store;
   const membership = new ReplicaMembershipService({
@@ -295,6 +299,21 @@ describe("replica store settings", () => {
       reason: "not-configured",
     });
     expect(settings.settings().syncOn).toBe(false);
+  });
+
+  it("does not turn sync on while artifacts go through Octant Connect", async () => {
+    let isOn = true;
+    const { settings } = host(connection(), { connectLibraryOn: () => isOn });
+    const chosen = expectView(
+      await settings.chooseFolder({ folder: syncFolder(), expectedVersion: 0 }),
+    );
+    expect(await settings.setSync({ syncOn: true, expectedVersion: chosen.version })).toMatchObject(
+      { kind: "replica-store-refused", reason: "connect-library-on" },
+    );
+    expect(settings.selection()).toEqual({ status: "not-configured" });
+    isOn = false;
+    const on = await settings.setSync({ syncOn: true, expectedVersion: chosen.version });
+    expect(expectView(on).syncOn).toBe(true);
   });
 
   it("refuses a change made against a version that has moved on", async () => {

@@ -1,4 +1,5 @@
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
+import { connectLibraryStandingWords } from "@octant/client-runtime/connect-library-words";
 import type { ReplicaMembershipClient } from "@octant/client-runtime/replica-membership-client";
 import type { ReplicaSyncStatusClient } from "@octant/client-runtime/replica-sync-status-client";
 import type {
@@ -1001,6 +1002,7 @@ export function SyncStatusReadOnly(props: { readonly client: ReplicaSyncStatusCl
     );
   }
   const view = read.view;
+  if (view.connect !== undefined) return <ConnectSyncStatus status={view.connect} />;
   return (
     <>
       <SyncStatusSection
@@ -1020,6 +1022,31 @@ export function SyncStatusReadOnly(props: { readonly client: ReplicaSyncStatusCl
         </SettingsSection>
       )}
     </>
+  );
+}
+
+/** Synced through Octant Connect, which only a window on the computer itself can change. */
+function ConnectSyncStatus(props: {
+  readonly status: NonNullable<ReplicaSyncStatusView["connect"]>;
+}) {
+  const { status } = props;
+  const timestampFormat = useTimestampFormat();
+  const { detail, state } = connectLibraryStandingWords(status);
+  return (
+    <SettingsSection
+      description={`${detail} Change this in the Octant app on the computer running Octant.`}
+      title="Sync status"
+    >
+      <SettingsFactList
+        facts={[
+          { label: "Through", value: "Octant Connect" },
+          { label: "This computer", value: state },
+          ...(status.lookedAt === undefined
+            ? []
+            : [{ label: "Last checked", value: formatTime(status.lookedAt, timestampFormat) }]),
+        ]}
+      />
+    </SettingsSection>
   );
 }
 
