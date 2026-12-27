@@ -803,7 +803,8 @@ device, and two more cost a second.
   out, waiting for eight digits, waiting for another computer to give its keys, waiting
   for the list to be settled, no room left, paused by whoever runs the service, something
   is missing, or not syncing and why. Each says what the person can do. **Go on without
-  it…** stands beside a list that is waited for.
+  it…** stands beside a list that is waited for. It waits for keys only to a file under a
+  key that a computer which is in says it locks with. No key will come to any other.
 - **The recovery code** says whether there is one, where and when it was made, whether it
   would bring back what this computer has, and what became of the last one. It says
   nothing before the service has answered, since what is kept here does not tell that. A

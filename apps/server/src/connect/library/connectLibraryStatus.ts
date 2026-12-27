@@ -139,10 +139,14 @@ function computersOf(
   const { rows: standing } = computer.stand();
   const heads = Map.groupBy(sync.state?.rows ?? [], ({ entry }) => String(entry));
   const heldBack = new Set(sync.heldBack());
+  let used: ReadonlySet<string> | undefined;
   const isShut = (row: string) =>
-    [...(store.rows.get(row)?.values() ?? [])].some(
-      (kept) => kept.kind === "shut" && kept.why === "no-key",
-    );
+    [...(store.rows.get(row)?.values() ?? [])].some((kept) => {
+      if (kept.kind !== "shut" || kept.why !== "no-key") return false;
+      used ??= lockKeysInUse(store, computer);
+      // Under any other it is no file of theirs, and no key to it will ever come.
+      return kept.lockKey !== undefined && used.has(kept.lockKey);
+    });
   return [...list.computers.values()].flatMap(({ entry, member, off }) => {
     if (off !== undefined) return [];
     const rows = heads.get(entry) ?? [];
@@ -174,6 +178,24 @@ function computersOf(
       },
     ];
   });
+}
+
+/** The lock keys that computers which are in say, in a key file, that they lock with. */
+function lockKeysInUse(store: LibraryStore, computer: LibraryComputer): ReadonlySet<string> {
+  const computers = [...(computer.list?.computers.values() ?? [])];
+  const areIn = new Set(
+    computers.flatMap(({ member, off }) => (off === undefined ? [member] : [])),
+  );
+  const used = new Set<string>();
+  for (const [row, files] of store.rows) {
+    if (!areIn.has(memberOf(store, computer, row) ?? "")) continue;
+    for (const kept of files.values()) {
+      if (kept.kind === "keys" && kept.file.holds.kind === "keys") {
+        used.add(kept.file.holds.keys.lockKey);
+      }
+    }
+  }
+  return used;
 }
 
 /** Working it out reads the library once more, and a window asks every few seconds. */

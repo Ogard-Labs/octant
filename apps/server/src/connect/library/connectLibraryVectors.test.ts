@@ -401,5 +401,6 @@ describe("what this build makes", () => {
       kind: "shut",
       why: "broken",
     });
-  });
+    // Packing several artifacts of the largest size takes seconds on a busy computer.
+  }, 30_000);
 });

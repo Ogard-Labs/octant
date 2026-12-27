@@ -2,7 +2,7 @@
 // off, brought back with a recovery code, deleted, and left behind. What goes
 // through it is what artifact sync makes of real Canvas versions.
 
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
 import { makeLibraryCode } from "./connectLibraryKeys";
 import { forgetTestFolders } from "./connectLibrarySync.test-support";
@@ -219,6 +219,36 @@ describe("a library that is on", () => {
     await settleHosts(studio, laptop);
     expect(laptop.synced()).toEqual([]);
     expect([studio.standing(), laptop.standing()]).toEqual(["needs-digits", "needs-digits"]);
+  });
+
+  it("waits for the keys of another computer, and for none to a file that is no computer's", async () => {
+    const { hosts, service } = await on("Studio", "Laptop", "Lost one");
+    const [studio, laptop, lost] = hosts as [Host, Host, Host];
+    await studio.write("Plan");
+    await settleHosts(...hosts);
+    // A computer that comes later reads that there is something before it is given the keys.
+    const late = new TestHost(service, "Late");
+    await studio.listed.accept(late.listed);
+    await late.does(NEW_ONLY);
+    await late.library.idle();
+    expect(late.standing()).toBe("needs-keys");
+    await settleHosts(...hosts, late);
+    expect(late.standing()).toBe("in-step");
+
+    // Somebody at a computer that is in may hand back what they like in another's row.
+    const row = studio.row ?? "";
+    const junk = Buffer.concat([Buffer.from("octlib/1"), randomBytes(4088)]);
+    const number = (service.rows.get(row)?.newest ?? 0) + 1;
+    const file = { row, number, kind: "change", bytes: junk } as never;
+    await service.for(lost.listed.member).send(file, () => true);
+    await settleHosts(studio, laptop);
+    await studio.listed.remove(lost.listed);
+    await laptop.listed.hear();
+    await settleHosts(studio, laptop);
+    await studio.write("Afterwards");
+    await settleHosts(studio, laptop);
+    expect(laptop.synced()).toEqual(["Afterwards", "Plan"]);
+    expect(laptop.standing()).toBe("in-step");
   });
 
   it("sends nothing of a thread in Plan, and nothing that a person deleted", async () => {
