@@ -1387,13 +1387,11 @@ export function parseCanvasSpreadsheetXlsx(
         return range === undefined ? [] : [{ ...rule, range }];
       })
       .slice(0, CANVAS_MAX_SPREADSHEET_CONDITIONAL_FORMATS)
-      .map(
-        ({ sqref: _sqref, dxfId, ...rule }, index): CanvasSpreadsheetConditionalFormat => ({
-          ...rule,
-          ruleId: `tone-${String(index + 1)}` as CanvasSpreadsheetConditionalFormat["ruleId"],
-          tone: xlsxToneOfFill(differentialFills[dxfId]),
-        }),
-      );
+      .map(({ sqref: _sqref, dxfId, ...rule }, index): CanvasSpreadsheetConditionalFormat => ({
+        ...rule,
+        ruleId: `tone-${String(index + 1)}` as CanvasSpreadsheetConditionalFormat["ruleId"],
+        tone: xlsxToneOfFill(differentialFills[dxfId]),
+      }));
     const sheetId = `sheet-${String(rawSheet.sIdx + 1)}` as CanvasSpreadsheetSheet["sheetId"];
     importedSheets.push({
       sheetId,

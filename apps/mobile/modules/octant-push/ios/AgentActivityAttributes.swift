@@ -21,10 +21,11 @@ import Foundation
     var label: String? {
       if let total {
         guard (1...64).contains(total), (0...total).contains(completed) else { return nil }
-        return "\(completed)/\(total) tasks"
+        return OutsideWords.text("{0}/{1} tasks", completed, total)
       }
       guard completed > 0 else { return nil }
-      return completed == 1 ? "1 step" : "\(completed) steps"
+      return completed == 1
+        ? OutsideWords.text("1 step") : OutsideWords.text("{0} steps", completed)
     }
   }
 
@@ -123,14 +124,14 @@ import Foundation
     }
 
     var summary: String {
-      if stale { return "Out of date" }
+      if stale { return OutsideWords.text("Out of date") }
       let counts = props.counts
       var parts: [String] = []
-      if counts.needsYou > 0 && counts.failed > 0 { parts.append("\(attention) need you") }
-      else if counts.needsYou > 0 { parts.append("\(counts.needsYou) waiting") }
-      else if counts.failed > 0 { parts.append("\(counts.failed) failed") }
-      if counts.working > 0 { parts.append("\(counts.working) working") }
-      if parts.isEmpty { return counts.done > 0 ? "\(counts.done) done" : "Idle" }
+      if counts.needsYou > 0 && counts.failed > 0 { parts.append(OutsideWords.text("{0} need you", attention)) }
+      else if counts.needsYou > 0 { parts.append(OutsideWords.text("{0} waiting", counts.needsYou)) }
+      else if counts.failed > 0 { parts.append(OutsideWords.text("{0} failed", counts.failed)) }
+      if counts.working > 0 { parts.append(OutsideWords.text("{0} working", counts.working)) }
+      if parts.isEmpty { return counts.done > 0 ? OutsideWords.text("{0} done", counts.done) : OutsideWords.text("Idle") }
       return parts.joined(separator: " · ")
     }
 

@@ -52,8 +52,8 @@
    width; a board, a deck or a design still takes the whole width. A Canvas
    without text, a board under its title, starts where the board does. */
 .canvas-view:not(.canvas-view--thread, .canvas-view--studio):has(
-  > .canvas-view__body > .canvas-block[data-block-kind="rich-text"]
-) {
+    > .canvas-view__body > .canvas-block[data-block-kind="rich-text"]
+  ) {
   > :is(.canvas-view__header, .canvas-view__contents, .canvas-view__notes),
   > .canvas-view__body
     > .canvas-block:is(
@@ -5520,9 +5520,11 @@
     var(--oct-space-2) +
       max(
         0px,
-        (var(--canvas-column-room, 100cqi) - 46rem - var(--oct-rail-button-h) - var(--oct-space-3) -
-            var(--oct-space-2) - var(--oct-rail-button-h) - 2 * var(--oct-space-1) -
-            var(--oct-space-4)) /
+        (
+            var(--canvas-column-room, 100cqi) - 46rem - var(--oct-rail-button-h) -
+              var(--oct-space-3) - var(--oct-space-2) - var(--oct-rail-button-h) - 2 *
+              var(--oct-space-1) - var(--oct-space-4)
+          ) /
           2
       )
   );

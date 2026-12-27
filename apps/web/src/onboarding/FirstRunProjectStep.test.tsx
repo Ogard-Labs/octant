@@ -121,60 +121,58 @@ describe("FirstRunProjectStep folder choice", () => {
 
 describe("FirstRunProjectStep provider folder scan", () => {
   it("lists folders the person's providers used, grouped by remote, with distinct labels for same-name clones", async () => {
-    const scan = vi.fn(
-      async (): Promise<ProviderFolderScanResult> => ({
-        status: "ready",
-        requireGitRepository: true,
-        groups: [
-          {
-            repository: "acme/alpha",
-            label: "acme/alpha",
-            providers: ["claude", "codex"],
-            sessionCount: 5,
-            lastActivityAt: "2026-11-21T10:00:00.000Z" as UtcTimestamp,
-            folders: [
-              {
-                id: FOLDER_A,
-                folderName: "alpha",
-                providers: ["claude"],
-                sessionCount: 3,
-                lastActivityAt: "2026-11-21T10:00:00.000Z" as UtcTimestamp,
-                isGitRepository: true,
-                alreadyImported: false,
-              },
-              {
-                id: FOLDER_B,
-                folderName: "alpha",
-                providers: ["codex"],
-                sessionCount: 2,
-                lastActivityAt: "2026-11-20T10:00:00.000Z" as UtcTimestamp,
-                isGitRepository: true,
-                alreadyImported: false,
-              },
-            ],
-          },
-          {
-            label: "local-notes",
-            providers: ["opencode", "pi", "oh-my-pi", "acme-agent"],
-            sessionCount: 4,
-            lastActivityAt: "2026-11-19T10:00:00.000Z" as UtcTimestamp,
-            folders: [
-              {
-                id: FOLDER_C,
-                folderName: "local-notes",
-                providers: ["opencode", "pi", "oh-my-pi", "acme-agent"],
-                sessionCount: 4,
-                lastActivityAt: "2026-11-19T10:00:00.000Z" as UtcTimestamp,
-                isGitRepository: false,
-                alreadyImported: false,
-              },
-            ],
-          },
-        ],
-        stoppedEarly: false,
-        scannedAt: "2026-11-21T10:05:00.000Z" as UtcTimestamp,
-      }),
-    );
+    const scan = vi.fn(async (): Promise<ProviderFolderScanResult> => ({
+      status: "ready",
+      requireGitRepository: true,
+      groups: [
+        {
+          repository: "acme/alpha",
+          label: "acme/alpha",
+          providers: ["claude", "codex"],
+          sessionCount: 5,
+          lastActivityAt: "2026-11-21T10:00:00.000Z" as UtcTimestamp,
+          folders: [
+            {
+              id: FOLDER_A,
+              folderName: "alpha",
+              providers: ["claude"],
+              sessionCount: 3,
+              lastActivityAt: "2026-11-21T10:00:00.000Z" as UtcTimestamp,
+              isGitRepository: true,
+              alreadyImported: false,
+            },
+            {
+              id: FOLDER_B,
+              folderName: "alpha",
+              providers: ["codex"],
+              sessionCount: 2,
+              lastActivityAt: "2026-11-20T10:00:00.000Z" as UtcTimestamp,
+              isGitRepository: true,
+              alreadyImported: false,
+            },
+          ],
+        },
+        {
+          label: "local-notes",
+          providers: ["opencode", "pi", "oh-my-pi", "acme-agent"],
+          sessionCount: 4,
+          lastActivityAt: "2026-11-19T10:00:00.000Z" as UtcTimestamp,
+          folders: [
+            {
+              id: FOLDER_C,
+              folderName: "local-notes",
+              providers: ["opencode", "pi", "oh-my-pi", "acme-agent"],
+              sessionCount: 4,
+              lastActivityAt: "2026-11-19T10:00:00.000Z" as UtcTimestamp,
+              isGitRepository: false,
+              alreadyImported: false,
+            },
+          ],
+        },
+      ],
+      stoppedEarly: false,
+      scannedAt: "2026-11-21T10:05:00.000Z" as UtcTimestamp,
+    }));
 
     render(
       <Step
@@ -199,64 +197,60 @@ describe("FirstRunProjectStep provider folder scan", () => {
 
   it("imports only the ticked folders as Code Projects and offers rescan in the ready view", async () => {
     const user = userEvent.setup();
-    const scan = vi.fn(
-      async (): Promise<ProviderFolderScanResult> => ({
-        status: "ready",
-        requireGitRepository: true,
-        groups: [
-          {
-            repository: "acme/alpha",
-            label: "acme/alpha",
-            providers: ["claude"],
-            sessionCount: 2,
-            lastActivityAt: "2026-11-21T10:00:00.000Z" as UtcTimestamp,
-            folders: [
-              {
-                id: FOLDER_A,
-                folderName: "alpha",
-                providers: ["claude"],
-                sessionCount: 2,
-                lastActivityAt: "2026-11-21T10:00:00.000Z" as UtcTimestamp,
-                isGitRepository: true,
-                alreadyImported: false,
-              },
-            ],
-          },
-          {
-            label: "beta",
-            providers: ["codex"],
-            sessionCount: 1,
-            lastActivityAt: "2026-11-20T10:00:00.000Z" as UtcTimestamp,
-            folders: [
-              {
-                id: FOLDER_B,
-                folderName: "beta",
-                providers: ["codex"],
-                sessionCount: 1,
-                lastActivityAt: "2026-11-20T10:00:00.000Z" as UtcTimestamp,
-                isGitRepository: true,
-                alreadyImported: false,
-              },
-            ],
-          },
-        ],
-        stoppedEarly: false,
-        scannedAt: "2026-11-21T10:05:00.000Z" as UtcTimestamp,
-      }),
-    );
-    const importFolders = vi.fn(
-      async (): Promise<ImportProviderFoldersResult> => ({
-        status: "completed",
-        results: [
-          {
-            folderId: FOLDER_A,
-            status: "created",
-            projectId: PROJECT_A,
-            name: "alpha",
-          },
-        ],
-      }),
-    );
+    const scan = vi.fn(async (): Promise<ProviderFolderScanResult> => ({
+      status: "ready",
+      requireGitRepository: true,
+      groups: [
+        {
+          repository: "acme/alpha",
+          label: "acme/alpha",
+          providers: ["claude"],
+          sessionCount: 2,
+          lastActivityAt: "2026-11-21T10:00:00.000Z" as UtcTimestamp,
+          folders: [
+            {
+              id: FOLDER_A,
+              folderName: "alpha",
+              providers: ["claude"],
+              sessionCount: 2,
+              lastActivityAt: "2026-11-21T10:00:00.000Z" as UtcTimestamp,
+              isGitRepository: true,
+              alreadyImported: false,
+            },
+          ],
+        },
+        {
+          label: "beta",
+          providers: ["codex"],
+          sessionCount: 1,
+          lastActivityAt: "2026-11-20T10:00:00.000Z" as UtcTimestamp,
+          folders: [
+            {
+              id: FOLDER_B,
+              folderName: "beta",
+              providers: ["codex"],
+              sessionCount: 1,
+              lastActivityAt: "2026-11-20T10:00:00.000Z" as UtcTimestamp,
+              isGitRepository: true,
+              alreadyImported: false,
+            },
+          ],
+        },
+      ],
+      stoppedEarly: false,
+      scannedAt: "2026-11-21T10:05:00.000Z" as UtcTimestamp,
+    }));
+    const importFolders = vi.fn(async (): Promise<ImportProviderFoldersResult> => ({
+      status: "completed",
+      results: [
+        {
+          folderId: FOLDER_A,
+          status: "created",
+          projectId: PROJECT_A,
+          name: "alpha",
+        },
+      ],
+    }));
 
     render(
       <Step
@@ -396,12 +390,10 @@ describe("FirstRunProjectStep provider folder scan", () => {
   });
 
   it("hides the first-run project scan under Strict", async () => {
-    const scan = vi.fn(
-      async (): Promise<ProviderFolderScanResult> => ({
-        status: "hidden",
-        reason: "strict",
-      }),
-    );
+    const scan = vi.fn(async (): Promise<ProviderFolderScanResult> => ({
+      status: "hidden",
+      reason: "strict",
+    }));
 
     const { rerender } = render(
       <Step

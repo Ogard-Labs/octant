@@ -1,5 +1,5 @@
 import { defineConfig } from "vitest/config";
-import { ciTestSequence } from "../../scripts/ci-test-shards";
+import { ciTestSequence } from "../../scripts/ci-test-shards.ts";
 
 const processFileGlobs = [
   "src/**/*Process*.test.ts",

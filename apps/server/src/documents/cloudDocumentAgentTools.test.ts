@@ -38,9 +38,9 @@ const invoke = (operation: string, input: object = {}) => ({
 
 async function savedConnector(target: ConnectorAccessTarget, mode: "ask" | "allow") {
   const providerInstanceId = decodeProviderInstanceId(randomUUID());
-  const readConnection = vi.fn(
-    async (): Promise<{ binding?: string }> => ({ binding: connectorSource }),
-  );
+  const readConnection = vi.fn(async (): Promise<{ binding?: string }> => ({
+    binding: connectorSource,
+  }));
   const connector = new ConnectorAccessStore({
     journal: { append: vi.fn(), replayAggregateType: () => [] },
     uuid: randomUUID,

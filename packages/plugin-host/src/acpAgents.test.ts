@@ -85,6 +85,7 @@ describe("adding any ACP agent", () => {
         if (distribution.sha256 !== undefined)
           expect(distribution.sha256).toMatch(/^[0-9a-f]{64}$/);
       } else {
+        expect(distribution.version).toBe(agent.version);
         expect(distribution.version).toMatch(/^\d+\.\d+\.\d+$/);
         expect(distribution.package).not.toContain("@" + distribution.version);
       }

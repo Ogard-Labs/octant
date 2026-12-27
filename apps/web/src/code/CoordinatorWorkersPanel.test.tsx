@@ -417,27 +417,25 @@ describe("branch combination preview from Workers panel", () => {
     const workerA = makeThread(workerAId, checkoutA, "API changes", "octant/api", coordinatorId);
     const workerB = makeThread(workerBId, checkoutB, "UI changes", "octant/ui", coordinatorId);
     const workerC = makeThread(workerCId, checkoutC, "Docs", "octant/docs", coordinatorId);
-    const previewBranches = vi.fn(
-      async (): Promise<unknown> => ({
-        kind: "preview" as const,
-        revision: "rev-1",
-        base: { branch: "main", commit: "1111111111111111111111111111111111111111" },
-        sources: [
-          {
-            branch: "octant/api",
-            commit: "2222222222222222222222222222222222222222",
-            state: "clean" as const,
-            dependsOn: [],
-          },
-          {
-            branch: "octant/ui",
-            commit: "3333333333333333333333333333333333333333",
-            state: "clean" as const,
-            dependsOn: [],
-          },
-        ],
-      }),
-    );
+    const previewBranches = vi.fn(async (): Promise<unknown> => ({
+      kind: "preview" as const,
+      revision: "rev-1",
+      base: { branch: "main", commit: "1111111111111111111111111111111111111111" },
+      sources: [
+        {
+          branch: "octant/api",
+          commit: "2222222222222222222222222222222222222222",
+          state: "clean" as const,
+          dependsOn: [],
+        },
+        {
+          branch: "octant/ui",
+          commit: "3333333333333333333333333333333333333333",
+          state: "clean" as const,
+          dependsOn: [],
+        },
+      ],
+    }));
     const putEvidence = vi.fn(async () => ({
       contentId: "60000000-0000-4000-8000-000000000001",
       digest: "b".repeat(64),

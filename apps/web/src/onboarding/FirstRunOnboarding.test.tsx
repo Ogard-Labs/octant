@@ -641,7 +641,10 @@ describe("FirstRunOnboarding", () => {
     await waitFor(() =>
       expect(screen.getByRole("heading", { name: "Choose your providers" })).toHaveFocus(),
     );
-    await userEvent.setup().tab();
+    const user = userEvent.setup();
+    await user.tab();
+    expect(screen.getByText("How providers work", { selector: "summary" })).toHaveFocus();
+    await user.tab();
     expect(screen.getByRole("button", { name: "Set up a provider" })).toHaveFocus();
   });
 

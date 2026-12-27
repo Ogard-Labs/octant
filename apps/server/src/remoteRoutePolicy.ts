@@ -374,17 +374,15 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
         AGENT_OAUTH_ROUTES.authorizationServer,
       ],
     ] as const
-  ).map(
-    ([id, path]): RemoteRouteDefinition => ({
-      id,
-      match: { kind: "exact", path },
-      surface: "pre-auth",
-      methods: ["GET"],
-      allowQuery: false,
-      allowedRequestHeaders: ["mcp-protocol-version"],
-      maxResponseBytes: 4_096,
-    }),
-  ),
+  ).map(([id, path]): RemoteRouteDefinition => ({
+    id,
+    match: { kind: "exact", path },
+    surface: "pre-auth",
+    methods: ["GET"],
+    allowQuery: false,
+    allowedRequestHeaders: ["mcp-protocol-version"],
+    maxResponseBytes: 4_096,
+  })),
   {
     id: REMOTE_AGENT_ACCESS_ROUTE_IDS.oauthRegister,
     match: { kind: "exact", path: AGENT_OAUTH_ROUTES.register },
@@ -419,19 +417,17 @@ const DEFAULT_PRE_AUTH_ROUTES: readonly RemoteRouteDefinition[] = [
       [REMOTE_AGENT_ACCESS_ROUTE_IDS.oauthToken, AGENT_OAUTH_ROUTES.token],
       [REMOTE_AGENT_ACCESS_ROUTE_IDS.oauthRevoke, AGENT_OAUTH_ROUTES.revoke],
     ] as const
-  ).map(
-    ([id, path]): RemoteRouteDefinition => ({
-      id,
-      match: { kind: "exact", path },
-      surface: "pre-auth",
-      methods: ["POST"],
-      allowQuery: false,
-      allowedRequestHeaders: ["content-type"],
-      allowedContentTypes: ["application/x-www-form-urlencoded"],
-      maxBodyBytes: 16_384,
-      maxResponseBytes: 4_096,
-    }),
-  ),
+  ).map(([id, path]): RemoteRouteDefinition => ({
+    id,
+    match: { kind: "exact", path },
+    surface: "pre-auth",
+    methods: ["POST"],
+    allowQuery: false,
+    allowedRequestHeaders: ["content-type"],
+    allowedContentTypes: ["application/x-www-form-urlencoded"],
+    maxBodyBytes: 16_384,
+    maxResponseBytes: 4_096,
+  })),
   {
     id: REMOTE_CANVAS_DESIGN_PAGE_ROUTE_ID,
     match: { kind: "exact", path: CANVAS_DESIGN_PAGE_PATH },

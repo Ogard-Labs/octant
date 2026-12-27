@@ -30,9 +30,10 @@ function helpers(answer: (request: DeviceHelperRequest) => DeviceHelperReply) {
   );
   const fake: SimulatorDeviceHelpers = {
     send,
-    watch: vi.fn(
-      async (): Promise<DeviceWatch> => ({ status: "unavailable", message: "not under test" }),
-    ),
+    watch: vi.fn(async (): Promise<DeviceWatch> => ({
+      status: "unavailable",
+      message: "not under test",
+    })),
     busy: () => false,
     dispose: vi.fn(async () => ({ status: "stopped" }) as const),
   };

@@ -157,22 +157,20 @@ function fixture() {
   };
   let options: Parameters<MonacoAdapterRuntime["mount"]>[1] | undefined;
   const reveal = vi.fn();
-  const loadRuntime = vi.fn(
-    async (): Promise<MonacoAdapterRuntime> => ({
-      mount: (_element, input) => {
-        options = input;
-        return {
-          dispose: vi.fn(),
-          focus: vi.fn(),
-          setReadOnly: vi.fn(),
-          setValue: vi.fn(),
-          revealRange: reveal,
-          setDebugDecorations: vi.fn(),
-          setLanguageMarkers: vi.fn(),
-        };
-      },
-    }),
-  );
+  const loadRuntime = vi.fn(async (): Promise<MonacoAdapterRuntime> => ({
+    mount: (_element, input) => {
+      options = input;
+      return {
+        dispose: vi.fn(),
+        focus: vi.fn(),
+        setReadOnly: vi.fn(),
+        setValue: vi.fn(),
+        revealRange: reveal,
+        setDebugDecorations: vi.fn(),
+        setLanguageMarkers: vi.fn(),
+      };
+    },
+  }));
   const file = {
     threadId,
     checkoutId,

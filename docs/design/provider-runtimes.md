@@ -979,7 +979,7 @@ file, so none of those loaded.
 - **Tool servers off, setup on.** The session still runs on the person's own
   configuration, with an inline policy that denies every MCP server and then
   allows Octant's own bridge (`mcp.use * deny`, then `mcp.use octant-*
-allow`). OpenCode ranks a policy in the person's own file above the inline
+  allow`). OpenCode ranks a policy in the person's own file above the inline
   one, so when that file carries an `mcp.use` allow policy the launch keeps
   the private configuration instead. Residual: a Project's own configuration
   with an `mcp.use` allow policy can still start that server, which is no
@@ -1018,7 +1018,7 @@ allow`). OpenCode ranks a policy in the person's own file above the inline
 - **Importing a session's earlier messages.** Adopting an existing OpenCode
   session imports its prior user and assistant messages (naming assistant tool
   calls and omitting synthetic text and reasoning) through `GET
-/api/session/{id}/message` with a read-only fallback against OpenCode's local
+  /api/session/{id}/message` with a read-only fallback against OpenCode's local
   session store (`openCodeNativeSessions.ts`).
 
 Not built yet:
@@ -1747,7 +1747,7 @@ first run, which is there before the host holds an account for it. Discovery sti
   wrong or hostile answer from filling the host's memory or disk and a stalled
   download from holding the runtime's one install slot. It runs that file with `bash` (Claude Code and Antigravity) or `sh`
   (Codex), or `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy
-Bypass -File` on Windows: no shell command string, no pipe, stdin closed.
+  Bypass -File` on Windows: no shell command string, no pipe, stdin closed.
   Codex's script gets `CODEX_NON_INTERACTIVE=1` so it never prompts. The
   script, its address, its arguments and the program that runs it are the
   host's; a client sends only which runtime to install.

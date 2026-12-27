@@ -539,7 +539,8 @@ export interface VideoModelCapabilities {
     readonly cancel: "running" | "queued" | "none";
     /** Whether the provider's stored copy can be removed, or else how long the provider keeps it. */
     readonly removal:
-      { readonly kind: "delete" } | { readonly kind: "expires"; readonly afterHours: number };
+      | { readonly kind: "delete" }
+      | { readonly kind: "expires"; readonly afterHours: number };
     /** How long after starting a job its id can still be polled, for restart recovery. */
     readonly resumeWindowHours: number;
   };

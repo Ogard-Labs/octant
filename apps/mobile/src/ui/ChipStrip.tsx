@@ -15,10 +15,13 @@ const FADE_WIDTH = 40;
 export function ChipStrip(props: {
   readonly children: ReactNode;
   readonly contentContainerStyle?: StyleProp<ViewStyle>;
+  /** In the workbench's sidebar, whose tone the end fades into. */
+  readonly embedded?: boolean | undefined;
   readonly style?: StyleProp<ViewStyle>;
   readonly testID?: string;
 }) {
   const { colors } = useTheme();
+  const page = props.embedded === true ? colors.sidebar : colors.canvas;
   const [width, setWidth] = useState(0);
   const [contentWidth, setContentWidth] = useState(0);
   const [offset, setOffset] = useState(0);
@@ -40,7 +43,7 @@ export function ChipStrip(props: {
       </ScrollView>
       {more ? (
         <LinearGradient
-          colors={[withAlpha(colors.canvas, 0), colors.canvas]}
+          colors={[withAlpha(page, 0), page]}
           end={{ x: 1, y: 0.5 }}
           pointerEvents="none"
           start={{ x: 0, y: 0.5 }}

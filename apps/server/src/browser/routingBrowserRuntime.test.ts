@@ -29,9 +29,9 @@ function runtime(presentation: "native-live" | "headless" = "native-live") {
   let exit: (() => void) | undefined;
   return {
     available: vi.fn(async () => true),
-    pairedControl: vi.fn(
-      async (): Promise<PairedBrowserNativeResult> => ({ status: "refused" as const }),
-    ),
+    pairedControl: vi.fn(async (): Promise<PairedBrowserNativeResult> => ({
+      status: "refused" as const,
+    })),
     runPageScript: vi.fn(async () => ({
       status: "completed" as const,
       effect: "possible" as const,

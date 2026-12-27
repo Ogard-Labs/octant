@@ -60,10 +60,7 @@ describe("the drawing stage", () => {
     expect(onKeyDown).toHaveBeenCalledOnce();
 
     vi.spyOn(layer, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 400, 200));
-    fireEvent(
-      layer,
-      new MouseEvent("pointerdown", { clientX: 20, clientY: 20, button: 0, bubbles: true }),
-    );
+    fireEvent.pointerDown(layer, { clientX: 20, clientY: 20, button: 0, pointerId: 1 });
     fireEvent.keyDown(layer, { key: "Escape" });
     expect(onKeyDown).toHaveBeenCalledOnce();
   });
@@ -90,11 +87,9 @@ describe("the drawing stage", () => {
     );
     const layer = await screen.findByRole("application", { name: "Page capture to draw on" });
     vi.spyOn(layer, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 400, 200));
-    const at = (type: string, x: number, y: number) =>
-      fireEvent(layer, new MouseEvent(type, { clientX: x, clientY: y, button: 0, bubbles: true }));
-    at("pointerdown", 20, 20);
-    at("pointermove", 80, 50);
-    at("pointerup", 120, 60);
+    fireEvent.pointerDown(layer, { clientX: 20, clientY: 20, button: 0, pointerId: 1 });
+    fireEvent.pointerMove(layer, { clientX: 80, clientY: 50, pointerId: 1 });
+    fireEvent.pointerUp(layer, { clientX: 120, clientY: 60, pointerId: 1 });
     expect(layer.querySelectorAll("polyline")).toHaveLength(1);
     fireEvent.keyDown(layer, { key: "z", metaKey: true });
     expect(layer.querySelectorAll("polyline")).toHaveLength(0);

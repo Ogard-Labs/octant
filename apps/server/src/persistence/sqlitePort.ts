@@ -1,5 +1,5 @@
 import type { WindowsSqliteStoreAdmission } from "@octant/host-runtime";
-import { instrumentSqlite } from "./slowStatementLog";
+import { instrumentSqlite } from "./slowStatementLog.ts";
 
 export interface SqliteRunResult {
   readonly changes: number;

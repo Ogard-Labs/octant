@@ -1413,15 +1413,13 @@ export class ThreadSecretService {
       }
       this.#options.journal.record(
         cardThreadOf(caller),
-        secrets.map(
-          (secret): ThreadSecretJournalRecord => ({
-            name: "thread-secret.granted",
-            ...journaled(secret),
-            source: secret.source,
-            lifetime: secret.lifetime,
-            delivery: secret.delivery,
-          }),
-        ),
+        secrets.map((secret): ThreadSecretJournalRecord => ({
+          name: "thread-secret.granted",
+          ...journaled(secret),
+          source: secret.source,
+          lifetime: secret.lifetime,
+          delivery: secret.delivery,
+        })),
         actor,
       );
     } catch {

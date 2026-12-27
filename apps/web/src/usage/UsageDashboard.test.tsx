@@ -161,26 +161,20 @@ function unavailableResponse(): UsageQueryResponse {
 function createMockClient(response: UsageQueryResponse): UsageClient {
   return {
     query: vi.fn(async (_request: UsageQueryRequest) => response),
-    export: vi.fn(
-      async (request: UsageExportRequest): Promise<UsageExportResult> => ({
-        format: request.format,
-        body: "reconciliationId\nrec-1",
-      }),
-    ),
-    reset: vi.fn(
-      async (_request: UsageResetRequest): Promise<UsagePurgeResult> => ({
-        purgedCount: 1,
-        occurredAt: queryAt,
-      }),
-    ),
+    export: vi.fn(async (request: UsageExportRequest): Promise<UsageExportResult> => ({
+      format: request.format,
+      body: "reconciliationId\nrec-1",
+    })),
+    reset: vi.fn(async (_request: UsageResetRequest): Promise<UsagePurgeResult> => ({
+      purgedCount: 1,
+      occurredAt: queryAt,
+    })),
     diagnostics: vi.fn(),
     hostHealth: vi.fn(),
-    retain: vi.fn(
-      async (_request: UsageRetentionRequest): Promise<UsagePurgeResult> => ({
-        purgedCount: 1,
-        occurredAt: queryAt,
-      }),
-    ),
+    retain: vi.fn(async (_request: UsageRetentionRequest): Promise<UsagePurgeResult> => ({
+      purgedCount: 1,
+      occurredAt: queryAt,
+    })),
   };
 }
 

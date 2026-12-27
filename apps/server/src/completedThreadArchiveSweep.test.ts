@@ -141,12 +141,10 @@ describe("completed thread archive sweep", () => {
     vi.useFakeTimers();
     try {
       let reads = 0;
-      const archive = vi.fn(
-        (): CompletedThreadArchiveOutcome => ({
-          status: "skipped",
-          reason: "not-due",
-        }),
-      );
+      const archive = vi.fn((): CompletedThreadArchiveOutcome => ({
+        status: "skipped",
+        reason: "not-due",
+      }));
       const sweep = new CompletedThreadArchiveSweep({
         sources: [
           {

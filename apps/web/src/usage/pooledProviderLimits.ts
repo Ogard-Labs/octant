@@ -114,14 +114,12 @@ export function windowReadings(limits: ProviderServiceLimits): ReadonlyArray<Win
       },
     ];
   });
-  const windows = (limits.rateLimitWindows ?? []).map(
-    (window): WindowReading => ({
-      window: window.window,
-      ...rateWindowShare(window),
-      observedAt: window.observedAt,
-      ...(window.resetsAt === undefined ? {} : { resetsAt: window.resetsAt }),
-    }),
-  );
+  const windows = (limits.rateLimitWindows ?? []).map((window): WindowReading => ({
+    window: window.window,
+    ...rateWindowShare(window),
+    observedAt: window.observedAt,
+    ...(window.resetsAt === undefined ? {} : { resetsAt: window.resetsAt }),
+  }));
   return [...windows, ...buckets];
 }
 

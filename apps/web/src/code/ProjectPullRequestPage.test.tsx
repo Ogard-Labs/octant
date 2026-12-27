@@ -1773,15 +1773,20 @@ describe("a pull request that is a layer of a stack", () => {
     ).toHaveFocus();
   });
 
-  it("merges nothing when the person cancels", async () => {
+  it.each([
+    ["Merge stack", "Confirm stack merge"],
+    ["Rebase stack", "Confirm stack rebase"],
+  ])("returns focus to %s without a write when canceled", async (button, confirmation) => {
     const user = userEvent.setup();
-    const { mergeStack } = renderLayer(11);
-    await user.click(await screen.findByRole("button", { name: "Merge stack" }));
-    await screen.findByRole("region", { name: "Confirm stack merge" });
+    const { mergeStack, rebaseStack } = renderLayer(11);
+    const opener = await screen.findByRole("button", { name: button });
+    await user.click(opener);
+    await screen.findByRole("region", { name: confirmation });
     await user.keyboard("{Escape}");
-    expect(screen.queryByRole("region", { name: "Confirm stack merge" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Merge stack" })).toHaveFocus();
+    expect(screen.queryByRole("region", { name: confirmation })).toBeNull();
+    expect(opener).toHaveFocus();
     expect(mergeStack).not.toHaveBeenCalled();
+    expect(rebaseStack).not.toHaveBeenCalled();
   });
 
   it.each([

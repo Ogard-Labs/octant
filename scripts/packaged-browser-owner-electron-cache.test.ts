@@ -13,29 +13,29 @@ import {
 } from "./packaged-browser-owner-electron-cache";
 
 const pinnedRelease = () => ({
-  tag_name: "v45.5.0",
+  tag_name: "v45.8.2",
   draft: false,
   prerelease: false,
   assets: [
     {
-      id: 788739236,
-      name: "electron-v45.5.0-darwin-arm64.zip",
+      id: 899120422,
+      name: "electron-v45.8.2-darwin-arm64.zip",
       state: "uploaded",
-      size: 120872990,
-      digest: "sha256:00d345b061064de7e6e2c02bec7ffa1adb7ef488fe4b673bd8ad3e059a182245",
-      url: "https://api.github.com/repos/electron/electron/releases/assets/788739236",
+      size: 121176633,
+      digest: "sha256:4b70082b29acbb746d1a0d4f20290ca7f988f2c07a29a2082b2b3b88bac79b1e",
+      url: "https://api.github.com/repos/electron/electron/releases/assets/899120422",
       browser_download_url:
-        "https://github.com/electron/electron/releases/download/v45.5.0/electron-v45.5.0-darwin-arm64.zip",
+        "https://github.com/electron/electron/releases/download/v45.8.2/electron-v45.8.2-darwin-arm64.zip",
     },
     {
-      id: 788754597,
+      id: 899276508,
       name: "SHASUMS256.txt",
       state: "uploaded",
       size: 6740,
-      digest: "sha256:054c448bc59cbb549fdec34b866e62828ca74a124d195d47ce0423423e9ff2b7",
-      url: "https://api.github.com/repos/electron/electron/releases/assets/788754597",
+      digest: "sha256:237eecd4ebdd6734364b87ee292e359ecd78e05182f68e957df123ba54b20a0d",
+      url: "https://api.github.com/repos/electron/electron/releases/assets/899276508",
       browser_download_url:
-        "https://github.com/electron/electron/releases/download/v45.5.0/SHASUMS256.txt",
+        "https://github.com/electron/electron/releases/download/v45.8.2/SHASUMS256.txt",
     },
   ],
 });
@@ -75,7 +75,7 @@ describe("the owned Browser QA Electron cache", () => {
     expect(await readRelease(new AbortController().signal)).toEqual(pinnedRelease());
     expect(fetcher).toHaveBeenCalledTimes(2);
     for (const [url, options] of fetcher.mock.calls) {
-      expect(url).toBe("https://api.github.com/repos/electron/electron/releases/tags/v45.5.0");
+      expect(url).toBe("https://api.github.com/repos/electron/electron/releases/tags/v45.8.2");
       expect(options).toMatchObject({
         redirect: "manual",
         headers: { authorization: "Bearer synthetic-workflow-token" },
@@ -92,7 +92,7 @@ describe("the owned Browser QA Electron cache", () => {
       .mockResolvedValueOnce(new Response(null, { status: 302, headers: { location } }))
       .mockResolvedValueOnce(new Response("owned"));
     vi.stubGlobal("fetch", fetcher);
-    const response = await officialAsset(788739236, new AbortController().signal);
+    const response = await officialAsset(899120422, new AbortController().signal);
     expect(await response.text()).toBe("owned");
     expect(fetcher.mock.calls[0]?.[1].headers.authorization).toBe(
       "Bearer synthetic-workflow-token",
@@ -113,10 +113,24 @@ describe("the owned Browser QA Electron cache", () => {
     expect(fetcher).toHaveBeenCalledTimes(3);
   });
 
+  it("seeds the same release and macOS archive that the desktop installs", async () => {
+    const installed: unknown = JSON.parse(
+      await readFile(new URL("../node_modules/electron/package.json", import.meta.url), "utf8"),
+    );
+    const checksums: unknown = JSON.parse(
+      await readFile(new URL("../node_modules/electron/checksums.json", import.meta.url), "utf8"),
+    );
+    const release = pinnedRelease();
+    const archive = release.assets.find((asset) => asset.name.endsWith("-darwin-arm64.zip"));
+    if (!archive) throw Error("Missing Apple Silicon archive.");
+    expect(installed).toMatchObject({ version: release.tag_name.slice(1) });
+    expect(checksums).toMatchObject({ [archive.name]: archive.digest.slice("sha256:".length) });
+  });
+
   it("requires the exact stable official release, assets and checksums", () => {
     expect(() => requirePinnedElectronRelease(pinnedRelease())).not.toThrow();
     for (const invalid of [
-      { ...pinnedRelease(), tag_name: "v45.5.1" },
+      { ...pinnedRelease(), tag_name: "v45.8.3" },
       { ...pinnedRelease(), draft: true },
       { ...pinnedRelease(), assets: [...pinnedRelease().assets, pinnedRelease().assets[0]] },
       { ...pinnedRelease(), assets: pinnedRelease().assets.map((asset) => ({ ...asset, id: 1 })) },

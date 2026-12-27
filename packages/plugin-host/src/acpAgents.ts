@@ -205,24 +205,22 @@ export function addedAcpAgentLimitedProfileRefusal(kind: AcpAgentKind): string {
 
 /**
  * The registry agents Octant was asked to make first-class, as the registry's
- * source repository `agentclientprotocol/registry` listed them at commit
- * `131167e` (2026-11-16), `darwin-aarch64` distribution. None has a signed-in
- * probe on record, so each is offered as an agent the person may add, not as
- * a reviewed profile. Trae is not in the registry at that commit; a person
- * adds it as a local command.
+ * public feed listed them on 2026-12-26 for `darwin-aarch64`. The registry
+ * supplies install details only. A listing that maps to a limited profile
+ * still directs the person to that profile.
  */
 export const ACP_REGISTRY_AGENTS: ReadonlyArray<AcpRegistryAgent> = [
   {
     registryId: "antigravity-acp",
     name: "Google Antigravity",
-    version: "1.5.0",
+    version: "1.6.2",
     distribution: {
       kind: "binary",
       archive:
-        "https://dl.google.com/agy-extensions/releases/macos/agy-acp-server-1.5.0-darwin-arm64.zip",
-      sha256: "c82ecb4ef476bfc35cbe5b2745cdddef873b99c9f5bd7fd11e5ca1fc1667a3fc",
-      command: "agy_acp_server.par",
-      args: [],
+        "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.2-5702762789470208/darwin-arm/cli_mac_arm64.tar.gz",
+      sha256: "4efcdc73c64d8b4021f0eab2b448da902fad8d7398c632fc32de66964e82e59a",
+      command: "antigravity",
+      args: ["acp", "--process-per-session"],
     },
     unreviewedBecause:
       "How it signs in outside its IDE extension, and whether it runs without the IDE, needs a signed-in probe.",
@@ -231,11 +229,11 @@ export const ACP_REGISTRY_AGENTS: ReadonlyArray<AcpRegistryAgent> = [
   {
     registryId: "factory-droid",
     name: "Factory Droid",
-    version: "1.12.1",
+    version: "1.42.0",
     distribution: {
       kind: "npx",
       package: "droid",
-      version: "1.12.1",
+      version: "1.42.0",
       args: ["exec", "--output-format", "acp-daemon"],
       env: { DROID_DISABLE_AUTO_UPDATE: "true", FACTORY_DROID_AUTO_UPDATE_ENABLED: "false" },
     },
@@ -245,11 +243,11 @@ export const ACP_REGISTRY_AGENTS: ReadonlyArray<AcpRegistryAgent> = [
   {
     registryId: "junie",
     name: "Junie",
-    version: "4020.10.0",
+    version: "4327.12.0",
     distribution: {
       kind: "binary",
       archive:
-        "https://github.com/JetBrains/junie-acp-release/releases/download/4020.10/junie-release-4020.10-macos-aarch64.zip",
+        "https://github.com/JetBrains/junie-acp-release/releases/download/4327.12/junie-release-4327.12-macos-aarch64.zip",
       command: "Applications/junie.app/Contents/MacOS/junie",
       args: ["--acp=true"],
     },
@@ -259,12 +257,12 @@ export const ACP_REGISTRY_AGENTS: ReadonlyArray<AcpRegistryAgent> = [
   {
     registryId: "amp-acp",
     name: "Amp",
-    version: "0.13.0",
+    version: "0.14.0",
     distribution: {
       kind: "binary",
       archive:
-        "https://github.com/tao12345666333/amp-acp/releases/download/v0.13.0/amp-acp-darwin-aarch64.tar.gz",
-      sha256: "ca3315e3e54ea85c7e5db09d19a1908cd2ea149c8e83a728cefb814c7a490edf",
+        "https://github.com/tao12345666333/amp-acp/releases/download/v0.14.0/amp-acp-darwin-aarch64.tar.gz",
+      sha256: "4401ce379163ba45b05cd36dd83bfd74d9886980dd2b1cacfd2e00663c0bdbb6",
       command: "amp-acp",
       args: [],
     },
@@ -274,11 +272,11 @@ export const ACP_REGISTRY_AGENTS: ReadonlyArray<AcpRegistryAgent> = [
   {
     registryId: "auggie",
     name: "Auggie CLI",
-    version: "0.37.0",
+    version: "1.3.1",
     distribution: {
       kind: "npx",
       package: "@augmentcode/auggie",
-      version: "0.37.0",
+      version: "1.3.1",
       args: ["--acp"],
       env: { AUGMENT_DISABLE_AUTO_UPDATE: "1" },
     },
@@ -287,25 +285,25 @@ export const ACP_REGISTRY_AGENTS: ReadonlyArray<AcpRegistryAgent> = [
   {
     registryId: "kiro",
     name: "Kiro CLI",
-    version: "3.0.0",
+    version: "3.14.0",
     distribution: {
       kind: "binary",
-      archive: "https://prod.download.cli.kiro.dev/stable/3.0.0/kirocli-universal-darwin.tar.gz",
-      sha256: "fa32d8f2054d79642922db696683630114b2cea99a2c7f655becd923afe33ccf",
+      archive: "https://prod.download.cli.kiro.dev/stable/3.14.0/kirocli-universal-darwin.tar.gz",
+      sha256: "a029352b851a55bf31ce670e30d3f387daa582b79ff7b98d8adbfaa74ee14f3c",
       command: "kirocli/bin/kiro-cli",
-      args: ["acp", "--agent-engine=v3"],
+      args: ["acp"],
     },
     unreviewedBecause: "Its modes, sign-in folder and Project entries need a signed-in probe.",
   },
   {
     registryId: "muse-code",
     name: "Muse Code",
-    version: "1.4.14",
+    version: "1.5.5",
     distribution: {
       kind: "binary",
       archive:
-        "https://lookaside.facebook.com/lookaside/muse/download/?channel=muse&version=1.4.14-R7309.1&file=muse-aarch64-macos",
-      sha256: "1c96114408acbeade9a8fb79e3b4425e5b64d50425938568aef01bdc04ce2e03",
+        "https://lookaside.facebook.com/lookaside/muse/download/?channel=muse&version=1.5.5-R11585.1&file=muse-aarch64-macos",
+      sha256: "5912277c370f588216b182d2df9b747cf0cfe019cb68d4b3ea5b4a4642bde272",
       command: "muse",
       args: ["acp"],
       env: { MUSE_EXPERIMENTAL_ACP: "on" },
@@ -315,11 +313,11 @@ export const ACP_REGISTRY_AGENTS: ReadonlyArray<AcpRegistryAgent> = [
   {
     registryId: "cursor",
     name: "Cursor",
-    version: "2026.11.13",
+    version: "2026.12.23",
     distribution: {
       kind: "binary",
       archive:
-        "https://downloads.cursor.com/lab/2026.11.13-eacade1/darwin/arm64/agent-cli-package.tar.gz",
+        "https://downloads.cursor.com/lab/2026.12.23-045d656/darwin/arm64/agent-cli-package.tar.gz",
       command: "dist-package/cursor-agent",
       args: ["acp"],
     },

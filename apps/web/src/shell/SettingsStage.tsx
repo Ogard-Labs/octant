@@ -63,7 +63,11 @@ export function SettingsStage({ open, children }: SettingsStageProps) {
   }
   if (open) drawn.current = children(visit);
   useLayoutEffect(() => {
-    if (open || drawn.current === null) return undefined;
+    if (open) return undefined;
+    if (drawn.current === null) {
+      setStage("gone");
+      return undefined;
+    }
     setStage("kept");
     return leave(() => {
       drawn.current = null;
@@ -72,7 +76,7 @@ export function SettingsStage({ open, children }: SettingsStageProps) {
   }, [open, leave]);
   if (!open && stage === "gone") return null;
   return (
-    <div className="settings-layer" hidden={!open} {...layerProps}>
+    <div className="settings-layer" hidden={stage === "kept"} {...layerProps}>
       <DialogPresenceContext value={dialogs}>{drawn.current}</DialogPresenceContext>
     </div>
   );

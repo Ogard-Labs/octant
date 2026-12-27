@@ -160,12 +160,10 @@ describe("CodeCheckoutFetchCadence", () => {
   });
 
   it("backs off a repository whose credentials the remote refused and says why", async () => {
-    const fetch = vi.fn(
-      async (): Promise<RemoteFetchResult> => ({
-        status: "failed",
-        reason: "auth-failed",
-      }),
-    );
+    const fetch = vi.fn(async (): Promise<RemoteFetchResult> => ({
+      status: "failed",
+      reason: "auth-failed",
+    }));
     const { instance, now } = cadence({ fetch, intervalSeconds: () => 5 });
     await instance.pass();
     await instance.settled();

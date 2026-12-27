@@ -14,9 +14,10 @@ import {
 } from "@react-navigation/native";
 import { useRef, useState, type ReactNode } from "react";
 import { useAppearance } from "../appearance/AppearanceContext";
+import { useInboxCount } from "../inbox/useInboxCount";
 import { MoreMenuSheet } from "../ui/MoreMenuSheet";
 import { PlaceTabs } from "./PlaceTabs";
-import { hiddenPlaces, placeFor, screenHidesNew, type MobilePlaceId } from "./places";
+import { hiddenPlaces, placeFor, screenHidesTabs, type MobilePlaceId } from "./places";
 import { SetSelectingThreads } from "./stageBar";
 import { t } from "../language/translate";
 
@@ -69,6 +70,7 @@ function PlaceTabNavigator({ onNew, newDisabled, ...options }: Props) {
   const phone = useAppearance().preferences.navigation?.phone;
   const [more, setMore] = useState(false);
   const [selecting, setSelecting] = useState(false);
+  const inboxCount = useInboxCount();
   const focused = state.routes[state.index];
   if (focused !== undefined) opened.current.add(focused.key);
 
@@ -96,9 +98,10 @@ function PlaceTabNavigator({ onNew, newDisabled, ...options }: Props) {
     <NavigationContent>
       <PlaceTabs
         active={placeFor(focused?.name ?? "threads")}
-        newHidden={
-          selecting ||
-          (focused !== undefined && screenHidesNew(getFocusedRouteNameFromRoute(focused) ?? ""))
+        inboxCount={inboxCount}
+        newHidden={selecting}
+        tabsHidden={
+          focused !== undefined && screenHidesTabs(getFocusedRouteNameFromRoute(focused) ?? "")
         }
         newDisabled={newDisabled}
         onNew={onNew}

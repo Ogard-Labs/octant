@@ -34,8 +34,9 @@ export const BUNDLED_TYPESCRIPT_LANGUAGE_SERVER: ExtensionPackageManifest =
     packageId: "20000000-0000-4000-8000-000000000301",
     slug: "typescript-language-server",
     displayName: "TypeScript and JavaScript",
-    version: "7.0.2",
-    digest: "sha256:309f4d8c110dd293513857b812ade24ea536dae31d2a09d04811f1d743fbaa6a",
+    version: "7.1.2",
+    // Digest of the TypeScript npm archive that pins each platform binary.
+    digest: "sha256:872601793d27fede54afa4842ee90c697f2c7406e08481a67b78ed0e8474a79a",
     source: { kind: "bundled", sourceRef: "app:language-server-typescript" },
     provenance: { publisher: "Octant", reviewed: true },
     license: { kind: "spdx", identifier: "Apache-2.0" },

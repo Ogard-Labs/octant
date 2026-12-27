@@ -82,15 +82,13 @@ describe("SshHostSessionService", () => {
       connection: {
         refusal: () => undefined,
         pinnedKnownHostsFile: () => knownHosts,
-        run: vi.fn(
-          async (): Promise<ServerCall> => ({
-            status: "ran",
-            exitCode: 0,
-            output: Buffer.from(probeOutput),
-            truncated: false,
-            errorOutput: "",
-          }),
-        ),
+        run: vi.fn(async (): Promise<ServerCall> => ({
+          status: "ran",
+          exitCode: 0,
+          output: Buffer.from(probeOutput),
+          truncated: false,
+          errorOutput: "",
+        })),
       },
       builds: makeBuilds(),
       openForward: vi.fn(async () => ({
@@ -164,32 +162,30 @@ describe("SshHostSessionService", () => {
 
   it("reuses a pre-existing running host without stopping it on disconnect and rejects identity mismatch", async () => {
     const closeForward = vi.fn(async () => undefined);
-    const run = vi.fn(
-      async (): Promise<ServerCall> => ({
-        status: "ran",
-        exitCode: 0,
-        output: Buffer.from(
-          [
-            "system=Linux x86_64",
-            "remoteUser=henrik",
-            "remoteUid=1000",
-            "hostInfoUid=1000",
-            "state=/home/henrik/.local/state/octant",
-            "owner=self-managed",
-            "version=0.2.0",
-            "wireVersion=1",
-            "running=yes",
-            "runningPort=8443",
-            "runningHostId=host-existing",
-            "runningInstanceId=instance-1",
-            'runningHealth={"product":"Octant","status":"ok","instanceId":"instance-1"}',
-            `runningFingerprint=${"c".repeat(64)}`,
-          ].join("\n"),
-        ),
-        truncated: false,
-        errorOutput: "",
-      }),
-    );
+    const run = vi.fn(async (): Promise<ServerCall> => ({
+      status: "ran",
+      exitCode: 0,
+      output: Buffer.from(
+        [
+          "system=Linux x86_64",
+          "remoteUser=henrik",
+          "remoteUid=1000",
+          "hostInfoUid=1000",
+          "state=/home/henrik/.local/state/octant",
+          "owner=self-managed",
+          "version=0.2.0",
+          "wireVersion=1",
+          "running=yes",
+          "runningPort=8443",
+          "runningHostId=host-existing",
+          "runningInstanceId=instance-1",
+          'runningHealth={"product":"Octant","status":"ok","instanceId":"instance-1"}',
+          `runningFingerprint=${"c".repeat(64)}`,
+        ].join("\n"),
+      ),
+      truncated: false,
+      errorOutput: "",
+    }));
     const service = new SshHostSessionService({
       servers: () => [makeServer()],
       connection: { refusal: () => undefined, pinnedKnownHostsFile: () => undefined, run },
@@ -687,9 +683,8 @@ describe("SshHostSessionService", () => {
     const checkStop = vi.fn(async (): Promise<ServerCall> => ran("stopped"));
     const registry = { servers: [makeServer()], pin: "/tmp/known-1" };
     const verify = vi.fn(() => ran(`/home/henrik/unpacked\n${MANIFEST_SHA}\n${SIG_SHA}`));
-    const start = vi.fn(
-      (): ServerCall =>
-        ran("pid=4242\nownerPid=4243\nport=19876\nhostId=temp-host-1\ninstanceId=temp-instance\n"),
+    const start = vi.fn((): ServerCall =>
+      ran("pid=4242\nownerPid=4243\nport=19876\nhostId=temp-host-1\ninstanceId=temp-instance\n"),
     );
     const recover = vi.fn((): ServerCall => ran("stopped"));
     const mint = vi.fn((_input: ServerCallInput) => ran(token));
@@ -712,13 +707,11 @@ describe("SshHostSessionService", () => {
     };
 
     const closeForward = vi.fn(async () => undefined);
-    const openForward = vi.fn(
-      async (): Promise<SshLoopbackForward> => ({
-        localPort: 43000,
-        localEndpoint: "http://127.0.0.1:43000",
-        close: closeForward,
-      }),
-    );
+    const openForward = vi.fn(async (): Promise<SshLoopbackForward> => ({
+      localPort: 43000,
+      localEndpoint: "http://127.0.0.1:43000",
+      close: closeForward,
+    }));
     const builds = makeBuilds();
     const service = new SshHostSessionService({
       servers: () => registry.servers,

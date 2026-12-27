@@ -182,13 +182,13 @@ export function createArtifactLibraryRouteHandler(deps: ArtifactLibraryRouteDepe
           origin,
         );
       }
-      const result = await deps.copyClaudePage(scopeId, copyRequest).catch(
-        (): CanvasHtmlImportResult => ({
+      const result = await deps
+        .copyClaudePage(scopeId, copyRequest)
+        .catch((): CanvasHtmlImportResult => ({
           kind: "denied",
           denialCode: "unavailable",
           message: "The page could not be copied into a Canvas.",
-        }),
-      );
+        }));
       return json(decodeCanvasHtmlImportResult(result), origin);
     }
     if (url.pathname === "/api/artifacts/tag") {

@@ -12,12 +12,10 @@ export function MessageMenu(props: MessageMenuProps) {
   if (props.actions.length === 0) return <View style={props.style}>{props.children}</View>;
   return (
     <MenuView
-      actions={props.actions.map(
-        (action): MenuAction => ({
-          id: action.id,
-          title: action.label,
-        }),
-      )}
+      actions={props.actions.map((action): MenuAction => ({
+        id: action.id,
+        title: action.label,
+      }))}
       colorScheme={scheme}
       {...(props.onReveal === undefined ? {} : { onOpenMenu: props.onReveal })}
       onPressAction={({ nativeEvent }) => {

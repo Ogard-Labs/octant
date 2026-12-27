@@ -88,12 +88,12 @@ describe("BrowserRuntimeBroker", () => {
     const person = vi.fn();
     const closeAll = vi.fn(base.closeAll);
     const failed = new Error("synthetic listen failure");
-    const listen = vi
-      .spyOn(Server.prototype, "listen")
-      .mockImplementationOnce(function (this: Server) {
-        queueMicrotask(() => this.emit("error", failed));
-        return this;
-      });
+    const listen = vi.spyOn(Server.prototype, "listen").mockImplementationOnce(function (
+      this: Server,
+    ) {
+      queueMicrotask(() => this.emit("error", failed));
+      return this;
+    });
     try {
       await expect(
         startBrowserRuntimeBroker({
@@ -126,12 +126,12 @@ describe("BrowserRuntimeBroker", () => {
     });
     let server: Server | undefined;
     const originalAddress = Server.prototype.address;
-    const address = vi
-      .spyOn(Server.prototype, "address")
-      .mockImplementation(function (this: Server) {
-        server = this;
-        return originalAddress.call(this);
-      });
+    const address = vi.spyOn(Server.prototype, "address").mockImplementation(function (
+      this: Server,
+    ) {
+      server = this;
+      return originalAddress.call(this);
+    });
     const broker = await startBrowserRuntimeBroker({
       ...base,
       onContextGone: () => gone,

@@ -1713,9 +1713,8 @@ export class HubService {
     const held = link.roster.roster;
     const others = held.members
       .filter((member) => member.role !== "hub" && String(member.memberId) !== selfId)
-      .map(
-        (member): RosterMember =>
-          member.role === "standby-hub" ? { ...member, role: "spoke" } : member,
+      .map((member): RosterMember =>
+        member.role === "standby-hub" ? { ...member, role: "spoke" } : member,
       );
     const roster = this.#sign({
       sequence: held.sequence + 1,

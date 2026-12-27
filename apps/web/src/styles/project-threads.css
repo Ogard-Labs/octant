@@ -1447,8 +1447,8 @@ button[aria-expanded="true"] > .project-overview-inspector__chevron {
 }
 
 .sidebar-navigation__thread-row:has(
-  > .sidebar-navigation__thread[data-nested-task="true"]
-)::before {
+    > .sidebar-navigation__thread[data-nested-task="true"]
+  )::before {
   position: absolute;
   top: 0;
   left: calc(var(--oct-nav-inset) + var(--oct-space-2));

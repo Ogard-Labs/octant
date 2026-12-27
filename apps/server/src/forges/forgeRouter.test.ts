@@ -689,12 +689,10 @@ describe("forge router", () => {
   });
 
   it("a sign-in the host refuses ends the call before the adapter runs", async () => {
-    const listChangeRequests = vi.fn(
-      async (): Promise<ForgeListResult> => ({
-        status: "listed",
-        changeRequests: [],
-      }),
-    );
+    const listChangeRequests = vi.fn(async (): Promise<ForgeListResult> => ({
+      status: "listed",
+      changeRequests: [],
+    }));
     const router = createForgeRouter({
       github: { claims: githubClaims },
       adapters: () => [plugin(pluginAdapter({ listChangeRequests }))],

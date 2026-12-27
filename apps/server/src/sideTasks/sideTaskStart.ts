@@ -226,13 +226,11 @@ export async function startSideTask(
         includeConversation: context === "fork",
         allowOutsideContent: input.allowOutsideContent === true,
       })
-      .catch(
-        (): SideTaskAgentStart => ({
-          kind: "refused",
-          reason: "unavailable",
-          message: REFUSAL_MESSAGES["target-unavailable"],
-        }),
-      );
+      .catch((): SideTaskAgentStart => ({
+        kind: "refused",
+        reason: "unavailable",
+        message: REFUSAL_MESSAGES["target-unavailable"],
+      }));
     if (started.kind === "started") {
       const agent = { runId: started.runId, startedWith: context };
       recordAgentStarted(dependencies, offer, agent);

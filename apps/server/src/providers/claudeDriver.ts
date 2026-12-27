@@ -3229,17 +3229,14 @@ function makeClaudeNativeSessions(
         }),
       catch: () => failure("unavailable", "The Claude session could not be copied."),
     }).pipe(
-      Effect.map(
-        (copied): ProviderNativeSessionCarry =>
-          copied.status === "refused"
-            ? { status: "refused" }
-            : {
-                status: "carried",
-                discard: () =>
-                  Effect.promise(() => copied.discard()).pipe(
-                    Effect.catchDefect(() => Effect.void),
-                  ),
-              },
+      Effect.map((copied): ProviderNativeSessionCarry =>
+        copied.status === "refused"
+          ? { status: "refused" }
+          : {
+              status: "carried",
+              discard: () =>
+                Effect.promise(() => copied.discard()).pipe(Effect.catchDefect(() => Effect.void)),
+            },
       ),
     );
   }

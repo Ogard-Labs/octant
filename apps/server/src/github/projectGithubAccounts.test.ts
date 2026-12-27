@@ -21,18 +21,16 @@ const second = decodeProjectId("10000000-0000-4000-8000-000000000002");
 const pull = { host, owner: "acme", name: "app", number: 7 };
 
 function fixture(viewer?: GhCommandResult) {
-  const profiles = vi.fn(
-    async (): Promise<GithubProfileList> => ({
-      status: "ready",
-      profiles: [personal, work, { ...work, host: "code.example.com" }].map((entry, index) => ({
-        ...entry,
-        active: index === 0,
-        gitProtocol: "https",
-        scopes: [],
-        state: "ready",
-      })),
-    }),
-  );
+  const profiles = vi.fn(async (): Promise<GithubProfileList> => ({
+    status: "ready",
+    profiles: [personal, work, { ...work, host: "code.example.com" }].map((entry, index) => ({
+      ...entry,
+      active: index === 0,
+      gitProtocol: "https",
+      scopes: [],
+      state: "ready",
+    })),
+  }));
   const calls: Array<{ login: string; args: readonly string[]; directory: string }> = [];
   const command: GhCommandPort = {
     async run(args, { environment }) {

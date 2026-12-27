@@ -110,14 +110,12 @@ export async function loadAssignedLinearIssuesAcrossAccounts(
       );
       return {
         ...page,
-        rows: page.rows.map(
-          (row): AssignedLinearIssueRow => ({
-            ...row,
-            accountRef: account.accountRef,
-            ...(showWorkspace ? { workspaceLabel: account.workspaceLabel } : {}),
-            ...(account.isLegacy === true ? { isLegacyAccount: true } : {}),
-          }),
-        ),
+        rows: page.rows.map((row): AssignedLinearIssueRow => ({
+          ...row,
+          accountRef: account.accountRef,
+          ...(showWorkspace ? { workspaceLabel: account.workspaceLabel } : {}),
+          ...(account.isLegacy === true ? { isLegacyAccount: true } : {}),
+        })),
       };
     }),
   );

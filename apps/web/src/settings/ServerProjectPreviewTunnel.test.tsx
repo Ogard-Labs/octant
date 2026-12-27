@@ -11,18 +11,16 @@ const project: ServerProject = {
   boundAt: "2026-11-04T00:00:00.000Z" as ServerProject["boundAt"],
 };
 it("shows the exact endpoint and offers deliberate reconnect after a lost connection", async () => {
-  const previewCommand = vi.fn(
-    async (): Promise<ServerPreviewResult> => ({
-      kind: "tunnel",
-      view: {
-        projectId: String(project.id),
-        localPort: 41111,
-        remotePort: 5173,
-        endpoint: "http://127.0.0.1:41111",
-        status: "lost",
-      },
-    }),
-  );
+  const previewCommand = vi.fn(async (): Promise<ServerPreviewResult> => ({
+    kind: "tunnel",
+    view: {
+      projectId: String(project.id),
+      localPort: 41111,
+      remotePort: 5173,
+      endpoint: "http://127.0.0.1:41111",
+      status: "lost",
+    },
+  }));
   render(
     <ServerProjectPreviewTunnel
       project={project}
@@ -105,12 +103,10 @@ it("opens a host-relayed preview through the signed forwarder callback and never
     >,
     status: "listening",
   };
-  const previewCommand = vi.fn(
-    async (): Promise<ServerPreviewResult> => ({
-      kind: "tunnel",
-      view: relayedView,
-    }),
-  );
+  const previewCommand = vi.fn(async (): Promise<ServerPreviewResult> => ({
+    kind: "tunnel",
+    view: relayedView,
+  }));
   const onOpenRelayedPreview = vi.fn(async () => ({ kind: "opened" as const }));
   const { rerender } = render(
     <ServerProjectPreviewTunnel

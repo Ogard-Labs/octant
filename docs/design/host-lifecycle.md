@@ -704,7 +704,7 @@ row, has no such request.
   On Linux the usual layout keeps `octant` command settings and state in
   `$XDG_CONFIG_HOME/octant` and `$XDG_STATE_HOME/octant`; a chosen folder keeps
   them in its own `config` and `state`, so a policy set with `octant server
-disable` must be set again after a move.
+  disable` must be set again after a move.
   Nightly reads Octant's chosen folder for its overlap check and its import.
 
 ## Host-owned folders outside the data directory
@@ -876,7 +876,7 @@ polkit, sudoers change, UAC elevation or Windows service.
   `PATH`. On Windows the host runs Windows' own PowerShell by absolute path from
   `SystemRoot`, with Windows' own system variables (as the full-access shell
   gets them) and none of Octant's secrets, which calls `SetThreadExecutionState(ES_CONTINUOUS |
-ES_SYSTEM_REQUIRED)` (never `ES_DISPLAY_REQUIRED`), says it holds, and waits
+  ES_SYSTEM_REQUIRED)` (never `ES_DISPLAY_REQUIRED`), says it holds, and waits
   for the host's process to exit; release ends that PowerShell, and Windows
   drops the hold when it exits, so a host that dies releases it too. Under WSL
   the host's process id is a Linux one, so the hold reads its stdin until
@@ -1065,7 +1065,7 @@ bun run verify     # paths:check, wiring:check, ui:check, style:check, decisions
   are newer,
   and hands the host it starts `OCTANT_WEB_DIST_PATH=apps/web/dist`, so an
   agent's Canvas preview returns a picture on a development host; `octant web
---dev` does both as well.
+  --dev` does both as well.
 - The server is composed by a root in `apps/server/src/server.ts` that calls
   the per-area wiring modules under `apps/server/src/wiring/` in a fixed
   order, and every module declares the reach it has as a `Pick` of the

@@ -12125,7 +12125,7 @@ describe("CodeOperationRuntime", () => {
           kind: "usage",
           inputTokens: 100_000,
           outputTokens: 10_000,
-          cost: { kind: "api-estimate", usdMicros: 600_000 },
+          cost: { kind: "api-estimate", usdMicros: 800_000 },
           // Octant sent nothing it counts, and says so, so the next turn of
           // the session can start its count from this one.
           contextBreakdown: { parts: [], sentContext: { status: "counted" } },
@@ -21292,16 +21292,14 @@ describe("language reads on Code turns", () => {
     const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
     const starts: Array<ProviderSessionStart> = [];
     const connection = providerConnection(queue, starts);
-    const readForAgent = vi.fn(
-      async (): Promise<CodeLanguageAgentReadResult> => ({
-        status: "diagnostics",
-        threadId,
-        checkoutId,
-        fileId: decodeCodeFileId("90000000-0000-4000-8000-0000000000f1"),
-        diagnostics: [],
-        truncated: false,
-      }),
-    );
+    const readForAgent = vi.fn(async (): Promise<CodeLanguageAgentReadResult> => ({
+      status: "diagnostics",
+      threadId,
+      checkoutId,
+      fileId: decodeCodeFileId("90000000-0000-4000-8000-0000000000f1"),
+      diagnostics: [],
+      truncated: false,
+    }));
     const fixture = runtimeFixture({
       provider: providerDriver(connection),
       supportsAppManagedTools,

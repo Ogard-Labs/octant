@@ -8,22 +8,22 @@ import { ShellDialogHost, type ShellDialogHostProps } from "./ShellDialogHost";
 // The wizard is fetched on demand, and importing its module is the launch cost
 // this host exists to avoid once first run has been answered. Counting the
 // import is the only way to observe that from here.
-const { importedOnboarding, mountedOnboarding, importedWhatsNew } = vi.hoisted(() => ({
-  importedOnboarding: vi.fn(),
+// Factories run once per module, while Vitest clears mock calls before each test.
+const { imports, mountedOnboarding } = vi.hoisted(() => ({
+  imports: { onboarding: 0, whatsNew: 0 },
   mountedOnboarding: vi.fn(),
-  importedWhatsNew: vi.fn(),
 }));
 // The release dialogs load only once notes are due or asked for; like the
 // wizard, counting the import is how this host's launch cost is observed.
 vi.mock("../settings/WhatsNewAfterUpdate", async () => {
-  importedWhatsNew();
+  imports.whatsNew += 1;
   return {
     WhatsNewAfterUpdate: (props: { readonly controller: { readonly notesOpen: boolean } }) =>
       props.controller.notesOpen ? <div role="dialog" aria-label="What's new" /> : null,
   };
 });
 vi.mock("../onboarding/FirstRunOnboarding", async () => {
-  importedOnboarding();
+  imports.onboarding += 1;
   const { useEffect } = await import("react");
   return {
     // Like the real surface, it draws nothing while it is not visible but keeps
@@ -94,7 +94,7 @@ describe("ShellDialogHost", () => {
     // chance to evaluate; settling them is what makes the absence meaningful.
     await vi.dynamicImportSettled();
     expect(screen.queryByTestId("first-run")).not.toBeInTheDocument();
-    expect(importedOnboarding).not.toHaveBeenCalled();
+    expect(imports.onboarding).toBe(0);
   });
 
   it("fetches no release dialog on a launch with no notes due, and opens the notes once they are asked for", async () => {
@@ -108,7 +108,7 @@ describe("ShellDialogHost", () => {
     };
     const { rerender } = render(host(false));
     await vi.dynamicImportSettled();
-    expect(importedWhatsNew).not.toHaveBeenCalled();
+    expect(imports.whatsNew).toBe(0);
 
     rerender(host(true));
     expect(await screen.findByRole("dialog", { name: "What's new" })).toBeInTheDocument();

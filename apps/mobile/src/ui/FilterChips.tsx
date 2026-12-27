@@ -1,9 +1,9 @@
 import { useMemo } from "react";
-import { Pressable, StyleSheet } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { Text } from "./Text";
-import { radii, space, typography, useTheme } from "../../design-system";
+import { useTheme } from "../../design-system";
 import { ChipStrip } from "./ChipStrip";
-import { SIDEBAR_ROW } from "./sidebarRow";
+import { FILTER_WORD, filterLine } from "./filterLine";
 
 export interface FilterChipsProps<Id extends string> {
   readonly options: ReadonlyArray<{
@@ -13,12 +13,15 @@ export interface FilterChipsProps<Id extends string> {
   }>;
   readonly selected: Id;
   readonly onSelect: (id: Id) => void;
-  /** Inside the workbench's sidebar, aligned with sidebar rows and brand wordmark. */
+  /** Inside the workbench's sidebar, aligned with its rows and the mark. */
   readonly inset?: boolean | undefined;
   readonly testID: string;
 }
 
-/** One choice among a few, each with how many it holds. */
+/**
+ * One choice among a few, each with how many it holds: words in a line, the
+ * chosen one in the strong ink over an accent rule.
+ */
 export function FilterChips<Id extends string>(props: FilterChipsProps<Id>) {
   const { colors } = useTheme();
   const inset = props.inset === true;
@@ -26,43 +29,39 @@ export function FilterChips<Id extends string>(props: FilterChipsProps<Id>) {
     () =>
       StyleSheet.create({
         row: { flexGrow: 0 },
-        content: {
-          gap: space.sm,
-          paddingHorizontal: inset ? SIDEBAR_ROW.edge : space.md,
-          paddingVertical: space.sm,
-        },
-        chip: {
-          minHeight: 34,
+        content: filterLine(inset),
+        choice: {
+          minHeight: FILTER_WORD.height,
           flexDirection: "row",
           alignItems: "center",
-          gap: 6,
-          paddingHorizontal: 13,
-          paddingVertical: 5,
-          borderRadius: radii.pill,
-          backgroundColor: colors.control,
+          gap: FILTER_WORD.gap,
         },
-        selected: { backgroundColor: colors.controlPressed },
-        label: {
-          color: colors.textSecondary,
-          fontSize: typography.detail.fontSize,
-          fontWeight: "500",
+        rule: {
+          position: "absolute",
+          left: 0,
+          right: 0,
+          bottom: 6,
+          height: 2,
+          backgroundColor: colors.accent,
         },
-        labelSelected: { color: colors.textPrimary },
+        label: { ...FILTER_WORD.text, color: colors.textSecondary },
         count: {
+          ...FILTER_WORD.text,
+          fontWeight: "400",
           color: colors.textTertiary,
-          fontSize: typography.caption.fontSize,
           fontVariant: ["tabular-nums"],
         },
-        // The selected fill stands one step further from the page than the control
-        // (darker in light, lighter in dark): the meta ink reads under 4.5:1 on it, and
-        // so does the secondary ink (3.9:1 light, 4.1:1 dark), so the count takes the
-        // reading ink there.
-        countSelected: { color: colors.textPrimary },
+        chosen: { color: colors.textPrimary },
       }),
     [colors, inset],
   );
   return (
-    <ChipStrip contentContainerStyle={styles.content} style={styles.row} testID={props.testID}>
+    <ChipStrip
+      contentContainerStyle={styles.content}
+      embedded={inset}
+      style={styles.row}
+      testID={props.testID}
+    >
       {props.options.map((option) => {
         const selected = option.id === props.selected;
         return (
@@ -70,17 +69,17 @@ export function FilterChips<Id extends string>(props: FilterChipsProps<Id>) {
             accessibilityLabel={`${option.label}, ${option.count}`}
             accessibilityRole="button"
             accessibilityState={{ selected }}
+            hitSlop={{ left: 8, right: 8 }}
             key={option.id}
             onPress={() => props.onSelect(option.id)}
-            style={[styles.chip, selected ? styles.selected : null]}
+            style={styles.choice}
             testID={`${props.testID}-${option.id}`}
           >
-            <Text style={[styles.label, selected ? styles.labelSelected : null]}>
-              {option.label}
-            </Text>
-            <Text style={[styles.count, selected ? styles.countSelected : null]}>
-              {option.count}
-            </Text>
+            <Text style={[styles.label, selected ? styles.chosen : null]}>{option.label}</Text>
+            {option.count === 0 ? null : (
+              <Text style={[styles.count, selected ? styles.chosen : null]}>{option.count}</Text>
+            )}
+            {selected ? <View style={styles.rule} /> : null}
           </Pressable>
         );
       })}

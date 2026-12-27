@@ -315,11 +315,11 @@ describe("what a composer has to say", () => {
     let composer = 366;
     // The words are cut whether or not the button stands beside them.
     vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(900);
-    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(
-      function (this: HTMLElement) {
-        return this.classList.contains("composer-notices") ? composer : 160;
-      },
-    );
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return this.classList.contains("composer-notices") ? composer : 160;
+    });
     const user = userEvent.setup();
     const { unmount } = draw([notice]);
     expect(

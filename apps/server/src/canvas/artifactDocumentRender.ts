@@ -1589,18 +1589,16 @@ function piecesFor(
       ];
       return [
         ...paragraph(reading(block.prompt)),
-        ...groups.flatMap(
-          (group): ReadonlyArray<Piece> => [
-            ...(group.title === undefined
-              ? []
-              : [{ kind: "heading", level: 2, text: reading(group.title) } as const]),
-            ...(group.intro === undefined ? [] : paragraph(reading(group.intro))),
-            ...group.questionIds.flatMap((questionId) => {
-              const question = block.questions.find((candidate) => candidate.id === questionId);
-              return question === undefined ? [] : questionPieces(question);
-            }),
-          ],
-        ),
+        ...groups.flatMap((group): ReadonlyArray<Piece> => [
+          ...(group.title === undefined
+            ? []
+            : [{ kind: "heading", level: 2, text: reading(group.title) } as const]),
+          ...(group.intro === undefined ? [] : paragraph(reading(group.intro))),
+          ...group.questionIds.flatMap((questionId) => {
+            const question = block.questions.find((candidate) => candidate.id === questionId);
+            return question === undefined ? [] : questionPieces(question);
+          }),
+        ]),
       ];
     }
     default: {

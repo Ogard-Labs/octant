@@ -29,20 +29,18 @@ function client(answer: (command: ProjectTerminalCommand) => ProjectTerminalResu
 function xtermRuntime() {
   let options: Parameters<XtermAdapterRuntime["mount"]>[1] | undefined;
   const setOutput = vi.fn();
-  const loadRuntime = vi.fn(
-    async (): Promise<XtermAdapterRuntime> => ({
-      mount: (_element, value) => {
-        options = value;
-        return {
-          dispose: vi.fn(),
-          focus: vi.fn(),
-          readSelection: () => "",
-          setInteractive: vi.fn(),
-          setOutput,
-        };
-      },
-    }),
-  );
+  const loadRuntime = vi.fn(async (): Promise<XtermAdapterRuntime> => ({
+    mount: (_element, value) => {
+      options = value;
+      return {
+        dispose: vi.fn(),
+        focus: vi.fn(),
+        readSelection: () => "",
+        setInteractive: vi.fn(),
+        setOutput,
+      };
+    },
+  }));
   return {
     loadRuntime,
     setOutput,

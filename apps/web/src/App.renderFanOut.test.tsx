@@ -304,15 +304,21 @@ function layOutSidebar() {
   const scroller = document.createElement("style");
   scroller.textContent = "[data-octant-sidebar-content] { overflow-y: auto; }";
   document.head.append(scroller);
+  // The virtualizer reads the scrollport's client size and each row's offset size.
+  const viewport = vi
+    .spyOn(HTMLElement.prototype, "clientHeight", "get")
+    .mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute("data-octant-sidebar-content") ? SIDEBAR_HEIGHT : 0;
+    });
   const heights = vi
     .spyOn(HTMLElement.prototype, "offsetHeight", "get")
     .mockImplementation(function (this: HTMLElement) {
-      if (this.hasAttribute("data-octant-sidebar-content")) return SIDEBAR_HEIGHT;
       return this.parentElement?.classList.contains("project-threads__virtual-list") === true
         ? ROW_HEIGHT
         : 0;
     });
   restoreLayout = () => {
+    viewport.mockRestore();
     heights.mockRestore();
     scroller.remove();
   };

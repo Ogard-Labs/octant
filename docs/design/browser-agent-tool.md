@@ -1097,7 +1097,7 @@ runs, not when it was recorded.
     page while touch or a color scheme is emulated and lets it go on restore.
     A page whose developer tools someone else attached is left alone: touch and
     color scheme are refused there (`Browser automation control is already in
-use`), a size still applies. The person sees the page at the emulated size
+    use`), a size still applies. The person sees the page at the emulated size
     until it is restored. A paired device resizes and emulates as a local
     window does (maintainer decision, 2026-11-12; not built yet: today it
     cannot), and Plan

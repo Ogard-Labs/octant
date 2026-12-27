@@ -68,20 +68,18 @@ export function usePlanWindowsReading(): HomeWidgetReading {
     return figuresReading(
       [...localMeters, ...remoteMeters]
         .sort((a, b) => byRoom(a.window, b.window))
-        .map(
-          ({ id, displayName, driverKind, window }): HomeFigure => ({
-            kind: "meter",
-            figure: "plan-windows",
-            id,
-            driverKind,
-            caption: named ? `${displayName} · ${window.short}` : window.name,
-            left: window.percent / 100,
-            standing: window.standing,
-            level: window.level,
-            ...(window.paceRemaining === undefined ? {} : { pace: window.paceRemaining }),
-            ...(window.reset === undefined ? {} : { note: window.reset }),
-          }),
-        ),
+        .map(({ id, displayName, driverKind, window }): HomeFigure => ({
+          kind: "meter",
+          figure: "plan-windows",
+          id,
+          driverKind,
+          caption: named ? `${displayName} · ${window.short}` : window.name,
+          left: window.percent / 100,
+          standing: window.standing,
+          level: window.level,
+          ...(window.paceRemaining === undefined ? {} : { pace: window.paceRemaining }),
+          ...(window.reset === undefined ? {} : { note: window.reset }),
+        })),
     );
   }, [client, lines, now, paired.hosts, snapshot]);
 }

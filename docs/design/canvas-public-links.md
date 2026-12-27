@@ -506,9 +506,9 @@ proofs answer 403. Other authenticated owner routes answer 410 for gone links.
 - Every viewer response carries `X-Robots-Tag: noindex, nofollow, noarchive`
   and a `robots` meta tag, `Referrer-Policy: no-referrer`,
   `X-Content-Type-Options: nosniff`, and a policy of `default-src 'none';
-script-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:;
-frame-src <user-content origin>; form-action 'self'; base-uri 'none';
-frame-ancestors 'none'`. The page loads its first-party stylesheets and
+  script-src 'none'; style-src 'self'; font-src 'self'; img-src 'self' data:;
+  frame-src <user-content origin>; form-action 'self'; base-uri 'none';
+  frame-ancestors 'none'`. The page loads its first-party stylesheets and
   nothing from any third party: no script, font service, analytics, or
   tracker.
 - **Looks.** A share that carries a look links a second stylesheet,

@@ -591,7 +591,9 @@ The iOS Simulator and Android emulator panes ride
 upstream streaming tools (`serve-sim`, `serve-avd`) that Octant vendors like
 the Computer-use driver: each release is a pinned npm tarball the packager
 verifies against the registry's published `dist.integrity` (sha512) and lands
-in `Resources/managed-tools/<tool>` with its license. A release build re-signs
+in `Resources/managed-tools/<tool>` with its license. **Repair input** needs
+`serve-sim` 0.1.47 or later. The macOS app includes the launcher and the
+separate CLI module it loads. A release build re-signs
 every Mach-O file found there with Octant's Developer ID, hardened runtime, and a
 secure timestamp, and none of Octant's entitlements, before sealing the app,
 because notarization rejects the upstream ad-hoc signatures. Camera passthrough
@@ -618,6 +620,9 @@ selected Android SDK before preparing the profile, and sets the process's cwd
 and temporary directory to its private state; helper commands reuse that same
 state for the lifetime of the desktop service. Cleanup removes it after the
 tracked tools exit. A live stream retains its state until its owner stops it.
+Octant sets `SERVE_SIM_CONTROL=0` for every Simulator tool launch, including
+the staged `--help` check. Short commands then run in their own sandbox
+without starting or reusing a background pool that could outlive Octant.
 
 On macOS the profile admits CoreSimulator's named services and runtime mount;
 the OS still applies the runtime's privacy (TCC) identity. Networking permits
@@ -645,11 +650,16 @@ manual check or Update still works. A newer release stages with its dependency c
 in-app (no npm or Bun is available inside the packaged app), each package
 integrity-verified, and activates only while idle and after its entrypoint
 survives a smoke launch. A staged tree that cannot start keeps the previous
-release. Turning automatic updates off withdraws a release the daily check
-staged; one staged by a manual check still installs. Extraction accepts only allowlisted tar entries (no absolute path, no
+release. On startup a newer bundled tool takes precedence over a previously
+installed update. A valid installed copy remains active if the bundle has
+the same or an older version, or no executable. Turning automatic updates off
+withdraws a release the daily check staged. A manual update still installs.
+Extraction accepts only allowlisted tar entries (no absolute path, no
 `..`, no `:`) and never runs an upstream installer or lifecycle script. The
-in-app resolver handles only `^`, `~`, and exact ranges, nests a conflicting
-version under its owner, and stops at 64 packages; an upstream release that
+in-app resolver handles only `^`, `~`, and exact ranges. For example,
+`serve-sim` requests `inspect-webkit` at `^0.0.5`, which allows only
+`0.0.5`. The resolver nests a conflicting
+version under its owner and stops at 64 packages. An upstream release that
 needs anything else fails honestly and keeps the previous version. Settings
 shows each tool's channel, version, and update state.
 Verification is the registry's package-level integrity hash — npm publishes
@@ -657,8 +667,9 @@ no per-package signature — so the design pins URL plus hash and reports
 honestly when they disagree. OpenCode is a descriptor on this same channel,
 not a second updater. Version checks use the `@opencode/cli` registry
 package; the staged bytes are the host's platform package at that version.
-Its wrapper lifecycle script is never run. The platform binary is not
-vendored into the app; Update stages it into the managed location on demand.
+Its wrapper lifecycle script is never run. The CLI reference version in the
+release list does not count as an installed copy. Update stages the platform
+binary into the managed location on demand.
 Settings › Providers shows the installed and available versions, an Update
 action, and the reason when a check or activation fails. A release that fails
 verification or does not start keeps the previous managed copy. Update never
@@ -927,7 +938,7 @@ one-line note. On iOS Simulator, `describe-ui` rides the desktop's native
 device helper over CoreSimulator's accessibility channel and fails closed as
 `unavailable` without it. Pane states, discovery, capture, input delivery,
 keyboard layouts, inspection, and the managed streaming tools are specified in
-[Device workbench](). Octant drives the iOS
+[Device workbench](#device-workbench). Octant drives the iOS
 Simulator only. Physical iPhones and iPads, and App Store Connect upload,
 submission, and release, are out of scope (maintainer decision, 2026-10-29):
 the host runs no `devicectl`, signs nothing for a device, and serves no

@@ -10,6 +10,7 @@ import {
   BUNDLED_MANAGED_TOOL_RELEASES,
   MANAGED_TOOLS,
   commitManagedTool,
+  compareVersions,
   isManagedToolRelease,
   isInsideManagedToolLocation,
   latestManagedToolRelease,
@@ -100,6 +101,15 @@ function releaseFor(bytes: Uint8Array, version = "0.1.46"): ManagedToolRelease {
 }
 
 describe("Managed tool release channel", () => {
+  it("pins a Simulator CLI new enough for repair-input", () => {
+    const release = BUNDLED_MANAGED_TOOL_RELEASES.find(
+      (candidate) => candidate.packageName === serveSimDescriptor.packageName,
+    );
+    if (release === undefined) throw new Error("Simulator release missing");
+    expect(isManagedToolRelease(release)).toBe(true);
+    expect(compareVersions(release.version, "0.1.47")).toBeGreaterThanOrEqual(0);
+  });
+
   it("reads the latest release from the package document's dist-tags", async () => {
     const bytes = new TextEncoder().encode(
       JSON.stringify({
@@ -166,6 +176,8 @@ describe("Managed tool release channel", () => {
     expect(maxSatisfyingVersion("8.21.0", versions)).toBe("8.21.0");
     expect(maxSatisfyingVersion("^9.1.0", versions)).toBeUndefined();
     expect(maxSatisfyingVersion("^0.9.0", versions)).toBe("0.9.9");
+    expect(maxSatisfyingVersion("^0.0.5", ["0.0.5", "0.0.6"])).toBe("0.0.5");
+    expect(maxSatisfyingVersion("^0.0.5", ["0.0.6"])).toBeUndefined();
   });
 
   it("stages a pinned tool release with its registry-verified dependency closure", async () => {
@@ -332,25 +344,18 @@ describe("Managed tool release channel", () => {
     const pinned = BUNDLED_MANAGED_TOOL_RELEASES.find(
       (release) => release.packageName === "@opencode/cli",
     );
-    expect(pinned).toBeDefined();
-    if (pinned !== undefined) expect(isManagedToolRelease(pinned)).toBe(true);
+    if (pinned === undefined) throw new Error("OpenCode reference release missing");
+    expect(isManagedToolRelease(pinned)).toBe(true);
     if (descriptor === undefined) throw new Error("OpenCode descriptor missing");
-    const upstream = {
-      packageName: "@opencode/cli",
-      version: "2.0.22",
-      url: "https://registry.npmjs.org/@opencode/cli/-/cli-2.0.22.tgz",
-      integrity: "sha512-AAAA",
-    };
     const fetchJson: ManagedFetch = (url, signal) => {
       void signal;
-      expect(url).toBe("https://registry.npmjs.org/@opencode/cli-darwin-arm64/2.0.22");
+      expect(url).toBe(`https://registry.npmjs.org/@opencode/cli-darwin-arm64/${pinned.version}`);
       return Promise.resolve(
         new TextEncoder().encode(
           JSON.stringify({
-            version: "2.0.22",
+            version: pinned.version,
             dist: {
-              tarball:
-                "https://registry.npmjs.org/@opencode/cli-darwin-arm64/-/cli-darwin-arm64-2.0.22.tgz",
+              tarball: `https://registry.npmjs.org/@opencode/cli-darwin-arm64/-/cli-darwin-arm64-${pinned.version}.tgz`,
               integrity: "sha512-AAAA",
             },
           }),
@@ -359,13 +364,13 @@ describe("Managed tool release channel", () => {
     };
     const resolved = await resolveManagedToolRelease(
       descriptor,
-      upstream,
+      pinned,
       fetchJson,
       new AbortController().signal,
       { platform: "darwin", arch: "arm64" },
     );
     expect(resolved.packageName).toBe("@opencode/cli-darwin-arm64");
-    expect(resolved.version).toBe("2.0.22");
+    expect(resolved.version).toBe(pinned.version);
     expect(isManagedToolRelease(resolved)).toBe(true);
   });
 

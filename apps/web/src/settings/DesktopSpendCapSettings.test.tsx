@@ -171,12 +171,10 @@ describe("DesktopSpendCapSettings", () => {
   });
 
   it("offers nothing to change in a window the host does not answer, such as a paired device", async () => {
-    const request = vi.fn(
-      async (): Promise<DesktopPaneAnswer> => ({
-        status: "refused",
-        reason: "spend-cap-local-only",
-      }),
-    );
+    const request = vi.fn(async (): Promise<DesktopPaneAnswer> => ({
+      status: "refused",
+      reason: "spend-cap-local-only",
+    }));
     render(<DesktopSpendCapSettings client={{ request }} />);
     expect(await screen.findByText("Set on the computer Octant runs on.")).toBeTruthy();
     expect(screen.queryByLabelText("Monthly cap in US dollars")).toBeNull();

@@ -645,26 +645,24 @@ profiles, each through the probe below; Cursor's block is to be rechecked
 against the current release and lifted if its reason no longer holds. Every
 other agent can be added as [any ACP agent](#any-acp-agent).
 
-Rechecked against the registry's source at commit `131167e` (2026-11-16):
-apart from Google Antigravity (below), none of these has a profile yet, because none has the signed-in probe below
-on record and the registry entry gives only a command, not the
-`agentInfo.name`, modes, sign-in folder or Project entries a profile pins.
-They are listed for adding as any ACP agent instead (`ACP_REGISTRY_AGENTS`),
-with the registry's macOS command: Google Antigravity (`agy_acp_server.par`,
-1.5.0), Factory Droid (`npx droid@1.12.1 exec --output-format acp-daemon`),
-Junie (`junie --acp=true` inside `junie.app`, 4020.10.0), Amp (`amp-acp`
-0.13.0, a third-party wrapper), Auggie (`npx @augmentcode/auggie@0.37.0
---acp`), Kiro CLI (`kiro-cli acp --agent-engine=v3`, 3.0.0) and Muse Code
-(`muse acp`, 1.4.14). Trae is not in the registry at that commit, so a
-person adds it as a local command. Cursor's block was that its
-compatibility probe through this stack never ran (registry 2026.11.13,
-`cursor-agent acp`); that still holds for a profile, so Cursor too is listed
-for adding as any ACP agent rather than kept out. Each listing carries the
-registry's `darwin-aarch64` distribution at that commit: the archive address
-and, where the entry has one, its `sha256` (Google Antigravity, Amp, Kiro
-CLI, Muse Code), or the npm package at its exact release (Factory Droid,
-Auggie), with the entry's environment. Junie and Cursor list no checksum,
-so they install as unverified downloads.
+The [public registry](https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json)
+snapshot of 2026-12-26 supplies the macOS Apple Silicon distributions for
+`ACP_REGISTRY_AGENTS`. Google Antigravity 1.6.2 now lists
+`antigravity acp --process-per-session`. Octant still directs that entry
+to the built-in profile with its personal sign-in limits.
+
+Factory Droid 1.42.0 (`droid exec --output-format acp-daemon`), Junie
+4327.12.0 (`junie --acp=true`), Amp 0.14.0 (the third-party `amp-acp`
+wrapper), Auggie 1.3.1 (`@augmentcode/auggie --acp`), Kiro 3.14.0
+(`kiro-cli acp`), Muse Code 1.5.5 (`muse acp`) and Cursor 2026.12.23
+(`cursor-agent acp`) remain optional agents. Their entries supply install
+details only. A profile still needs the signed-in probe below. Trae remains
+a local command.
+
+Octant pins the npm package version for Factory Droid and Auggie. For binary
+downloads it pins the archive and the registry's SHA-256 when supplied
+(Google Antigravity, Amp, Kiro and Muse Code). Junie and Cursor have no
+published checksum in the registry and install as unverified downloads.
 
 fx ships as an ACP profile (`fx`) but is not in the registry.
 
@@ -1261,7 +1259,7 @@ The host decides every step:
   reinstall; non-package agents and packages with no install script stay clean
   no-ops. Before Trust, if Connection Check fails because a package's install
   script has not run yet, Octant reports: `"This package needs its install
-script, which runs when you trust it."`
+  script, which runs when you trust it."`
 - **Enable.** Refused until the agent is installed and trusted
   (`acpAgentEnableRefusal`). Stopping trust later leaves the agent on; its
   next launch is held as an untrusted one.

@@ -218,7 +218,7 @@ describe("node extension process port", () => {
     let profile = "";
     const spawn = ((...input: Parameters<typeof nodeSpawn>) => {
       profile = String(input[1]?.[1] ?? "");
-      return nodeSpawn(...input);
+      return nodeSpawn(startInput.command, startInput.args, input[2]);
     }) as typeof nodeSpawn;
     const port = createNodeExtensionProcessPort({
       spawn,
@@ -256,9 +256,11 @@ describe("node extension process port", () => {
   it("constructs a network-denied macOS sandbox launch", async () => {
     let observed: { command: string; args: ReadonlyArray<string> } | undefined;
     const spawn = ((...input: Parameters<typeof nodeSpawn>) => {
-      const [command, args] = input;
+      const [command, args, options] = input;
       observed = { command, args };
-      return nodeSpawn(...input);
+      // Node treats sandbox-exec's -p profile as JavaScript and can exit
+      // before the port records the child. Keep the fixture alive until stop.
+      return nodeSpawn(startInput.command, startInput.args, options);
     }) as typeof nodeSpawn;
     const port = createNodeExtensionProcessPort({
       spawn,

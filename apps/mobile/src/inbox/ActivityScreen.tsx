@@ -197,6 +197,7 @@ export function ActivityScreen(props: {
             {choices.length || offered.length || collectionId ? (
               <View style={styles.scope}>
                 <ChoicePill
+                  look="filter"
                   title={t("Activity view")}
                   neutral="all"
                   selected={collectionId ?? "all"}

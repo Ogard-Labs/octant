@@ -1465,15 +1465,15 @@ describe("Browser pages", () => {
   });
 
   it("keeps the cards in the corner, clear of the composer, where its margin cannot hold them", async () => {
-    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
-      function (this: Element) {
-        if (this.classList.contains("thread-activity-frame")) return new DOMRect(0, 0, 800, 600);
-        if (this.classList.contains("thread-activity-pip-stack"))
-          return new DOMRect(460, 0, 340, 300);
-        if (this.classList.contains("thread-composer")) return new DOMRect(100, 500, 600, 80);
-        return new DOMRect(0, 0, 0, 0);
-      },
-    );
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      if (this.classList.contains("thread-activity-frame")) return new DOMRect(0, 0, 800, 600);
+      if (this.classList.contains("thread-activity-pip-stack"))
+        return new DOMRect(460, 0, 340, 300);
+      if (this.classList.contains("thread-composer")) return new DOMRect(100, 500, 600, 80);
+      return new DOMRect(0, 0, 0, 0);
+    });
     const browser = pagesBrowser({ pages: namedPages });
     render(view(browser.client));
 
@@ -1487,15 +1487,15 @@ describe("Browser pages", () => {
   });
 
   it("stands the cards at the thread's foot where the margin beside the composer holds them, and Computer Use in the corner", async () => {
-    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
-      function (this: Element) {
-        if (this.classList.contains("thread-activity-frame")) return new DOMRect(0, 0, 1400, 600);
-        if (this.classList.contains("thread-activity-pip-stack"))
-          return new DOMRect(1060, 0, 340, 300);
-        if (this.classList.contains("thread-composer")) return new DOMRect(400, 500, 600, 80);
-        return new DOMRect(0, 0, 0, 0);
-      },
-    );
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      if (this.classList.contains("thread-activity-frame")) return new DOMRect(0, 0, 1400, 600);
+      if (this.classList.contains("thread-activity-pip-stack"))
+        return new DOMRect(1060, 0, 340, 300);
+      if (this.classList.contains("thread-composer")) return new DOMRect(400, 500, 600, 80);
+      return new DOMRect(0, 0, 0, 0);
+    });
     const browser = pagesBrowser({ pages: namedPages });
     const { rerender } = render(view(browser.client));
     await card("Page A");
@@ -1512,16 +1512,16 @@ describe("Browser pages", () => {
   });
 
   it("stops the stack above the cards that ask, which stand above the composer", async () => {
-    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
-      function (this: Element) {
-        if (this.classList.contains("thread-activity-frame")) return new DOMRect(0, 0, 800, 600);
-        if (this.classList.contains("thread-activity-pip-stack"))
-          return new DOMRect(460, 0, 340, 300);
-        if (this.classList.contains("ask-stack")) return new DOMRect(100, 380, 600, 110);
-        if (this.classList.contains("thread-composer")) return new DOMRect(100, 500, 600, 80);
-        return new DOMRect(0, 0, 0, 0);
-      },
-    );
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      if (this.classList.contains("thread-activity-frame")) return new DOMRect(0, 0, 800, 600);
+      if (this.classList.contains("thread-activity-pip-stack"))
+        return new DOMRect(460, 0, 340, 300);
+      if (this.classList.contains("ask-stack")) return new DOMRect(100, 380, 600, 110);
+      if (this.classList.contains("thread-composer")) return new DOMRect(100, 500, 600, 80);
+      return new DOMRect(0, 0, 0, 0);
+    });
     const browser = pagesBrowser({ pages: namedPages });
     render(
       <ThreadActivityPictureInPicture

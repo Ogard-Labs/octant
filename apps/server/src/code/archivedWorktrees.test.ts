@@ -162,9 +162,10 @@ describe("archived worktrees", () => {
         title: "Fix the sidebar",
         lifecycle: "archived" as "archived" | "active",
       };
-      const cleanup = vi.fn(
-        async (): Promise<CleanupResult> => ({ status: "removed", receipt: receipt("ready") }),
-      );
+      const cleanup = vi.fn(async (): Promise<CleanupResult> => ({
+        status: "removed",
+        receipt: receipt("ready"),
+      }));
       const worktrees = createArchivedWorktrees({
         readCodeThreads: () => [thread] as never,
         readCodeThread: () => thread as never,
