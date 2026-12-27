@@ -25,7 +25,7 @@ export default defineConfig({
     outDir: "dist/canvas-preview",
     emptyOutDir: true,
     assetsInlineLimit: keepFontsAsFiles,
-    rollupOptions: {
+    rolldownOptions: {
       input: path.resolve(rootDir, "canvas-preview.html"),
     },
   },

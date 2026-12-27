@@ -98,9 +98,9 @@ beforeAll(async () => {
     build: {
       write: false,
       minify: false,
-      rollupOptions: {
+      rolldownOptions: {
         input: "octant-text-input-harness",
-        output: { format: "iife", inlineDynamicImports: true },
+        output: { format: "iife", codeSplitting: false },
       },
     },
   });

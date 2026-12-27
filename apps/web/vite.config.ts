@@ -57,7 +57,28 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   build: {
     assetsInlineLimit: keepFontsAsFiles,
-    rollupOptions: {
+    rolldownOptions: {
+      // Keep shared dependencies cacheable across changes to the app shell.
+      // Only split code the window already needs at startup. Grouping entire
+      // packages would pull lazy views and their schemas onto the first load.
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: "vendor",
+              tags: ["$initial"],
+              test: /[\\/]node_modules[\\/]/,
+              includeDependenciesRecursively: false,
+            },
+            {
+              name: "workspace",
+              tags: ["$initial"],
+              test: isWorkspacePackageSource,
+              includeDependenciesRecursively: false,
+            },
+          ],
+        },
+      },
       treeshake: {
         // The contract schemas are top-level `Schema` calls Rolldown cannot
         // prove pure, and the workspace packages' barrels re-export every
