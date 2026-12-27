@@ -22,6 +22,7 @@ import {
 } from "./managedToolRelease";
 import { createManagedToolUpdates, type ManagedToolUpdateState } from "./managedToolUpdates";
 import { confineManagedDeviceTool } from "./managedDeviceToolConfinement";
+import { signalToolProcess } from "./toolProcessGroup";
 
 interface ManagedToolInstance {
   readonly descriptor: ManagedToolDescriptor;
@@ -379,13 +380,7 @@ export function createManagedToolService(options: {
      * this instead: the process holds a port and would outlive the app.
      */
     terminateTrackedProcesses: (): void => {
-      for (const child of trackedProcesses) {
-        try {
-          child.kill("SIGKILL");
-        } catch {
-          // Already gone; the exit handler drops it.
-        }
-      }
+      for (const child of trackedProcesses) signalToolProcess(child, "SIGKILL");
     },
     status: async (): Promise<ManagedToolsStatus> => {
       await initialize();

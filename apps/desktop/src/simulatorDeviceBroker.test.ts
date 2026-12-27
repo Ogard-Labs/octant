@@ -188,6 +188,90 @@ describe("Simulator input delivery", () => {
     expect(pinch.first.to.x).toBeCloseTo(0.5);
   });
 
+  // One spot on the glass, 120 px from the capture's nearest side and 520 px
+  // from the other, as it is found from each way of holding the device.
+  it.each([
+    ["portrait", { x: 120, y: 520 }, { x: 0.1, y: 0.2 }],
+    ["upside-down", { x: 120, y: 520 }, { x: 0.9, y: 0.8 }],
+    ["landscape-left", { x: 520, y: 120 }, { x: 0.1, y: 0.8 }],
+    ["landscape-right", { x: 520, y: 120 }, { x: 0.9, y: 0.2 }],
+  ] as const)(
+    "turns a point on a capture the way the device sits: %s",
+    async (facing, point, pressed) => {
+      const { fake, send } = helpers((sent) => {
+        if (sent.op === "hello") {
+          return { status: "delivered", screen: { width: 1200, height: 2600 } };
+        }
+        return sent.op === "facing" ? { status: "delivered", facing } : { status: "delivered" };
+      });
+      const deliver = createSimulatorInputDelivery(fake);
+      const upright = { udid, budgetMs: 30_000, upright: true } as const;
+
+      await expect(deliver({ kind: "tap", ...upright, point })).resolves.toEqual({
+        kind: "delivered",
+      });
+      await deliver({ kind: "swipe", ...upright, from: point, to: point, durationMs: 250 });
+      await deliver({ kind: "pinch", ...upright, center: point, scale: 2, durationMs: 400 });
+
+      const sent = send.mock.calls.map(([, request]) => request);
+      const tap = sent.find((request) => request.op === "tap");
+      const swipe = sent.find((request) => request.op === "swipe");
+      const pinch = sent.find((request) => request.op === "pinch");
+      if (tap?.op !== "tap" || swipe?.op !== "swipe" || pinch?.op !== "pinch") {
+        throw new Error("All three gestures reach the helper.");
+      }
+      expect(tap.x).toBeCloseTo(pressed.x);
+      expect(tap.y).toBeCloseTo(pressed.y);
+      expect(swipe.fromX).toBeCloseTo(pressed.x);
+      expect(swipe.toY).toBeCloseTo(pressed.y);
+      expect((pinch.first.to.x + pinch.second.to.x) / 2).toBeCloseTo(pressed.x);
+      expect((pinch.first.to.y + pinch.second.to.y) / 2).toBeCloseTo(pressed.y);
+    },
+  );
+
+  it("measures a point on a turned capture against the turned screen, and asks which way each time", async () => {
+    let facing: "portrait" | "landscape-left" = "landscape-left";
+    const { fake, send } = helpers((sent) => {
+      if (sent.op === "hello") {
+        return { status: "delivered", screen: { width: 1200, height: 2600 } };
+      }
+      return sent.op === "facing" ? { status: "delivered", facing } : { status: "delivered" };
+    });
+    const deliver = createSimulatorInputDelivery(fake);
+    const tap = (x: number, y: number) =>
+      deliver({ kind: "tap", udid, budgetMs: 30_000, upright: true, point: { x, y } });
+
+    await expect(tap(2_500, 100)).resolves.toEqual({ kind: "delivered" });
+    await expect(tap(100, 2_500)).resolves.toMatchObject({
+      reason: "point-off-screen",
+      message: "The point is outside the 2600×1200 screen.",
+    });
+    facing = "portrait";
+    await expect(tap(100, 2_500)).resolves.toEqual({ kind: "delivered" });
+    expect(send.mock.calls.filter(([, sent]) => sent.op === "tap")).toHaveLength(2);
+  });
+
+  it("sends nothing when no one can say which way the screen faces", async () => {
+    const { fake, send } = helpers((sent) => {
+      if (sent.op === "hello") {
+        return { status: "delivered", screen: { width: 1200, height: 2600 } };
+      }
+      return sent.op === "facing"
+        ? { status: "unavailable", message: "The Simulator's orientation could not be read." }
+        : { status: "delivered" };
+    });
+    await expect(
+      createSimulatorInputDelivery(fake)({
+        kind: "tap",
+        udid,
+        budgetMs: 30_000,
+        upright: true,
+        point: { x: 10, y: 10 },
+      }),
+    ).resolves.toMatchObject({ kind: "unavailable" });
+    expect(send.mock.calls.map(([, sent]) => sent.op)).toEqual(["hello", "facing"]);
+  });
+
   it("refuses a pinch with no room for two fingers instead of zooming by some other amount", async () => {
     const { fake, send } = helpers(() => ({
       status: "delivered",

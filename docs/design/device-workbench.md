@@ -52,7 +52,10 @@ created after discovery is found by reading the device list again when a request
 names it, and an open pane picks it up too: a host snapshot read re-reads the
 device list in the background at most every 15 seconds, and the pane reads the
 snapshot every 15 seconds while visible (every 3 seconds while a tool runs), so
-a Simulator made elsewhere appears without closing the pane. `octant_apple`'s
+a Simulator made elsewhere appears without closing the pane. One that Xcode, a
+test run or a shell started or stopped since is read the same way: before a
+request is refused because its Simulator is off, or because it is already on,
+the device list is read once more. `octant_apple`'s
 `projectPath` is relative to the checkout root; an absolute path is accepted when
 it lies inside the checkout (it is converted to the relative form) and refused,
 saying it is outside the checkout, when it does not. An agent's
@@ -139,6 +142,8 @@ access runs them all.
   uses. The one
   action Auto still asks for is `uninstall`. It protects a hard line: the
   app's data goes with the app and nothing brings it back.
+  A thread set to Auto that has no reviewer runs as Ask first, here as
+  everywhere, so its device actions ask.
 - **Ask first and Accept edits ask, and one answer can cover the thread.** The
   card carries **Allow for this session** beside the one-call answer, and says
   on the card what it covers: every Simulator and emulator action on this
@@ -192,15 +197,21 @@ with a distinct status.
 ## Native device helper and typed text
 
 Under the desktop app that injection is the native device helper: a
-tap is a point on the captured screen, typed text is letters, digits, spaces
-and new lines, and every refusal names the helper's own reason. Typed text is
+tap is a point on the captured screen, and every refusal names the helper's own
+reason. Typed text is letters, digits, spaces and new lines, and on a US keyboard
+its symbols and accents too. It is
 sent only when the guest keyboard is a QWERTY software layout with an
 Automatic hardware layout in English, Norwegian (`nb`, `nn`, `no`), Danish,
 Swedish, Finnish, Dutch, Spanish, or Portuguese
 (`apps/desktop/native/device-helper/KeyUsages.swift`). The list was derived
 from Apple's QWERTY hardware layouts, where A–Z and the unshifted digit row sit
 on US key positions; AZERTY (French), QWERTZ (German), Turkish, and every other
-or unreadable layout refuse the whole string rather than type the wrong text. Evidence for a failed typing keeps
+or unreadable layout refuse the whole string rather than type the wrong text.
+Symbols move between those layouts, so only a Simulator whose keyboard region is
+exactly `en_US` gets the rest of a US keyboard: punctuation with and without
+Shift, characters under Option such as æ, ø, å, «, », € and …, and accented
+vowels as Option with the accent's key and then the letter. Text with one
+character outside that is refused whole. Evidence for a failed typing keeps
 only the helper's refusal code, never a message that could quote the text. A
 point outside the screen is refused (`point-off-screen`), never clamped.
 Without that
@@ -380,7 +391,7 @@ pane names the one the emulator is not showing: it reads the streamed picture,
 and with no picture it asks for `landscape`. The Apple request names none
 (`orientation` is optional): the Simulator keeps streaming portrait-sized
 frames after it turns, so the picture cannot say which way it sits, and the
-desktop reads the Simulator's real screen (a screenshot's size, captured into the host-private capture directory and deleted at once) and turns it
+desktop reads which way the lit screen faces and turns it
 the other way, so every Rotate alternates however the pane was opened. A request that does name one still sets it. There is no
 upside-down or reverse-landscape choice.
 
@@ -409,21 +420,39 @@ is `landscape_left`), so the picture, its bezel and the side keys sit the way
 the device does, and a pointer or touch on it is turned back a quarter
 counter-clockwise into the frame's pixel space before it is sent. Frames that
 arrive already wide are drawn as they are. The host learns the orientation when
-it rotates and once when a Simulator's stream starts: the desktop reads the real
-screen (the same screenshot-size read Rotate uses, never one per frame), names
+it rotates and once when a Simulator's stream starts: the desktop reads the lit
+screen's direction (the same read Rotate uses, never one per frame), names
 it in the watch response, the host records it like a rotate does, and the
 stream's own response carries it to the pane (the snapshot is not polled while
 no action runs), so a
 Simulator already in landscape when the pane opens, or turned from outside
 Octant, is drawn upright. The orientation follows the foreground app, not the last
 Rotate: after a rotate the Home screen stays portrait while apps turn, so the
-host re-reads the real screen (the same screenshot-size read, asked of the
+host re-reads the lit screen's direction (the same read, asked of the
 desktop as a `read-orientation` input that changes nothing) and records it like
 a rotate does. It reads shortly after a Home or app-switch key press or a tap
 (which may bring another app forward), and on a slow interval (every 5 seconds
 at most) while a live view is open. No Simulator is read more than once every 2
 seconds, and never per frame; the pane picks the change up with its next
 snapshot. The Android emulator streams rotated frames and needs none of this.
+
+**The direction comes from the Simulator's display adapter.** The native helper
+reads it there in a few milliseconds and knows all four ways. Where the adapter
+does not say, a screenshot's shape does: a capture in the host-private directory,
+deleted at once, also when the read is given up on, with a wide one read as
+`landscape_left`.
+
+**An agent's point is on the screen as it is shown.** Its captures and
+`describe-ui` come upright, so in landscape they are wider than they are high,
+while the device takes a touch in the space it was built in. A point an agent
+names, and the centre of an element found for a tap, is therefore marked
+`upright` on its way to the desktop, checked against the turned size, and turned
+into the device's space there. A pinch and a swipe are turned with all their
+points. The direction is read for every such action, because another app or a turn
+from anywhere changes it. When it cannot be read, nothing is sent. A
+person's point on the live picture is already in the device's space and carries
+no mark. So every point Octant hands to `serve-sim` is a device point, and its
+one-shot commands are told so, since they otherwise turn a point themselves.
 
 Rotate is an effect, not input. A person (`local-user` or
 `remote-device` in `requestedBy`) or an agent may ask for it; the host is
@@ -462,11 +491,32 @@ Simulator that may fold, since a person can fold it from Simulator.app too.
 The pane, a paired browser's page and the phone compare each frame with the
 first one of the view: a frame of another screen's proportions ends the view,
 and it is asked for again 300 ms later with the new size. The same screen
-turned is not another screen. A screenshot reads the hinge first and names the
-inner display to `simctl` when that one is lit, because a capture that names
-none is of the dark outer screen; `describe-ui` measures its elements against
-the lit one. A hinge that cannot be read within 3 s leaves a screenshot at the
-outer screen.
+turned is not another screen. A new stream on such a Simulator starts on the
+outer screen whichever is lit, and names the hinge and then the inner one within
+half a second, so the desktop uses it only when the two agree, or after 3 s. A
+screenshot and a recording read the hinge first
+and name the lit display to `simctl`, which refuses to choose between two;
+`describe-ui` measures its elements against the lit one, turned as it is shown and
+at the scale the Simulator states for it. A hinge that cannot be
+read within 3 s leaves both at the outer screen, which is lit when the device
+boots. A recording stays with the screen that was lit as it started.
+A touch names its screen too. The guest drops one on the dark screen and
+reports nothing, and the native helper cannot tell which is lit, so the desktop
+gives it the lit screen's size and the helper finds that screen's own number. A
+size the Simulator does not list is refused rather than tapped.
+
+**The two screens sit a quarter turn apart** (measured on an iPhone Duo, iOS
+27.2): while the device stands upright its outer screen is tall and its inner one
+is wide. Rotate therefore asks for the way the lit screen should look, not for a
+direction of the device: on the inner screen `landscape` is the device's
+`portrait`, and `portrait` is its `landscape_right`. A device that was turned can
+light the other screen upside down when it folds. After a fold the desktop stands
+such a screen the right way up and keeps its shape, because a pane draws only
+those two ways. One folded by hand in Simulator.app is not turned.
+
+Rotate and Fold answer when the lit screen is drawn the new way and has come to
+rest, because a point named before that is measured on a screen still turning. An
+app that stays one way up never turns, so the wait ends after 1.5 s.
 
 ## Apps and settings
 
@@ -768,6 +818,16 @@ selected Android SDK before preparing the profile, and sets the process's cwd
 and temporary directory to its private state; helper commands reuse that same
 state for the lifetime of the desktop service. Cleanup removes it after the
 tracked tools exit. A live stream retains its state until its owner stops it.
+On macOS the tool gets the person's search path without the folders the profile
+refuses: a lookup that reaches one through a link stops there with "not
+permitted", so a linked `~/.bun` in the path kept the tool from finding `xcrun`.
+The Simulator profile also admits the IOSurface client, because a Simulator hands
+its screen over as one, and `serve-sim` stops at the first picture without it.
+Each stream gets a loopback port that was free when it started. On the tool's
+own default port, any other program that held it kept every picture away.
+A tool that starts a worker of its own is stopped with it: it runs in a process
+group, and the group is signalled when the tool ends, when the stream is dropped
+and when Octant quits. A stream whose reader is cancelled ends quietly.
 Octant sets `SERVE_SIM_CONTROL=0` for every Simulator tool launch, including
 the staged `--help` check. Short commands then run in their own sandbox
 without starting or reusing a background pool that could outlive Octant.
@@ -945,25 +1005,31 @@ the arrow keys are hardware keys, and Space types a space. Command and Control
 shortcuts, and Tab, stay with the app. Home, Lock, and (where the host reports
 them) Volume up and down are buttons.
 
-**Typed text has two routes on the Simulator.** Text made only of ASCII letters A
-to Z, digits 0 to 9, spaces, and new lines is typed as key positions by the
-native helper. That route needs a QWERTY software keyboard with an Automatic
-hardware layout in the languages listed under
+**Typed text has two routes on the Simulator.** Text the guest keyboard has keys
+for is typed as key positions by the native helper: ASCII letters, digits, spaces
+and new lines on every layout listed under
 [Native device helper and typed text](#native-device-helper-and-typed-text), and
-a keyboard it cannot read or does not accept takes the second route rather than
-being typed wrong.
+on a US keyboard its punctuation, æ, ø, å and accented vowels as well. A field
+with smart punctuation curls a typed quote, as it does under a person's fingers.
+A keyboard the helper cannot read or does not accept takes the second route
+rather than being typed wrong.
 
-Any other text, including punctuation, letters such as æ, ø, å, or é, and other
-scripts, is pasted whole. The desktop puts it on that Simulator's own
-pasteboard with `xcrun devicectl device pasteboard copy`, the text on the
-command's input and never in its arguments, reads the pasteboard back, and
-sends Command-V only when it holds exactly that text (one trailing new line
-aside). Anything else is refused `paste-failed` and nothing is typed. An
-earlier paste through `xcrun simctl pbcopy` was removed because on Xcode 27
-that copy exits 0 and sets nothing; reading the pasteboard back is what tells
+Any other text, such as an emoji, another script, or punctuation on a keyboard
+that is not a US one, is pasted whole. Keys come first because iOS asks a person
+before it lets an app read text from another device. On iOS 27.2 a Simulator with
+no window dropped that paste and showed no question. The desktop puts the text on
+that Simulator's own
+pasteboard with `xcrun simctl pbcopy`, the text on the command's input and never
+in its arguments, reads the pasteboard back, and sends Command-V only when it
+holds exactly that text (one trailing new line aside). When it does not, the same
+is tried once with `xcrun devicectl device pasteboard`; after that the text is
+refused `paste-failed` and nothing is typed. `simctl` comes first because it
+answers in well under a second, while `devicectl` waits on a service that was
+seen never to start. On Xcode 27.0 `simctl pbcopy` exited 0 and set nothing;
+reading the pasteboard back is what tells
 the two apart. No host can see whether a field took the paste, so the action
-says that it pasted, that the text is still on the Simulator's pasteboard, and
-to check the screen, and the agent's screen feedback shows what changed. The
+says that it pasted, that the text is still on the Simulator's pasteboard, that
+iOS may have dropped it, and to check the screen, and the agent's screen feedback shows what changed. The
 text is in neither the evidence nor a log. Characters typed on the focused
 screen go to the device as typed text, so an Option-modified key arrives as the
 character it produces; only Command and Control shortcuts are kept by the app.
@@ -1007,11 +1073,10 @@ character rule does not apply. What the emulator types for punctuation,
 non-Latin letters, or a new line is not verified.
 
 **Not yet verified on a device.** The packaged run on Xcode 27 that exercises
-these limits end to end, a fold, a hold, a pinch and a paste on a running
-Simulator, and any Android emulator run, are manual device checks
+these limits end to end, and any Android emulator run, are manual device checks
 still open (see Verification). The same holds for screen and log inspection:
-`uiautomator dump` and `logcat` on a running emulator, and `simctl appinfo`,
-`log show`, and the crash-report read on a Mac.
+`uiautomator dump` and `logcat` on a running emulator, and the crash-report read
+on a Mac.
 
 ## Verification
 

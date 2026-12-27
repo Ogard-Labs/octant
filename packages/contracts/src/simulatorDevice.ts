@@ -27,6 +27,13 @@ const destination = {
   budgetMs: Schema.Int.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(10 * 60 * 1000)),
 };
 
+/**
+ * Set when the points are on the screen as it is shown, which is how a capture
+ * and `describe-ui` give them. Absent: they are in the frame the live picture
+ * is streamed in, which stays portrait whichever way the Simulator sits.
+ */
+const upright = Schema.optional(Schema.Literal(true));
+
 const screenPoint = Schema.Struct({
   x: Schema.Number.check(Schema.isFinite(), Schema.isGreaterThanOrEqualTo(0)),
   y: Schema.Number.check(Schema.isFinite(), Schema.isGreaterThanOrEqualTo(0)),
@@ -65,6 +72,7 @@ export const SimulatorDeviceInput = Schema.Union([
     ...destination,
     /** A point on a captured screen, in that capture's own pixels. */
     point: screenPoint,
+    upright,
   }),
   Schema.Struct({
     kind: Schema.Literal("swipe"),
@@ -72,12 +80,14 @@ export const SimulatorDeviceInput = Schema.Union([
     /** Both ends are points on a captured screen, like a tap's. */
     from: screenPoint,
     to: screenPoint,
+    upright,
     durationMs: Schema.Int.check(Schema.isBetween({ minimum: 50, maximum: 5_000 })),
   }),
   Schema.Struct({
     kind: Schema.Literal("long-press"),
     ...destination,
     point: screenPoint,
+    upright,
     holdMs: Schema.Int.check(
       Schema.isBetween({ minimum: DEVICE_HOLD_MIN_MS, maximum: DEVICE_HOLD_MAX_MS }),
     ),
@@ -87,6 +97,7 @@ export const SimulatorDeviceInput = Schema.Union([
     ...destination,
     /** The point the two fingers stay on either side of. */
     center: screenPoint,
+    upright,
     scale: DeviceZoomScale,
     durationMs: Schema.Int.check(Schema.isBetween({ minimum: 50, maximum: 5_000 })),
   }),

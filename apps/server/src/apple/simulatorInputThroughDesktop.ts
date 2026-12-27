@@ -71,6 +71,15 @@ export function simulatorDeviceInput(
   }
   // A Simulator's identifier is its device UDID; `simctl` is already given it.
   const destination = { udid: String(request.simulatorId), budgetMs: timeoutMs };
+  // An agent names points on a capture or from `describe-ui`, and an element's
+  // centre comes from there too: both are the screen as it is shown. A person's
+  // point is on the live picture, which stays portrait.
+  const pressed = {
+    ...destination,
+    ...(request.upright === true || request.requestedBy?.kind === "agent"
+      ? { upright: true as const }
+      : {}),
+  };
   if (request.kind === "describe-ui") {
     return {
       kind: "input",
@@ -108,7 +117,7 @@ export function simulatorDeviceInput(
       kind: "input",
       input: {
         kind: "pinch",
-        ...destination,
+        ...pressed,
         center: { x: request.point.x, y: request.point.y },
         scale: request.scale,
         durationMs: request.durationMs ?? DEFAULT_PINCH_MS,
@@ -127,7 +136,7 @@ export function simulatorDeviceInput(
       kind: "input",
       input: {
         kind: "swipe",
-        ...destination,
+        ...pressed,
         from: { x: request.point.x, y: request.point.y },
         to: { x: request.toPoint.x, y: request.toPoint.y },
         // The pace of a finger flicking a list; slower reads as a drag.
@@ -158,7 +167,7 @@ export function simulatorDeviceInput(
         kind: "input",
         input: {
           kind: "long-press",
-          ...destination,
+          ...pressed,
           point: { x: request.point.x, y: request.point.y },
           holdMs: Math.max(DEVICE_HOLD_MIN_MS, request.durationMs ?? DEFAULT_LONG_PRESS_MS),
         },
@@ -166,7 +175,7 @@ export function simulatorDeviceInput(
     }
     return {
       kind: "input",
-      input: { kind: "tap", ...destination, point: { x: request.point.x, y: request.point.y } },
+      input: { kind: "tap", ...pressed, point: { x: request.point.x, y: request.point.y } },
     };
   }
   return { kind: "unavailable", message: "Simulator input request is incomplete." };

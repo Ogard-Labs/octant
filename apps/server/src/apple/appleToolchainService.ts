@@ -168,7 +168,11 @@ export interface AppleProcessResult {
 }
 
 /** Only the host can mark a disposable observation. Required lookups keep their deadlines. */
-export type SimulatorInputRequest = AppleSimulatorRequest & { readonly feedback?: true };
+export type SimulatorInputRequest = AppleSimulatorRequest & {
+  readonly feedback?: true;
+  /** The point is on the screen as it is shown: an element's centre, found for the action. */
+  readonly upright?: true;
+};
 
 export interface AppleExecutionContext extends AppleExecutionScope {
   /** A run inferred from a snapshot must never prepare or boot its destination. */
@@ -633,19 +637,28 @@ export class AppleToolchainService {
       if (!isBuildRequest(request)) {
         await this.#learnCreatedSimulator(request.simulatorId, context, controller.signal);
       }
-      const cached = this.#findDiscovery(request);
-      const decision = isBuildRequest(request)
-        ? evaluateAppleBuildRequest(
-            request,
-            cached?.toolchain ?? this.#lastToolchain,
-            context,
-            cached?.simulators ?? this.#lastSimulators,
-          )
-        : evaluateAppleSimulatorRequest(
-            request,
-            context,
-            cached?.simulators ?? this.#lastSimulators,
-          );
+      const decide = () => {
+        const cached = this.#findDiscovery(request);
+        return isBuildRequest(request)
+          ? evaluateAppleBuildRequest(
+              request,
+              cached?.toolchain ?? this.#lastToolchain,
+              context,
+              cached?.simulators ?? this.#lastSimulators,
+            )
+          : evaluateAppleSimulatorRequest(
+              request,
+              context,
+              cached?.simulators ?? this.#lastSimulators,
+            );
+      };
+      let decision = decide();
+      const doubted =
+        decision.kind === "denied" ? this.#simulatorInDoubt(active, decision.reason) : undefined;
+      if (doubted !== undefined) {
+        await this.#observeDestination(doubted, context, controller.signal);
+        decision = decide();
+      }
       if (decision.kind === "denied") {
         return this.#record(
           evidenceForDenied(request, decision.reason, startedAt, this.#options.now()),
@@ -1004,6 +1017,27 @@ export class AppleToolchainService {
   }
 
   /**
+   * The Simulator a refusal is about, when it rests on a state the cache may
+   * have wrong. Xcode, a test run or a shell starts and stops Simulators
+   * without the cache seeing it. An action of Octant's own on the same
+   * Simulator keeps the state it set, so a boot that has not finished is not
+   * taken for a running device.
+   */
+  #simulatorInDoubt(
+    active: ActiveAction,
+    reason: string,
+  ): AppleSimulatorRecord["simulatorId"] | undefined {
+    if (reason !== "destination-not-booted" && reason !== "destination-not-shutdown") {
+      return undefined;
+    }
+    const { simulatorId } = active.request;
+    const usedByAnother = [...this.#active.values()].some(
+      (other) => other !== active && other.request.simulatorId === simulatorId,
+    );
+    return usedByAnother ? undefined : simulatorId;
+  }
+
+  /**
    * The pane's list follows the host while it is open: a snapshot read after
    * discovery re-reads the device list in the background, at most once per
    * interval however many panes or tools ask, and a Simulator made since then
@@ -1080,6 +1114,21 @@ export class AppleToolchainService {
     );
     this.#noteFoldable(listed);
     return parseSimulators(listed);
+  }
+
+  /**
+   * Names the lit screen of a Simulator that folds. It has two, and `simctl`
+   * refuses to choose between them. The outer one is lit unless the hinge says
+   * the device is open, which is also how one boots.
+   */
+  async #litDisplay(
+    simulatorId: AppleSimulatorRequest["simulatorId"],
+    signal: AbortSignal,
+  ): Promise<readonly string[]> {
+    if (!this.#foldable.has(String(simulatorId))) return [];
+    const fold = await this.#options.readSimulatorFold?.(simulatorId, FOLD_READ_MS, signal);
+    const open = fold !== undefined && fold >= DEVICE_FOLD_INNER_SCREEN_DEGREES;
+    return [open ? "--display=primary-1" : "--display=primary"];
   }
 
   /** A list that could not be read says nothing about which Simulators fold. */
@@ -1245,15 +1294,7 @@ export class AppleToolchainService {
         }
         this.#capturesInProgress.add(capturePath);
         let exitedCleanly = false;
-        // An opened foldable shows its inner screen, which is a second display:
-        // without naming it the capture is of the dark outer one.
-        const fold = this.#foldable.has(String(request.simulatorId))
-          ? await this.#options.readSimulatorFold?.(request.simulatorId, FOLD_READ_MS, signal)
-          : undefined;
-        const display =
-          fold !== undefined && fold >= DEVICE_FOLD_INNER_SCREEN_DEGREES
-            ? ["--display=primary-1"]
-            : [];
+        const display = await this.#litDisplay(request.simulatorId, signal);
         // Whatever happens to the command, the read or the artifact write, the
         // raw screen must not stay behind in the temporary directory.
         try {
@@ -1596,7 +1637,7 @@ export class AppleToolchainService {
         );
       } else if (!isBuildRequest(request) && isAppleSimulatorInputKind(request.kind)) {
         this.#advance(active, "injecting-input");
-        let deliveredRequest = request;
+        let deliveredRequest: SimulatorInputRequest = request;
         let recordedRequest: Pick<
           AppleSimulatorRequest,
           "kind" | "text" | "key" | "target" | "point" | "toPoint" | "scale" | "durationMs"
@@ -1694,6 +1735,7 @@ export class AppleToolchainService {
           deliveredRequest = {
             ...tapBase,
             point: matched.element.center,
+            upright: true,
             timeoutMs: remainingMs,
           };
           recordedRequest = {
@@ -2066,6 +2108,8 @@ export class AppleToolchainService {
     );
     this.#capturesInProgress.add(path);
     const controller = new AbortController();
+    // The screen lit as it starts: folded part-way, a recording stays with it.
+    const display = await this.#litDisplay(request.simulatorId, controller.signal);
     const finished = this.#command(
       [
         "xcrun",
@@ -2075,6 +2119,7 @@ export class AppleToolchainService {
         "recordVideo",
         "--codec=h264",
         "--force",
+        ...display,
         path,
       ],
       context,
@@ -2752,8 +2797,9 @@ function platformForRuntime(runtime: string): "ios" | "macos" | "watchos" | "tvo
   return "ios";
 }
 
+/** A runtime made for one device ends in its model: `iOS-27-2-iPhone19-4`. */
 function runtimeVersionFor(runtime: string): string {
-  const match = /(?:iOS|watchOS|tvOS|visionOS|macOS)-([0-9-]+)$/.exec(runtime);
+  const match = /(?:iOS|watchOS|tvOS|visionOS|macOS)-([0-9]+(?:-[0-9]+)*)(?:-|$)/.exec(runtime);
   return match?.[1]?.replaceAll("-", ".") ?? "unknown";
 }
 
@@ -2938,7 +2984,7 @@ function typedTextFailureNote(outcome: AppleBuildEvidence["outcome"], stderr: st
   }
   // The Simulator did not take the text; say what it can take.
   return code === "unsupported-character"
-    ? `type-text ${outcome}: ${code}; nothing was typed, the Simulator types only letters A to Z, digits, spaces, and new lines (text redacted)`
+    ? `type-text ${outcome}: ${code}; nothing was typed, the Simulator's keyboard cannot type this text (text redacted)`
     : code === "paste-failed"
       ? `type-text ${outcome}: ${code}; nothing was typed, the Simulator's keyboard cannot type this text and its pasteboard did not take it (text redacted)`
       : `type-text ${outcome}: ${code} (text redacted)`;
@@ -2957,7 +3003,7 @@ function pastedTextNote(value: string | undefined): {
 } {
   return {
     severity: "note",
-    message: `type-text completed (length=${value?.length ?? 0}; redacted); pasted from the Simulator's pasteboard, which still holds the text, so check the screen for whether the field took it`,
+    message: `type-text completed (length=${value?.length ?? 0}; redacted); pasted from the Simulator's pasteboard, which still holds the text. iOS may drop a paste into an app that Settings does not allow to paste from other apps, so check the screen for whether the field took it`,
   };
 }
 
@@ -2969,7 +3015,9 @@ function managementFailureNote(
   context: AppleExecutionContext,
 ): string {
   if (request.kind === "push")
-    return `push ${outcome} (detail not recorded); check with list-apps that the app is installed`;
+    return /\bnot authorized\b/i.test(stderr)
+      ? `push ${outcome}: the app is not allowed to send notifications; run it, have it ask, and allow it on the Simulator`
+      : `push ${outcome} (detail not recorded); check with list-apps that the app is installed`;
   if (request.kind === "set-location") return `set-location ${outcome} (detail not recorded)`;
   return inputFailureNote(request, outcome, stderr, context);
 }

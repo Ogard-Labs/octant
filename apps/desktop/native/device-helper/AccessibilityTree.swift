@@ -110,9 +110,15 @@ final class AccessibilityTreeInspector {
         }
         // A Simulator that folds lights a screen its device type does not call
         // the main one, so the caller names it.
-        guard let pixelSize = litScreen ?? simulator.screenPixelSize else {
+        guard let builtSize = litScreen ?? simulator.screenPixelSize else {
             throw AccessibilityRefusal.unavailable("the Simulator did not report a screen size")
         }
+        // Elements are placed on the screen as it is shown. Measured against the
+        // size the device is built with, a turned one lost its right-hand half.
+        let shown = simulator.screen(measuring: litScreen)
+        let turned = shown?.facing?.isLandscape ?? false
+        let pixelSize =
+            turned ? CGSize(width: builtSize.height, height: builtSize.width) : builtSize
 
         let startedAt = Date()
         let deadline = startedAt.addingTimeInterval(timeoutSeconds)
@@ -162,8 +168,13 @@ final class AccessibilityTreeInspector {
         let scale: Double
         if litScreen == nil, let reportedScale = simulator.screenScale {
             scale = reportedScale
-        } else if let rootFrame, rootFrame.width.isFinite, rootFrame.width > 0 {
-            scale = Double(pixelSize.width / rootFrame.width)
+        } else if let statedScale = shown?.scale {
+            scale = statedScale
+        } else if let rootFrame, rootFrame.width.isFinite, rootFrame.width > 0, rootFrame.height > 0 {
+            // The app's own frame stays as the device is built while its
+            // elements turn, so only the short sides can be compared.
+            scale = Double(
+                min(pixelSize.width, pixelSize.height) / min(rootFrame.width, rootFrame.height))
         } else {
             scale = 1.0
         }

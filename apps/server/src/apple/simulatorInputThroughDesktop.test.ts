@@ -78,6 +78,26 @@ describe("Simulator input through the desktop's device helper", () => {
     ]);
   });
 
+  // An agent reads its points off a capture, which is turned with the screen. A
+  // person clicks the live picture, which is not.
+  it("says a point is on the upright screen when an agent named it or an element gave it", async () => {
+    const { deliver, inject } = desktop({ kind: "delivered" });
+    const point = { x: 600, y: 900 };
+    const agent = { requestedBy: { kind: "agent" } } as Partial<AppleSimulatorRequest>;
+    const person = { requestedBy: { kind: "local-user" } } as Partial<AppleSimulatorRequest>;
+
+    await inject(request({ kind: "tap", point, ...agent }), context, 30_000);
+    await inject(request({ kind: "long-press", point, ...agent }), context, 30_000);
+    await inject(request({ kind: "swipe", point, toPoint: point, ...agent }), context, 30_000);
+    await inject(request({ kind: "pinch", point, scale: 2, ...agent }), context, 30_000);
+    const element = { ...request({ kind: "tap", point, ...person }), upright: true as const };
+    await inject(element, context, 30_000);
+    await inject(request({ kind: "tap", point, ...person }), context, 30_000);
+
+    const marks = deliver.mock.calls.map(([input]) => ("upright" in input ? input.upright : false));
+    expect(marks).toEqual([true, true, true, true, true, false]);
+  });
+
   it("never sends a hold shorter than a hold, which the app would read as a tap", async () => {
     const { deliver, inject } = desktop({ kind: "delivered" });
     await inject(

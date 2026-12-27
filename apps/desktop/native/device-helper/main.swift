@@ -149,6 +149,7 @@ private final class Session {
     private var input: GuestInputConnection?
     private var display: DisplayStream?
     private var accessibility: AccessibilityTreeInspector?
+    private var fingerTarget: UInt64 = 0
 
     init(udid: String, developerDirectory: String) {
         self.udid = udid
@@ -172,6 +173,31 @@ private final class Session {
         return opened
     }
 
+    /// The screen a caller names as the lit one, by its size in pixels.
+    private func litScreen(_ request: [String: Any]) throws -> CGSize? {
+        guard let given = request["screen"] else { return nil }
+        guard let size = given as? [String: Any],
+            let width = whole(size["width"], in: 1...20_000),
+            let height = whole(size["height"], in: 1...20_000)
+        else { throw Refusal(code: "malformed", message: "screen must name a width and a height in pixels") }
+        return CGSize(width: Double(width), height: Double(height))
+    }
+
+    /// Which screen a touch goes to: the lit one a caller names, or the main
+    /// one. A named screen the Simulator does not list is refused, because a
+    /// touch on another screen is dropped without a word.
+    private func target(_ request: [String: Any]) throws -> UInt64 {
+        guard let lit = try litScreen(request) else { return 0 }
+        let simulator = try bridge()
+        let main = simulator.screenPixelSize
+        if let main, main == lit { return 0 }
+        guard let screen = simulator.screen(measuring: lit) else {
+            throw Refusal(code: "screen-unknown", message: "the Simulator has no screen of that size")
+        }
+        if let main, screen.measures(main) { return 0 }
+        return UInt64(screen.id)
+    }
+
     func handle(_ request: [String: Any]) throws -> [String: Any] {
         guard let operation = request["op"] as? String else {
             throw Refusal(code: "malformed", message: "op is required")
@@ -183,6 +209,7 @@ private final class Session {
             if let screen = simulator.screenPixelSize {
                 device["screen"] = ["width": Int(screen.width), "height": Int(screen.height)]
             }
+            if simulator.folds { device["folds"] = true }
             return ["protocol": protocolVersion, "device": device]
         case "stream-start":
             guard frameChannelIsOpen else {
@@ -214,7 +241,11 @@ private final class Session {
             guard let phaseName = request["phase"] as? String,
                 let phase = ["down": DigitizerEventType.start, "move": .position, "up": .end][phaseName]
             else { throw Refusal(code: "malformed", message: "phase must be down, move or up") }
-            try connection().touch(phase: phase, x: try unit(request, "x"), y: try unit(request, "y"))
+            let x = try unit(request, "x")
+            let y = try unit(request, "y")
+            // A finger stays on the screen it went down on.
+            if phase == .start { fingerTarget = try target(request) }
+            try connection().touch(phase: phase, x: x, y: y, target: fingerTarget)
             return [:]
         case "tap":
             let x = try unit(request, "x")
@@ -226,10 +257,11 @@ private final class Session {
                 }
                 hold = Double(ms) / 1_000
             }
+            let screen = try target(request)
             let input = try connection()
-            try input.touch(phase: .start, x: x, y: y)
+            try input.touch(phase: .start, x: x, y: y, target: screen)
             Thread.sleep(forTimeInterval: hold)
-            try input.touch(phase: .end, x: x, y: y)
+            try input.touch(phase: .end, x: x, y: y, target: screen)
             input.settle()
             return [:]
         case "pinch":
@@ -237,14 +269,19 @@ private final class Session {
             let second = try fingerPath(request, "second")
             let duration = min(max(number(request["durationMs"])?.doubleValue ?? 400, 50), 5_000)
             let steps = max(Int((duration / 1_000) / swipeStep), 2)
+            let screen = try target(request)
             let input = try connection()
-            try input.touch(phase: .start, first: first.from, second: second.from)
+            try input.touch(phase: .start, first: first.from, second: second.from, target: screen)
             for step in 1...steps {
                 Thread.sleep(forTimeInterval: swipeStep)
                 let progress = Double(step) / Double(steps)
-                try input.touch(phase: .position, first: first.at(progress), second: second.at(progress))
+                try input.touch(
+                    phase: .position,
+                    first: first.at(progress),
+                    second: second.at(progress),
+                    target: screen)
             }
-            try input.touch(phase: .end, first: first.to, second: second.to)
+            try input.touch(phase: .end, first: first.to, second: second.to, target: screen)
             input.settle()
             return [:]
         case "swipe":
@@ -254,17 +291,19 @@ private final class Session {
             let toY = try unit(request, "toY")
             let duration = min(max(number(request["durationMs"])?.doubleValue ?? 250, 50), 5_000)
             let steps = max(Int((duration / 1_000) / swipeStep), 2)
+            let screen = try target(request)
             let input = try connection()
-            try input.touch(phase: .start, x: fromX, y: fromY)
+            try input.touch(phase: .start, x: fromX, y: fromY, target: screen)
             for step in 1...steps {
                 Thread.sleep(forTimeInterval: swipeStep)
                 let progress = Double(step) / Double(steps)
                 try input.touch(
                     phase: .position,
                     x: fromX + (toX - fromX) * progress,
-                    y: fromY + (toY - fromY) * progress)
+                    y: fromY + (toY - fromY) * progress,
+                    target: screen)
             }
-            try input.touch(phase: .end, x: toX, y: toY)
+            try input.touch(phase: .end, x: toX, y: toY, target: screen)
             input.settle()
             return [:]
         case "key":
@@ -304,14 +343,10 @@ private final class Session {
             guard let text = request["text"] as? String, !text.isEmpty else {
                 throw Refusal(code: "malformed", message: "text is required")
             }
-            // Resolved before anything is sent, so a refused string types nothing,
-            // and before the device is asked anything, so it costs nothing.
-            guard let strokes = KeyUsages.strokes(for: text) else {
-                // The character is not named: a refusal can reach a log, and
-                // typed text never does.
-                throw Refusal(
-                    code: "unsupported-character",
-                    message: "only letters, digits, spaces and new lines can be typed")
+            // Resolved before anything is sent, so a refused string types nothing.
+            // Text no keyboard has keys for costs the device nothing either.
+            guard KeyUsages.strokes(for: text, usKeyboard: true) != nil else {
+                throw unsupportedCharacter()
             }
             // Key positions are only letters on a keyboard laid out like a US
             // one. On any other layout the same keys type other characters, and
@@ -326,12 +361,15 @@ private final class Session {
                     code: "keyboard-layout-unsupported",
                     message: "typing needs a QWERTY Simulator keyboard; this one would type other characters")
             }
+            guard let strokes = KeyUsages.strokes(
+                for: text, usKeyboard: KeyUsages.typesAsUSKeyboard(keyboardIdentifier: keyboard))
+            else { throw unsupportedCharacter() }
             let input = try connection()
             for stroke in strokes {
-                if stroke.shifted { try input.key(usage: KeyUsages.leftShift, state: .down) }
+                for modifier in stroke.modifiers { try input.key(usage: modifier, state: .down) }
                 try input.key(usage: stroke.usage, state: .down)
                 try input.key(usage: stroke.usage, state: .up)
-                if stroke.shifted { try input.key(usage: KeyUsages.leftShift, state: .up) }
+                for modifier in stroke.modifiers.reversed() { try input.key(usage: modifier, state: .up) }
             }
             input.settle()
             return ["keys": strokes.count]
@@ -341,7 +379,13 @@ private final class Session {
             guard let identifier = request["identifier"] as? String, !identifier.isEmpty else {
                 throw Refusal(code: "malformed", message: "identifier is required")
             }
-            return ["typed": KeyUsages.typesAsUSPositions(keyboardIdentifier: identifier)]
+            let answer: [String: Any] = ["typed": KeyUsages.typesAsUSPositions(keyboardIdentifier: identifier)]
+            // With a text, also how many keys it takes there; none when it has no keys.
+            guard let text = request["text"] as? String,
+                let strokes = KeyUsages.strokes(
+                    for: text, usKeyboard: KeyUsages.typesAsUSKeyboard(keyboardIdentifier: identifier))
+            else { return answer }
+            return answer.merging(["keys": strokes.count]) { $1 }
         case "button":
             guard let name = request["button"] as? String, let button = HardwareButton(rawValue: name)
             else { throw Refusal(code: "unsupported-key", message: "button must be home, lock, volume-up or volume-down") }
@@ -351,6 +395,17 @@ private final class Session {
             try input.button(page: button.usage.page, code: button.usage.code, state: .up)
             input.settle()
             return [:]
+        case "facing":
+            // Which way the screen's content is drawn, so a caller can turn a
+            // point on a capture into one on the device. Changes nothing.
+            let lit = try litScreen(request)
+            let simulator = try bridge()
+            guard simulator.isBooted else { throw BridgeRefusal.notBooted(simulator.stateDescription) }
+            guard let facing = simulator.screen(measuring: lit)?.facing else {
+                throw Refusal(
+                    code: "facing-unknown", message: "the Simulator did not say which way its screen faces")
+            }
+            return ["facing": facing.name]
         case "describe-ui":
             let maxElements: Int
             if let rawMax = request["maxElements"] {
@@ -370,15 +425,8 @@ private final class Session {
             } else {
                 timeoutMs = 8_000
             }
+            let litScreen = try litScreen(request)
             let simulator = try bridge()
-            var litScreen: CGSize?
-            if let given = request["screen"] {
-                guard let size = given as? [String: Any],
-                    let width = whole(size["width"], in: 1...20_000),
-                    let height = whole(size["height"], in: 1...20_000)
-                else { throw Refusal(code: "malformed", message: "screen must name a width and a height in pixels") }
-                litScreen = CGSize(width: Double(width), height: Double(height))
-            }
             let inspector = try accessibility ?? AccessibilityTreeInspector(simulator: simulator)
             accessibility = inspector
             return try inspector.describe(
@@ -391,6 +439,13 @@ private final class Session {
             throw Refusal(code: "malformed", message: "unknown op \(operation)")
         }
     }
+}
+
+/// The character is not named: a refusal can reach a log, and typed text never does.
+private func unsupportedCharacter() -> Refusal {
+    Refusal(
+        code: "unsupported-character",
+        message: "this Simulator's keyboard has no key for one of the characters")
 }
 
 private func refusal(for error: Error) -> Refusal {

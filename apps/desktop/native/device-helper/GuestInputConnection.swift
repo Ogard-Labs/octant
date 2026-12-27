@@ -92,17 +92,22 @@ final class GuestInputConnection {
         xpc_connection_cancel(connection)
     }
 
-    func touch(phase: DigitizerEventType, x: Double, y: Double) throws {
+    /// `target` is the screen touched: 0 is the main one, and any other goes by
+    /// its own number. The guest drops a touch on a screen that is not lit, and
+    /// reports nothing.
+    func touch(phase: DigitizerEventType, x: Double, y: Double, target: UInt64) throws {
         try send(
             "IndigoDigitizerEvent",
-            IndigoDigitizerEvent(pointOne: DigitizerPoint(x: x, y: y), eventType: phase))
+            IndigoDigitizerEvent(pointOne: DigitizerPoint(x: x, y: y), eventType: phase, target: target))
     }
 
     /// Two fingers in one event, so the guest never sees one of them alone.
-    func touch(phase: DigitizerEventType, first: DigitizerPoint, second: DigitizerPoint) throws {
+    func touch(
+        phase: DigitizerEventType, first: DigitizerPoint, second: DigitizerPoint, target: UInt64
+    ) throws {
         try send(
             "IndigoDigitizerEvent",
-            IndigoDigitizerEvent(pointOne: first, pointTwo: second, eventType: phase))
+            IndigoDigitizerEvent(pointOne: first, pointTwo: second, eventType: phase, target: target))
     }
 
     func key(usage: UInt64, state: HIDButtonState) throws {

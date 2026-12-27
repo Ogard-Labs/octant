@@ -1610,6 +1610,51 @@ describe("AppleToolchainService lifecycle", () => {
     );
   });
 
+  it.each([
+    { was: "Shutdown", is: "Booted", kind: "terminate", outcome: "succeeded" },
+    { was: "Shutdown", is: "Shutdown", kind: "terminate", outcome: "invalid-destination" },
+    { was: "Booted", is: "Shutdown", kind: "boot", outcome: "succeeded" },
+    { was: "Booted", is: "Booted", kind: "boot", outcome: "invalid-destination" },
+  ] as const)(
+    "answers $kind with $outcome for a Simulator last seen $was that is now $is",
+    async ({ was, is, kind, outcome }) => {
+      let state: string = was;
+      const base = discoveryExecutor();
+      const execute = vi.fn(async (input: Parameters<typeof base>[0]) => {
+        if (input.argv.join(" ") === "xcrun simctl list devices available --json") {
+          return processResult(
+            JSON.stringify({
+              devices: {
+                "com.apple.CoreSimulator.SimRuntime.iOS-18-5": [
+                  { name: "iPhone 16", udid: ids.simulator, state, isAvailable: true },
+                ],
+              },
+            }),
+          );
+        }
+        if (input.argv[1] === "simctl" && input.argv[2] !== "list") return processResult("ok\n");
+        return base(input);
+      });
+      const service = new AppleToolchainService({
+        execute,
+        realpath: async (path: string) => path,
+        now: () => "2026-07-27T20:00:00.000Z",
+        newId: () => "30000000-0000-4000-8000-000000000012",
+      });
+      await service.discover(discoveryRequest, context);
+      // Something other than Octant starts or stops it.
+      state = is;
+
+      const answered = await service.execute(
+        simulatorRequest({ kind, approval: buildRequest().approval }),
+        context,
+      );
+
+      expect(answered.outcome).toBe(outcome);
+      await service.close();
+    },
+  );
+
   it("lets a cancel stop an action that is still reading the device list for a new Simulator", async () => {
     const created = "30000000-0000-4000-8000-000000000030";
     let listed = false;
@@ -3229,6 +3274,22 @@ describe("AppleToolchainService app management", () => {
     expect(JSON.stringify([evidence, artifacts])).not.toMatch(/482913|48\.2913/);
   });
 
+  it("says when a push failed because the app may not send notifications", async () => {
+    const { service } = managementService({
+      reply: [
+        "",
+        { exitCode: 211, stderr: "Repository could not save 482913. Source is not authorized." },
+      ],
+    });
+    await service.discover(discoveryRequest, context);
+    const evidence = await service.execute(
+      managed({ kind: "push", bundleIdentifier: app as never, payload: '{"aps":{}}' }),
+      context,
+    );
+    expect(evidence.diagnostics[0]?.message).toContain("not allowed to send notifications");
+    expect(JSON.stringify(evidence)).not.toContain("482913");
+  });
+
   it("stops at the first setting the Simulator refuses", async () => {
     const { service, ran } = managementService({ reply: ["", { exitCode: 1, stderr: "no" }] });
     await service.discover(discoveryRequest, context);
@@ -3305,15 +3366,16 @@ describe("AppleToolchainService Fold", () => {
         return processResult(
           JSON.stringify({
             devices: {
-              "com.apple.CoreSimulator.SimRuntime.iOS-27-1": [
-                {
-                  name: "Phone",
-                  udid: ids.simulator,
-                  state: "Booted",
-                  isAvailable: true,
-                  deviceTypeIdentifier: `com.apple.CoreSimulator.SimDeviceType.${type}`,
-                },
-              ],
+              [`com.apple.CoreSimulator.SimRuntime.${options.folds ? "iOS-27-2-iPhone19-4" : "iOS-27-1"}`]:
+                [
+                  {
+                    name: "Phone",
+                    udid: ids.simulator,
+                    state: "Booted",
+                    isAvailable: true,
+                    deviceTypeIdentifier: `com.apple.CoreSimulator.SimDeviceType.${type}`,
+                  },
+                ],
             },
           }),
         );
@@ -3334,9 +3396,9 @@ describe("AppleToolchainService Fold", () => {
       now: () => "2026-10-14T20:00:00.000Z",
       newId: () => "30000000-0000-4000-8000-000000000012",
     });
-    const captured = () =>
-      execute.mock.calls.map(([input]) => input.argv).find((argv) => argv[4] === "screenshot");
-    return { service, deliver, readSimulatorFold, captured };
+    const ran = (operation: string) =>
+      execute.mock.calls.map(([input]) => input.argv).find((argv) => argv[4] === operation);
+    return { service, deliver, readSimulatorFold, ran };
   }
 
   const foldRequest = simulatorRequest({
@@ -3351,6 +3413,8 @@ describe("AppleToolchainService Fold", () => {
     const duo = foldService({ folds: true });
     await duo.service.discover(discoveryRequest, context);
     expect(duo.service.snapshot(context).capabilities.foldable).toEqual([ids.simulator]);
+    // Its runtime is made for the one device and says so in its name.
+    expect(duo.service.snapshot(context).simulators[0]?.runtimeVersion).toBe("27.2");
     const folded = await duo.service.execute(foldRequest, context);
     expect(folded.outcome).toBe("succeeded");
     expect(folded.diagnostics[0]?.message).toBe("fold completed (130 degrees)");
@@ -3366,20 +3430,32 @@ describe("AppleToolchainService Fold", () => {
   });
 
   it.each([
-    ["the inner screen of an open one", { folds: true, hinge: 130 }, true],
-    ["the outer screen of a closed one", { folds: true, hinge: 0 }, false],
-    ["the only screen when the hinge cannot be read", { folds: true }, false],
-    ["the only screen of one with no hinge", { folds: false, hinge: 180 }, false],
-  ] as const)("captures %s", async (_name, options, inner) => {
-    const { service, captured, readSimulatorFold } = foldService(options);
+    ["the inner screen of an open one", { folds: true, hinge: 130 }, ["--display=primary-1"]],
+    ["the outer screen of a closed one", { folds: true, hinge: 0 }, ["--display=primary"]],
+    ["the outer screen when the hinge cannot be read", { folds: true }, ["--display=primary"]],
+    ["the only screen of one with no hinge", { folds: false, hinge: 180 }, []],
+  ] as const)("captures and records %s", async (_name, options, display) => {
+    const { service, ran, readSimulatorFold } = foldService(options);
     await service.discover(discoveryRequest, context);
     await service.execute(
       simulatorRequest({ kind: "screenshot", bundleIdentifier: undefined }),
       context,
     );
-    expect(captured()).toBeDefined();
-    expect(captured()?.includes("--display=primary-1")).toBe(inner);
+    const named = (argv: readonly string[] | undefined) =>
+      argv?.filter((argument) => argument.startsWith("--display"));
+    expect(named(ran("screenshot"))).toEqual(display);
     expect(readSimulatorFold).toHaveBeenCalledTimes(options.folds ? 1 : 0);
+    await service.execute(
+      simulatorRequest({
+        kind: "start-recording",
+        actionId: "30000000-0000-4000-8000-000000000021" as never,
+        bundleIdentifier: undefined,
+        requestedBy: actor,
+        approval: { kind: "approved", approvalId: ids.approval as never },
+      }),
+      context,
+    );
+    expect(named(ran("recordVideo"))).toEqual(display);
   });
 });
 
@@ -4445,6 +4521,7 @@ describe("AppleToolchainService Simulator input", () => {
     expect(injectSimulatorInput.mock.calls[1]?.[0]).toMatchObject({
       kind: "tap",
       point: { x: 200, y: 240 },
+      upright: true,
     });
     expect(
       (injectSimulatorInput.mock.calls[1]?.[0] as Record<string, unknown>).target,

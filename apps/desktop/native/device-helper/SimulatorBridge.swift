@@ -10,6 +10,41 @@ enum BridgeRefusal: Error {
     case inputServiceUnavailable(String)
 }
 
+/// One of a Simulator's screens, as its display adapter lists them.
+struct SimulatorScreen {
+    /// Which way the screen's content is drawn. The device names its sides the
+    /// way a person holding it does: in `landscape-left` its top edge is on the left.
+    enum Facing: UInt32 {
+        case portrait = 1
+        case upsideDown = 2
+        case landscapeLeft = 3
+        case landscapeRight = 4
+
+        var name: String {
+            switch self {
+            case .portrait: return "portrait"
+            case .upsideDown: return "upside-down"
+            case .landscapeLeft: return "landscape-left"
+            case .landscapeRight: return "landscape-right"
+            }
+        }
+
+        var isLandscape: Bool { self == .landscapeLeft || self == .landscapeRight }
+    }
+
+    let id: UInt32
+    /// The screen in pixels as the device is built, whichever way it is turned.
+    let size: CGSize
+    let facing: Facing?
+    /// Pixels to a point, when the screen's mode says.
+    let scale: Double?
+
+    func measures(_ other: CGSize) -> Bool {
+        (size.width == other.width && size.height == other.height)
+            || (size.width == other.height && size.height == other.width)
+    }
+}
+
 /// The slice of CoreSimulator this helper needs: find one device by UDID and
 /// ask its launchd for a guest service port.
 ///
@@ -21,6 +56,8 @@ struct SimulatorBridge {
     private static let coreSimulatorPath =
         "/Library/Developer/PrivateFrameworks/CoreSimulator.framework/CoreSimulator"
     private static let bootedState = 3
+    /// The adapter answers in a few milliseconds; longer than this is no answer.
+    private static let screenListTimeout = DispatchTimeInterval.seconds(1)
 
     let device: NSObject
 
@@ -64,6 +101,15 @@ struct SimulatorBridge {
         return size
     }
 
+    /// Whether the device has a hinge, told by its type: its name is anyone's to change.
+    var folds: Bool {
+        guard let deviceType = device.value(forKey: "deviceType") as? NSObject,
+            let identifier = deviceType.value(forKey: "identifier") as? String
+        else { return false }
+        let duo = "com.apple.CoreSimulator.SimDeviceType.iPhone-Duo"
+        return identifier == duo || identifier.hasPrefix(duo + "-")
+    }
+
     /// Backing scale factor of the main screen (pixels per point), used to
     /// convert Simulator accessibility frames from points into tap pixels.
     var screenScale: Double? {
@@ -72,6 +118,72 @@ struct SimulatorBridge {
             scale.isFinite, scale > 0
         else { return nil }
         return scale
+    }
+
+    /// The screens the Simulator has now, read from its display adapter. Empty
+    /// when this CoreSimulator does not list them. A Simulator that folds has
+    /// two, and the list does not say which one is lit.
+    func screens() -> [SimulatorScreen] {
+        typealias Get = @convention(c) (AnyObject, Selector) -> AnyObject?
+        typealias GetNumber = @convention(c) (AnyObject, Selector) -> UInt32
+        typealias GetReal = @convention(c) (AnyObject, Selector) -> Double
+        typealias GetSize = @convention(c) (AnyObject, Selector) -> CGSize
+        typealias Enumerate = @convention(c) (
+            AnyObject, Selector, DispatchQueue, @escaping @convention(block) (AnyObject?, AnyObject?) -> Void
+        ) -> Void
+        let enumerate = NSSelectorFromString("enumerateScreensWithCompletionQueue:completionHandler:")
+        let properties = NSSelectorFromString("screenProperties")
+        let mode = NSSelectorFromString("currentMode")
+        let uiScale = NSSelectorFromString("preferredUIScale")
+        let needed = ["screenID", "pixelSize", "uiOrientation"].map(NSSelectorFromString)
+        // The adapter and its screens live in another process and are reached
+        // through proxies that answer selectors, not key paths.
+        guard let get = try? Self.messageSend(Get.self),
+            let number = try? Self.messageSend(GetNumber.self),
+            let real = try? Self.messageSend(GetReal.self),
+            let extent = try? Self.messageSend(GetSize.self),
+            let list = try? Self.messageSend(Enumerate.self),
+            let io = device.value(forKey: "io") as? NSObject,
+            io.responds(to: NSSelectorFromString("ioPorts")),
+            let ports = get(io, NSSelectorFromString("ioPorts")) as? [NSObject]
+        else { return [] }
+        for port in ports where port.responds(to: NSSelectorFromString("descriptor")) {
+            guard let adapter = get(port, NSSelectorFromString("descriptor")),
+                adapter.responds(to: enumerate)
+            else { continue }
+            let answered = DispatchSemaphore(value: 0)
+            let found = FoundScreens()
+            list(adapter, enumerate, DispatchQueue.global(qos: .userInitiated)) { listed, _ in
+                defer { answered.signal() }
+                for screen in listed as? [AnyObject] ?? [] {
+                    guard screen.responds(to: properties), let described = get(screen, properties),
+                        needed.allSatisfy({ described.responds(to: $0) })
+                    else { continue }
+                    let size = extent(described, needed[1])
+                    guard size.width > 0, size.height > 0 else { continue }
+                    var scale: Double?
+                    if screen.responds(to: mode), let current = get(screen, mode), current.responds(to: uiScale) {
+                        let stated = real(current, uiScale)
+                        scale = stated.isFinite && stated > 0 ? stated : nil
+                    }
+                    found.append(
+                        SimulatorScreen(
+                            id: number(described, needed[0]),
+                            size: size,
+                            facing: SimulatorScreen.Facing(rawValue: number(described, needed[2])),
+                            scale: scale))
+                }
+            }
+            guard answered.wait(timeout: .now() + Self.screenListTimeout) == .success else { return [] }
+            return found.all
+        }
+        return []
+    }
+
+    /// The screen of that size, or the device's main one when none is named.
+    func screen(measuring lit: CGSize?) -> SimulatorScreen? {
+        guard let size = lit ?? screenPixelSize else { return nil }
+        return screens().first { $0.measures(size) }
     }
 
     /// Token CoreSimulator binds to accessibility translation requests for this Simulator.
@@ -167,4 +279,15 @@ struct SimulatorBridge {
         }
         return unsafeBitCast(symbol, to: signature)
     }
+}
+
+/// Filled on the adapter's queue and read on the caller's. An answer that comes
+/// after its wait ended writes here and nowhere else.
+private final class FoundScreens: @unchecked Sendable {
+    private let lock = NSLock()
+    private var screens: [SimulatorScreen] = []
+
+    var all: [SimulatorScreen] { lock.withLock { screens } }
+
+    func append(_ screen: SimulatorScreen) { lock.withLock { screens.append(screen) } }
 }

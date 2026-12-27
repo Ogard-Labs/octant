@@ -7303,7 +7303,21 @@ class RuntimeTurnController implements CodeOperationTurnPort {
     const stored = this.#options.persistence.readCodeThread(threadId);
     if (stored === undefined) return undefined;
     const thread = this.threadWithActiveTurnPosture(stored);
-    return `${thread.executionPolicy}:${thread.autoApprove === true}`;
+    return `${thread.executionPolicy}:${this.#runsAtAuto(thread)}`;
+  }
+
+  /**
+   * Whether the thread really runs at Auto. One set to Auto with no reviewer to
+   * answer its prompts runs as Ask first, and its composer says so, so its
+   * device effects ask too (Architecture: "Octant never fakes one").
+   */
+  #runsAtAuto(thread: CodeThread): boolean {
+    return (
+      thread.executionPolicy === "approval-gated" &&
+      thread.autoApprove === true &&
+      (this.resolveHarnessAutoReview(thread) ||
+        this.#options.shield?.reviewsAsAuto?.(String(thread.id)) === true)
+    );
   }
 
   /** See {@link CodeOperationRuntime.deviceEffectSettled}. */
@@ -7317,7 +7331,7 @@ class RuntimeTurnController implements CodeOperationTurnPort {
       kind,
       strict: this.#strict(threadId),
       origin: "agent",
-      autoApprove: thread.executionPolicy === "approval-gated" && thread.autoApprove === true,
+      autoApprove: this.#runsAtAuto(thread),
       // The answer counts at the level it was given at and at no other.
       allowedForSession:
         answeredAt !== undefined && answeredAt === this.#deviceSessionLevel(threadId),

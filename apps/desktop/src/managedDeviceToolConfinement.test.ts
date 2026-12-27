@@ -107,6 +107,10 @@ describe("managed device tool confinement", () => {
       expect(spec).toBeDefined();
       expect(spec?.env.SERVE_SIM_CONTROL).toBe("0");
       const profile = spec?.args[1] ?? "";
+      // The Simulator's screen arrives as an IOSurface.
+      expect(profile).toContain(
+        '(allow iokit-open-user-client (iokit-user-client-class "IOSurfaceRootUserClient"))',
+      );
       expect(profile).toContain(
         '(allow file-read* (subpath "/Users/alice/Applications/Octant.app/Contents/Frameworks"))',
       );
@@ -169,6 +173,44 @@ describe("managed device tool confinement", () => {
       expect(output).toContain("console=read");
       expect(output).toContain("state=written");
       expect(output).toContain("write=refused");
+    },
+  );
+
+  it.runIf(process.platform === "darwin")(
+    "finds a system program behind a linked folder in the person's search path that the sandbox refuses",
+    () => {
+      const f = fixture();
+      const personal = join(f.home, ".tools", "bin");
+      mkdirSync(join(f.root, "elsewhere", "bin"), { recursive: true });
+      symlinkSync(join(f.root, "elsewhere"), join(f.home, ".tools"));
+      const entrypoint = join(f.tool, "probe.mjs");
+      writeFileSync(
+        entrypoint,
+        [
+          'import { spawnSync } from "node:child_process";',
+          'const found = spawnSync("sw_vers", ["-productName"], { encoding: "utf8" });',
+          "console.log(found.error?.code ?? found.stdout);",
+        ].join("\n"),
+      );
+      const spec = confineManagedDeviceTool({
+        tool: "serve-sim",
+        runtime: process.execPath,
+        entrypoint,
+        args: [],
+        stateDirectory: f.state,
+        environment: { HOME: f.home, PATH: `${personal}:relative:/opt/tools/bin:/usr/bin:/bin` },
+      });
+      expect(spec).toBeDefined();
+      if (spec === undefined) return;
+      expect(spec.env.PATH).toBe("/opt/tools/bin:/usr/bin:/bin:/usr/sbin:/sbin");
+      expect(
+        execFileSync(spec.command, [...spec.args], {
+          env: spec.env,
+          cwd: spec.cwd,
+          encoding: "utf8",
+          timeout: 10_000,
+        }),
+      ).toContain("macOS");
     },
   );
 });

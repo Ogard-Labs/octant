@@ -4158,9 +4158,12 @@ describe("CodeOperationRuntime", () => {
         readonly autoApprove?: boolean;
         readonly strict?: boolean;
         readonly actsAsPerson?: (windowId: WindowId) => boolean;
+        /** Whether a reviewer can run for the thread, which is what makes Auto be Auto. */
+        readonly reviewer?: boolean;
       } = {},
     ) {
       let strict = options.strict === true;
+      let reviewer = options.reviewer !== false;
       const queue = Effect.runSync(Queue.unbounded<ProviderRuntimeEvent>());
       const provider = providerConnection(queue);
       const sent: string[] = [];
@@ -4169,6 +4172,7 @@ describe("CodeOperationRuntime", () => {
         approvalValidator: false,
         supportsAppManagedTools: true,
         resolveStrict: () => strict,
+        shield: { review: async () => undefined, reviewsAsAuto: () => reviewer },
         actsAsPerson: options.actsAsPerson ?? (() => true),
         appleToolchain: {
           resolveAuthority: () =>
@@ -4263,6 +4267,7 @@ describe("CodeOperationRuntime", () => {
         level,
         operation,
         setStrict: (next: boolean) => (strict = next),
+        setReviewer: (next: boolean) => (reviewer = next),
         settled: (kind = "tap", asker: WindowId = windowId) =>
           fixture.runtime.deviceEffectSettled?.(asker, threadId, kind),
         close: async () => {
@@ -4365,6 +4370,26 @@ describe("CodeOperationRuntime", () => {
         await turn.call("uninstall", { bundleIdentifier: "com.example" });
         expect((await turn.asked(1)).summary).toContain("com.example");
         expect(turn.sent).toHaveLength(3);
+      } finally {
+        await turn.close();
+      }
+    });
+
+    it("asks as Ask first does when the thread is set to Auto and no reviewer can run", async () => {
+      const turn = await deviceTurn({ autoApprove: true, reviewer: false });
+      try {
+        await turn.call("tap", { x: 5, y: 5 });
+        const ask = await turn.asked(1);
+        expect(ask).toMatchObject({ answers: { session: "offered" } });
+        expect(turn.sent).toEqual([]);
+        await turn.allow(String(ask.approvalId), true);
+        await vi.waitFor(() => expect(turn.sent).toEqual(["tap"]));
+        expect(turn.settled("uninstall")).toBe(true);
+
+        // Auto starts to work: it is another level, with its own answer to give.
+        turn.setReviewer(true);
+        expect(turn.settled("tap")).toBe(true);
+        expect(turn.settled("uninstall")).toBe(false);
       } finally {
         await turn.close();
       }
