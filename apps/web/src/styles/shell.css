@@ -3998,7 +3998,7 @@ form > .attachment-strip.work-composer-adapter__attachments {
   justify-items: start;
   margin-top: auto;
   margin-bottom: var(--oct-space-2);
-  padding: var(--oct-space-3) 14px;
+  padding: var(--oct-space-3);
   overflow: hidden;
   border-radius: var(--oct-radius-md);
   background:
