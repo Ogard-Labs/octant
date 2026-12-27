@@ -3,6 +3,7 @@ import { Platform, StyleSheet, View } from "react-native";
 import { Text } from "../ui/Text";
 import { useFrameSize } from "@react-navigation/elements";
 import { useNavigation } from "@react-navigation/native";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import type { SearchBarCommands } from "react-native-screens";
 import type {
   NativeStackHeaderItem,
@@ -18,6 +19,7 @@ import type { MobileIconName } from "../ui/IconButton";
 import { hasLiquidGlass } from "../ui/systemVersion";
 import { systemSymbol } from "../ui/symbols";
 import { typography, useTheme } from "../../design-system";
+import { controlsColumn } from "./columns";
 import { useRunsUnderBar } from "./pageScroll";
 import { BAR_TEXT_SCALE, OnWorkbenchStage } from "./stageBar";
 import { t } from "../language/translate";
@@ -29,6 +31,14 @@ import { t } from "../language/translate";
 const BACK_ROOM = 112;
 const ITEM_ROOM = 50;
 const LEAST_TITLE_ROOM = 110;
+/**
+ * iOS sets a bar this wide or wider 20 points in from the side, a narrower one
+ * 16. The lists keep 16, so a title that starts the bar steps back out by the
+ * difference: on iPhone Duo and the largest iPhones it stood 4 points inside
+ * the rows under it.
+ */
+const WIDE_PHONE_BAR = 414;
+const WIDE_BAR_OUTSET = -4;
 /** From here a bar holds two buttons and More beside a title of 200 points. */
 const TWO_BUTTONS_BAR = 462;
 // On an iPad the system's tab bar stands in the middle of a wide bar, so a
@@ -147,6 +157,10 @@ export function ScreenHeader(props: {
   // title of a thread pushed from Home, so every title stands there.
   const pad = Platform.OS === "ios" && Platform.isPad;
   const leadingTitles = hasLiquidGlass() && (subtitle !== undefined || pad);
+  // iPhone Duo keeps Back in the strip under its clock, so there a page's title
+  // starts the bar as a place's does.
+  const insets = useContext(SafeAreaInsetsContext);
+  const backInStrip = insets !== null && controlsColumn(insets).inStrip;
   const { selection } = props;
   const select: ScreenHeaderAction[] =
     selection === undefined
@@ -174,6 +188,7 @@ export function ScreenHeader(props: {
   // beside one: "Settings" read "S…" (iPad mini Simulator, iOS 27.2).
   const onStage = useContext(OnWorkbenchStage);
   const room = titleRoom(barWidth, items, pad && leadingTitles && !onStage);
+  const outset = ios && !pad && barWidth >= WIDE_PHONE_BAR ? WIDE_BAR_OUTSET : 0;
   const styles = useMemo(
     () =>
       StyleSheet.create({
@@ -187,12 +202,13 @@ export function ScreenHeader(props: {
           fontSize: typography.large.fontSize,
           fontWeight: "700",
           letterSpacing: -0.4,
+          marginLeft: outset,
         },
         subtitle: { color: colors.textSecondary, fontSize: typography.meta.fontSize },
-        titles: { maxWidth: room },
+        titles: { maxWidth: room, marginLeft: backInStrip ? outset : 0 },
         actions: { flexDirection: "row", alignItems: "center" },
       }),
-    [colors, room],
+    [backInStrip, colors, outset, room],
   );
 
   // The header keeps its options until what it shows changes. Handing the

@@ -6,6 +6,7 @@ import type {
   NativeStackHeaderItem,
   NativeStackNavigationOptions,
 } from "@react-navigation/native-stack";
+import { SafeAreaInsetsContext, type EdgeInsets } from "react-native-safe-area-context";
 import { afterEach, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../../design-system/theme";
 import type { ScreenHeader as ScreenHeaderComponent, ScreenHeaderAction } from "./ScreenHeader";
@@ -92,6 +93,7 @@ afterEach(() => {
 
 async function render(
   props: Parameters<typeof ScreenHeaderComponent>[0],
+  insets: EdgeInsets | null = null,
 ): Promise<NativeStackNavigationOptions> {
   const { ScreenHeader } = await import("./ScreenHeader");
   root = createRoot(document.createElement("div"));
@@ -99,7 +101,11 @@ async function render(
     root?.render(
       createElement(ThemeProvider, {
         preference: "light",
-        children: createElement(ScreenHeader, props),
+        children: createElement(
+          SafeAreaInsetsContext.Provider,
+          { value: insets },
+          createElement(ScreenHeader, props),
+        ),
       }),
     ),
   );
@@ -118,6 +124,33 @@ function titleWidth(options: NativeStackNavigationOptions): ViewStyle["maxWidth"
   const element = item.element as ReactElement<{ readonly style: ViewStyle }>;
   return StyleSheet.flatten(element.props.style)?.maxWidth;
 }
+
+function titleOutset(options: NativeStackNavigationOptions): ViewStyle["marginLeft"] {
+  const [item] = options.unstable_headerLeftItems?.(BAR) ?? [];
+  if (item?.type !== "custom") return undefined;
+  const element = item.element as ReactElement<{ readonly style: ViewStyle }>;
+  return StyleSheet.flatten(element.props.style)?.marginLeft;
+}
+
+it("starts a title that leads the bar on the list's own edge, whatever the phone's width", async () => {
+  const place = { title: "Threads", place: true };
+  const page = { title: "Speed up the sync worker", subtitle: "Octant" };
+  const phone = { top: 59, right: 0, bottom: 34, left: 0 };
+  // iPhone Duo folded: the clock, and Back under it, stand down the right edge.
+  const duo = { top: 0, right: 84, bottom: 21, left: 0 };
+  expect(titleOutset(await render(place, phone))).toBe(0);
+  act(() => root?.unmount());
+  native.frameWidth = 440;
+  expect(titleOutset(await render(place, phone))).toBe(-4);
+  act(() => root?.unmount());
+  // Beside Back a title keeps the system's place.
+  expect(titleOutset(await render(page, phone))).toBe(0);
+  act(() => root?.unmount());
+  native.frameWidth = 466;
+  expect(titleOutset(await render(place, duo))).toBe(-4);
+  act(() => root?.unmount());
+  expect(titleOutset(await render(page, duo))).toBe(-4);
+});
 
 it("offers Select even on a list with no other actions, then puts the count between Select All and Done", async () => {
   const selection = { active: false, count: 0, start: vi.fn(), all: vi.fn(), end: vi.fn() };
