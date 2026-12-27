@@ -95,6 +95,29 @@ describe("search across modes", () => {
     }
   });
 
+  it("carries an excerpt on past the place where a streamed piece ends, and stops at the excerpt's own length", () => {
+    const store = openStore();
+    try {
+      store.thread(ids.thread, "Greeting", now);
+      store.turn(ids.thread, operation(1), "Hi", [
+        "Merry Christmas! 🎄 H",
+        "ope the first day",
+        " was kind to you.",
+      ]);
+      store.turn(ids.thread, operation(2), "Again", ["Snowfall begins. ", "word ".repeat(200)]);
+      const visible = [code(ids.thread)];
+      const excerpt = (query: string) =>
+        searchThreads(store.connection, query, visible, 50).matches.map((match) => match.snippet);
+
+      expect(excerpt("christmas")).toEqual([
+        "Merry Christmas! 🎄 Hope the first day was kind to you.",
+      ]);
+      expect(excerpt("snowfall")[0]).toHaveLength(160);
+    } finally {
+      store.connection.close();
+    }
+  });
+
   it("matches thread titles first, then messages, then what tools did", () => {
     const store = openStore();
     try {

@@ -572,7 +572,8 @@ The Project tree places each active thread under its listed Project or under
 the Projects with no horizontal divider or separate section heading. It is
 absent when empty and does not create a Project or filesystem authority.
 Sidebar search draws its results in the list's place and leaves every
-group's collapse as it was. The sidebar arranges threads from all enabled
+group's collapse as it was. The preview of a row closes with the list it stood
+beside. The sidebar arranges threads from all enabled
 kinds in one **List** or **Project tree**. Both show the same conversations.
 **Folders** stands beside them behind its own setting
 ([Sidebar thread folders](#sidebar-thread-folders)). There is no third
