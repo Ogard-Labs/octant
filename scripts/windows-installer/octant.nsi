@@ -31,6 +31,7 @@ RequestExecutionLevel user
 !insertmacro OCTANT_REQUIRE PRODUCT_NAME
 !insertmacro OCTANT_REQUIRE BUNDLE_ID
 !insertmacro OCTANT_REQUIRE URL_SCHEME
+!insertmacro OCTANT_REQUIRE COMPANY_NAME
 !insertmacro OCTANT_REQUIRE PUBLISHER
 !insertmacro OCTANT_REQUIRE DISPLAY_VERSION
 !insertmacro OCTANT_REQUIRE NUMERIC_VERSION
@@ -60,7 +61,7 @@ BrandingText "${PRODUCT_NAME} ${DISPLAY_VERSION}"
 VIProductVersion "${NUMERIC_VERSION}"
 VIFileVersion "${NUMERIC_VERSION}"
 VIAddVersionKey "ProductName" "${PRODUCT_NAME}"
-VIAddVersionKey "CompanyName" "${PUBLISHER}"
+VIAddVersionKey "CompanyName" "${COMPANY_NAME}"
 VIAddVersionKey "LegalCopyright" "${PUBLISHER}"
 VIAddVersionKey "FileDescription" "${PRODUCT_NAME} Setup"
 VIAddVersionKey "FileVersion" "${DISPLAY_VERSION}"
@@ -260,7 +261,7 @@ Section "Install"
   CreateShortCut "$SMPROGRAMS\${PRODUCT_NAME}.lnk" "$INSTDIR\${EXE}" "" "$INSTDIR\${EXE}" 0
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "${PRODUCT_NAME}"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "${DISPLAY_VERSION}"
-  WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher" "${PUBLISHER}"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher" "${COMPANY_NAME}"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\${EXE}"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\${UNINSTALLER}"'

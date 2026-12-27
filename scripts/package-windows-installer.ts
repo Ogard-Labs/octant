@@ -32,6 +32,7 @@ import {
   OCTANT_WINDOWS_PUBLISHER,
   windowsUninstallerName,
 } from "../apps/desktop/src/windowsInstallerUpdate";
+import { WINDOWS_COMPANY_NAME } from "./windows-package-metadata";
 
 export const MAKENSIS_ENVIRONMENT_VARIABLE = "OCTANT_MAKENSIS";
 
@@ -176,6 +177,7 @@ export function makensisArguments(input: {
     PRODUCT_NAME: input.identity.productName,
     BUNDLE_ID: input.identity.bundleId,
     URL_SCHEME: input.identity.scheme,
+    COMPANY_NAME: WINDOWS_COMPANY_NAME,
     PUBLISHER: OCTANT_WINDOWS_PUBLISHER,
     DISPLAY_VERSION: input.version,
     NUMERIC_VERSION: numericWindowsVersion(input.version),

@@ -94,6 +94,7 @@ describe("Windows installer builds", () => {
       build: { kind: "uninstaller", writeTo: "D:\\out\\Uninstall Octant.exe" },
     });
     expect(first).toContain("-DWRITE_UNINSTALLER_TO=D:\\out\\Uninstall Octant.exe");
+    expect(first).toContain("-DCOMPANY_NAME=Ogard Labs AS");
     expect(first.some((argument) => argument.startsWith("-DINSTALL_FILES="))).toBe(false);
 
     const second = makensisArguments({
@@ -104,6 +105,8 @@ describe("Windows installer builds", () => {
     expect(second).toContain("-DINSTALL_FILES=D:\\work\\install-files.nsh");
     expect(second).toContain("-DDISPLAY_VERSION=0.3.0-candidate.20261115.4");
     expect(second).toContain("-DBUNDLE_ID=app.octant.desktop");
+    expect(second).toContain("-DCOMPANY_NAME=Ogard Labs AS");
+    expect(second).toContain("-DPUBLISHER=Henrik Øgård");
     expect(second).toContain("-WX");
     expect(second.some((argument) => argument.startsWith("-DWRITE_UNINSTALLER_TO="))).toBe(false);
     expect(second.at(-1)).toBe("octant.nsi");
