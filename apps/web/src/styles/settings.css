@@ -5892,6 +5892,13 @@ html[data-octant-increased-contrast="true"]
   background-size: calc(100% - var(--oct-settings-row-start) - var(--oct-settings-row-inset)) 1px;
 }
 
+/* A notice between a fold's rows starts and ends where the rows do. */
+.setfold__body:has(> :is(.setrow, .setgroup)) > .callout--row {
+  align-items: center;
+  padding: var(--oct-space-3) var(--oct-settings-row-inset) var(--oct-space-3)
+    var(--oct-settings-row-start);
+}
+
 /* Two lists in one fold each keep their name, which stands on the rows' own
    edge with no line under it; the line is between the lists. */
 .setfold__body > .setgroup > .setgroup-head {
