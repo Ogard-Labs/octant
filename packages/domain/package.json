@@ -232,6 +232,7 @@
     "./octant-connect-policy": "./src/octantConnectPolicy.ts",
     "./octant-connect-circle": "./src/octantConnectCircle.ts",
     "./connect-library-forms": "./src/connectLibraryForms.ts",
+    "./connect-library-recovery": "./src/connectLibraryRecovery.ts",
     "./connect-library-standing": "./src/connectLibraryStanding.ts",
     "./connect-library-writing": "./src/connectLibraryWriting.ts"
   },

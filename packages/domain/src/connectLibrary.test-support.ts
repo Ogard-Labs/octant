@@ -11,6 +11,7 @@ import type {
 } from "@octant/contracts/connect-library";
 import type { ConnectCircleEntry } from "@octant/contracts/octant-connect-circle";
 import { LIBRARY_FIRST } from "./connectLibraryForms";
+import { libraryByCode, libraryCodeReaches, type LibraryQuestion } from "./connectLibraryRecovery";
 import {
   libraryExtentOf,
   libraryListOf,
@@ -204,12 +205,59 @@ export class Computer {
     return `${this.name}-${what}-${String(this.#made)}`;
   }
 
+  /**
+   * The person lost every computer and types the code on this one. Answers
+   * which computers they have to be asked about, or nothing for a code that no
+   * file was made with. `beginRow` then brings along what was found.
+   */
+  recover(
+    code: string,
+    hadAfterwards: ReadonlySet<string> = new Set(),
+  ): ReadonlyArray<LibraryQuestion> | undefined {
+    this.fetch();
+    this.#codes.add(`${code}-receives`);
+    for (;;) {
+      const lists = [...this.service.lists.values()].map((list) => list.read());
+      const found = libraryByCode({ signs: code, lists, rows: this.#rows(), hadAfterwards });
+      if (found === undefined) return undefined;
+      if (this.#takeKeys(found.standing, () => true)) continue;
+      this.#before = found.standing;
+      for (const entry of found.standing.knows) this.knows.add(entry);
+      return found.asks;
+    }
+  }
+
+  /** Whether a code that stands would bring back what this one has. */
+  isReachedBy(code: string): boolean {
+    const lists = [...this.service.lists.values()].map((list) => list.read());
+    return libraryCodeReaches({ held: this.held(), lists, signs: code });
+  }
+
+  /** Takes the keys that it is given in files that count, and says whether there was a new one. */
+  #takeKeys({ rows }: LibraryStanding, mayTake: (file: LibraryFile) => boolean): boolean {
+    let more = false;
+    for (const [row, { counts }] of rows) {
+      for (const file of counts) {
+        if (file.holds.kind !== "keys" || !mayTake(file)) continue;
+        const rings = this.cache.get(row)?.get(file.number)?.rings;
+        for (const to of [...this.#receiving, ...this.#codes]) {
+          for (const key of rings?.get(to) ?? []) {
+            if (this.keys.has(key)) continue;
+            this.keys.add(key);
+            more = true;
+          }
+        }
+      }
+    }
+    return more;
+  }
+
   /** Turns the library on, or begins again after its data was put back from a backup. */
-  beginRow(): void {
+  beginRow(code?: string): void {
     this.statement += 1;
     this.row = this.#next("row");
     this.#receiving.add(`${this.row}-receives`);
-    this.writeKeyFile();
+    this.writeKeyFile(code === undefined ? {} : { code });
   }
 
   held(): LibraryHeld {
@@ -281,27 +329,12 @@ export class Computer {
   stand(): LibraryStanding {
     for (;;) {
       const standing = libraryStanding(this.held());
-      let more = false;
       for (const entry of standing.knows) this.knows.add(entry);
-      for (const [row, { counts }] of standing.rows) {
-        for (const file of counts) {
-          // A key is taken only with the list as far as the file names it.
-          if (
-            file.holds.kind !== "keys" ||
-            (file.list.id === this.list.id && libraryListPoint(this.list, file.list) !== "held")
-          ) {
-            continue;
-          }
-          const rings = this.cache.get(row)?.get(file.number)?.rings;
-          for (const to of [...this.#receiving, ...this.#codes]) {
-            for (const key of rings?.get(to) ?? []) {
-              if (this.keys.has(key)) continue;
-              this.keys.add(key);
-              more = true;
-            }
-          }
-        }
-      }
+      // A key is taken only with the list as far as the file names it.
+      const more = this.#takeKeys(
+        standing,
+        ({ list }) => list.id !== this.list.id || libraryListPoint(this.list, list) === "held",
+      );
       if (more) continue;
       this.read = libraryProgress(this.read, standing);
       return standing;

@@ -331,6 +331,7 @@ export * from "./hubPublicPolicy";
 export * from "./octantConnectPolicy";
 export * from "./octantConnectCircle";
 export * from "./connectLibraryForms";
+export * from "./connectLibraryRecovery";
 export * from "./connectLibraryStanding";
 export * from "./connectLibraryWriting";
 export * from "./webhookRoutineRules";

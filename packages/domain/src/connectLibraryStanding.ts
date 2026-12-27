@@ -123,15 +123,28 @@ export interface LibraryRow {
 }
 
 /** What one computer has to go by. */
-export interface LibraryHeld {
-  readonly list: LibraryList;
+export interface LibraryHeld extends LibraryView {
   /** Its own acceptance on that list. */
   readonly own: string;
+}
+
+/** What a library can be read from, also by one that is not on the list yet. */
+export interface LibraryView {
+  readonly list: LibraryList;
+  readonly own?: string;
   /** Whom it matched eight digits with, and everyone it came to know since. */
   readonly knows: ReadonlySet<string>;
   readonly rows: ReadonlyArray<LibraryRow>;
   /** How far it had come in each row before it was handed these. */
   readonly read: ReadonlyMap<string, LibraryExtent>;
+  /**
+   * Computers that somebody took off another list of the same person, by host
+   * identity key. Where one is still in here, it counts only as far as others
+   * had read it, and one of them cannot vouch for another. Given only when
+   * nobody is left who could still say more, so a row that waits for its end
+   * goes as far as others had read it too.
+   */
+  readonly suspects?: ReadonlySet<string>;
 }
 
 export type LibraryReach =
@@ -184,28 +197,65 @@ export function libraryExtentOf(counts: ReadonlyArray<LibraryFile>): LibraryExte
   return { number: last.number, digest: last.digest, keys: { number, digest } };
 }
 
-export function libraryStanding(held: LibraryHeld): LibraryStanding {
+export function libraryStanding(held: LibraryView): LibraryStanding {
   const byEntry = new Map<string, LibraryRow[]>();
   for (const row of held.rows) byEntry.set(row.entry, [...(byEntry.get(row.entry) ?? []), row]);
   for (const rows of byEntry.values()) rows.sort(byStatement);
-  let knows: ReadonlySet<string> = new Set([...held.knows, held.own]);
+  let knows: ReadonlySet<string> = new Set([
+    ...held.knows,
+    ...(held.own === undefined ? [] : [held.own]),
+  ]);
   let rows: ReadonlyMap<string, LibraryRowStanding> = new Map();
+  let { read } = held;
   // Whom it knows only grows. What is told about files that are not there grows
   // with it, and settles within as many rounds as there are rows.
-  for (let round = 0; round <= 2 * held.rows.length + 1; round += 1) {
-    const read = readRows({ held, byEntry, knows, told: whatIsTold(rows) });
+  for (let left = 2 * held.rows.length + 2; left > 0; left -= 1) {
+    const now = readRows({ held, byEntry, knows, read, told: whatRowsTell(rows) });
     const more = new Set(knows);
-    for (const { counts } of read.values()) {
+    for (const { counts } of now.values()) {
       for (const { holds } of counts) {
         if (holds.kind === "keys") for (const entry of holds.keys.knows) more.add(entry);
       }
     }
-    const settled = more.size === knows.size && sameRows(rows, read);
+    const further = held.suspects === undefined ? read : readByOthers(held, read, now);
+    const settled = more.size === knows.size && further === read && sameRows(rows, now);
+    if (further !== read) left = 2 * held.rows.length + 2;
     knows = more;
-    rows = read;
+    rows = now;
+    read = further;
     if (settled) break;
   }
   return { knows, rows, ...codesOf(held, rows) };
+}
+
+/**
+ * With nobody left on the list, whoever is not a suspect says how far the others
+ * were read, as far as its own row counts. It only grows, so the order in which
+ * two that left speak for each other makes no difference.
+ */
+function readByOthers(
+  { rows, suspects }: LibraryView,
+  read: LibraryView["read"],
+  now: ReadonlyMap<string, LibraryRowStanding>,
+): LibraryView["read"] {
+  const further = new Map(read);
+  let grew = false;
+  const take = (row: string, to: LibraryExtent) => {
+    const had = further.get(row) ?? NOTHING;
+    const more = to.number - had.number || to.keys.number - had.keys.number;
+    if (more <= 0) return;
+    further.set(row, to);
+    grew = true;
+  };
+  for (const { member, row } of rows) {
+    if (suspects?.has(member) === true) continue;
+    for (const { holds } of now.get(row)?.counts ?? []) {
+      if (holds.kind === "keys")
+        for (const stopped of holds.keys.stopped) take(stopped.row, stopped);
+      else for (const seen of holds.seen) take(seen.row, { ...seen, keys: NONE });
+    }
+  }
+  return grew ? further : read;
 }
 
 /** Of a computer that began a row more than once by one acceptance, the last statement counts. */
@@ -228,7 +278,7 @@ function sameRows(
  * which were deleted. All that is said of one place is kept, so a false word
  * from a stolen computer takes nothing away from a true one.
  */
-interface Told {
+interface LibraryTold {
   readonly digests: ReadonlyMap<string, ReadonlyMap<number, ReadonlySet<string>>>;
   readonly deleted: ReadonlyMap<
     string,
@@ -236,7 +286,7 @@ interface Told {
   >;
 }
 
-function whatIsTold(rows: ReadonlyMap<string, LibraryRowStanding>): Told {
+function whatRowsTell(rows: ReadonlyMap<string, LibraryRowStanding>): LibraryTold {
   const digests = new Map<string, Map<number, Set<string>>>();
   const deleted = new Map<string, Map<number, Array<{ digest: string; previous: string }>>>();
   const tell = ({ digest, number, row }: LibrarySeen) => {
@@ -265,26 +315,30 @@ function whatIsTold(rows: ReadonlyMap<string, LibraryRowStanding>): Told {
 }
 
 interface Reading {
-  readonly held: LibraryHeld;
+  readonly held: LibraryView;
   readonly byEntry: ReadonlyMap<string, ReadonlyArray<LibraryRow>>;
   readonly knows: ReadonlySet<string>;
-  readonly told: Told;
+  readonly told: LibraryTold;
+  /** How far each row was read, as far as this computer can tell by itself. */
+  readonly read: LibraryView["read"];
 }
 
 function readRows(input: Reading): ReadonlyMap<string, LibraryRowStanding> {
   const { byEntry, held, knows } = input;
   const standing = new Map<string, LibraryRowStanding>();
   const place = (row: LibraryRow, reach: LibraryReach) =>
-    standing.set(row.row, countRow(row, reach, input));
+    standing.set(row.row, countRow({ row, reach, list: held.list, told: input.told }));
+  const isSuspect = (member: string) => held.suspects?.has(member) === true;
   const onList = [...held.list.computers.values()].filter(({ entry }) => knows.has(entry));
   // Whose word counts for how far others had read: the computers that are in.
-  for (const { entry, off } of onList) {
+  for (const { entry, member, off } of onList) {
     const last = byEntry.get(entry)?.at(-1);
-    if (off === undefined && last !== undefined) place(last, { kind: "whole" });
+    if (off !== undefined || isSuspect(member)) continue;
+    if (last !== undefined) place(last, { kind: "whole" });
   }
   const readings = [...standing.values()].flatMap(({ counts }) => counts);
   const furthest = (row: string): LibraryExtent => {
-    let to = held.read.get(row) ?? NOTHING;
+    let to = input.read.get(row) ?? NOTHING;
     for (const { holds } of readings) {
       if (holds.kind !== "keys") continue;
       for (const { digest, keys, kind, number, row: stopped } of holds.keys.stopped) {
@@ -296,15 +350,27 @@ function readRows(input: Reading): ReadonlyMap<string, LibraryRowStanding> {
     return to;
   };
   // One begun again by the same acceptance.
-  for (const { entry, off } of onList) {
-    if (off !== undefined) continue;
+  for (const { entry, member, off } of onList) {
+    if (off !== undefined || isSuspect(member)) continue;
     for (const row of (byEntry.get(entry) ?? []).slice(0, -1)) {
+      place(row, { kind: "reading", to: furthest(row.row) });
+    }
+  }
+  for (const { entry, off } of onList) {
+    if (off?.by !== entry) continue;
+    for (const row of byEntry.get(entry) ?? []) {
+      place(row, reachOfOneThatLeft(row, off.after, furthest));
+    }
+  }
+  for (const { entry, member, off } of onList) {
+    if (off !== undefined || !isSuspect(member)) continue;
+    for (const row of byEntry.get(entry) ?? []) {
       place(row, { kind: "reading", to: furthest(row.row) });
     }
   }
   // Whoever took one off was in then, so the ones that went last are read first.
   const gone = onList
-    .filter(({ off }) => off !== undefined)
+    .filter(({ entry, off }) => off !== undefined && off.by !== entry)
     .sort((one, other) => (other.off?.after ?? 0) - (one.off?.after ?? 0));
   for (const acceptance of gone) {
     for (const row of byEntry.get(acceptance.entry) ?? []) {
@@ -312,12 +378,19 @@ function readRows(input: Reading): ReadonlyMap<string, LibraryRowStanding> {
     }
   }
   // Rows begun on an earlier list count as far as somebody who brings them along says.
-  const brought = [...standing.values()].flatMap(({ counts }) =>
-    counts.flatMap(({ holds }) => (holds.kind === "keys" ? holds.keys.stopped : [])),
-  );
+  const stopsIn = (rows: ReadonlyArray<LibraryRow>) =>
+    rows.flatMap(({ row }) =>
+      (standing.get(row)?.counts ?? []).flatMap(({ holds }) =>
+        holds.kind === "keys" ? holds.keys.stopped : [],
+      ),
+    );
+  const brought = stopsIn(held.rows);
+  const broughtForSure = stopsIn(held.rows.filter(({ member }) => !isSuspect(member)));
   for (const row of held.rows) {
     if (held.list.computers.has(row.entry) || !knows.has(row.entry)) continue;
-    const said = brought.filter((stopped) => stopped.row === row.row);
+    const said = (isSuspect(row.member) ? broughtForSure : brought).filter(
+      (stopped) => stopped.row === row.row,
+    );
     const ends = said.filter(({ kind }) => kind === "end");
     const end = ends.reduce<LibraryExtent | undefined>(
       (least, { digest, keys, number }) =>
@@ -330,7 +403,23 @@ function readRows(input: Reading): ReadonlyMap<string, LibraryRowStanding> {
   return standing;
 }
 
-/** How far a row counts whose computer is off the list. */
+/** It writes nothing after it said that it goes, so the first time it did is it. */
+function reachOfOneThatLeft(
+  { files, row }: LibraryRow,
+  after: number,
+  furthest: (row: string) => LibraryExtent,
+): LibraryReach {
+  const [left] = [...files.values()]
+    .filter(
+      ({ holds, list }) => holds.kind === "keys" && holds.keys.leaving && list.entries <= after,
+    )
+    .sort((one, other) => one.number - other.number);
+  return left === undefined
+    ? { kind: "reading", to: furthest(row) }
+    : { kind: "end", to: libraryExtentOf([left]) };
+}
+
+/** How far a row counts whose computer another took off the list. */
 function reachOfOneTakenOff(given: {
   readonly row: LibraryRow;
   readonly acceptance: LibraryAcceptance;
@@ -342,19 +431,9 @@ function reachOfOneTakenOff(given: {
   const { acceptance, furthest, input, row, standing } = given;
   const { byEntry, held, knows } = input;
   const reading: LibraryReach = { kind: "reading", to: furthest(row.row) };
-  const waits: LibraryReach = { kind: "waits", to: held.read.get(row.row) ?? NOTHING };
+  const waits: LibraryReach = { kind: "waits", to: input.read.get(row.row) ?? NOTHING };
   const { off } = acceptance;
   if (off === undefined) return reading;
-  if (off.by === acceptance.entry) {
-    // It writes nothing after it said that it goes, so the first time it did is it.
-    const left = [...row.files.values()]
-      .filter(
-        ({ holds, list }) =>
-          holds.kind === "keys" && holds.keys.leaving && list.entries <= off.after,
-      )
-      .sort((one, other) => one.number - other.number)[0];
-    return left === undefined ? reading : { kind: "end", to: libraryExtentOf([left]) };
-  }
   if (!knows.has(off.by)) return reading;
   const remover = byEntry.get(off.by) ?? [];
   if (remover.length === 0) {
@@ -403,11 +482,13 @@ function reachOfOneTakenOff(given: {
 }
 
 /** Which files of a row count, once it is clear how far it does. */
-function countRow(
-  row: LibraryRow,
-  reach: LibraryReach,
-  { held, told }: Reading,
-): LibraryRowStanding {
+function countRow(given: {
+  readonly row: LibraryRow;
+  readonly reach: LibraryReach;
+  readonly list: LibraryList;
+  readonly told: LibraryTold;
+}): LibraryRowStanding {
+  const { list, reach, row, told } = given;
   const digests = told.digests.get(row.row);
   const deleted = told.deleted.get(row.row);
   const { files, shut } = row;
@@ -442,7 +523,7 @@ function countRow(
       }
       copied =
         (expected !== undefined && expected !== (before?.digest ?? LIBRARY_FIRST)) ||
-        (file.list.id === held.list.id && libraryListPoint(held.list, file.list) === "other");
+        (file.list.id === list.id && libraryListPoint(list, file.list) === "other");
       if (copied) break;
       if (number > from) missing.push({ from: from + 1, to: number });
       counts.push(file);
@@ -485,7 +566,7 @@ function countRow(
     counts.reverse();
     missing.reverse();
   }
-  return { reach, counts, missing: joined(missing, shut), copied, ahead: isAhead(counts, held) };
+  return { reach, counts, missing: joined(missing, shut), copied, ahead: isAhead(counts, list) };
 }
 
 /** One gap for places that follow each other, without the files that are there and did not open. */
@@ -510,13 +591,13 @@ function joined(
   return result;
 }
 
-const isAhead = (counts: ReadonlyArray<LibraryFile>, { list }: LibraryHeld): boolean =>
+const isAhead = (counts: ReadonlyArray<LibraryFile>, list: LibraryList): boolean =>
   counts.some((file) => file.list.id === list.id && libraryListPoint(list, file.list) === "ahead");
 
 // Recovery codes.
 
 function codesOf(
-  held: LibraryHeld,
+  held: LibraryView,
   rows: ReadonlyMap<string, LibraryRowStanding>,
 ): Pick<LibraryStanding, "codes" | "codesGone"> {
   const made = new Map<string, LibraryCode>();

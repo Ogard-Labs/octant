@@ -6,6 +6,7 @@ import type { ReplicaInstanceId } from "@octant/contracts/replica-entry";
 import {
   Computer,
   digestOf,
+  memberOf,
   numbersFrom,
   Service,
   SignedList,
@@ -229,6 +230,66 @@ export function live(seed: number, lies: boolean): Life {
   return life;
 }
 
+/** The person loses every computer, and types a code that stood on a new one. */
+function troubleRecovering(
+  { forged, home, late, thieves }: Life,
+  inside: ReadonlyArray<Computer>,
+  unsure: ReadonlySet<string>,
+): ReadonlyArray<string> {
+  const holder = inside.find((each) => each.stand().codes.length > 0);
+  const code = holder?.stand().codes[0];
+  if (holder === undefined || code === undefined) return [];
+  const before = holder.stand().rows;
+  const reaches = holder.isReachedBy(code.signs);
+  const list = new SignedList("after everything was lost");
+  const own = list.start("z");
+  home.service.startList(list);
+  const found = new Computer(home.service, "z", list, own);
+  // The person answers what they are asked, and nothing else.
+  const theirs = new Set(
+    home.computers.filter((each) => !thieves.has(each)).map(({ name }) => memberOf(name)),
+  );
+  const had = new Set<string>();
+  const trouble: string[] = [];
+  for (;;) {
+    const asks = found.recover(code.signs, had);
+    if (asks === undefined) return [`${code.signs} opens nothing`];
+    const yes = asks.filter(({ member }) => theirs.has(member) && !had.has(member));
+    if (yes.length === 0) break;
+    for (const { member } of yes) had.add(member);
+  }
+  found.beginRow(code.signs);
+  found.sync();
+  const after = found.stand().rows;
+  if (reaches !== found.knows.has(holder.own)) {
+    trouble.push(`${holder.name} was wrong about whether ${code.signs} reaches it`);
+  }
+  for (const [row, { counts, reach }] of reaches ? before : []) {
+    const now = after.get(row);
+    if (now === undefined) trouble.push(`${code.signs} does not find ${row}`);
+    // On the way it may learn of an end that this one had not heard of.
+    if (unsure.has(row) || (now?.reach.kind === "end" && reach.kind !== "end")) continue;
+    const has = new Set(now?.counts.map(({ digest }) => digest));
+    for (const { digest, number } of counts) {
+      if (!has.has(digest) && !home.service.dropped.has(digest)) {
+        trouble.push(`${code.signs} does not bring back ${String(number)} of ${row}`);
+      }
+    }
+  }
+  for (const [row, { counts, reach }] of after) {
+    for (const { digest, number } of counts) {
+      if (late.has(digest) && found.knows.has(late.get(digest)?.own ?? "")) {
+        trouble.push(`${code.signs} takes ${String(number)} of ${row}, sent after its end`);
+      }
+      if (reach.kind === "end" && forged.has(digest)) {
+        trouble.push(`${code.signs} takes a forged file from ${row}`);
+      }
+    }
+  }
+  if (found.stand().codes.length > 0) trouble.push(`${code.signs} still stands`);
+  return trouble;
+}
+
 /** Lives one life, lets everybody read all there is, and says what is not as it should be. */
 export function troubleIn(seed: number, service: "honest" | "lies"): ReadonlyArray<string> {
   const life = live(seed, service === "lies");
@@ -311,6 +372,7 @@ export function troubleIn(seed: number, service: "honest" | "lies"): ReadonlyArr
       }
     }
   }
+  trouble.push(...troubleRecovering(life, inside, unsure));
   if (trouble.length === 0) return [];
   return [`seed ${String(seed)}, ${service}`, ...new Set(trouble), life.steps.join(", ")];
 }
