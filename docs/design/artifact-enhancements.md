@@ -263,7 +263,7 @@ before it is built.
 
 _Built in phase 9_ at Canvas version 38
 ([Canvas: The library kit](canvas.md#the-library-kit), threat model row F24),
-with three.js 0.187.0 (MIT), anime.js 5.1.0 (MIT, chosen over Motion because it
+with three.js 0.188.0 (MIT), anime.js 5.1.0 (MIT, chosen over Motion because it
 ships a classic build that needs no framework), and D3 7.9.2 (ISC), each pinned
 exactly and matched by SHA-256. It differs from the sketch above in one way: a
 library is written into the page as an inline classic script rather than
@@ -311,7 +311,7 @@ any moment.
   (Chat, Work, Code, and a first-turn draft) takes one step before it sends,
   which reads a leading command and either opens the artifact or sends the
   words as a plain request (`Make a slide deck in a new Canvas: launch review
-for the board`), since a provider would otherwise receive `/deck` as a
+  for the board`), since a provider would otherwise receive `/deck` as a
   command of its own. A bare command with no such artifact, and any command in
   a first-turn draft, asks too. A bare command whose artifacts cannot be read
   sends nothing and gives the draft back. The host applies the same reading at turn

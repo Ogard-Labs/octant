@@ -197,25 +197,23 @@ describe("CodeThreadBoard", () => {
         { ...branchCard("done", 6), status: "done" as const },
       ];
       const previewBranches = vi.fn();
-      const read = vi.fn(
-        async (_query: CodeBranchConflictQuery): Promise<CodeBranchConflicts> => [
-          {
-            baseBranch: "release",
-            threads: [second.threadId, third.threadId],
-            paths: ["src/shared.ts" as never],
-          },
-          {
-            baseBranch: "release",
-            threads: [third.threadId, second.threadId],
-            paths: ["src/shared.ts" as never],
-          },
-          {
-            baseBranch: "release",
-            threads: [first.threadId, branchCard("outside", 4).threadId],
-            paths: ["private" as never],
-          },
-        ],
-      );
+      const read = vi.fn(async (_query: CodeBranchConflictQuery): Promise<CodeBranchConflicts> => [
+        {
+          baseBranch: "release",
+          threads: [second.threadId, third.threadId],
+          paths: ["src/shared.ts" as never],
+        },
+        {
+          baseBranch: "release",
+          threads: [third.threadId, second.threadId],
+          paths: ["src/shared.ts" as never],
+        },
+        {
+          baseBranch: "release",
+          threads: [first.threadId, branchCard("outside", 4).threadId],
+          paths: ["private" as never],
+        },
+      ]);
       render(
         <CodeThreadBoard
           projects={projects}
@@ -479,11 +477,9 @@ describe("CodeThreadBoard", () => {
     const first = branchCard("one", 1);
     const second = branchCard("two", 2);
     const loadBoard = vi.fn(async () => view([first, second]));
-    const read = vi.fn(
-      async (): Promise<CodeBranchConflicts> => [
-        { baseBranch: "main", threads: [first.threadId, second.threadId], paths: [] },
-      ],
-    );
+    const read = vi.fn(async (): Promise<CodeBranchConflicts> => [
+      { baseBranch: "main", threads: [first.threadId, second.threadId], paths: [] },
+    ]);
     const user = userEvent.setup();
     render(
       <CodeThreadBoard

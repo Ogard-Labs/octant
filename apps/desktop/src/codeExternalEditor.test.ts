@@ -48,14 +48,13 @@ describe("launchCodeExternalEditor", () => {
   });
 
   it("resolves opaque identities through the desktop-authenticated server before launch", async () => {
-    const fetch = vi.fn(
-      async (..._args: Parameters<typeof globalThis.fetch>): Promise<Response> =>
-        Response.json({
-          file: "/private/repo/src/app.ts",
-          line: 12,
-          column: 4,
-          editor: { executable: "/usr/local/bin/code", arguments: ["--goto", "{file}"] },
-        }),
+    const fetch = vi.fn(async (..._args: Parameters<typeof globalThis.fetch>): Promise<Response> =>
+      Response.json({
+        file: "/private/repo/src/app.ts",
+        line: 12,
+        column: 4,
+        editor: { executable: "/usr/local/bin/code", arguments: ["--goto", "{file}"] },
+      }),
     );
     const spawn = vi.fn(() => ({ unref: vi.fn() }));
     await openCodeExternalEditorFromServer({
@@ -92,13 +91,12 @@ describe("launchCodeExternalEditor", () => {
   });
 
   it("opens a resolved file in the system default application when requested", async () => {
-    const fetch = vi.fn(
-      async (..._args: Parameters<typeof globalThis.fetch>): Promise<Response> =>
-        Response.json({
-          file: "/private/repo/assets/logo.png",
-          line: 1,
-          column: 1,
-        }),
+    const fetch = vi.fn(async (..._args: Parameters<typeof globalThis.fetch>): Promise<Response> =>
+      Response.json({
+        file: "/private/repo/assets/logo.png",
+        line: 1,
+        column: 1,
+      }),
     );
     const spawn = vi.fn(() => ({ unref: vi.fn() }));
     const openDefaultApplication = vi.fn(async () => undefined);

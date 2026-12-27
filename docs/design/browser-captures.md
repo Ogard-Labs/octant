@@ -937,4 +937,4 @@ Recordings add `browserRecording.test.ts` (a WebM read back by a parser in the t
   captures they are the thread's Browser proof, read by a local window or, not
   built yet, a paired device that can open the thread,
   added to a pull request body only when the person chooses, and never in
-  telemetry. Detail is in [Browser captures]().
+  telemetry. Detail is in [Browser captures](#browser-captures).

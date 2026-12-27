@@ -1125,7 +1125,7 @@ worker's subagents under it ([Workspace: Coordinators](workspace.md#coordinators
   thread this window could not already list. The coordinator's Workers panel
   reads the same list.
 - **Their subagents come from one host read.** `GET
-/api/agent-runs/coordinator-graph` answers for one coordinator: per worker,
+  /api/agent-runs/coordinator-graph` answers for one coordinator: per worker,
   that worker's child runs as facts (task, role, state, the route that ran it,
   effort, the runs it waits for, the run that started it, and the times it was
   requested and last changed), at most 24 runs per worker with the newest kept
@@ -1407,7 +1407,7 @@ llama-server --model Qwen3-4B-Q4_K_M.gguf --alias qwen3-4b-q4 \
 Code thread a coordinator: a long-lived thread whose own actions follow its
 thread's level outside Strict and are read-only under Strict (maintainer
 decision, 2026-11-25; built;
-[Coordinator threads]()),
+[Coordinator threads](#coordinator-threads)),
 which starts worker threads without asking (or proposes them, when the person
 restricts that globally or per Project), messages them, receives their state,
 and brings their requests to the person. Its wake, round and start bounds
@@ -1439,7 +1439,7 @@ limit or an outage continues on its role's next model under the role's
 **Continue on the fallback** setting
 ([Coordinator threads: Running workers](#running-workers))
 (maintainer decision, 2026-11-15). The rules are in
-[Coordinator threads]().
+[Coordinator threads](#coordinator-threads).
 
 **A board survey is a coordinator designation.** A person can designate
 one Code thread of the Project to survey its board and propose work. Every

@@ -48,15 +48,13 @@ const run: BrowserFlowRun = {
 describe("reviewing a saved Browser flow", () => {
   it("requires an explicit existing task and a separate reviewed start with run-specific text", async () => {
     const user = userEvent.setup();
-    const manageFlows = vi.fn(
-      async (command: BrowserFlowsCommand): Promise<BrowserFlowsResult> =>
-        command.kind === "run-tasks"
-          ? { kind: "browser-flow-tasks", tasks: [task] }
-          : {
-              kind: "browser-flow-run",
-              run:
-                command.kind === "start-run" ? { ...run, state: "completed", completed: 1 } : run,
-            },
+    const manageFlows = vi.fn(async (command: BrowserFlowsCommand): Promise<BrowserFlowsResult> =>
+      command.kind === "run-tasks"
+        ? { kind: "browser-flow-tasks", tasks: [task] }
+        : {
+            kind: "browser-flow-run",
+            run: command.kind === "start-run" ? { ...run, state: "completed", completed: 1 } : run,
+          },
     );
     render(<BrowserFlowRunDialog client={{ manageFlows }} flow={flow} onClose={vi.fn()} />);
     expect(screen.getByRole("button", { name: "Review run" })).toBeDisabled();
@@ -83,11 +81,10 @@ describe("reviewing a saved Browser flow", () => {
     const user = userEvent.setup();
     const oldReview = Promise.withResolvers<BrowserFlowsResult>();
     const oldClient = {
-      manageFlows: vi.fn(
-        async (command: BrowserFlowsCommand): Promise<BrowserFlowsResult> =>
-          command.kind === "run-tasks"
-            ? { kind: "browser-flow-tasks", tasks: [task] }
-            : oldReview.promise,
+      manageFlows: vi.fn(async (command: BrowserFlowsCommand): Promise<BrowserFlowsResult> =>
+        command.kind === "run-tasks"
+          ? { kind: "browser-flow-tasks", tasks: [task] }
+          : oldReview.promise,
       ),
     };
     const onClose = vi.fn();
@@ -96,12 +93,10 @@ describe("reviewing a saved Browser flow", () => {
     await user.click(await screen.findByRole("option", { name: "Check form · Code" }));
     await user.click(screen.getByRole("button", { name: "Review run" }));
     const nextClient = {
-      manageFlows: vi.fn(
-        async (): Promise<BrowserFlowsResult> => ({
-          kind: "browser-flow-tasks",
-          tasks: [{ ...task, title: "New host task" }],
-        }),
-      ),
+      manageFlows: vi.fn(async (): Promise<BrowserFlowsResult> => ({
+        kind: "browser-flow-tasks",
+        tasks: [{ ...task, title: "New host task" }],
+      })),
     };
     view.rerender(<BrowserFlowRunDialog client={nextClient} flow={flow} onClose={onClose} />);
     oldReview.resolve({ kind: "browser-flow-run", run });

@@ -892,12 +892,10 @@ describe("bounded authenticated extension routes", () => {
   });
 
   it("refuses every package lifecycle command from a hub-introduced device before it reaches the service, and admits one the host's own person paired", async () => {
-    const execute = vi.fn(
-      async (): Promise<ExtensionCommandResult> => ({
-        kind: "extension-state-updated",
-        snapshot: setupSnapshot(),
-      }),
-    );
+    const execute = vi.fn(async (): Promise<ExtensionCommandResult> => ({
+      kind: "extension-state-updated",
+      snapshot: setupSnapshot(),
+    }));
     const handler = setup({ snapshot: setupSnapshot, execute });
     const target = { extensionId, packageId, version: "1.0.0", digest };
     const mutation = { commandVersion: 1, extensionId, expectedStateVersion: 1 };
@@ -945,12 +943,10 @@ describe("bounded authenticated extension routes", () => {
   });
 
   it("refreshes folder skills for a device the host's own person paired, journaled as that device, and for no other device", async () => {
-    const execute = vi.fn(
-      async (command: ExtensionCommand): Promise<ExtensionCommandResult> => ({
-        kind: "extension-command-failed",
-        failure: { category: "unavailable", message: command.kind },
-      }),
-    );
+    const execute = vi.fn(async (command: ExtensionCommand): Promise<ExtensionCommandResult> => ({
+      kind: "extension-command-failed",
+      failure: { category: "unavailable", message: command.kind },
+    }));
     const handler = setup({ snapshot: setupSnapshot, execute });
     const commands = [{ kind: "reconcile-skills" }];
     for (const command of commands) {

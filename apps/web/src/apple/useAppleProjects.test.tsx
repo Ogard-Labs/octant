@@ -8,23 +8,21 @@ const threadId = "c5b0e039-ee21-40cb-a8b7-7c8d6da68354" as CodeThreadId;
 const checkoutId = "c86ab8b6-7cd4-4ecf-8ea8-bbcd78bfabce" as CodeCheckoutId;
 
 function listingClient() {
-  const list = vi.fn(
-    async (): Promise<unknown> => ({
-      status: "listed" as const,
-      listing: {
-        kind: "code-file-listing" as const,
-        threadId,
-        checkoutId,
-        entries: [
-          { kind: "directory" as const, path: "SimulatorFixture" },
-          { kind: "directory" as const, path: "SimulatorFixture.xcodeproj" },
-          { kind: "directory" as const, path: "SimulatorFixture.xcodeproj/project.xcworkspace" },
-          { kind: "directory" as const, path: "SimulatorFixtureTests" },
-        ],
-        truncated: false,
-      },
-    }),
-  );
+  const list = vi.fn(async (): Promise<unknown> => ({
+    status: "listed" as const,
+    listing: {
+      kind: "code-file-listing" as const,
+      threadId,
+      checkoutId,
+      entries: [
+        { kind: "directory" as const, path: "SimulatorFixture" },
+        { kind: "directory" as const, path: "SimulatorFixture.xcodeproj" },
+        { kind: "directory" as const, path: "SimulatorFixture.xcodeproj/project.xcworkspace" },
+        { kind: "directory" as const, path: "SimulatorFixtureTests" },
+      ],
+      truncated: false,
+    },
+  }));
   const client = {
     list,
     watch: vi.fn(),

@@ -1098,14 +1098,12 @@ describe("Chat routes", () => {
       bytes: stored,
       metadata: attachment,
     }));
-    const readPicture = vi.fn(
-      async (): Promise<AttachmentPicture | undefined> => ({
-        mediaType: "image/jpeg",
-        bytes: new Uint8Array([7, 8]),
-        width: 2,
-        height: 1,
-      }),
-    );
+    const readPicture = vi.fn(async (): Promise<AttachmentPicture | undefined> => ({
+      mediaType: "image/jpeg",
+      bytes: new Uint8Array([7, 8]),
+      width: 2,
+      height: 1,
+    }));
     const route = routeFixture({ read: readThread, readAttachmentWithMetadata }, undefined, {
       attachmentPictures: { read: readPicture },
     });

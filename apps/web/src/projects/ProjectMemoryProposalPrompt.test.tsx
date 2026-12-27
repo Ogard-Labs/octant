@@ -31,11 +31,9 @@ function proposal(overrides: Record<string, unknown> = {}): ProjectMemoryProposa
 function client(proposals: ReadonlyArray<ProjectMemoryProposal>) {
   return {
     listMemoryProposals: vi.fn(async () => proposals),
-    decideMemoryProposal: vi.fn(
-      async (): Promise<ProjectMemoryProposalDecisionResult> => ({
-        kind: "project-memory-proposal-declined",
-      }),
-    ),
+    decideMemoryProposal: vi.fn(async (): Promise<ProjectMemoryProposalDecisionResult> => ({
+      kind: "project-memory-proposal-declined",
+    })),
   } satisfies ProjectMemoryProposalClient;
 }
 

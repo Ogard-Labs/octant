@@ -258,6 +258,31 @@ function sent(session: ReturnType<typeof fakeHost>["session"], kind: string) {
     .filter((request) => request.kind === kind);
 }
 
+// jsdom lays nothing out. The virtualizer reads the scrollport's inner size
+// and the outer height of each mounted row.
+function mockDebugListLayout(scroller: string, height: number, row: number) {
+  const clientHeight = vi
+    .spyOn(HTMLElement.prototype, "clientHeight", "get")
+    .mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains(scroller) ? height : 0;
+    });
+  const clientWidth = vi
+    .spyOn(HTMLElement.prototype, "clientWidth", "get")
+    .mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains(scroller) ? 320 : 0;
+    });
+  const offsetHeight = vi
+    .spyOn(HTMLElement.prototype, "offsetHeight", "get")
+    .mockImplementation(function (this: HTMLElement) {
+      return this.hasAttribute("data-index") ? row : 0;
+    });
+  return () => {
+    clientHeight.mockRestore();
+    clientWidth.mockRestore();
+    offsetHeight.mockRestore();
+  };
+}
+
 describe("Run and debug panel", () => {
   it("shows a session this window did not start, such as the thread's agent's, and stops it", async () => {
     const store = new CodeDebugWindowState();
@@ -891,15 +916,7 @@ describe("Run and debug panel", () => {
     const store = new CodeDebugWindowState();
     const { client } = fakeHost({ deepStack: 150 });
     vi.mocked(client.configurations).mockResolvedValue(listed(true));
-    // jsdom lays nothing out; the stack box and its rows report real heights.
-    const offsetHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight");
-    Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
-      configurable: true,
-      get(this: HTMLElement) {
-        if (this.classList.contains("run-debug__frames-scroll")) return 280;
-        return this.hasAttribute("data-index") ? 28 : (offsetHeight?.get?.call(this) ?? 0);
-      },
-    });
+    const restoreLayout = mockDebugListLayout("run-debug__frames-scroll", 280, 28);
     try {
       render(
         <RunDebugPanel
@@ -917,8 +934,7 @@ describe("Run and debug panel", () => {
       expect(within(stack).getAllByRole("listitem").length).toBeLessThan(152);
       expect(selected.closest("li")).toHaveAttribute("aria-setsize", "152");
     } finally {
-      if (offsetHeight === undefined) Reflect.deleteProperty(HTMLElement.prototype, "offsetHeight");
-      else Object.defineProperty(HTMLElement.prototype, "offsetHeight", offsetHeight);
+      restoreLayout();
     }
   });
 
@@ -927,15 +943,7 @@ describe("Run and debug panel", () => {
     const store = new CodeDebugWindowState();
     const { client } = fakeHost({ wideScope: 198 });
     vi.mocked(client.configurations).mockResolvedValue(listed(true));
-    // jsdom lays nothing out; the tree box and its rows report real heights.
-    const offsetHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight");
-    Object.defineProperty(HTMLElement.prototype, "offsetHeight", {
-      configurable: true,
-      get(this: HTMLElement) {
-        if (this.classList.contains("run-debug__tree-scroll")) return 240;
-        return this.hasAttribute("data-index") ? 24 : (offsetHeight?.get?.call(this) ?? 0);
-      },
-    });
+    const restoreLayout = mockDebugListLayout("run-debug__tree-scroll", 240, 24);
     try {
       render(
         <RunDebugPanel
@@ -983,8 +991,7 @@ describe("Run and debug panel", () => {
         expect(within(tree).getByRole("treeitem", { name: "Locals" })).toHaveFocus(),
       );
     } finally {
-      if (offsetHeight === undefined) Reflect.deleteProperty(HTMLElement.prototype, "offsetHeight");
-      else Object.defineProperty(HTMLElement.prototype, "offsetHeight", offsetHeight);
+      restoreLayout();
     }
   });
 

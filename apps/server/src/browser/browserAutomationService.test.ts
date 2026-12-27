@@ -3109,9 +3109,8 @@ describe("BrowserAutomationService", () => {
 
           it(`keeps what was recorded before a ${kind} and takes nothing from the page after it`, async () => {
             const captures = { keep: keep() };
-            const handOffRecording = vi.fn(
-              (): Promise<BrowserRuntimeRecording> =>
-                Promise.resolve({ ...recorded, truncated: reason }),
+            const handOffRecording = vi.fn((): Promise<BrowserRuntimeRecording> =>
+              Promise.resolve({ ...recorded, truncated: reason }),
             );
             const { runtime, service } = harness({
               captures,
@@ -3240,9 +3239,8 @@ describe("BrowserAutomationService", () => {
 
         it("keeps the agent's video the hand-off finished, and starts the person's beside it", async () => {
           const captures = { keep: keep() };
-          const handOffRecording = vi.fn(
-            (): Promise<BrowserRuntimeRecording> =>
-              Promise.resolve({ ...recorded, truncated: "taken-over" }),
+          const handOffRecording = vi.fn((): Promise<BrowserRuntimeRecording> =>
+            Promise.resolve({ ...recorded, truncated: "taken-over" }),
           );
           const { runtime, service } = harness({
             captures,

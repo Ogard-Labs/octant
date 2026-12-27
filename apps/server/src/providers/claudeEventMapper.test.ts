@@ -77,11 +77,10 @@ function mapped(
   ctx: ClaudeEventContext,
   message: ClaudeDecodedMessage,
 ): ReadonlyArray<ClaudeMappedMessage> {
-  return mapClaudeMessage(ctx, message).map(
-    (result): ClaudeMappedMessage =>
-      result.kind === "event"
-        ? { kind: "event", event: decodeProviderRuntimeEvent(result.event) }
-        : result,
+  return mapClaudeMessage(ctx, message).map((result): ClaudeMappedMessage =>
+    result.kind === "event"
+      ? { kind: "event", event: decodeProviderRuntimeEvent(result.event) }
+      : result,
   );
 }
 

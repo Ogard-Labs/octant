@@ -1172,18 +1172,16 @@ export class AgentAccessService {
         : { lastSourceClass: stored.last_source_class }),
       threadsStarted: this.threadsOf(grantId).length,
       turnsToday: recent(this.#turns, grantId, this.#now(), DAY_MS).length,
-      signIns: this.#oauthRows(grantId).map(
-        (row): AgentOAuthSignIn => ({
-          connectionId: decodeConnectionId(row.connection_id),
-          clientName: row.client_name,
-          returnHost: new URL(row.return_address).host,
-          originKind: row.origin_kind,
-          signedInAt: decodeTimestamp(row.signed_in_at),
-          expiresAt: decodeTimestamp(row.expires_at),
-          ...(row.last_used_at === null ? {} : { lastUsedAt: decodeTimestamp(row.last_used_at) }),
-          ...(row.last_source_class === null ? {} : { lastSourceClass: row.last_source_class }),
-        }),
-      ),
+      signIns: this.#oauthRows(grantId).map((row): AgentOAuthSignIn => ({
+        connectionId: decodeConnectionId(row.connection_id),
+        clientName: row.client_name,
+        returnHost: new URL(row.return_address).host,
+        originKind: row.origin_kind,
+        signedInAt: decodeTimestamp(row.signed_in_at),
+        expiresAt: decodeTimestamp(row.expires_at),
+        ...(row.last_used_at === null ? {} : { lastUsedAt: decodeTimestamp(row.last_used_at) }),
+        ...(row.last_source_class === null ? {} : { lastSourceClass: row.last_source_class }),
+      })),
     };
   }
 

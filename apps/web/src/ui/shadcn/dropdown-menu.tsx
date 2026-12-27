@@ -148,7 +148,13 @@ export function DropdownMenuGroupLabel({
   className,
   ...props
 }: ComponentProps<typeof MenuPrimitive.GroupLabel>) {
-  return <MenuPrimitive.GroupLabel className={cn(menuGroupLabel, className)} {...props} />;
+  return (
+    <MenuPrimitive.GroupLabel
+      className={cn(menuGroupLabel, className)}
+      data-slot="dropdown-menu-group-label"
+      {...props}
+    />
+  );
 }
 
 export function DropdownMenuItem({
@@ -268,7 +274,7 @@ export function DropdownMenuChoiceItem({
   );
 }
 
-export function DropdownMenuRadioGroup(props: ComponentProps<typeof MenuPrimitive.RadioGroup>) {
+export function DropdownMenuRadioGroup<Value>(props: MenuPrimitive.RadioGroup.Props<Value>) {
   return <MenuPrimitive.RadioGroup data-slot="dropdown-menu-radio-group" {...props} />;
 }
 

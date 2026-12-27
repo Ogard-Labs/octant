@@ -341,19 +341,17 @@ describe("search across modes", () => {
       { length: 120 },
       (_, index) => `86000000-0000-4000-8000-${String(index + 1000).padStart(12, "0")}`,
     );
-    const search = vi.fn(
-      (): ThreadSearchRows => ({
-        truncated: false,
-        matches: turns.map((turn) => ({
-          mode: "code" as const,
-          threadId: codeThread,
-          anchorId: turn,
-          field: "reply" as const,
-          snippet: "release",
-          matchRanges: [],
-        })),
-      }),
-    );
+    const search = vi.fn((): ThreadSearchRows => ({
+      truncated: false,
+      matches: turns.map((turn) => ({
+        mode: "code" as const,
+        threadId: codeThread,
+        anchorId: turn,
+        field: "reply" as const,
+        snippet: "release",
+        matchRanges: [],
+      })),
+    }));
     const route = fixture({
       search,
       code: async () => [

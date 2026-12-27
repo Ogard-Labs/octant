@@ -890,21 +890,17 @@ function TodoStartControl(props: {
   readonly onStart: (target: TodoStartTarget) => void;
 }) {
   const all: ReadonlyArray<TodoStartTarget> = [
-    ...props.projects.map(
-      (project): TodoStartTarget => ({
-        kind: "project",
-        projectId: String(project.id),
-        name: project.name,
-      }),
-    ),
-    ...props.otherProjects.map(
-      (project): TodoStartTarget => ({
-        kind: "project",
-        hostId: project.hostId,
-        projectId: project.projectId,
-        name: `${project.name} · ${project.hostName}`,
-      }),
-    ),
+    ...props.projects.map((project): TodoStartTarget => ({
+      kind: "project",
+      projectId: String(project.id),
+      name: project.name,
+    })),
+    ...props.otherProjects.map((project): TodoStartTarget => ({
+      kind: "project",
+      hostId: project.hostId,
+      projectId: project.projectId,
+      name: `${project.name} · ${project.hostName}`,
+    })),
   ];
   const linked = all.filter(
     (target) =>

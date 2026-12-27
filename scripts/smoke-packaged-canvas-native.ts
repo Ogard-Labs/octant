@@ -1284,14 +1284,12 @@ const timer = setInterval(() => {
           try {
             process.kill(-group, signal);
           } catch (error) {
-            if (
-              !(
-                typeof error === "object" &&
-                error !== null &&
-                "code" in error &&
-                error.code === "ESRCH"
-              )
-            )
+            if (!(
+              typeof error === "object" &&
+              error !== null &&
+              "code" in error &&
+              error.code === "ESRCH"
+            ))
               throw error;
           }
         },

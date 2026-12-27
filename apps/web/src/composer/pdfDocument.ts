@@ -310,15 +310,13 @@ function pagesOf(pdf: PDFDocumentProxy, worker: SharedWorker): PdfPages {
         const viewport = page.getViewport({ scale: Math.min(wanted, fits) });
         const width = Math.floor(viewport.width);
         const height = Math.floor(viewport.height);
-        if (
-          !(
-            width > 0 &&
-            height > 0 &&
-            width <= 32767 &&
-            height <= 32767 &&
-            width * height <= available
-          )
-        )
+        if (!(
+          width > 0 &&
+          height > 0 &&
+          width <= 32767 &&
+          height <= 32767 &&
+          width * height <= available
+        ))
           return { status: "failed" };
         pixels = width * height;
         livePixels += pixels;

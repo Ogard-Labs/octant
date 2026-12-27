@@ -70,7 +70,7 @@ jobs:
           fetch-tags: true
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - id: decide
         env:
           GH_TOKEN: ${{ github.token }}
@@ -174,7 +174,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - run: bun install --frozen-lockfile
       # The client smoke runs the Electron the desktop app pins, which its
       # package fetches only on demand and only once: a dropped connection
@@ -213,7 +213,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - run: bun install --frozen-lockfile
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - run: >-
@@ -275,7 +275,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
-          bun-version: 1.4.4
+          bun-version: 1.5.0
       - run: bun install --frozen-lockfile --ignore-scripts --filter @octant/scripts
       - name: Verify signed feeds and expire one eligible Nightly
         env:

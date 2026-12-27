@@ -362,7 +362,11 @@ export function headlessMigrationsMetadata(
 // resolve them. Native modules come from this host's install, so a build only
 // produces its own platform and architecture.
 
-/** Third-party packages the CLI bundle leaves external. */
+/**
+ * Third-party packages the CLI bundle leaves external. OpenTUI 0.8.0 is the
+ * last MIT-only native package. Review redistribution before upgrading past
+ * it because 0.8.1 statically links FFmpeg into the terminal library.
+ */
 export const HEADLESS_CLI_RUNTIME_PACKAGES = ["@opentui/core", "effect", "lean-qr"] as const;
 
 const NATIVE_RUNTIME_FILE = /(?:\.node|\.so|\.dylib|\.exe|\.dll)$|(?:^|\/)spawn-helper$/;

@@ -116,12 +116,10 @@ describe("computer resource settings", () => {
       return stored;
     });
     let publishStatus: ((status: KeepAwakeStatus) => void) | undefined;
-    const refreshKeepAwakeStatus = vi.fn(
-      async (): Promise<KeepAwakeStatus> => ({
-        state: "active",
-        summary: "Kept awake: 2 turns running",
-      }),
-    );
+    const refreshKeepAwakeStatus = vi.fn(async (): Promise<KeepAwakeStatus> => ({
+      state: "active",
+      summary: "Kept awake: 2 turns running",
+    }));
 
     render(
       <HostResourceSettings

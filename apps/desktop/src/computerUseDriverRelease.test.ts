@@ -38,19 +38,19 @@ function upstream(versions: ReadonlyArray<string>, contracts: Readonly<Record<st
 
 describe("Verified Computer use driver releases", () => {
   it("offers the newest driver that speaks this build's contract and names the one that needs a newer Octant", async () => {
-    const fetch = upstream(["0.62.1", "0.63.0", "0.64.0", "0.65.0"], {
-      "0.63.0": "0.9.0",
-      "0.64.0": "0.10.0",
-      "0.65.0": "0.10.0",
+    const fetch = upstream(["0.86.0", "0.86.1", "0.87.0", "0.88.0"], {
+      "0.86.1": "0.10.0",
+      "0.87.0": "0.11.0",
+      "0.88.0": "0.11.0",
     });
     vi.stubGlobal("fetch", fetch);
     try {
       const found = await latestCompatibleComputerDriverRelease(
-        "0.62.1",
+        "0.86.0",
         new AbortController().signal,
       );
-      expect(found.release?.version).toBe("0.63.0");
-      expect(found.needsNewerOctant).toBe("0.65.0");
+      expect(found.release?.version).toBe("0.86.1");
+      expect(found.needsNewerOctant).toBe("0.88.0");
       // Nothing is downloaded while choosing: only listings and manifests are read.
       expect(fetch.mock.calls.every(([url]) => url.startsWith("https://api.github.com/"))).toBe(
         true,
@@ -61,21 +61,21 @@ describe("Verified Computer use driver releases", () => {
   });
 
   it("offers no driver when every newer release speaks another contract", async () => {
-    vi.stubGlobal("fetch", upstream(["0.62.1", "0.63.0"], { "0.63.0": "0.10.0" }));
+    vi.stubGlobal("fetch", upstream(["0.86.0", "0.86.1"], { "0.86.1": "0.11.0" }));
     try {
       expect(
-        await latestCompatibleComputerDriverRelease("0.62.1", new AbortController().signal),
-      ).toEqual({ needsNewerOctant: "0.63.0" });
+        await latestCompatibleComputerDriverRelease("0.86.0", new AbortController().signal),
+      ).toEqual({ needsNewerOctant: "0.86.1" });
     } finally {
       vi.unstubAllGlobals();
     }
   });
 
   it("refuses to offer a driver whose contract manifest cannot be read", async () => {
-    vi.stubGlobal("fetch", upstream(["0.62.1", "0.63.0"], {}));
+    vi.stubGlobal("fetch", upstream(["0.86.0", "0.86.1"], {}));
     try {
       await expect(
-        latestCompatibleComputerDriverRelease("0.62.1", new AbortController().signal),
+        latestCompatibleComputerDriverRelease("0.86.0", new AbortController().signal),
       ).rejects.toThrow();
     } finally {
       vi.unstubAllGlobals();
@@ -94,7 +94,7 @@ describe("Verified Computer use driver releases", () => {
     fetch.mockResolvedValueOnce(
       Response.json({
         encoding: "base64",
-        content: Buffer.from(JSON.stringify({ contract_version: "0.9.0" })).toString("base64"),
+        content: Buffer.from(JSON.stringify({ contract_version: "0.10.0" })).toString("base64"),
       }),
     );
     vi.stubGlobal("fetch", fetch);
@@ -121,7 +121,7 @@ describe("Verified Computer use driver releases", () => {
       release("0.26.0-nightly"),
       { ...release("0.27.0"), draft: true },
     ];
-    const fetch = upstream([], { "0.25.0": "0.9.0", "0.27.0": "0.9.0" });
+    const fetch = upstream([], { "0.25.0": "0.10.0", "0.27.0": "0.10.0" });
     fetch.mockResolvedValueOnce(Response.json(listing));
     vi.stubGlobal("fetch", fetch);
     try {

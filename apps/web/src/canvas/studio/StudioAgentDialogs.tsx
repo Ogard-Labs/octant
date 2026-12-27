@@ -109,12 +109,10 @@ function useSend() {
   ): Promise<void> => {
     setBusy(true);
     setProblem(undefined);
-    const outcome = await send().catch(
-      (): DesignStudioAgentOutcome => ({
-        status: "refused",
-        message: "The thread did not take the message. Try again.",
-      }),
-    );
+    const outcome = await send().catch((): DesignStudioAgentOutcome => ({
+      status: "refused",
+      message: "The thread did not take the message. Try again.",
+    }));
     setBusy(false);
     if (outcome.status === "sent") onSent();
     else setProblem(outcome.message);

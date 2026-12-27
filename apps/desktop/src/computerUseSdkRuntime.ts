@@ -65,7 +65,7 @@ export async function startComputerDriverRuntime(options: {
           { name: "CUA_DRIVER_RS_TELEMETRY_ENABLED", value: "0" },
         ],
         inheritStderr: false,
-        approveSessionPolicy: false,
+        approveCapabilityManifest: false,
         dangerouslyBypassApprovals: false,
       }),
     );

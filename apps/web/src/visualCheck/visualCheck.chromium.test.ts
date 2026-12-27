@@ -6,6 +6,7 @@ import { chromium, type Browser, type Page } from "playwright-core";
 import { createServer, type ViteDevServer } from "vite";
 import { expect, it } from "vitest";
 import { CHOSEN_PICTURES } from "./chosenPictures.test-support";
+import { sceneRequests } from "./sceneRequests.test-support";
 import { findLayoutFaults } from "./layoutFaults.test-support";
 import { failureOf, pictureFile, reportMarkdown, reportPage } from "./pictureReport.test-support";
 import type { PictureChange, PictureReport } from "./pictureReport.test-support";
@@ -115,18 +116,8 @@ async function compare(page: Page, before: Buffer, after: Buffer, tolerance: num
  * next drew neither, 930 pixels apart, on code nothing had changed.
  */
 function trackLoading(page: Page): { readonly quiet: (shotName: string) => Promise<void> } {
-  const pending = new Set<string>();
-  let serial = 0;
-  const keys = new WeakMap<object, string>();
-  page.on("request", (request) => {
-    const key = `${String((serial += 1))} ${request.url()}`;
-    keys.set(request, key);
-    pending.add(key);
-  });
-  const ended = (request: object) => {
-    const key = keys.get(request);
-    if (key !== undefined) pending.delete(key);
-  };
+  const { pending, started, ended } = sceneRequests();
+  page.on("request", started);
   page.on("requestfinished", ended);
   page.on("requestfailed", ended);
   // Two frames: what an answer that just arrived needs to be drawn, and to ask
@@ -146,9 +137,7 @@ function trackLoading(page: Page): { readonly quiet: (shotName: string) => Promi
         await frames();
         calm = pending.size === 0 ? calm + 1 : 0;
         if (calm < 2 && Date.now() > deadline) {
-          throw new Error(
-            `${shotName} was still loading ${[...pending].map((key) => key.replace(/^\d+ /, "")).join(", ")}`,
-          );
+          throw new Error(`${shotName} was still loading ${[...pending.keys()].join(", ")}`);
         }
       }
     },

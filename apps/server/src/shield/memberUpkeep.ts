@@ -634,12 +634,10 @@ export class MemberUpkeepService {
       serverId: plan.serverId,
       deleteData: input.deleteData,
       state: "running",
-      steps: MEMBER_REMOVAL_STEPS.map(
-        (step): MemberRemovalStepState => ({
-          step: step === "leave" && plan.direct ? "identify" : step,
-          state: "waiting",
-        }),
-      ),
+      steps: MEMBER_REMOVAL_STEPS.map((step): MemberRemovalStepState => ({
+        step: step === "leave" && plan.direct ? "identify" : step,
+        state: "waiting",
+      })),
     };
     this.#removals.set(String(removalId), removal);
     const done = this.#runRemoval(removal, prepared, actor).finally(() => {
@@ -812,8 +810,8 @@ export class MemberUpkeepService {
       );
     for (const step of MEMBER_UPDATE_STEPS) {
       mark(step, { state: "running" });
-      const outcome = await steps[step]().catch(
-        (): UpdateOutcome => updateFailed("command-failed", "The step stopped unexpectedly."),
+      const outcome = await steps[step]().catch((): UpdateOutcome =>
+        updateFailed("command-failed", "The step stopped unexpectedly."),
       );
       const recorded = record(step, outcome);
       if (outcome.ok && recorded) {
@@ -858,8 +856,8 @@ export class MemberUpkeepService {
         swapped,
         // Until the swap, a member asked to wait may still be refusing turns.
         drain.kind === "wait" && !swapped,
-      ).catch(
-        (): UpdateOutcome => updateFailed("command-failed", "The roll-back stopped unexpectedly."),
+      ).catch((): UpdateOutcome =>
+        updateFailed("command-failed", "The roll-back stopped unexpectedly."),
       );
       const rollBackRecorded = record("roll-back", rolledBack);
       mark(
@@ -1049,13 +1047,11 @@ export class MemberUpkeepService {
     };
     for (const { step } of removal.steps) {
       mark(step, { state: "running" });
-      const outcome = await steps[step]().catch(
-        (): RemovalOutcome => ({
-          ok: false,
-          failure: "command-failed",
-          message: "The step stopped unexpectedly.",
-        }),
-      );
+      const outcome = await steps[step]().catch((): RemovalOutcome => ({
+        ok: false,
+        failure: "command-failed",
+        message: "The step stopped unexpectedly.",
+      }));
       const recorded = this.#options.journal.recordMemberRemoval(
         {
           event: "step",

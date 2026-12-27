@@ -102,26 +102,25 @@ export function crashAfterLaunchRefused(): Promise<void> {
       }
     }
   });
-  vi.spyOn(Journal.prototype, "append").mockImplementation(
-    function (this: Journal, input, options) {
-      if (dead.has(this) && aggregateTypeOf(input) !== "spend-ceiling") {
-        throw new Error("The host crashed.");
+  vi.spyOn(Journal.prototype, "append").mockImplementation(function (
+    this: Journal,
+    input,
+    options,
+  ) {
+    if (dead.has(this) && aggregateTypeOf(input) !== "spend-ceiling") {
+      throw new Error("The host crashed.");
+    }
+    const committed = append.call(this, input, options);
+    if (armed && appendedEventNames(input).includes(SCRIPTED_WORKFLOW_EVENT_NAMES.launchRefused)) {
+      armed = false;
+      if ((depth.get(this) ?? 0) > 0) {
+        pending.add(this);
+      } else {
+        dead.add(this);
+        died();
       }
-      const committed = append.call(this, input, options);
-      if (
-        armed &&
-        appendedEventNames(input).includes(SCRIPTED_WORKFLOW_EVENT_NAMES.launchRefused)
-      ) {
-        armed = false;
-        if ((depth.get(this) ?? 0) > 0) {
-          pending.add(this);
-        } else {
-          dead.add(this);
-          died();
-        }
-      }
-      return committed;
-    },
-  );
+    }
+    return committed;
+  });
   return promise;
 }

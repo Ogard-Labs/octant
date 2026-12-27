@@ -48,14 +48,14 @@ function SettingsPage(props: {
   const { layerProps, leave } = useTypedText();
   const onLeft = useEffectEvent(props.onLeft);
   const dialogs = useDialogsOf(useContext(DialogPresenceContext).open && shown);
-  const wasShown = useRef(shown);
+  const [hidden, setHidden] = useState(false);
   useLayoutEffect(() => {
-    const left = wasShown.current && !shown;
-    wasShown.current = shown;
-    return left ? leave(() => onLeft()) : undefined;
+    // Keep the field focusable until leave has blurred it, then hide before paint.
+    setHidden(!shown);
+    return shown ? undefined : leave(() => onLeft());
   }, [shown, leave]);
   return (
-    <div className="settings-view__one-page" hidden={!shown} {...layerProps}>
+    <div className="settings-view__one-page" hidden={!shown && hidden} {...layerProps}>
       <DialogPresenceContext value={dialogs}>{props.children}</DialogPresenceContext>
     </div>
   );

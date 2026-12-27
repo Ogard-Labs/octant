@@ -40,37 +40,37 @@ function recordingCanvases() {
     ringMasks: [] as MaskWrite[],
   };
   const maskCanvases: HTMLCanvasElement[] = [];
-  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
-    function (this: HTMLCanvasElement) {
-      // Cell masks are one pixel per cell: the first is the field's, the second a ring's.
-      if (this.width === 100 && !maskCanvases.includes(this)) maskCanvases.push(this);
-      return {
-        createImageData: (width: number, height: number) => {
-          writes.surfaces += 1;
-          return { width, data: new Uint8ClampedArray(width * height * 4) };
-        },
-        putImageData: (
-          (owner: HTMLCanvasElement) => (image: { width: number; data: Uint8ClampedArray }) => {
-            const alphas: number[] = [];
-            for (let index = 3; index < image.data.length; index += 4) {
-              alphas.push(image.data[index] ?? 0);
-            }
-            const write = { width: image.width, alphas };
-            if (owner === maskCanvases[0]) writes.masks.push(write);
-            else writes.ringMasks.push(write);
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (
+    this: HTMLCanvasElement,
+  ) {
+    // Cell masks are one pixel per cell: the first is the field's, the second a ring's.
+    if (this.width === 100 && !maskCanvases.includes(this)) maskCanvases.push(this);
+    return {
+      createImageData: (width: number, height: number) => {
+        writes.surfaces += 1;
+        return { width, data: new Uint8ClampedArray(width * height * 4) };
+      },
+      putImageData: (
+        (owner: HTMLCanvasElement) => (image: { width: number; data: Uint8ClampedArray }) => {
+          const alphas: number[] = [];
+          for (let index = 3; index < image.data.length; index += 4) {
+            alphas.push(image.data[index] ?? 0);
           }
-        )(this),
-        set globalCompositeOperation(value: string) {
-          if (value === "copy") writes.frames += 1;
-        },
-        drawImage: () => undefined,
-        clearRect: () => undefined,
-        fillText: () => {
-          writes.glyphPaints += 1;
-        },
-      } as unknown as CanvasRenderingContext2D;
-    },
-  );
+          const write = { width: image.width, alphas };
+          if (owner === maskCanvases[0]) writes.masks.push(write);
+          else writes.ringMasks.push(write);
+        }
+      )(this),
+      set globalCompositeOperation(value: string) {
+        if (value === "copy") writes.frames += 1;
+      },
+      drawImage: () => undefined,
+      clearRect: () => undefined,
+      fillText: () => {
+        writes.glyphPaints += 1;
+      },
+    } as unknown as CanvasRenderingContext2D;
+  });
   return writes;
 }
 

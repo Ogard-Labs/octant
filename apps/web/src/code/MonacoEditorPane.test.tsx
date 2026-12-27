@@ -1771,20 +1771,18 @@ function runtime() {
   let options: Parameters<MonacoAdapterRuntime["mount"]>[1] | undefined;
   const setValue = vi.fn();
   const setDebugDecorations = vi.fn();
-  const loadRuntime = vi.fn(
-    async (): Promise<MonacoAdapterRuntime> => ({
-      mount: (_element, value) => {
-        options = value;
-        return {
-          dispose: vi.fn(),
-          focus: vi.fn(),
-          setReadOnly: vi.fn(),
-          setValue,
-          setDebugDecorations,
-        };
-      },
-    }),
-  );
+  const loadRuntime = vi.fn(async (): Promise<MonacoAdapterRuntime> => ({
+    mount: (_element, value) => {
+      options = value;
+      return {
+        dispose: vi.fn(),
+        focus: vi.fn(),
+        setReadOnly: vi.fn(),
+        setValue,
+        setDebugDecorations,
+      };
+    },
+  }));
   return {
     loadRuntime,
     setValue,

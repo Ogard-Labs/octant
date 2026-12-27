@@ -75,9 +75,10 @@ describe("DesktopLeaseSettings", () => {
   });
 
   it("offers nothing to change in a window the host does not answer, such as a paired device", async () => {
-    const request = vi.fn(
-      async (): Promise<DesktopPaneAnswer> => ({ status: "refused", reason: "not-permitted" }),
-    );
+    const request = vi.fn(async (): Promise<DesktopPaneAnswer> => ({
+      status: "refused",
+      reason: "not-permitted",
+    }));
     render(<DesktopLeaseSettings client={{ request }} />);
 
     expect(await screen.findByText("Set on the computer Octant runs on.")).toBeTruthy();

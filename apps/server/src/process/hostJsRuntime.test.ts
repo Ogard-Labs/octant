@@ -4,7 +4,7 @@ import { resolveHostJsRuntime } from "./hostJsRuntime";
 describe("the server's JavaScript runtime", () => {
   it("keeps Bun's absolute executable path in development", () => {
     const execPath = "/opt/octant/bin/bun";
-    expect(resolveHostJsRuntime({ versions: { bun: "1.4.4" }, execPath })).toEqual({
+    expect(resolveHostJsRuntime({ versions: { bun: "1.5.0" }, execPath })).toEqual({
       kind: "bun",
       path: execPath,
     });
@@ -19,7 +19,7 @@ describe("the server's JavaScript runtime", () => {
   });
 
   it("refuses PATH lookup, plain Node and Electron's browser process", () => {
-    expect(resolveHostJsRuntime({ versions: { bun: "1.4.4" }, execPath: "bun" })).toBeUndefined();
+    expect(resolveHostJsRuntime({ versions: { bun: "1.5.0" }, execPath: "bun" })).toBeUndefined();
     expect(
       resolveHostJsRuntime({ versions: { node: "24.3.0" }, execPath: "/usr/local/bin/node" }),
     ).toBeUndefined();

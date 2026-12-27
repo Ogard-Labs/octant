@@ -445,7 +445,7 @@ governed by external stacks.
   cleared source labels, and the ingestion count, never content). It names the aggregate version the
   person was shown, so an ingestion they have not seen refuses it, and it is refused while the
   thread's turn is running, queued, or of unknown state. Only the person's `POST
-/api/thread-external-content` clears, from a local window or a device the
+  /api/thread-external-content` clears, from a local window or a device the
   host's own person paired, which the journal names (maintainer decision,
   2026-11-12); every other device session is refused at the handler, and
   the host's own scope, a tool, a command, model output, a structured

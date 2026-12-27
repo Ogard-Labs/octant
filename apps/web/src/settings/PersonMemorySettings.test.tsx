@@ -150,13 +150,11 @@ describe("PersonMemorySettings", () => {
     read
       .mockResolvedValueOnce(sharedView("Prefers CSV.", 4))
       .mockResolvedValue(sharedView("Prefers parquet.", 5));
-    const change = vi.fn(
-      async (): Promise<PersonMemoryResult> => ({
-        kind: "person-memory-refused",
-        reason: "stale-version",
-        message: "Memory changed.",
-      }),
-    );
+    const change = vi.fn(async (): Promise<PersonMemoryResult> => ({
+      kind: "person-memory-refused",
+      reason: "stale-version",
+      message: "Memory changed.",
+    }));
     render(<PersonMemorySettings client={{ read, change }} projectNames={projectNames} />);
     expect(await screen.findByText("Preference. Learned on Desktop.")).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Edit" }));

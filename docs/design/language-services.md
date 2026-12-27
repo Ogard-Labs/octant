@@ -160,7 +160,7 @@ behind its own approval and confinement rules.
   signs its binary, `package-headless.ts` vendors it into the headless
   artifact, and `scripts/smoke-packaged-language-services.ts` serves the
   editor's scenario from a package outside any checkout.
-- **A server already present.** The repository's pinned `typescript` 7.0.2
+- **A server already present.** The repository's pinned `typescript` 7.1.2
   dependency ships a native binary per platform
   (`@typescript/typescript-<platform>-<arch>`, about 24 MB) that speaks the
   Language Server Protocol over stdio (`tsc --lsp --stdio`). On 2026-10-26 a
@@ -1170,7 +1170,7 @@ Project `ownToolchain` copy under Seatbelt or Bubblewrap.
 
 **Language services.** Code editor language services and, later, a debugger
 run as confined children the server launches per checkout, under the
-[Language services]() design accepted on 2026-10-26.
+[Language services](#language-services-and-debugging-companion) design accepted on 2026-10-26.
 The desktop app and the headless artifact carry the bundled server's binary for
 their target with its license notice, signed with the app on macOS
 ([packaging rules](#packaging-rules)).

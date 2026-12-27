@@ -536,16 +536,14 @@ describe("thread list", () => {
       updatedAt: iso(NOW - 60 * HOUR),
       completedAt: iso(NOW - 60 * HOUR),
     }));
-    const tied = MODES.map(
-      (mode): Seed => ({
-        id: "same",
-        mode,
-        coordinator: mode !== "chat",
-        lifecycle: "active",
-        updatedAt: iso(NOW - 61 * HOUR),
-        completedAt: iso(NOW - 61 * HOUR),
-      }),
-    );
+    const tied = MODES.map((mode): Seed => ({
+      id: "same",
+      mode,
+      coordinator: mode !== "chat",
+      lifecycle: "active",
+      updatedAt: iso(NOW - 61 * HOUR),
+      completedAt: iso(NOW - 61 * HOUR),
+    }));
     const handler = route(
       [...newer, ...tied],
       undefined,

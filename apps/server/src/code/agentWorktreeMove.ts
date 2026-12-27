@@ -166,9 +166,10 @@ export async function runAllowedWorktreeMove(
     // Started before the note, so the note can say when it did not start.
     const started = await deps
       .startContinuationTurn(input.windowId, input.threadId, prompt, input.continuationLevel)
-      .catch(
-        (): ContinuationStart => ({ status: "refused", reason: "the host could not start it." }),
-      );
+      .catch((): ContinuationStart => ({
+        status: "refused",
+        reason: "the host could not start it.",
+      }));
     if (started.status === "started") await notify(moved);
     else await notStarted(started.reason);
     return;

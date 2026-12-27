@@ -104,14 +104,14 @@ describe("PanelTabStrip", () => {
       },
     );
     const original = Element.prototype.getBoundingClientRect;
-    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
-      function (this: Element) {
-        if (this.getAttribute("role") === "tablist") return new DOMRect(0, 0, width, 32);
-        if (this.classList.contains("content-tab") && this.textContent?.includes("Tab b"))
-          return new DOMRect(150 - (this.parentElement?.scrollLeft ?? 0), 0, 100, 28);
-        return original.call(this);
-      },
-    );
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      if (this.getAttribute("role") === "tablist") return new DOMRect(0, 0, width, 32);
+      if (this.classList.contains("content-tab") && this.textContent?.includes("Tab b"))
+        return new DOMRect(150 - (this.parentElement?.scrollLeft ?? 0), 0, 100, 28);
+      return original.call(this);
+    });
     const originalScroll = Element.prototype.scrollIntoView;
     const scrollIntoView = vi.fn();
     Element.prototype.scrollIntoView = scrollIntoView;

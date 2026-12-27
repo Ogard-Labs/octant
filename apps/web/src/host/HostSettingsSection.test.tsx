@@ -638,13 +638,11 @@ describe("HostSettingsSection", () => {
 
   it("asks before it stops the service, and stops nothing when I cancel", async () => {
     const user = userEvent.setup();
-    const lifecycle = vi.fn(
-      async (action: HostLifecycleAction): Promise<HostLifecycleOutcome> => ({
-        kind: "accepted",
-        action,
-        message: "Accepted.",
-      }),
-    );
+    const lifecycle = vi.fn(async (action: HostLifecycleAction): Promise<HostLifecycleOutcome> => ({
+      kind: "accepted",
+      action,
+      message: "Accepted.",
+    }));
     render(<HostSettingsSection client={makeClient({ lifecycle })} />);
 
     const stop = await screen.findByRole("button", { name: "Stop service" });
@@ -665,13 +663,11 @@ describe("HostSettingsSection", () => {
   });
 
   it("restarts the service without asking", async () => {
-    const lifecycle = vi.fn(
-      async (action: HostLifecycleAction): Promise<HostLifecycleOutcome> => ({
-        kind: "accepted",
-        action,
-        message: "Restart requested.",
-      }),
-    );
+    const lifecycle = vi.fn(async (action: HostLifecycleAction): Promise<HostLifecycleOutcome> => ({
+      kind: "accepted",
+      action,
+      message: "Restart requested.",
+    }));
     render(<HostSettingsSection client={makeClient({ lifecycle })} />);
 
     const restart = await screen.findByRole("button", { name: "Restart service" });
@@ -682,13 +678,11 @@ describe("HostSettingsSection", () => {
   });
 
   it("sends a confirmed stop request and renders the accepted outcome", async () => {
-    const lifecycle = vi.fn(
-      async (action: HostLifecycleAction): Promise<HostLifecycleOutcome> => ({
-        kind: "accepted",
-        action,
-        message: "The host is draining and will stop.",
-      }),
-    );
+    const lifecycle = vi.fn(async (action: HostLifecycleAction): Promise<HostLifecycleOutcome> => ({
+      kind: "accepted",
+      action,
+      message: "The host is draining and will stop.",
+    }));
     render(<HostSettingsSection client={makeClient({ lifecycle })} />);
 
     await screen.findByText("Managed service");
@@ -703,14 +697,12 @@ describe("HostSettingsSection", () => {
   });
 
   it("renders a refused lifecycle outcome with its guidance instead of pretending success", async () => {
-    const lifecycle = vi.fn(
-      async (): Promise<HostLifecycleOutcome> => ({
-        kind: "refused",
-        action: "restart",
-        code: "restart-unavailable",
-        guidance: "Run octant server restart from a terminal on this host.",
-      }),
-    );
+    const lifecycle = vi.fn(async (): Promise<HostLifecycleOutcome> => ({
+      kind: "refused",
+      action: "restart",
+      code: "restart-unavailable",
+      guidance: "Run octant server restart from a terminal on this host.",
+    }));
     render(<HostSettingsSection client={makeClient({ lifecycle })} />);
 
     await screen.findByText("Managed service");
@@ -722,13 +714,11 @@ describe("HostSettingsSection", () => {
   });
 
   it("turns automatic startup off with its switch and refreshes status", async () => {
-    const lifecycle = vi.fn(
-      async (action: HostLifecycleAction): Promise<HostLifecycleOutcome> => ({
-        kind: "accepted",
-        action,
-        message: "Automatic startup is disabled; explicit foreground run remains available.",
-      }),
-    );
+    const lifecycle = vi.fn(async (action: HostLifecycleAction): Promise<HostLifecycleOutcome> => ({
+      kind: "accepted",
+      action,
+      message: "Automatic startup is disabled; explicit foreground run remains available.",
+    }));
     const status = vi.fn(async () => serviceStatus);
     render(<HostSettingsSection client={makeClient({ lifecycle, status })} />);
 
@@ -740,15 +730,13 @@ describe("HostSettingsSection", () => {
   });
 
   it("creates a backup with the entered label and shows its size, and no path", async () => {
-    const backup = vi.fn(
-      async (label?: string): Promise<HostBackupOutcome> => ({
-        kind: "created",
-        label: label ?? "manual",
-        migrationVersion: 4,
-        journalHead: 42,
-        byteLength: 2_048,
-      }),
-    );
+    const backup = vi.fn(async (label?: string): Promise<HostBackupOutcome> => ({
+      kind: "created",
+      label: label ?? "manual",
+      migrationVersion: 4,
+      journalHead: 42,
+      byteLength: 2_048,
+    }));
     render(<HostDataSettingsSection client={makeClient({ backup })} />);
 
     await screen.findByLabelText("Backup label");
@@ -811,9 +799,10 @@ describe("HostSettingsSection", () => {
   });
 
   it("reports a failed backup honestly", async () => {
-    const backup = vi.fn(
-      async (): Promise<HostBackupOutcome> => ({ kind: "failed", code: "backup-failed" }),
-    );
+    const backup = vi.fn(async (): Promise<HostBackupOutcome> => ({
+      kind: "failed",
+      code: "backup-failed",
+    }));
     render(<HostDataSettingsSection client={makeClient({ backup })} />);
 
     await screen.findByLabelText("Backup label");
@@ -1254,12 +1243,12 @@ describe("HostSettingsSection", () => {
       configurable: true,
       value: createObjectURL,
     });
-    const click = vi
-      .spyOn(HTMLAnchorElement.prototype, "click")
-      .mockImplementation(function (this: HTMLAnchorElement) {
-        expect(this.download).toBe("octant-host-export.ndjson");
-        expect(this.isConnected).toBe(true);
-      });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      expect(this.download).toBe("octant-host-export.ndjson");
+      expect(this.isConnected).toBe(true);
+    });
     try {
       render(
         <HostDataSettingsSection

@@ -142,7 +142,7 @@ the person's own runtime files.
   nothing.
 - **OpenCode** (2.3.1 and later, which prepare by default; `unavailable`
   before): off, Octant starts its own server with `compaction.background:
-false`; on, OpenCode's own setting stands. An external server is never
+  false`; on, OpenCode's own setting stands. An external server is never
   changed and reports `unsupported`. A compaction that uses a background
   summary is journaled as an automatic runtime compaction, and its cost is
   counted once ([OpenCode](provider-runtimes.md#opencode)).
@@ -566,7 +566,7 @@ spell waits for the thread's next turn.
   99, default `null`). Settings → Compaction → **Compact near a usage
   limit** offers Never, then 75, 80, 85, 90 and 95% used.
 - **Cause**: `{ "kind": "limit-near", "window": "five_hour", "usedPercent": 91,
-"thresholdPercent": 90 }`. `window` is the provider's own name for the account
+  "thresholdPercent": 90 }`. `window` is the provider's own name for the account
   window, as `ProviderRateLimitWindow.window` carries it.
 - **Decision** (`decideLimitCompaction`): over the instance's stored account
   windows, the fullest one at or past the rule, counting an exhausted window
@@ -612,7 +612,7 @@ cannot be read hands a switch the raw selection, as before.
 ### Slice 4: the point inside a turn
 
 - **Seam** (`@octant/provider-sdk`): `ProviderCompactionPoint { tokens,
-contextWindow }`, optional on `ProviderSessionStart` and
+  contextWindow }`, optional on `ProviderSessionStart` and
   `ProviderSessionResume`; capability `compactionPoint` (Claude Code, Codex,
   and the Octant Harness endpoints report it).
 - **Handing it over** (`compactionPointDriver.ts`): the host wraps every driver
@@ -804,7 +804,7 @@ public prompts and replies, read in a private host folder, not the checkout); th
 receipt names it as `handover`, and a provider switch leads its handoff with it.
 A rule never starts a replacement session on another provider. Which
 rules exist, their defaults, and what is built are owned by
-[Automatic compaction]().
+[Automatic compaction](#automatic-compaction).
 
 **Messages during a rule's compaction.** The person never chose to wait for
 a compaction a rule started, so the composer does not hold Send while one

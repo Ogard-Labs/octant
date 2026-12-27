@@ -1028,7 +1028,7 @@ secret-absence suite, and, for closure, the real-account smoke named above.
   AWS profile / access-key connect, and Sign out for a local window or a Full
   host-person paired device (refusing restricted, read-only, and hub-introduced
   devices).
-  [Enterprise provider identity]()
+  [Enterprise provider identity](#enterprise-provider-identity)
   owns the rules.
 - **Cloud request signing.** The credential broker signs cloud requests
   itself ([`cloudIam.ts`](../../packages/host-runtime/src/cloudIam.ts),

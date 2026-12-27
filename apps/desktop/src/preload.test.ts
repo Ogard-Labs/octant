@@ -174,11 +174,10 @@ describe("desktop preload bridge", () => {
   });
 
   it("offers Nightly's Data requests only with a Data role and sends only the fixed choice", async () => {
-    const invoke = vi.fn(
-      async (channel: string): Promise<unknown> =>
-        channel === IPC_CHANNELS.nightlyDataRelaunch
-          ? { kind: "relaunching" }
-          : { running: "octant", chosen: "test-data", testDataPresent: false },
+    const invoke = vi.fn(async (channel: string): Promise<unknown> =>
+      channel === IPC_CHANNELS.nightlyDataRelaunch
+        ? { kind: "relaunching" }
+        : { running: "octant", chosen: "test-data", testDataPresent: false },
     );
     const bridge = createHostBridge(
       { invoke, on: vi.fn(), removeListener: vi.fn() },
@@ -225,11 +224,10 @@ describe("desktop preload bridge", () => {
       keys: { status: "not-requested" },
       preferences: { status: "copied", copied: 2 },
     };
-    const invoke = vi.fn(
-      async (channel: string): Promise<unknown> =>
-        channel === IPC_CHANNELS.nightlyDataImportPreview
-          ? { octantDataPresent: true, lastImportedAt: "2026-11-27T10:00:00.000Z" }
-          : imported,
+    const invoke = vi.fn(async (channel: string): Promise<unknown> =>
+      channel === IPC_CHANNELS.nightlyDataImportPreview
+        ? { octantDataPresent: true, lastImportedAt: "2026-11-27T10:00:00.000Z" }
+        : imported,
     );
     const create = (data: "octant" | "test-data") =>
       createHostBridge(
@@ -1057,13 +1055,12 @@ describe("desktop preload bridge", () => {
 
   it("a renderer request made before the window is registered waits, then succeeds", async () => {
     let answerStartup: (answer: unknown) => void = () => undefined;
-    const invoke = vi.fn(
-      (channel: string): Promise<unknown> =>
-        channel === IPC_CHANNELS.windowStartup
-          ? new Promise((resolve) => {
-              answerStartup = resolve;
-            })
-          : Promise.resolve(undefined),
+    const invoke = vi.fn((channel: string): Promise<unknown> =>
+      channel === IPC_CHANNELS.windowStartup
+        ? new Promise((resolve) => {
+            answerStartup = resolve;
+          })
+        : Promise.resolve(undefined),
     );
     const exposeInMainWorld = vi.fn();
     const replaceLocation = vi.fn();
@@ -1102,15 +1099,12 @@ describe("desktop preload bridge", () => {
   });
 
   it("a renderer whose host fails to start shows the start failure and sends nothing", async () => {
-    const invoke = vi.fn(
-      (channel: string): Promise<unknown> =>
-        channel === IPC_CHANNELS.windowStartup
-          ? Promise.reject(
-              new Error(
-                "Error invoking remote method 'octant:window:startup': Error: secret detail",
-              ),
-            )
-          : Promise.resolve(undefined),
+    const invoke = vi.fn((channel: string): Promise<unknown> =>
+      channel === IPC_CHANNELS.windowStartup
+        ? Promise.reject(
+            new Error("Error invoking remote method 'octant:window:startup': Error: secret detail"),
+          )
+        : Promise.resolve(undefined),
     );
     const exposeInMainWorld = vi.fn();
     const replaceLocation = vi.fn();
@@ -2582,16 +2576,14 @@ describe("desktop preload bridge", () => {
     const contextId = "60000000-0000-4000-8000-000000000010";
     const threadId = "60000000-0000-4000-8000-000000000011";
     const png = `data:image/png;base64,${"A".repeat(64)}`;
-    const invoke = vi.fn(
-      async (_channel: string): Promise<unknown> => [
-        { tabId: "tab-1", revision: 7, active: true, dataUrl: png },
-        // A non-raster payload never reaches the renderer, but the tab itself
-        // still does so its revision is acknowledged rather than resent.
-        { tabId: "tab-2", revision: 1, active: false, dataUrl: "data:image/svg+xml;base64,AAAA" },
-        { tabId: "tab-3", revision: 2, active: false, sleeping: true },
-        { tabId: 9, revision: "soon" },
-      ],
-    );
+    const invoke = vi.fn(async (_channel: string): Promise<unknown> => [
+      { tabId: "tab-1", revision: 7, active: true, dataUrl: png },
+      // A non-raster payload never reaches the renderer, but the tab itself
+      // still does so its revision is acknowledged rather than resent.
+      { tabId: "tab-2", revision: 1, active: false, dataUrl: "data:image/svg+xml;base64,AAAA" },
+      { tabId: "tab-3", revision: 2, active: false, sleeping: true },
+      { tabId: 9, revision: "soon" },
+    ]);
     const ipc: IpcRendererPort = { invoke, on: vi.fn(), removeListener: vi.fn() };
     const bridge = createHostBridge(ipc, projectWindowCapability);
     const request = { contextId, threadId, known: [{ tabId: "tab-1", revision: 6 }] };

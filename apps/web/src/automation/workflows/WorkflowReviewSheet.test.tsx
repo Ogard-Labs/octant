@@ -102,9 +102,9 @@ describe("WorkflowReviewSheet", () => {
     const found = workflowDefinitionFixture("enabled");
     if (found.enabled === undefined) throw new Error("Expected an enabled revision.");
     const action = (run: string) => ({ commands: { check: { action: "Check", run } } });
-    const onChangeTriggers = vi.fn(
-      async (): Promise<WorkflowCommandOutcome> => ({ status: "done" }),
-    );
+    const onChangeTriggers = vi.fn(async (): Promise<WorkflowCommandOutcome> => ({
+      status: "done",
+    }));
     const { props } = sheet({
       triggersOnly: true,
       onChangeTriggers,
@@ -284,13 +284,11 @@ describe("WorkflowReviewSheet", () => {
 
   it("names the part that changed since the review", async () => {
     const user = userEvent.setup();
-    const onEnable = vi.fn(
-      async (): Promise<WorkflowCommandOutcome> => ({
-        status: "refused",
-        reason: "changed-since-review",
-        refusal: { status: "refused", reason: "changed-since-review", changed: "declaration" },
-      }),
-    );
+    const onEnable = vi.fn(async (): Promise<WorkflowCommandOutcome> => ({
+      status: "refused",
+      reason: "changed-since-review",
+      refusal: { status: "refused", reason: "changed-since-review", changed: "declaration" },
+    }));
     sheet({ onEnable });
     await user.click(screen.getByRole("button", { name: "Enable" }));
     expect(
@@ -389,12 +387,10 @@ describe("WorkflowReauthorizeSheet", () => {
       <WorkflowReauthorizeSheet
         open
         onClose={vi.fn()}
-        onReauthorize={vi.fn(
-          async (): Promise<WorkflowCommandOutcome> => ({
-            status: "refused",
-            reason: "provider-refuses-unattended",
-          }),
-        )}
+        onReauthorize={vi.fn(async (): Promise<WorkflowCommandOutcome> => ({
+          status: "refused",
+          reason: "provider-refuses-unattended",
+        }))}
         read={{ status: "ready", value: workflowRevisionFixture() }}
       />,
     );
@@ -477,12 +473,10 @@ it("keeps the approved revision when a second Enable also has no triggers", asyn
     snapshot: { ...found.enabled.snapshot, level: "auto" as const },
     declaration: { commands: { check: { run: "bun run first" } }, triggers: [trigger] },
   };
-  const onChangeTriggers = vi.fn(
-    async (): Promise<WorkflowCommandOutcome> => ({
-      status: "refused",
-      reason: "stale-generation",
-    }),
-  );
+  const onChangeTriggers = vi.fn(async (): Promise<WorkflowCommandOutcome> => ({
+    status: "refused",
+    reason: "stale-generation",
+  }));
   const { props, rerender } = sheet({
     read: ready({ ...found, enabled: approved }),
     triggersOnly: true,

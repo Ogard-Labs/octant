@@ -470,7 +470,7 @@ unless the call asks for 1 to 10. It opens no page.
   thread as having read outside content (`outside-content-read`, with titles,
   addresses, and cited text for the Watcher) and is journaled as
   provider-native research with its citations once its request settles
-  ([Web search backends and data policy]()).
+  ([Web search backends and data policy](#web-search-backends-and-data-policy)).
 
 - **Where.** A Chat thread is offered it on every provider while its research
   is on and its research route is ready through Octant's own backends (the

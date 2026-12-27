@@ -160,8 +160,8 @@
     artifact manifest plus SHA-256 digest; unsigned builds, downgrades, and
     `--self-built` are never accepted), drains via `HostDrain`, and spawns its
     installed `octant server upgrade` **outside its own service** (`systemd-run
---user` on Linux; a private one-shot LaunchAgent loaded with `launchctl
-bootstrap` on macOS) so stopping the service never kills the upgrader. A
+    --user` on Linux; a private one-shot LaunchAgent loaded with `launchctl
+    bootstrap` on macOS) so stopping the service never kills the upgrader. A
     crash or failure before the swap lifts the drain and keeps the old version
     running. After the swap, failed health polls stop the unhealthy candidate;
     when the store was migrated, the CLI verifies and atomically restores the

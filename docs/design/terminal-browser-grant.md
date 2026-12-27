@@ -360,4 +360,4 @@ approval card's wording and scope.
   mode; a granted terminal, and no other, starts with its folder first on
   `PATH` and may read that folder and the app runtime it starts with, nothing
   more. Detail is in
-  [Terminal Browser grant]().
+  [Terminal Browser grant](#terminal-browser-grant).

@@ -53,16 +53,16 @@ function size(width: number, height = 32) {
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(width);
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(320);
   vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(width);
-  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(
-    function (this: HTMLElement) {
-      return this.tagName === "TR" ? height : 320;
-    },
-  );
-  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
-    function (this: HTMLElement) {
-      return new DOMRect(0, 0, this.classList.contains("rownum") ? 48 : 80, height);
-    },
-  );
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return this.tagName === "TR" ? height : 320;
+  });
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return new DOMRect(0, 0, this.classList.contains("rownum") ? 48 : 80, height);
+  });
 }
 
 it("aligns numbers and cached amounts across windows without reclassifying equal text", () => {
@@ -542,11 +542,11 @@ describe("Workbook frozen panes", () => {
 
   it("sets the frozen edges on whole pixels, so no scrolling text shows between two columns", () => {
     size(560);
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
-      function (this: HTMLElement) {
-        return new DOMRect(0, 0, this.classList.contains("rownum") ? 48.4 : 62.4, 36.5);
-      },
-    );
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return new DOMRect(0, 0, this.classList.contains("rownum") ? 48.4 : 62.4, 36.5);
+    });
     render(workbook({ rows: 0, columns: 3 }));
     expect(screen.getByRole("gridcell", { name: "A1" })).toHaveStyle({ left: "48px" });
     // Each column starts where the one before it ends when both are drawn on whole pixels.

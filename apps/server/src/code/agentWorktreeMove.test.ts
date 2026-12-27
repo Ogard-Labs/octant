@@ -143,11 +143,9 @@ describe("an agent's scheduled move into a worktree", () => {
 
   it("starts the follow-up turn at the level of the turn that scheduled the move", async () => {
     const fixture = deps([moved]);
-    const startContinuationTurn = vi.fn(
-      async (): Promise<ContinuationStart> => ({
-        status: "started",
-      }),
-    );
+    const startContinuationTurn = vi.fn(async (): Promise<ContinuationStart> => ({
+      status: "started",
+    }));
     await runAllowedWorktreeMove(
       {
         windowId,
@@ -177,11 +175,9 @@ describe("an agent's scheduled move into a worktree", () => {
       ],
     ] as const) {
       const fixture = deps([moved]);
-      const startContinuationTurn = vi.fn(
-        async (): Promise<ContinuationStart> => ({
-          status: "started",
-        }),
-      );
+      const startContinuationTurn = vi.fn(async (): Promise<ContinuationStart> => ({
+        status: "started",
+      }));
       await runAllowedWorktreeMove(
         {
           windowId,

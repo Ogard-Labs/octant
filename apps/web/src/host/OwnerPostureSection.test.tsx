@@ -130,12 +130,10 @@ describe("owner wake switches", () => {
   });
   function wakeFixture(change: OwnerActionResult, coordinatorWake?: boolean) {
     const base = fixture({ status: "done", body: {} });
-    const readThreadWake = vi.fn(
-      async (): Promise<OwnerActionResult> => ({
-        status: "done",
-        body: { status: "read", wake: wakeReading(coordinatorWake) },
-      }),
-    );
+    const readThreadWake = vi.fn(async (): Promise<OwnerActionResult> => ({
+      status: "done",
+      body: { status: "read", wake: wakeReading(coordinatorWake) },
+    }));
     const changeThreadWake = vi.fn(async (): Promise<OwnerActionResult> => change);
     const spoke: OwnerSpoke = {
       ...base.spoke,

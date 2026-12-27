@@ -1467,14 +1467,12 @@ export class McpServerSignIn {
       ["denied", "timeout", "state-mismatch", "verifier-mismatch", "exchange-refused"].includes(
         state.reason,
       );
-    if (
-      !(
-        state.kind === "signed-in" ||
-        (state.kind === "awaiting-consent" &&
-          (state.flow === "authorization-code-pkce" || state.flow === "device-code")) ||
-        terminal
-      )
-    ) {
+    if (!(
+      state.kind === "signed-in" ||
+      (state.kind === "awaiting-consent" &&
+        (state.flow === "authorization-code-pkce" || state.flow === "device-code")) ||
+      terminal
+    )) {
       pending.statusUnavailable = true;
       return statusUnavailable();
     }

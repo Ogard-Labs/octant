@@ -598,16 +598,14 @@ export const FirstRunProviderStep = forwardRef<HTMLButtonElement, FirstRunProvid
     const [heldOrder, setHeldOrder] = useState<ReadonlyArray<string>>();
     const ordered = inHeldOrder(
       [
-        ...readiness.providers.map(
-          (account): ProviderRow => ({
-            key: String(account.instanceId),
-            driverKind: account.driverKind,
-            displayName: account.displayName,
-            label: account.label,
-            installation: account.installation,
-            account,
-          }),
-        ),
+        ...readiness.providers.map((account): ProviderRow => ({
+          key: String(account.instanceId),
+          driverKind: account.driverKind,
+          displayName: account.displayName,
+          label: account.label,
+          installation: account.installation,
+          account,
+        })),
         // Without the registry nothing is known about what is set up, so no
         // kind can be called missing from it.
         ...(setup === undefined ? [] : supportedRows(setup, readiness.providers, props.scanning)),

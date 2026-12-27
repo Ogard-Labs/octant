@@ -23,7 +23,7 @@ import {
 const { version, sha256 } = BUNDLED_CUA_DRIVER;
 // The upstream asset record of the bundled driver; scripts/computer-use-driver-pin.ts
 // rewrites both when it moves the pin.
-export const PINNED_DRIVER_ASSET = { id: 789313065, bytes: 44306659 } as const;
+export const PINNED_DRIVER_ASSET = { id: 936637132, bytes: 45475576 } as const;
 const assetId = PINNED_DRIVER_ASSET.id;
 const assetName = `cua-driver-rs-${version}-darwin-universal-binary.tar.gz`;
 const assetBytes = PINNED_DRIVER_ASSET.bytes;
@@ -189,7 +189,7 @@ async function main(): Promise<void> {
     console.log("Owned Browser QA driver cache removed or absent.");
     return;
   }
-  if (process.argv.length !== 2 || Bun.version !== "1.4.4")
+  if (process.argv.length !== 2 || Bun.version !== "1.5.0")
     throw Error("Unexpected driver fixture arguments or runtime.");
   const cache = join(repositoryRoot, ".computer-use-driver");
   const staging = await mkdtemp(join(temporary, "browser-owner-driver-seed."));

@@ -84,12 +84,10 @@ export async function startAgentTurn(
   const send: { answer?: AgentTurnSend } = {};
   const sending = port
     .send(prompt, port.mode === "work" ? { waitForDispatch: true } : undefined)
-    .catch(
-      (): HostRefusal => ({
-        kind: "refused",
-        message: "The host did not confirm the send. The turn may have started.",
-      }),
-    )
+    .catch((): HostRefusal => ({
+      kind: "refused",
+      message: "The host did not confirm the send. The turn may have started.",
+    }))
     .then((answer) => {
       send.answer = answer;
       return answer;

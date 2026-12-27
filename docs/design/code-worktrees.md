@@ -1523,7 +1523,7 @@ response. The rehearsal creates no destination worktree or ownership receipt.
   confirmed. Running first previews the host-resolved folder and branch.
 
   A repository may also check in `.octant/project.json`: `{ "version": 1,
-"actions": [...], "hooks": [...], "setupAction": "<action name>" }`, at most
+  "actions": [...], "hooks": [...], "setupAction": "<action name>" }`, at most
   64 KiB, read from the Project folder (never through a symlink) and decoded
   strictly with the bounds of saved actions and hooks. An unknown field, a
   version this host does not read, an oversized or malformed file offers

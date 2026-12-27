@@ -201,35 +201,33 @@ export function useWaitingRequestsReading(
       ),
     }),
   );
-  const askRows = asks.map(
-    (ask): HomeRow => ({
-      id: waitingAskKey(ask),
-      waitingThreadRowId: threadListId(String(ask.threadId), ask.mode),
-      glyph: "ask",
-      tone: "held",
-      label: "Needs you",
-      title: ask.threadTitle,
-      meta: [],
-      custom: (held) => (
-        <WaitingAskRow
-          ask={ask}
-          now={now}
-          onAnswer={canAnswerWaitingAsk(source.askClients, ask) ? answering(answerAsk) : undefined}
-          onOpenThread={(opened) => source.onOpenAsk?.(opened)}
-          presentation="slot"
-          projectName={
-            ask.projectId === undefined ? undefined : source.projectNames.get(String(ask.projectId))
-          }
-          settled={held}
-          slotMark={slotMark(
-            ask.kind === "tool-approval" || ask.kind === "browser-approval"
-              ? "approval"
-              : "user-input",
-          )}
-        />
-      ),
-    }),
-  );
+  const askRows = asks.map((ask): HomeRow => ({
+    id: waitingAskKey(ask),
+    waitingThreadRowId: threadListId(String(ask.threadId), ask.mode),
+    glyph: "ask",
+    tone: "held",
+    label: "Needs you",
+    title: ask.threadTitle,
+    meta: [],
+    custom: (held) => (
+      <WaitingAskRow
+        ask={ask}
+        now={now}
+        onAnswer={canAnswerWaitingAsk(source.askClients, ask) ? answering(answerAsk) : undefined}
+        onOpenThread={(opened) => source.onOpenAsk?.(opened)}
+        presentation="slot"
+        projectName={
+          ask.projectId === undefined ? undefined : source.projectNames.get(String(ask.projectId))
+        }
+        settled={held}
+        slotMark={slotMark(
+          ask.kind === "tool-approval" || ask.kind === "browser-approval"
+            ? "approval"
+            : "user-input",
+        )}
+      />
+    ),
+  }));
   // Answered on its own computer, in its thread there: the row's one answer
   // opens that thread.
   const elsewhereRow = (input: {

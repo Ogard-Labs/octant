@@ -88,9 +88,11 @@ afterEach(() => {
 describe("Zen takeover shell restore", () => {
   it("restores the ordinary shell markers after Exit Zen", async () => {
     const client: ZenClient = {
-      bootstrap: vi.fn(
-        async (): Promise<ZenBootstrapResponse> => ({ space: null, focusZone: null, windowId }),
-      ),
+      bootstrap: vi.fn(async (): Promise<ZenBootstrapResponse> => ({
+        space: null,
+        focusZone: null,
+        windowId,
+      })),
       pinCanvas: vi.fn(),
       dockResearch: vi.fn(),
       command: vi.fn(async (cmd: ZenCommand): Promise<ZenResult> => {

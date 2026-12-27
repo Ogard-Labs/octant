@@ -20,6 +20,8 @@ class FakeAssertionResponse {}
 
 /** Loads the preload and runs its page-world function as Electron would: from source. */
 async function installInPage() {
+  // Each page loads the preload again, with a fresh history of bridge calls.
+  vi.resetModules();
   await import("./browserPasskeyBridgePreload");
   const script = electron.executeInMainWorld.mock.calls.at(-1)?.[0] as {
     readonly func: (...args: unknown[]) => void;
@@ -29,9 +31,9 @@ async function installInPage() {
       readonly cancel: (requestId?: number) => void;
     }>;
   };
-  const browserCreate = vi.fn(
-    async (_options?: unknown): Promise<unknown> => ({ browser: "create" }),
-  );
+  const browserCreate = vi.fn(async (_options?: unknown): Promise<unknown> => ({
+    browser: "create",
+  }));
   const browserGet = vi.fn(async (_options?: unknown): Promise<unknown> => ({ browser: "get" }));
   const credentials = { create: browserCreate, get: browserGet };
   vi.stubGlobal("navigator", { credentials });

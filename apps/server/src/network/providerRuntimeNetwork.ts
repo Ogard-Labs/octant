@@ -665,11 +665,10 @@ export function acquireProviderRuntimeNetwork(
   if (port === undefined) return Effect.succeed(undefined);
   return Effect.acquireRelease(
     Effect.promise(() =>
-      port
-        .start(input)
-        .catch(
-          (): ProviderRuntimeNetworkStart => ({ status: "refused", message: GUARD_UNAVAILABLE }),
-        ),
+      port.start(input).catch((): ProviderRuntimeNetworkStart => ({
+        status: "refused",
+        message: GUARD_UNAVAILABLE,
+      })),
     ),
     (started) =>
       started.status === "proxied" ? Effect.promise(() => started.release()) : Effect.void,

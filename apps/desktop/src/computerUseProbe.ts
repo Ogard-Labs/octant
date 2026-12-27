@@ -25,11 +25,12 @@ export async function probeComputerUse(
   };
   try {
     const response = await call("get_window_state", {
+      session,
       pid: process.pid,
       window_id: target.windowId,
       include_screenshot: true,
       tree_format: "elements",
-      max_dimension: 640,
+      max_image_dimension: 640,
       max_elements: 64,
     });
     if (!response.images.some((image) => image.dataBase64.length > 0))

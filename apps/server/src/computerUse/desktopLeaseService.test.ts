@@ -3005,7 +3005,7 @@ describe("desktop lease service spend cap for billed desktops", () => {
     state.now += 5 * MINUTE;
     await service.sweep();
     expect(runningDesktops(cloud.backend)).toBe(2);
-    expect(
+    await expect(
       service
         .overview({ owner: code(threadA), actor: person, scopeId: "window-1" })
         .then((answer) => (answer.status === "overview" ? answer.leases[0]?.state : undefined)),

@@ -156,27 +156,21 @@ export function AddProviderWizard(props: AddProviderWizardProps) {
       props.endpoints === undefined
         ? []
         : [
-            ...offeredSignIns().map(
-              (offer): EndpointChoice => ({
-                id: `sign-in:${offer.descriptor.descriptorId}`,
-                kind: "sign-in",
-                offer,
-              }),
-            ),
-            ...ENDPOINT_PRESETS.map(
-              (preset): EndpointChoice => ({
-                id: `preset:${preset.id}`,
-                kind: "start",
-                start: { preset },
-              }),
-            ),
-            ...ENDPOINT_KINDS.map(
-              (entry): EndpointChoice => ({
-                id: `kind:${entry.kind}`,
-                kind: "start",
-                start: { kind: entry.kind },
-              }),
-            ),
+            ...offeredSignIns().map((offer): EndpointChoice => ({
+              id: `sign-in:${offer.descriptor.descriptorId}`,
+              kind: "sign-in",
+              offer,
+            })),
+            ...ENDPOINT_PRESETS.map((preset): EndpointChoice => ({
+              id: `preset:${preset.id}`,
+              kind: "start",
+              start: { preset },
+            })),
+            ...ENDPOINT_KINDS.map((entry): EndpointChoice => ({
+              id: `kind:${entry.kind}`,
+              kind: "start",
+              start: { kind: entry.kind },
+            })),
           ],
     [props.endpoints],
   );

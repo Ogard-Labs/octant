@@ -220,7 +220,7 @@ authorize a Strict launch.
     question keeps `secret: true` with no `answer`.
   - Work: the request's `user-input` detail is marked, and
     `resolve-work-request` carries the resolution `{ kind: "user-input",
-secret: true }` with `secretAnswer` beside it, so neither the delivery
+    secret: true }` with `secretAnswer` beside it, so neither the delivery
     intent nor the settled request holds the value.
   - A subagent: its question is asked on the parent thread's harness session
     marked `secret`, answered with `secretAnswer` on the session's

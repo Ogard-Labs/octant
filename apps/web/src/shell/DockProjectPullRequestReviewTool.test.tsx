@@ -206,12 +206,10 @@ describe("DockProjectPullRequestReviewTool", () => {
   });
   it("says plainly why the host refused a merge whose required checks have not passed", async () => {
     const user = userEvent.setup();
-    const onMerge = vi.fn(
-      async (): Promise<CodeProjectPullRequestMergeOutcome> => ({
-        status: "refused",
-        reason: "checks-not-passing",
-      }),
-    );
+    const onMerge = vi.fn(async (): Promise<CodeProjectPullRequestMergeOutcome> => ({
+      status: "refused",
+      reason: "checks-not-passing",
+    }));
     render(
       <DockProjectPullRequestReviewTool
         load={async () => detailView("Ready to merge.", "mergeable")}
@@ -286,18 +284,14 @@ describe("DockProjectPullRequestReviewTool", () => {
       ...off,
       autoFix: { status: "on", threadId, enabledAt: "2026-08-22T08:01:00.000Z" },
     });
-    const setMergeWhenReady = vi.fn(
-      async (): Promise<CodeProjectPullRequestSwitchOutcome> => ({
-        status: "unsupported",
-        reason: "auto-merge-not-allowed",
-      }),
-    );
-    const setAutoFix = vi.fn(
-      async (): Promise<CodeProjectPullRequestSwitchOutcome> => ({
-        status: "applied",
-        view: autoFixOn,
-      }),
-    );
+    const setMergeWhenReady = vi.fn(async (): Promise<CodeProjectPullRequestSwitchOutcome> => ({
+      status: "unsupported",
+      reason: "auto-merge-not-allowed",
+    }));
+    const setAutoFix = vi.fn(async (): Promise<CodeProjectPullRequestSwitchOutcome> => ({
+      status: "applied",
+      view: autoFixOn,
+    }));
     render(
       <DockProjectPullRequestReviewTool
         load={async () => linked}

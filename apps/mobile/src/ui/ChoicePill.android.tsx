@@ -67,13 +67,11 @@ export function ChoicePill<Id extends string>(props: ChoicePillProps<Id>) {
   return (
     <MenuView
       actions={[
-        ...props.options.map(
-          (option): MenuAction => ({
-            id: option.id,
-            title: option.label,
-            state: option.id === props.selected ? "on" : "off",
-          }),
-        ),
+        ...props.options.map((option): MenuAction => ({
+          id: option.id,
+          title: option.label,
+          state: option.id === props.selected ? "on" : "off",
+        })),
         ...(props.action === undefined ? [] : [{ id: ACTION_ID, title: props.action.label }]),
       ]}
       colorScheme={scheme}

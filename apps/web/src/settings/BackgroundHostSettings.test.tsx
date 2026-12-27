@@ -65,11 +65,9 @@ describe("BackgroundHostSettings", () => {
     const { container, rerender } = render(<BackgroundHostSettings bridge={undefined} />);
     expect(container).toBeEmptyDOMElement();
 
-    const readBackgroundHost = vi.fn(
-      async (): Promise<BackgroundHostState> => ({
-        status: "unsupported",
-      }),
-    );
+    const readBackgroundHost = vi.fn(async (): Promise<BackgroundHostState> => ({
+      status: "unsupported",
+    }));
     rerender(
       <BackgroundHostSettings bridge={{ readBackgroundHost, changeBackgroundHost: vi.fn() }} />,
     );

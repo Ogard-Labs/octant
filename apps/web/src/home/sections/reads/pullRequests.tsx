@@ -163,8 +163,8 @@ export function usePullRequestsReading(
             : { tone: "held", glyph: "clock", word: REVIEW_REQUESTED_WORDS },
         );
       }),
-      ...model.everyYours.map(
-        (row): HomeRow => pullRequestRow(row, now, onOpenRow, pullRequestCardStatus(row)),
+      ...model.everyYours.map((row): HomeRow =>
+        pullRequestRow(row, now, onOpenRow, pullRequestCardStatus(row)),
       ),
     ];
     const reach = pullRequestSnapshotReach(view);
