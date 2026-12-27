@@ -22,9 +22,12 @@ both desktop windows and paired browsers), an Expo companion phone app
 (`apps/mobile`), and a headless CLI (`packages/cli`). Everything the person
 cares about — Projects, threads, memory, event history, credential references,
 layouts — stays on the host machine. Artifact versions are the one exception
-once sync is enabled: they are copied into a store the person owns, never into
-an Octant-operated cloud. The event journal never leaves the host. See
-[Persistence](#persistence).
+once sync is enabled: they are copied into a folder or bucket the person owns.
+They may also be kept on an Octant Connect server the person chooses, locked so
+that whoever runs it cannot read them (maintainer decision, 2026-12-27; designed,
+not built: [Connect artifact library](design/connect-artifact-library.md)). No
+readable copy ever goes into an Octant-operated cloud. The event journal never
+leaves the host. See [Persistence](#persistence).
 
 ### Product principles
 
@@ -422,7 +425,8 @@ bulk content and record tombstones so rebuilds never resurrect purged threads.
 Outside-content taint is journaled and reviewable/clearable from desktop and
 paired browser. Single-thread export works from desktop and paired browser;
 whole-host export stays host-local. Artifacts mirror and sync only to a folder
-or bucket the person owns.
+or bucket the person owns, or locked to an Octant Connect server they choose
+(designed, not built).
 
 - [Persistence](design/journal-and-replay.md#persistence)
 - [Desktop and host lifecycle](design/host-lifecycle.md#process-diagram-and-desktop-ownership)
@@ -433,6 +437,7 @@ or bucket the person owns.
 - [Browser flows](design/browser-agent-tool.md#browser-flows)
 - [Artifact mirror](design/canvas.md#artifact-mirror)
 - [Artifact replicas](design/artifact-replica-sync.md#artifact-replicas)
+- [Connect artifact library](design/connect-artifact-library.md)
 - [Composer placeholder](design/thread-view.md#composer-placeholder)
 
 ## Providers
@@ -892,7 +897,10 @@ require an approved design change to revisit:
 - An agent starting a force-push on its own initiative, cloud scheduling, an
   Octant-operated hosted service, cloud account, relay, push gateway, or
   telemetry. Octant Connect, which a person runs on their own server, is not one
-  of these.
+  of these. A Connect server is held to one rule whoever runs it, Ogard Labs
+  included: it never holds a copy of an artifact, a thread or a Project that it
+  could read. A [link the person publishes](design/canvas-public-links.md) is a
+  readable copy, and the approval says so.
 - Apple physical devices and App Store Connect upload, submission, and release
   (maintainer decision, 2026-10-29: Octant drives the iOS Simulator only).
 - Multi-member hub delegation, cross-member thread moving, visitor-link comment
