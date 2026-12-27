@@ -52,7 +52,7 @@ import { ConnectBrowserRow, openSignInPage } from "./ConnectSignIn";
 import { connectStandingIsSettled } from "./ConnectStandingRows";
 import { connectDay, connectUsedAgo } from "./connectWindowWords";
 import { useBrowserAnswer } from "./useBrowserAnswer";
-import { connectHostOf, type ConnectHost } from "./useConnectHost";
+import { connectHostOf, type ConnectHost, type ConnectOutcome } from "./useConnectHost";
 
 const REFRESH_MS = 30_000;
 
@@ -229,8 +229,50 @@ export function useConnectAccount(props: {
     hold({ problem: refused });
     if (refused === undefined) await refresh();
   };
-  const signOut = async (entryId: ConnectEntryId, name: string) => {
-    const { kind, refused } = await connect.run({ kind: "sign-out-entry", entryId });
+  /**
+   * Nothing was done yet: this computer cannot tell where the other's part of
+   * the synced artifacts ends, so the person says whether to go on without.
+   */
+  const askAnyway = (
+    { kind, refused }: ConnectOutcome,
+    { title, confirm, name, act }: Pick<Question, "title" | "confirm" | "act"> & { name: string },
+  ): boolean => {
+    if (kind !== "library-no-end" && kind !== "library-short-end") return false;
+    hold({
+      problem: undefined,
+      question: {
+        title,
+        body: `${refused ?? ""} If you go on here, the last artifacts ${name} sent may be left out on your other computers.`,
+        confirm,
+        act,
+      },
+    });
+    return true;
+  };
+  const takeOff = async (member: ConnectLeftBehind["member"], name: string, anyway?: true) => {
+    const command = { kind: "take-off", member } as const;
+    const outcome = await connect.run(anyway === undefined ? command : { ...command, anyway });
+    const isAsked = askAnyway(outcome, {
+      title: `Take ${name} off anyway?`,
+      confirm: "Take off anyway",
+      name,
+      act: () => takeOff(member, name, true),
+    });
+    if (isAsked) return;
+    hold({ problem: outcome.refused });
+    if (outcome.refused === undefined) await refresh();
+  };
+  const signOut = async (entryId: ConnectEntryId, name: string, anyway?: true) => {
+    const command = { kind: "sign-out-entry", entryId } as const;
+    const outcome = await connect.run(anyway === undefined ? command : { ...command, anyway });
+    const isAsked = askAnyway(outcome, {
+      title: `Sign out ${name} anyway?`,
+      confirm: "Sign out anyway",
+      name,
+      act: () => signOut(entryId, name, true),
+    });
+    if (isAsked) return;
+    const { kind, refused } = outcome;
     // Its sign-in is gone; that others may still let it in is what is left to know.
     const signedOut = refused === undefined || kind === "still-accepted";
     hold({
@@ -447,7 +489,7 @@ export function useConnectAccount(props: {
                   title: `Take ${name} off?`,
                   body: "Your computers take it off, and it reaches them no more on any network. To use it again, sign in on it and accept it.",
                   confirm: "Take off",
-                  act: () => run({ kind: "take-off", member: left.member }),
+                  act: () => takeOff(left.member, name),
                 })}
                 size="sm"
                 type="button"

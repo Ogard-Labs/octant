@@ -484,6 +484,26 @@ describe("replica sync status route", () => {
     expect(JSON.stringify(body)).not.toContain(memberId);
   });
 
+  it("says how it goes through Octant Connect while the computer syncs through that", async () => {
+    const { bindPrincipalRouteContext } = await import("../principalRouteContext");
+    const handler = createReplicaSyncStatusRouteHandler({
+      windowAuthorityStore: windowStore(),
+      hostId: () => thisHost,
+      view: () => ({ ...memberView, thisComputer: { kind: "none" }, members: [] }),
+      connect: () => ({ standing: "sending", waiting: 3 }),
+    });
+    const request = new Request("http://127.0.0.1:13773/api/replica-sync/status");
+    bindPrincipalRouteContext(request, {
+      principal: remoteDevice(thisHost),
+      scopeId: decodeWindowId("00000000-0000-4000-8000-0000000000a2"),
+    });
+    const response = await handler(request);
+    expect(await response?.json()).toMatchObject({
+      thisComputer: "none",
+      connect: { standing: "sending", waiting: 3 },
+    });
+  });
+
   it("refuses a device paired with another host", async () => {
     const { bindPrincipalRouteContext } = await import("../principalRouteContext");
     const handler = createReplicaSyncStatusRouteHandler({

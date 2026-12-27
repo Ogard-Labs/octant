@@ -123,7 +123,10 @@ export function replicaMembershipView(input: {
  * The part of the view a paired phone or remote window may read. Codes, join
  * requests, ids, and what this computer could revoke stay on the host.
  */
-export function replicaSyncStatusView(view: ReplicaMembershipView): ReplicaSyncStatusView {
+export function replicaSyncStatusView(
+  view: ReplicaMembershipView,
+  connect: ReplicaSyncStatusView["connect"],
+): ReplicaSyncStatusView {
   return {
     kind: "replica-sync-status",
     thisComputer: view.thisComputer.kind,
@@ -138,6 +141,7 @@ export function replicaSyncStatusView(view: ReplicaMembershipView): ReplicaSyncS
       thisComputer: member.thisComputer,
     })),
     status: view.status,
+    ...(connect === undefined ? {} : { connect }),
   };
 }
 

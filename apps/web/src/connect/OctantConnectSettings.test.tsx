@@ -1151,6 +1151,55 @@ describe("Octant Connect on Settings › Computers & devices", () => {
     );
   });
 
+  it("asks once more where it cannot tell what a computer sent last", async () => {
+    const { commands, hub } = connectHub({
+      status: connectStatus({ signedIn: signedInAs() }),
+      account: () => ({
+        ...account,
+        leftBehind: [{ member: "cd".repeat(32), computer: true, acceptedAt: minutesAgo(5) }],
+      }),
+      answer: (command, status) =>
+        "anyway" in command
+          ? { status: "ok", connect: status }
+          : {
+              status: "refused",
+              kind: command.kind === "take-off" ? "library-short-end" : "library-no-end",
+              connect: status,
+            },
+    });
+    show({ hub });
+    await userEvent.click(await screen.findByRole("button", { name: "Sign out Anything it says" }));
+    await userEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Sign out" }),
+    );
+    const anyway = await screen.findByRole("dialog", { name: "Sign out Anything it says anyway?" });
+    expect(anyway).toHaveTextContent(
+      "This computer cannot check what that one sent last. Another of your computers that syncs artifacts can. If you go on here, the last artifacts Anything it says sent may be left out on your other computers.",
+    );
+    await userEvent.click(within(anyway).getByRole("button", { name: "Sign out anyway" }));
+    await waitFor(() =>
+      expect(commands).toEqual([
+        { kind: "sign-out-entry", entryId: STUDIO },
+        { kind: "sign-out-entry", entryId: STUDIO, anyway: true },
+      ]),
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Take off Earlier computer" }));
+    await userEvent.click(
+      within(await screen.findByRole("dialog", { name: "Take Earlier computer off?" })).getByRole(
+        "button",
+        { name: "Take off" },
+      ),
+    );
+    await userEvent.click(
+      within(
+        await screen.findByRole("dialog", { name: "Take Earlier computer off anyway?" }),
+      ).getByRole("button", { name: "Cancel" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(commands.slice(2)).toEqual([{ kind: "take-off", member: "cd".repeat(32) }]);
+  });
+
   it("says when a device it signed out may still be accepted by the others", async () => {
     const { hub } = connectHub({
       status: connectStatus({ signedIn: signedInAs() }),

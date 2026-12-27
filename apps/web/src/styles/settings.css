@@ -3461,6 +3461,39 @@ html[data-octant-increased-contrast="true"]
   padding-left: var(--oct-space-4);
 }
 
+.sync-settings__news {
+  margin-block-end: var(--oct-space-3);
+}
+
+.sync-settings__send {
+  display: grid;
+  gap: var(--oct-space-1);
+}
+
+.sync-settings__send-title {
+  font-weight: var(--oct-weight-medium);
+}
+
+/* A recovery code is copied by hand and read back, so its groups keep one
+   width, stand apart and break between groups only. */
+.sync-settings__recovery {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--oct-space-3);
+  padding: var(--oct-space-3) var(--oct-space-4);
+  border-radius: var(--oct-radius-md);
+  background: var(--oct-tray);
+}
+
+.sync-settings__recovery > code {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--oct-space-1) var(--oct-space-3);
+  font-size: var(--oct-text-lg);
+  user-select: text;
+}
+
 /* An enabled app is dragged by its handle, as a Sidebar destination is; the
    arrows beside the switch are the keyboard way and show for the row under
    the pointer or holding focus. Arrows on every row read as the way to move. */

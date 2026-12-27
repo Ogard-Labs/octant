@@ -13,7 +13,10 @@ import {
 } from "@octant/contracts/replica-store-settings";
 import { Schema } from "effect";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { ConnectLibrarySection } from "../connect/ConnectLibrarySection";
+import { useConnectLibrary } from "../connect/useConnectLibrary";
 import { FolderPicker } from "../projects/FolderPicker";
+import type { HubAdministrationBridge } from "../shell/hostBridge";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
@@ -45,6 +48,19 @@ const STORE_OPTIONS: ReadonlyArray<{ readonly id: StoreKind; readonly label: str
   { id: "synced-folder", label: "Synced folder" },
   { id: "s3", label: "S3 bucket" },
 ];
+const CONNECT_OPTION = { id: "connect", label: "Octant Connect" } as const;
+const OPTIONS_WITH_CONNECT = [
+  ...STORE_OPTIONS.slice(0, 1),
+  CONNECT_OPTION,
+  ...STORE_OPTIONS.slice(1),
+];
+
+/** What turning on sync through Octant Connect stops, in the words of its question. */
+const INSTEAD: Readonly<Record<StoreKind, string | undefined>> = {
+  none: undefined,
+  "synced-folder": "your folder",
+  s3: "your bucket",
+};
 
 /** A command's answer as the page needs it: taken, or the host's reason why not. */
 type CommandOutcome =
@@ -61,6 +77,10 @@ export interface SyncSettingsSectionProps {
   readonly membership?: ReplicaMembershipClient | undefined;
   /** Read-only status, shown when this client is not on the host. */
   readonly status?: ReplicaSyncStatusClient | undefined;
+  /** This computer's own Octant Connect, as a place to sync through. Only a window on it has that. */
+  readonly connect?: HubAdministrationBridge | undefined;
+  /** Shows where a person signs in to Octant Connect. */
+  readonly onOpenConnect?: (() => void) | undefined;
 }
 
 /** The rows of the first step, which show while no store is chosen. */
@@ -79,10 +99,12 @@ export function SyncSettingsSection(props: SyncSettingsSectionProps) {
   const [storeReady, setStoreReady] = useState(false);
   // With no store chosen the page is one step: choose a store. The rest of the
   // page waits until there is one, unless a link points at a row in it.
-  const [storeSetUp, setStoreSetUp] = useState<"reading" | "nothing" | "set-up">("reading");
+  const [storeSetUp, setStoreSetUp] = useState<StoreSetUp | "reading">("reading");
   const showRest =
     storeSetUp === "set-up" ||
-    (props.focusedSetting?.startsWith("sync-") === true &&
+    (storeSetUp !== "connect" &&
+      props.focusedSetting?.startsWith("sync-") === true &&
+      !props.focusedSetting.startsWith("sync-connect") &&
       !FIRST_STEP_SETTINGS.has(props.focusedSetting));
   // Bumped when membership changes, so the store section re-reads its lock.
   const [membershipRevision, setMembershipRevision] = useState(0);
@@ -111,6 +133,9 @@ export function SyncSettingsSection(props: SyncSettingsSectionProps) {
   );
 }
 
+/** On Octant Connect nothing below is asked: the person's own computers are known there. */
+type StoreSetUp = "nothing" | "set-up" | "connect";
+
 /**
  * Which store artifact versions go to, and the switch.
  *
@@ -123,7 +148,7 @@ function SyncStoreSections(
   props: SyncSettingsSectionProps & {
     readonly membershipRevision: number;
     readonly onStoreReady: (ready: boolean) => void;
-    readonly onStoreSetUp: (state: "nothing" | "set-up") => void;
+    readonly onStoreSetUp: (state: StoreSetUp) => void;
     readonly showRest: boolean;
   },
 ) {
@@ -143,22 +168,46 @@ function SyncStoreSections(
   // Kept here, not in the bucket form: the form is rebuilt from the host's
   // view after a reload, and the reason a save was refused must outlive that.
   const [bucketProblem, setBucketProblem] = useState<string>();
+  const library = useConnectLibrary(props.connect);
+  const libraryStatus = library?.status;
+  const libraryOn = libraryStatus !== undefined && libraryStatus.standing !== "off";
+  // Undefined until the person chose; until then a page with nothing else to
+  // show opens on what Octant Connect has to say.
+  const [connectChosen, setConnectChosen] = useState<boolean>();
+  const connectHasNews =
+    view?.store.kind === "none" &&
+    (libraryStatus?.deleted !== undefined || libraryStatus?.goesAt !== undefined);
+  const onConnect =
+    libraryStatus !== undefined &&
+    (libraryOn ||
+      (connectChosen ??
+        (connectHasNews || props.focusedSetting?.startsWith("sync-connect") === true)));
+  /** Where the person goes once sync through Octant Connect is off. */
+  const [leavingConnect, setLeavingConnect] = useState<StoreKind>();
 
-  const load = useCallback(async () => {
-    if (client === undefined) return;
-    try {
-      const next = await client.read();
-      setView(next);
-      setDraftKind(next.store.kind);
-      setLoadFailed(false);
-    } catch {
-      setLoadFailed(true);
-    }
-  }, [client]);
+  const load = useCallback(
+    async (options: { readonly keepsChoice?: true } = {}) => {
+      if (client === undefined) return;
+      try {
+        const next = await client.read();
+        setView(next);
+        if (options.keepsChoice === undefined) setDraftKind(next.store.kind);
+        setLoadFailed(false);
+      } catch {
+        setLoadFailed(true);
+      }
+    },
+    [client],
+  );
 
   useEffect(() => {
     void load();
   }, [load, membershipRevision]);
+  // Turning sync on through Octant Connect turns a folder or a bucket off. A
+  // person who leaves it for a folder has that chosen already, and keeps it.
+  useEffect(() => {
+    if (libraryStatus !== undefined) void load({ keepsChoice: true });
+  }, [libraryOn, load]);
 
   const ready = view !== undefined && view.store.kind !== "none" && view.syncOn;
   useEffect(() => onStoreReady(ready), [onStoreReady, ready]);
@@ -169,8 +218,9 @@ function SyncStoreSections(
     !view.syncOn &&
     !view.replicaMember;
   useEffect(() => {
-    if (view !== undefined || loadFailed) onStoreSetUp(nothingSetUp ? "nothing" : "set-up");
-  }, [loadFailed, nothingSetUp, onStoreSetUp, view]);
+    if (view === undefined && !loadFailed) return;
+    onStoreSetUp(onConnect ? "connect" : nothingSetUp ? "nothing" : "set-up");
+  }, [loadFailed, nothingSetUp, onConnect, onStoreSetUp, view]);
 
   /**
    * Runs one command. A refusal is shown in the section's feedback slot
@@ -201,6 +251,8 @@ function SyncStoreSections(
           if (result.reason === "stale-version" || result.reason === "member-of-replica") {
             await load();
           }
+          // It was turned on through Octant Connect in another window.
+          if (result.reason === "connect-library-on") setConnectChosen(true);
         } else if (result.kind === "replica-store-connection-tested") {
           setConnection(result);
           outcome = { status: "accepted" };
@@ -234,7 +286,8 @@ function SyncStoreSections(
       </SettingAnchor>
     );
   }
-  if (view === undefined) {
+  const isReadingConnect = library !== undefined && libraryStatus === undefined && !library.unread;
+  if (view === undefined || isReadingConnect) {
     return (
       <SettingsSection title="Sync">
         <SettingsState kind={loadFailed ? "error" : "loading"}>
@@ -252,6 +305,19 @@ function SyncStoreSections(
   const switchDisabled = busy || (!view.syncOn && !canTurnOn);
   const locked = view.replicaMember;
   const testDisabledReason = view.syncOn ? undefined : "Turn sync on to test the connection.";
+  const connectOffered = libraryStatus !== undefined;
+  const chooseStore = (kind: StoreKind) => {
+    setProblem(undefined);
+    setBucketProblem(undefined);
+    setConnectChosen(false);
+    // Choosing no store stops sync and forgets a bucket's key pair, so it
+    // waits for a confirmation; until then the current store stays selected.
+    if (kind === "none" && view.store.kind !== "none") {
+      setConfirmingNone(true);
+      return;
+    }
+    setDraftKind(kind);
+  };
 
   return (
     <>
@@ -267,10 +333,16 @@ function SyncStoreSections(
             description={
               locked
                 ? REPLICA_MEMBER_LOCK
-                : "A folder your sync client watches, or an S3-compatible bucket you own. Changing it turns sync off."
+                : connectOffered
+                  ? "Octant Connect, a folder your sync client watches, or a bucket you own. Changing it turns sync off."
+                  : "A folder your sync client watches, or an S3-compatible bucket you own. Changing it turns sync off."
             }
             focused={props.focusedSetting === "sync-store"}
-            more="Octant runs no store of its own."
+            more={
+              connectOffered
+                ? "On Octant Connect everything is locked on your computers first. In a folder or a bucket, whoever provides it can read the files."
+                : "Octant runs no store of its own."
+            }
             label="Where synced files go"
             scope="host"
             settingId="sync-store"
@@ -279,24 +351,21 @@ function SyncStoreSections(
               aria-label="Store"
               disabled={busy || locked}
               onValueChange={(value) => {
-                const kind = STORE_OPTIONS.find((option) => option.id === value)?.id;
-                if (kind === undefined) return;
-                setProblem(undefined);
-                setBucketProblem(undefined);
-                // Choosing no store stops sync and forgets a bucket's key
-                // pair, so it waits for a confirmation; until then the
-                // current store stays selected.
-                if (kind === "none" && view.store.kind !== "none") {
-                  setConfirmingNone(true);
+                if (value === CONNECT_OPTION.id) {
+                  setProblem(undefined);
+                  setConnectChosen(true);
                   return;
                 }
-                setDraftKind(kind);
+                const kind = STORE_OPTIONS.find((option) => option.id === value)?.id;
+                if (kind === undefined) return;
+                if (libraryOn) setLeavingConnect(kind);
+                else chooseStore(kind);
               }}
-              options={STORE_OPTIONS}
-              value={draftKind}
+              options={connectOffered ? OPTIONS_WITH_CONNECT : STORE_OPTIONS}
+              value={onConnect ? CONNECT_OPTION.id : draftKind}
             />
           </SettingRow>
-          {draftKind === "synced-folder" ? (
+          {!onConnect && draftKind === "synced-folder" ? (
             <SettingRow
               description="Octant writes only inside an Octant Sync folder in it."
               label="Folder"
@@ -326,7 +395,17 @@ function SyncStoreSections(
         </div>
       </SettingsSection>
 
-      {draftKind === "s3" ? (
+      {onConnect && library !== undefined && props.connect !== undefined ? (
+        <ConnectLibrarySection
+          focusedSetting={props.focusedSetting}
+          hub={props.connect}
+          instead={view.syncOn ? INSTEAD[store.kind] : undefined}
+          library={library}
+          onOpenConnect={props.onOpenConnect}
+        />
+      ) : null}
+
+      {!onConnect && draftKind === "s3" ? (
         <SettingsSection
           description="An S3-compatible bucket you own. Its keys are kept in Keychain or Secret Service, never in a file."
           title="Sync bucket"
@@ -357,7 +436,7 @@ function SyncStoreSections(
         </SettingsSection>
       ) : null}
 
-      {nothingSetUp && !showRest ? null : (
+      {onConnect || (nothingSetUp && !showRest) ? null : (
         <SettingsSection
           description={<span id={factId}>{SYNC_PROVIDER_FACT}</span>}
           title="Syncing"
@@ -431,6 +510,25 @@ function SyncStoreSections(
           </div>
         </SettingsSection>
       )}
+
+      <OctantDialogPresence>
+        {leavingConnect === undefined ? null : (
+          <OctantConfirmDialog
+            confirmLabel="Stop syncing"
+            onCancel={() => setLeavingConnect(undefined)}
+            onConfirm={() => {
+              setLeavingConnect(undefined);
+              void library?.run({ kind: "turn-off" }).then(({ refused }) => {
+                if (refused === undefined) chooseStore(leavingConnect);
+                else setProblem(refused);
+              });
+            }}
+            title="Stop syncing through Octant Connect?"
+          >
+            This computer sends and gets nothing more there. Nothing on Octant Connect is deleted.
+          </OctantConfirmDialog>
+        )}
+      </OctantDialogPresence>
 
       <OctantDialogPresence>
         {confirmingNone ? (

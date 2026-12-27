@@ -148,9 +148,11 @@ export default function ComputersSettingsPage(props: {
       sync={
         <SyncSettingsSection
           client={view.replicaStoreSettingsClient}
+          connect={managedInOctant ? undefined : hubAdministrationOf(hostBridge)}
           focusedSetting={focusedSetting}
           folderBrowse={view.folderBrowseClient}
           membership={view.replicaMembershipClient}
+          onOpenConnect={() => open(settingId("connect-address"))}
           status={view.replicaSyncStatusClient}
         />
       }

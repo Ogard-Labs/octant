@@ -778,7 +778,12 @@ export class ConnectLibraryService {
       }
       case "make-code": {
         const opened = this.#open();
-        if (opened?.on === undefined || !this.#hasRow(opened)) return "library-off";
+        if (opened?.on === undefined) return "library-off";
+        // Right after it was turned on, there is no row yet to say the code in.
+        if (!this.#hasRow(opened)) {
+          const why = await this.#inTime("library-busy" as const, () => this.#begin());
+          if (why !== undefined) return why;
+        }
         this.#made = { code: makeLibraryCode(), at: this.#now() };
         return { code: this.#made.code };
       }
@@ -848,6 +853,16 @@ export class ConnectLibraryService {
     const { engine, opened } = ready;
     const had = engine.computer.row;
     this.#heard(opened, engine, await engine.sync.look({ begins: opened.on !== undefined }), had);
+  }
+
+  async #begin(): Promise<ConnectLibraryHostRefusalKind | undefined> {
+    const ready = await this.#ready();
+    if (typeof ready === "string") return ready;
+    const { engine, opened } = ready;
+    const had = engine.computer.row;
+    const looked = this.#heard(opened, engine, await engine.sync.look({ begins: true }), had);
+    if (this.#hasRow(opened)) return undefined;
+    return looked === undefined ? "library-waits" : refusalOf(looked);
   }
 
   async #keepCode(typed: string): Promise<Outcome> {

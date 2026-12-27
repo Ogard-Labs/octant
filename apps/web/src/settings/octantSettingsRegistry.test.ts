@@ -1367,6 +1367,7 @@ const COMPUTED_SETTING_ROWS: Readonly<Record<string, string>> = {
   "agent-grant-*": "agent-access",
   "hub-auto-apply-*": "hub-auto-apply",
   "sync-approver-*": "sync-members",
+  "sync-connect-computer-*": "sync-connect",
   "sync-join-request-*": "sync-members",
   "sync-member-*": "sync-members",
   "linear-account-*": "linear-connection",

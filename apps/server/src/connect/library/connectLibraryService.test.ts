@@ -265,6 +265,22 @@ describe("a recovery code", () => {
     expect(bought.standing()).toBe("in-step");
   });
 
+  it("is made right after turning on, before anything was sent", async () => {
+    const { hosts, service } = await testHosts("Studio");
+    const [studio] = hosts as [Host];
+    expect(await studio.refusal({ kind: "make-code" })).toBe("library-off");
+    await studio.does(EVERYTHING);
+    service.down = "unreachable";
+    expect(await studio.refusal({ kind: "make-code" })).toBe("unreachable");
+    service.down = undefined;
+    await kept(studio);
+    await settleHosts(studio);
+    expect(studio.library.status()).toMatchObject({
+      standing: "in-step",
+      code: { kind: "stands", here: true, reaches: true },
+    });
+  });
+
   it("asks about a computer that somebody took off, before it reads what that one wrote", async () => {
     const { hosts, service } = await on("Mini", "Studio", "Laptop");
     const [mini, studio, laptop] = hosts as [Host, Host, Host];

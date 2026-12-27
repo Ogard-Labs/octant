@@ -254,6 +254,23 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     open: '[data-setting-id="connect-address"] button',
     waitFor: '[data-setting-id="connect-provider"]',
   },
+  // Artifacts kept in step through Octant Connect, then what is asked before a
+  // code is made and before anything is sent.
+  {
+    id: "settings-sync-connect",
+    narrow: true,
+    waitFor: '[data-setting-id^="sync-connect-computer-"]',
+  },
+  {
+    id: "settings-sync-connect-code",
+    open: '[data-setting-id="sync-connect-code"] button',
+    waitFor: ".octant-dialog__popup",
+  },
+  {
+    id: "settings-sync-connect-turn-on",
+    open: '[data-setting-id="sync-connect"] [role="switch"]',
+    waitFor: ".octant-dialog__popup",
+  },
   { id: "settings-usage" },
   { id: "settings-usage-history", narrow: true },
   { id: "dock-artifacts" },

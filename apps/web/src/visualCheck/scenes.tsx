@@ -1290,6 +1290,21 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
     settled: drawn('[data-setting-id="connect-address"] button'),
   },
   {
+    id: "settings-sync-connect",
+    render: () => <OctantConnectScene state="syncing" />,
+    settled: drawn('[data-setting-id="sync-connect-code"] button'),
+  },
+  {
+    id: "settings-sync-connect-code",
+    render: () => <OctantConnectScene state="syncing" />,
+    settled: drawn('[data-setting-id="sync-connect-code"] button'),
+  },
+  {
+    id: "settings-sync-connect-turn-on",
+    render: () => <OctantConnectScene state="not-syncing" />,
+    settled: drawn('[data-setting-id="sync-connect"] [role="switch"]'),
+  },
+  {
     id: "settings-usage",
     render: () => (
       <SettingsView

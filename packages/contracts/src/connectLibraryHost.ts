@@ -1,8 +1,11 @@
 import { Schema } from "effect";
 import { ConnectLibraryCodeGone } from "./connectLibrary";
+import { ConnectLibraryStanding } from "./connectLibraryStanding";
 import { UtcTimestamp } from "./events";
 import { ConnectEntryId, ConnectHostRefusalKind, ConnectMemberKey } from "./octantConnect";
 import { NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
+
+export { ConnectLibraryStanding };
 
 // What a window on this computer, or `octant connect library` there, asks its
 // own host about the artifact library on Octant Connect, and what the host
@@ -11,29 +14,6 @@ import { NonNegativeInt, STRICT_DECODE_OPTIONS } from "./schemaPrimitives";
 
 /** What a computer calls itself in what it wrote. */
 const ComputerName = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200));
-
-export const ConnectLibraryStanding = Schema.Literals([
-  "off",
-  /** On here, while this computer is not signed in, or not on the person's list. */
-  "signed-out",
-  "reading",
-  "sending",
-  "in-step",
-  /** The service, or this computer's credential store, did not do what was asked. */
-  "trouble",
-  /** Another computer has the library, and nothing says that their eight digits matched. */
-  "needs-digits",
-  /** Another computer has not given this one its keys yet. */
-  "needs-keys",
-  /** Somebody it knows had more of the signed list than this computer was given. */
-  "needs-list",
-  "full",
-  /** The operator lets no new versions in. */
-  "paused",
-  /** Something that should be there has been missing for a while. */
-  "missing",
-]);
-export type ConnectLibraryStanding = typeof ConnectLibraryStanding.Type;
 
 export const ConnectLibraryHostComputer = Schema.Struct({
   member: ConnectMemberKey,

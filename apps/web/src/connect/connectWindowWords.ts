@@ -19,7 +19,7 @@ export function connectDay(at: string, now: number): string {
 }
 
 /** "today at 14:05", or "on 22 December at 14:05". */
-function connectMoment(at: string, now: number): string {
+export function connectMoment(at: string, now: number): string {
   const moment = new Date(at);
   const time = moment.toLocaleTimeString(undefined, { timeStyle: "short" });
   return moment.toDateString() === new Date(now).toDateString()

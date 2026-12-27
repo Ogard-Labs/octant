@@ -18,6 +18,7 @@ import {
   type ReplicaMembershipView,
   type ReplicaRestoreCommand,
   type ReplicaRestoreResult,
+  type ReplicaSyncStatusView,
 } from "@octant/contracts/replica-entry";
 import { principalActsAsHostPerson, type ClientPrincipal } from "../clientPrincipal";
 import { eventActorForPrincipal } from "../principalEventActor";
@@ -200,6 +201,8 @@ export interface ReplicaSyncStatusRouteDependencies {
   /** This host's stable identity. Absent until one has been projected. */
   readonly hostId: () => string | undefined;
   readonly view: () => ReplicaMembershipView;
+  /** How it stands on Octant Connect, while this computer syncs through that. */
+  readonly connect?: () => ReplicaSyncStatusView["connect"];
   /** The development renderer origin, or null when the packaged file renderer is in use. */
   readonly allowedRendererHttpOrigin?: string | null;
   readonly now?: () => number;
@@ -246,7 +249,7 @@ export function createReplicaSyncStatusRouteHandler(
       return failure("Sync status is not available to this client.", 403, origin);
     }
     try {
-      return Response.json(replicaSyncStatusView(dependencies.view()), {
+      return Response.json(replicaSyncStatusView(dependencies.view(), dependencies.connect?.()), {
         status: 200,
         headers: corsHeaders(origin, true),
       });

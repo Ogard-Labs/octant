@@ -495,6 +495,11 @@ export function wireReplica(deps: ReplicaDependencies) {
     windowAuthorityStore,
     hostId: () => readHostIdentity(persistence.connection)?.host_id,
     view: readReplicaMembershipView,
+    connect: () => {
+      if (!connectLibrary.isOn) return undefined;
+      const { lookedAt, standing, waiting } = connectLibrary.status();
+      return { standing, waiting, ...(lookedAt === undefined ? {} : { lookedAt }) };
+    },
     ...(options.allowedRendererHttpOrigin === undefined
       ? {}
       : { allowedRendererHttpOrigin: options.allowedRendererHttpOrigin }),

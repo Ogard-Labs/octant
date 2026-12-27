@@ -11,6 +11,12 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import {
+  connectHub,
+  connectStatus,
+  libraryStatus,
+  signedInAs,
+} from "../connect/connectHub.test-support";
+import {
   REPLICA_MEMBER_LOCK,
   SYNC_PROVIDER_FACT,
   SyncSettingsSection,
@@ -489,5 +495,101 @@ describe("SyncSettingsSection", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Set up sync" })).not.toBeDisabled(),
     );
+  });
+
+  describe("with Octant Connect as the place", () => {
+    const hubWith = (
+      library: ReturnType<typeof libraryStatus> | undefined,
+      libraryAnswer?: Parameters<typeof connectHub>[0]["libraryAnswer"],
+    ) =>
+      connectHub({
+        status: connectStatus({ signedIn: signedInAs() }),
+        ...(library === undefined ? {} : { library }),
+        ...(libraryAnswer === undefined ? {} : { libraryAnswer }),
+      });
+    const pick = async (option: string) => {
+      await userEvent.click(await screen.findByRole("combobox", { name: "Store" }));
+      await userEvent.click(await screen.findByRole("option", { name: option }));
+    };
+    const folder = view({
+      store: { kind: "synced-folder", folder: "/Users/henrik/Dropbox" },
+      syncOn: true,
+      version: 2,
+    });
+
+    it("is not offered where this computer does not say how it stands", async () => {
+      render(
+        <SyncSettingsSection
+          client={client(view()).fake}
+          connect={hubWith(undefined).hub}
+          folderBrowse={folderBrowse}
+        />,
+      );
+      await userEvent.click(await screen.findByRole("combobox", { name: "Store" }));
+      expect(await screen.findByRole("option", { name: "S3 bucket" })).toBeVisible();
+      expect(screen.queryByRole("option", { name: "Octant Connect" })).toBeNull();
+    });
+
+    it("takes the place of a folder only once it is turned on", async () => {
+      const { hub } = hubWith(libraryStatus());
+      const { fake, execute } = client(folder);
+      render(<SyncSettingsSection client={fake} connect={hub} folderBrowse={folderBrowse} />);
+      expect(await screen.findByText("Syncing")).toBeVisible();
+      await pick("Octant Connect");
+      expect(await screen.findByText("Through Octant Connect")).toBeVisible();
+      expect(screen.queryByText("Syncing")).toBeNull();
+      expect(screen.queryByText("/Users/henrik/Dropbox")).toBeNull();
+      await userEvent.click(
+        await screen.findByRole("switch", { name: "Sync artifacts through Octant Connect" }),
+      );
+      expect(await screen.findByRole("dialog")).toHaveTextContent(
+        "Sync through your folder stops.",
+      );
+      await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      await pick("Synced folder");
+      expect(await screen.findByText("Syncing")).toBeVisible();
+      expect(execute).not.toHaveBeenCalled();
+    });
+
+    it("asks before another place is chosen while it is on, and turns it off first", async () => {
+      const { hub, libraryCommands } = hubWith(
+        libraryStatus({ standing: "in-step" }),
+        (command, library) =>
+          command.kind === "turn-off" ? { library: { ...library, standing: "off" } } : undefined,
+      );
+      render(
+        <SyncSettingsSection
+          client={client(view()).fake}
+          connect={hub}
+          folderBrowse={folderBrowse}
+        />,
+      );
+      expect(await screen.findByText("Through Octant Connect")).toBeVisible();
+      expect(screen.getByRole("combobox", { name: "Store" })).toHaveTextContent("Octant Connect");
+      await pick("Synced folder");
+      const dialog = await screen.findByRole("dialog", {
+        name: "Stop syncing through Octant Connect?",
+      });
+      expect(libraryCommands).not.toContainEqual({ kind: "turn-off" });
+      await userEvent.click(within(dialog).getByRole("button", { name: "Stop syncing" }));
+      expect(await screen.findByRole("button", { name: "Choose folder…" })).toBeVisible();
+      expect(screen.queryByText("Through Octant Connect")).toBeNull();
+      expect(libraryCommands.at(-1)).toEqual({ kind: "turn-off" });
+    });
+
+    it("opens on it when another computer deleted everything there", async () => {
+      const { hub } = hubWith(
+        libraryStatus({ deleted: { at: "2026-12-26T12:00:00.000Z" as never, on: "Laptop" } }),
+      );
+      render(
+        <SyncSettingsSection
+          client={client(view()).fake}
+          connect={hub}
+          folderBrowse={folderBrowse}
+        />,
+      );
+      expect(await screen.findByRole("alert")).toHaveTextContent(/was deleted on Laptop/);
+    });
   });
 });

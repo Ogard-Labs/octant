@@ -1,0 +1,185 @@
+// What a person reads about the artifacts they keep in step through Octant
+// Connect: how it goes, and why something was not done. Settings and `octant
+// connect library` say it in the same words.
+// Rules: docs/design/connect-artifact-library.md, "Where it appears".
+
+import type {
+  ConnectLibraryHostCode,
+  ConnectLibraryHostComputer,
+  ConnectLibraryHostRefusalKind,
+  ConnectLibraryHostStatus,
+} from "@octant/contracts/connect-library-host";
+import type { ConnectHostRefusalKind } from "@octant/contracts/octant-connect";
+import { connectRefusalWords } from "./connectWords";
+
+type LibraryRefusalKind = Exclude<ConnectLibraryHostRefusalKind, ConnectHostRefusalKind>;
+
+const REFUSALS: Readonly<Record<LibraryRefusalKind, string>> &
+  Readonly<Partial<Record<ConnectHostRefusalKind, string>>> = {
+  "other-store": "This computer syncs through a folder or a bucket. Leave that first.",
+  "library-off": "Artifact sync through Octant Connect is off on this computer.",
+  "library-busy": "Octant is still reading. Try again in a moment.",
+  "library-full": "There is no room left on Octant Connect.",
+  "library-paused": "Whoever runs Octant Connect lets nothing new in right now.",
+  "library-waits": "Something else has to arrive first. Try again in a moment.",
+  "code-mistyped": "That is not the code. Check each group of it.",
+  "code-unknown":
+    "Nothing on Octant Connect opens with that code. A newer one may have taken its place.",
+  "no-sign-in": "Sign in to Octant Connect first.",
+  "not-allowed": "Octant Connect has not accepted this computer, or it may not do that.",
+  "not-offered": "This Octant Connect does not keep artifacts. Whoever runs it can turn that on.",
+  "needs-proof":
+    "Sign in to Octant Connect again first, with a passkey or with a code that was printed where it runs. A mailed code is not enough for this.",
+  "no-key-storage": "There is no protected place on this computer to keep the keys.",
+};
+
+export function connectLibraryRefusalWords(kind: ConnectLibraryHostRefusalKind): string {
+  return REFUSALS[kind] ?? connectRefusalWords(kind as ConnectHostRefusalKind);
+}
+
+/** What a person has to do something about, what only takes time, and what is well. */
+export type ConnectLibraryTone = "well" | "going" | "held";
+
+export interface ConnectLibraryStandingSaid {
+  readonly tone: ConnectLibraryTone;
+  /** Two or three words, for a mark beside a control. */
+  readonly state: string;
+  /** What that means here, and what there is to do. */
+  readonly detail: string;
+}
+
+/** The computer that has to do its part before the rest can go on. */
+export const connectLibraryWaitsFor = ({
+  computers,
+  standing,
+}: Pick<ConnectLibraryHostStatus, "computers" | "standing">):
+  | ConnectLibraryHostComputer
+  | undefined => computers.find((each) => each.standing === standing && standing !== "in-step");
+
+/** `other` is what the person calls the computer it waits for, where that is known. */
+export function connectLibraryStandingWords(
+  status: Pick<ConnectLibraryHostStatus, "standing" | "waiting" | "reading" | "problem">,
+  other = "another of your computers",
+): ConnectLibraryStandingSaid {
+  switch (status.standing) {
+    case "off":
+      return { tone: "well", state: "Off", detail: "Nothing is sent from this computer." };
+    case "signed-out":
+      return {
+        tone: "held",
+        state: "Signed out",
+        detail: "Sign in to Octant Connect, and accept this computer if it asks, to go on.",
+      };
+    case "reading": {
+      const { reading } = status;
+      return {
+        tone: "going",
+        state: "Reading",
+        detail:
+          reading === undefined || reading.total === 0
+            ? "Reading what your other computers sent."
+            : `Reading what your other computers sent, ${String(reading.done)} of ${String(reading.total)}.`,
+      };
+    }
+    case "sending":
+      return {
+        tone: "going",
+        state: "Sending",
+        detail:
+          status.waiting === 0
+            ? "Sending what is on this computer."
+            : `Sending ${changes(status.waiting)}.`,
+      };
+    case "in-step":
+      return {
+        tone: "well",
+        state: "Up to date",
+        detail: "Nothing is waiting to be sent or read.",
+      };
+    case "trouble":
+      return {
+        tone: "held",
+        state: "Not syncing",
+        detail: connectLibraryRefusalWords(status.problem ?? "unavailable"),
+      };
+    case "needs-digits":
+      return {
+        tone: "held",
+        state: "Needs you",
+        detail: `This computer and ${other} never matched eight digits, so they do not open what the other sends. Sign one of them out of Octant Connect, and accept it again on the other.`,
+      };
+    case "needs-keys":
+      return {
+        tone: "going",
+        state: "Waiting",
+        detail: `Waiting for ${other} to let this computer read what is there. Open Octant on it.`,
+      };
+    case "needs-list":
+      return {
+        tone: "held",
+        state: "Waiting",
+        detail:
+          "Another of your computers has seen a change to your list of computers that Octant Connect has not shown this one.",
+      };
+    case "full":
+      return {
+        tone: "held",
+        state: "No room left",
+        detail: "New changes wait on this computer until there is room on Octant Connect.",
+      };
+    case "paused":
+      return {
+        tone: "held",
+        state: "Paused",
+        detail:
+          "Whoever runs Octant Connect lets nothing new in right now. New changes wait on this computer.",
+      };
+    case "missing":
+      return {
+        tone: "held",
+        state: "Something is missing",
+        detail:
+          "Something one of your computers sent is not on Octant Connect. If that computer still has it, it sends it again.",
+      };
+  }
+}
+
+const changes = (count: number): string =>
+  count === 1 ? "1 change" : `${count.toLocaleString("en-US")} changes`;
+
+/** Whether a recovery code would help, and what became of the last one. */
+export function connectLibraryCodeWords(
+  code: ConnectLibraryHostCode,
+  { alone, day }: { readonly alone: boolean; readonly day: (at: string) => string },
+): { readonly ok: boolean; readonly detail: string } {
+  if (code.kind === "stands") {
+    const made =
+      code.here === true
+        ? "Made on this computer"
+        : code.on === undefined
+          ? "Made on another of your computers"
+          : `Made on ${code.on}`;
+    return code.reaches
+      ? { ok: true, detail: `${made}${code.at === undefined ? "" : `, ${day(code.at)}`}.` }
+      : {
+          ok: false,
+          detail: `${made}, but it would not bring back what this computer has. Make a new one.`,
+        };
+  }
+  const without = alone
+    ? "This computer is the only way in. If you lose it, nobody can open your artifacts there."
+    : "If you lose all your computers, nobody can open your artifacts there.";
+  switch (code.gone) {
+    case undefined:
+      return { ok: false, detail: without };
+    case "replaced":
+      return { ok: false, detail: `The last code was replaced. ${without}` };
+    case "used":
+      return { ok: false, detail: `The last code was used, so it is spent. ${without}` };
+    case "taken-off":
+      return {
+        ok: false,
+        detail: `The last code went with a computer that you took off. ${without}`,
+      };
+  }
+}
