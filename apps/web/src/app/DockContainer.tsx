@@ -179,6 +179,8 @@ export interface DockContainerProps {
   readonly storedDockTabs?: ReadonlyArray<{ readonly id: string; readonly surface: string }>;
   readonly dockPresentationWidth: number;
   readonly dockDrawn: boolean;
+  /** The side panel's own column is on screen, not Environment's card alone. */
+  readonly sidePanelShown: boolean;
   /** The side panel's toggle asked for the panel; beside Environment's card alone it draws its bar. */
   readonly emptyPanelAsked: boolean;
   /** Environment's card shows alone over a side panel the person hid. */
@@ -338,6 +340,7 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
     displayedDockState,
     dockPresentationWidth,
     dockDrawn,
+    sidePanelShown,
     dockReferences,
     dockToolButtons,
     emptyPanelAsked,
@@ -979,7 +982,8 @@ const DockContainerBody = memo(function DockContainerBody(props: DockContainerPr
             });
           }}
           onMoveToSide={actions.moveBottomToolToSide}
-          {...(dockThread === undefined
+          // The card it minimizes to shows only while the side panel is hidden.
+          {...(dockThread === undefined || sidePanelShown
             ? {}
             : { onMinimizeBrowser: actions.minimizeBottomBrowserToPictureInPicture })}
           onOpenTool={actions.openBottomTool}

@@ -21,10 +21,10 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { decodeSandboxPolicySelection } from "@octant/contracts/sandbox-policy";
+import { nativeSandboxTestDirectory } from "./nativeSandboxDirectory.test-support";
 import { makeProcessConfinementLive, ProcessConfinementError } from "./seatbeltProfile";
 
 const directories: string[] = [];
@@ -42,7 +42,7 @@ function nativePython(): string {
 }
 
 function fixture() {
-  const base = realpathSync(mkdtempSync(join(tmpdir(), "octant-policy-native-")));
+  const base = nativeSandboxTestDirectory("octant-policy-native-");
   directories.push(base);
   const project = join(base, "project");
   const shared =

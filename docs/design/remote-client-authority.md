@@ -1201,7 +1201,10 @@
       `GET /api/server-proxy/forwards`, `POST /api/server-proxy/forwards`,
       `POST /api/server-proxy/forwards/close`;
       `GET /api/host/resources`; `POST /api/code/local-servers/commands`;
-      `GET /api/todos` and `POST /api/todos/commands`; and the Code routes a
+      `GET /api/todos` and `POST /api/todos/commands`;
+      `GET /api/thread-folders` and `POST /api/thread-folders/commands`, which
+      answer only a host-person device
+      ([thread folders](workspace.md#sidebar-thread-folders)); and the Code routes a
       window needs to start a thread on that computer and follow it there:
       `GET /api/code/bootstrap`, `/api/code/navigation`,
       `/api/code/threads/:id`, `.../conversation`, `.../conversation/window`,

@@ -13,13 +13,18 @@ import { Journal } from "../persistence/journal";
 import { applyMigrations, MIGRATIONS } from "../persistence/migrations";
 import { createPhase1RuntimeRegistries } from "../persistence/runtimeRegistry";
 import { openSqlite } from "../persistence/sqlitePort";
-import { readThreadFolderState } from "../persistence/threadFolderProjection";
+import {
+  readThreadFolderState,
+  THREAD_FOLDER_AGGREGATE_TYPE,
+} from "../persistence/threadFolderProjection";
+import { bindPrincipalRouteContext } from "../principalRouteContext";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { createThreadFolderRouteHandler } from "./threadFolderRoutes";
 import { ThreadFolderService } from "./threadFolderService";
 
 const NOW = "2026-12-12T12:00:00.000Z";
 const WINDOW_ID = decodeWindowId("11111111-1111-4111-8111-111111111111");
+const DEVICE = "55000000-0000-4000-8000-000000000a02";
 const PROJECT_A = "22222222-2222-4222-8222-222222222222" as ProjectId;
 
 function createRouteFixture(enabled = true) {
@@ -75,10 +80,47 @@ function createRouteFixture(enabled = true) {
     [WINDOW_CAPABILITY_HEADER]: capability,
   };
 
+  /** A request the private listener passed on for a paired device. */
+  const fromDevice = (
+    admittedBy: "host-person" | "hub-roster" | undefined,
+    path: string,
+    body?: unknown,
+  ) => {
+    const request = new Request(`http://127.0.0.1:4123${path}`, {
+      ...(body === undefined ? {} : { method: "POST", body: JSON.stringify(body) }),
+      headers: { "content-type": "application/json" },
+    });
+    bindPrincipalRouteContext(request, {
+      principal: {
+        kind: "remote-device",
+        hostId: "11111111-1111-4111-8111-111111111111",
+        deviceId: DEVICE,
+        credentialGeneration: 1,
+        origin: "https://phone.example",
+        protocolVersion: 1,
+        capabilityDigest: "a".repeat(64),
+        sessionId: "55000000-0000-4000-8000-0000000009aa",
+        ...(admittedBy === undefined ? {} : { admittedBy }),
+      } as never,
+      scopeId: DEVICE as never,
+    });
+    return handler(request);
+  };
+  const actors = () =>
+    journal
+      .replayAggregateType({
+        aggregateType: THREAD_FOLDER_AGGREGATE_TYPE,
+        afterSequence: 0,
+        limit: 100,
+      })
+      .map(({ actor }) => actor);
+
   return {
     handler,
     service,
     authedHeaders,
+    fromDevice,
+    actors,
     setEnabled: (next: boolean) => {
       settings = { ...settings, threadFoldersEnabled: next };
     },
@@ -115,6 +157,52 @@ describe("thread folder routes", () => {
         }),
       );
       expect(disabled?.status).toBe(403);
+    } finally {
+      fixture.close();
+    }
+  });
+
+  it("lets a phone the person paired read and change folders, journaled as the phone's, and refuses every other device", async () => {
+    const fixture = createRouteFixture(true);
+    try {
+      const make = { kind: "create-folder", mode: "code", name: "Launch" };
+      const made = await fixture.fromDevice("host-person", "/api/thread-folders/commands", make);
+      expect(made?.status).toBe(200);
+      const read = await fixture.fromDevice("host-person", "/api/thread-folders?mode=code");
+      expect(await read?.json()).toMatchObject({ folders: [{ name: "Launch" }] });
+      expect(fixture.actors()).toEqual([
+        { kind: "remote-device", actorId: DEVICE, deviceId: DEVICE },
+      ]);
+
+      // A rule files threads the person never touched, so it is set at the computer.
+      const rule = { ...DEFAULT_THREAD_FOLDER_RULE, enabled: true };
+      const { folders } = (await made?.json()) as { folders: ReadonlyArray<{ id: string }> };
+      for (const command of [
+        { ...make, name: "Ruled", rule },
+        {
+          kind: "save-folder-rule",
+          mode: "code",
+          folderId: folders[0]?.id,
+          rule,
+          applyToExisting: true,
+        },
+      ]) {
+        const refused = await fixture.fromDevice(
+          "host-person",
+          "/api/thread-folders/commands",
+          command,
+        );
+        expect(refused?.status).toBe(403);
+      }
+
+      for (const admittedBy of ["hub-roster", undefined] as const) {
+        const list = await fixture.fromDevice(admittedBy, "/api/thread-folders?mode=code");
+        expect(list?.status).toBe(403);
+        expect(JSON.stringify(await list?.json())).not.toContain("Launch");
+        const change = await fixture.fromDevice(admittedBy, "/api/thread-folders/commands", make);
+        expect(change?.status).toBe(403);
+      }
+      expect(fixture.actors()).toHaveLength(1);
     } finally {
       fixture.close();
     }

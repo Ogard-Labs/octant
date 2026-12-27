@@ -8,6 +8,8 @@ import type { ApprovalOutsideContent } from "@octant/contracts/content-provenanc
 import type { ComputerUseSessionView } from "@octant/contracts/computer-use";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ThreadActivityEnvironment } from "./ThreadActivityEnvironment";
 import { within } from "@testing-library/react";
@@ -1136,8 +1138,15 @@ describe("Browser pages", () => {
   }
 
   const card = (title: string) => screen.findByRole("group", { name: `Browser preview: ${title}` });
+  /** Presses the front card's button, which says how many pages there are, and brings the next. */
+  async function nextPage(user: ReturnType<typeof userEvent.setup>, position: string) {
+    await user.click(
+      await screen.findByRole("button", { name: `Next page, ${position} is in front` }),
+    );
+  }
 
-  it("gives each page of the Browser a card of its own, after the thread's own and in the order of its page row", async () => {
+  it("keeps one card in front, the thread's own first, and brings the rest forward in the order of the page row", async () => {
+    const user = userEvent.setup();
     const browser = pagesBrowser({ pages: namedPages, session: contextId });
     render(
       view(browser.client, {
@@ -1150,14 +1159,17 @@ describe("Browser pages", () => {
       }),
     );
 
-    await waitFor(() =>
-      expect(cardNames()).toEqual([
-        "Browser preview",
-        "Browser preview: Page A",
-        "Browser preview: Page B",
-      ]),
-    );
+    await screen.findByRole("button", { name: "Next page, 1 of 3 is in front" });
+    expect(cardNames()).toEqual(["Browser preview"]);
+    await nextPage(user, "1 of 3");
+    expect(cardNames()).toEqual(["Browser preview: Page A"]);
+    // The keyboard goes along, so pressing on goes round.
+    expect(screen.getByRole("button", { name: "Next page, 2 of 3 is in front" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(cardNames()).toEqual(["Browser preview: Page B"]);
     expect((await card("Page B")).parentElement).toHaveClass("thread-activity-pip-stack");
+    await user.keyboard("{Enter}");
+    expect(cardNames()).toEqual(["Browser preview"]);
     // A page still waiting for an address has nothing to show and is not read.
     expect(new Set(browser.inspect.mock.calls.map(([input]) => String(input.contextId)))).toEqual(
       new Set([pageA, pageB]),
@@ -1233,9 +1245,8 @@ describe("Browser pages", () => {
     expect(cardNames()).toEqual(["Browser preview: Page A"]);
 
     pages[pageB] = loaded;
-    await waitFor(() =>
-      expect(cardNames()).toEqual(["Browser preview: Page A", "Browser preview: Page B"]),
-    );
+    await nextPage(userEvent.setup(), "1 of 2");
+    expect(cardNames()).toEqual(["Browser preview: Page B"]);
   });
 
   it("opens a page's own tab from its card", async () => {
@@ -1245,6 +1256,7 @@ describe("Browser pages", () => {
     const browser = pagesBrowser({ pages: namedPages });
     render(view(browser.client, { onShowBrowser, onShowBrowserPage }));
 
+    await nextPage(user, "1 of 2");
     const second = await card("Page B");
     await user.click(within(second).getByRole("button", { name: "Open in side panel" }));
     expect(onShowBrowserPage).toHaveBeenLastCalledWith("tab-b");
@@ -1255,25 +1267,25 @@ describe("Browser pages", () => {
     expect(onShowBrowser).not.toHaveBeenCalled();
   });
 
-  it("folds and dismisses one page's card alone, and brings every card back when the Browser is minimized", async () => {
+  it("folds and dismisses the cards as one, and brings them back when the Browser is minimized", async () => {
     const user = userEvent.setup();
     const browser = pagesBrowser({ pages: namedPages });
     render(view(browser.client));
 
-    const first = await card("Page A");
-    await card("Page B");
-    await user.click(within(first).getByRole("button", { name: "Collapse Browser preview" }));
-    expect(await card("Page A")).toHaveAttribute("data-collapsed", "true");
-    expect(await card("Page B")).not.toHaveAttribute("data-collapsed");
+    await nextPage(user, "1 of 2");
+    await user.click(screen.getByRole("button", { name: "Collapse Browser preview" }));
+    const pill = await card("Page B");
+    expect(pill).toHaveAttribute("data-collapsed", "true");
+    // The pill stands for the page behind it too.
+    expect(within(pill).getByText("+1")).toBeVisible();
 
-    await user.click(
-      within(await card("Page B")).getByRole("button", { name: "Dismiss Browser preview" }),
-    );
-    expect(cardNames()).toEqual(["Browser preview: Page A"]);
+    await user.click(within(pill).getByRole("button", { name: "Dismiss Browser preview" }));
+    expect(cardNames()).toEqual([]);
 
     act(() => restoreBrowserCard(threadId));
-    expect(await card("Page B")).not.toHaveAttribute("data-collapsed");
-    expect(await card("Page A")).not.toHaveAttribute("data-collapsed");
+    await screen.findByRole("button", { name: /^Next page/ });
+    expect(cardNames()).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Collapse Browser preview" })).toBeVisible();
   });
 
   it("names a page as its pane last reported it", async () => {
@@ -1287,7 +1299,8 @@ describe("Browser pages", () => {
     expect(within(await card("Fresh headline")).getByText("news.example")).toBeVisible();
   });
 
-  it("takes the desktop window's picture of each page by its own context", async () => {
+  it("takes the desktop window's picture of the page in front alone, by its own context", async () => {
+    const user = userEvent.setup();
     const capture = vi.fn(
       async (request: { readonly contextId: string }) =>
         `data:image/png;base64,${request.contextId === pageA ? "AAAA" : "BBBB"}`,
@@ -1300,16 +1313,19 @@ describe("Browser pages", () => {
       }),
     );
 
-    const first = await card("Page A");
-    const second = await card("Page B");
-    await waitFor(() =>
-      expect(first.querySelector("img")).toHaveAttribute("src", "data:image/png;base64,AAAA"),
-    );
-    await waitFor(() =>
-      expect(second.querySelector("img")).toHaveAttribute("src", "data:image/png;base64,BBBB"),
+    const pictureOf = async (title: string) => (await card(title)).querySelector("img");
+    await waitFor(async () =>
+      expect(await pictureOf("Page A")).toHaveAttribute("src", "data:image/png;base64,AAAA"),
     );
     expect(capture).toHaveBeenCalledWith({ contextId: pageA, threadId });
-    expect(capture).toHaveBeenCalledWith({ contextId: pageB, threadId });
+    expect(capture).not.toHaveBeenCalledWith({ contextId: pageB, threadId });
+    await nextPage(user, "1 of 2");
+    await waitFor(async () =>
+      expect(await pictureOf("Page B")).toHaveAttribute("src", "data:image/png;base64,BBBB"),
+    );
+    // Back in front, a page shows its last picture at once.
+    await nextPage(user, "2 of 2");
+    expect(await pictureOf("Page A")).toHaveAttribute("src", "data:image/png;base64,AAAA");
     // The window answered, so every read told the host to take no picture of its own.
     expect(browser.inspect.mock.calls.every(([input]) => input.freshPicture === false)).toBe(true);
   });
@@ -1352,9 +1368,7 @@ describe("Browser pages", () => {
     });
     render(view(browser.client, { pollIntervalMs: 20 }));
 
-    await waitFor(() =>
-      expect(cardNames()).toEqual(["Browser preview: Page A", "Browser preview: Page B"]),
-    );
+    await screen.findByRole("button", { name: /^Next page, . of 2/ });
     expect(failures).toBe(0);
   });
 
@@ -1375,12 +1389,10 @@ describe("Browser pages", () => {
     expect(cardNames()).toEqual(["Browser preview: Page A"]);
 
     pages[pageB] = { title: "Page B", url: "https://b.example/" };
-    await waitFor(() =>
-      expect(cardNames()).toEqual(["Browser preview: Page A", "Browser preview: Page B"]),
-    );
+    await screen.findByRole("button", { name: "Next page, 1 of 2 is in front" });
   });
 
-  it("docks the Browser cards in the pinned Environment column of its own pane, folded as they were, and leaves Computer Use floating", async () => {
+  it("docks the Browser cards in Environment's column of its own pane, folded as they were, and leaves Computer Use floating", async () => {
     const user = userEvent.setup();
     const pane = document.createElement("section");
     pane.className = "workspace-pane";
@@ -1400,6 +1412,7 @@ describe("Browser pages", () => {
       } as unknown as ComputerUseClient;
       render(view(browser.client, { computerUseClient: computerUse }), { container: panel });
 
+      await nextPage(user, "1 of 3");
       const floating = await card("Page A");
       expect(floating.closest(".thread-activity-pip-stack")).not.toBeNull();
       await user.click(within(floating).getByRole("button", { name: "Collapse Browser preview" }));
@@ -1408,29 +1421,19 @@ describe("Browser pages", () => {
         releases.push(holdEnvironmentPictureSlot(slot));
       });
       const docked = await within(slot).findByRole("group", { name: "Browser preview: Page A" });
+      // Still folded, still the page in front, and in one place only.
       expect(docked).toHaveAttribute("data-collapsed", "true");
-      await within(slot).findByRole("group", { name: "Browser preview: Page B" });
-      expect(within(slot).getByRole("group", { name: "Browser pages" })).toContainElement(docked);
-      // The thread's own card moves with them, and stands in one place only.
-      await within(slot).findByRole("group", { name: "Browser preview" });
-      expect(cardNames()).toEqual([
-        "Browser preview",
-        "Browser preview: Page A",
-        "Browser preview: Page B",
-      ]);
+      expect(cardNames()).toEqual(["Browser preview: Page A"]);
       expect(
         (await screen.findByRole("complementary", { name: "Thread activity preview" }))
           .parentElement,
       ).toHaveClass("thread-activity-pip-stack");
 
-      // A column pinned in another pane describes another thread.
+      // A column in another pane describes another thread.
       act(() => {
         releases.push(holdEnvironmentPictureSlot(otherSlot));
       });
-      expect((await card("Page B")).closest(".thread-activity-pip-stack")).not.toBeNull();
-      expect(
-        (await screen.findByRole("group", { name: "Browser preview" })).parentElement,
-      ).toHaveClass("thread-activity-pip-stack");
+      expect((await card("Page A")).closest(".thread-activity-pip-stack")).not.toBeNull();
       expect(otherSlot).toBeEmptyDOMElement();
       expect(slot).toBeEmptyDOMElement();
     } finally {
@@ -1442,8 +1445,7 @@ describe("Browser pages", () => {
     }
   });
 
-  it("stops a stack of two cards or more above the composer", async () => {
-    const user = userEvent.setup();
+  it("keeps the cards in the corner, clear of the composer, where its margin cannot hold them", async () => {
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
       this: Element,
     ) {
@@ -1454,46 +1456,40 @@ describe("Browser pages", () => {
       return new DOMRect(0, 0, 0, 0);
     });
     const browser = pagesBrowser({ pages: namedPages });
-    const { rerender } = render(
-      view(browser.client, { browserPages: [{ tabId: "tab-a", contextId: pageA }] }),
-    );
-    const clearance = () => {
-      const stack = document.querySelector<HTMLElement>(".thread-activity-pip-stack");
-      if (stack === null) throw new Error("The floating stack is not drawn.");
-      return stack.style.getPropertyValue("--thread-activity-pip-clearance");
-    };
+    render(view(browser.client));
 
     await card("Page A");
-    expect(clearance()).toBe("");
-
-    rerender(view(browser.client));
-    await card("Page B");
     // 100px of composer under the stack's column, and the gap kept above it.
     await waitFor(() => expect(clearance()).toBe("108px"));
+    expect(cardStack()).not.toHaveAttribute("data-at-foot");
+    // One card for all the pages, and still held above the composer.
+    expect(cardStack().children).toHaveLength(1);
+    expect(cardStack().matches(boundedStack())).toBe(true);
+  });
 
-    // A dismissed card leaves one, which stands as a single card always has.
-    await user.click(
-      within(await card("Page B")).getByRole("button", { name: "Dismiss Browser preview" }),
-    );
-    await waitFor(() => expect(clearance()).toBe(""));
-    act(() => restoreBrowserCard(threadId));
-    await card("Page B");
-    await waitFor(() => expect(clearance()).toBe("108px"));
+  it("stands the cards at the thread's foot where the margin beside the composer holds them, and Computer Use in the corner", async () => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      if (this.classList.contains("thread-activity-frame")) return new DOMRect(0, 0, 1400, 600);
+      if (this.classList.contains("thread-activity-pip-stack"))
+        return new DOMRect(1060, 0, 340, 300);
+      if (this.classList.contains("thread-composer")) return new DOMRect(400, 500, 600, 80);
+      return new DOMRect(0, 0, 0, 0);
+    });
+    const browser = pagesBrowser({ pages: namedPages });
+    const { rerender } = render(view(browser.client));
+    await card("Page A");
+    expect(cardStack()).toHaveAttribute("data-at-foot");
+    expect(cardStack().matches(boundedStack())).toBe(false);
 
-    // One Browser card under the Computer Use card is two cards as well.
+    // It asks for answers, so the stack it stands in stays in the corner.
     const computerUse = {
       list: vi.fn(async () => [computerSession(threadId, "running")]),
     } as unknown as ComputerUseClient;
-    rerender(view(browser.client, { browserPages: [{ tabId: "tab-a", contextId: pageA }] }));
-    await waitFor(() => expect(clearance()).toBe(""));
-    rerender(
-      view(browser.client, {
-        browserPages: [{ tabId: "tab-a", contextId: pageA }],
-        computerUseClient: computerUse,
-      }),
-    );
+    rerender(view(browser.client, { computerUseClient: computerUse }));
     await screen.findByRole("complementary", { name: "Thread activity preview" });
-    await waitFor(() => expect(clearance()).toBe("108px"));
+    await waitFor(() => expect(cardStack()).not.toHaveAttribute("data-at-foot"));
   });
 
   it("stops the stack above the cards that ask, which stand above the composer", async () => {
@@ -1522,18 +1518,32 @@ describe("Browser pages", () => {
       </ThreadActivityPictureInPicture>,
     );
 
-    await card("Page B");
+    await card("Page A");
     // The permission reaches 220px up from the frame's foot under the stack's
     // column, so the stack keeps the gap above it, not above the composer.
-    await waitFor(() =>
-      expect(
-        document
-          .querySelector<HTMLElement>(".thread-activity-pip-stack")
-          ?.style.getPropertyValue("--thread-activity-pip-clearance"),
-      ).toBe("228px"),
-    );
+    await waitFor(() => expect(clearance()).toBe("228px"));
   });
 });
+
+function cardStack(): HTMLElement {
+  const stack = document.querySelector<HTMLElement>(".thread-activity-pip-stack");
+  if (stack === null) throw new Error("The floating stack is not drawn.");
+  return stack;
+}
+
+/** What the stylesheet stops above the composer: the selector of the rule that reads the clearance. */
+function boundedStack(): string {
+  const css = readFileSync(resolve(import.meta.dirname, "thread-browser-cards.css"), "utf8");
+  const rule = /([^{}]+)\{[^{}]*max-height: calc\(100% - var\(--thread-activity-pip-clearance/.exec(
+    css.replace(/\/\*[\s\S]*?\*\//g, ""),
+  );
+  if (rule?.[1] === undefined) throw new Error("No rule reads the clearance.");
+  return rule[1].trim();
+}
+
+function clearance(): string {
+  return cardStack().style.getPropertyValue("--thread-activity-pip-clearance");
+}
 
 function deferred<T>() {
   let resolve!: (value: T) => void;

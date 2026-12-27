@@ -164,125 +164,21 @@
   margin: var(--oct-space-2) var(--oct-space-2) var(--oct-space-3) 0;
 }
 
-/* Environment beside a tool: the facts in one line, quiet as the page's other
-   second lines, on the title's own inset, with the pane's line under it. */
-.environment-line {
-  --environment-line-h: 36px;
+/* Beside a tool the unpinned card floats over the thread, which keeps its
+   width: at the pane's trailing edge, under its header, and no lower than what
+   stands at the thread's foot. */
+.workspace-pane__environment > .floating-environment[data-placement="over"] {
+  --workspace-tool-chrome: transparent;
 
-  container: environment-line / inline-size;
-  display: flex;
-  min-width: 0;
-  height: var(--environment-line-h);
-  align-items: center;
-  justify-content: flex-start;
-  gap: var(--oct-space-3);
-  padding: 0 var(--oct-space-5);
-  color: var(--oct-muted);
-  background: transparent;
-  border: 0;
-  border-bottom: 1px solid var(--octant-pane-line, var(--oct-hairline));
-  border-radius: 0;
-  font-family: var(--oct-font-display);
-  font-size: var(--oct-type-row-label);
-  font-weight: var(--oct-weight-regular);
-  text-align: start;
-  pointer-events: auto;
-}
-
-.environment-line:is(:hover, :active, [aria-expanded="true"]) {
-  color: var(--oct-fg);
-  background: transparent;
-}
-
-.environment-line:focus-visible {
-  outline-offset: -2px;
-}
-
-.environment-line > svg {
-  flex: none;
-}
-
-/* Its name is for assistive technology once the facts are in. */
-.environment-line__name:has(+ .environment-line__facts:not(:empty)) {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.environment-line__facts {
-  display: flex;
-  min-width: 0;
-  flex: 1 1 auto;
-  align-items: center;
-  gap: var(--oct-space-4);
-}
-
-.environment-line__fact {
-  display: inline-flex;
-  min-width: 0;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: var(--oct-icon-gap);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.environment-line__fact > svg {
-  flex: none;
-}
-
-/* A branch can be long: it gives way, and the figures after it do not. */
-.environment-line__fact:is([data-fact="branch"], [data-fact="folder"], [data-fact="computer"]) {
-  flex-shrink: 1;
-}
-
-.environment-line__value {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.environment-line__fact[data-fact="plan"] {
-  --composer-context-meter-ink: var(--oct-muted);
-
-  margin-inline-start: auto;
-}
-
-.environment-line__fact[data-tone="held"] {
-  --composer-context-meter-ink: var(--octant-warning-text);
-
-  color: var(--octant-warning-text);
-}
-
-/* A narrow pane keeps the branch and what waits on it. */
-@container environment-line (width < 560px) {
-  .environment-line__fact[data-fact="computer"] {
-    display: none;
-  }
-}
-
-@container environment-line (width < 440px) {
-  .environment-line__fact[data-fact="push"] {
-    display: none;
-  }
-}
-
-/* The line's card: over the thread, under the line, at the pane's trailing
-   edge, and no lower than what stands at the thread's foot. */
-.workspace-pane__environment > .floating-environment[data-placement="line"] {
   position: absolute;
   z-index: var(--oct-z-overlay);
-  top: calc(var(--oct-pane-header-h) + 36px + var(--oct-space-1));
+  top: calc(var(--oct-pane-header-h) + var(--oct-space-2));
   right: var(--oct-space-2);
   max-width: calc(100% - 2 * var(--oct-space-2));
   max-height: max(
     240px,
     calc(
-      100% - var(--oct-pane-header-h) - 36px - var(--oct-space-1) -
-        var(--octant-side-sheet-clearance, 0px)
+      100% - var(--oct-pane-header-h) - var(--oct-space-2) - var(--octant-side-sheet-clearance, 0px)
     )
   );
   grid-column: 1 / -1;
@@ -373,13 +269,19 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   flex: none;
 }
 
-/* The card's last row: what a person can add, then Pin and Close, the X on
-   the edge every row's last button ends on. */
-.floating-environment:is([data-placement="column"], [data-placement="line"]):not(
-    [data-pinned="true"]
-  )
-  > .floating-environment__body {
+/* The unpinned card's last row: what a person can add, or a draft's note.
+   With neither there is no row, and the body keeps its own room below. */
+.floating-environment__body:has(
+  + .floating-environment__foot
+    > :is([data-octant-environment-foot]:not(:empty), .floating-environment__note)
+) {
   padding-bottom: 0;
+}
+
+.floating-environment__foot:not(
+  :has(> :is([data-octant-environment-foot]:not(:empty), .floating-environment__note))
+) {
+  display: none;
 }
 
 .floating-environment__foot {
@@ -387,9 +289,7 @@ html[data-octant-increased-contrast="true"] .floating-environment {
   position: relative;
   flex: none;
   align-items: center;
-  gap: 2px;
-  padding-block: calc(var(--oct-space-3) / 2);
-  padding-inline: var(--oct-space-2) var(--floating-environment-action-inset);
+  padding: calc(var(--oct-space-3) / 2) var(--oct-space-2);
 }
 
 .floating-environment__foot::before {
@@ -419,10 +319,6 @@ html[data-octant-increased-contrast="true"] .floating-environment {
 
 .floating-environment__body > .floating-environment__note {
   padding-inline: var(--oct-space-4);
-}
-
-.floating-environment__foot > .floating-environment__note {
-  margin-inline-end: auto;
 }
 
 .floating-environment__foot

@@ -60,6 +60,8 @@ export function useComposerClearance(
     }
     measure();
     resize?.observe(layer);
+    // The live cards' stack grows wider with its second card.
+    resize?.observe(sheet);
     // A thread chosen while the sheet is open brings its own foot, and so
     // does a request; what changes inside the sheet never moves one.
     const mutations =

@@ -445,18 +445,22 @@ html[data-octant-desktop-window="true"]:not([data-octant-host-vibrancy="active"]
   min-height: 0;
 }
 
-/* One floating stack at the thread's trailing top corner so Computer Use
-   approvals and the live Browser picture-in-picture never overlap. */
+/* One floating stack on the thread's trailing edge, as far inside it as
+   Environment's card, so Computer Use approvals and the live Browser
+   picture-in-picture never overlap. */
 .thread-activity-pip-stack {
   position: absolute;
-  top: 16px;
-  right: 16px;
+  top: var(--oct-space-2);
+  right: var(--oct-space-2);
   z-index: 24;
   display: flex;
-  max-width: calc(100% - 32px);
+  max-width: calc(100% - 2 * var(--oct-space-2));
   flex-direction: column;
   align-items: flex-end;
   gap: var(--oct-space-2);
+  /* Beside Environment's card where that floats over the thread, as far as a
+     card's own width allows. */
+  margin-inline-end: clamp(0px, 100% - 304px, var(--octant-environment-over-width, 0px));
   pointer-events: none;
 }
 
@@ -659,8 +663,26 @@ html[data-octant-reduced-motion="true"] .thread-activity-pip__pulse[data-live="t
   align-items: center;
   justify-content: space-between;
   gap: var(--oct-space-1);
-  padding: var(--oct-space-1) var(--oct-space-1) var(--oct-space-1) var(--oct-space-2);
+  /* The page's icon starts and the X ends on the edges of Environment's rows. */
+  padding: var(--oct-space-1)
+    calc(var(--oct-space-4) - (var(--oct-rail-button-h) - var(--oct-icon-md)) / 2)
+    var(--oct-space-1) var(--oct-space-4);
   border-bottom: 1px solid var(--oct-hairline);
+}
+
+.thread-activity-pip__browser-header .thread-activity-pip__identity {
+  position: relative;
+  gap: var(--oct-space-2);
+  overflow: visible;
+}
+
+/* The page is live: a mark on its icon's corner, so the names line up. */
+.thread-activity-pip__browser-header .thread-activity-pip__pulse {
+  position: absolute;
+  z-index: 1;
+  bottom: 4px;
+  left: 12px;
+  box-shadow: 0 0 0 2px var(--octant-float);
 }
 
 .thread-activity-pip__browser-heading {
@@ -848,12 +870,6 @@ html[data-octant-reduced-motion="true"] .thread-activity-pip__pulse[data-live="t
 }
 
 @media (max-width: 720px) {
-  .thread-activity-pip-stack {
-    top: 8px;
-    right: 8px;
-    max-width: calc(100% - 16px);
-  }
-
   .thread-activity-pip {
     width: min(260px, 100%);
     border-radius: var(--oct-radius-sm);
@@ -1732,33 +1748,11 @@ strong {
 .workspace-pane > .workspace-pane__environment:has(> .floating-environment),
 .workspace-layer > .floating-environment {
   display: flex;
+  flex-direction: column;
   min-height: 0;
   min-width: 0;
   grid-row: 1 / -1;
   grid-column: 2;
-}
-
-/* Beside a tool Environment is one line under the header, over the thread and
-   as wide as it: a row of the pane, so the thread starts under it. Its card
-   opens over the thread (dock.css). */
-.workspace-pane:has(> .workspace-pane__environment > .environment-line:not([hidden])) {
-  grid-template-rows: auto auto minmax(0, 1fr);
-}
-
-.workspace-pane > .workspace-pane__environment:has(> .environment-line) {
-  display: contents;
-}
-
-.workspace-pane__environment > .environment-line {
-  grid-row: 2;
-  grid-column: 1 / -1;
-}
-
-/* A header of tools alone is laid over the pane and takes no row of it. */
-.workspace-pane__header[data-header-kind="tools"]
-  ~ .workspace-pane__environment
-  > .environment-line {
-  margin-top: var(--oct-pane-header-h);
 }
 
 /* The dedicated view borrows only its own place. The previous view stays

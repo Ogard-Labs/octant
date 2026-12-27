@@ -2,6 +2,7 @@ import type { CodeClient } from "@octant/client-runtime/code-client";
 import type { ThreadReadSync } from "../threads/threadReadSync";
 import type {
   CodeBootstrap,
+  CodeCheckoutIdentity,
   CodeCommand,
   CodeCommandResult,
   CodeEventFrame,
@@ -283,14 +284,26 @@ function providerRequestFromEvent(event: CodeOperationEvent): CodeProviderReques
   return undefined;
 }
 
+/** Whether the host looked at the first checkout after it looked at the second. */
+function observedLater(first: CodeCheckoutIdentity, second: CodeCheckoutIdentity): boolean {
+  return Date.parse(first.observedAt) > Date.parse(second.observedAt);
+}
+
+/**
+ * The open view over a newer read of the list. A restart leaves a checkout
+ * Waiting until the host sees it again, and either read can be the one that
+ * did: the later observation of the checkout stands.
+ */
 export function refreshActiveThreadView(
   current: CodeThreadView | undefined,
   next: CodeBootstrap,
 ): CodeThreadView | undefined {
   if (current === undefined) return current;
-  const checkout = next.checkouts.find(
+  const listed = next.checkouts.find(
     (candidate) => String(candidate.id) === String(current.checkout.id),
   );
+  const checkout =
+    listed === undefined || observedLater(current.checkout, listed) ? undefined : listed;
   const refreshedThread = next.threads.find(
     (candidate) => String(candidate.id) === String(current.thread.id),
   );
@@ -595,21 +608,31 @@ export function applyResult(
  * The open view of a thread whose controller reads the window's list rather
  * than its own. A row's or the palette's Archive and Restore answer the
  * window's controller, never this one, so the list it shares is where this
- * view learns of them. Only a newer record is laid on: this view's own command
- * answers, such as a model change, run ahead of the list until its next read.
+ * view learns of them, and of a checkout the host found again after a restart.
+ * Only what is newer is laid on: this view's own command answers, such as a
+ * model change, run ahead of the list until its next read.
  */
 export function withNewerListedThread(
   current: CodeThreadView | undefined,
   next: CodeBootstrap,
 ): CodeThreadView | undefined {
   if (current === undefined) return current;
-  const listed = next.threads.find(
-    (candidate) => String(candidate.id) === String(current.thread.id),
+  const thread = next.threads.find(
+    (candidate) =>
+      String(candidate.id) === String(current.thread.id) &&
+      Number(candidate.version) > Number(current.thread.version),
   );
-  if (listed === undefined || Number(listed.version) <= Number(current.thread.version)) {
-    return current;
-  }
-  return { ...current, thread: listed };
+  const checkout = next.checkouts.find(
+    (candidate) =>
+      String(candidate.id) === String(current.checkout.id) &&
+      observedLater(candidate, current.checkout),
+  );
+  if (thread === undefined && checkout === undefined) return current;
+  return {
+    ...current,
+    ...(thread === undefined ? {} : { thread }),
+    ...(checkout === undefined ? {} : { checkout }),
+  };
 }
 
 /**

@@ -5611,21 +5611,13 @@ function LaunchedShell(
   const dockOpen =
     dockVisible && dockAvailable && !(emptyDockDismissed && dockState.tabs.length === 0);
   const panelHeld = panelHeldBack;
+  // Hiding a panel that shows any page of the thread's Browser minimizes it.
+  const browserPagesInDock =
+    dockOpen && !panelHeld && dockShownTabs.some((tab) => tab.surface === "browser");
   // A Browser tab bound to one host-opened context (a link or a local server)
   // is not the thread's shared Browser, so it does not stand in for the agent's
   // session. The thread's own shared tab (`id === "browser"`) counts even after
   // a profile switch binds its replacement context id.
-  const sharedBrowserInDock =
-    dockOpen &&
-    !panelHeld &&
-    dockShownTabs.some(
-      (tab) =>
-        tab.surface === "browser" && (tab.id === "browser" || tab.browserContextId === undefined),
-    );
-  // Any page of the thread's Browser in the panel means the rest stand in its
-  // page row, so none of them needs a picture-in-picture card.
-  const browserPagesInDock =
-    dockOpen && !panelHeld && dockShownTabs.some((tab) => tab.surface === "browser");
   const sharedBrowserInBottomPanel =
     bottomPanelOpen &&
     activeBottomSurface?.id === "browser" &&
@@ -7391,39 +7383,21 @@ function LaunchedShell(
     selectDockTab(input.tabId);
   }
   /**
-   * Hides the Browser from the side panel without closing its tab or ending
-   * its session, and immediately restores the thread's live Browser PiP card.
+   * Hides the side panel without closing the Browser's tab or ending its
+   * session, and restores the thread's live Browser PiP card, which shows only
+   * while that panel is hidden.
    */
   function minimizeBrowserToPictureInPicture() {
     if (dockThread !== undefined) {
       restoreBrowserCard(dockThread.threadId);
     }
-    const otherTab = displayedDockState.tabs.find(
-      (tab) => tab.surface !== "browser" && tab.surface !== "environment",
-    );
-    if (otherTab === undefined) {
-      // Keep the floating Environment card open when it is beside the panel.
-      if (!isNarrow && displayedDockState.tabs.some((tab) => tab.surface === "environment")) {
-        setPanelAskedIn(undefined);
-        setPanelHeldBack(true);
-      } else {
-        closeDock();
-      }
-      return;
+    // Environment's card stays open beside the hidden panel.
+    if (!isNarrow && displayedDockState.tabs.some((tab) => tab.surface === "environment")) {
+      setPanelAskedIn(undefined);
+      setPanelHeldBack(true);
+    } else {
+      closeDock();
     }
-    if (displayedDockState.split !== undefined) {
-      const split = displayedDockState.split;
-      const nonBrowserSide =
-        displayedDockState.tabs.find(
-          (tab) =>
-            (tab.id === split.start || tab.id === split.end) &&
-            tab.surface !== "browser" &&
-            tab.surface !== "environment",
-        ) ?? otherTab;
-      showDockTabAlone(nonBrowserSide.id);
-      return;
-    }
-    selectDockTab(otherTab.id);
   }
   /**
    * Hides the Browser from the bottom panel without closing its tab or ending
@@ -8878,12 +8852,18 @@ function LaunchedShell(
   // are out of sight, and their tools and what was typed there stay.
   const dockPresentedOpen = dockDrawn && !controller.settingsOpen;
   const dockEnvironmentOpen = dockSplit.environmentTabId !== undefined;
+  // Whether the panel's own column shows, not Environment's card alone. It
+  // holds its thread's Browser as a tab whatever tool is in front, so the
+  // thread floats a picture-in-picture only while this is false.
+  const sidePanelShown =
+    dockDrawn &&
+    !panelHeld &&
+    !(dockEnvironmentOpen && (isNarrow || (dockSplit.toolTabIds.length === 0 && !emptyPanelAsked)));
   // Each thread's Browser pages for its picture-in-picture cards, without the
-  // thread whose Browser the panel shows now. The list keeps its identity
-  // while no page changes, so a tab choice or a split drag re-renders no
-  // thread pane.
+  // thread whose panel is on screen. The list keeps its identity while no page
+  // changes, so a tab choice or a split drag re-renders no thread pane.
   const keptThreadBrowserPages = useRef<ThreadBrowserPages>(undefined);
-  const browserPagesShown = dockDrawn && browserPagesInDock ? dockThreadKey : undefined;
+  const browserPagesShown = sidePanelShown ? dockThreadKey : undefined;
   const threadBrowserPages = useMemo(() => {
     const next = threadBrowserPagesOf(
       dockStatesByThread,
@@ -8895,10 +8875,7 @@ function LaunchedShell(
   }, [browserPagesShown, dockStatesByThread]);
   // An existing column can lend its space to inspection. A hidden panel
   // stays hidden, and inspection never opens a modal sheet.
-  const dockColumnOpen =
-    dockPresentedOpen &&
-    !panelHeld &&
-    !(dockEnvironmentOpen && (isNarrow || (dockSplit.toolTabIds.length === 0 && !emptyPanelAsked)));
+  const dockColumnOpen = sidePanelShown && !controller.settingsOpen;
   // Maximize covers the thread column and the bottom panel with the side panel
   // (maintainer decision, 2026-12-10). It belongs to the thread it was asked on
   // and is never stored: hiding the panel, choosing another thread or a reader,
@@ -12909,7 +12886,7 @@ function LaunchedShell(
   const codeDiffLayout = codeController.bootstrap?.settings.defaultDiffLayout;
   const browserToolThreadId =
     dockThreadId === undefined ||
-    !((dockDrawn && sharedBrowserInDock) || (bottomPanelDrawn && sharedBrowserInBottomPanel))
+    !(sidePanelShown || (bottomPanelDrawn && sharedBrowserInBottomPanel))
       ? undefined
       : String(dockThreadId);
 
@@ -13526,6 +13503,7 @@ function LaunchedShell(
                       {...(storedDockTabs === undefined ? {} : { storedDockTabs })}
                       dockPresentationWidth={dockPresentationWidth}
                       dockDrawn={dockDrawn}
+                      sidePanelShown={sidePanelShown}
                       dockReferences={dockReferences}
                       emptyPanelAsked={emptyPanelAsked}
                       panelHeld={panelHeld}

@@ -16,6 +16,7 @@ import {
   type OctantMode,
   type ProviderToolDefinition,
 } from "@octant/contracts";
+import { CANVAS_DESIGN_DOCUMENT_MAX_HEIGHT } from "@octant/contracts/canvas";
 import {
   decodeThreadFolderColour,
   decodeThreadFolderIcon,
@@ -79,12 +80,16 @@ const ALL_MODES: ReadonlyArray<OctantMode> = ["chat", "work", "code"];
 /** The most bytes one workflows answer may carry, measured on its whole encoded JSON. */
 export const MAX_WORKFLOWS_TOOL_ANSWER_BYTES = 32 * 1024;
 const MAX_PLAN_SUMMARY_CHARACTERS = 2_048;
-const MAX_HTML_BYTES = 256 * 1024;
+/** What an agent may write in one page, its embedded pictures aside. */
+export const MAX_HTML_BYTES = 256 * 1024;
+/** An `.html` file may also carry the pictures one visual keeps, as base64. */
+export const MAX_HTML_FILE_BYTES = 8 * 1024 * 1024;
 const MIN_HTML_WIDTH = 240;
 const MAX_HTML_WIDTH = 1_600;
 const DEFAULT_HTML_WIDTH = 728;
 const MIN_HTML_HEIGHT = 80;
-const MAX_HTML_HEIGHT = 2_000;
+/** The tallest page a preview measures, so its `contentHeight` is always accepted. */
+const MAX_HTML_HEIGHT = 20_000;
 const MAX_SEND_TO_USER_BYTES = 32 * 1024;
 const MAX_SUBMIT_OUTPUT_BYTES = 128 * 1024;
 
@@ -320,7 +325,7 @@ export const THEME_TOOL_HELP = [
 export const HTML_VISUAL_TOOL_DEFINITION: ProviderToolDefinition = {
   name: HTML_VISUAL_TOOL_NAME,
   description:
-    "Show interactive HTML above your reply. Preview first for PNG and contentHeight, then render a self-contained page with a title and height. Call help for themes, images and layout.",
+    "Show interactive HTML above your reply. Preview for PNGs and contentHeight, then render a self-contained page with title and height. Call help for scorecards, themes, images and layout.",
   inputSchema: {
     type: "object",
     properties: {
@@ -335,7 +340,7 @@ export const HTML_VISUAL_TOOL_DEFINITION: ProviderToolDefinition = {
         type: "array",
         maxItems: 8,
         items: { type: "string", maxLength: 512 },
-        description: "Preview only. Request approval for exact public HTTPS asset URLs.",
+        description: "Preview only. Ask for exact public HTTPS asset URLs.",
       },
     },
     required: ["operation"],
@@ -344,9 +349,12 @@ export const HTML_VISUAL_TOOL_DEFINITION: ProviderToolDefinition = {
 };
 
 export const HTML_VISUAL_TOOL_HELP = [
-  "preview { html or path, width? (240-1600, default 728; ~390 for mobile), appearance? (dark|light, default dark) }: renders self-contained HTML offline in Octant's themed headless previewer and returns PNG, measured contentHeight, console output, and overflow/layout warnings (Plan-safe). Inline styles and scripts. In Work and Code, Full access can use workspace image paths. Otherwise embed data URIs. Optional publicAssets lists exact public HTTPS files to request for one preview with approval. Keep the published page self-contained.",
-  "render { title, height (80-2000; pass contentHeight from preview), html or path }: displays the finished HTML visual live and interactive inline in this thread above your final reply, on the thread background (auto-sizing up to 12000px as tabs/controls toggle). Do not announce or restate its contents.",
+  "preview { html or path, width? (240-1600, default 728; ~390 for mobile), appearance? (dark|light, default dark) }: renders self-contained HTML offline in Octant's themed headless previewer and returns the page as PNGs from the top down, measured contentHeight, console output, and overflow/layout warnings (Plan-safe). Inline styles and scripts. Optional publicAssets lists exact public HTTPS files to request for one preview with approval. Keep the published page self-contained.",
+  `render { title, height (pass contentHeight from preview), html or path }: displays the finished HTML visual live and interactive inline in this thread above your final reply, on the thread background. It grows with its content up to ${String(CANVAS_DESIGN_DOCUMENT_MAX_HEIGHT)}px; put more than that behind tabs, filters or <details>. Do not announce or restate its contents.`,
+  "Pictures: in Work and Code, Full access can use workspace image paths in src and url(). Below it, have a short script write the page to an .html file with each picture as a base64 data URI in src or url(), then pass path. Shrink screenshots first: a page keeps up to 12 pictures, 3 MB each and 5 MB in all.",
   "Layout rules: leave html, body, and outer wrapper with no background color, outer card border, banner title, or side padding (Octant adds an overridable 8px html gutter for focus rings/shadows). Use fluid widths, give boxes needing a card surface 16px padding and var(--radius) corners, give charts fixed pixel heights, and never use vh units or height:100% on html/body.",
+  'Scorecard, for an assessment, audit or review of many items: put the whole result on one page, in this order. Two or three totals, now and after the plan. A bar per area with a mark at its target. The telling screenshots, each with a one-line caption. The plan as a table. Then every item in a table: its score, what holds it back, what to do. Color every score and verdict from low to high with <span class="oct-score oct-score--danger">4.5</span>, --warn, --info and --success. For a compact list, give each item one line under its area and the area\'s average instead: name, <span class="oct-change" style="--now:6.5;--after:9"></span> (0 to 10, a dot now and a ring after the plan), 6.5 → 9.0, then the verdict and one short action. Tag a row that rests on old or indirect evidence with an oct-badge. Add filter buttons past 20 rows, and preview at width 390 too. Your reply then gives the conclusion, how sure you are and any decision.',
+  "Ready-made classes that follow the theme: oct-metrics of oct-metric (oct-metric__label, oct-metric__value), oct-score, oct-change, oct-badge, oct-table inside oct-table-wrap, oct-grid, oct-card, oct-callout, oct-tabs.",
   "Injected :root theme CSS variables (both dark and light): --background, --foreground, --card, --card-foreground, --popover, --popover-foreground, --secondary, --secondary-foreground, --muted, --muted-foreground, --border, --ring, --primary, --primary-foreground, --accent, --accent-foreground, --accent-surface, --destructive, --destructive-foreground, --destructive-surface, --warning, --warning-foreground, --warning-surface, --success, --success-foreground, --success-surface, --info, --info-foreground, --info-surface, --code-background, --chart-1 to --chart-6, --radius, --font-sans, --font-mono (plus --oct-* tokens).",
 ].join("\n");
 
@@ -655,13 +663,22 @@ function hasViewportHeightUnit(lower: string): boolean {
   return false;
 }
 
+const EMBEDDED_PICTURE_DATA = /data:image\/(?:png|jpe?g|gif|webp);base64,[A-Za-z0-9+/]+={0,2}/gi;
+const EMBEDDED_DATA = /;base64,[A-Za-z0-9+/=]+/gi;
+
+/** The page's size without its embedded pictures, which have budgets of their own. */
+export function authoredHtmlBytes(html: string): number {
+  return textEncoder.encode(html.replace(EMBEDDED_PICTURE_DATA, "")).byteLength;
+}
+
 /**
  * Checks in linear time for common viewport-unit layout traps (`100vh` /
  * `height: 100%` on `html`/`body`) that cause resize loops in auto-sized
  * inline frames.
  */
 export function detectHtmlInlineLayoutIssues(html: string): ReadonlyArray<string> {
-  const lower = html.toLowerCase();
+  // Base64 is not CSS: a picture's bytes can spell a digit followed by "vh".
+  const lower = html.replace(EMBEDDED_DATA, "").toLowerCase();
   const issues: string[] = [];
   if (hasRootFullHeightRule(lower)) {
     issues.push("Avoid height: 100% on html or body; let content determine frame height.");
@@ -672,6 +689,10 @@ export function detectHtmlInlineLayoutIssues(html: string): ReadonlyArray<string
     );
   }
   return issues;
+}
+
+function tooTallForThread(height: number): string {
+  return `The page is ${String(height)}px tall and a thread shows the first ${String(CANVAS_DESIGN_DOCUMENT_MAX_HEIGHT)}px. Put some of it behind tabs, filters or <details>.`;
 }
 
 function ok(result: unknown): PlatformToolResult {
@@ -1297,8 +1318,11 @@ export const builtinHtmlVisualToolPlugin: PlatformToolPluginDefinition = {
           ...(rawPath === undefined ? {} : { path: rawPath }),
         });
         if (!source.ok) return fail(source.error, source.message);
-        if (textEncoder.encode(source.html).byteLength > MAX_HTML_BYTES) {
-          return fail("html-too-large", `HTML exceeds ${MAX_HTML_BYTES} bytes.`);
+        if (authoredHtmlBytes(source.html) > MAX_HTML_BYTES) {
+          return fail(
+            "html-too-large",
+            `HTML exceeds ${MAX_HTML_BYTES} bytes without its embedded pictures.`,
+          );
         }
         const page = {
           html: source.html,
@@ -1336,18 +1360,25 @@ export const builtinHtmlVisualToolPlugin: PlatformToolPluginDefinition = {
             return fail("preview-unavailable", preview.message);
           }
           const warnings = [...(preview.warnings ?? []), ...layoutIssues];
+          if (preview.contentHeight > CANVAS_DESIGN_DOCUMENT_MAX_HEIGHT) {
+            warnings.push(tooTallForThread(preview.contentHeight));
+          }
+          const images = preview.images ?? [];
           return {
             result: {
               status: "previewed",
               contentHeight: preview.contentHeight,
               width: preview.width,
               appearance: preview.appearance,
+              ...(images.length > 1
+                ? { pictures: `${String(images.length)}, from the top of the page down` }
+                : {}),
               ...(preview.consoleOutput !== undefined && preview.consoleOutput.length > 0
                 ? { consoleOutput: preview.consoleOutput }
                 : {}),
               ...(warnings.length > 0 ? { warnings } : {}),
             },
-            ...(preview.image === undefined ? {} : { images: [preview.image] }),
+            ...(images.length === 0 ? {} : { images }),
             isError: false,
           };
         }
@@ -1385,6 +1416,9 @@ export const builtinHtmlVisualToolPlugin: PlatformToolPluginDefinition = {
           height: fields.height,
           canvasId: rendered.canvasId,
           ...(rendered.versionId === undefined ? {} : { versionId: rendered.versionId }),
+          ...(fields.height > CANVAS_DESIGN_DOCUMENT_MAX_HEIGHT
+            ? { warnings: [tooTallForThread(fields.height)] }
+            : {}),
           note: "Shown inline above your final reply; do not announce or restate its contents.",
         });
       },
@@ -2098,7 +2132,7 @@ export const builtinThreadFoldersToolPlugin: PlatformToolPluginDefinition = {
             isError: true,
             result: {
               status: "refused",
-              message: "Agent folder proposals are turned off in Settings › Sidebar.",
+              message: "Agent folder proposals are turned off in Settings › Experimental.",
             },
           };
         }

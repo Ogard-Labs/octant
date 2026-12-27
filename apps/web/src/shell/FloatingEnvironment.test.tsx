@@ -7,11 +7,7 @@ import {
   nativeSurfaceEnvironmentCardRect,
   rectClearOfEnvironmentCard,
 } from "../browser/useNativeBrowserSurface";
-import {
-  PANE_TOOL_OPENED_EVENT,
-  setEnvironmentCardHost,
-  THREAD_MOVE_ASKED_EVENT,
-} from "./environmentCardHost";
+import { PANE_TOOL_OPENED_EVENT, setEnvironmentCardHost } from "./environmentCardHost";
 import { writeEnvironmentPinned } from "./environmentPinned";
 import { useEnvironmentPictureSlot } from "./environmentPictureSlot";
 import { EnvironmentPart } from "../environment/EnvironmentGroup";
@@ -64,42 +60,7 @@ describe("the floating Environment card", () => {
     }
   });
 
-  it("floats with no title bar: Pin and Close end the last row, after the panel's Add menu", async () => {
-    const user = userEvent.setup();
-    const host = document.createElement("div");
-    host.className = "workspace-pane__environment";
-    document.body.append(host);
-    act(() => setEnvironmentCardHost(host));
-    try {
-      render(
-        <FloatingEnvironment onClose={vi.fn()}>
-          <EnvironmentPart group="folder" label="Folder and Git">
-            <p>Checkout facts</p>
-          </EnvironmentPart>
-        </FloatingEnvironment>,
-      );
-      const card = within(host).getByRole("region", { name: "Environment" });
-      // Named for assistive technology; its own rows say what it is.
-      expect(within(card).getByRole("heading", { name: "Environment" })).toHaveClass(
-        "visually-hidden",
-      );
-      expect(card.querySelector(".floating-environment__controls")).toBeNull();
-      const foot = card.lastElementChild as HTMLElement;
-      expect(foot.firstElementChild).toHaveAttribute("data-octant-environment-foot");
-      const close = within(foot).getByRole("button", { name: "Close Environment" });
-      const pin = within(foot).getByRole("button", { name: "Pin Environment to thread" });
-      expect(foot.lastElementChild).toBe(close);
-      expect(within(card).getAllByRole("button", { name: "Close Environment" })).toHaveLength(1);
-      await user.tab();
-      expect(pin).toHaveFocus();
-      await user.tab();
-      expect(close).toHaveFocus();
-    } finally {
-      host.remove();
-    }
-  });
-
-  it("moves Pin and Close to a title bar when it is pinned as a column, and keeps the keyboard on Pin", async () => {
+  it("holds Pin and Close in its header at the top, pinned or not, and keeps the keyboard on Pin", async () => {
     const user = userEvent.setup();
     const host = document.createElement("div");
     host.className = "workspace-pane__environment";
@@ -108,24 +69,41 @@ describe("the floating Environment card", () => {
     try {
       render(
         <FloatingEnvironment note="Nothing starts until you send." onClose={vi.fn()}>
-          <p>Checkout facts</p>
+          <EnvironmentPart group="folder" label="Folder and Git">
+            <p>Checkout facts</p>
+          </EnvironmentPart>
         </FloatingEnvironment>,
       );
       const card = within(host).getByRole("region", { name: "Environment" });
-      expect(card.lastElementChild).toHaveTextContent("Nothing starts until you send.");
-      within(card).getByRole("button", { name: "Pin Environment to thread" }).focus();
-      await user.keyboard("{Enter}");
-      const bar = card.querySelector(".floating-environment__controls") as HTMLElement;
+      const bar = card.firstElementChild as HTMLElement;
       expect(within(bar).getByRole("heading", { name: "Environment" })).toBeVisible();
-      expect(within(bar).getByRole("button", { name: "Unpin Environment" })).toHaveFocus();
-      expect(within(bar).getByRole("button", { name: "Close Environment" })).toBeVisible();
-      // No foot: the Add menu ends the list there, and the note ends the body.
+      const close = within(bar).getByRole("button", { name: "Close Environment" });
+      const pin = within(bar).getByRole("button", { name: "Pin Environment to thread" });
+      expect(bar.lastElementChild).toBe(close);
+      expect(within(card).getAllByRole("button", { name: "Close Environment" })).toHaveLength(1);
+      // Unpinned, the last row is what the thread can be given, and a note.
+      const foot = card.lastElementChild as HTMLElement;
+      expect(foot.firstElementChild).toHaveAttribute("data-octant-environment-foot");
+      expect(foot).toHaveTextContent("Nothing starts until you send.");
+      expect(within(foot).queryAllByRole("button")).toHaveLength(0);
+      await user.tab();
+      expect(pin).toHaveFocus();
+      await user.tab();
+      expect(close).toHaveFocus();
+
+      // Pinned as a column nothing in the header moves, and the foot goes: the
+      // Add menu ends the list, and the note ends the body.
+      act(() => pin.focus());
+      await user.keyboard("{Enter}");
+      expect(within(bar).getByRole("button", { name: "Unpin Environment" })).toBe(pin);
+      expect(pin).toHaveFocus();
+      expect(within(bar).getByRole("button", { name: "Close Environment" })).toBe(close);
       expect(card.querySelector("[data-octant-environment-foot]")).toBeNull();
       expect(card.querySelector(".floating-environment__body")).toHaveTextContent(
         "Checkout factsNothing starts until you send.",
       );
       await user.keyboard("{Enter}");
-      expect(within(card).getByRole("button", { name: "Pin Environment to thread" })).toHaveFocus();
+      expect(within(bar).getByRole("button", { name: "Pin Environment to thread" })).toHaveFocus();
     } finally {
       host.remove();
     }
@@ -189,9 +167,7 @@ describe("the floating Environment card", () => {
       act(() => pin.focus());
       expect(pin).toHaveFocus();
       rerender(<FloatingEnvironment onClose={vi.fn()}>{content(false)}</FloatingEnvironment>);
-      await vi.waitFor(() =>
-        expect(host.querySelector(".floating-environment__foot")?.contains(pin)).toBe(true),
-      );
+      expect(within(host).getByText("Loading")).toBeVisible();
       expect(within(host).getByRole("button", { name: "Pin Environment to thread" })).toBe(pin);
       expect(pin).toHaveFocus();
     } finally {
@@ -560,16 +536,18 @@ describe("the floating Environment card", () => {
     }
   });
 
-  it("is one line beside a tool, which opens the card over the thread and folds it on Escape", async () => {
+  it("floats over the thread beside a tool, leaving focus where it was, until it is pinned", async () => {
     const user = userEvent.setup();
     const pane = document.createElement("section");
     pane.className = "workspace-pane";
+    const draft = document.createElement("textarea");
     const host = document.createElement("div");
     host.className = "workspace-pane__environment";
-    pane.append(host);
+    pane.append(draft, host);
     document.body.append(pane);
     vi.spyOn(pane, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 1100, 600));
     act(() => setEnvironmentCardHost(host));
+    draft.focus();
     const onClose = vi.fn();
     const onStand = vi.fn();
     try {
@@ -578,46 +556,68 @@ describe("the floating Environment card", () => {
           <button type="button">Checkout facts</button>
         </FloatingEnvironment>,
       );
-      const line = within(host).getByRole("button", { name: "Environment" });
-      expect(line).toHaveAttribute("aria-expanded", "false");
-      expect(within(host).queryByRole("region", { name: "Environment" })).toBeNull();
+      const card = within(host).getByRole("region", { name: "Environment" });
+      expect(card).toBeVisible();
+      expect(card).toHaveAttribute("data-placement", "over");
+      expect(draft).toHaveFocus();
       // The panel keeps its tool in view: nothing of its column is taken.
       expect(onStand).toHaveBeenLastCalledWith("apart");
+      // The thread's live cards stand beside it, out of the corner it takes.
+      const taken = () => pane.style.getPropertyValue("--octant-environment-over-width");
+      expect(taken()).toBe("328px");
 
-      await user.click(line);
-      const card = within(host).getByRole("region", { name: "Environment" });
-      expect(line).toHaveAttribute("aria-controls", card.id);
-      expect(card).toHaveAttribute("data-placement", "line");
-      within(card).getByRole("button", { name: "Checkout facts" }).focus();
-      await user.keyboard("{Escape}");
-      expect(card).not.toBeVisible();
-      expect(line).toHaveFocus();
-      expect(onClose).not.toHaveBeenCalled();
+      // A pin asks for the column by name, where the thread has room for one.
+      await user.click(within(card).getByRole("button", { name: "Pin Environment to thread" }));
+      expect(card).toHaveAttribute("data-placement", "column");
+      expect(card).toHaveAttribute("data-pinned", "true");
+      expect(taken()).toBe("");
+      await user.click(within(card).getByRole("button", { name: "Unpin Environment" }));
+      expect(card).toHaveAttribute("data-placement", "over");
 
-      // The move's controls stand in the card, so asking for them opens it; a
-      // tool opened in the pane under it folds it again.
-      act(() => {
-        window.dispatchEvent(new Event(THREAD_MOVE_ASKED_EVENT));
-      });
-      expect(card).toBeVisible();
+      // A tool one of its rows opens in the pane would open unseen under it.
       act(() => {
         window.dispatchEvent(new Event(PANE_TOOL_OPENED_EVENT));
       });
-      expect(card).not.toBeVisible();
-      expect(onClose).not.toHaveBeenCalled();
-
-      // A pin asks for the column by name, where the thread has room for one.
-      await user.click(line);
-      await user.click(within(card).getByRole("button", { name: "Pin Environment to thread" }));
-      expect(card).toHaveAttribute("data-placement", "column");
-      expect(within(host).queryByRole("button", { name: "Environment" })).toBeNull();
+      expect(onClose).toHaveBeenCalledOnce();
+      within(card).getByRole("button", { name: "Checkout facts" }).focus();
+      await user.keyboard("{Escape}");
+      expect(onClose).toHaveBeenCalledTimes(2);
     } finally {
       vi.restoreAllMocks();
       pane.remove();
     }
   });
 
-  it("offers the thread's Browser cards a place at its foot only while pinned as the pane's column", async () => {
+  it("floats over the thread beside a tool, pinned or not, where the thread has no column to spare", () => {
+    const pane = document.createElement("section");
+    pane.className = "workspace-pane";
+    const host = document.createElement("div");
+    host.className = "workspace-pane__environment";
+    pane.append(host);
+    document.body.append(pane);
+    vi.spyOn(pane, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 560, 600));
+    act(() => setEnvironmentCardHost(host));
+    act(() => writeEnvironmentPinned(true));
+    try {
+      render(
+        <FloatingEnvironment onClose={vi.fn()} tools="busy">
+          <p>Checkout facts</p>
+        </FloatingEnvironment>,
+      );
+      const card = within(host).getByRole("region", { name: "Environment" });
+      expect(card).toHaveAttribute("data-placement", "over");
+      expect(card).not.toHaveAttribute("data-pinned");
+      expect(within(card).getByRole("button", { name: "Unpin Environment" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+    } finally {
+      vi.restoreAllMocks();
+      pane.remove();
+    }
+  });
+
+  it("offers the thread's Browser cards a place at the foot of its column, pinned or not, and none as the pane's sheet", async () => {
     const user = userEvent.setup();
     const resized = new Set<() => void>();
     vi.stubGlobal(
@@ -661,14 +661,14 @@ describe("the floating Environment card", () => {
         </FloatingEnvironment>,
       );
       const card = within(host).getByRole("region", { name: "Environment" });
-      const place = () => card.querySelector<HTMLElement>(".floating-environment__pictures");
+      const place = () => host.querySelector<HTMLElement>(".floating-environment__pictures");
       expect(card).toHaveAttribute("data-placement", "column");
-      // Floating in the column, the card is not where the cards dock.
-      expect(place()).toBeNull();
-      expect(offered).toBeNull();
+      // Under the unpinned card, as wide as it is.
+      expect(place()?.previousElementSibling).toBe(card);
+      expect(place()?.style.width).toBe(card.style.width);
+      expect(offered).toBe(place());
 
       await user.click(within(card).getByRole("button", { name: "Pin Environment to thread" }));
-      expect(place()).not.toBeNull();
       expect(offered).toBe(place());
       // Under the sections, so it stays in view while they scroll.
       expect(card.lastElementChild).toBe(place());

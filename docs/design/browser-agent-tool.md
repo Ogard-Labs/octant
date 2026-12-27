@@ -233,12 +233,11 @@ the page, the workspace, or the person is reached.
   rationale for one recording per call are in
   [Browser captures: Recordings](browser-captures.md#recordings).
 - **The person keeps their picture.** While a thread has a live Browser session
-  and that thread's Browser tab is out of sight (the side panel is closed,
-  another tab is in front, or the Browser was minimized), a compact floating
-  picture-in-picture card sits at the trailing top corner of the thread pane
+  and its side panel is hidden, a compact
+  picture-in-picture card stands on the trailing edge of the thread pane
   (stacked cleanly beneath any Computer Use card so the two never overlap). The
   card requests live snapshots only while it is visible and expanded—polling no
-  pictures when the Browser tab is already on screen, when the card is collapsed
+  pictures when the side panel is on screen, when the card is collapsed
   to its compact pill, or after it is dismissed. In the desktop app it prefers a
   display-only native preview from the window's own view and otherwise reads the
   host's peek, which runs right after an agent action that took no picture (at
@@ -249,12 +248,14 @@ the page, the workspace, or the person is reached.
   card for the current session without stopping or closing the Browser session,
   and choosing **Minimize to picture-in-picture** from the Browser tab, or
   hiding a side panel that shows the Browser, brings it
-  back expanded immediately. The Browser's other pages have cards of their own
-  beside it, and the cards dock in a pinned Environment column
+  back expanded immediately. The Browser's other pages wait behind it, a press
+  away, and the card stands at the foot of Environment's column while that is open
+
   ([Browser picture-in-picture and minimize](workspace.md#tool-lifecycles)). A
   person's own action from the Browser pane or a
   paired device still brings a picture back, because a headless page is seen
   only as one, and so does opening a page in the thread-less Project browser.
+
 - A preview's picture of the same page (same address and title) keeps the
   observation revision, so an agent's next action that names the revision its
   last action returned still runs while a preview is open.

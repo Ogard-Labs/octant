@@ -750,9 +750,11 @@ navigation reads ([routes](host-reads-and-commands.md#sidebar-navigation-reads))
 Work bootstrap still validates Project roots, while
 the Work navigation read uses only active Work Project and thread projections plus
 in-process runtime state. Code bootstrap still observes waiting checkouts on the filesystem so a restart can
-recover them; available and unavailable checkouts are not re-probed, and the
-sidebar timer never walks the checkout tree. Hidden windows pause refreshes
-so background ticks do not contend with the next interaction.
+recover them, and so does the phone's thread list. Reading one thread does not. A window's bootstrap can be older
+than its access to the Project, so the window asks for one more when a thread opens on a checkout that still waits.
+Between two reads of one checkout the window keeps the later observation. Available and unavailable checkouts are
+not re-probed, and the sidebar timer never walks the checkout tree.
+Hidden windows pause refreshes so background ticks do not contend with the next interaction.
 
 ### Reply detail in the thread in front
 
@@ -1288,6 +1290,16 @@ Saved folders, memberships, rules and the two choices stay on disk.
 - **Non-destructive management:** Moving a thread into or out of a folder never
   changes its status, Project, branch, or worktree. Deleting a folder returns
   its threads to unfiled (_Not in a folder_) and never deletes threads.
+- **On the phone:** The person's own paired phone reads the folders, files
+  threads and changes folders on the computers that keep them. The host
+  journals each change as that device's and answers no other paired device:
+  folder names and what is in them are the person's own. A folder rule is set at
+  the computer, which refuses one from any device. Agent proposals and their
+  undo stay there too. A computer keeps one
+  list of folders for Chat and Work and one for Code, and the phone lists every
+  thread from every computer, so it shows folders of one name as one. Filing a
+  thread where its computer's list has no such folder makes one with the same
+  name, icon and colour ([Mobile maturity](mobile-maturity.md)).
 - **Approval-gated agent organization:** When both **Thread folders** and **Let
   agents propose folders** are enabled, agents gain read-only `organize_threads`
   and proposal-only `file_threads`. Proposals never mutate folders until the
@@ -3433,31 +3445,38 @@ Tests, Debugger, Environment, Routines, and Subagents—live in
 [Workspace tool lifecycles](workspace-tool-lifecycles.md).
 
 **Browser picture-in-picture and minimize.** While a thread owns a live Browser
-session and its shared Browser tab is not on screen (the side panel or bottom
-panel is closed, held back, or showing another tool, and no workspace pane shows
-that thread's Browser), the thread displays a floating Browser
-picture-in-picture card stacked with any Computer Use activity overlay at the
-trailing top corner. A page that failed to load or shows nothing (a blank
-page) floats no card: it floated as an empty white card, white in dark too,
+page and its side panel is hidden (closed or held back, and no pane or bottom
+panel shows that thread's Browser), the thread shows that page in a small live
+card. An open side panel floats none, whatever tool is in front: the Browser is
+a tab there, and a card over the thread took room where there is least of it
+(maintainer request, 2026-12-27). A page that failed to load or shows nothing (a blank
+page) has no card: it floated as an empty white card, white in dark too,
 over the controls under it, while the Browser tab itself says what went wrong.
-Opening the card restores that thread's existing Browser
+Opening the card restores that page's existing Browser
 tab in the side panel without creating or rebinding authority; collapsing folds
-it to a compact pill and stops screenshot polling; dismissing hides the card for
+it to a compact pill and stops screenshot polling; dismissing hides it for
 that session without ending the Browser session. From an open Browser tab's
-menu in the side panel or bottom panel, **Minimize to picture-in-picture** hides
-the Browser without closing its session (switching to another open tool tab when
-one exists, or hiding the panel when Browser is the only tool) and clears any
-prior dismissal or collapse so the live picture-in-picture card appears
-immediately ([Browser for agents: Results](browser-agent-tool.md#results)).
+menu in the side panel, **Minimize to picture-in-picture** hides the panel, its
+other tools with it, without closing the Browser's session, and clears any
+prior dismissal or collapse so the live card appears
+immediately ([Browser for agents: Results](browser-agent-tool.md#results)). The
+bottom panel's Browser tab offers it while the side panel is hidden.
 
-**Every page has a card.** The Browser's other pages in the side panel each
-live in a context of their own, and each has a card of its own while the side
-panel shows none of that thread's Browser pages: the panel is closed, held
-back or showing another tool. The thread's own card comes first and the pages
-follow in the order of the page row, each named for its page. A page still
-waiting for an address has nothing to show and no card; a page that failed to
-load or is blank has none either, as the thread's own has none. The window
-takes no picture of it meanwhile, and the host is asked to look at it again
+**Several pages share one card.** The Browser's other pages in the side panel
+each live in a context of their own. One page is in front, and the others wait
+behind it as the edges of one card, or of two where there are more. Its header
+says which page this is, as "1/3", and a press there brings the next one
+forward, round in the order of the page row, the thread's own first; the
+keyboard's focus goes along. The page of the thread's session, the one an agent
+works in, is in front until the person chooses another, and again when a new
+session starts. Collapsing folds them all to one pill, which counts the rest,
+and dismissing takes them all away; a page that gets something to show
+later has its card. Why: a card each, one under another, took the thread's whole
+side for three pages (maintainer request, 2026-12-27).
+
+A page still waiting for an address has nothing to show and no card; a page that
+failed to load or is blank has none either, as the thread's own has none. The
+window takes no picture of it meanwhile, and the host is asked to look at it again
 every few seconds, as the thread's own read keeps asking: a page the person
 drives records no action, so only a look tells the host where it went. Its
 card comes when it has something to show. A failed action ends nothing: the
@@ -3469,34 +3488,43 @@ one of those pages is shown once, by that page's card, and by none while that
 Browser is on screen in a pane or the bottom panel. Opening a card brings that
 page to the front of the Browser in the side panel; from a pane of a split
 that is not the focused one it focuses that pane first, as the pane's own
-buttons do, because the panel describes the focused pane's thread. Collapsing
-and dismissing act on that card alone. Hiding a side panel that shows the
-Browser (its toggle, its close, or the terminal's toggle while the Browser is
-beside it) minimizes the Browser as its menu does: every page's card shows, a
-dismissed one included. Hiding a panel that shows another tool hides no page
-and brings no card back. Why: with the panel collapsed the pages ran on with
-no sign of them in the thread, and a card dismissed once stayed away for the
-life of the page (maintainer request, 2026-12-20).
+buttons do, because the panel describes the focused pane's thread. Hiding a side
+panel that shows the Browser (its toggle, its close, or the terminal's toggle
+while the Browser is beside it) minimizes the Browser as its menu does: the card
+shows, a dismissed one included. Hiding a panel that shows another tool shows
+the card too, but brings no dismissed one back. Why: with the panel collapsed the
+pages ran on with no sign of them in the thread, and a card dismissed once stayed
+away for the life of the page (maintainer request, 2026-12-20).
 
-The cards float as one stack at the thread's trailing top corner, with the
-Computer Use card when there is one. A stack of two cards or more ends above
-the composer, and above the cards that ask over it, folded or open, and scrolls, so nothing
-lies over what the person is typing or answering: ending above the composer
-alone, the cards lay on a permission's answers wherever the thread's column
-reached under the stack, as in a narrower window. A single card stands as it
-always has. The stack draws no scrollbar: it is a
-float that takes no press of its own, so a thumb there could not be dragged,
+**The card keeps one place.** It stands at the foot of the thread's trailing
+edge, as wide as Environment's card and on its edges, with the page's icon, its
+name and the X in line with Environment's rows
+(maintainer request, 2026-12-27). Where Environment stands beside the thread,
+pinned or not, the card is at the foot of Environment's own column
+([Environment](workspace-presentation.md#right-dock-and-bottom-panel)); a column in
+another pane describes another thread and takes none. Without Environment it
+stands in the margin beside the composer, so opening or closing Environment
+does not move it. Where the thread leaves no such margin, the card is smaller
+and stands in the top corner, over what has scrolled furthest from the
+composer. A card keeps its fold and its page when it moves between
+the two.
+
+The Computer Use card asks for answers, so it always floats, in the top corner
+of the thread, and a Browser card that floats at the same time stands under it.
+In the corner the Browser card, alone or under that one, ends above the
+composer, and above the cards that ask over it, folded or open, and scrolls, so
+nothing lies over what the person is typing or answering, in a short window
+either: ending above the composer alone, the cards lay on a permission's answers
+wherever the thread's column reached under the stack, as in a narrower window. The stack draws no scrollbar:
+it is a float that takes no press of its own, so a thumb there could not be dragged,
 and it would stand beside the thread's. It scrolls under the wheel, a swipe
-and the keyboard's focus. Where the Environment is pinned as a
-column of the thread's own pane, the Browser cards stand at its foot instead
-([Environment](workspace-presentation.md#right-dock-and-bottom-panel)), and
-only the Computer Use card floats; a column pinned in another pane describes
-another thread and takes none. A card keeps its fold when it moves between
-the two. In the desktop app each expanded card takes its own picture from the
-window's view of its page, about every three seconds; elsewhere the page
-cards share the host's pictures, about one a second between those that are
-open, beside the thread's own card, which keeps the pace it has always had. A
-card that is folded or dismissed takes none. The page cards and their docking load with a
+and the keyboard's focus. Where Environment floats over the thread, the
+stack stands beside its card as far as the thread's width allows.
+
+In the desktop app the card in front takes its picture from the
+window's view of its page, about every three seconds; elsewhere the host takes
+one about every second. A page behind it, folded or dismissed takes none. The
+other pages, the stack and its docking load with a
 thread's first Browser card, and a window that cannot load them keeps the
 thread's own card floating alone.
 

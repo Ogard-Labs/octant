@@ -5,6 +5,7 @@ import {
   SHELL_SETTINGS_PATH,
   ShellCommandResult,
   ShellSettingsReading,
+  type ShellSettings,
 } from "@octant/contracts";
 import { Schema } from "effect";
 import { MobileInboxFailure, type MobileRemoteTransport } from "./mobileInboxClient";
@@ -51,6 +52,28 @@ export async function readMobileThreadViews(
   transport: MobileRemoteTransport,
 ): Promise<MobileThreadViews> {
   return (await readSettings(transport)).views;
+}
+
+/** Changes only what is named, and answers with the settings the computer then holds. */
+export async function changeMobileHostSettings(
+  transport: MobileRemoteTransport,
+  change: Partial<ShellSettings>,
+): Promise<ShellSettings> {
+  const current = await readSettings(transport);
+  const response = await transport.authenticatedFetch({
+    method: "POST",
+    path: SHELL_SETTINGS_PATH,
+    contentType: "application/json",
+    body: JSON.stringify({
+      expectedVersion: current.version,
+      settings: { ...current.original, ...change },
+    }),
+  });
+  const result = await settingsAnswer(response, decodeHostAnswer(ShellCommandResult));
+  if (result.kind !== "settings-replaced" || result.version <= current.version) {
+    throw new MobileInboxFailure("incompatible", "This computer did not confirm the change.");
+  }
+  return result.settings;
 }
 
 const decodeViews = Schema.decodeUnknownSync(MobileThreadViews, { onExcessProperty: "error" });

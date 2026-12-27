@@ -6091,17 +6091,10 @@ describe("App", () => {
       const openEnvironmentCard = async () => {
         const existing = screen.queryByRole("region", { name: "Environment" });
         if (existing !== null) return existing;
-        // Beside an open tool Environment is one line, and the line opens the card.
-        const findLine = () =>
-          screen.queryByRole("button", { name: /^Environment/, expanded: false });
-        if (findLine() === null) {
-          const buttons = await screen.findAllByRole("button", { name: "Environment" });
-          const target = buttons[0];
-          if (target === undefined) throw new Error("Expected Environment button");
-          await user.click(target);
-        }
-        const line = findLine();
-        if (line !== null) await user.click(line);
+        const buttons = await screen.findAllByRole("button", { name: "Environment" });
+        const target = buttons[0];
+        if (target === undefined) throw new Error("Expected Environment button");
+        await user.click(target);
         return await screen.findByRole("region", { name: "Environment" });
       };
       if (openedFrom === "Environment") {

@@ -5,9 +5,12 @@ import {
   decodeThreadFolderRelatedSuggestionsRequest,
   decodeThreadFolderRulePreviewRequest,
   decodeThreadFolderUndoRequest,
+  type ThreadFolderCommand,
 } from "@octant/contracts/thread-folders";
 import { Schema } from "effect";
-import { authenticateRouteWindowId } from "../principalRouteContext";
+import { principalActsAsHostPerson } from "../clientPrincipal";
+import { eventActorForPrincipal } from "../principalEventActor";
+import { authenticateRoutePrincipal } from "../principalRouteContext";
 import { isAllowedRendererOrigin, isLoopbackHostname } from "../shellRoutes";
 import { WindowAuthorityError, type WindowAuthorityStore } from "../windowAuthorityStore";
 import { ThreadFolderServiceError, type ThreadFolderServiceApi } from "./threadFolderService";
@@ -16,6 +19,11 @@ const METHODS = "GET, POST, OPTIONS";
 const HEADERS = "content-type, x-octant-window-capability";
 const isMode = Schema.is(OctantMode);
 
+/** A rule files threads the person never touched, so no device sets one. */
+const setsFolderRule = (command: ThreadFolderCommand): boolean =>
+  command.kind === "save-folder-rule" ||
+  (command.kind === "create-folder" && command.rule !== undefined);
+
 export interface ThreadFolderRouteDependencies {
   readonly service: ThreadFolderServiceApi;
   readonly windowAuthorityStore: WindowAuthorityStore;
@@ -23,6 +31,13 @@ export interface ThreadFolderRouteDependencies {
   readonly allowedRendererHttpOrigin?: string | null;
 }
 
+/**
+ * The person's sidebar folders. A window on this computer and a device its
+ * own person paired are that person. Every other caller is refused, a read
+ * included: a folder's name is the person's own words. The private listener
+ * forwards the list and its commands alone, so rule previews, proposals and
+ * undo stay with this computer's windows.
+ */
 export function createThreadFolderRouteHandler(dependencies: ThreadFolderRouteDependencies) {
   const now = dependencies.now ?? Date.now;
   const allowedHttpOrigin = dependencies.allowedRendererHttpOrigin;
@@ -62,9 +77,9 @@ export function createThreadFolderRouteHandler(dependencies: ThreadFolderRouteDe
       return new Response(null, { status: 204, headers: corsHeaders(origin, allowedHttpOrigin) });
     }
 
-    let windowId;
+    let caller;
     try {
-      windowId = authenticateRouteWindowId({
+      caller = authenticateRoutePrincipal({
         request,
         store: dependencies.windowAuthorityStore,
         now: now(),
@@ -78,6 +93,16 @@ export function createThreadFolderRouteHandler(dependencies: ThreadFolderRouteDe
         category,
         "Thread folder request is unauthorized.",
         category === "invalid" ? 400 : 401,
+        origin,
+        allowedHttpOrigin,
+      );
+    }
+    const { principal, scopeId: windowId } = caller;
+    if (!principalActsAsHostPerson(principal)) {
+      return failure(
+        "unauthorized",
+        "Thread folders can be seen and changed only by you, from a window on this computer or a device you paired.",
+        403,
         origin,
         allowedHttpOrigin,
       );
@@ -170,7 +195,21 @@ export function createThreadFolderRouteHandler(dependencies: ThreadFolderRouteDe
             allowedHttpOrigin,
           );
         }
-        return json(dependencies.service.execute(command), 200, origin, allowedHttpOrigin);
+        if (principal.kind === "remote-device" && setsFolderRule(command)) {
+          return failure(
+            "unauthorized",
+            "Folder rules are set at the computer that keeps the folders.",
+            403,
+            origin,
+            allowedHttpOrigin,
+          );
+        }
+        return json(
+          dependencies.service.execute(command, eventActorForPrincipal(principal)),
+          200,
+          origin,
+          allowedHttpOrigin,
+        );
       }
 
       if (url.pathname === "/api/thread-folders/rule-preview") {

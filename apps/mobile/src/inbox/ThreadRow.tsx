@@ -37,6 +37,8 @@ import { PromoteScratchProjectSheet } from "./PromoteScratchProjectSheet";
 import { useProjectIcon } from "./projectIcons";
 import { threadRowActions } from "./threadRowActions";
 import { ThreadRowActionsSheet } from "./ThreadRowActionsSheet";
+import { MoveToFolderSheet } from "./MoveToFolderSheet";
+import { useThreadFolders } from "./useThreadFolders";
 import { ThreadRowMenu, type ThreadRowMenuProps } from "./ThreadRowMenu";
 import { ThreadRowSwipe, type SwipeAction } from "./ThreadRowSwipe";
 import { useMinute } from "./useMinute";
@@ -162,6 +164,8 @@ export const ThreadRow = memo(function ThreadRow(props: {
     refresh,
   } = useMobileThreadActions();
   const [promoteOpen, setPromoteOpen] = useState(false);
+  const [filing, setFiling] = useState(false);
+  const canFile = useThreadFolders().canFile(row);
   const transport = transportFor(row.hostId);
   const project = showProject ? projectName(row) : undefined;
   const scratchProject =
@@ -555,6 +559,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
       <Menu
         onSelect={props.onSelect === undefined ? undefined : () => props.onSelect?.(row)}
         onChanged={changed}
+        onMoveToFolder={canFile ? () => setFiling(true) : undefined}
         onPromoteScratch={canPromoteScratch ? () => setPromoteOpen(true) : undefined}
         row={row}
         transport={transport}
@@ -779,6 +784,7 @@ export const ThreadRow = memo(function ThreadRow(props: {
           transport={transport}
         />
       ) : null}
+      {filing ? <MoveToFolderSheet onClose={() => setFiling(false)} rows={[row]} /> : null}
       {canPromoteScratch && scratchProject !== undefined && transport !== undefined ? (
         <PromoteScratchProjectSheet
           expectedVersion={scratchProject.version}

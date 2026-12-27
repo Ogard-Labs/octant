@@ -357,7 +357,7 @@ describe("RightUtilityDock beside the Environment card", () => {
       );
       const { container, rerender } = render(view(true));
       const handle = screen.getByRole("separator", { name: "Resize utility dock" });
-      // One line under the thread's header asks for no width.
+      // Floating over the thread it asks for no width.
       expect(handle).toHaveAttribute("aria-valuemax", "635");
       act(() => writeEnvironmentPinned(true));
       expect(handle).toHaveAttribute("aria-valuemax", "450");
@@ -484,7 +484,7 @@ describe("RightUtilityDock beside the Environment card", () => {
     }
   });
 
-  it("uses empty tool space first, then stands as one line beside a tool and never covers it", async () => {
+  it("uses empty tool space first, then floats over the thread beside a tool and never covers it", async () => {
     const user = userEvent.setup();
     const { host, width, release } = threadPane();
     width.mockReturnValue(new DOMRect(0, 0, 900, 640));
@@ -508,25 +508,20 @@ describe("RightUtilityDock beside the Environment card", () => {
       expect(dock.contains(inspector())).toBe(true);
       expect(inspector()).toHaveAttribute("data-placement", "tools");
       rerender(view(true, true));
-      const line = () => within(host).getByRole("button", { name: "Environment" });
-      expect(line()).toHaveAttribute("aria-expanded", "false");
-      expect(screen.queryByRole("region", { name: "Environment" })).toBeNull();
+      expect(host.contains(inspector())).toBe(true);
+      expect(inspector()).toHaveAttribute("data-placement", "over");
       const page = screen.getByLabelText("Running page");
       await user.type(page, " input");
       rerender(view(true, false));
-      expect(within(host).queryByRole("button", { name: "Environment" })).toBeNull();
+      expect(screen.queryByRole("region", { name: "Environment" })).toBeNull();
       // Also where the thread has no column to spare: the tool stays in view.
       width.mockReturnValue(new DOMRect(0, 0, 560, 640));
       rerender(view(true, true));
       expect(page).toBeVisible();
       expect(page).toHaveFocus();
-      await user.click(line());
       expect(host.contains(inspector())).toBe(true);
-      expect(page).toBeVisible();
-      await user.click(within(inspector()).getByRole("button", { name: "Close details" }));
-      expect(onCloseTab).not.toHaveBeenCalled();
-      expect(line()).toHaveFocus();
-      expect(screen.queryByRole("region", { name: "Environment" })).toBeNull();
+      await user.click(within(inspector()).getByRole("button", { name: "Close Environment" }));
+      expect(onCloseTab).toHaveBeenCalledWith("environment");
       rerender(view(true, false));
       expect(screen.getByLabelText("Running page")).toBe(page);
       expect(page).toHaveValue("Initial input");

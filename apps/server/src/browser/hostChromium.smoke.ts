@@ -38,7 +38,7 @@ if (preview?.kind !== "rendered") {
   throw new Error(`Failed to render the ${mode} preview (${reason}).`);
 }
 assert.ok(preview.consoleOutput.includes("log: Preview 390"));
-assert.equal(Buffer.from(preview.png).readUInt32BE(16), 390);
+assert.equal(Buffer.from(preview.pngs[0] ?? []).readUInt32BE(16), 390);
 assert.equal(await chromium.resolve(), driver.executable);
 console.log(`Passed ${mode} preview using the staged driver and its pinned shell.`);
 

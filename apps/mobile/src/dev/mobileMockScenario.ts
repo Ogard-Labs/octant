@@ -59,6 +59,7 @@ import { createMockThreadMoves } from "./mobileMockMove";
 import { createMockThreadSharing } from "./mobileMockThreadSharing";
 import { createMockGoals } from "./mobileMockGoals";
 import { createMockSideChats } from "./mobileMockSideChats";
+import { createMockThreadFolders } from "./mobileMockThreadFolders";
 import { sampleClock, type SampleClock } from "./sampleClock";
 import {
   resolveMobileMockScenario,
@@ -1583,9 +1584,14 @@ function createMockTransport(input: {
   });
 
   let shellSettings: ShellSettingsReading = {
-    settings: { ...defaultShellSettings(), ...mockReplyDetail() },
+    settings: { ...defaultShellSettings(), ...mockReplyDetail(), threadFoldersEnabled: true },
     version: decodeAggregateVersion(1),
   };
+  const answerFolders = createMockThreadFolders({
+    clock,
+    on: () => shellSettings.settings.threadFoldersEnabled,
+    filed: { work: WORK_THREAD_ID, code: CODE_THREAD_ID },
+  });
 
   return {
     hostId: input.hostId,
@@ -2651,6 +2657,8 @@ function createMockTransport(input: {
         };
         return mockJsonResponse({ kind: "settings-replaced", ...shellSettings });
       }
+      const folderAnswer = answerFolders(request);
+      if (folderAnswer !== undefined) return folderAnswer;
       const goalAnswer = goals.answer(request);
       if (goalAnswer !== undefined) return goalAnswer;
       if (request.method === "POST" && request.path === "/api/side-chats/commands") {

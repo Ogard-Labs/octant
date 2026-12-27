@@ -709,11 +709,23 @@ classes.
   it only while one does.
 - **Launch.** As a terminal is confined: the checkout writable, programs and
   child processes allowed, the server's install readable, and its private
-  cache as for `static`. The environment holds only `HOME` and `TMPDIR` (the
+  cache as for `static`. The environment holds `HOME` and `TMPDIR` (the
   cache), a minimal `PATH`, and the proxy variables below. The declaration has
   no field for toolchain roots yet, so a server reads the system folders a
   terminal's launch reads and nothing under the home folder; a toolchain
   installed there is out of reach until such a field exists.
+- **Swift on macOS.** Only the built-in Swift preset requests
+  [in-process SourceKit](https://github.com/swiftlang/sourcekit-lsp/blob/main/Contributor%20Documentation/Using%20a%20Local%20Build%20of%20SourceKit.md#sourcekit-modes-on-macos)
+  with `SOURCEKIT_LSP_RUN_SOURCEKITD_IN_PROCESS=1`. The default XPC lookup
+  fails under Seatbelt and can abort the server on its first Swift request.
+  [Swift 6.4](https://github.com/swiftlang/sourcekit-lsp/blob/release/6.4.2/Sources/ToolchainRegistry/Toolchain.swift#L363-L386)
+  ignores that switch and prefers the XPC library. When the in-process library
+  is installed, the host sets `SOURCEKIT_TOOLCHAIN_PATH` to a fresh directory
+  under the server's private `TMPDIR`. It links the same toolchain's binaries,
+  in-process library, index store and available Swift plugins, leaving out
+  the XPC library. A direct server uses its adjacent tools. The system shim
+  uses the selected developer tools or the default installation. This keeps
+  the checkout approval, Seatbelt profile and network policy unchanged.
 - **Ending its children.** Stopping the server ends its process group, and
   then its proxy closes. On Linux that ends every descendant: Bubblewrap's
   `--unshare-all` gives the server its own PID namespace and

@@ -4775,7 +4775,13 @@ function installIpcHandlers(): void {
         readonly apps: ReturnType<typeof listOpenInApplications>;
       }
     | undefined;
-  const readApplicationIcon = applicationIconReader((path) => app.getFileIcon(path));
+  const readApplicationIcon = applicationIconReader(
+    {
+      getFileIcon: (path) => app.getFileIcon(path),
+      createThumbnailFromPath: (path, size) => nativeImage.createThumbnailFromPath(path, size),
+    },
+    process.platform,
+  );
   ipcMain.handle(IPC_CHANNELS.listOpenInApplications, (event) => {
     ownedWindowContext(event);
     const now = Date.now();
