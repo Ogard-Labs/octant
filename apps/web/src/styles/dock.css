@@ -174,6 +174,7 @@
   min-width: 0;
   height: var(--environment-line-h);
   align-items: center;
+  justify-content: flex-start;
   gap: var(--oct-space-3);
   padding: 0 var(--oct-space-5);
   color: var(--oct-muted);
@@ -183,13 +184,14 @@
   border-radius: 0;
   font-family: var(--oct-font-display);
   font-size: var(--oct-type-row-label);
+  font-weight: var(--oct-weight-regular);
   text-align: start;
   pointer-events: auto;
 }
 
-.environment-line:hover,
-.environment-line[aria-expanded="true"] {
+.environment-line:is(:hover, :active, [aria-expanded="true"]) {
   color: var(--oct-fg);
+  background: transparent;
 }
 
 .environment-line:focus-visible {
@@ -223,7 +225,7 @@
   min-width: 0;
   flex: 0 0 auto;
   align-items: center;
-  gap: 6px;
+  gap: var(--oct-icon-gap);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }

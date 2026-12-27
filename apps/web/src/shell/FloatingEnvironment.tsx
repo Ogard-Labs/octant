@@ -404,7 +404,7 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
   return createPortal(
     <>
       {asLine ? (
-        <button
+        <OctantButton
           aria-controls={cardId}
           aria-expanded={expanded}
           className="environment-line"
@@ -418,6 +418,7 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
           }}
           ref={line}
           type="button"
+          variant="bare"
         >
           <span className="environment-line__name">Environment</span>
           {/* ThreadEnvironmentPanel says here what the thread stands on. */}
@@ -427,7 +428,7 @@ export function FloatingEnvironment(props: FloatingEnvironmentProps) {
           ) : (
             <ChevronDown aria-hidden="true" size={16} />
           )}
-        </button>
+        </OctantButton>
       ) : null}
       {element}
     </>,
