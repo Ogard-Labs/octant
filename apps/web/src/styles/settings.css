@@ -2991,6 +2991,12 @@ html[data-octant-increased-contrast="true"]
   flex-wrap: nowrap;
 }
 
+/* Send through names a server, so its select, and with it the list, is wide
+   enough for "Octant Connect server…" on one line. */
+.settings-view .setrow[data-setting-id="host-push-route"] [data-slot="select-trigger"] {
+  width: calc(1.2 * var(--oct-settings-control));
+}
+
 .host-settings__routes {
   margin: 0;
   padding: 0;

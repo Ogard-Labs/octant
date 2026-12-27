@@ -203,7 +203,7 @@ describe("PhoneNotificationSettings", () => {
     expect(await screen.findByText("Apple push key")).toBeTruthy();
     await user.click(screen.getByRole("combobox", { name: "Send through" }));
     expect(screen.queryByRole("option", { name: "Octant's service" })).toBeNull();
-    await user.click(await screen.findByRole("option", { name: "An Octant Connect server…" }));
+    await user.click(await screen.findByRole("option", { name: "Octant Connect server…" }));
 
     const address = (await screen.findByLabelText("Address")) as HTMLInputElement;
     await waitFor(() => expect(address.value).toBe("https://connect.example"));

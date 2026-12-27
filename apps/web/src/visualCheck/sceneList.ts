@@ -224,6 +224,16 @@ export const SCENE_LIST: ReadonlyArray<SceneMeta> = [
     open: '[aria-label="Show details of Office Mac"]',
     waitFor: ".connections-map__details",
   },
+  // Phone notifications sent through someone's own Connect server, then with their own keys.
+  {
+    id: "settings-phone-notifications",
+    narrow: true,
+    waitFor: '[data-setting-id="host-push-route"]',
+  },
+  {
+    id: "settings-phone-notifications-own-keys",
+    waitFor: '[data-setting-id="host-push-apple"]',
+  },
   // Signed in to Octant Connect: a tablet asks to be accepted, then the person's computers.
   {
     id: "settings-octant-connect",

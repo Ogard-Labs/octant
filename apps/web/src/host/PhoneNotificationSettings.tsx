@@ -466,7 +466,7 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
             scope="host"
             settingId="host-push-route"
           >
-            <span className="host-settings__controls">
+            <span className="host-settings__controls" data-inline="true">
               {status.otherService === undefined ? null : (
                 <OctantButton
                   disabled={busy}
@@ -492,7 +492,7 @@ export function PhoneNotificationSettings(props: PhoneNotificationSettingsProps)
                     id: "address",
                     label:
                       status.otherService === undefined
-                        ? "An Octant Connect server…"
+                        ? "Octant Connect server…"
                         : new URL(status.otherService).host,
                   },
                   { id: "own-key", label: "Your own keys" },

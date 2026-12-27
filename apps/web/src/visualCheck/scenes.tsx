@@ -40,6 +40,7 @@ import { DESIGN_STUDIO_RENDERERS } from "./designStudioScenes";
 import { askRenderers } from "./askScenes";
 import { composerRenderers } from "./composerScenes";
 import { OctantConnectQuestionScene, OctantConnectScene } from "./octantConnectScene";
+import { PhoneNotificationScene } from "./phoneNotificationScene";
 import type { ComposerNoticeItem } from "../composer/ComposerNotice";
 import { GitBranch, Monitor } from "../ui/icons";
 import {
@@ -1253,6 +1254,14 @@ const RENDERERS: ReadonlyArray<SceneRenderer> = [
   },
   { id: "settings-connections-map", render: () => <ConnectionsMapScene /> },
   { id: "settings-connections-map-details", render: () => <ConnectionsMapScene /> },
+  {
+    id: "settings-phone-notifications",
+    render: () => <PhoneNotificationScene sender="service" />,
+  },
+  {
+    id: "settings-phone-notifications-own-keys",
+    render: () => <PhoneNotificationScene sender="own-keys" />,
+  },
   { id: "settings-octant-connect", render: () => <OctantConnectScene /> },
   {
     id: "settings-octant-connect-list",

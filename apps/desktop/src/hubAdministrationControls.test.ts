@@ -384,7 +384,7 @@ describe("hub administration controls", () => {
         status: 400,
       });
     }
-    expect(calls).toHaveLength(4);
+    expect(calls).toHaveLength(5);
   });
 
   it("sends an offer, and a proposal's apply, only with a body that carries no secret", async () => {
