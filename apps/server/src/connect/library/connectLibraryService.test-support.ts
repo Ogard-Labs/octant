@@ -144,7 +144,7 @@ export class TestHost {
           const restore = sync.restoreProgress();
           return restore === undefined || restore.state === "finished" ? undefined : restore;
         },
-        countHeld: () => sync.countHeld(),
+        countHeld: (input) => sync.countHeld(input),
         queueHeld: (input) => sync.queueHeld(input),
       },
       now: () => this.#clock(),

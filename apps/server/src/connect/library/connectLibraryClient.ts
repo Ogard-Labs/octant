@@ -4,7 +4,6 @@
 
 import {
   CONNECT_LIBRARY_MAX_SENT_BYTES,
-  CONNECT_LIBRARY_MOST_PLACES,
   CONNECT_LIBRARY_ROUTES,
   decodeConnectLibraryAnswer,
   decodeConnectLibraryListCopy,
@@ -55,9 +54,6 @@ const longEnoughFor = (bytes: number): number => LEAST_MS + Math.ceil(bytes / BY
 const WAITS = 6;
 const LONGEST_WAIT_MS = 15_000;
 
-/** What a restore of the service left empty comes on top of what it counts. */
-const MOST_NEWEST = 2 * CONNECT_LIBRARY_MOST_PLACES;
-
 const refused = (kind: ConnectHostRefusalKind) => ({ status: "refused", kind }) as const;
 const bytesOf = (value: unknown): Uint8Array<ArrayBuffer> =>
   new Uint8Array(Buffer.from(JSON.stringify(value), "utf8"));
@@ -76,15 +72,7 @@ export class ConnectLibraryClient {
 
   async state(): Promise<LibraryReply<ConnectLibraryState>> {
     const path = CONNECT_LIBRARY_ROUTES.library;
-    const reply = await this.#json(
-      { method: "GET", path },
-      decodeConnectLibraryState,
-      MOST_STATE_BYTES,
-    );
-    if (reply.status === "refused") return reply;
-    // Every place is asked for, so one that names more of them than there can be is not gone by.
-    const places = reply.value.rows.reduce((sum, { newest }) => sum + newest, 0);
-    return places > MOST_NEWEST ? refused("not-connect") : reply;
+    return await this.#json({ method: "GET", path }, decodeConnectLibraryState, MOST_STATE_BYTES);
   }
 
   /** The signed list as the service has it now, which may be ahead of what this computer read. */

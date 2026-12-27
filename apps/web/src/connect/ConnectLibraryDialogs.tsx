@@ -139,7 +139,7 @@ export function ConnectLibraryTurnOnDialog(
 
 const sizeWords = ({ bytes, versions }: NonNullable<ConnectLibraryOutcome["count"]>): string =>
   versions === 0
-    ? "Nothing is here yet."
+    ? "Nothing here is left to send."
     : `${versions.toLocaleString("en-US")} ${versions === 1 ? "version" : "versions"}, ${formatBytes(bytes)}.`;
 
 /**

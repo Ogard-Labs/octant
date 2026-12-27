@@ -87,7 +87,13 @@ export function libraryHostStatus(given: LibraryStatusGiven): ConnectLibraryHost
       ? {}
       : { space: { bytes: state.space.bytes, mostBytes: state.space.mostBytes } }),
     computers,
-    code: open === undefined ? { kind: "unread" } : codeOf(open, names),
+    // One that was in what somebody deleted opens nothing.
+    code:
+      deleted !== undefined
+        ? { kind: "none" }
+        : open === undefined
+          ? { kind: "unread" }
+          : codeOf(open, names),
     earlier: there?.earlier ?? (open === undefined ? 0 : earlierOf(open)),
     ...(deleted === undefined
       ? {}

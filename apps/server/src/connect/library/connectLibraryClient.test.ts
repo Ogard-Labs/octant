@@ -1,6 +1,5 @@
 // What this computer makes of the answers it gets about the artifact library.
 
-import { CONNECT_LIBRARY_MOST_PLACES } from "@octant/contracts/connect-library-store";
 import { describe, expect, it } from "vitest";
 import type { ConnectBytes } from "../connectClient";
 import { ConnectLibraryClient } from "./connectLibraryClient";
@@ -35,28 +34,4 @@ describe("a file that is told to wait", () => {
     expect(sent).toEqual({ status: "refused", kind: "too-many" });
     expect(asked()).toBe(1);
   });
-});
-
-it("does not go by a service that names more places than there can be", async () => {
-  const state = (...newest: ReadonlyArray<number>) =>
-    answer(200, {
-      status: "ok",
-      takes: true,
-      space: { bytes: 0, mostBytes: 1, files: 0, mostFiles: 1 },
-      rows: newest.map((each, at) => ({
-        row: ROW.replace(/^1/, String(at + 1)),
-        list: "aa".repeat(32),
-        entry: "bb".repeat(32),
-        statement: at + 1,
-        newest: each,
-        empty: 0,
-        sentAt: "2026-12-27T10:00:00.000Z",
-      })),
-      over: [],
-    });
-  const most = CONNECT_LIBRARY_MOST_PLACES;
-  expect((await asking(state(most)).client.state()).status).toBe("ok");
-  const refused = { status: "refused", kind: "not-connect" };
-  expect(await asking(state(Number.MAX_SAFE_INTEGER)).client.state()).toEqual(refused);
-  expect(await asking(state(most, most, 1)).client.state()).toEqual(refused);
 });

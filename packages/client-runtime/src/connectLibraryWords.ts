@@ -76,10 +76,11 @@ export function connectLibraryStandingWords(
       return {
         tone: "going",
         state: "Reading",
-        detail:
+        detail: `Reading what your other computers sent${
           reading === undefined || reading.total === 0
-            ? "Reading what your other computers sent."
-            : `Reading what your other computers sent, ${String(reading.done)} of ${String(reading.total)}.`,
+            ? ""
+            : `, ${String(reading.done)} of ${String(reading.total)}`
+        }.${andWait(status.waiting)}`,
       };
     }
     case "sending":

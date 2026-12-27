@@ -113,6 +113,20 @@ describe("Sync through Octant Connect", () => {
     expect(await screen.findByRole("switch")).not.toBeChecked();
   });
 
+  it("asks again after Octant was started anew, with sync off", async () => {
+    const { offered: _, ...unasked } = libraryStatus();
+    const { changeLibrary, libraryCommands } = show({
+      library: libraryStatus(),
+      libraryAnswer: (_command, library) =>
+        library.offered === undefined ? { status: "refused", kind: "unreachable" } : undefined,
+    });
+    expect(await screen.findByRole("switch")).not.toBeChecked();
+    changeLibrary(unasked);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(await screen.findByRole("button", { name: "Try again" })).toBeVisible();
+    expect(libraryCommands).toEqual([{ kind: "look" }, { kind: "look" }]);
+  });
+
   it("says that a code which has not got there is not in use", async () => {
     show({ library: libraryStatus({ standing: "trouble", code: { kind: "waits" } }) });
     const code = await row("Recovery code");

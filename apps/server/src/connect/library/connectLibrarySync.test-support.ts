@@ -271,6 +271,7 @@ export class TestComputer {
   /** The signed list as far as its host has read it. */
   circle: ConnectCircle | undefined;
   isOn = true;
+  mostParts: number | undefined;
   computer!: LibraryComputer;
   store!: LibraryStore;
   vault!: LibraryVault;
@@ -329,6 +330,7 @@ export class TestComputer {
       isOn: () => this.isOn,
       matched: () => this.matched,
       now: () => this.#service.now,
+      ...(this.mostParts === undefined ? {} : { mostParts: this.mostParts }),
     });
   }
   close(): void {

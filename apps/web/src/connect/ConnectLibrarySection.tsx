@@ -93,14 +93,14 @@ export function ConnectLibrarySection(props: ConnectLibrarySectionProps) {
   useEffect(() => {
     if (address !== undefined) void look();
   }, [address]);
-  // Turned off before the service answered, it is not known either, and is asked for at once.
   const isOn = status !== undefined && status.standing !== "off";
-  const isUnasked = address !== undefined && status?.offered === undefined;
-  const wasOn = useRef(false);
+  // Turned off before the service answered, or with Octant started anew, it is not known again.
+  const isKnown = isOn || status?.offered !== undefined;
+  const wasKnown = useRef(false);
   useEffect(() => {
-    if (wasOn.current && !isOn && isUnasked) void look();
-    wasOn.current = isOn;
-  }, [isOn, isUnasked]);
+    if (wasKnown.current && !isKnown && address !== undefined) void look();
+    wasKnown.current = isKnown;
+  }, [isKnown, address]);
 
   if (status === undefined) return null;
   const { code, computers, earlier, goesAt, offered, space, standing } = status;

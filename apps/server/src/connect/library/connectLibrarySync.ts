@@ -5,12 +5,13 @@
 // places it has. Its caller sees to it that one thing runs at a time.
 // docs/design/connect-artifact-library.md owns the rules.
 
-import type {
-  ConnectLibraryNotTakenWhy,
-  ConnectLibraryOver,
-  ConnectLibraryPart,
-  ConnectLibraryRowHead,
-  ConnectLibraryState,
+import {
+  CONNECT_LIBRARY_MOST_PLACES,
+  type ConnectLibraryNotTakenWhy,
+  type ConnectLibraryOver,
+  type ConnectLibraryPart,
+  type ConnectLibraryRowHead,
+  type ConnectLibraryState,
 } from "@octant/contracts/connect-library-store";
 import type { ConnectHostRefusalKind } from "@octant/contracts/octant-connect";
 import type { LibraryExtent, LibraryGap } from "@octant/domain/connect-library-rows";
@@ -20,7 +21,7 @@ import {
   type ConnectCircle,
 } from "@octant/domain/octant-connect-circle";
 import { connectCircleCrypto } from "../connectCircleKeeper";
-import type { ConnectLibraryClient } from "./connectLibraryClient";
+import type { ConnectLibraryClient, LibraryReply } from "./connectLibraryClient";
 import type { LibraryComputer } from "./connectLibraryComputer";
 import type { LibraryStore } from "./connectLibraryStore";
 import type { LibraryVault } from "./connectLibraryVault";
@@ -45,6 +46,8 @@ export interface LibrarySyncOptions {
   /** Whether the person has it on here, which they may change at any time. */
   readonly isOn: () => boolean;
   readonly now: () => number;
+  /** Only tests have a smaller one. */
+  readonly mostParts?: number;
 }
 
 /**
@@ -81,6 +84,12 @@ const LISTS_AT_ONCE = 50;
 const GAPS_AT_ONCE = 3;
 /** The most rows that one statement names. */
 const OVER_AT_ONCE = 1_000;
+/**
+ * An account has no more files than it has places. Each is read once as
+ * something new, once where the service lost some, and once where one is
+ * missing here, so whatever hands out more than that is no Octant Connect.
+ */
+const MOST_PARTS = 3 * CONNECT_LIBRARY_MOST_PLACES;
 /** It begins another row only where something was wrong with the one it had. */
 const ROWS_AT_ONCE = 4;
 
@@ -115,6 +124,8 @@ export class LibrarySync {
   /** Its row cannot go on: something is there that it never wrote, or it lost what it wrote. */
   #isLost = false;
   #soonSince: number | undefined;
+  /** How many parts of rows came since this look began. */
+  #parts = 0;
 
   constructor(options: LibrarySyncOptions) {
     this.#options = options;
@@ -198,6 +209,7 @@ export class LibrarySync {
 
   async #look({ begins }: { readonly begins: boolean }): Promise<LibraryStop | undefined> {
     const computer = this.#computer;
+    this.#parts = 0;
     const circle = await this.#options.circle();
     if (circle === undefined) return "not-allowed";
     const state = await this.#client.state();
@@ -370,7 +382,23 @@ export class LibrarySync {
   }
 
   async fetchEverything(): Promise<LibraryStop | undefined> {
+    this.#parts = 0;
     return await this.#fetchAll(true);
+  }
+
+  /**
+   * What came is counted, and not how far a row is said to go: somebody at a
+   * computer that is in can have it said to go very far with a few small files.
+   */
+  async #files(
+    row: string,
+    after: number,
+  ): Promise<LibraryReply<ReadonlyArray<ConnectLibraryPart>>> {
+    const reply = await this.#client.files(row, after);
+    if (reply.status === "refused") return reply;
+    this.#parts += Math.max(1, reply.value.length);
+    const isTooMany = this.#parts > (this.#options.mostParts ?? MOST_PARTS);
+    return isTooMany ? { status: "refused", kind: "not-connect" } : reply;
   }
 
   /** No further than the service said that the row goes, or it could go on for ever. */
@@ -379,7 +407,7 @@ export class LibrarySync {
     { from, goesOn, newest }: { from: number; newest: number; goesOn: boolean },
   ): Promise<LibraryStop | undefined> {
     for (let after = from; ;) {
-      const reply = await this.#client.files(row, after);
+      const reply = await this.#files(row, after);
       if (reply.status === "refused") return reply.kind === "not-found" ? undefined : reply.kind;
       const parts = reply.value.filter(({ number }) => after < number && number <= newest);
       const isOther = this.#takeParts(row, parts);
@@ -464,7 +492,7 @@ export class LibrarySync {
     for (const { from } of next.slice(0, Math.min(GAPS_AT_ONCE, gaps.length))) {
       this.#missingAt.set(row, from);
       for (let after = from - 1; ;) {
-        const reply = await this.#client.files(row, after);
+        const reply = await this.#files(row, after);
         if (reply.status === "refused") return reply.kind === "not-found" ? undefined : reply.kind;
         const found = reply.value.filter(isMissing);
         this.#takeParts(row, found);
@@ -552,7 +580,7 @@ export class LibrarySync {
     if (head.empty === 0) return (number) => number <= head.newest;
     const places = new Set<number>();
     for (let after = 0; ;) {
-      const reply = await this.#client.files(row, after);
+      const reply = await this.#files(row, after);
       if (reply.status === "refused") return reply.kind;
       for (const { kind, number } of reply.value) {
         if (kind !== "end" && kind !== "more") places.add(number);

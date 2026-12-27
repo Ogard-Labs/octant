@@ -100,7 +100,7 @@ const TypedCode = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(
 
 export const ConnectLibraryHostCommand = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("look") }),
-  /** How many versions are here already, and how large they are. */
+  /** How many versions here are not in the library, as far as it was read, and how large they are. */
   Schema.Struct({ kind: Schema.Literal("count") }),
   /** On a computer where it is on, `everything` also sends what was here before that. */
   Schema.Struct({

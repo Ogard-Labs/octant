@@ -132,6 +132,20 @@ describe("turning the library on", () => {
     expect(laptop.synced()).toEqual(["Old plan"]);
   });
 
+  it("counts what is not there yet, also when it is turned on again", async () => {
+    const { hosts } = await testHosts("Studio");
+    const [studio] = hosts as [Host];
+    await studio.write("One");
+    await studio.write("Two");
+    const count = async () => (await studio.does({ kind: "count" })).count;
+    expect(await count()).toMatchObject({ versions: 2 });
+    await studio.does(EVERYTHING);
+    await settleHosts(studio);
+    await studio.does({ kind: "turn-off" });
+    await studio.write("Three");
+    expect(await count()).toMatchObject({ versions: 1 });
+  });
+
   it("does not say that there is no recovery code before it has read anything", async () => {
     const { hosts } = await on("Studio");
     const [studio] = hosts as [Host];
@@ -466,6 +480,7 @@ describe("a recovery code", () => {
     service.endsWithKeys = true;
     expect(await studio.refusal({ kind: "keep-code", typed: code.slice(-9) })).toBe("library-off");
     expect(studio.library.isOn).toBe(false);
+    expect(studio.library.status()).toMatchObject({ deleted: {}, code: { kind: "none" } });
   });
 
   it("says nothing of a code after a restart before the service has answered", async () => {

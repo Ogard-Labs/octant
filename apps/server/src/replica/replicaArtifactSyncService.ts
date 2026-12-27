@@ -971,11 +971,14 @@ export class ReplicaArtifactSyncService {
   }
 
   /** What there is to send when a person turns a library on for everything made so far. */
-  async countHeld(): Promise<{ readonly versions: number; readonly bytes: number }> {
+  async countHeld({ inStore }: { readonly inStore: ReadonlySet<string> }): Promise<{
+    readonly versions: number;
+    readonly bytes: number;
+  }> {
     let bytes = 0;
     let versions = 0;
     let looked = 0;
-    for (const { version } of this.#held(() => true)) {
+    for (const { version } of this.#held((versionId) => !inStore.has(versionId))) {
       looked += 1;
       // Each is written out to be measured, and others on this computer wait meanwhile.
       if (looked % COUNTED_AT_ONCE === 0) {

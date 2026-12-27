@@ -473,6 +473,45 @@ describe("a service that is not there", () => {
     expect(b.store.last(a.row)).toBe(newest);
   });
 
+  it("reads on when somebody has it say that a row goes very far", async () => {
+    const { computers, service } = await library(3);
+    const [a, b, c] = computers as Three;
+    await a.write("Before");
+    // As a computer that is in can have it with a few small files, handed back far ahead.
+    const row = service.rows.get(a.row);
+    if (row !== undefined) row.newest = 900_000_000;
+    await settle(b, c);
+    expect(b.reads()).toEqual(["Before"]);
+    await b.write("After");
+    await c.look();
+    expect(c.reads()).toEqual(["After", "Before"]);
+  });
+
+  it("stops reading when more comes than an account can have", async () => {
+    const { computers, service } = await library(2);
+    const [a, b] = computers as Three;
+    const row = service.rows.get(a.row);
+    if (row !== undefined) row.newest = Number.MAX_SAFE_INTEGER;
+    b.close();
+    b.mostParts = 100;
+    await b.open();
+    let asked = 0;
+    b.client.files = async (_row, after) => {
+      asked += 1;
+      if (asked > 200) throw new Error("It never stops asking.");
+      const number = after + 1;
+      return {
+        status: "ok",
+        value: [
+          { kind: "dropped", number },
+          { kind: "more", number },
+        ],
+      };
+    };
+    expect(await b.look()).toBe("not-connect");
+    expect(asked).toBe(51);
+  });
+
   it("begins nothing where the operator does not offer it", async () => {
     const service = new TestService();
     service.takes = false;

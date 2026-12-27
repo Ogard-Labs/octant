@@ -94,7 +94,9 @@ export interface ConnectLibraryArtifacts {
   readonly drain: () => Promise<void>;
   readonly restoring: () => { readonly done: number; readonly total: number } | undefined;
   /** What is held here that `inStore` does not name, and how much of it was queued now. */
-  readonly countHeld: () => Promise<{ readonly versions: number; readonly bytes: number }>;
+  readonly countHeld: (input: {
+    readonly inStore: ReadonlySet<string>;
+  }) => Promise<{ readonly versions: number; readonly bytes: number }>;
   readonly queueHeld: (given: {
     readonly inStore: ReadonlySet<string>;
     readonly since?: string | undefined;
@@ -812,8 +814,11 @@ export class ConnectLibraryService {
           return isNotRead(why) ? refusalOf(why) : {};
         });
       }
-      case "count":
-        return { count: await this.#options.artifacts.countHeld() };
+      case "count": {
+        const view = this.#viewNow();
+        const inStore = view === undefined ? new Set<string>() : libraryVersions(view);
+        return { count: await this.#options.artifacts.countHeld({ inStore }) };
+      }
       case "turn-off": {
         // At once, also while something is being read.
         const opened = this.#open();

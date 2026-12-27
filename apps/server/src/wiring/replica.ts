@@ -185,7 +185,7 @@ export function wireReplica(deps: ReplicaDependencies) {
           ? undefined
           : { done: restore.done, total: restore.total };
       },
-      countHeld: () => artifactSyncService.countHeld(),
+      countHeld: (input) => artifactSyncService.countHeld(input),
       queueHeld: (input) => artifactSyncService.queueHeld(input),
     },
   });

@@ -76,13 +76,19 @@ interface Stands {
   readonly refused?: string;
 }
 
-/** How it stands, also on a computer that has not asked the service yet what it keeps. */
-async function standing(session: Session): Promise<Stands> {
+/**
+ * How it stands, also on a computer that has not asked the service yet what it
+ * keeps. While it is off, what is known may be old, and before it is turned on
+ * `anew` asks again.
+ */
+async function standing(session: Session, options: { readonly anew?: true } = {}): Promise<Stands> {
   const status = read(
     decodeConnectLibraryHostStatus,
     await send(session, CONNECT_LIBRARY_HOST_ROUTES.status),
   );
-  if (status.address === undefined || status.offered !== undefined) return { status };
+  const isKnown = status.offered !== undefined;
+  const isOld = options.anew === true && status.standing === "off";
+  if (status.address === undefined || (isKnown && !isOld)) return { status };
   const looked = await run(session, { kind: "look" });
   return {
     status: looked.library,
@@ -171,7 +177,7 @@ async function turnOn(
   if (given === undefined && ask === undefined) {
     return fail("Say what to send, with --send new or --send everything.");
   }
-  const stands = await standing(session);
+  const stands = await standing(session, { anew: true });
   const stopped = whyNotOn(stands);
   if (stopped !== undefined) return fail(stopped);
   const { otherStore, space } = stands.status;
@@ -182,14 +188,18 @@ async function turnOn(
     if ("refused" in counted) return fail(counted.refused);
     bytes = counted.count?.bytes ?? 0;
     if (chosen === undefined) {
-      const versions = countWords(counted.count?.versions ?? 0, "version");
+      const { versions = 0 } = counted.count ?? {};
       say(
         "Artifacts, their versions and comments, and your answers to decision forms are locked on this computer before they are sent. Only your own computers can open them. Whoever runs Octant Connect cannot.",
       );
       say(
         "Comments and answers from before now stay here. If you lose every computer and have no recovery code, nobody can open what you sent.",
       );
-      say(`Already here: ${versions}, ${sizeWords(bytes)}.`);
+      say(
+        versions === 0
+          ? "Nothing here is left to send."
+          : `Already here and not sent: ${countWords(versions, "version")}, ${sizeWords(bytes)}.`,
+      );
     }
   }
   // Said to a script as well, which chose beforehand.
@@ -272,7 +282,7 @@ async function openWithCode(
   if (ask === undefined || stdout.isTTY !== true) {
     return fail("Using a recovery code needs a terminal, to type it on.");
   }
-  const stands = await standing(session);
+  const stands = await standing(session, { anew: true });
   const stopped = whyNotOn(stands);
   if (stopped !== undefined) return fail(stopped);
   say("It opens your artifacts on this computer and turns sync on here. The code works once.");

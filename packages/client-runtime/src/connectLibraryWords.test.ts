@@ -62,6 +62,7 @@ it("says how much waits while nothing new is let in", () => {
 
 it("says how much waits for whatever else stands in the way", () => {
   const standings = [
+    "reading",
     "signed-out",
     "trouble",
     "needs-digits",

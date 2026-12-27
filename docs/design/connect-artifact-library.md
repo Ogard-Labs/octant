@@ -642,11 +642,13 @@ code gives a right there.
 - **1 GB for each account and 10 GB for all of them together** to begin with, which the
   operator can change. 1 GB is about 25,000 versions of a 40 KB page. An account has at
   most 200,000 files at once, a million places that ever had one, and 20,000 rows. A
-  service that names more than twice as many places is not read from, since a computer
-  asks for each of them. A computer begins at most 50 rows for each time that it was let
-  in. Rows that are over leave their names. Of rows that the service does not have, an
-  account may say 1 MB and 10,000 names, so that a restore is told of them and nobody
-  fills the service with them.
+  computer begins at most 50 rows for each time that it was let in. Rows that are over
+  leave their names. Of rows that the service does not have, an account may say 1 MB and
+  10,000 names, so that a restore is told of them and nobody fills the service with them.
+- **A computer counts what it is given, and not how far a row is said to go.** It stops
+  for that time when more came than an account can have, so a false service cannot keep it
+  reading for ever. How far a row goes is not held against the service: somebody at a
+  stolen computer can hand back files far ahead in another's row.
 - **When it is full**, new versions wait on the computer, and Settings says so. Nothing
   old is dropped to make room. Key files and notes still fit, up to 8 MB that each
   computer sent, in whichever row, and 256 MB for the account. What a computer has not
@@ -782,8 +784,8 @@ device, and two more cost a second.
   the computer is signed in, that part has one line and a way to Octant Connect.
 - **Turning it on** says what is sent, that whoever runs the service cannot read it, and
   that nobody can help without a computer or the code. It asks whether to send **New
-  versions only** or **Everything already here too**, with the number and size, and
-  nothing is chosen beforehand. It says so when there is not room for all of it. The
+  versions only** or **Everything already here too**, with the number and size of what is
+  not there yet, and nothing is chosen beforehand. It says so when there is not room for all of it. The
   first computer is then offered a recovery code.
 - **Turning it off** takes hold at once and deletes nothing. No version, comment or answer
   goes out any more, one that waits for its turn or that did not get through included. One
