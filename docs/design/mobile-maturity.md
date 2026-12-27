@@ -895,9 +895,10 @@ Brazilian Portuguese and Polish.
   The choice is this phone's: no computer is told of it.
 - **What is translated.** The phone's words, and the finished English that
   shared packages hand it: labels, refusals and status words. What an agent, a
-  person or another computer wrote is shown as it was written. Octant, Chat,
-  Work and Code keep their names, and a place in the computer's own menus keeps
-  its English name, because those menus are in English.
+  person or another computer wrote is shown as it was written. Octant and
+  provider names keep their spelling. The phone translates “thread” and
+  describes the relevant access or Project choice. A place in the computer's
+  own menus keeps its English name when those menus are in English.
 - **What is sent stays English.** A title or a note the phone writes by itself
   and sends to a computer is the same in every language. Text it puts in the
   composer is in the app's language, since the person reads and edits it before

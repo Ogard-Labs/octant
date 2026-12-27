@@ -2465,16 +2465,14 @@ Navigation mounts only the current matching
 row in addition to the ordinary viewport. This trades incremental first-search
 latency for responsive input and bounded mounted content in long histories.
 
-In a Work or Code thread, selecting text inside one assistant reply offers
-"Add to chat" and "New thread from selection" as small actions under the reply
-and in the reply's right-click menu. Add to chat puts the selection in this
-thread's composer as a quote chip, as Chat's Add to chat does
+Selecting text inside one assistant reply offers **Add to thread**.
+It puts the selection in this thread's composer as a quote chip
 ([Thread view](thread-view.md#quotes-recalled-prompts-and-large-pastes)).
-New thread from selection opens the new-thread draft in the same Project and
-mode with the selection prefilled as a Markdown block quote. It is a draft
-only: nothing is sent until the person sends it, and the new thread has exactly
-the authority a new thread in that Project has. A Project that is archived or
-unknown opens nothing.
+Where available, **New thread from selection** sits beside it under the
+reply and in the right-click menu. It opens a draft in the same Project
+with the selection prefilled as a Markdown block quote. It preserves the
+original binding. Nothing is sent until the person sends it. A Project
+that is archived or unknown opens nothing.
 
 ## File editing
 
@@ -5157,7 +5155,9 @@ signalling that the window can open a requested thread or destination.
 The last focused window also supplies the mode, thread ID, title and optional
 Project name for its two shortcuts. It can refresh labels and remove rows
 while in the background. Both the preload and shell bound these labels.
-Native display masking applies before shortening them.
+Native display masking applies before shortening them. Identify a thread
+in the menu by its title and available Project name. Keep the stored mode
+for routing when the person opens the row.
 
 [Fleet activity](approvals.md#pending-requests-and-turn-decisions) answers
 a local window or a device the host's own person paired. Titles never enter

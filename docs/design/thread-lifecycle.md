@@ -6,8 +6,13 @@
 
 Desktop, the paired browser and the phone offer one **New thread** action
 and one list of the ordinary conversations the host lets the person see.
-Chat, Work and Code remain host policies. They govern the stored thread,
-its commands and layout. Opening a row restores its original kind, history,
+The interface calls each one a **thread**. Use its title and Project to
+identify it. When an action is unavailable, say which folder, checkout,
+tool or permission it needs. The same applies to prompts, menus, the
+terminal, move reviews, shutdown, approvals and accessible names.
+
+Chat, Work and Code remain internal host policies. They govern the stored
+thread, its commands and layout. Opening a row restores its original kind, history,
 Project, files and permissions. A saved view cannot convert a thread or
 grant access. Navigator's private conversation stays out of this list.
 
@@ -15,9 +20,12 @@ New general-purpose threads use Code. An existing Project or a restored
 draft can still require its original route. On the [phone](mobile-maturity.md#the-phone-stays-a-remote-client)
 the first message can include files without changing the destination.
 The phone stages them against the confirmed thread before its first turn.
-Code remains available. Desktop Settings calls the Chat and Work switches
-**Text conversations** and **Folder threads**. The host still enforces
-each switch independently and keeps the data when a switch is off.
+Code remains available. Only when a setting, saved filter or permission
+must distinguish scopes, use **Text conversations**, **Folder threads**
+and **General threads**. Desktop Settings has switches for the first two.
+The host enforces each switch independently and keeps the data when a
+switch is off. **Side Chat** names a separate feature. Protocol values,
+command flags and provider names keep their original spelling.
 
 | Mode     | Binds to                                                                                                                                                                                                                               | Authority                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

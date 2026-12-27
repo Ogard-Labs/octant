@@ -281,8 +281,10 @@ invocation and device transport.
 
 ## Modes: Chat, Work, and Code
 
-The host enforces each thread's immutable kind so authority never drifts
-silently across boundaries:
+People start a conversation with **New thread** and find it in one thread
+list. Chat, Work and Code are the names of internal host policies used in
+these specifications and in stored data. The host enforces each thread's
+original policy when it opens, moves or resumes.
 
 - **Chat** has no bound folder, no shell, no Browser, and no board. Chat
   routines are scheduled-only (`interval`, `weekly-local`, or one-time
@@ -895,7 +897,7 @@ Windows:
 
 The earlier 2026-11-12 **Scope hold** is retired (maintainer decision,
 2026-12-11). Active planned tracks — including full Bots (registry, home
-Projects, unattended jobs, channel bots), one kind of thread, linked-machine
+Projects, unattended jobs, channel bots), linked-machine
 simplification, plugin extraction, and maintainer live smokes — live in Linear.
 
 **Out of scope and retired.** The following are explicitly out of scope and

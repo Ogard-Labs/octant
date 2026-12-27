@@ -1918,14 +1918,14 @@ attachment in the system's default app, so none is offered.
 
 A quote is words taken from somewhere else, put in the prompt as one chip
 with the person's optional note (maintainer decision, 2026-11-26). Selecting
-text in a finished reply offers **Add to chat** in Chat, Work and Code (in
-Work and Code beside New thread from selection, under the reply and in its
-right-click menu). A terminal's **Add selection to chat** and the editor's
+text in a finished reply offers **Add to thread**. Where available,
+**New thread from selection** appears beside it under the reply and in its
+right-click menu. A terminal's **Add selection to thread** and the editor's
 **Send selection to agent** add the same chip, naming the terminal, or the
 file and its lines; the editor's request for one replacement block follows the
 chip as ordinary text.
 
-- Select text in a delivered subagent result and choose **Add to chat** to
+- Select text in a delivered subagent result and choose **Add to thread** to
   append it to the parent's draft with an empty note. Where the result records
   the subagent's role and generation, the chip identifies them. **Show source**
   in the chip opens the same delivered result and expands folded text, including
@@ -1945,7 +1945,7 @@ chip as ordinary text.
   fence longer than any backtick run inside them, then the person's note on a
   line of its own that says it is theirs. The host receives plain text; there
   is no quote type in any contract.
-- Only a quote Octant wrote in this window is a chip: one added by Add to chat
+- Only a quote Octant wrote in this window is a chip: one added by Add to thread
   or a selection, one whose note was saved from the chip, or one copied out of
   a composer and pasted back, which carries Octant's own clipboard type beside
   the text. Text that only has a quote's shape (an agent's reply pasted in)

@@ -2966,11 +2966,12 @@ the other computer. Never merge the copies or overwrite either checkout.
 See [personal thread ownership](journal-and-replay.md#personal-thread-ownership).
 
 **Prepare to shut down** in the desktop command palette and computer
-settings lets the person select idle local Chat, Work and Code threads and review
-the moves together. The threads stand in groups under their mode's name, drawn
-as the 15px/600 section heading so the groups part clearly below the
-description (in the 12px meta ink the name read weaker than the sentence above
-it). Show live turns, waiting questions, agents and terminals.
+settings lets the person select idle local threads and review the moves
+together. **Threads on this computer** is one list. Show the Project beside
+the title when available, including in the row's accessible labels. Show live
+turns, waiting questions, agents and terminals first, then idle threads. Within each set,
+show the most recent activity first. Keep rows in place while the dialog
+is open so that live updates do not move choices under the pointer.
 Let the person wait until a row becomes idle, leave it on this computer or
 open its own Project to use the normal Stop and approval controls. While
 nothing is selected, Close is the dialog's only button and a line under the
@@ -4065,9 +4066,9 @@ this is how it looks.
     to** control: a compact menu button with the destination's glyph, name,
     and state chip, listing every member with its own chip (eligible ones
     first, ineligible ones disabled with their reason).
-  - **Rows.** One 44px row per thread in the list's order (running and waiting
-    threads first, then newest activity): the mode glyph, the title (truncating
-    first), the Project in meta ink, the size in tabular figures, and the row's
+  - **Rows.** One 44px row per thread, with running and waiting threads
+    first, then newest activity. Show the title (truncating first), the
+    Project in meta ink, the size in tabular figures, and the row's
     choice as a trailing menu button showing its current word (Move, After this
     turn, Stop and move, Hand over, Leave here). Its menu lists the row's own
     choices, then **Move to** each other member that can take the thread ("Move

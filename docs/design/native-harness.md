@@ -563,7 +563,7 @@ the model at another size.
   call proves only the model that made it. The command accepts only the models
   the endpoint lists or the profile configures, and only a Foundry profile's
   configured deployments, because its catalogue lists base models that are not
-  deployments. The model picker marks an unverified model "Chat only" with a "Verify
+  deployments. The model picker marks an unverified model "No tools" with a "Verify
   tools" action (in Chat, on the selected model), and Settings → Orchestration says the same for a slot's chosen model. The host also runs the
   verification by itself the first time a model is used, because it is a
   capability probe, not a grant; the manual action stays (maintainer request,
@@ -583,7 +583,7 @@ the model at another size.
   answer that does not change. The last run that left a model without tools
   is reported with the runtime as `toolChecks` (model, `unsupported` or
   `failed`, the reason, the time), kept in host memory, and the endpoint's
-  model row shows it beside "Chat only · Verify tools"; it grants and
+  model row shows it beside "No tools · Verify tools"; it grants and
   withholds nothing, since admission reads the verified set alone. The check
   is one request holding the echo tool and a two-word prompt. The endpoint
   may bill it, and spend ceilings do not count it, as they never counted the

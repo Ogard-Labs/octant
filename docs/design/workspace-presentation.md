@@ -147,7 +147,7 @@ reply, review, close and reopen controls. Merge lists the permitted
 methods. Merge stack and enabling Merge when ready follow the same permission
 ([Workspace](workspace.md#boards-and-integrations)). The dock omits Labels,
 Auto-fix, watch, Rebase stack, Guide, Viewed, thread line notes, unlink
-and Open chat. A restored tab keeps its namespace. Thread chips and the
+and Open thread. A restored tab keeps its namespace. Thread chips and the
 `#` reference catalog stay GitHub-only even for linked merge requests.
 
 Main-pane content opens in a closable tab beside its conversation. Files, previews,
