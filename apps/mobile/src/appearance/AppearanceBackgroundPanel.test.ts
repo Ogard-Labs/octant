@@ -221,7 +221,7 @@ describe("the Appearance page", () => {
     expect(find("mobile-appearance-preset-ink")).toBeNull();
 
     await press("mobile-appearance-themes-all", "mobile-appearance-preset-ink");
-    expect(shownThemes(host).length).toBeGreaterThanOrEqual(44);
+    expect(shownThemes(host).length).toBeGreaterThanOrEqual(42);
     expect(state.setThemePresetId).toHaveBeenCalledWith("ink");
   });
 

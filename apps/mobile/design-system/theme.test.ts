@@ -125,7 +125,9 @@ describe("mobile theme resolution", () => {
   });
 
   it("supports every local dual-mode theme preset in both schemes while clearing WCAG AA", () => {
-    expect(MOBILE_THEME_PRESETS.length).toBeGreaterThanOrEqual(44);
+    expect(MOBILE_THEME_PRESETS.length).toBeGreaterThanOrEqual(42);
+    expect(MOBILE_THEME_PRESETS.map((preset) => String(preset.id))).not.toContain("pride");
+    expect(MOBILE_THEME_PRESETS.map((preset) => String(preset.id))).not.toContain("norway");
     const inkDark = colorsForScheme("dark", "colour", undefined, { presetId: "ink" });
     expect(inkDark.sidebar).toBe("#000000");
     expect(inkDark.canvas).not.toBe(darkColors.canvas);

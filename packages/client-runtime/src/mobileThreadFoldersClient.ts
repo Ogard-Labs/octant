@@ -14,7 +14,7 @@ const LISTS: ReadonlyArray<OctantMode> = ["work", "code"];
 export type MobileThreadFolders =
   /** Code threads have folders of their own; Chat and Work share theirs. */
   | { readonly status: "on"; readonly lists: ReadonlyArray<ThreadFolderState> }
-  /** The person has not turned Thread folders on there. */
+  /** The person has not turned groups on there. */
   | { readonly status: "off" }
   /** An Octant that does not share folders with a phone, or a pairing it refuses. */
   | { readonly status: "refused" }
@@ -96,19 +96,19 @@ export async function changeMobileThreadFolders(
   if (!response.ok) {
     const { category, message } = await refusal(response);
     if (category === "disabled") {
-      return { status: "refused", message: "Thread folders are off on this computer." };
+      return { status: "refused", message: "Groups are off on this computer." };
     }
     if (category === "conflict") {
       return {
         status: "refused",
-        message: "The folders changed on another device. Check the list and try again.",
+        message: "The groups changed on another device. Check the list and try again.",
       };
     }
     return category === "not-found"
-      ? { status: "refused", message: "That folder is no longer there." }
+      ? { status: "refused", message: "That group is no longer there." }
       : {
           status: response.status >= 500 ? "unavailable" : "refused",
-          message: message ?? "This computer could not change the folders.",
+          message: message ?? "This computer could not change the groups.",
         };
   }
   try {
@@ -120,7 +120,7 @@ export async function changeMobileThreadFolders(
   return { status: "unavailable", message: "This computer gave an answer this phone cannot read." };
 }
 
-/** Turns Thread folders on or off on one computer, for every device that uses it. */
+/** Turns groups on or off on one computer, for every device that uses it. */
 export async function setMobileThreadFoldersOn(
   transport: MobileRemoteTransport,
   threadFoldersEnabled: boolean,

@@ -439,8 +439,9 @@ describe("ThemeAppearanceEditor", () => {
     expect(light).toHaveTextContent("System");
     await user.click(light);
     expect(await screen.findByRole("option", { name: "Brass" })).toBeVisible();
-    expect(screen.getByRole("option", { name: "Pride" })).toBeVisible();
-    expect(screen.getByRole("option", { name: "Norway" })).toBeVisible();
+    expect(screen.getByRole("option", { name: "Moss" })).toBeVisible();
+    expect(screen.queryByRole("option", { name: "Pride" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Norway" })).not.toBeInTheDocument();
   });
 
   it("omits the Octant appearance pack when that plugin is not effective", async () => {
@@ -462,12 +463,26 @@ describe("ThemeAppearanceEditor", () => {
 it("shows System for a stored theme that is no longer available", () => {
   const chosen = {
     ...DEFAULT_THEME_SETTINGS,
+    lightPresetId: decodeThemePresetId("pride"),
     darkPresetId: decodeThemePresetId("plugin:20000000-0000-4000-8000-00000000c0de:harbor-night"),
   };
-  render(
+  const { rerender } = render(
     <ThemeAppearanceEditor
       part="look"
       controller={{ ...controller(), settings: chosen, draft: chosen }}
+    />,
+  );
+  expect(screen.getByLabelText("Light preset")).toHaveTextContent("System");
+  expect(screen.getByLabelText("Dark preset")).toHaveTextContent("System");
+
+  const retiredNorway = {
+    ...DEFAULT_THEME_SETTINGS,
+    darkPresetId: decodeThemePresetId("norway"),
+  };
+  rerender(
+    <ThemeAppearanceEditor
+      part="look"
+      controller={{ ...controller(), settings: retiredNorway, draft: retiredNorway }}
     />,
   );
   expect(screen.getByLabelText("Dark preset")).toHaveTextContent("System");

@@ -15,7 +15,8 @@ import {
   decodeProviderInstance,
   decodeProviderObservedState,
   decodeProviderUsageLimitsSnapshot,
-  decodeThreadBoardPullRequestSummaries,
+  decodeThreadNavigationPullRequestSummaries,
+  decodeThreadTouchedIssues,
   decodeUtcTimestamp,
   decodeWorkspaceTab,
   decodeWorkspaceTabId,
@@ -30,6 +31,7 @@ import {
   type ProviderInstanceId,
   type ProviderObservedState,
   type ThreadBoardPullRequestSummaries,
+  type ThreadLinkedIssue,
   type UsageDashboardResponse,
   type WorkspaceTab,
 } from "@octant/contracts";
@@ -52,6 +54,7 @@ import { buildChildRunStatusSummary } from "../agents/buildChildRunStatusSummary
 import type { ChildRunStatusController } from "../agents/useChildRunStatus";
 import type { AutomationEditorCatalog } from "@octant/domain/automation-center-model";
 import { summarizeFirstRunReadiness } from "../onboarding/firstRunReadinessModel";
+import type { TrackerReferenceResolvePorts } from "../tracker/trackerReferenceResolve";
 import type { LoadWebhookDeliveries } from "../automation/AutomationWebhookDeliveries";
 
 /**
@@ -552,36 +555,137 @@ const CODE_OBSERVATION = {
   branch: { kind: "named", name: "feature/issue-204" },
   changes: "dirty",
   changedFileCount: 4,
+  insertions: 61,
+  deletions: 12,
+  branchChanges: { baseRef: "origin/main", changedFileCount: 14, insertions: 368, deletions: 234 },
   commitsAhead: 2,
   workingDirectory: ".",
   threadVersion: 1,
   observedAt: "2026-08-18T08:55:00.000Z",
 } as unknown as CodeEnvironmentObservation;
 
-/** Linked pull request shown in Environment's Pull requests group. */
+function threadPullRequest(
+  number: number,
+  title: string,
+  facts: Readonly<Record<string, unknown>>,
+) {
+  return {
+    identity: {
+      projectId: CODE_PROJECT_ID,
+      repositoryOwner: "Ogard-Labs",
+      repositoryName: "octant",
+      number,
+    },
+    title,
+    checks: "unknown",
+    review: "none",
+    mergeability: "unknown",
+    freshness: "fresh",
+    readyToMerge: false,
+    ...facts,
+  };
+}
+
+/** One pull request in each state a thread's list tells apart, for Environment. */
 export const CODE_THREAD_PULL_REQUESTS: ThreadBoardPullRequestSummaries =
-  decodeThreadBoardPullRequestSummaries({
+  decodeThreadNavigationPullRequestSummaries({
     items: [
-      {
-        identity: {
-          projectId: CODE_PROJECT_ID,
-          repositoryOwner: "Ogard-Labs",
-          repositoryName: "octant",
-          number: 42,
-        },
-        title: "Group Environment in work order and open pull requests beside the thread",
+      threadPullRequest(42, "Group Environment in work order and open pull requests beside it", {
         state: "open",
         checks: "passing",
         review: "approved",
         mergeability: "mergeable",
-        freshness: "fresh",
         readyToMerge: true,
         additions: 154,
         deletions: 18,
-      },
+      }),
+      threadPullRequest(45, "Say what a branch changed against its base", {
+        state: "open",
+        checks: "pending",
+        checkCounts: { passed: 53, total: 54 },
+        checkRuns: [
+          { name: "test (core)", state: "pending" },
+          { name: "lint", state: "success" },
+        ],
+        checkRunsTruncated: true,
+        additions: 368,
+        deletions: 234,
+      }),
+      threadPullRequest(44, "Keep a list's place when a row is settled", {
+        state: "open",
+        merging: "queued",
+        checks: "passing",
+        review: "approved",
+        additions: 21,
+        deletions: 6,
+      }),
+      threadPullRequest(46, "Try the side panel on the left", { state: "draft" }),
+      threadPullRequest(39, "Draw the sidebar's rows from one component", {
+        state: "merged",
+        additions: 412,
+        deletions: 530,
+      }),
+      threadPullRequest(37, "Fold the Environment card by default", { state: "closed" }),
     ],
     hiddenCount: 0,
   });
+
+const LINKED_AT = "2026-08-18T08:00:00.000Z";
+
+/** The issues this thread works on; the tracker says their titles and states. */
+export const CODE_LINKED_ISSUES: ReadonlyArray<ThreadLinkedIssue> = [
+  {
+    issue: { forge: "linear", identifier: "ENG-204", issueId: "issue-204" },
+    source: "created-from",
+    linkedAt: LINKED_AT,
+  },
+  {
+    issue: { forge: "github", owner: "Ogard-Labs", repository: "octant", number: 38 },
+    source: "person",
+    linkedAt: LINKED_AT,
+  },
+] as unknown as ReadonlyArray<ThreadLinkedIssue>;
+
+/** An issue the thread's tool calls wrote to without being linked to it. */
+export const CODE_TOUCHED_ISSUES = decodeThreadTouchedIssues({
+  items: [
+    {
+      forge: "github",
+      owner: "Ogard-Labs",
+      repository: "octant",
+      number: 31,
+      title: "Side panel forgets its width",
+      state: "not planned",
+      observedAt: LINKED_AT,
+    },
+  ],
+  hiddenCount: 0,
+});
+
+/** What the connected trackers answer for {@link CODE_LINKED_ISSUES}. */
+export const CODE_TRACKER_PORTS: TrackerReferenceResolvePorts = {
+  github: {
+    available: true,
+    readIssue: async () => ({
+      kind: "resolved",
+      title: "Environment hides committed work",
+      url: "https://github.com/Ogard-Labs/octant/issues/38",
+      state: "closed",
+      issueState: "completed",
+    }),
+  },
+  linear: {
+    available: true,
+    getIssue: async () => ({
+      kind: "resolved",
+      title: "Refresh and polish the whole interface: one calm base and one type scale",
+      url: "https://linear.app/ogard/issue/ENG-204",
+      state: "open",
+      issueState: "open",
+      stateName: "In Progress",
+    }),
+  },
+};
 
 /** What the Code Project remembers: one decision the person wrote. */
 const CODE_PROJECT_MEMORY = decodeProjectMemoryView({

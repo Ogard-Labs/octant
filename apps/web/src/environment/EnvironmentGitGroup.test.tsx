@@ -123,6 +123,69 @@ describe("EnvironmentGitGroup", () => {
     expect(screen.queryByText(/[+−]0/)).not.toBeInTheDocument();
   });
 
+  it.each([
+    [
+      "committed work on a clean tree",
+      { changes: "clean" },
+      { changedFileCount: 14, insertions: 368, deletions: 234 },
+      "+368 −234",
+      "Changes, 14 files, 368 lines added, 234 lines removed against origin/main. Open Review",
+    ],
+    [
+      "commits and edits together",
+      { changes: "dirty", changedFileCount: 1, insertions: 2, deletions: 0 },
+      { changedFileCount: 14, insertions: 368, deletions: 234 },
+      "+368 −234",
+      "Changes, 14 files, 368 lines added, 234 lines removed against origin/main, 1 file not committed. Open Review",
+    ],
+    [
+      "a binary file alone",
+      { changes: "clean" },
+      { changedFileCount: 1, insertions: 0, deletions: 0 },
+      "1 file",
+      "Changes, 1 file against origin/main. Open Review",
+    ],
+  ] as const)(
+    "counts the whole branch against its base: %s",
+    (_case, tree, branch, drawn, name) => {
+      renderGroup({
+        observation: {
+          ...readyObservation,
+          ...tree,
+          branchChanges: { baseRef: "origin/main", ...branch },
+        },
+        onOpenChanges: vi.fn(),
+      });
+      const row = screen.getByRole("button", { name });
+      expect(row).toHaveTextContent("vs origin/main");
+      expect(row.querySelector(".environment-row__detail")?.textContent?.trim()).toBe(drawn);
+    },
+  );
+
+  it("says None for a branch that changed nothing, and what is uncommitted when edits undo its commits", () => {
+    const branchChanges = {
+      baseRef: "origin/main",
+      changedFileCount: 0,
+      insertions: 0,
+      deletions: 0,
+    };
+    const { rerender } = renderGroup({
+      observation: { ...readyObservation, changes: "clean", branchChanges },
+      onOpenChanges: vi.fn(),
+    });
+    expect(screen.getByText("Changes, none against origin/main")).toHaveClass("sr-only");
+    expect(screen.queryByRole("button")).toBeNull();
+    rerender(
+      <EnvironmentGitGroup
+        observation={{ ...readyObservation, changedFileCount: 2, branchChanges }}
+        onOpenChanges={vi.fn()}
+        status="ready"
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Changes, 2 files. Open Review" })).toBeVisible();
+    expect(screen.queryByText(/^vs /)).toBeNull();
+  });
+
   it("says so when the lines of some new files are left out of the total", () => {
     renderGroup({
       observation: {

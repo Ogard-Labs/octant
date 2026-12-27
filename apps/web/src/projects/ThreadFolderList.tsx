@@ -2,52 +2,41 @@ import {
   useCallback,
   useContext,
   useMemo,
-  useRef,
   useState,
   type DragEvent,
   type KeyboardEvent,
 } from "react";
-import type {
-  ThreadFolder,
-  ThreadFolderColour,
-  ThreadFolderIcon,
-  ThreadFolderId,
-  ThreadFolderMembership,
-  ThreadFolderMoveDirection,
-  ThreadFolderProposal,
-  ThreadFolderProposalGroup,
-  ThreadFolderRelatedSuggestion,
-  ThreadFolderRule,
-  ThreadFolderRulePreviewResponse,
-} from "@octant/contracts/thread-folders";
-import { SidebarThreadDragContext } from "../shell/useWorkspaceTabDrag";
-import type { SidebarActivityThread } from "../shell/activityViewModel";
+import type { ThreadFolderProposal } from "@octant/contracts/thread-folders";
+import { threadFolderList } from "@octant/domain/thread-folder-catalog";
+import {
+  isListedWorking,
+  PINNED_GROUP_ID,
+  type SidebarActivityThread,
+} from "../shell/activityViewModel";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
+import { SidebarFoldRow, SidebarGroup } from "../shell/SidebarGroup";
+import { UNFILED_GROUP_ID, useListFolds } from "../shell/sidebarFolds";
+import { SidebarThreadDragContext } from "../shell/useWorkspaceTabDrag";
 import {
   ArrowDown,
   ArrowUp,
-  ChevronRight,
   Ellipsis,
-  FolderPlus,
   Palette,
+  Pencil,
   Pin,
   PinOff,
   Plus,
-  Pencil,
   SlidersHorizontal,
   Sparkles,
   Trash2,
+  type IconComponent,
 } from "../ui/icons";
-import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
+import { OctantButton } from "../ui/base/OctantButton";
 import {
   OctantContextMenuContent,
   OctantContextMenuGroup,
   OctantContextMenuItem,
   OctantContextMenuRoot,
-  OctantContextMenuSeparator,
-  OctantContextMenuSub,
-  OctantContextMenuSubContent,
-  OctantContextMenuSubTrigger,
   OctantContextMenuTrigger,
 } from "../ui/base/OctantContextMenu";
 import {
@@ -57,22 +46,14 @@ import {
   OctantMenuPortal,
   OctantMenuPositioner,
   OctantMenuRoot,
-  OctantMenuSeparator,
-  OctantMenuSub,
-  OctantMenuSubPopup,
-  OctantMenuSubTrigger,
   OctantMenuTrigger,
 } from "../ui/base/OctantMenu";
-import { OctantSpinner } from "../ui/base/OctantSpinner";
-import { OctantStatusDot } from "../ui/base/OctantStatusDot";
-import { OctantToast } from "../ui/base/OctantToast";
+import { ProjectStatusMarks } from "./ProjectSidebarSection";
 import { ProjectThreadRows, SimilarTitlesContext, useSimilarTitles } from "./ProjectThreadList";
+import { projectThreadRowKey } from "./projectThreadGrouping";
 import { ThreadRenameField } from "./ThreadRenameField";
-import {
-  threadCanUseFolders,
-  type SelectSidebarThread,
-  type ThreadListActions,
-} from "./mergeThreadRowActions";
+import type { SelectSidebarThread, ThreadListActions } from "./mergeThreadRowActions";
+import type { GroupThread, ThreadGroup, ThreadGroupsController } from "./threadGroupStore";
 import { ThreadFolderCustomizeDialog } from "./ThreadFolderCustomizeDialog";
 import { ThreadFolderMark } from "./threadFolderIcons";
 import { ThreadFolderProposalCard } from "./ThreadFolderProposalCard";
@@ -80,475 +61,364 @@ import { ThreadFolderRelatedDialog } from "./ThreadFolderRelatedDialog";
 import { ThreadFolderRuleDialog } from "./ThreadFolderRuleDialog";
 import "../styles/thread-folders.css";
 
-const FOLDER_DRAG_MIME = "application/x-octant-thread-folder";
-const THREAD_DRAG_MIME = "application/x-octant-thread-id";
-
-export interface ThreadFolderUndoNotice {
-  readonly undoToken: string;
-  readonly summary: string;
-}
+const GROUP_DRAG_MIME = "application/x-octant-thread-group";
 
 export interface ThreadFolderListProps {
-  readonly folders: ReadonlyArray<ThreadFolder>;
-  readonly memberships: ReadonlyArray<ThreadFolderMembership>;
-  /** All open threads visible in this mode (including pinned and working for counts/indicators). */
+  readonly groups: ThreadGroupsController;
+  /** Every open thread the sidebar lists, pinned and working ones too. */
   readonly threads: ReadonlyArray<SidebarActivityThread>;
   readonly lineageThreads: ReadonlyArray<ChatThreadNavigationItem>;
   readonly projects: ReadonlyArray<{ readonly id: string; readonly name: string }>;
-  readonly proposals: ReadonlyArray<ThreadFolderProposal>;
-  readonly undoNotice?: ThreadFolderUndoNotice;
-  readonly agentProposalsEnabled: boolean;
   readonly collapsedLimit: number;
   readonly activeThreadId?: string;
   readonly openThreadIds?: ReadonlyArray<string>;
   readonly threadActions: ThreadListActions;
   readonly onSelectThread: SelectSidebarThread;
   readonly onRenameThread?: (threadId: string, title: string) => void;
-  readonly onCreateFolder: (input: {
-    readonly name: string;
-    readonly icon: ThreadFolderIcon;
-    readonly colour: ThreadFolderColour;
-  }) => void;
-  readonly onUpdateFolder: (input: {
-    readonly folderId: ThreadFolderId;
-    readonly name?: string;
-    readonly icon?: ThreadFolderIcon;
-    readonly colour?: ThreadFolderColour;
-  }) => void;
-  readonly onDeleteFolder: (folderId: ThreadFolderId) => void;
-  readonly onTogglePinFolder: (folderId: ThreadFolderId, pinned: boolean) => void;
-  readonly onMoveFolder: (folderId: ThreadFolderId, direction: ThreadFolderMoveDirection) => void;
-  readonly onReorderFolders: (orderedFolderIds: ReadonlyArray<ThreadFolderId>) => void;
-  readonly onAssignThread: (threadId: string, folderId: ThreadFolderId) => void;
-  readonly onAssignThreads: (threadIds: ReadonlyArray<string>, folderId: ThreadFolderId) => void;
-  readonly onUnassignThread: (threadId: string) => void;
-  readonly onSaveFolderRule: (
-    folderId: ThreadFolderId,
-    rule: ThreadFolderRule | null,
-    applyToExisting: boolean,
-  ) => void;
-  readonly onPreviewFolderRule: (
-    folderId: ThreadFolderId,
-    rule: ThreadFolderRule,
-  ) => Promise<ThreadFolderRulePreviewResponse | undefined>;
-  readonly onSuggestRelated: (
-    folderId: ThreadFolderId,
-  ) => Promise<ReadonlyArray<ThreadFolderRelatedSuggestion>>;
-  readonly onApproveProposal: (
-    proposal: ThreadFolderProposal,
-    groups: ReadonlyArray<ThreadFolderProposalGroup>,
-  ) => void;
-  readonly onDismissProposal: (proposal: ThreadFolderProposal) => void;
-  readonly onUndoProposal?: () => void;
-  readonly onDismissUndoNotice?: () => void;
+  /** Absent while agents may not suggest groups. */
   readonly onAskAgentToOrganize?: () => void;
 }
 
-function threadNeedsAttention(thread: SidebarActivityThread): boolean {
-  return (
-    thread.attention === "follow-up" ||
-    thread.attention === "unread" ||
-    thread.followUp === true ||
-    thread.unread === true
-  );
+interface GroupCommand {
+  readonly label: string;
+  readonly Icon: IconComponent;
+  readonly run: () => void;
+  readonly disabled?: boolean;
 }
 
-function isDockedWorkingThread(thread: SidebarActivityThread): boolean {
-  return thread.activity === "working" && thread.pinned !== true && thread.coordinator !== true;
+/** The thread as a group holds it; a Tools off conversation is in none. */
+function groupThread(thread: ChatThreadNavigationItem): GroupThread | undefined {
+  const { mode, threadId, toolsOff } = thread;
+  return mode === undefined || toolsOff === true ? undefined : { mode, threadId };
+}
+
+/** One id can name a Code thread and another kind's, so a title is found by both. */
+const titleKey = ({ mode, threadId }: GroupThread) => `${threadFolderList(mode)}:${threadId}`;
+
+/** The titles of the threads a group can hold. */
+function useThreadTitles(threads: ReadonlyArray<ChatThreadNavigationItem>) {
+  const titles = useMemo(
+    () =>
+      new Map(
+        threads.flatMap((thread) => {
+          const place = groupThread(thread);
+          return place === undefined ? [] : [[titleKey(place), thread.title] as const];
+        }),
+      ),
+    [threads],
+  );
+  return useCallback((thread: GroupThread) => titles.get(titleKey(thread)), [titles]);
 }
 
 export function ThreadFolderList(props: ThreadFolderListProps) {
-  // One list drawn as Pinned, the folders and "Not in a folder": look-alike
-  // titles are counted over all of it, so moving a thread to a folder or
+  // One list drawn as Pinned, the groups and "Ungrouped": look-alike
+  // titles are counted over all of it, so moving a thread to a group or
   // pinning it changes no row's cut.
   const similar = useSimilarTitles(props.threads);
   return (
     <SimilarTitlesContext.Provider value={similar}>
-      <ThreadFolders {...props} />
+      <ThreadGroups {...props} />
     </SimilarTitlesContext.Provider>
   );
 }
 
-function ThreadFolders(props: ThreadFolderListProps) {
-  const draggingRow = useContext(SidebarThreadDragContext)?.draggingRow;
-  const { folderMode } = props.threadActions;
-  const allowsFolderDrop = !draggingRow || threadCanUseFolders(draggingRow, folderMode);
-  const fileableTitles = useMemo(
-    () =>
-      new Map(
-        props.threads
-          .filter((thread) => threadCanUseFolders(thread, folderMode))
-          .map((thread) => [thread.threadId, thread.title]),
-      ),
-    [folderMode, props.threads],
-  );
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<string>>(() => new Set());
-  const [renamingFolderId, setRenamingFolderId] = useState<ThreadFolderId | undefined>(undefined);
-  const [customizingTarget, setCustomizingTarget] = useState<
-    | { readonly mode: "create" }
-    | { readonly mode: "edit"; readonly folder: ThreadFolder }
-    | undefined
-  >(undefined);
-  const [ruleTarget, setRuleTarget] = useState<ThreadFolder | undefined>(undefined);
-  const [relatedTarget, setRelatedTarget] = useState<ThreadFolder | undefined>(undefined);
-  const [openMenuFolderId, setOpenMenuFolderId] = useState<string | undefined>(undefined);
-  const [dragOverFolderId, setDragOverFolderId] = useState<string | undefined>(undefined);
-  const [dragOverUnfiled, setDragOverUnfiled] = useState(false);
+function ThreadGroups(props: ThreadFolderListProps) {
+  const { activeThreadId, groups, projects } = props;
+  const folds = useListFolds();
+  const dragging = useContext(SidebarThreadDragContext)?.draggingRow != null;
+  const titleOf = useThreadTitles(props.threads);
+  const [renamingId, setRenamingId] = useState<string>();
+  const [dialog, setDialog] = useState<{
+    readonly kind: "look" | "rule" | "related";
+    readonly group: ThreadGroup;
+  }>();
+  const [openMenuId, setOpenMenuId] = useState<string>();
+  const [dragOverId, setDragOverId] = useState<string>();
   const [announcement, setAnnouncement] = useState("");
 
-  const folderIdByThreadId = useMemo(
-    () => new Map(props.memberships.map((entry) => [entry.threadId, String(entry.folderId)])),
-    [props.memberships],
-  );
-
-  const pinnedThreads = useMemo(
-    () => props.threads.filter((thread) => thread.pinned === true),
-    [props.threads],
-  );
-
-  const { threadsByFolderId, allAssignedByFolderId, unfiledThreads } = useMemo(() => {
-    const visibleByFolder = new Map<string, Array<SidebarActivityThread>>();
-    const allByFolder = new Map<string, Array<SidebarActivityThread>>();
-    const unfiled: Array<SidebarActivityThread> = [];
-    const folderIds = new Set(props.folders.map((folder) => String(folder.id)));
-
-    for (const thread of props.threads) {
-      const assignedFolderId = threadCanUseFolders(thread, folderMode)
-        ? folderIdByThreadId.get(thread.threadId)
-        : undefined;
-      const validFolderId =
-        assignedFolderId !== undefined && folderIds.has(assignedFolderId)
-          ? assignedFolderId
-          : undefined;
-
-      if (validFolderId !== undefined) {
-        const allBucket = allByFolder.get(validFolderId);
-        if (allBucket === undefined) allByFolder.set(validFolderId, [thread]);
-        else allBucket.push(thread);
-      }
-
-      // Pinned threads stay in the top Pinned section; working threads stay on the Working shelf.
-      if (thread.pinned === true || isDockedWorkingThread(thread)) continue;
-
-      if (validFolderId !== undefined) {
-        const visibleBucket = visibleByFolder.get(validFolderId);
-        if (visibleBucket === undefined) visibleByFolder.set(validFolderId, [thread]);
-        else visibleBucket.push(thread);
-      } else {
-        unfiled.push(thread);
-      }
-    }
-
-    return {
-      threadsByFolderId: visibleByFolder,
-      allAssignedByFolderId: allByFolder,
-      unfiledThreads: unfiled,
+  const { pinned, listed, held, ungrouped } = useMemo(() => {
+    const pinned: Array<SidebarActivityThread> = [];
+    const listed = new Map<ThreadGroup, Array<SidebarActivityThread>>();
+    const held = new Map<ThreadGroup, Array<SidebarActivityThread>>();
+    const ungrouped: Array<SidebarActivityThread> = [];
+    const add = (to: typeof listed, group: ThreadGroup, thread: SidebarActivityThread) => {
+      const rows = to.get(group);
+      if (rows === undefined) to.set(group, [thread]);
+      else rows.push(thread);
     };
-  }, [folderIdByThreadId, folderMode, props.folders, props.threads]);
-
-  const enrichedThreadActions = useMemo<ThreadListActions>(
-    () => ({
-      ...props.threadActions,
-      folderMove: {
-        folders: props.folders.map((folder) => ({ id: String(folder.id), name: folder.name })),
-        folderIdForThread: (threadId) => folderIdByThreadId.get(threadId),
-        onAssignFolder: (threadId, folderId) => {
-          const target = props.folders.find((candidate) => String(candidate.id) === folderId);
-          if (target !== undefined) props.onAssignThread(threadId, target.id);
-        },
-        onRemoveFromFolder: (threadId) => props.onUnassignThread(threadId),
-      },
-    }),
-    [
-      folderIdByThreadId,
-      props.folders,
-      props.onAssignThread,
-      props.onUnassignThread,
-      props.threadActions,
-    ],
-  );
-
-  const toggleCollapsed = useCallback((folderId: string) => {
-    setCollapsedIds((current) => {
-      const next = new Set(current);
-      if (next.has(folderId)) next.delete(folderId);
-      else next.add(folderId);
-      return next;
-    });
-  }, []);
-
-  const setExpanded = useCallback((folderId: string, expanded: boolean) => {
-    setCollapsedIds((current) => {
-      const next = new Set(current);
-      if (expanded) next.delete(folderId);
-      else next.add(folderId);
-      return next;
-    });
-  }, []);
-
-  const focusAdjacentItem = useCallback((currentElement: HTMLElement, delta: -1 | 1) => {
-    const root = containerRef.current;
-    if (root === null) return;
-    const focusables = [
-      ...root.querySelectorAll<HTMLElement>(
-        "[data-folder-nav-item='true'], .sidebar-navigation__thread",
-      ),
-    ];
-    const index = focusables.indexOf(currentElement);
-    if (index === -1) return;
-    const next = focusables[index + delta];
-    next?.focus();
-  }, []);
-
-  const handleContainerKeyDown = useCallback(
-    (event: KeyboardEvent<HTMLDivElement>) => {
-      const target = event.target;
-      if (!(target instanceof HTMLElement)) return;
-      if (target.tagName === "INPUT" || target.tagName === "TEXTAREA") return;
-
-      if (event.key === "ArrowDown" && !event.altKey) {
-        event.preventDefault();
-        focusAdjacentItem(target, 1);
-        return;
-      }
-      if (event.key === "ArrowUp" && !event.altKey) {
-        event.preventDefault();
-        focusAdjacentItem(target, -1);
-        return;
-      }
-      if (event.key === "ArrowLeft" && target.matches(".sidebar-navigation__thread")) {
-        const folderSection = target.closest<HTMLElement>("[data-thread-folder-id]");
-        const headerTrigger = folderSection?.querySelector<HTMLElement>(
-          "[data-folder-nav-item='true']",
-        );
-        if (headerTrigger !== null && headerTrigger !== undefined) {
-          event.preventDefault();
-          headerTrigger.focus();
-        }
-      }
-    },
-    [focusAdjacentItem],
-  );
-
-  const handleFolderHeaderKeyDown = useCallback(
-    (event: KeyboardEvent<HTMLButtonElement>, folder: ThreadFolder, collapsed: boolean) => {
-      const key = String(folder.id);
-      if (event.altKey && event.key === "ArrowUp") {
-        event.preventDefault();
-        props.onMoveFolder(folder.id, "up");
-        setAnnouncement(`Moved folder ${folder.name} up.`);
-        return;
-      }
-      if (event.altKey && event.key === "ArrowDown") {
-        event.preventDefault();
-        props.onMoveFolder(folder.id, "down");
-        setAnnouncement(`Moved folder ${folder.name} down.`);
-        return;
-      }
-      if (event.key === "ArrowRight") {
-        event.preventDefault();
-        if (collapsed) {
-          setExpanded(key, true);
-        } else {
-          focusAdjacentItem(event.currentTarget, 1);
-        }
-        return;
-      }
-      if (event.key === "ArrowLeft") {
-        event.preventDefault();
-        if (!collapsed) {
-          setExpanded(key, false);
-        }
-        return;
-      }
-      if (event.key === "F2") {
-        event.preventDefault();
-        setRenamingFolderId(folder.id);
-        return;
-      }
-      if (event.key === "Delete") {
-        event.preventDefault();
-        props.onDeleteFolder(folder.id);
-        setAnnouncement(`Deleted folder ${folder.name}. Threads returned to Not in a folder.`);
-        return;
-      }
-      if ((event.shiftKey && event.key === "F10") || event.key === "ContextMenu") {
-        event.preventDefault();
-        setOpenMenuFolderId(key);
-      }
-    },
-    [focusAdjacentItem, props, setExpanded],
-  );
-
-  const handleFolderAction = useCallback(
-    (folder: ThreadFolder, action: string) => {
-      switch (action) {
-        case "pin":
-          props.onTogglePinFolder(folder.id, !folder.pinned);
-          return;
-        case "rename":
-          setRenamingFolderId(folder.id);
-          return;
-        case "customize":
-          setCustomizingTarget({ mode: "edit", folder });
-          return;
-        case "rule":
-          setRuleTarget(folder);
-          return;
-        case "rule-disable":
-          if (folder.rule !== undefined) {
-            props.onSaveFolderRule(folder.id, { ...folder.rule, enabled: false }, false);
-          }
-          return;
-        case "related":
-          setRelatedTarget(folder);
-          return;
-        case "move-up":
-          props.onMoveFolder(folder.id, "up");
-          return;
-        case "move-down":
-          props.onMoveFolder(folder.id, "down");
-          return;
-        case "delete":
-          props.onDeleteFolder(folder.id);
-          setAnnouncement(`Deleted folder ${folder.name}. Threads returned to Not in a folder.`);
-          return;
-      }
-    },
-    [props],
-  );
-
-  // A native drag carries only the ID. Another kind in the same list can
-  // share it, even when only one of those rows can use this folder.
-  const canDropThread = useCallback(
-    (id: string) =>
-      fileableTitles.has(id) &&
-      props.threads.filter((thread) => thread.threadId === id).length === 1,
-    [fileableTitles, props.threads],
-  );
-
-  const handleFolderDrop = useCallback(
-    (event: DragEvent<HTMLElement>, targetFolder: ThreadFolder) => {
-      event.preventDefault();
-      setDragOverFolderId(undefined);
-      const draggedFolderId = event.dataTransfer.getData(FOLDER_DRAG_MIME);
-      if (draggedFolderId !== "" && draggedFolderId !== String(targetFolder.id)) {
-        const ids = props.folders.map((folder) => folder.id);
-        const fromIndex = ids.findIndex((id) => String(id) === draggedFolderId);
-        const toIndex = ids.findIndex((id) => String(id) === String(targetFolder.id));
-        if (fromIndex !== -1 && toIndex !== -1) {
-          const moved = ids[fromIndex];
-          if (moved !== undefined) {
-            const reordered = [...ids];
-            reordered.splice(fromIndex, 1);
-            reordered.splice(toIndex, 0, moved);
-            props.onReorderFolders(reordered);
-          }
-        }
-        return;
-      }
-      const draggedThreadId = event.dataTransfer.getData(THREAD_DRAG_MIME);
-      if (canDropThread(draggedThreadId)) {
-        props.onAssignThread(draggedThreadId, targetFolder.id);
-      }
-    },
-    [canDropThread, props],
-  );
-
-  const handleUnfiledDrop = useCallback(
-    (event: DragEvent<HTMLElement>) => {
-      event.preventDefault();
-      setDragOverUnfiled(false);
-      const draggedThreadId = event.dataTransfer.getData(THREAD_DRAG_MIME);
-      if (canDropThread(draggedThreadId)) {
-        props.onUnassignThread(draggedThreadId);
-      }
-    },
-    [canDropThread, props],
-  );
+    for (const thread of props.threads) {
+      const place = groupThread(thread);
+      const group = place === undefined ? undefined : groups.groupOf(place);
+      if (group !== undefined) add(held, group, thread);
+      // Pinned threads stand at the top and working ones on the Working shelf.
+      if (thread.pinned === true) pinned.push(thread);
+      else if (isListedWorking(thread)) continue;
+      else if (group === undefined) ungrouped.push(thread);
+      else add(listed, group, thread);
+    }
+    return { pinned, listed, held, ungrouped };
+  }, [groups, props.threads]);
 
   const projectNameForThread = useCallback(
     (thread: ChatThreadNavigationItem) =>
-      props.projects.find((project) => project.id === thread.projectId)?.name,
-    [props.projects],
+      projects.find((project) => project.id === thread.projectId)?.name,
+    [projects],
   );
 
+  /** A group's rows; folded, the one the window has open, as under a folded Project. */
+  const rows = (
+    threads: ReadonlyArray<SidebarActivityThread>,
+    folded: boolean,
+    takesDrops = false,
+  ) => (
+    <ProjectThreadRows
+      actions={props.threadActions}
+      {...(activeThreadId === undefined ? {} : { activeThreadId })}
+      collapsedLimit={props.collapsedLimit}
+      {...(props.openThreadIds === undefined ? {} : { openThreadIds: props.openThreadIds })}
+      {...(props.onRenameThread === undefined ? {} : { onRenameThread: props.onRenameThread })}
+      lineageThreads={props.lineageThreads}
+      onSelectThread={props.onSelectThread}
+      projectNameForThread={projectNameForThread}
+      {...(takesDrops ? { takesDrops } : {})}
+      threads={
+        folded
+          ? threads.filter((thread) => projectThreadRowKey(thread) === activeThreadId)
+          : threads
+      }
+    />
+  );
+
+  const move = (group: ThreadGroup, direction: "up" | "down") => {
+    void groups.moveGroup(group.id, direction);
+    setAnnouncement(`Moved group ${group.name} ${direction}.`);
+  };
+  const remove = (group: ThreadGroup) => {
+    void groups.deleteGroup(group.id);
+    setAnnouncement(`Deleted group ${group.name}. Its threads are in Ungrouped.`);
+  };
+
+  const commandsFor = (
+    group: ThreadGroup,
+    index: number,
+  ): ReadonlyArray<ReadonlyArray<GroupCommand>> => [
+    [
+      { label: "Rename", Icon: Pencil, run: () => setRenamingId(group.id) },
+      { label: "Customize…", Icon: Palette, run: () => setDialog({ kind: "look", group }) },
+      {
+        label: group.pinned ? "Unpin group" : "Pin group",
+        Icon: group.pinned ? PinOff : Pin,
+        run: () => void groups.pinGroup(group.id, !group.pinned),
+      },
+    ],
+    [
+      {
+        label: "Collect new threads…",
+        Icon: SlidersHorizontal,
+        run: () => setDialog({ kind: "rule", group }),
+      },
+      {
+        label: "Add related threads…",
+        Icon: Sparkles,
+        run: () => setDialog({ kind: "related", group }),
+      },
+    ],
+    [
+      {
+        label: "Move up",
+        Icon: ArrowUp,
+        disabled: groups.groups[index - 1]?.pinned !== group.pinned,
+        run: () => move(group, "up"),
+      },
+      {
+        label: "Move down",
+        Icon: ArrowDown,
+        disabled: groups.groups[index + 1]?.pinned !== group.pinned,
+        run: () => move(group, "down"),
+      },
+    ],
+    [{ label: "Delete group", Icon: Trash2, run: () => remove(group) }],
+  ];
+
+  const headerKeyDown = (event: KeyboardEvent<HTMLElement>, group: ThreadGroup) => {
+    if (!(event.target instanceof HTMLElement) || !event.target.matches(".sidebar-fold")) return;
+    if (event.altKey && event.key === "ArrowUp") move(group, "up");
+    else if (event.altKey && event.key === "ArrowDown") move(group, "down");
+    else if (event.key === "F2") setRenamingId(group.id);
+    else if (event.key === "Delete") remove(group);
+    else if ((event.shiftKey && event.key === "F10") || event.key === "ContextMenu")
+      setOpenMenuId(group.id);
+    else return;
+    event.preventDefault();
+  };
+
+  // Threads are dragged with the pointer, by the sidebar's own row drag. Only
+  // a group's header is a native drag, and only to put the groups in order.
+  const dropGroup = (event: DragEvent<HTMLElement>, target: ThreadGroup) => {
+    event.preventDefault();
+    setDragOverId(undefined);
+    const ids = groups.groups.map(({ id }) => id);
+    const from = ids.indexOf(event.dataTransfer.getData(GROUP_DRAG_MIME));
+    const to = ids.indexOf(target.id);
+    if (from === -1 || from === to) return;
+    ids.splice(to, 0, ...ids.splice(from, 1));
+    void groups.reorderGroups(ids);
+  };
+
+  const groupSection = (group: ThreadGroup, index: number) => {
+    const { id, name } = group;
+    const folded = folds.folded(id);
+    const panelId = `thread-folder-panel-${id}`;
+    const all = held.get(group) ?? [];
+    const commands = commandsFor(group, index);
+    const doneNaming = () => {
+      setRenamingId(undefined);
+      groups.doneNaming();
+    };
+    const mark = <ThreadFolderMark colour={group.colour} icon={group.icon} />;
+    return (
+      <section
+        aria-label={name}
+        className="thread-folder"
+        data-drag-over={dragOverId === id ? "true" : undefined}
+        data-group={id}
+        data-sidebar-row-drop={`group:${id}`}
+        key={id}
+        onDragLeave={() => setDragOverId((current) => (current === id ? undefined : current))}
+        onDragOver={(event) => {
+          if (!event.dataTransfer.types.includes(GROUP_DRAG_MIME)) return;
+          event.preventDefault();
+          setDragOverId(id);
+        }}
+        onDrop={(event) => dropGroup(event, group)}
+      >
+        {(renamingId ?? groups.unnamedGroupId) === id ? (
+          <div className="thread-folder__naming">
+            {mark}
+            <ThreadRenameField
+              label={`Rename group ${name}`}
+              onCancel={doneNaming}
+              onRename={(next) => {
+                void groups.updateGroup(id, { name: next });
+                doneNaming();
+              }}
+              title={name}
+            />
+          </div>
+        ) : (
+          <OctantContextMenuRoot>
+            <OctantContextMenuTrigger
+              render={
+                <div
+                  draggable
+                  onDragStart={(event) => {
+                    event.dataTransfer.setData(GROUP_DRAG_MIME, id);
+                    event.dataTransfer.effectAllowed = "move";
+                  }}
+                  onKeyDown={(event) => headerKeyDown(event, group)}
+                />
+              }
+            >
+              <SidebarFoldRow
+                controls={panelId}
+                count={all.length}
+                folded={folded}
+                name={name}
+                onFold={(next) => folds.setFolded([id], next)}
+                trailing={
+                  <>
+                    {folded ? <ProjectStatusMarks projectName={name} threads={all} /> : null}
+                    <OctantMenuRoot
+                      onOpenChange={(open) => setOpenMenuId(open ? id : undefined)}
+                      open={openMenuId === id}
+                    >
+                      <OctantMenuTrigger
+                        aria-label={`Actions for ${name}`}
+                        className="project-row__action project-row__action--icon inline-flex items-center justify-center window-no-drag"
+                        render={<OctantButton size="icon-sm" variant="ghost" />}
+                      >
+                        <Ellipsis aria-hidden="true" size={16} />
+                      </OctantMenuTrigger>
+                      <OctantMenuPortal>
+                        <OctantMenuPositioner align="end" side="bottom">
+                          <OctantMenuPopup aria-label={`Actions for ${name}`}>
+                            {commands.map((items) => (
+                              <OctantMenuGroup key={items[0]?.label}>
+                                {items.map(({ Icon, disabled, label, run }) => (
+                                  <OctantMenuItem
+                                    disabled={disabled === true}
+                                    key={label}
+                                    onClick={run}
+                                  >
+                                    <Icon aria-hidden="true" size={16} />
+                                    {label}
+                                  </OctantMenuItem>
+                                ))}
+                              </OctantMenuGroup>
+                            ))}
+                          </OctantMenuPopup>
+                        </OctantMenuPositioner>
+                      </OctantMenuPortal>
+                    </OctantMenuRoot>
+                  </>
+                }
+              >
+                {mark}
+                <span className="project-row__copy">
+                  <span>{name}</span>
+                </span>
+              </SidebarFoldRow>
+            </OctantContextMenuTrigger>
+            <OctantContextMenuContent aria-label={`Group actions for ${name}`}>
+              {commands.map((items) => (
+                <OctantContextMenuGroup key={items[0]?.label}>
+                  {items.map(({ disabled, label, run }) => (
+                    <OctantContextMenuItem
+                      disabled={disabled === true}
+                      key={label}
+                      label={label}
+                      onClick={run}
+                    >
+                      {label}
+                    </OctantContextMenuItem>
+                  ))}
+                </OctantContextMenuGroup>
+              ))}
+            </OctantContextMenuContent>
+          </OctantContextMenuRoot>
+        )}
+        <div className="thread-folder__rows" id={panelId}>
+          {rows(listed.get(group) ?? [], folded)}
+        </div>
+      </section>
+    );
+  };
+
   return (
-    <div
-      aria-label="Thread folders"
-      className="thread-folders"
-      onKeyDown={handleContainerKeyDown}
-      ref={containerRef}
-      role="region"
-    >
+    <div aria-label="Thread groups" className="activity-nav" role="region">
       <span aria-live="polite" className="sr-only">
         {announcement}
       </span>
-
-      {props.undoNotice === undefined ? null : (
-        <OctantToast
-          {...(props.onUndoProposal === undefined
-            ? {}
-            : {
-                action: {
-                  label: "Undo",
-                  onSelect: props.onUndoProposal,
-                  inPlace: true,
-                },
-              })}
-          detail={props.undoNotice.summary}
-          leavesAfterMs={10_000}
-          onDismiss={() => props.onDismissUndoNotice?.()}
-          title="Threads organized into folders"
-          tone="success"
-        />
+      {pinned.length === 0 ? null : (
+        <SidebarGroup
+          count={pinned.length}
+          dropZone="pinned"
+          foldedMarks={<ProjectStatusMarks threads={pinned} />}
+          folds={folds}
+          id={PINNED_GROUP_ID}
+          label="Pinned"
+        >
+          {(folded) => rows(pinned, folded)}
+        </SidebarGroup>
       )}
-
-      {props.proposals.map((proposal) =>
-        proposal.groups.every((group) => group.threadIds.every((id) => fileableTitles.has(id))) ? (
-          <ThreadFolderProposalCard
-            key={String(proposal.proposalId)}
-            onApprove={(groups) => props.onApproveProposal(proposal, groups)}
-            onDismiss={() => props.onDismissProposal(proposal)}
-            proposal={proposal}
-            threadTitleById={fileableTitles}
-          />
-        ) : null,
-      )}
-
-      {pinnedThreads.length === 0 ? null : (
-        <section aria-label="Pinned" className="activity-group" data-sidebar-row-drop="pinned">
-          <div className="project-section__header sidebar-section">
-            <h2>Pinned</h2>
-            <span className="thread-folder__count">{String(pinnedThreads.length)}</span>
-          </div>
-          <ProjectThreadRows
-            actions={enrichedThreadActions}
-            {...(props.activeThreadId === undefined
-              ? {}
-              : { activeThreadId: props.activeThreadId })}
-            {...(props.openThreadIds === undefined ? {} : { openThreadIds: props.openThreadIds })}
-            {...(props.onRenameThread === undefined
-              ? {}
-              : { onRenameThread: props.onRenameThread })}
-            lineageThreads={props.lineageThreads}
-            onSelectThread={props.onSelectThread}
-            projectNameForThread={projectNameForThread}
-            threads={pinnedThreads}
-          />
-        </section>
-      )}
-
-      {props.folders.length === 0 ? (
+      {groups.groups.length === 0 ? (
         <div className="thread-folders__empty" data-testid="thread-folders-empty">
-          <h3 className="thread-folders__empty-title">Organize open threads into folders</h3>
+          <h3 className="thread-folders__empty-title">Drag a thread onto another to group them</h3>
           <p className="thread-folders__empty-copy">
-            Group threads across Projects. Each thread belongs to at most one folder, and deleting a
-            folder returns its threads to Not in a folder.
+            A group can hold any kind of thread, from any Project. The threads stay where they are.
           </p>
           <div className="thread-folders__empty-actions">
-            {props.agentProposalsEnabled && props.onAskAgentToOrganize !== undefined ? (
+            {props.onAskAgentToOrganize === undefined ? null : (
               <OctantButton
                 onClick={props.onAskAgentToOrganize}
                 size="sm"
@@ -558,453 +428,101 @@ function ThreadFolders(props: ThreadFolderListProps) {
                 <Sparkles aria-hidden="true" size={16} />
                 Ask an agent to organize
               </OctantButton>
-            ) : null}
+            )}
             <OctantButton
-              onClick={() => setCustomizingTarget({ mode: "create" })}
+              onClick={() => void groups.groupThreads([])}
               size="sm"
               type="button"
-              variant="solid"
+              variant="secondary"
             >
               <Plus aria-hidden="true" size={16} />
-              New folder
+              New group
             </OctantButton>
           </div>
         </div>
       ) : (
-        <>
-          <div className="thread-folders__toolbar">
-            <span className="thread-folders__toolbar-label">Folders</span>
-            <div className="thread-folders__toolbar-actions">
-              {props.agentProposalsEnabled && props.onAskAgentToOrganize !== undefined ? (
-                <OctantIconButton
-                  label="Ask an agent to organize"
-                  onClick={props.onAskAgentToOrganize}
-                  size="icon-sm"
-                  title="Ask an agent to organize"
-                  type="button"
-                  variant="ghost"
-                >
-                  <Sparkles aria-hidden="true" size={16} />
-                </OctantIconButton>
-              ) : null}
-              <OctantIconButton
-                label="New folder"
-                onClick={() => setCustomizingTarget({ mode: "create" })}
-                size="icon-sm"
-                title="New folder"
-                type="button"
-                variant="ghost"
-              >
-                <FolderPlus aria-hidden="true" size={16} />
-              </OctantIconButton>
-            </div>
+        <div className="thread-folders">{groups.groups.map(groupSection)}</div>
+      )}
+      {ungrouped.length === 0 ? (
+        dragging ? (
+          <div
+            aria-hidden="true"
+            className="sidebar-row-drop-slot"
+            data-sidebar-row-drop="ungrouped"
+          >
+            Ungrouped
           </div>
-
-          {props.folders.map((folder, index) => {
-            const key = String(folder.id);
-            const collapsed = collapsedIds.has(key);
-            const panelId = `thread-folder-panel-${key}`;
-            const visibleRows = threadsByFolderId.get(key) ?? [];
-            const allAssigned = allAssignedByFolderId.get(key) ?? [];
-            const totalCount = allAssigned.length;
-            const hasAttention = allAssigned.some(threadNeedsAttention);
-            const hasWorking = allAssigned.some((thread) => thread.activity === "working");
-            const prevFolder = props.folders[index - 1];
-            const nextFolder = props.folders[index + 1];
-            const canMoveUp = prevFolder !== undefined && prevFolder.pinned === folder.pinned;
-            const canMoveDown = nextFolder !== undefined && nextFolder.pinned === folder.pinned;
-            const isRenaming = renamingFolderId !== undefined && String(renamingFolderId) === key;
-
-            const folderAriaLabel = [
-              folder.name,
-              `${String(totalCount)} ${totalCount === 1 ? "thread" : "threads"}`,
-              ...(hasAttention ? ["needs you"] : []),
-              ...(hasWorking ? ["working"] : []),
-            ].join(", ");
-
-            return (
-              <section
-                aria-label={folder.name}
-                className="thread-folder"
-                data-drag-over={dragOverFolderId === key ? "true" : undefined}
-                data-folder-state={collapsed ? "closed" : "open"}
-                data-sidebar-row-drop={allowsFolderDrop ? `folder:${key}` : "blocked"}
-                data-sidebar-row-drop-label={folder.name}
-                data-thread-folder-id={key}
-                key={key}
-                onDragLeave={() => {
-                  setDragOverFolderId((current) => (current === key ? undefined : current));
-                }}
-                onDragOver={(event) => {
-                  event.preventDefault();
-                  setDragOverFolderId(key);
-                }}
-                onDrop={(event) => handleFolderDrop(event, folder)}
-              >
-                <OctantContextMenuRoot>
-                  <OctantContextMenuTrigger
-                    render={
-                      <div
-                        className="thread-folder__header"
-                        draggable={!isRenaming}
-                        onDragStart={(event) => {
-                          event.dataTransfer.setData(FOLDER_DRAG_MIME, key);
-                          event.dataTransfer.effectAllowed = "move";
-                        }}
-                      >
-                        {isRenaming ? (
-                          <div className="thread-folder__trigger">
-                            <ThreadFolderMark colour={folder.colour} icon={folder.icon} />
-                            <ThreadRenameField
-                              label={`Rename folder ${folder.name}`}
-                              onCancel={() => setRenamingFolderId(undefined)}
-                              onRename={(nextName) => {
-                                props.onUpdateFolder({ folderId: folder.id, name: nextName });
-                                setRenamingFolderId(undefined);
-                              }}
-                              title={folder.name}
-                            />
-                          </div>
-                        ) : (
-                          <OctantButton
-                            aria-controls={collapsed ? undefined : panelId}
-                            aria-expanded={!collapsed}
-                            aria-label={folderAriaLabel}
-                            className="thread-folder__trigger window-no-drag"
-                            data-folder-nav-item="true"
-                            onClick={() => toggleCollapsed(key)}
-                            onKeyDown={(event) =>
-                              handleFolderHeaderKeyDown(event, folder, collapsed)
-                            }
-                            type="button"
-                            variant="bare"
-                          >
-                            <ChevronRight
-                              aria-hidden="true"
-                              className="thread-folder__chevron"
-                              size={12}
-                            />
-                            <ThreadFolderMark colour={folder.colour} icon={folder.icon} />
-                            <span className="thread-folder__name">{folder.name}</span>
-                            <span className="thread-folder__indicators">
-                              {folder.pinned ? (
-                                <Pin
-                                  aria-hidden="true"
-                                  className="thread-folder__pin-icon"
-                                  size={12}
-                                />
-                              ) : null}
-                              {collapsed && hasAttention ? (
-                                <OctantStatusDot small tone="warning" />
-                              ) : null}
-                              {collapsed && hasWorking ? (
-                                <OctantSpinner
-                                  label={`${folder.name} has working threads`}
-                                  size={16}
-                                />
-                              ) : null}
-                              <span className="thread-folder__count">{String(totalCount)}</span>
-                            </span>
-                          </OctantButton>
-                        )}
-                        <OctantMenuRoot
-                          onOpenChange={(open) => {
-                            setOpenMenuFolderId(open ? key : undefined);
-                          }}
-                          open={openMenuFolderId === key}
-                        >
-                          <OctantMenuTrigger
-                            aria-label={`Actions for ${folder.name}`}
-                            className="thread-folder__menu-trigger window-no-drag"
-                            title={`Actions for ${folder.name}`}
-                          >
-                            <Ellipsis aria-hidden="true" size={16} />
-                          </OctantMenuTrigger>
-                          <OctantMenuPortal>
-                            <OctantMenuPositioner align="end" side="bottom">
-                              <OctantMenuPopup aria-label={`Actions for ${folder.name}`}>
-                                <OctantMenuGroup>
-                                  <OctantMenuItem onClick={() => handleFolderAction(folder, "pin")}>
-                                    {folder.pinned ? (
-                                      <PinOff aria-hidden="true" size={16} />
-                                    ) : (
-                                      <Pin aria-hidden="true" size={16} />
-                                    )}
-                                    {folder.pinned ? "Unpin folder" : "Pin folder"}
-                                  </OctantMenuItem>
-                                  <OctantMenuItem
-                                    onClick={() => handleFolderAction(folder, "rename")}
-                                  >
-                                    <Pencil aria-hidden="true" size={16} />
-                                    Rename
-                                  </OctantMenuItem>
-                                  <OctantMenuItem
-                                    onClick={() => handleFolderAction(folder, "customize")}
-                                  >
-                                    <Palette aria-hidden="true" size={16} />
-                                    Customize…
-                                  </OctantMenuItem>
-                                </OctantMenuGroup>
-                                <OctantMenuSeparator />
-                                <OctantMenuGroup>
-                                  <OctantMenuSub>
-                                    <OctantMenuSubTrigger>
-                                      <SlidersHorizontal aria-hidden="true" size={16} />
-                                      Collect new threads
-                                    </OctantMenuSubTrigger>
-                                    <OctantMenuPortal>
-                                      <OctantMenuPositioner side="right">
-                                        <OctantMenuSubPopup>
-                                          <OctantMenuItem
-                                            onClick={() => handleFolderAction(folder, "rule")}
-                                          >
-                                            Configure rule…
-                                          </OctantMenuItem>
-                                          {folder.rule?.enabled === true ? (
-                                            <OctantMenuItem
-                                              onClick={() =>
-                                                handleFolderAction(folder, "rule-disable")
-                                              }
-                                            >
-                                              Pause rule
-                                            </OctantMenuItem>
-                                          ) : null}
-                                        </OctantMenuSubPopup>
-                                      </OctantMenuPositioner>
-                                    </OctantMenuPortal>
-                                  </OctantMenuSub>
-                                  <OctantMenuItem
-                                    onClick={() => handleFolderAction(folder, "related")}
-                                  >
-                                    <Sparkles aria-hidden="true" size={16} />
-                                    Add related threads…
-                                  </OctantMenuItem>
-                                </OctantMenuGroup>
-                                <OctantMenuSeparator />
-                                <OctantMenuGroup>
-                                  <OctantMenuItem
-                                    disabled={!canMoveUp}
-                                    onClick={() => handleFolderAction(folder, "move-up")}
-                                  >
-                                    <ArrowUp aria-hidden="true" size={16} />
-                                    Move up
-                                  </OctantMenuItem>
-                                  <OctantMenuItem
-                                    disabled={!canMoveDown}
-                                    onClick={() => handleFolderAction(folder, "move-down")}
-                                  >
-                                    <ArrowDown aria-hidden="true" size={16} />
-                                    Move down
-                                  </OctantMenuItem>
-                                </OctantMenuGroup>
-                                <OctantMenuSeparator />
-                                <OctantMenuItem
-                                  onClick={() => handleFolderAction(folder, "delete")}
-                                >
-                                  <Trash2 aria-hidden="true" size={16} />
-                                  Delete folder
-                                </OctantMenuItem>
-                              </OctantMenuPopup>
-                            </OctantMenuPositioner>
-                          </OctantMenuPortal>
-                        </OctantMenuRoot>
-                      </div>
-                    }
-                  />
-                  <OctantContextMenuContent aria-label={`Folder actions for ${folder.name}`}>
-                    <OctantContextMenuGroup>
-                      <OctantContextMenuItem
-                        label={folder.pinned ? "Unpin folder" : "Pin folder"}
-                        onClick={() => handleFolderAction(folder, "pin")}
-                      >
-                        {folder.pinned ? "Unpin folder" : "Pin folder"}
-                      </OctantContextMenuItem>
-                      <OctantContextMenuItem
-                        label="Rename"
-                        onClick={() => handleFolderAction(folder, "rename")}
-                      >
-                        Rename
-                      </OctantContextMenuItem>
-                      <OctantContextMenuItem
-                        label="Customize…"
-                        onClick={() => handleFolderAction(folder, "customize")}
-                      >
-                        Customize…
-                      </OctantContextMenuItem>
-                    </OctantContextMenuGroup>
-                    <OctantContextMenuSeparator />
-                    <OctantContextMenuGroup>
-                      <OctantContextMenuSub>
-                        <OctantContextMenuSubTrigger label="Collect new threads">
-                          Collect new threads
-                        </OctantContextMenuSubTrigger>
-                        <OctantContextMenuSubContent>
-                          <OctantContextMenuItem
-                            label="Configure rule…"
-                            onClick={() => handleFolderAction(folder, "rule")}
-                          >
-                            Configure rule…
-                          </OctantContextMenuItem>
-                          {folder.rule?.enabled === true ? (
-                            <OctantContextMenuItem
-                              label="Pause rule"
-                              onClick={() => handleFolderAction(folder, "rule-disable")}
-                            >
-                              Pause rule
-                            </OctantContextMenuItem>
-                          ) : null}
-                        </OctantContextMenuSubContent>
-                      </OctantContextMenuSub>
-                      <OctantContextMenuItem
-                        label="Add related threads…"
-                        onClick={() => handleFolderAction(folder, "related")}
-                      >
-                        Add related threads…
-                      </OctantContextMenuItem>
-                    </OctantContextMenuGroup>
-                    <OctantContextMenuSeparator />
-                    <OctantContextMenuGroup>
-                      <OctantContextMenuItem
-                        disabled={!canMoveUp}
-                        label="Move up"
-                        onClick={() => handleFolderAction(folder, "move-up")}
-                      >
-                        Move up
-                      </OctantContextMenuItem>
-                      <OctantContextMenuItem
-                        disabled={!canMoveDown}
-                        label="Move down"
-                        onClick={() => handleFolderAction(folder, "move-down")}
-                      >
-                        Move down
-                      </OctantContextMenuItem>
-                    </OctantContextMenuGroup>
-                    <OctantContextMenuSeparator />
-                    <OctantContextMenuItem
-                      label="Delete folder"
-                      onClick={() => handleFolderAction(folder, "delete")}
-                    >
-                      Delete folder
-                    </OctantContextMenuItem>
-                  </OctantContextMenuContent>
-                </OctantContextMenuRoot>
-
-                {collapsed ? null : (
-                  <div className="thread-folder__rows" id={panelId}>
-                    <ProjectThreadRows
-                      actions={enrichedThreadActions}
-                      {...(props.activeThreadId === undefined
-                        ? {}
-                        : { activeThreadId: props.activeThreadId })}
-                      collapsedLimit={props.collapsedLimit}
-                      {...(props.openThreadIds === undefined
-                        ? {}
-                        : { openThreadIds: props.openThreadIds })}
-                      {...(props.onRenameThread === undefined
-                        ? {}
-                        : { onRenameThread: props.onRenameThread })}
-                      lineageThreads={props.lineageThreads}
-                      onSelectThread={props.onSelectThread}
-                      projectNameForThread={projectNameForThread}
-                      threads={visibleRows}
-                    />
-                  </div>
-                )}
-              </section>
-            );
-          })}
-        </>
+        ) : null
+      ) : (
+        <SidebarGroup
+          count={ungrouped.length}
+          dropZone="ungrouped"
+          foldedMarks={<ProjectStatusMarks threads={ungrouped} />}
+          folds={folds}
+          id={UNFILED_GROUP_ID}
+          label="Ungrouped"
+        >
+          {(folded) => rows(ungrouped, folded, true)}
+        </SidebarGroup>
       )}
 
-      <section
-        aria-label="Not in a folder"
-        className="thread-folder"
-        data-drag-over={dragOverUnfiled ? "true" : undefined}
-        data-sidebar-row-drop={allowsFolderDrop ? "unfiled-folder" : "blocked"}
-        onDragLeave={() => setDragOverUnfiled(false)}
-        onDragOver={(event) => {
-          event.preventDefault();
-          setDragOverUnfiled(true);
-        }}
-        onDrop={handleUnfiledDrop}
-      >
-        <div className="project-section__header sidebar-section">
-          <h2>Not in a folder</h2>
-          <span className="thread-folder__count">{String(unfiledThreads.length)}</span>
-        </div>
-        {unfiledThreads.length === 0 ? null : (
-          <ProjectThreadRows
-            actions={enrichedThreadActions}
-            {...(props.activeThreadId === undefined
-              ? {}
-              : { activeThreadId: props.activeThreadId })}
-            collapsedLimit={props.collapsedLimit}
-            {...(props.openThreadIds === undefined ? {} : { openThreadIds: props.openThreadIds })}
-            {...(props.onRenameThread === undefined
-              ? {}
-              : { onRenameThread: props.onRenameThread })}
-            lineageThreads={props.lineageThreads}
-            onSelectThread={props.onSelectThread}
-            projectNameForThread={projectNameForThread}
-            threads={unfiledThreads}
-          />
-        )}
-      </section>
-
-      {customizingTarget === undefined ? null : (
+      {dialog?.kind === "look" ? (
         <ThreadFolderCustomizeDialog
-          {...(customizingTarget.mode === "edit" ? { folder: customizingTarget.folder } : {})}
-          onClose={() => setCustomizingTarget(undefined)}
-          onSave={(value) => {
-            if (customizingTarget.mode === "create") {
-              props.onCreateFolder(value);
-            } else {
-              props.onUpdateFolder({
-                folderId: customizingTarget.folder.id,
-                name: value.name,
-                icon: value.icon,
-                colour: value.colour,
-              });
-            }
-            setCustomizingTarget(undefined);
+          group={dialog.group}
+          onClose={() => setDialog(undefined)}
+          onSave={(look) => {
+            void groups.updateGroup(dialog.group.id, look);
+            setDialog(undefined);
           }}
           open
         />
-      )}
-
-      {ruleTarget === undefined ? null : (
+      ) : null}
+      {dialog?.kind === "rule" ? (
         <ThreadFolderRuleDialog
-          folder={ruleTarget}
-          onClose={() => setRuleTarget(undefined)}
-          onPreviewRule={(rule) => props.onPreviewFolderRule(ruleTarget.id, rule)}
+          group={dialog.group}
+          onClose={() => setDialog(undefined)}
+          onPreviewRule={groups.previewRule}
           onSave={(rule, applyToExisting) => {
-            props.onSaveFolderRule(ruleTarget.id, rule, applyToExisting);
-            setRuleTarget(undefined);
+            void groups.saveRule(dialog.group.id, rule, applyToExisting);
+            setDialog(undefined);
           }}
           open
-          projects={props.projects}
-          threadTitleById={fileableTitles}
+          projects={projects}
+          titleOf={titleOf}
         />
-      )}
-
-      {relatedTarget === undefined ? null : (
+      ) : null}
+      {dialog?.kind === "related" ? (
         <ThreadFolderRelatedDialog
-          folder={relatedTarget}
-          onClose={() => setRelatedTarget(undefined)}
-          onConfirmAdd={(threadIds) => {
-            const allowed = threadIds.filter((id) => fileableTitles.has(id));
-            if (allowed.length > 0) props.onAssignThreads(allowed, relatedTarget.id);
-            setRelatedTarget(undefined);
+          group={dialog.group}
+          onClose={() => setDialog(undefined)}
+          onConfirmAdd={(threads) => {
+            void groups.fileThreads(threads, dialog.group.id);
+            setDialog(undefined);
           }}
-          onLoadSuggestions={async () =>
-            (await props.onSuggestRelated(relatedTarget.id)).filter((row) =>
-              fileableTitles.has(row.threadId),
-            )
-          }
+          onLoadSuggestions={groups.suggestRelated}
           open
-          threadTitleById={fileableTitles}
+          titleOf={titleOf}
         />
-      )}
+      ) : null}
     </div>
   );
+}
+
+/** The groupings agents have asked for, over whichever list the sidebar shows. */
+export function ThreadGroupProposals(props: {
+  readonly groups: ThreadGroupsController;
+  /** Every thread the sidebar knows, for the titles. */
+  readonly threads: ReadonlyArray<ChatThreadNavigationItem>;
+}) {
+  const { groups } = props;
+  const titleOf = useThreadTitles(props.threads);
+  return groups.proposals.map((proposal: ThreadFolderProposal) => (
+    <ThreadFolderProposalCard
+      key={String(proposal.proposalId)}
+      onApprove={(approved) => void groups.approveProposal(proposal, approved)}
+      onDismiss={() => void groups.dismissProposal(proposal)}
+      proposal={proposal}
+      titleOf={(threadId) => titleOf({ mode: proposal.mode, threadId })}
+    />
+  ));
 }

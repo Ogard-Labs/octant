@@ -47,7 +47,7 @@ import type { RepositoryIssueRow } from "@octant/client-runtime/github-issues-ac
 import type { AgentResultReviewRequest } from "../gitHistory/SavedAgentReview";
 import type { ChildPendingRequest } from "../pendingRequests/pendingRequests";
 import type { useProjectController } from "../projects/useProjectController";
-import type { ArchivedThreadEntry } from "../shell/ArchiveView";
+import type { ArchivedThreadEntry } from "../shell/archivedThreads";
 import type { LocalDocument } from "../shell/writtenDocuments";
 import type { RightUtilityDockSurfaceId } from "../shell/rightUtilityDockModel";
 import type { ThreadPanel } from "../shell/PaneDockTools";

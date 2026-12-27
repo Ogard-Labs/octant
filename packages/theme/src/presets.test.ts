@@ -52,8 +52,6 @@ describe("built-in theme preset catalog", () => {
       "ash",
       "obsidian",
       "onyx",
-      "pride",
-      "norway",
     ]);
     expect(THEME_PRESETS.map((preset) => preset.id)).toEqual(BUILT_IN_THEME_PRESET_IDS);
     expect(THEME_PRESETS.map((preset) => preset.displayName)).toEqual([
@@ -79,8 +77,6 @@ describe("built-in theme preset catalog", () => {
       "Ash",
       "Obsidian",
       "Onyx",
-      "Pride",
-      "Norway",
     ]);
   });
 
@@ -207,7 +203,7 @@ describe("built-in theme preset catalog", () => {
     const tinted = THEME_PRESETS.filter(
       (preset) => !["system", "light", "dark", "octant"].includes(preset.id),
     );
-    expect(tinted).toHaveLength(20);
+    expect(tinted).toHaveLength(18);
     for (const preset of tinted) {
       for (const mode of ["light", "dark"] as const) {
         const tokens = preset.tokens[mode]!;
@@ -234,16 +230,12 @@ describe("built-in theme preset catalog", () => {
     expect(getThemePreset("moss")!.tokens.dark!["app-background"]).not.toBe("#000000");
   });
 
-  it("gives Pride and Norway their own bounded application-ground art palettes", () => {
-    expect(getThemePreset("pride")?.patternPalette).toEqual([
-      "#e40303",
-      "#ff8c00",
-      "#ffed00",
-      "#008026",
-      "#24408e",
-      "#732982",
-    ]);
-    expect(getThemePreset("norway")?.patternPalette).toEqual(["#ba0c2f", "#ffffff", "#00205b"]);
+  it("omits retired presets and falls back to the default tokens when their ids are stored", () => {
+    for (const retiredId of ["pride", "norway"] as const) {
+      expect(getThemePreset(retiredId)).toBeUndefined();
+      expect(resolveThemePresetTokens(retiredId, "light")).toEqual(DEFAULT_LIGHT_TOKENS);
+      expect(resolveThemePresetTokens(retiredId, "dark")).toEqual(DEFAULT_DARK_TOKENS);
+    }
   });
 
   it("draws every dark preset's off-control edge at 3:1 on the page, the sheet and a lifted card", () => {

@@ -65,13 +65,15 @@
   --oct-in-progress: light-dark(#1e5fae, #74b0f3);
 
   /* ── pull requests ──
-     The host's own colours: open green, merged purple, closed red, draft grey,
-     links blue, each as an ink for a mark, a state word or a count. They were
-     the theme's success and danger inks first, and those are tuned to sit
-     quietly in a sentence: a state and a +/− count read weak in them beside
-     the same request on the host (maintainer request, 2026-11-16).
+     The host's own colours: open green, queued to merge amber, merged purple,
+     closed red, draft grey, links blue, each as an ink for a mark, a state
+     word or a count. They were the theme's success and danger inks first, and
+     those are tuned to sit quietly in a sentence: a state and a +/− count read
+     weak in them beside the same request on the host (maintainer request,
+     2026-11-16).
      These remain semantic colours under Mono. */
   --oct-pr-open: light-dark(#1a7f37, #3fb950);
+  --oct-pr-queued: light-dark(#9a6700, #d29922);
   --oct-pr-merged: light-dark(#8250df, #a371f7);
   --oct-pr-closed: light-dark(#cf222e, #f85149);
   --oct-pr-draft: light-dark(#59636e, #9198a1);
@@ -5747,16 +5749,26 @@ html[data-octant-increased-contrast="true"] .thread-pill {
   align-items: center;
   gap: var(--oct-space-2);
   height: var(--oct-composer-line);
-  color: var(--octant-text-secondary);
+  color: var(--octant-text-muted);
   font-family: var(--oct-font-transcript);
   font-size: var(--oct-transcript-font-size);
   line-height: var(--oct-composer-line);
   container-type: inline-size;
   pointer-events: none;
 }
+/* Faded as a whole, so it cannot be taken for a draft: in the secondary ink it
+   read as words the person had written. Each theme lands on 4.5:1. */
+.composer-suggestion {
+  opacity: 0.78;
+}
+:root[data-octant-theme-mode="dark"] .composer-suggestion {
+  opacity: 0.64;
+}
+:root[data-octant-increased-contrast="true"] .composer-suggestion {
+  opacity: 1;
+}
 .composer-suggestion__mark {
   flex: none;
-  color: var(--octant-text-muted);
 }
 .composer-suggestion__text {
   min-width: 0;

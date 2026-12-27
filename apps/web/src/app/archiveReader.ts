@@ -1,4 +1,4 @@
-import type { ArchiveReader } from "../shell/ArchiveView";
+import type { ArchiveReader } from "../shell/archivedThreads";
 
 type ArchiveRead<T> = (page: {
   readonly before?: string;

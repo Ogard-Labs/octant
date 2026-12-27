@@ -113,7 +113,7 @@ import {
 } from "./App.test-fixtures";
 import { compactionStateFixture, contextFixture } from "./context/contextFixtures";
 
-/** Status is the default sidebar arrangement; tests that read the Project tree choose it. */
+/** Activity is the default sidebar arrangement; tests that read Projects choose it. */
 function chooseProjectTree(): void {
   writeThreadArrangement("projects", undefined, globalThis, "all");
 }
@@ -3379,7 +3379,7 @@ describe("App", () => {
     expect(screen.queryByRole("button", { name: "Open the Board" })).toBeNull();
   });
 
-  it("offers Add Project in the Project tree before any threads exist", async () => {
+  it("offers Add Project in Projects before any threads exist", async () => {
     chooseProjectTree();
     const chatApi = chats();
     vi.mocked(chatApi.bootstrap).mockResolvedValue({ ...(await chatApi.bootstrap()), threads: [] });
@@ -5327,7 +5327,7 @@ describe("App", () => {
     await user.click(await screen.findByRole("tab", { name: "Sidebar" }));
     await user.click(
       within(await screen.findByRole("group", { name: "Sidebar view" })).getByRole("button", {
-        name: "Project tree",
+        name: "Projects",
       }),
     );
     await user.click(await screen.findByRole("button", { name: "Hide Branch" }));
@@ -5337,7 +5337,7 @@ describe("App", () => {
         kind: "replace-settings",
         settings: expect.objectContaining({
           // The List row's mirrored properties follow its three-line layout,
-          // which carries the branch; only the Project tree row changes.
+          // which carries the branch; only the Projects row changes.
           sidebarRowProperties: expect.objectContaining({
             projects: { ...defaults.projects, branch: false },
           }),
@@ -5361,7 +5361,7 @@ describe("App", () => {
     await user.click(await screen.findByRole("tab", { name: "Sidebar" }));
     await user.click(
       within(await screen.findByRole("group", { name: "Sidebar view" })).getByRole("button", {
-        name: "Project tree",
+        name: "Projects",
       }),
     );
     await user.click(await screen.findByRole("button", { name: "Show Branch" }));

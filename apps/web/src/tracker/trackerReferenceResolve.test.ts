@@ -224,6 +224,7 @@ describe("tracker reference helpers", () => {
         url: "https://linear.app/ogard-labs/issue/OCT-42",
         state: "closed",
         issueState: "completed",
+        stateName: "Shipped",
       },
     ]);
   });
@@ -266,6 +267,7 @@ describe("tracker reference helpers", () => {
         url: "https://linear.app/ogard-labs/issue/ENG-99",
         state: "open",
         issueState: "open",
+        stateName: "Todo",
       },
     ]);
   });

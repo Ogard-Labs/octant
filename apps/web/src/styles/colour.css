@@ -20,6 +20,10 @@
   color: var(--oct-pr-open);
 }
 
+:root [data-forge-state="queued"] {
+  color: var(--oct-pr-queued);
+}
+
 :root [data-forge-state="merged"],
 :root [data-forge-state="completed"] {
   color: var(--oct-pr-merged);

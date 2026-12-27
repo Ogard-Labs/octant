@@ -1,36 +1,41 @@
-import { useEffect, useId, useState } from "react";
-import type { ThreadFolder, ThreadFolderRelatedSuggestion } from "@octant/contracts/thread-folders";
+import { useEffect, useId, useRef, useState } from "react";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
+import type { GroupThread, RelatedGroupThread, ThreadGroup } from "./threadGroupStore";
 import "../styles/thread-folders.css";
 
 export interface ThreadFolderRelatedDialogProps {
   readonly open: boolean;
-  readonly folder: ThreadFolder;
-  readonly threadTitleById: ReadonlyMap<string, string>;
-  readonly onLoadSuggestions: () => Promise<ReadonlyArray<ThreadFolderRelatedSuggestion>>;
-  readonly onConfirmAdd: (threadIds: ReadonlyArray<string>) => void;
+  readonly group: Pick<ThreadGroup, "id" | "name">;
+  /** A thread without a title is not in the sidebar, and is not offered. */
+  readonly titleOf: (thread: GroupThread) => string | undefined;
+  readonly onLoadSuggestions: (groupId: string) => Promise<ReadonlyArray<RelatedGroupThread>>;
+  readonly onConfirmAdd: (threads: ReadonlyArray<GroupThread>) => void;
   readonly onClose: () => void;
 }
 
 export function ThreadFolderRelatedDialog(props: ThreadFolderRelatedDialogProps) {
   const titleId = useId();
   const [loading, setLoading] = useState(true);
-  const [suggestions, setSuggestions] = useState<ReadonlyArray<ThreadFolderRelatedSuggestion>>([]);
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [suggestions, setSuggestions] = useState<ReadonlyArray<RelatedGroupThread>>([]);
+  const [selected, setSelected] = useState<ReadonlySet<RelatedGroupThread>>(new Set());
+  // Read once for each opening: a sidebar that refreshes under the dialog
+  // must not tick again what the person unticked.
+  const load = useRef(props.onLoadSuggestions);
+  load.current = props.onLoadSuggestions;
 
   useEffect(() => {
     if (!props.open) return;
     let cancelled = false;
     setLoading(true);
-    void props
-      .onLoadSuggestions()
+    void load
+      .current(props.group.id)
       .then((items) => {
         if (cancelled) return;
         setSuggestions(items);
-        setSelected(new Set(items.map((item) => item.threadId)));
+        setSelected(new Set(items));
         setLoading(false);
       })
       .catch(() => {
@@ -43,13 +48,15 @@ export function ThreadFolderRelatedDialog(props: ThreadFolderRelatedDialogProps)
     return () => {
       cancelled = true;
     };
-  }, [props.open, props.onLoadSuggestions]);
+  }, [props.open, props.group.id]);
 
-  const toggleThread = (threadId: string, checked: boolean) => {
+  const offered = suggestions.filter((thread) => props.titleOf(thread) !== undefined);
+  const chosen = offered.filter((thread) => selected.has(thread));
+  const toggleThread = (thread: RelatedGroupThread, checked: boolean) => {
     setSelected((current) => {
       const next = new Set(current);
-      if (checked) next.add(threadId);
-      else next.delete(threadId);
+      if (checked) next.add(thread);
+      else next.delete(thread);
       return next;
     });
   };
@@ -57,14 +64,14 @@ export function ThreadFolderRelatedDialog(props: ThreadFolderRelatedDialogProps)
   return (
     <OctantDialog
       className="thread-folder-dialog"
-      label={`Add related threads to ${props.folder.name}`}
+      label={`Add related threads to ${props.group.name}`}
       labelledBy={titleId}
       onClose={props.onClose}
       open={props.open}
     >
       <OctantDialogHeader
-        description="Review suggested unfiled threads before moving them into this folder."
-        title={`Add related threads · ${props.folder.name}`}
+        description="Review the suggested threads before moving them into this group."
+        title={`Add related threads · ${props.group.name}`}
         titleId={titleId}
       />
 
@@ -72,20 +79,23 @@ export function ThreadFolderRelatedDialog(props: ThreadFolderRelatedDialogProps)
         <p className="thread-folders__empty-copy" role="status">
           Finding related threads…
         </p>
-      ) : suggestions.length === 0 ? (
+      ) : offered.length === 0 ? (
         <p className="thread-folders__empty-copy" role="status">
-          No related unfiled threads found for this folder.
+          No related ungrouped threads found for this group.
         </p>
       ) : (
         <div className="thread-folder-dialog__checklist">
-          {suggestions.map((suggestion) => (
-            <label className="thread-folder-dialog__check-item" key={suggestion.threadId}>
+          {offered.map((suggestion) => (
+            <label
+              className="thread-folder-dialog__check-item"
+              key={`${suggestion.mode}:${suggestion.threadId}`}
+            >
               <OctantCheckbox
-                checked={selected.has(suggestion.threadId)}
-                onChange={(event) => toggleThread(suggestion.threadId, event.target.checked)}
+                checked={selected.has(suggestion)}
+                onChange={(event) => toggleThread(suggestion, event.target.checked)}
               />
               <span>
-                <span>{props.threadTitleById.get(suggestion.threadId) ?? suggestion.threadId}</span>
+                <span>{props.titleOf(suggestion)}</span>
                 <span className="thread-folder-dialog__check-meta"> · {suggestion.reason}</span>
               </span>
             </label>
@@ -98,12 +108,12 @@ export function ThreadFolderRelatedDialog(props: ThreadFolderRelatedDialogProps)
           Cancel
         </OctantButton>
         <OctantButton
-          disabled={selected.size === 0}
-          onClick={() => props.onConfirmAdd([...selected])}
+          disabled={chosen.length === 0}
+          onClick={() => props.onConfirmAdd(chosen)}
           type="button"
           variant="solid"
         >
-          Add {selected.size === 0 ? "threads" : String(selected.size)}
+          Add {chosen.length === 0 ? "threads" : String(chosen.length)}
         </OctantButton>
       </OctantDialogFooter>
     </OctantDialog>

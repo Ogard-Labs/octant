@@ -228,6 +228,7 @@ import {
   sidebarRowPropertiesFromLayouts,
 } from "@octant/domain";
 import { SidebarRowDetailsSettings } from "../settings/SidebarRowDetailsSettings";
+import { ThreadGroupsSettings } from "../settings/ThreadGroupsSettings";
 import type { WorkSettingsController } from "../work/useWorkSettings";
 import {
   AppBackgroundSettings,
@@ -3443,6 +3444,11 @@ function SidebarSection({ focusedSetting, props, capabilities }: AppearanceSecti
               />
             </SettingRow>
           ) : null}
+          <ThreadGroupsSettings
+            focusedSetting={focusedSetting}
+            onSettingsChange={props.onSettingsChange}
+            settings={props.settings}
+          />
           {isAvailable("sidebar-collapsed") ? (
             <SettingRow
               description="A narrow column of the sidebar's destinations."

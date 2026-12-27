@@ -48,8 +48,6 @@ export const BUILT_IN_THEME_PRESET_IDS = [
   "ash",
   "obsidian",
   "onyx",
-  "pride",
-  "norway",
 ] as const;
 export type BuiltInThemePresetId = (typeof BUILT_IN_THEME_PRESET_IDS)[number];
 export const MAX_THEME_PATTERN_INKS = 6;
@@ -352,26 +350,6 @@ const TINTED_PRESETS: ReadonlyArray<TintedPresetSpec> = [
     hue: 160,
     chroma: 0.11,
     ink: true,
-  },
-  {
-    id: "pride",
-    displayName: "Pride",
-    description: "Soft violet surfaces with a luminous full-spectrum Pride ground.",
-    hue: 305,
-    accentHue: 335,
-    chroma: 0.15,
-    surface: 1.35,
-    patternPalette: ["#e40303", "#ff8c00", "#ffed00", "#008026", "#24408e", "#732982"],
-  },
-  {
-    id: "norway",
-    displayName: "Norway",
-    description: "Deep fjord-blue surfaces with a red accent and flag-inspired ground.",
-    hue: 250,
-    accentHue: 25,
-    chroma: 0.17,
-    surface: 1.65,
-    patternPalette: ["#ba0c2f", "#ffffff", "#00205b"],
   },
 ];
 

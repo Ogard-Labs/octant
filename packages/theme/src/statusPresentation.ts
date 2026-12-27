@@ -63,6 +63,7 @@ export const STATUS_GLYPHS = [
   "pull-request-draft",
   "pull-request-merged",
   "pull-request-closed",
+  "pull-request-queued",
   "plus",
   "minus",
   "arrow-right",
@@ -116,13 +117,20 @@ export const NEEDS_YOU_PRESENTATION = {
   "user-input": { ...ASK_PRESENTATION["user-input"], label: "Needs you" },
 } as const satisfies Readonly<Record<AskPresentationState, StatusPresentation>>;
 
+/**
+ * A pull request's own state, and `queued` for an open one that sits in the
+ * host's merge queue: nothing waits on the person, and it is not merged yet.
+ */
+export type PullRequestPresentationState = ThreadBoardPullRequestState | "queued";
+
 export const PULL_REQUEST_PRESENTATION = {
   open: { tone: "positive", glyph: "pull-request", label: "Open" },
   draft: { tone: "neutral", glyph: "pull-request-draft", label: "Draft" },
+  queued: { tone: "progress", glyph: "pull-request-queued", label: "Queued" },
   merged: { tone: "positive", glyph: "pull-request-merged", label: "Merged" },
   closed: { tone: "negative", glyph: "pull-request-closed", label: "Closed" },
   unknown: { tone: "neutral", glyph: "pull-request", label: "Pull request" },
-} as const satisfies Readonly<Record<ThreadBoardPullRequestState, StatusPresentation>>;
+} as const satisfies Readonly<Record<PullRequestPresentationState, StatusPresentation>>;
 
 export const CHECK_PRESENTATION = {
   passing: { tone: "positive", glyph: "check", label: "Passed" },

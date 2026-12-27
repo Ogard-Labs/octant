@@ -385,28 +385,34 @@ it.runIf(process.env.OCTANT_VISUAL_CHECK === "1")(
               return ending.getBoundingClientRect().top < tail.getBoundingClientRect().top - 1;
             });
             expect(hidden, "The whole title fits, including Windows Server").toBe(false);
-            // The fullest row: a Project, a pull request, its stack and two issues
-            // with a long key. The key folds and the ticket stays, down to the
-            // narrowest sidebar, where the Project's mark stands for its name.
+            // The fullest row's last line: the computer, a pull request, its
+            // stack and two issues with a long key. The computer's name gives
+            // way first, so the ticket and a readable piece of its key stay,
+            // down to the narrowest sidebar.
             const issue = await page.evaluate(() => {
               const chip = document.querySelector<HTMLElement>(
-                ".sidebar-navigation__thread-context > [data-count='issue-key']",
+                ".sidebar-navigation__thread-detail > [data-count='issue-key']",
               );
               const key = chip?.querySelector(".sidebar-navigation__thread-issue-key");
               const shell = chip?.closest<HTMLElement>(".shell-frame");
               if (!chip?.parentElement || !key || !shell) throw new Error("Missing issue chip");
               const line = chip.parentElement;
-              const onLine = (part: Element) =>
-                part.getBoundingClientRect().top < line.getBoundingClientRect().bottom;
+              const onLine = (part: Element) => {
+                const [box, room] = [part.getBoundingClientRect(), line.getBoundingClientRect()];
+                return box.top < room.bottom && box.right <= room.right + 1;
+              };
               return [220, 275, 280].map((width) => {
                 shell.style.setProperty("--octant-sidebar-width", `${String(width)}px`);
-                return { ticket: onLine(chip), key: onLine(key) };
+                return {
+                  ticket: onLine(chip),
+                  key: onLine(key) && key.getBoundingClientRect().width >= 24,
+                };
               });
             });
             expect(issue, "The linked issue stays on its row's line").toEqual([
-              { ticket: true, key: false },
-              { ticket: true, key: false },
-              { ticket: true, key: false },
+              { ticket: true, key: true },
+              { ticket: true, key: true },
+              { ticket: true, key: true },
             ]);
           }
           if (actual === undefined) return undefined;

@@ -1,14 +1,12 @@
-import type { MobileInboxRow } from "@octant/client-runtime";
-import type { OctantMode } from "@octant/contracts";
+import type { OctantMode } from "@octant/contracts/modes";
 import { decodeThreadFolderState } from "@octant/contracts/thread-folders";
 import { describe, expect, it } from "vitest";
 import {
-  arrangeMobileThreads,
-  foldsGroup,
-  shownArrangement,
-  threadArrangementChoices,
-} from "./threadArrangement";
-import { filingSteps, phoneFolders } from "./threadFolders";
+  joinThreadFolders,
+  threadFolderFilingSteps,
+  unusedThreadFolderName,
+  type ThreadFolderPlace,
+} from "./threadFolderCatalog";
 
 const AT = "2026-12-20T09:00:00.000Z";
 let ids = 0;
@@ -19,20 +17,23 @@ interface Made {
   readonly holds?: ReadonlyArray<string>;
   readonly pinned?: boolean;
   readonly colour?: string;
+  readonly createdAt?: string;
 }
 
 function list(mode: OctantMode, made: ReadonlyArray<Made>) {
-  const folders = made.map(({ name, pinned = false, colour = "neutral" }, order) => ({
-    id: uuid(),
-    mode,
-    name,
-    icon: { kind: "icon", name: "folder" },
-    colour,
-    pinned,
-    order,
-    createdAt: AT,
-    updatedAt: AT,
-  }));
+  const folders = made.map(
+    ({ name, pinned = false, colour = "neutral", createdAt = AT }, order) => ({
+      id: uuid(),
+      mode,
+      name,
+      icon: { kind: "icon", name: "folder" },
+      colour,
+      pinned,
+      order,
+      createdAt,
+      updatedAt: AT,
+    }),
+  );
   return decodeThreadFolderState({
     mode,
     folders,
@@ -48,22 +49,16 @@ function list(mode: OctantMode, made: ReadonlyArray<Made>) {
   });
 }
 
-const row = (threadId: string, fields: Partial<MobileInboxRow> = {}): MobileInboxRow => ({
+const row = (threadId: string, fields: Partial<ThreadFolderPlace> = {}): ThreadFolderPlace => ({
   hostId: "studio",
   mode: "code",
   threadId,
-  title: threadId,
-  status: "active",
-  freshness: AT,
   ...fields,
 });
 
-const names = (groups: ReturnType<typeof arrangeMobileThreads>) =>
-  groups.map((group) => [group.label, group.rows.map((entry) => entry.threadId)]);
-
-describe("the person's folders on the phone", () => {
+describe("one set of groups from every list", () => {
   it("shows folders of one name on two computers and in both of a computer's lists as one", () => {
-    const { folders, folderOf } = phoneFolders([
+    const { folders, folderOf } = joinThreadFolders([
       {
         hostId: "studio",
         lists: [
@@ -88,7 +83,7 @@ describe("the person's folders on the phone", () => {
   });
 
   it("keeps two folders one computer holds under one name apart", () => {
-    const { folders, folderOf } = phoneFolders([
+    const { folders, folderOf } = joinThreadFolders([
       {
         hostId: "studio",
         lists: [
@@ -104,63 +99,30 @@ describe("the person's folders on the phone", () => {
     expect(new Set(["a", "b", "c"].map((id) => folderOf(row(id))))).toHaveProperty("size", 3);
   });
 
-  it("lists Pinned, the folders with the pinned ones first, the unfiled threads and Working", () => {
-    const folders = phoneFolders([
-      {
-        hostId: "studio",
-        lists: [
-          list("code", [
-            { name: "Launch", holds: ["quiet", "asks", "runs", "top"] },
-            { name: "Empty" },
-            { name: "First", holds: ["first"], pinned: true },
-          ]),
-        ],
-      },
-    ]);
-    const arrange = (whole: boolean) =>
-      arrangeMobileThreads({
-        arrangement: "folders",
-        folders,
-        whole,
-        projectName: () => undefined,
-        rows: [
-          row("quiet"),
-          row("asks", { live: "needs-input" }),
-          row("runs", { live: "working" }),
-          row("top", { pinned: true }),
-          row("first"),
-          row("loose"),
-        ],
-      });
-    const groups = arrange(true);
-    expect(names(groups)).toEqual([
-      ["Pinned", ["top"]],
-      ["First", ["first"]],
-      ["Launch", ["asks", "quiet"]],
-      ["Empty", []],
-      ["Not in a folder", ["loose"]],
-      ["Working", ["runs"]],
-    ]);
-    expect(groups[2]?.folder).toMatchObject({ needsYou: true, working: true });
-    expect(groups.map(foldsGroup)).toEqual([false, true, true, true, true, true]);
-    // A search or a filter leaves an empty folder out.
-    expect(names(arrange(false)).map(([label]) => label)).not.toContain("Empty");
+  it("keeps the order the lists agree on, and puts a group only one list has after the older ones", () => {
+    const names = (work: ReadonlyArray<Made>, code: ReadonlyArray<Made>) =>
+      joinThreadFolders([
+        { hostId: "studio", lists: [list("work", work), list("code", code)] },
+      ]).folders.map(({ name }) => name);
+    const [launch, bugs, docs] = [{ name: "Launch" }, { name: "Bugs" }, { name: "Docs" }];
+    expect(names([bugs, launch, docs], [bugs, launch, docs])).toEqual(["Bugs", "Launch", "Docs"]);
+    // New on the phone, in Code alone: first in that list, yet the newest of all.
+    const fresh = { name: "Fresh", createdAt: "2026-12-27T09:00:00.000Z" };
+    expect(names([bugs, launch], [fresh])).toEqual(["Bugs", "Fresh", "Launch"]);
+    expect(names([bugs, { ...launch, pinned: true }], [bugs])).toEqual(["Launch", "Bugs"]);
   });
 
-  it("offers Folders only while a computer has them on, and draws the list until one does", () => {
-    expect(threadArrangementChoices(false).map(({ id }) => id)).toEqual(["status", "projects"]);
-    expect(threadArrangementChoices(true).map(({ id }) => id)).toEqual([
-      "status",
-      "projects",
-      "folders",
-    ]);
-    expect(shownArrangement("folders", false)).toBe("status");
-    expect(shownArrangement("folders", true)).toBe("folders");
+  it("gives a new group a name none of the others has", () => {
+    expect(unusedThreadFolderName("New group", [])).toBe("New group");
+    expect(unusedThreadFolderName("New group", [{ name: "new group " }])).toBe("New group 2");
+    expect(
+      unusedThreadFolderName("New group", [{ name: "New group" }, { name: "New group 2" }]),
+    ).toBe("New group 3");
   });
 });
 
 describe("filing threads", () => {
-  const folders = phoneFolders([
+  const folders = joinThreadFolders([
     {
       hostId: "studio",
       lists: [list("code", [{ name: "Launch", holds: ["in"], colour: "purple" }])],
@@ -171,7 +133,7 @@ describe("filing threads", () => {
   const held = launch.parts[0]?.folder.id;
 
   it("asks each computer once for each list, Chat with Work, and makes the folder where it has no share", () => {
-    const steps = filingSteps(
+    const steps = threadFolderFilingSteps(
       [
         row("one"),
         row("two"),
@@ -196,14 +158,18 @@ describe("filing threads", () => {
   });
 
   it("leaves a thread that is already there, or in no folder to be taken out of", () => {
-    expect(filingSteps([row("in")], { kind: "folder", folder: launch }, folders)).toEqual([]);
-    expect(filingSteps([row("in"), row("loose")], { kind: "none" }, folders)).toEqual([
+    expect(
+      threadFolderFilingSteps([row("in")], { kind: "folder", folder: launch }, folders),
+    ).toEqual([]);
+    expect(threadFolderFilingSteps([row("in"), row("loose")], { kind: "none" }, folders)).toEqual([
       { hostId: "studio", mode: "code", threadIds: ["in"], into: { kind: "none" } },
     ]);
   });
 
   it("joins the folder that has the name a person types for a new one", () => {
-    expect(filingSteps([row("one")], { kind: "new", name: " launch" }, folders)).toEqual([
+    expect(
+      threadFolderFilingSteps([row("one")], { kind: "new", name: " launch" }, folders),
+    ).toEqual([
       {
         hostId: "studio",
         mode: "code",

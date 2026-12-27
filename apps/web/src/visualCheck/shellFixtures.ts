@@ -1,5 +1,5 @@
 import type { ChatClient } from "@octant/client-runtime/chat-client";
-import { decodeChatThreadView } from "@octant/contracts/chat";
+import { decodeChatArchivedThreads, decodeChatThreadView } from "@octant/contracts/chat";
 import type { GithubCatalogueReadResponse, NavigatorAssistantSnapshot } from "@octant/contracts";
 import { decodeProjectActions, type ProjectSummary } from "@octant/contracts/projects";
 import {
@@ -8,12 +8,15 @@ import {
   decodeWorkspaceLayoutNode,
   type WindowWorkspace,
 } from "@octant/contracts/shell";
+import { decodeThreadFolderState } from "@octant/contracts/thread-folders";
 import { defaultWindowWorkspace } from "@octant/domain/shell-policy";
+import { joinThreadFolders } from "@octant/domain/thread-folder-catalog";
 import { createChatReadCursorStore } from "../chat/useChatController";
 import { buildInboxAttentionItems } from "../inbox/inboxModel";
 import type { AssignedLinearIssuesList } from "../inbox/loadAssignedLinearIssues";
 import type { NavigatorConversationClients } from "../navigator/NavigatorPanel";
 import type { NavigatorAssistantController } from "../navigator/useNavigatorAssistant";
+import type { ThreadGroupsController } from "../projects/threadGroupStore";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import type { ThreadSearchContentHit } from "../shell/threadSearchViewModel";
 import type { ThreadUtilityDockState } from "../shell/rightUtilityDockSelection";
@@ -106,6 +109,118 @@ export const SHELL_THREADS = [
     updatedAt: "2026-08-17T15:00:00.000Z",
   },
 ];
+
+const GROUPS = joinThreadFolders([
+  {
+    hostId: "local",
+    lists: [
+      decodeThreadFolderState({
+        mode: "code",
+        version: 5,
+        folders: [
+          {
+            id: "00000000-0000-4000-8000-000000000621",
+            mode: "code",
+            name: "Release 2.4",
+            icon: { kind: "icon", name: "rocket" },
+            colour: "purple",
+            pinned: false,
+            order: 0,
+            createdAt: "2026-08-16T09:00:00.000Z",
+            updatedAt: "2026-08-16T09:00:00.000Z",
+          },
+          {
+            id: "00000000-0000-4000-8000-000000000622",
+            mode: "code",
+            name: "New group",
+            icon: { kind: "icon", name: "folder" },
+            colour: "blue",
+            pinned: false,
+            order: 1,
+            createdAt: "2026-08-18T08:59:00.000Z",
+            updatedAt: "2026-08-18T08:59:00.000Z",
+          },
+        ],
+        memberships: [
+          [SHELL_THREAD_ID, "621"],
+          ["shell-storefront", "621"],
+          ["sidebar-counted", "622"],
+        ].map(([threadId, folder]) => ({
+          threadId,
+          folderId: `00000000-0000-4000-8000-000000000${String(folder)}`,
+          assignedBy: "manual",
+          assignedAt: "2026-08-18T08:59:00.000Z",
+        })),
+      }),
+    ],
+  },
+]);
+
+const done = async (): Promise<void> => undefined;
+
+/** Two groups, the second one just made by dropping a thread on another and not named yet. */
+export const SHELL_THREAD_GROUPS: ThreadGroupsController = {
+  groups: GROUPS.folders.map((folder) => ({ ...folder, id: folder.key })),
+  groupOf: (thread) => {
+    const held = GROUPS.folderOf({ hostId: "local", ...thread });
+    return SHELL_THREAD_GROUPS.groups.find(({ id }) => id === held?.key);
+  },
+  proposals: [],
+  ...(GROUPS.folders[1] === undefined ? {} : { unnamedGroupId: GROUPS.folders[1].key }),
+  updateGroup: done,
+  deleteGroup: done,
+  pinGroup: done,
+  moveGroup: done,
+  reorderGroups: done,
+  fileThreads: done,
+  unfileThreads: done,
+  groupThreads: done,
+  doneNaming: noop,
+  saveRule: done,
+  previewRule: async () => undefined,
+  suggestRelated: async () => [],
+  approveProposal: done,
+  dismissProposal: done,
+  undoLastProposal: done,
+  dismissNotice: noop,
+};
+
+/** One thread as the host's archive pages carry it. */
+export function archivedThread(n: number, title: string, updatedAt: string, projectId?: string) {
+  return {
+    id: `00000000-0000-4000-8000-0000000002${String(n).padStart(2, "0")}`,
+    title,
+    lifecycle: "archived",
+    providerInstanceId: "00000000-0000-4000-8000-0000000003a1",
+    modelId: "claude-sonnet-4",
+    researchEnabled: false,
+    researchRouting: "automatic",
+    personalityInstructions: "Be brief.",
+    version: 1,
+    createdAt: updatedAt,
+    updatedAt,
+    ...(projectId === undefined ? {} : { projectId }),
+  };
+}
+
+/** What the sidebar's Archived fold holds in the scene that shows it. */
+export const SHELL_ARCHIVED_THREADS = decodeChatArchivedThreads({
+  threads: [
+    archivedThread(
+      51,
+      "Compare the three search libraries",
+      "2026-08-17T15:10:00.000Z",
+      String(CODE_PROJECT.id),
+    ),
+    archivedThread(
+      52,
+      "Fix the checkout total on refunds",
+      "2026-08-12T08:00:00.000Z",
+      String(STOREFRONT.id),
+    ),
+    archivedThread(53, "Plan a weekend in Bergen", "2026-08-02T08:00:00.000Z"),
+  ],
+});
 
 /** What a person types into the sidebar's search in the search scene. */
 export const SHELL_SEARCH_QUERY = "focus";

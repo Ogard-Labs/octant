@@ -1,7 +1,5 @@
 import { useId, useState, type FormEvent } from "react";
 import {
-  DEFAULT_THREAD_FOLDER_COLOUR,
-  DEFAULT_THREAD_FOLDER_ICON,
   MAX_THREAD_FOLDER_NAME_LENGTH,
   THREAD_FOLDER_COLOURS,
   THREAD_FOLDER_ICON_NAMES,
@@ -25,7 +23,7 @@ const QUICK_EMOJIS = ["📁", "🚀", "🐛", "✨", "🔧", "📌", "🧭", "�
 
 export interface ThreadFolderCustomizeDialogProps {
   readonly open: boolean;
-  readonly folder?: ThreadFolder;
+  readonly group: Pick<ThreadFolder, "name" | "icon" | "colour">;
   readonly onClose: () => void;
   readonly onSave: (value: {
     readonly name: string;
@@ -40,11 +38,9 @@ export function ThreadFolderCustomizeDialog(props: ThreadFolderCustomizeDialogPr
   const emojiInputId = useId();
   const monogramInputId = useId();
 
-  const initialIcon = props.folder?.icon ?? DEFAULT_THREAD_FOLDER_ICON;
-  const [name, setName] = useState(props.folder?.name ?? "");
-  const [colour, setColour] = useState<ThreadFolderColour>(
-    props.folder?.colour ?? DEFAULT_THREAD_FOLDER_COLOUR,
-  );
+  const initialIcon = props.group.icon;
+  const [name, setName] = useState(props.group.name);
+  const [colour, setColour] = useState<ThreadFolderColour>(props.group.colour);
   const [markKind, setMarkKind] = useState<ThreadFolderIcon["kind"]>(initialIcon.kind);
   const [iconName, setIconName] = useState(
     initialIcon.kind === "icon" ? initialIcon.name : "folder",
@@ -65,7 +61,6 @@ export function ThreadFolderCustomizeDialog(props: ThreadFolderCustomizeDialogPr
         : { kind: "icon", name: iconName };
 
   const trimmedName = name.trim();
-  const heading = props.folder === undefined ? "New folder" : "Customize folder";
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -76,14 +71,14 @@ export function ThreadFolderCustomizeDialog(props: ThreadFolderCustomizeDialogPr
   return (
     <OctantDialog
       className="thread-folder-dialog"
-      label={heading}
+      label="Customize group"
       labelledBy={titleId}
       onClose={props.onClose}
       open={props.open}
     >
       <OctantDialogHeader
-        description="Choose a name, semantic colour, and icon, emoji, or monogram."
-        title={heading}
+        description="A name, a colour, and an icon, an emoji or up to three letters."
+        title="Customize group"
         titleId={titleId}
       />
       <form className="thread-folder-dialog__form" noValidate onSubmit={handleSubmit}>
@@ -106,7 +101,7 @@ export function ThreadFolderCustomizeDialog(props: ThreadFolderCustomizeDialogPr
 
         <div className="thread-folder-dialog__field">
           <span className="thread-folder-dialog__label">Colour</span>
-          <div aria-label="Folder colour" className="thread-folder-dialog__swatches" role="group">
+          <div aria-label="Group colour" className="thread-folder-dialog__swatches" role="group">
             {THREAD_FOLDER_COLOURS.map((candidate) => (
               <OctantButton
                 aria-label={THREAD_FOLDER_COLOUR_LABELS[candidate]}
@@ -126,7 +121,7 @@ export function ThreadFolderCustomizeDialog(props: ThreadFolderCustomizeDialogPr
         <div className="thread-folder-dialog__field">
           <span className="thread-folder-dialog__label">Mark</span>
           <OctantToggleGroup<ThreadFolderIcon["kind"]>
-            aria-label="Folder mark type"
+            aria-label="Group mark type"
             onValueChange={(value) => {
               const selected = value[0];
               if (selected !== undefined) setMarkKind(selected);
@@ -139,7 +134,7 @@ export function ThreadFolderCustomizeDialog(props: ThreadFolderCustomizeDialogPr
           </OctantToggleGroup>
 
           {markKind === "icon" ? (
-            <div aria-label="Folder icon" className="thread-folder-dialog__icon-grid" role="group">
+            <div aria-label="Group icon" className="thread-folder-dialog__icon-grid" role="group">
               {THREAD_FOLDER_ICON_NAMES.map((candidate) => {
                 const Icon = THREAD_FOLDER_ICON_COMPONENTS[candidate];
                 return (
@@ -204,7 +199,7 @@ export function ThreadFolderCustomizeDialog(props: ThreadFolderCustomizeDialogPr
             Cancel
           </OctantButton>
           <OctantButton disabled={trimmedName.length === 0} type="submit" variant="solid">
-            {props.folder === undefined ? "Create folder" : "Save"}
+            Save
           </OctantButton>
         </OctantDialogFooter>
       </form>

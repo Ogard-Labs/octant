@@ -439,7 +439,7 @@ export const PROPOSE_PLAN_TOOL_DEFINITION: ProviderToolDefinition = {
 export const ORGANIZE_THREADS_TOOL_DEFINITION: ProviderToolDefinition = {
   name: ORGANIZE_THREADS_TOOL_NAME,
   description:
-    "Read open sidebar threads (titles, branches, Projects, modes, and current folders) so you can propose how to organize them into folders.",
+    "Read open sidebar threads (titles, branches, Projects, modes, and current groups) so you can propose how to organize them into groups. A group is called a folder in this tool's fields.",
   inputSchema: {
     type: "object",
     properties: {
@@ -456,7 +456,7 @@ export const ORGANIZE_THREADS_TOOL_DEFINITION: ProviderToolDefinition = {
 export const FILE_THREADS_TOOL_DEFINITION: ProviderToolDefinition = {
   name: FILE_THREADS_TOOL_NAME,
   description:
-    "Propose organizing open threads into sidebar folders. Shows an Organize into folders approval card so the person can edit, approve, or dismiss it. Never moves threads before approval.",
+    "Propose organizing open threads into the sidebar's groups, called folders in this tool's fields. Shows an Organize into groups approval card so the person can edit, approve, or dismiss it. Never moves threads before approval.",
   inputSchema: {
     type: "object",
     properties: {
@@ -468,30 +468,30 @@ export const FILE_THREADS_TOOL_DEFINITION: ProviderToolDefinition = {
       summary: {
         type: "string",
         maxLength: 320,
-        description: "Short plain-language summary of the proposed folder grouping.",
+        description: "Short plain-language summary of the proposed groups.",
       },
       groups: {
         type: "array",
         minItems: 1,
         maxItems: MAX_THREAD_FOLDER_PROPOSAL_GROUPS,
         description:
-          "Proposed folders and the open thread ids to file into each (at most one folder per thread).",
+          "Proposed groups and the open thread ids to put in each (at most one group per thread).",
         items: {
           type: "object",
           properties: {
             folderId: {
               type: "string",
-              description: "Existing folder id when filing into an existing folder.",
+              description: "Existing group's id when adding to that group.",
             },
             folderName: {
               type: "string",
               maxLength: 80,
-              description: "Folder name.",
+              description: "Group name.",
             },
             colour: {
               type: "string",
               enum: [...THREAD_FOLDER_COLOURS],
-              description: "Semantic palette colour token for the folder.",
+              description: "Semantic palette colour token for the group.",
             },
             icon: {
               type: "object",
@@ -2132,7 +2132,7 @@ export const builtinThreadFoldersToolPlugin: PlatformToolPluginDefinition = {
             isError: true,
             result: {
               status: "refused",
-              message: "Agent folder proposals are turned off in Settings › Experimental.",
+              message: "Agents may not suggest groups; that is turned off in Settings › Sidebar.",
             },
           };
         }
@@ -2288,7 +2288,7 @@ export const builtinThreadFoldersToolPlugin: PlatformToolPluginDefinition = {
               threadCount: outcome.threadCount,
               groups: outcome.groups,
               message:
-                "Organize into folders proposal shown to the user. Nothing moves until they approve.",
+                "Organize into groups proposal shown to the user. Nothing moves until they approve.",
             },
           };
         }

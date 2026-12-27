@@ -240,7 +240,7 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
     if (!this.isEnabled()) {
       throw new ThreadFolderServiceError(
         "disabled",
-        "Thread folders are turned off in Settings › Experimental.",
+        "Thread groups are turned off in Settings › Sidebar.",
       );
     }
   }
@@ -415,7 +415,7 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
     if (!this.isAgentProposalsEnabled()) {
       throw new ThreadFolderServiceError(
         "disabled",
-        "Agent folder proposals are turned off in Settings › Experimental.",
+        "Agents may not suggest groups; that is turned off in Settings › Sidebar.",
       );
     }
     const openThreads = new Set(
@@ -450,13 +450,16 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
     if (normalizedGroups.length === 0) {
       throw new ThreadFolderServiceError(
         "invalid",
-        "Folder proposal must include at least one open thread.",
+        "The proposed groups must hold at least one open thread.",
       );
     }
 
     const summary = input.summary.trim();
     if (summary.length === 0) {
-      throw new ThreadFolderServiceError("invalid", "Folder proposal summary cannot be empty.");
+      throw new ThreadFolderServiceError(
+        "invalid",
+        "The summary of the proposed groups cannot be empty.",
+      );
     }
 
     const proposal: ThreadFolderProposal = {
@@ -647,16 +650,16 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
       if (error instanceof ConcurrencyConflict) {
         throw new ThreadFolderServiceError(
           "conflict",
-          "Thread folders changed in another request; retry.",
+          "The groups changed somewhere else at the same time. Try again.",
         );
       }
       if (error instanceof JournalWriteFailed || error instanceof ProjectionApplicationFailed) {
         throw new ThreadFolderServiceError(
           "unavailable",
-          persistenceFailureMessage(error, "Octant could not save thread folders."),
+          persistenceFailureMessage(error, "Octant could not save the groups."),
         );
       }
-      throw new ThreadFolderServiceError("unavailable", "Octant could not save thread folders.");
+      throw new ThreadFolderServiceError("unavailable", "Octant could not save the groups.");
     }
     this.#onChanged?.();
     return {
@@ -672,16 +675,13 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
   ): ThreadFolderServiceError {
     switch (reason) {
       case "folder-not-found":
-        return new ThreadFolderServiceError("not-found", "Thread folder does not exist.");
+        return new ThreadFolderServiceError("not-found", "That group is no longer there.");
       case "folder-limit-reached":
-        return new ThreadFolderServiceError(
-          "invalid",
-          "Maximum number of thread folders reached for this mode.",
-        );
+        return new ThreadFolderServiceError("invalid", "There is no room for more groups.");
       case "empty-folder-name":
-        return new ThreadFolderServiceError("invalid", "Folder name cannot be empty.");
+        return new ThreadFolderServiceError("invalid", "A group needs a name.");
       case "mode-mismatch":
-        return new ThreadFolderServiceError("invalid", "Folder mode does not match.");
+        return new ThreadFolderServiceError("invalid", "The group holds another kind of thread.");
     }
   }
 

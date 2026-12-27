@@ -4,9 +4,7 @@ import type { ProjectViewActivityPeriod } from "@octant/contracts/project-view";
 import type { SidebarThreadStatus } from "@octant/contracts/sidebar-thread-status";
 import {
   DEFAULT_THREAD_FOLDER_RULE,
-  type ThreadFolder,
   type ThreadFolderRule,
-  type ThreadFolderRulePreviewResponse,
 } from "@octant/contracts/thread-folders";
 import {
   SIDEBAR_THREAD_STATUS_LABEL,
@@ -19,6 +17,7 @@ import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogP
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
+import type { GroupThread, ThreadGroup, ThreadGroupRulePreview } from "./threadGroupStore";
 import "../styles/thread-folders.css";
 
 const ACTIVITY_OPTIONS: ReadonlyArray<{
@@ -35,12 +34,13 @@ const ACTIVITY_OPTIONS: ReadonlyArray<{
 
 export interface ThreadFolderRuleDialogProps {
   readonly open: boolean;
-  readonly folder: ThreadFolder;
+  readonly group: Pick<ThreadGroup, "id" | "name" | "rule">;
   readonly projects: ReadonlyArray<{ readonly id: string; readonly name: string }>;
-  readonly threadTitleById: ReadonlyMap<string, string>;
+  readonly titleOf: (thread: GroupThread) => string | undefined;
   readonly onPreviewRule: (
+    groupId: string,
     rule: ThreadFolderRule,
-  ) => Promise<ThreadFolderRulePreviewResponse | undefined>;
+  ) => Promise<ThreadGroupRulePreview | undefined>;
   readonly onSave: (rule: ThreadFolderRule | null, applyToExisting: boolean) => void;
   readonly onClose: () => void;
 }
@@ -50,7 +50,7 @@ export function ThreadFolderRuleDialog(props: ThreadFolderRuleDialogProps) {
   const branchId = useId();
   const titleMatchId = useId();
 
-  const initial = props.folder.rule ?? DEFAULT_THREAD_FOLDER_RULE;
+  const initial = props.group.rule ?? DEFAULT_THREAD_FOLDER_RULE;
   const [enabled, setEnabled] = useState(initial.enabled);
   const [projectIds, setProjectIds] = useState<ReadonlyArray<string>>(
     initial.projectIds.map((id) => String(id)),
@@ -62,7 +62,7 @@ export function ThreadFolderRuleDialog(props: ThreadFolderRuleDialogProps) {
   const [branchPrefix, setBranchPrefix] = useState(initial.branchPrefix ?? "");
   const [titleContains, setTitleContains] = useState(initial.titleContains ?? "");
   const [applyToExisting, setApplyToExisting] = useState(false);
-  const [preview, setPreview] = useState<ThreadFolderRulePreviewResponse | undefined>(undefined);
+  const [preview, setPreview] = useState<ThreadGroupRulePreview | undefined>(undefined);
   const [previewing, setPreviewing] = useState(false);
 
   const currentRule = useMemo<ThreadFolderRule>(() => {
@@ -92,7 +92,7 @@ export function ThreadFolderRuleDialog(props: ThreadFolderRuleDialogProps) {
     let cancelled = false;
     setPreviewing(true);
     void props
-      .onPreviewRule(currentRule)
+      .onPreviewRule(props.group.id, currentRule)
       .then((result) => {
         if (!cancelled) {
           setPreview(result);
@@ -105,7 +105,7 @@ export function ThreadFolderRuleDialog(props: ThreadFolderRuleDialogProps) {
     return () => {
       cancelled = true;
     };
-  }, [currentRule, props.open, props.onPreviewRule]);
+  }, [currentRule, props.group.id, props.open, props.onPreviewRule]);
 
   const toggleProject = (id: string, checked: boolean) => {
     setProjectIds((current) =>
@@ -129,14 +129,14 @@ export function ThreadFolderRuleDialog(props: ThreadFolderRuleDialogProps) {
   return (
     <OctantDialog
       className="thread-folder-dialog"
-      label={`Collect new threads in ${props.folder.name}`}
+      label={`Collect new threads in ${props.group.name}`}
       labelledBy={titleId}
       onClose={props.onClose}
       open={props.open}
     >
       <OctantDialogHeader
-        description="Preview which threads match before saving. Rules never move pinned threads or overwrite manual filing."
-        title={`Collect new threads · ${props.folder.name}`}
+        description="Preview which threads match before saving. Rules never move pinned threads or overwrite what you grouped yourself."
+        title={`Collect new threads · ${props.group.name}`}
         titleId={titleId}
       />
 
@@ -182,9 +182,9 @@ export function ThreadFolderRuleDialog(props: ThreadFolderRuleDialogProps) {
         </div>
 
         <div className="thread-folder-dialog__field">
-          <span className="thread-folder-dialog__label">Activity window</span>
+          <span className="thread-folder-dialog__label">Last active</span>
           <OctantSelectField
-            aria-label="Activity window"
+            aria-label="Last active"
             onValueChange={(value) => {
               const found = ACTIVITY_OPTIONS.find((option) => option.value === value);
               if (found !== undefined) setActivity(found.value);
@@ -229,23 +229,23 @@ export function ThreadFolderRuleDialog(props: ThreadFolderRuleDialogProps) {
               ? "Checking matching threads…"
               : preview === undefined
                 ? "Add a filter to preview matching threads."
-                : `${String(preview.newlyMatchedThreadIds.length)} matching ${
-                    preview.newlyMatchedThreadIds.length === 1 ? "thread" : "threads"
-                  } would be filed (${String(preview.alreadyInFolderThreadIds.length)} already here)`}
+                : `${String(preview.matching.length)} matching ${
+                    preview.matching.length === 1 ? "thread" : "threads"
+                  } would be added (${String(preview.alreadyHere)} already here)`}
           </span>
-          {preview !== undefined && preview.newlyMatchedThreadIds.length > 0 ? (
+          {preview !== undefined && preview.matching.length > 0 ? (
             <ul className="thread-folder-dialog__preview-list">
-              {preview.newlyMatchedThreadIds.slice(0, 6).map((threadId) => (
-                <li key={threadId}>{props.threadTitleById.get(threadId) ?? threadId}</li>
+              {preview.matching.slice(0, 6).map((thread) => (
+                <li key={`${thread.mode}:${thread.threadId}`}>
+                  {props.titleOf(thread) ?? thread.threadId}
+                </li>
               ))}
             </ul>
           ) : null}
-          {preview !== undefined &&
-          (preview.skippedPinnedThreadIds.length > 0 ||
-            preview.skippedManualThreadIds.length > 0) ? (
+          {preview !== undefined && (preview.skippedPinned > 0 || preview.skippedManual > 0) ? (
             <span className="thread-folder-dialog__check-meta">
-              Skipping {String(preview.skippedPinnedThreadIds.length)} pinned and{" "}
-              {String(preview.skippedManualThreadIds.length)} manually filed.
+              Skipping {String(preview.skippedPinned)} pinned and {String(preview.skippedManual)}{" "}
+              you grouped yourself.
             </span>
           ) : null}
         </div>
@@ -255,11 +255,11 @@ export function ThreadFolderRuleDialog(props: ThreadFolderRuleDialogProps) {
             checked={applyToExisting}
             onChange={(event) => setApplyToExisting(event.target.checked)}
           />
-          <span>Also file currently matching open threads on save</span>
+          <span>Also add the open threads that match now</span>
         </label>
 
         <OctantDialogFooter
-          {...(props.folder.rule === undefined
+          {...(props.group.rule === undefined
             ? {}
             : {
                 leading: (
