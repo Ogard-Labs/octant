@@ -7,17 +7,30 @@ import { MOBILE_COPY } from "../copy";
 import { OPEN_BESIDE_ACTION, OpenBesideContext, openBesideFor } from "./openBeside";
 import { ThreadRowActionsSheet } from "./ThreadRowActionsSheet";
 import type { ThreadRowMenuProps } from "./ThreadRowMenu";
-import { threadRowActions, type ThreadRowAction } from "./threadRowActions";
+import {
+  threadRowActions,
+  type ThreadRowAction,
+  type ThreadRowActionOffer,
+} from "./threadRowActions";
 import { useRowWatchOnly, useThreadRowAction } from "./useThreadRowAction";
 import { tShared } from "../language/translate";
 
 const PROMOTE_SCRATCH_ACTION = "promote-scratch";
+const MOVE_TO_FOLDER_ACTION = "move-to-folder";
 
 function item(action: ThreadRowAction): MenuAction {
   return {
     id: action.id,
     title: action.value === undefined ? action.label : `${action.label} · ${action.value}`,
   };
+}
+
+/** A choice opens a menu of its own; a refused action still says its name, and why once tapped. */
+function offered(offer: ThreadRowActionOffer): MenuAction {
+  if (offer.kind === "action") return item(offer.action);
+  return offer.kind === "choice"
+    ? { id: offer.label, title: offer.label, subactions: offer.actions.map(item) }
+    : { id: offer.id, title: offer.label };
 }
 
 /** A thread row with its actions in a Material 3 dropdown menu on long press. */
@@ -29,6 +42,8 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
   const watchOnly = useRowWatchOnly(props.row);
   const openBeside = openBesideFor(useContext(OpenBesideContext), props.row);
   const offers = threadRowActions(props.row, new Date(), { watchOnly });
+  // More stands after everything else a person can do with the thread.
+  const direct = offers.filter((offer) => offer.kind !== "choice" || offer.id !== "more");
   const { busy, run } = useThreadRowAction({
     row: props.row,
     transport: props.transport,
@@ -55,20 +70,16 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
           ...(openBeside === undefined
             ? []
             : [{ id: OPEN_BESIDE_ACTION, title: MOBILE_COPY.openBeside } satisfies MenuAction]),
-          ...offers.map((offer): MenuAction => {
-            if (offer.kind === "action") return item(offer.action);
-            if (offer.kind === "choice") {
-              return {
-                id: offer.label,
-                title: offer.label,
-                subactions: offer.actions.map(item),
-              };
-            }
-            return {
-              id: offer.id,
-              title: offer.label,
-            };
-          }),
+          ...direct.map(offered),
+          ...(props.onMoveToFolder === undefined
+            ? []
+            : [
+                {
+                  id: MOVE_TO_FOLDER_ACTION,
+                  title: MOBILE_COPY.moveToFolder,
+                } satisfies MenuAction,
+              ]),
+          ...offers.slice(direct.length).map(offered),
           ...(props.onPromoteScratch === undefined
             ? []
             : [
@@ -86,6 +97,10 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
           }
           if (nativeEvent.event === OPEN_BESIDE_ACTION) {
             openBeside?.();
+            return;
+          }
+          if (nativeEvent.event === MOVE_TO_FOLDER_ACTION) {
+            props.onMoveToFolder?.();
             return;
           }
           if (nativeEvent.event === PROMOTE_SCRATCH_ACTION) {
@@ -125,6 +140,7 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
             setRenaming(false);
             setCustomSnooze(false);
           }}
+          onMoveToFolder={props.onMoveToFolder}
           onPromoteScratch={props.onPromoteScratch}
           renaming={renaming}
           row={props.row}

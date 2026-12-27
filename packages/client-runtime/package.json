@@ -185,6 +185,7 @@
     "./expo-secure-device-key-store": "./src/expoSecureDeviceKeyStore.ts",
     "./mobile-inbox-client": "./src/mobileInboxClient.ts",
     "./mobile-todo-client": "./src/mobileTodoClient.ts",
+    "./mobile-thread-folders-client": "./src/mobileThreadFoldersClient.ts",
     "./mobile-automations-client": "./src/mobileAutomationsClient.ts",
     "./mobile-code-operations-client": "./src/mobileCodeOperationsClient.ts",
     "./mobile-push-token-client": "./src/mobilePushTokenClient.ts",

@@ -222,6 +222,9 @@ const PERSON_PAIRED_DEVICE_ROUTES = [
   "/api/person-memory/commands",
   // The person's own to-do list: every change.
   "/api/todos/commands",
+  // Filing threads in the person's own folders and changing those folders; the
+  // route refuses any principal that does not act as the host's person.
+  "/api/thread-folders/commands",
   // Your instructions for Octant; the route refuses a change from any
   // principal that does not act as the host's person.
   "/api/octant-instructions/commands",
@@ -2035,6 +2038,13 @@ const DEFAULT_AUTHENTICATED_ROUTE_MATCHES = [
     kind: "exact" as const,
     path: "/api/todos",
     methods: ["GET"] as const,
+    allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
+  },
+  {
+    kind: "exact" as const,
+    path: "/api/thread-folders",
+    methods: ["GET"] as const,
+    allowQuery: true as const,
     allowedRequestHeaders: REMOTE_REQUEST_HEADERS,
   },
   {

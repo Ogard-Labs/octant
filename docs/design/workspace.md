@@ -1288,6 +1288,16 @@ Saved folders, memberships, rules and the two choices stay on disk.
 - **Non-destructive management:** Moving a thread into or out of a folder never
   changes its status, Project, branch, or worktree. Deleting a folder returns
   its threads to unfiled (_Not in a folder_) and never deletes threads.
+- **On the phone:** The person's own paired phone reads the folders, files
+  threads and changes folders on the computers that keep them. The host
+  journals each change as that device's and answers no other paired device:
+  folder names and what is in them are the person's own. A folder rule is set at
+  the computer, which refuses one from any device. Agent proposals and their
+  undo stay there too. A computer keeps one
+  list of folders for Chat and Work and one for Code, and the phone lists every
+  thread from every computer, so it shows folders of one name as one. Filing a
+  thread where its computer's list has no such folder makes one with the same
+  name, icon and colour ([Mobile maturity](mobile-maturity.md)).
 - **Approval-gated agent organization:** When both **Thread folders** and **Let
   agents propose folders** are enabled, agents gain read-only `organize_threads`
   and proposal-only `file_threads`. Proposals never mutate folders until the

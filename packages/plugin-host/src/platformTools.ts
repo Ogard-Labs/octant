@@ -2098,7 +2098,7 @@ export const builtinThreadFoldersToolPlugin: PlatformToolPluginDefinition = {
             isError: true,
             result: {
               status: "refused",
-              message: "Agent folder proposals are turned off in Settings › Sidebar.",
+              message: "Agent folder proposals are turned off in Settings › Experimental.",
             },
           };
         }

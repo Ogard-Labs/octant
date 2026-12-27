@@ -5,6 +5,7 @@ import {
   EventId,
   UtcTimestamp,
   type CodeCheckoutIdentity,
+  type EventActor,
   type OctantMode,
   type ShellSettings,
   type WindowId,
@@ -74,7 +75,10 @@ const decodeCorrelationId = Schema.decodeUnknownSync(CorrelationId);
 const decodeEventId = Schema.decodeUnknownSync(EventId);
 const decodeTimestamp = Schema.decodeUnknownSync(UtcTimestamp);
 
-const LOCAL_ACTOR_ID = decodeActorId("00000000-0000-4000-8000-000000000002");
+const LOCAL_ACTOR: EventActor = {
+  kind: "local-user",
+  actorId: decodeActorId("00000000-0000-4000-8000-000000000002"),
+};
 const MAX_PENDING_PROPOSALS_PER_WINDOW = 12;
 const MAX_UNDO_SNAPSHOTS_PER_MODE = 20;
 
@@ -154,7 +158,8 @@ export interface ThreadFolderServiceApi {
   readonly isAgentProposalsEnabled: () => boolean;
   readonly isAutoFileEnabled: () => boolean;
   readonly readState: (mode: OctantMode) => ThreadFolderState;
-  readonly execute: (command: ThreadFolderCommand) => ThreadFolderState;
+  /** `actor` is who asked: a paired device's change names the device. Absent is the local person. */
+  readonly execute: (command: ThreadFolderCommand, actor?: EventActor) => ThreadFolderState;
   readonly previewRule: (
     request: ThreadFolderRulePreviewRequest,
   ) => ThreadFolderRulePreviewResponse;
@@ -235,7 +240,7 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
     if (!this.isEnabled()) {
       throw new ThreadFolderServiceError(
         "disabled",
-        "Thread folders are turned off in Settings › Sidebar.",
+        "Thread folders are turned off in Settings › Experimental.",
       );
     }
   }
@@ -245,7 +250,7 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
     return this.#persistence.readThreadFolderState(mode);
   }
 
-  execute(command: ThreadFolderCommand): ThreadFolderState {
+  execute(command: ThreadFolderCommand, actor: EventActor = LOCAL_ACTOR): ThreadFolderState {
     this.#assertEnabled();
     const current = this.#persistence.readThreadFolderState(command.mode);
     const now = decodeTimestamp(this.#clock());
@@ -262,7 +267,7 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
           now,
         });
         if (!result.ok) throw this.#policyError(result.reason);
-        return this.#commitState(current, result.state, now);
+        return this.#commitState(current, result.state, now, actor);
       }
       case "update-folder": {
         const result = updateThreadFolder(current, {
@@ -274,19 +279,19 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
           now,
         });
         if (!result.ok) throw this.#policyError(result.reason);
-        return this.#commitState(current, result.state, now);
+        return this.#commitState(current, result.state, now, actor);
       }
       case "delete-folder": {
         const result = deleteFolder(current, command.folderId);
         if (!result.ok) throw this.#policyError(result.reason);
-        return this.#commitState(current, result.state, now);
+        return this.#commitState(current, result.state, now, actor);
       }
       case "reorder-folders": {
         const next = reorderFolders(current, {
           orderedFolderIds: command.orderedFolderIds,
           now,
         });
-        return this.#commitState(current, next, now);
+        return this.#commitState(current, next, now, actor);
       }
       case "move-folder": {
         const result = moveFolder(current, {
@@ -296,7 +301,7 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
         });
         if (!result.ok) throw this.#policyError(result.reason);
         if (!result.moved) return current;
-        return this.#commitState(current, result.state, now);
+        return this.#commitState(current, result.state, now, actor);
       }
       case "set-folder-pinned": {
         const result = togglePinFolder(current, {
@@ -305,7 +310,7 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
           now,
         });
         if (!result.ok) throw this.#policyError(result.reason);
-        return this.#commitState(current, result.state, now);
+        return this.#commitState(current, result.state, now, actor);
       }
       case "assign-thread": {
         const result = assignThread(current, {
@@ -315,7 +320,7 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
           now,
         });
         if (!result.ok) throw this.#policyError(result.reason);
-        return this.#commitState(current, result.state, now);
+        return this.#commitState(current, result.state, now, actor);
       }
       case "assign-threads": {
         const result = assignThreads(current, {
@@ -325,12 +330,12 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
           now,
         });
         if (!result.ok) throw this.#policyError(result.reason);
-        return this.#commitState(current, result.state, now);
+        return this.#commitState(current, result.state, now, actor);
       }
       case "unassign-thread": {
         const next = removeThread(current, command.threadId);
         if (next === current) return current;
-        return this.#commitState(current, next, now);
+        return this.#commitState(current, next, now, actor);
       }
       case "save-folder-rule": {
         const saved = saveFolderRule(current, {
@@ -347,7 +352,7 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
             onlyFolderId: command.folderId,
           }).state;
         }
-        return this.#commitState(current, next, now);
+        return this.#commitState(current, next, now, actor);
       }
     }
   }
@@ -410,7 +415,7 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
     if (!this.isAgentProposalsEnabled()) {
       throw new ThreadFolderServiceError(
         "disabled",
-        "Agent folder proposals are turned off in Settings › Sidebar.",
+        "Agent folder proposals are turned off in Settings › Experimental.",
       );
     }
     const openThreads = new Set(
@@ -612,6 +617,7 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
     current: ThreadFolderState,
     next: ThreadFolderState,
     now: UtcTimestamp,
+    actor: EventActor = LOCAL_ACTOR,
   ): ThreadFolderState {
     const nextVersion = decodeAggregateVersion(current.version + 1);
     try {
@@ -627,10 +633,7 @@ export class ThreadFolderService implements ThreadFolderServiceApi {
             eventName: THREAD_FOLDER_STATE_REPLACED_EVENT,
             eventVersion: 1,
             correlationId: decodeCorrelationId(this.#uuid()),
-            actor: {
-              kind: "local-user",
-              actorId: LOCAL_ACTOR_ID,
-            },
+            actor,
             occurredAt: now,
             payload: {
               mode: next.mode,

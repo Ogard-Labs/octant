@@ -7,12 +7,19 @@ import { ActionMenu } from "../ui/ActionMenu";
 import { ToolbarButton } from "../ui/NativeChrome";
 import { Text } from "../ui/Text";
 import { CustomSnoozeSheet } from "./CustomSnoozeTime";
+import { MoveToFolderSheet } from "./MoveToFolderSheet";
 import type { SelectionAction } from "./threadRowActions";
+import { useThreadFolders } from "./useThreadFolders";
 import type { ThreadSelection } from "./useThreadSelection";
 import { t } from "../language/translate";
 
 function Actions({ selection }: { readonly selection: ThreadSelection }) {
   const [askingTime, setAskingTime] = useState(false);
+  // The threads as they were chosen: the list may leave Select mode under the sheet.
+  const [filing, setFiling] = useState<ThreadSelection["rows"]>();
+  const { canFile } = useThreadFolders();
+  const files = selection.rows.length > 0 && selection.rows.every(canFile);
+  const file = () => setFiling(selection.rows);
   const item = (action: SelectionAction) => ({
     id: action.id,
     label: action.value === undefined ? action.label : `${action.label} · ${action.value}`,
@@ -30,6 +37,14 @@ function Actions({ selection }: { readonly selection: ThreadSelection }) {
   const android = Platform.OS === "android";
   const visible = android ? direct.slice(0, times.length > 0 ? 1 : 2) : direct;
   const more = [...direct.slice(visible.length), ...archive].map(item);
+  if (android && files) {
+    more.unshift({
+      id: "move-to-folder",
+      label: MOBILE_COPY.moveToFolder,
+      icon: "folder-outline",
+      onPress: file,
+    });
+  }
   if (android) {
     more.push({
       id: "select-all",
@@ -49,6 +64,14 @@ function Actions({ selection }: { readonly selection: ThreadSelection }) {
           testID={`mobile-selection-${action.id}`}
         />
       ))}
+      {files && !android ? (
+        <ToolbarButton
+          accessibilityLabel={MOBILE_COPY.moveToFolder}
+          icon="folder-outline"
+          onPress={file}
+          testID="mobile-selection-move-to-folder"
+        />
+      ) : null}
       {times.length === 0 ? null : (
         <ActionMenu
           icon="time-outline"
@@ -63,6 +86,13 @@ function Actions({ selection }: { readonly selection: ThreadSelection }) {
           items={more}
           label={MOBILE_COPY.screenMoreActions}
           testID="mobile-selection-more"
+        />
+      )}
+      {filing === undefined ? null : (
+        <MoveToFolderSheet
+          onClose={() => setFiling(undefined)}
+          onMoved={selection.end}
+          rows={filing}
         />
       )}
       {askingTime && times.length > 0 ? (

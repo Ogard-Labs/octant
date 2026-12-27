@@ -558,6 +558,9 @@ it("keeps the chosen thread view after restarting and ignores unknown arrangemen
   await store.setThreadArrangement("projects");
   await store.setAccentStyle("mono");
   expect((await createAppearanceStore(storage).load()).threadArrangement).toBe("projects");
+  expect(parseAppearancePreferences('{"threadArrangement":"folders"}').threadArrangement).toBe(
+    "folders",
+  );
   expect(parseAppearancePreferences('{"threadArrangement":"other"}').threadArrangement).toBe(
     "status",
   );

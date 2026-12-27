@@ -770,7 +770,9 @@ and **Dismiss**, followed by an **Undo** action after approval. Full keyboard
 access covers Left/Right to collapse and expand folders, Up/Down across folders
 and threads, Shift+F10 or ContextMenu for the folder menu, F2 to rename,
 Alt+ArrowUp / Alt+ArrowDown to reorder folders, Delete to delete a folder
-non-destructively, and **Move to folder…** in the thread row menu.
+non-destructively, and **Move to folder…** in the thread row menu. The phone
+draws the same marks and headings in its own Folders arrangement
+([Workspace](workspace.md#sidebar-thread-folders)).
 
 The sidebar starts under the window row, which holds the window's own controls
 and none of the list's. The header is one row: **Search threads** as a glyph and its word, then
