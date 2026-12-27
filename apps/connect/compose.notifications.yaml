@@ -1,0 +1,75 @@
+# Turns phone notifications on. Use it beside compose.yaml:
+#
+#   docker compose -f apps/connect/compose.yaml -f apps/connect/compose.notifications.yaml up -d
+#
+# It is the same program in a container of its own: the push keys are here and
+# not where people sign in, and it holds none of Connect's data. See "Phone
+# notifications" in README.md.
+services:
+  # Copies the keys to where only the services' user can read them.
+  notifications-setup:
+    image: oven/bun:1.4.4
+    user: "0:0"
+    network_mode: none
+    read_only: true
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+    security_opt:
+      - no-new-privileges:true
+    command:
+      - sh
+      - -c
+      - |
+        umask 077
+        rm -f /push-keys/*
+        cp /given/* /push-keys/
+        chown -R 1000:1000 /push-keys /notifications-data
+    volumes:
+      - ${PUSH_KEYS_DIR:?Set the folder with the push keys}:/given:ro
+      - push-keys:/push-keys
+      - notifications-data:/notifications-data
+    restart: "no"
+
+  notifications:
+    build:
+      context: ../..
+      dockerfile: apps/connect/Dockerfile
+    command: ["bun", "/app/notifications/main.js"]
+    environment:
+      OCTANT_CONNECT_NOTIFICATIONS_DATA_DIR: /data
+      OCTANT_CONNECT_TRUST_PROXY: "1"
+      OCTANT_CONNECT_APPLE_PUSH_KEY_FILE: ${APPLE_PUSH_KEY:+/push-keys/${APPLE_PUSH_KEY}}
+      OCTANT_CONNECT_APPLE_KEY_ID: ${APPLE_KEY_ID:-}
+      OCTANT_CONNECT_APPLE_TEAM_ID: ${APPLE_TEAM_ID:-}
+      OCTANT_CONNECT_APPLE_APP_ID: ${APPLE_APP_ID:-}
+      OCTANT_CONNECT_APPLE_ENVIRONMENT: ${APPLE_ENVIRONMENT:-}
+      OCTANT_CONNECT_GOOGLE_PUSH_ACCOUNT_FILE: ${GOOGLE_PUSH_ACCOUNT:+/push-keys/${GOOGLE_PUSH_ACCOUNT}}
+    volumes:
+      - notifications-data:/data
+      - push-keys:/push-keys:ro
+    depends_on:
+      notifications-setup:
+        condition: service_completed_successfully
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+    restart: unless-stopped
+    mem_limit: ${NOTIFICATIONS_MEMORY:-256m}
+    memswap_limit: ${NOTIFICATIONS_MEMORY:-256m}
+
+volumes:
+  push-keys:
+  notifications-data:

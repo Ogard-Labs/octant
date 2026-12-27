@@ -9,6 +9,7 @@
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
     "start": "bun src/main.ts",
+    "start:notifications": "bun src/notifications/main.ts",
     "admin": "bun src/adminCli.ts",
     "test": "bun ../../scripts/run-verification.ts test",
     "typecheck": "bun ../../scripts/run-verification.ts run tsc -p tsconfig.json"

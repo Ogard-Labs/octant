@@ -11,7 +11,13 @@
 }
 
 {$CONNECT_DOMAIN} {
-	reverse_proxy connect:4110
+	# Answers 502 unless compose.notifications.yaml runs it. Computers then know there is none.
+	handle /notifications/v1/* {
+		reverse_proxy notifications:4130
+	}
+	handle {
+		reverse_proxy connect:4110
+	}
 }
 
 share.{$CONNECT_DOMAIN} {
