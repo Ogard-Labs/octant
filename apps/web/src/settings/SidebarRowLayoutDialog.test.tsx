@@ -104,9 +104,9 @@ describe("SidebarRowLayoutDialog", () => {
     await user.click(screen.getByRole("radio", { name: /Same height/ }));
     expectNames();
 
-    // In the Project tree this computer goes without saying, as in the sidebar.
-    await user.click(screen.getByRole("button", { name: "Project tree" }));
-    await user.click(screen.getByRole("button", { name: "Copy from List" }));
+    // Under Projects this computer goes without saying, as in the sidebar.
+    await user.click(screen.getByRole("button", { name: "Projects" }));
+    await user.click(screen.getByRole("button", { name: "Copy from Activity" }));
     expect(rows().filter((row) => /Studio|build-linux/.test(row))).toHaveLength(2);
     expect(rows().some((row) => row.includes("Laptop"))).toBe(false);
   });
@@ -234,9 +234,9 @@ describe("SidebarRowLayoutDialog", () => {
     );
     expect(topFields).toEqual(["project-name", "project-icon", "time-and-status"]);
 
-    // Switch to Project tree and copy from List: Project fields are stripped cleanly.
-    await user.click(screen.getByRole("button", { name: "Project tree" }));
-    await user.click(screen.getByRole("button", { name: "Copy from List" }));
+    // Switch to Projects and copy from Activity: Project fields are stripped cleanly.
+    await user.click(screen.getByRole("button", { name: "Projects" }));
+    await user.click(screen.getByRole("button", { name: "Copy from Activity" }));
     expect(preview.querySelector(".sidebar-navigation__thread-state")).toHaveTextContent(
       /^Working 4m$/,
     );

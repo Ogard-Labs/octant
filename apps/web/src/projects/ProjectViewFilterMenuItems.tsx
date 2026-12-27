@@ -51,7 +51,7 @@ const PROJECT_VIEW_SORTING_OPTIONS = [
   { id: "status", label: "Status order" },
 ] as const;
 const PROJECT_VIEW_ACTIVITY_OPTIONS = [
-  { id: "all", label: "Any activity" },
+  { id: "all", label: "Any time" },
   { id: "today", label: "Today" },
   { id: "3-days", label: "Last 3 days" },
   { id: "7-days", label: "Last 7 days" },
@@ -82,7 +82,7 @@ export function ProjectViewFilterMenuItems(props: {
   readonly onCustomizeRows?: () => void;
 }) {
   const environmentSelection = props.filters.environmentIds;
-  // Grouping arranges the Project tree's Projects; the other arrangements list
+  // Grouping arranges the Projects view; the other arrangements list
   // threads, not Projects, and leave it unused.
   const groupingApplies = props.arrangement === undefined || props.arrangement === "projects";
   const groupById = useId();
@@ -164,7 +164,7 @@ export function ProjectViewFilterMenuItems(props: {
               statuses={props.filters.statuses}
             />
             <OctantMenuSub>
-              <OctantMenuSubTrigger>Activity</OctantMenuSubTrigger>
+              <OctantMenuSubTrigger>Last active</OctantMenuSubTrigger>
               <OctantMenuSubPopup>
                 <OctantMenuRadioGroup
                   onValueChange={(value) => {
@@ -217,8 +217,8 @@ export function ProjectViewFilterMenuItems(props: {
                   value={props.filters.grouping}
                 />
               ) : (
-                // Only the Project tree groups its Projects. Shown as the
-                // list, a checked "Project" said one thing about it while Show
+                // Only Projects groups its Projects. Over the other
+                // lists, a checked "Project" said one thing about it while Show
                 // threads as said another.
                 <OctantMenuActionItem
                   aria-describedby={`${groupById}-reason`}
@@ -231,7 +231,7 @@ export function ProjectViewFilterMenuItems(props: {
                       className="oct-menu-detail whitespace-normal leading-snug"
                       id={`${groupById}-reason`}
                     >
-                      Only for the Project tree
+                      Only for Projects
                     </span>
                   </span>
                 </OctantMenuActionItem>

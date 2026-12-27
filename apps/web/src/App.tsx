@@ -264,7 +264,8 @@ import {
 } from "./polling/interactionTrace";
 import { ThreadSnoozeHost, ThreadSnoozeProvider, useSnoozeDialog } from "./projects/ThreadSnooze";
 import { useMachineChangeFeed } from "./polling/useMachineChangeFeed";
-import { useThreadFolders, type ThreadFoldersController } from "./projects/useThreadFolders";
+import type { ThreadGroupsController } from "./projects/threadGroupStore";
+import { useThreadGroups } from "./projects/useThreadGroups";
 import { ListedThreadActivityContext } from "./projects/threadRowShortAge";
 import { ThreadActivityRevisionsProvider } from "./polling/ThreadActivityRevisions";
 import { samePollingData } from "./polling/samePollingData";
@@ -2327,7 +2328,7 @@ function LaunchedShell(
   // during the press before it becomes a drag, so the first load does not
   // carry it.
   const sidebarRowDropRules = useRef<typeof import("./projects/sidebarRowDropRules")>(undefined);
-  const threadFoldersRef = useRef<ThreadFoldersController | undefined>(undefined);
+  const threadGroupsRef = useRef<ThreadGroupsController | undefined>(undefined);
   // The Chat list's thread ids, read when a drag starts; filled in below once
   // the Chat controller exists.
   const chatThreadIdsForDrag = useRef<ReadonlySet<string>>(new Set());
@@ -2339,7 +2340,7 @@ function LaunchedShell(
       const row = sidebarDragRows.current.get(source.dragKey);
       const rules = sidebarRowDropRules.current;
       if (row === undefined || rules === undefined) return null;
-      return rules.sidebarRowDropDestination({ point, row });
+      return rules.sidebarRowDropDestination({ point, row, groups: threadGroupsRef.current });
     },
     onDrop: (source, destination) => {
       const row = sidebarDragRows.current.get(source.dragKey);
@@ -2353,7 +2354,7 @@ function LaunchedShell(
           destination.action,
           row,
           threadRestRowActions(actions)[row.mode],
-          threadFoldersRef.current,
+          threadGroupsRef.current,
         );
         return;
       }
@@ -4193,17 +4194,16 @@ function LaunchedShell(
   latestJumpToNextWaiting.current = () => !controller.settingsOpen && jumpToNextWaiting();
   useEffect(() => registerNextWaitingOpener(() => latestJumpToNextWaiting.current()), []);
   const windowPendingRequestRead = useMemo(() => currentPendingRead(answeredRead), [answeredRead]);
-  const threadFoldersController = useThreadFolders({
+  const threadGroups = useThreadGroups({
     enabled: (presentedShellSettings ?? controller.settings)?.threadFoldersEnabled === true,
-    mode: visibleModeOf(activeMode),
     baseUrl: props.launch.serverUrl,
     windowCapability: props.projectWindowCapability,
     fetchPort: globalThis.fetch,
     refreshToken: machineChanges.toolApprovals,
   });
   useLayoutEffect(() => {
-    threadFoldersRef.current = threadFoldersController;
-  }, [threadFoldersController]);
+    threadGroupsRef.current = threadGroups;
+  }, [threadGroups]);
   const subagentWaitRead = windowPendingRequestRead.read;
   // A Review request pressed before this window's thread list held the parent
   // waits here for one re-read: it opens once the parent is listed, and says so
@@ -8616,21 +8616,17 @@ function LaunchedShell(
     wakeChatThread: chatController.wakeThread,
     wakeCodeThread: codeController.wakeThread,
   }));
-  const threadFoldersSidebarBinding = useMemo(() => {
-    if (threadFoldersController === undefined) return undefined;
-    const currentSettings = presentedShellSettings ?? controller.settings;
-    return {
-      controller: threadFoldersController,
-      agentProposalsEnabled: currentSettings?.threadFoldersAgentProposalsEnabled !== false,
+  const agentsProposeGroups =
+    (presentedShellSettings ?? controller.settings)?.threadFoldersAgentProposalsEnabled !== false;
+  const ownGroups = useMemo(
+    () => ({
+      controller: threadGroups,
+      agentProposalsEnabled: agentsProposeGroups,
       ...(navigatorAvailable ? { onAskAgentToOrganize: () => actions.openNavigator() } : {}),
-    };
-  }, [
-    actions,
-    controller.settings,
-    navigatorAvailable,
-    presentedShellSettings,
-    threadFoldersController,
-  ]);
+      onTurnOn: () => void actions.updateSettings({ threadFoldersEnabled: true }),
+    }),
+    [actions, agentsProposeGroups, navigatorAvailable, threadGroups],
+  );
 
   // The sidebar is memoized, so its Drafts keep one identity while the shell
   // renders again for a streamed event.
@@ -13129,9 +13125,7 @@ function LaunchedShell(
                   threadExportClient={threadExportClient}
                   threadHandOffClient={threadHandOffClient}
                   personMemoryClient={launchedClients.personMemoryClient}
-                  {...(threadFoldersSidebarBinding === undefined
-                    ? {}
-                    : { threadFolders: threadFoldersSidebarBinding })}
+                  ownGroups={ownGroups}
                   workStatus={workNavigation.status}
                   workspace={controller.workspace}
                 />

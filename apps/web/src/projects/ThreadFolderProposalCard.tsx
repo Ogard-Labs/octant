@@ -16,7 +16,7 @@ import "../styles/thread-folders.css";
 
 export interface ThreadFolderProposalCardProps {
   readonly proposal: ThreadFolderProposal;
-  readonly threadTitleById: ReadonlyMap<string, string>;
+  readonly titleOf: (threadId: string) => string | undefined;
   readonly busy?: boolean;
   readonly error?: string;
   readonly onApprove: (groups: ReadonlyArray<ThreadFolderProposalGroup>) => void;
@@ -125,8 +125,8 @@ export function ThreadFolderProposalCard(props: ThreadFolderProposalCardProps) {
       detail={props.proposal.summary}
       error={props.error}
       kind="proposal"
-      label="Organize into folders"
-      summary="Organize into folders"
+      label="Organize into groups"
+      summary="Organize into groups"
     >
       <div className="thread-folder-proposal__groups">
         {groups.map((group) => (
@@ -138,7 +138,7 @@ export function ThreadFolderProposalCard(props: ThreadFolderProposalCardProps) {
               />
               {editing ? (
                 <OctantInput
-                  aria-label={`Folder name for ${group.folderName}`}
+                  aria-label={`Group name for ${group.folderName}`}
                   maxLength={MAX_THREAD_FOLDER_NAME_LENGTH}
                   onChange={(event) => renameGroup(group.groupId, event.target.value)}
                   value={group.folderName}
@@ -155,7 +155,7 @@ export function ThreadFolderProposalCard(props: ThreadFolderProposalCardProps) {
             )}
             <div className="thread-folder-proposal__threads">
               {group.threadIds.map((threadId) => {
-                const title = props.threadTitleById.get(threadId) ?? threadId;
+                const title = props.titleOf(threadId) ?? threadId;
                 const checked = includedThreads.has(threadId);
                 return (
                   <div className="thread-folder-proposal__thread-row" key={threadId}>
@@ -170,13 +170,13 @@ export function ThreadFolderProposalCard(props: ThreadFolderProposalCardProps) {
                     {editing && groups.length > 1 ? (
                       <div className="thread-folder-proposal__move-select">
                         <OctantSelectField
-                          aria-label={`Move ${title} to folder`}
+                          aria-label={`Move ${title} to group`}
                           onValueChange={(targetGroupId) =>
                             moveThread(threadId, group.groupId, targetGroupId)
                           }
                           options={groups.map((target) => ({
                             id: target.groupId,
-                            label: target.folderName || "Untitled folder",
+                            label: target.folderName || "Untitled group",
                           }))}
                           value={group.groupId}
                         />

@@ -88,12 +88,14 @@ export function ThreadRowMenu(props: {
 }) {
   const threadId = props.thread.navigationId ?? props.thread.threadId;
   const { pinned, closed, reopenLabel, snoozed } = threadRowRestState(props.thread);
+  const { grouping } = props.actions;
+  const heldBy = grouping?.groups.groupOf(grouping.thread);
   const pullRequestDestinations = threadRowPullRequestDestinations(props.thread, props.actions);
   const hasPlacementActions =
     props.actions.onPinInPane !== undefined ||
     props.actions.onPinThread !== undefined ||
     props.actions.onStartRenameThread !== undefined ||
-    props.actions.folderMove !== undefined;
+    grouping !== undefined;
   const hasCoordinatorActions = props.coordinatorItems !== undefined;
   const readStateAction =
     props.thread.unread === true
@@ -167,59 +169,48 @@ export function ThreadRowMenu(props: {
               <MenuContent icon={Pencil}>Rename</MenuContent>
             </OctantContextMenuItem>
           )}
-          {props.actions.folderMove === undefined ? null : (
+          {grouping === undefined ? null : (
             <OctantContextMenuSub>
               <OctantContextMenuSubTrigger
                 className="thread-row-context-menu__item"
-                label="Move to folder…"
+                label="Move to group…"
               >
-                <MenuContent icon={FolderInput}>Move to folder…</MenuContent>
+                <MenuContent icon={FolderInput}>Move to group…</MenuContent>
               </OctantContextMenuSubTrigger>
               <OctantContextMenuSubContent className="thread-row-context-menu">
                 <OctantContextMenuGroup>
-                  {props.actions.folderMove.folders.length === 0 ? (
+                  {grouping.groups.groups.map((group) => (
                     <OctantContextMenuItem
                       className="thread-row-context-menu__item"
-                      disabled
-                      label="No folders yet"
+                      key={group.id}
+                      label={group.name}
+                      onClick={() => void grouping.groups.fileThreads([grouping.thread], group.id)}
                     >
-                      <span className="thread-row-context-menu__item-label">No folders yet</span>
+                      <MenuContent icon={group === heldBy ? Check : FolderInput}>
+                        {group.name}
+                      </MenuContent>
                     </OctantContextMenuItem>
-                  ) : (
-                    props.actions.folderMove.folders.map((folder) => {
-                      const assigned =
-                        props.actions.folderMove?.folderIdForThread(threadId) === folder.id;
-                      return (
-                        <OctantContextMenuItem
-                          className="thread-row-context-menu__item"
-                          key={folder.id}
-                          label={folder.name}
-                          onClick={() =>
-                            props.actions.folderMove?.onAssignFolder(threadId, folder.id)
-                          }
-                        >
-                          <MenuContent icon={assigned ? Check : FolderInput}>
-                            {folder.name}
-                          </MenuContent>
-                        </OctantContextMenuItem>
-                      );
-                    })
-                  )}
-                  {props.actions.folderMove.folderIdForThread(threadId) === undefined ? null : (
-                    <>
-                      <OctantContextMenuSeparator />
-                      <OctantContextMenuItem
-                        className="thread-row-context-menu__item"
-                        label="Remove from folder"
-                        onClick={() => props.actions.folderMove?.onRemoveFromFolder(threadId)}
-                      >
-                        <span className="thread-row-context-menu__item-label">
-                          Remove from folder
-                        </span>
-                      </OctantContextMenuItem>
-                    </>
-                  )}
+                  ))}
+                  <OctantContextMenuItem
+                    className="thread-row-context-menu__item"
+                    label="New group"
+                    onClick={() => void grouping.groups.groupThreads([grouping.thread])}
+                  >
+                    <MenuContent icon={FolderPlus}>New group</MenuContent>
+                  </OctantContextMenuItem>
                 </OctantContextMenuGroup>
+                {heldBy === undefined ? null : (
+                  <>
+                    <OctantContextMenuSeparator />
+                    <OctantContextMenuItem
+                      className="thread-row-context-menu__item"
+                      label="Remove from group"
+                      onClick={() => void grouping.groups.unfileThreads([grouping.thread])}
+                    >
+                      <span className="thread-row-context-menu__item-label">Remove from group</span>
+                    </OctantContextMenuItem>
+                  </>
+                )}
               </OctantContextMenuSubContent>
             </OctantContextMenuSub>
           )}

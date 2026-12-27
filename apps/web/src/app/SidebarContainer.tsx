@@ -52,7 +52,7 @@ import {
 } from "../shell/sidebarRowProperties";
 import {
   ProjectSidebarSection,
-  type ThreadFoldersSidebarBinding,
+  type ThreadGroupsSidebarBinding,
 } from "../projects/ProjectSidebarSection";
 import { ProjectThreadStatus, type ProjectThreadSource } from "../projects/ProjectThreadList";
 import { isScratchProject } from "../projects/scratchProject";
@@ -283,7 +283,7 @@ export interface SidebarContainerProps {
   readonly threadHandOffClient: ReturnType<typeof resolveThreadHandOffClient>;
   /** Absent where this window cannot change memory, which hides Leave no trace. */
   readonly personMemoryClient?: PersonMemoryClient;
-  readonly threadFolders?: ThreadFoldersSidebarBinding;
+  readonly ownGroups?: ThreadGroupsSidebarBinding;
   readonly workStatus: ReturnType<typeof useWorkThreadNavigation>["status"];
   readonly workspace: ShellSidebarProps["workspace"];
 }
@@ -699,11 +699,6 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
       onRetry: actions.retryWork,
     });
   }
-  // Only expose a folder list for the pane that owns its commands.
-  const threadFolders =
-    props.threadFolders?.controller.state.mode === (activeMode === "code" ? "code" : "work")
-      ? props.threadFolders
-      : undefined;
   const server = useServerCodeProjects();
   const rows = useMemo(
     () =>
@@ -1113,7 +1108,7 @@ export const SidebarContainer = memo(function SidebarContainer(props: SidebarCon
                         </>
                       ),
                     }}
-                    {...(threadFolders === undefined ? {} : { threadFolders })}
+                    {...(props.ownGroups === undefined ? {} : { ownGroups: props.ownGroups })}
                     projectViewsMode="all"
                     projectViewSwitcherPresentation={settings.projectViewSwitcherPresentation}
                     onProjectViewSwitcherPresentationChange={(presentation) =>

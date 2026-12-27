@@ -8,12 +8,15 @@ import {
   decodeWorkspaceLayoutNode,
   type WindowWorkspace,
 } from "@octant/contracts/shell";
+import { decodeThreadFolderState } from "@octant/contracts/thread-folders";
 import { defaultWindowWorkspace } from "@octant/domain/shell-policy";
+import { joinThreadFolders } from "@octant/domain/thread-folder-catalog";
 import { createChatReadCursorStore } from "../chat/useChatController";
 import { buildInboxAttentionItems } from "../inbox/inboxModel";
 import type { AssignedLinearIssuesList } from "../inbox/loadAssignedLinearIssues";
 import type { NavigatorConversationClients } from "../navigator/NavigatorPanel";
 import type { NavigatorAssistantController } from "../navigator/useNavigatorAssistant";
+import type { ThreadGroupsController } from "../projects/threadGroupStore";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import type { ThreadSearchContentHit } from "../shell/threadSearchViewModel";
 import type { ThreadUtilityDockState } from "../shell/rightUtilityDockSelection";
@@ -106,6 +109,81 @@ export const SHELL_THREADS = [
     updatedAt: "2026-08-17T15:00:00.000Z",
   },
 ];
+
+const GROUPS = joinThreadFolders([
+  {
+    hostId: "local",
+    lists: [
+      decodeThreadFolderState({
+        mode: "code",
+        version: 5,
+        folders: [
+          {
+            id: "00000000-0000-4000-8000-000000000621",
+            mode: "code",
+            name: "Release 2.4",
+            icon: { kind: "icon", name: "rocket" },
+            colour: "purple",
+            pinned: false,
+            order: 0,
+            createdAt: "2026-08-16T09:00:00.000Z",
+            updatedAt: "2026-08-16T09:00:00.000Z",
+          },
+          {
+            id: "00000000-0000-4000-8000-000000000622",
+            mode: "code",
+            name: "New group",
+            icon: { kind: "icon", name: "folder" },
+            colour: "blue",
+            pinned: false,
+            order: 1,
+            createdAt: "2026-08-18T08:59:00.000Z",
+            updatedAt: "2026-08-18T08:59:00.000Z",
+          },
+        ],
+        memberships: [
+          [SHELL_THREAD_ID, "621"],
+          ["shell-storefront", "621"],
+          ["sidebar-counted", "622"],
+        ].map(([threadId, folder]) => ({
+          threadId,
+          folderId: `00000000-0000-4000-8000-000000000${String(folder)}`,
+          assignedBy: "manual",
+          assignedAt: "2026-08-18T08:59:00.000Z",
+        })),
+      }),
+    ],
+  },
+]);
+
+const done = async (): Promise<void> => undefined;
+
+/** Two groups, the second one just made by dropping a thread on another and not named yet. */
+export const SHELL_THREAD_GROUPS: ThreadGroupsController = {
+  groups: GROUPS.folders.map((folder) => ({ ...folder, id: folder.key })),
+  groupOf: (thread) => {
+    const held = GROUPS.folderOf({ hostId: "local", ...thread });
+    return SHELL_THREAD_GROUPS.groups.find(({ id }) => id === held?.key);
+  },
+  proposals: [],
+  ...(GROUPS.folders[1] === undefined ? {} : { unnamedGroupId: GROUPS.folders[1].key }),
+  updateGroup: done,
+  deleteGroup: done,
+  pinGroup: done,
+  moveGroup: done,
+  reorderGroups: done,
+  fileThreads: done,
+  unfileThreads: done,
+  groupThreads: done,
+  doneNaming: noop,
+  saveRule: done,
+  previewRule: async () => undefined,
+  suggestRelated: async () => [],
+  approveProposal: done,
+  dismissProposal: done,
+  undoLastProposal: done,
+  dismissNotice: noop,
+};
 
 /** What a person types into the sidebar's search in the search scene. */
 export const SHELL_SEARCH_QUERY = "focus";

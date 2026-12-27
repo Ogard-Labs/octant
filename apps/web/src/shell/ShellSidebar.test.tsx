@@ -1261,7 +1261,7 @@ describe("ShellSidebar", () => {
 
     const more = screen.getByRole("button", { name: "More destinations" });
     const newTask = bandButton("New thread");
-    // More is the last destination row: after the rows, before the Project tree.
+    // More is the last destination row: after the rows, before the threads.
     expect(newTask.compareDocumentPosition(more)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
 
     await user.click(more);
@@ -1450,7 +1450,7 @@ describe("ShellSidebar", () => {
       expect(within(rail).queryByRole("button", { name })).toBeNull();
     }
     // How the list is arranged is the list's own choice, not a place to go.
-    for (const name of ["List", "Project tree"]) {
+    for (const name of ["Activity", "Groups"]) {
       expect(within(rail).queryByRole("button", { name })).toBeNull();
     }
     // The menu-only destinations have left the account menu, so the collapsed
@@ -1524,7 +1524,7 @@ describe("ShellSidebar", () => {
     // The rail does not repeat what the sidebar beside it already offers.
     expect(within(rail).queryByRole("button", { name: "Show sidebar" })).toBeNull();
     expect(within(rail).queryByRole("button", { name: "Code" })).toBeNull();
-    expect(within(rail).queryByRole("button", { name: "Project tree" })).toBeNull();
+    expect(within(rail).queryByRole("button", { name: "Activity" })).toBeNull();
     // And the sidebar does not repeat the rail's places and counts.
     expect(within(sidebar).queryByRole("button", { name: "Pull requests" })).toBeNull();
     expect(within(sidebar).queryByRole("button", { name: /^Inbox/ })).toBeNull();

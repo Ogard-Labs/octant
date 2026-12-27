@@ -28,6 +28,7 @@ import {
   Check,
   CircleCheck,
   Clock,
+  FolderInput,
   FolderPlus,
   GitBranch,
   GitFork,
@@ -347,6 +348,7 @@ function ThreadRowTrailing(props: ThreadRowTrailingProps & { readonly inlineActi
  */
 export function ThreadRowActionsGutter(props: ThreadRowTrailingProps) {
   const threadId = props.thread.navigationId ?? props.thread.threadId;
+  const { grouping } = props.actions;
   const { pinned, closed, reopenLabel, snoozed } = threadRowRestState(props.thread);
   const pinLabel = pinned ? "Unpin thread" : "Pin thread";
   const PinIcon = pinned ? PinOff : Pin;
@@ -432,21 +434,26 @@ export function ThreadRowActionsGutter(props: ThreadRowTrailingProps) {
       label: destination.label,
       value: destination.key,
     })),
-    ...(props.actions.folderMove === undefined
+    ...(grouping === undefined
       ? []
       : [
-          ...props.actions.folderMove.folders.map((folder) => ({
-            icon: <FolderPlus aria-hidden="true" size={16} />,
-            label: `Move to folder · ${folder.name}`,
-            value: `move-folder:${folder.id}`,
+          ...grouping.groups.groups.map((group) => ({
+            icon: <FolderInput aria-hidden="true" size={16} />,
+            label: `Move to group · ${group.name}`,
+            value: `move-group:${group.id}`,
           })),
-          ...(props.actions.folderMove.folderIdForThread(threadId) === undefined
+          {
+            icon: <FolderPlus aria-hidden="true" size={16} />,
+            label: "New group",
+            value: "new-group",
+          } as const,
+          ...(grouping.groups.groupOf(grouping.thread) === undefined
             ? []
             : [
                 {
-                  icon: <FolderPlus aria-hidden="true" size={16} />,
-                  label: "Remove from folder",
-                  value: "remove-folder",
+                  icon: <FolderInput aria-hidden="true" size={16} />,
+                  label: "Remove from group",
+                  value: "leave-group",
                 } as const,
               ]),
         ]),
@@ -543,13 +550,12 @@ export function ThreadRowActionsGutter(props: ThreadRowTrailingProps) {
             if (value === "reopen") props.actions.onReopenThread?.(threadId);
             if (value === "wake") props.actions.onWakeThread?.(threadId);
             if (value === "snooze") chooseSnooze();
-            if (value === "remove-folder") {
-              props.actions.folderMove?.onRemoveFromFolder(threadId);
-            } else if (value.startsWith("move-folder:")) {
-              props.actions.folderMove?.onAssignFolder(
-                threadId,
-                value.slice("move-folder:".length),
-              );
+            if (grouping !== undefined) {
+              const { groups, thread } = grouping;
+              if (value === "leave-group") void groups.unfileThreads([thread]);
+              if (value === "new-group") void groups.groupThreads([thread]);
+              if (value.startsWith("move-group:"))
+                void groups.fileThreads([thread], value.slice("move-group:".length));
             }
             pullRequestDestinations.find((destination) => destination.key === value)?.run();
           }}
@@ -693,6 +699,8 @@ export interface ProjectThreadRowsProps {
    * one step in, so a thread it started takes another.
    */
   readonly indents?: ((thread: ChatThreadNavigationItem) => boolean) | undefined;
+  /** Whether a thread dropped on a row makes a group of the two. */
+  readonly takesDrops?: boolean;
   readonly threads: ReadonlyArray<ChatThreadNavigationItem>;
   /**
    * Rows shown before the list folds behind Show more. Absent shows every
@@ -751,6 +759,8 @@ interface ProjectThreadRowProps {
   readonly projectNameForThread?: (thread: ChatThreadNavigationItem) => string | undefined;
   /** Another thread in the list starts with the same two words. */
   readonly similarTitle?: boolean;
+  /** A thread dropped on this one makes a group of the two. */
+  readonly takesDrop?: boolean;
   readonly thread: ChatThreadNavigationItem;
 }
 
@@ -924,6 +934,11 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
       data-shelf={props.thread.shelf}
       data-thread-id={props.thread.threadId}
       data-thread-mode={props.thread.mode}
+      data-sidebar-row-drop={
+        props.takesDrop === true
+          ? `thread:${props.thread.mode}:${props.thread.threadId}`
+          : undefined
+      }
       data-unread={
         props.thread.unread === undefined ? undefined : props.thread.unread ? "true" : "false"
       }
@@ -1020,10 +1035,10 @@ const ProjectThreadRow = memo(function ProjectThreadRow(props: ProjectThreadRowP
 
 /**
  * The look-alike titles of the whole list, when one list is drawn as several
- * groups of rows (a Project's checkouts and coordinators, the folders of the
- * folder arrangement). Two threads that start alike then keep their endings
- * in whichever groups they sit, and pinning one or moving it to a folder
- * changes no row's cut. Without it a group of rows is its own list.
+ * groups of rows (a Project's checkouts and coordinators, the person's own
+ * groups). Two threads that start alike then keep their endings in whichever
+ * groups they sit, and pinning one or moving it to a group changes no row's
+ * cut. Without it a group of rows is its own list.
  */
 export const SimilarTitlesContext = createContext<ReadonlySet<string> | undefined>(undefined);
 
@@ -1105,6 +1120,9 @@ export function ProjectThreadRows(props: ProjectThreadRowsProps) {
         : { projectNameForThread: props.projectNameForThread })}
       key={projectThreadRowKey(thread)}
       {...(similar.has(thread.title) ? { similarTitle: true } : {})}
+      {...(props.takesDrops === true && thread.mode !== undefined && thread.toolsOff !== true
+        ? { takesDrop: true }
+        : {})}
       thread={thread}
     />
   );

@@ -15,6 +15,7 @@ import {
   BellRing,
   CircleCheck,
   FolderInput,
+  FolderPlus,
   Mail,
   MailOpen,
   Pin,
@@ -67,6 +68,12 @@ export function SidebarSelectionMenu(props: { readonly store: SidebarSelectionSt
     for (const entry of entries) send(entry);
     props.store.clear();
   };
+  const threads = offers.grouping?.map(({ thread }) => thread);
+  const groups = offers.grouping?.[0]?.groups;
+  const together = (send: () => void) => () => {
+    send();
+    props.store.clear();
+  };
   const eachRest = (send: (entry: SidebarSelectionEntry) => void) => () => {
     runAsOneThreadRestBatch(() => {
       for (const entry of entries) send(entry);
@@ -75,7 +82,7 @@ export function SidebarSelectionMenu(props: { readonly store: SidebarSelectionSt
   };
   // Grouped and ordered as a single row's menu: placement, then state, then
   // Archive on its own and marked destructive.
-  const hasPlacement = offers.pin || offers.unpin || offers.folders !== undefined;
+  const hasPlacement = offers.pin || offers.unpin || threads !== undefined;
   const hasState =
     offers.markRead ||
     offers.markUnread ||
@@ -104,39 +111,32 @@ export function SidebarSelectionMenu(props: { readonly store: SidebarSelectionSt
               onClick={eachRest((e) => e.actions.onPinThread?.(commandId(e), false))}
             />
           ) : null}
-          {offers.folders === undefined ? null : (
+          {groups === undefined || threads === undefined ? null : (
             <OctantContextMenuSub>
               <OctantContextMenuSubTrigger
                 className="thread-row-context-menu__item"
-                label="Move to folder…"
+                label="Move to group…"
               >
                 <span aria-hidden="true" className="thread-row-context-menu__icon">
                   <FolderInput size={16} />
                 </span>
-                <span className="thread-row-context-menu__item-label">Move to folder…</span>
+                <span className="thread-row-context-menu__item-label">Move to group…</span>
               </OctantContextMenuSubTrigger>
               <OctantContextMenuSubContent className="thread-row-context-menu">
                 <OctantContextMenuGroup>
-                  {offers.folders.length === 0 ? (
-                    <OctantContextMenuItem
-                      className="thread-row-context-menu__item"
-                      disabled
-                      label="No folders yet"
-                    >
-                      <span className="thread-row-context-menu__item-label">No folders yet</span>
-                    </OctantContextMenuItem>
-                  ) : (
-                    offers.folders.map((folder) => (
-                      <Item
-                        icon={FolderInput}
-                        key={folder.id}
-                        label={folder.name}
-                        onClick={each((e) =>
-                          e.actions.folderMove?.onAssignFolder(commandId(e), folder.id),
-                        )}
-                      />
-                    ))
-                  )}
+                  {groups.groups.map((group) => (
+                    <Item
+                      icon={FolderInput}
+                      key={group.id}
+                      label={group.name}
+                      onClick={together(() => void groups.fileThreads(threads, group.id))}
+                    />
+                  ))}
+                  <Item
+                    icon={FolderPlus}
+                    label="New group"
+                    onClick={together(() => void groups.groupThreads(threads))}
+                  />
                 </OctantContextMenuGroup>
               </OctantContextMenuSubContent>
             </OctantContextMenuSub>

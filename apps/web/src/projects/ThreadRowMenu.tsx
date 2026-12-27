@@ -1,4 +1,5 @@
 import type { CoordinatorWorkerLevel, ThreadBoardPullRequestIdentity } from "@octant/contracts";
+import type { ThreadRowGrouping } from "./threadGroupStore";
 import type { SnoozeTarget } from "./ThreadSnooze";
 import { COORDINATOR_WORKER_LEVELS } from "./coordinatorChoices";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
@@ -162,16 +163,8 @@ export interface ThreadRowActions {
   readonly onSetRestartContinuation?: (threadId: string, continueAfterRestart: boolean) => void;
   /** Whether the host may settle this thread on its own, in every mode. */
   readonly onSetAutoSettle?: (threadId: string, autoSettle: "default" | "never") => void;
-  /**
-   * Keyboard-accessible folder assignment choices. Present only when the
-   * opt-in Thread folders setting is turned on.
-   */
-  readonly folderMove?: {
-    readonly folders: ReadonlyArray<{ readonly id: string; readonly name: string }>;
-    readonly folderIdForThread: (threadId: string) => string | undefined;
-    readonly onAssignFolder: (threadId: string, folderId: string) => void;
-    readonly onRemoveFromFolder: (threadId: string) => void;
-  };
+  /** The groups this thread can be put in without dragging it; absent while groups are off. */
+  readonly grouping?: ThreadRowGrouping;
 }
 
 export function threadRowMenuIsEmpty(actions: ThreadRowActions | undefined): boolean {
@@ -204,7 +197,7 @@ export function threadRowMenuIsEmpty(actions: ThreadRowActions | undefined): boo
     actions.onSetCoordinatorWake === undefined &&
     actions.onSetRestartContinuation === undefined &&
     actions.onSetAutoSettle === undefined &&
-    actions.folderMove === undefined
+    actions.grouping === undefined
   );
 }
 

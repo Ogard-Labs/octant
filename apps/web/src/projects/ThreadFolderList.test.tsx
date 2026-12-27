@@ -1,13 +1,10 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useSyncExternalStore } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { UtcTimestamp } from "@octant/contracts/events";
-import { defaultThreadFolderState } from "@octant/domain/thread-folder-policy";
 import {
-  decodeThreadFolderId,
   decodeThreadFolderProposalId,
-  type ThreadFolder,
-  type ThreadFolderMembership,
   type ThreadFolderProposal,
 } from "@octant/contracts/thread-folders";
 import type { SidebarActivityThread } from "../shell/activityViewModel";
@@ -16,23 +13,32 @@ import {
   resolveThreadArrangement,
   writeThreadArrangement,
 } from "../shell/activityViewModel";
-import { ProjectSidebarSection } from "./ProjectSidebarSection";
+import { ProjectSidebarSection, type ProjectSidebarSectionProps } from "./ProjectSidebarSection";
 import { ThreadFolderCustomizeDialog } from "./ThreadFolderCustomizeDialog";
 import { ThreadFolderList, type ThreadFolderListProps } from "./ThreadFolderList";
 import { ThreadFolderProposalCard } from "./ThreadFolderProposalCard";
 import { ThreadFolderRelatedDialog } from "./ThreadFolderRelatedDialog";
 import { ThreadFolderRuleDialog } from "./ThreadFolderRuleDialog";
-import type { ThreadFoldersController } from "./useThreadFolders";
+import type { GroupThread, ThreadGroupStore } from "./threadGroupStore";
+import { openThreadGroups, ThreadGroupsHost } from "./threadGroups.test-fixture";
 
 const NOW = "2026-12-12T12:00:00.000Z" as UtcTimestamp;
-const FOLDER_A = decodeThreadFolderId("11111111-1111-4111-8111-111111111111");
-const FOLDER_B = decodeThreadFolderId("22222222-2222-4222-8222-222222222222");
-const PROPOSAL_ID = decodeThreadFolderProposalId("33333333-3333-4333-8333-333333333333");
+const PROPOSAL: ThreadFolderProposal = {
+  proposalId: decodeThreadFolderProposalId("33333333-3333-4333-8333-333333333333"),
+  mode: "code",
+  summary: "Group 2 threads by topic",
+  groups: [
+    { groupId: "g-1", folderName: "Frontend", colour: "blue", threadIds: ["t-1", "t-2"] },
+    { groupId: "g-2", folderName: "Backend", colour: "orange", threadIds: ["t-3"] },
+  ],
+  createdAt: NOW,
+};
 
 function makeThread(
   overrides: Partial<SidebarActivityThread> & { readonly threadId: string; readonly title: string },
 ): SidebarActivityThread {
   return {
+    mode: "code",
     activity: "idle",
     unread: false,
     followUp: false,
@@ -45,356 +51,262 @@ function makeThread(
   };
 }
 
-function makeFolder(
-  overrides: Partial<ThreadFolder> & { readonly id: ThreadFolder["id"]; readonly name: string },
-): ThreadFolder {
-  return {
-    mode: "code",
-    icon: { kind: "icon", name: "folder" },
-    colour: "blue",
-    pinned: false,
-    order: 0,
-    createdAt: NOW,
-    updatedAt: NOW,
-    ...overrides,
-  };
+const place = ({ mode = "code", threadId }: SidebarActivityThread): GroupThread => ({
+  mode,
+  threadId,
+});
+
+/** The computer's groups, each holding these threads. */
+async function openGroups(held: Readonly<Record<string, ReadonlyArray<SidebarActivityThread>>>) {
+  const opened = await openThreadGroups();
+  for (const [name, threads] of Object.entries(held)) {
+    await opened.makeGroup(name);
+    const id = opened.groups().groups.find((group) => group.name === name)?.id ?? "";
+    await opened.groups().fileThreads(threads.map(place), id);
+  }
+  return opened;
 }
 
-function baseProps(overrides: Partial<ThreadFolderListProps> = {}): ThreadFolderListProps {
-  return {
-    folders: [],
-    memberships: [],
-    threads: [],
-    lineageThreads: [],
-    projects: [{ id: "proj-1", name: "Octant" }],
-    proposals: [],
-    agentProposalsEnabled: true,
-    collapsedLimit: 8,
-    threadActions: {},
-    onSelectThread: vi.fn(),
-    onCreateFolder: vi.fn(),
-    onUpdateFolder: vi.fn(),
-    onDeleteFolder: vi.fn(),
-    onTogglePinFolder: vi.fn(),
-    onMoveFolder: vi.fn(),
-    onReorderFolders: vi.fn(),
-    onAssignThread: vi.fn(),
-    onAssignThreads: vi.fn(),
-    onUnassignThread: vi.fn(),
-    onSaveFolderRule: vi.fn(),
-    onPreviewFolderRule: vi.fn().mockResolvedValue({
-      matchingThreadIds: [],
-      newlyMatchedThreadIds: [],
-      alreadyInFolderThreadIds: [],
-      skippedManualThreadIds: [],
-      skippedPinnedThreadIds: [],
-    }),
-    onSuggestRelated: vi.fn().mockResolvedValue([]),
-    onApproveProposal: vi.fn(),
-    onDismissProposal: vi.fn(),
-    onAskAgentToOrganize: vi.fn(),
-    ...overrides,
-  };
+function List(props: { store: ThreadGroupStore } & Partial<ThreadFolderListProps>) {
+  const { store, ...overrides } = props;
+  const groups = useSyncExternalStore(store.subscribe, store.controller);
+  if (groups === undefined) return null;
+  return (
+    <ThreadFolderList
+      collapsedLimit={8}
+      lineageThreads={[]}
+      onSelectThread={vi.fn()}
+      projects={[{ id: "proj-1", name: "Octant" }]}
+      threadActions={{}}
+      threads={[]}
+      {...overrides}
+      groups={groups}
+    />
+  );
 }
 
-describe("sidebar thread folders arrangement fallback", () => {
-  it("falls back a stored folders arrangement to status while the setting is off", () => {
+const SIDEBAR = {
+  activityMode: "code",
+  archivedProjects: [],
+  availabilityByProject: new Map(),
+  onArchive: vi.fn(),
+  onMove: vi.fn(),
+  onProjectOpen: vi.fn(),
+  onReorder: vi.fn(),
+  onRestore: vi.fn(),
+  onSelectThread: vi.fn(),
+  projects: [],
+  threads: [{ mode: "code", threadId: "t-1", title: "Open thread", updatedAt: NOW }],
+} satisfies ProjectSidebarSectionProps;
+
+const openViewMenu = async (user: ReturnType<typeof userEvent.setup>) => {
+  await user.click(
+    screen.getByRole("button", { name: /^(Project view filters|Thread list view)/ }),
+  );
+  return screen.findByRole("group", { name: "Show threads as" });
+};
+
+describe("the Groups view", () => {
+  it("stands in as Activity while groups are off, and keeps the choice", () => {
     const store = new Map<string, string>();
     const storage = {
       getItem: (key: string) => store.get(key) ?? null,
-      setItem: (key: string, value: string) => {
-        store.set(key, value);
-      },
-      removeItem: (key: string) => {
-        store.delete(key);
-      },
+      setItem: (key: string, value: string) => void store.set(key, value),
+      removeItem: (key: string) => void store.delete(key),
     };
     writeThreadArrangement("folders", storage, globalThis, "code");
     expect(readThreadArrangement(storage, globalThis, "code")).toBe("folders");
     expect(resolveThreadArrangement("folders", false)).toBe("status");
     expect(resolveThreadArrangement("folders", true)).toBe("folders");
   });
-});
 
-describe("ThreadFolderList", () => {
-  it.each(["work", "code"] as const)(
-    "keeps %s membership scoped and ignores ID-only drops when two rows share an ID",
-    (folderMode) => {
-      const work = makeThread({ mode: "work", threadId: "shared", title: "Plan" });
-      const code = makeThread({ mode: "code", threadId: "shared", title: "Build" });
-      const props = baseProps({
-        folders: [makeFolder({ id: FOLDER_A, name: "Release prep", mode: folderMode })],
-        memberships: [
-          { threadId: "shared", folderId: FOLDER_A, assignedBy: "manual", assignedAt: NOW },
-        ],
-        threads: [work, code],
-        threadActions: { byMode: { work: {}, code: {}, chat: {} }, folderMode },
-      });
-      render(<ThreadFolderList {...props} />);
-      const folder = screen.getByRole("region", { name: "Release prep" });
-      const loose = screen.getByRole("region", { name: "Not in a folder" });
-      expect(within(folder).getByRole("button", { name: "Release prep, 1 thread" })).toBeVisible();
-      const filed = folderMode === "work" ? work : code;
-      const unfiled = folderMode === "work" ? code : work;
-      expect(within(folder).getByText(filed.title)).toBeVisible();
-      expect(within(loose).getByText(unfiled.title)).toBeVisible();
+  it("holds threads of every kind in one group and tells two with one id apart", async () => {
+    const work = makeThread({ mode: "work", threadId: "shared", title: "Plan" });
+    const code = makeThread({ mode: "code", threadId: "shared", title: "Build" });
+    const chat = makeThread({ mode: "chat", threadId: "ask", title: "Ask" });
+    const { groups, store } = await openGroups({ "Release prep": [work, chat] });
+    render(<List store={store} threads={[work, code, chat]} />);
+    const group = screen.getByRole("region", { name: "Release prep" });
+    const loose = screen.getByRole("region", { name: "Ungrouped" });
+    expect(
+      within(group).getByRole("button", { name: "Collapse Release prep" }),
+    ).toHaveAccessibleDescription("2");
+    expect(within(group).getByText("Plan")).toBeVisible();
+    expect(within(group).getByText("Ask")).toBeVisible();
+    expect(within(loose).getByText("Build")).toBeVisible();
 
-      const dataTransfer = {
-        getData: (type: string) => (type === "application/x-octant-thread-id" ? "shared" : ""),
-      };
-      fireEvent.drop(folder, { dataTransfer });
-      fireEvent.drop(loose, { dataTransfer });
-      expect(props.onAssignThread).not.toHaveBeenCalled();
-      expect(props.onUnassignThread).not.toHaveBeenCalled();
-    },
-  );
-
-  it("accepts a folder drop only for a visible writable row of the folder kind", () => {
-    const props = baseProps({
-      folders: [makeFolder({ id: FOLDER_A, name: "Release prep", mode: "work" })],
-      threads: [
-        makeThread({ mode: "chat", threadId: "read", title: "Read only", toolsOff: true }),
-        makeThread({ mode: "code", threadId: "build", title: "Build" }),
-        makeThread({ mode: "work", threadId: "plan", title: "Plan" }),
-        makeThread({ mode: "chat", threadId: "ask", title: "Ask" }),
-      ],
-      threadActions: { byMode: { work: {}, code: {}, chat: {} }, folderMode: "work" },
-    });
-    render(<ThreadFolderList {...props} />);
-    const folder = screen.getByRole("region", { name: "Release prep" });
-    const loose = screen.getByRole("region", { name: "Not in a folder" });
-    for (const id of ["unknown", "read", "build", "plan", "ask"]) {
-      const dataTransfer = {
-        getData: (type: string) => (type === "application/x-octant-thread-id" ? id : ""),
-      };
-      fireEvent.drop(folder, { dataTransfer });
-      fireEvent.drop(loose, { dataTransfer });
-    }
-    expect(props.onAssignThread).toHaveBeenCalledTimes(2);
-    expect(props.onAssignThread).toHaveBeenCalledWith("plan", FOLDER_A);
-    expect(props.onAssignThread).toHaveBeenCalledWith("ask", FOLDER_A);
-    expect(props.onUnassignThread).toHaveBeenCalledTimes(2);
-    expect(props.onUnassignThread).toHaveBeenCalledWith("plan");
-    expect(props.onUnassignThread).toHaveBeenCalledWith("ask");
+    // Where a dragged row can land: the group, and each thread in no group.
+    expect(group.dataset.sidebarRowDrop).toBe(`group:${groups().groups[0]?.id ?? ""}`);
+    expect(loose.dataset.sidebarRowDrop).toBe("ungrouped");
+    const zones = (region: HTMLElement) =>
+      [...region.querySelectorAll<HTMLElement>("[data-sidebar-row-drop]")].map(
+        (row) => row.dataset.sidebarRowDrop,
+      );
+    expect(zones(loose)).toEqual(["thread:code:shared"]);
+    expect(zones(group)).toEqual([]);
   });
 
-  it("explains the feature and offers Ask an agent to organize and New folder when there are no folders", () => {
-    const onAsk = vi.fn();
-    render(<ThreadFolderList {...baseProps({ onAskAgentToOrganize: onAsk })} />);
+  it("asks for the name of a group made by dropping one thread on another", async () => {
+    const { groups, store } = await openThreadGroups();
+    const threads = [
+      makeThread({ threadId: "t-1", title: "Sidebar" }),
+      makeThread({ threadId: "t-2", title: "Icons" }),
+    ];
+    render(<List store={store} threads={threads} />);
+    expect(screen.getByText("Drag a thread onto another to group them")).toBeVisible();
+    await groups().groupThreads(threads.map(place));
 
-    expect(screen.getByText("Organize open threads into folders")).toBeTruthy();
+    const field = await screen.findByRole("textbox", { name: "Rename group New group" });
+    fireEvent.change(field, { target: { value: "Interface" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    expect(await screen.findByRole("button", { name: "Collapse Interface" })).toBeVisible();
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("explains itself and offers an agent's help and a new group while there are none", async () => {
+    const onAsk = vi.fn();
+    const { groups, store } = await openThreadGroups();
+    render(<List onAskAgentToOrganize={onAsk} store={store} />);
     fireEvent.click(screen.getByRole("button", { name: "Ask an agent to organize" }));
     expect(onAsk).toHaveBeenCalledTimes(1);
-    expect(screen.getByRole("button", { name: "New folder" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "New group" }));
+    expect(await screen.findByRole("textbox", { name: "Rename group New group" })).toBeVisible();
+    expect(groups().groups).toHaveLength(1);
   });
 
-  it("keeps Pinned on top, Not in a folder below, folds long folders behind Show more, and shows collapsed attention and working indicators", () => {
-    const folder = makeFolder({ id: FOLDER_A, name: "Release prep" });
-    const folderThreads = Array.from({ length: 10 }, (_, index) =>
+  it("keeps Pinned on top and Ungrouped below, folds a long group, and shows what a closed one holds", async () => {
+    const grouped = Array.from({ length: 10 }, (_, index) =>
       makeThread({
-        threadId: `t-folder-${String(index)}`,
+        threadId: `t-group-${String(index)}`,
         title: `Release task ${String(index)}`,
         ...(index === 0 ? { attention: "follow-up", followUp: true } : {}),
       }),
     );
-    const workingInFolder = makeThread({
-      threadId: "t-working",
-      title: "Running build",
-      activity: "working",
-    });
-    const pinnedThread = makeThread({
-      threadId: "t-pinned",
-      title: "Pinned priority",
-      pinned: true,
-    });
-    const unfiledThread = makeThread({
-      threadId: "t-unfiled",
-      title: "Loose brainstorm",
-    });
-    const memberships: ReadonlyArray<ThreadFolderMembership> = [
-      ...folderThreads.map((t) => ({
-        threadId: t.threadId,
-        folderId: FOLDER_A,
-        assignedBy: "manual" as const,
-        assignedAt: NOW,
-      })),
-      {
-        threadId: workingInFolder.threadId,
-        folderId: FOLDER_A,
-        assignedBy: "manual",
-        assignedAt: NOW,
-      },
-    ];
+    const working = makeThread({ threadId: "t-work", title: "Running build", activity: "working" });
+    const pinned = makeThread({ threadId: "t-pinned", title: "Pinned priority", pinned: true });
+    const loose = makeThread({ threadId: "t-loose", title: "Loose brainstorm" });
+    const { store } = await openGroups({ "Release prep": [...grouped, working] });
+    render(<List store={store} threads={[pinned, ...grouped, working, loose]} />);
 
-    render(
-      <ThreadFolderList
-        {...baseProps({
-          folders: [folder],
-          memberships,
-          threads: [pinnedThread, ...folderThreads, workingInFolder, unfiledThread],
-          collapsedLimit: 8,
-        })}
-      />,
-    );
-
-    const pinnedRegion = screen.getByRole("region", { name: "Pinned" });
-    expect(within(pinnedRegion).getByText("Pinned priority")).toBeTruthy();
-
-    const unfiledRegion = screen.getByRole("region", { name: "Not in a folder" });
-    expect(within(unfiledRegion).getByText("Loose brainstorm")).toBeTruthy();
-
-    // Long folder folds after 8 rows behind Show more (2). A working thread stays on its shelf.
-    expect(screen.getByRole("button", { name: "Show more (2)" })).toBeTruthy();
+    const region = (name: string) => within(screen.getByRole("region", { name }));
+    expect(region("Pinned").getByText("Pinned priority")).toBeVisible();
+    expect(region("Ungrouped").getByText("Loose brainstorm")).toBeVisible();
+    // Eight rows, then the rest behind Show more. A working thread stays on its shelf.
+    expect(screen.getByRole("button", { name: "Show more (2)" })).toBeVisible();
     expect(screen.queryByText("Running build")).toBeNull();
 
-    // Collapse folder via header click: shows attention dot and working spinner with honest count 11.
-    const headerButton = screen.getByRole("button", { name: /Release prep, 11 threads/ });
-    expect(headerButton.getAttribute("aria-expanded")).toBe("true");
-    fireEvent.click(headerButton);
-    expect(headerButton.getAttribute("aria-expanded")).toBe("false");
-    expect(screen.getByRole("img", { name: "Release prep has working threads" })).toBeTruthy();
-    expect(headerButton.querySelector(".octant-status-dot")).not.toBeNull();
+    const header = screen.getByRole("button", { name: "Collapse Release prep" });
+    expect(header).toHaveAccessibleDescription("11");
+    fireEvent.click(header);
+    expect(header).toHaveAttribute("aria-expanded", "false");
+    expect(header).toHaveAccessibleName("Expand Release prep");
+    expect(screen.queryByText("Release task 1")).toBeNull();
+    const group = region("Release prep");
+    expect(group.getByRole("img", { name: /working/iu })).toBeVisible();
   });
 
-  it("supports keyboard navigation, collapse/expand, F2 rename, Alt+Arrow reordering, Shift+F10 menu, and non-destructive Delete", () => {
-    const onMoveFolder = vi.fn();
-    const onUpdateFolder = vi.fn();
-    const onDeleteFolder = vi.fn();
-    const folderA = makeFolder({ id: FOLDER_A, name: "Alpha", order: 0 });
-    const folderB = makeFolder({ id: FOLDER_B, name: "Beta", order: 1 });
-    const threadA = makeThread({ threadId: "t-a", title: "Thread inside Alpha" });
+  it("folds, orders, renames and deletes a group from the keyboard, and keeps its threads", async () => {
+    const thread = makeThread({ threadId: "t-a", title: "Thread inside Alpha" });
+    const { groups, store } = await openGroups({ Alpha: [thread], Beta: [] });
+    const names = () => groups().groups.map(({ name }) => name);
+    render(<List store={store} threads={[thread]} />);
+    const alpha = screen.getByRole("button", { name: "Collapse Alpha" });
+    alpha.focus();
 
-    render(
-      <ThreadFolderList
-        {...baseProps({
-          folders: [folderA, folderB],
-          memberships: [
-            { threadId: "t-a", folderId: FOLDER_A, assignedBy: "manual", assignedAt: NOW },
-          ],
-          threads: [threadA],
-          onMoveFolder,
-          onUpdateFolder,
-          onDeleteFolder,
-        })}
-      />,
-    );
+    fireEvent.keyDown(alpha, { key: "ArrowLeft" });
+    expect(alpha).toHaveAttribute("aria-expanded", "false");
+    fireEvent.keyDown(alpha, { key: "ArrowRight" });
+    expect(alpha).toHaveAttribute("aria-expanded", "true");
 
-    const alphaButton = screen.getByRole("button", { name: /Alpha, 1 thread/ });
-    alphaButton.focus();
+    fireEvent.keyDown(alpha, { key: "ArrowDown", altKey: true });
+    await waitFor(() => expect(names()).toEqual(["Beta", "Alpha"]));
 
-    // Left collapses, Right expands.
-    fireEvent.keyDown(alphaButton, { key: "ArrowLeft" });
-    expect(alphaButton.getAttribute("aria-expanded")).toBe("false");
-    fireEvent.keyDown(alphaButton, { key: "ArrowRight" });
-    expect(alphaButton.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.keyDown(alpha, { key: "F10", shiftKey: true });
+    expect(screen.getByRole("menu", { name: "Actions for Alpha" })).toBeInTheDocument();
 
-    // Alt+ArrowDown moves folder down; Alt+ArrowUp moves up.
-    fireEvent.keyDown(alphaButton, { key: "ArrowDown", altKey: true });
-    expect(onMoveFolder).toHaveBeenCalledWith(FOLDER_A, "down");
-
-    // Shift+F10 opens folder actions menu.
-    fireEvent.keyDown(alphaButton, { key: "F10", shiftKey: true });
-    expect(screen.getByRole("menu", { name: "Actions for Alpha" })).toBeTruthy();
-
-    // Delete calls onDeleteFolder (never deletes threads).
-    fireEvent.keyDown(alphaButton, { key: "Delete" });
-    expect(onDeleteFolder).toHaveBeenCalledWith(FOLDER_A);
-
-    // F2 opens inline rename field and Enter commits.
-    fireEvent.keyDown(alphaButton, { key: "F2" });
-    const renameInput = screen.getByRole("textbox", { name: "Rename folder Alpha" });
-    fireEvent.change(renameInput, { target: { value: "Alpha renamed" } });
-    fireEvent.keyDown(renameInput, { key: "Enter" });
-    expect(onUpdateFolder).toHaveBeenCalledWith({
-      folderId: FOLDER_A,
-      name: "Alpha renamed",
+    fireEvent.keyDown(alpha, { key: "F2" });
+    const field = screen.getByRole("textbox", { name: "Rename group Alpha" });
+    fireEvent.change(field, { target: { value: "Gamma" } });
+    fireEvent.keyDown(field, { key: "Enter" });
+    fireEvent.keyDown(await screen.findByRole("button", { name: "Collapse Gamma" }), {
+      key: "Delete",
     });
+    await waitFor(() => expect(names()).toEqual(["Beta"]));
+    expect(
+      within(screen.getByRole("region", { name: "Ungrouped" })).getByText("Thread inside Alpha"),
+    ).toBeVisible();
   });
 
-  it("lets the user edit groups (rename, untick, move) before approving a proposal card, or dismiss it, and shows Undo toast", () => {
+  it("puts a group where its header is dropped, and leaves a dropped thread to the row drag", async () => {
+    const { groups, store } = await openGroups({ Alpha: [], Beta: [] });
+    render(<List store={store} />);
+    const [alpha, beta] = groups().groups;
+    const drop = (type: string, id: string) =>
+      fireEvent.drop(screen.getByRole("region", { name: "Alpha" }), {
+        dataTransfer: { getData: (asked: string) => (asked === type ? id : "") },
+      });
+    drop("application/x-octant-thread-id", "t-1");
+    drop("application/x-octant-thread-group", beta?.id ?? "");
+    await waitFor(() => expect(groups().groups.map(({ id }) => id)).toEqual([beta?.id, alpha?.id]));
+  });
+
+  it("keeps the endings of two titles that start alike when one is in a group and the other is not", async () => {
+    const grouped = makeThread({ threadId: "t-in", title: "Fix the sidebar scroll position" });
+    const loose = makeThread({ threadId: "t-out", title: "Fix the sidebar title cut rule" });
+    const alone = makeThread({ threadId: "t-alone", title: "Write the notes for the preview" });
+    const { store } = await openGroups({ Sidebar: [grouped] });
+    render(<List store={store} threads={[grouped, loose, alone]} />);
+    const ending = (threadId: string) =>
+      document.querySelector(`[data-thread-id="${threadId}"] .middle-truncated-text__tail`);
+    expect(ending("t-in")).not.toBeNull();
+    expect(ending("t-out")).not.toBeNull();
+    // A title with no look-alike is one run of text, cut at its end.
+    expect(ending("t-alone")).toBeNull();
+  });
+});
+
+describe("what a group is made of", () => {
+  it("lets the person edit an agent's groups before approving them, or dismiss them", () => {
     const onApprove = vi.fn();
     const onDismiss = vi.fn();
-    const proposal: ThreadFolderProposal = {
-      proposalId: PROPOSAL_ID,
-      mode: "code",
-      summary: "Group 2 threads by topic",
-      groups: [
-        {
-          groupId: "g-1",
-          folderName: "Frontend",
-          colour: "blue",
-          threadIds: ["t-1", "t-2"],
-        },
-        {
-          groupId: "g-2",
-          folderName: "Backend",
-          colour: "orange",
-          threadIds: ["t-3"],
-        },
-      ],
-      createdAt: NOW,
-    };
-
+    const titles = new Map([
+      ["t-1", "Sidebar groups"],
+      ["t-2", "Icon alignment"],
+      ["t-3", "SQLite projection"],
+    ]);
     render(
       <ThreadFolderProposalCard
         onApprove={onApprove}
         onDismiss={onDismiss}
-        proposal={proposal}
-        threadTitleById={
-          new Map([
-            ["t-1", "Sidebar folders"],
-            ["t-2", "Icon alignment"],
-            ["t-3", "SQLite projection"],
-          ])
-        }
+        proposal={PROPOSAL}
+        titleOf={(threadId) => titles.get(threadId)}
       />,
     );
-
     fireEvent.click(screen.getByRole("button", { name: "Edit groups" }));
-    const folderInput = screen.getByRole("textbox", { name: "Folder name for Frontend" });
-    fireEvent.change(folderInput, { target: { value: "Sidebar UI" } });
-
-    // Untick t-2 before approving.
-    const checkbox = screen.getByRole("checkbox", { name: "Include Icon alignment" });
-    fireEvent.click(checkbox);
-
+    fireEvent.change(screen.getByRole("textbox", { name: "Group name for Frontend" }), {
+      target: { value: "Sidebar UI" },
+    });
+    fireEvent.click(screen.getByRole("checkbox", { name: "Include Icon alignment" }));
     fireEvent.click(screen.getByRole("button", { name: "Approve" }));
     expect(onApprove).toHaveBeenCalledWith([
-      expect.objectContaining({
-        groupId: "g-1",
-        folderName: "Sidebar UI",
-        threadIds: ["t-1"],
-      }),
-      expect.objectContaining({
-        groupId: "g-2",
-        folderName: "Backend",
-        threadIds: ["t-3"],
-      }),
+      expect.objectContaining({ groupId: "g-1", folderName: "Sidebar UI", threadIds: ["t-1"] }),
+      expect.objectContaining({ groupId: "g-2", folderName: "Backend", threadIds: ["t-3"] }),
     ]);
-
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 
-  it("renders Undo toast action after proposal approval", () => {
-    const onUndo = vi.fn();
+  it("takes a name, a colour and a monogram", () => {
+    const onSave = vi.fn();
     render(
-      <ThreadFolderList
-        {...baseProps({
-          undoNotice: { undoToken: "undo-1", summary: "Grouped 3 threads" },
-          onUndoProposal: onUndo,
-        })}
+      <ThreadFolderCustomizeDialog
+        group={{ name: "Bills", icon: { kind: "icon", name: "folder" }, colour: "blue" }}
+        onClose={vi.fn()}
+        onSave={onSave}
+        open
       />,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
-    expect(onUndo).toHaveBeenCalledTimes(1);
-  });
-
-  it("lets the user customize folder name, semantic colour, and monogram mark", () => {
-    const onSave = vi.fn();
-    render(<ThreadFolderCustomizeDialog onClose={vi.fn()} onSave={onSave} open />);
-
-    fireEvent.change(screen.getByPlaceholderText("e.g. Release prep"), {
+    fireEvent.change(screen.getByRole("textbox", { name: "Name" }), {
       target: { value: "Billing" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Purple" }));
@@ -402,8 +314,7 @@ describe("ThreadFolderList", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "Monogram letters" }), {
       target: { value: "BIL" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Create folder" }));
-
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(onSave).toHaveBeenCalledWith({
       name: "Billing",
       colour: "purple",
@@ -411,202 +322,130 @@ describe("ThreadFolderList", () => {
     });
   });
 
-  it("previews live rule matches before saving and confirms related thread suggestions before adding", async () => {
-    const folder = makeFolder({ id: FOLDER_A, name: "Sidebar" });
-    const onPreviewRule = vi.fn().mockResolvedValue({
-      matchingThreadIds: ["t-1"],
-      newlyMatchedThreadIds: ["t-1"],
-      alreadyInFolderThreadIds: [],
-      skippedManualThreadIds: [],
-      skippedPinnedThreadIds: [],
-    });
-    const onSaveRule = vi.fn();
-
+  it("previews what a rule collects before it is saved, and asks before adding related threads", async () => {
+    const { groups } = await openGroups({ Sidebar: [] });
+    const [group] = groups().groups;
+    if (group === undefined) throw new Error("Expected the group.");
+    const onSave = vi.fn();
     const { unmount } = render(
       <ThreadFolderRuleDialog
-        folder={folder}
+        group={group}
         onClose={vi.fn()}
-        onPreviewRule={onPreviewRule}
-        onSave={onSaveRule}
+        onPreviewRule={async () => ({
+          matching: [{ mode: "code", threadId: "t-1" }],
+          alreadyHere: 0,
+          skippedManual: 0,
+          skippedPinned: 0,
+        })}
+        onSave={onSave}
         open
         projects={[{ id: "proj-1", name: "Octant" }]}
-        threadTitleById={new Map([["t-1", "Sidebar keyboard nav"]])}
+        titleOf={() => "Sidebar keyboard nav"}
       />,
     );
-
-    await waitFor(() => {
-      expect(screen.getByText(/1 matching thread would be filed/)).toBeTruthy();
-      expect(screen.getByText("Sidebar keyboard nav")).toBeTruthy();
-    });
-
+    expect(await screen.findByText("Sidebar keyboard nav")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Save rule" }));
-    expect(onSaveRule).toHaveBeenCalledTimes(1);
+    expect(onSave).toHaveBeenCalledTimes(1);
     unmount();
 
     const onConfirmAdd = vi.fn();
     render(
       <ThreadFolderRelatedDialog
-        folder={folder}
+        group={group}
         onClose={vi.fn()}
         onConfirmAdd={onConfirmAdd}
-        onLoadSuggestions={async () => [{ threadId: "t-2", reason: "Same Project (Octant)" }]}
+        onLoadSuggestions={async () => [
+          { mode: "work", threadId: "t-2", reason: "Same Project (Octant)" },
+        ]}
         open
-        threadTitleById={new Map([["t-2", "Related sidebar polish"]])}
+        titleOf={() => "Related sidebar polish"}
       />,
     );
-
-    await waitFor(() => {
-      expect(screen.getByText("Related sidebar polish")).toBeTruthy();
-    });
+    expect(await screen.findByText("Related sidebar polish")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Add 1" }));
-    expect(onConfirmAdd).toHaveBeenCalledWith(["t-2"]);
+    expect(onConfirmAdd).toHaveBeenCalledWith([
+      expect.objectContaining({ mode: "work", threadId: "t-2" }),
+    ]);
   });
+});
 
-  it("hides Folders from the sidebar arrangement menu while disabled and exposes it only when enabled", async () => {
+describe("groups in the sidebar", () => {
+  it("offers Groups beside Activity and Projects, and turns groups on when it is chosen", async () => {
     const user = userEvent.setup();
-    const sidebarProps = {
-      activityMode: "code" as const,
-      archivedProjects: [],
-      availabilityByProject: new Map(),
-      onArchive: vi.fn(),
-      onMove: vi.fn(),
-      onProjectOpen: vi.fn(),
-      onReorder: vi.fn(),
-      onRestore: vi.fn(),
-      onSelectThread: vi.fn(),
-      projects: [],
-      threads: [
-        {
-          threadId: "t-1",
-          title: "Open thread",
-          updatedAt: NOW,
-        },
-      ],
-    };
-    const { rerender } = render(<ProjectSidebarSection {...sidebarProps} />);
-
-    await user.click(
-      screen.getByRole("button", { name: /^(Project view filters|Thread list view)/ }),
-    );
-    const offGroup = await screen.findByRole("group", { name: "Show threads as" });
-    expect(within(offGroup).queryByRole("menuitemradio", { name: "Folders" })).toBeNull();
+    const onTurnOn = vi.fn();
+    const { rerender } = render(<ProjectSidebarSection {...SIDEBAR} />);
+    const names = (menu: HTMLElement) =>
+      within(menu)
+        .getAllByRole("menuitemradio")
+        .map((item) => item.textContent);
+    // A computer that keeps no groups offers none.
+    expect(names(await openViewMenu(user))).toEqual(["Activity", "Projects"]);
     await user.keyboard("{Escape}");
 
-    const controllerStub: ThreadFoldersController = {
-      state: defaultThreadFolderState("code"),
-      proposals: [],
-      createFolder: vi.fn().mockResolvedValue(undefined),
-      updateFolder: vi.fn().mockResolvedValue(undefined),
-      deleteFolder: vi.fn().mockResolvedValue(undefined),
-      togglePinFolder: vi.fn().mockResolvedValue(undefined),
-      moveFolder: vi.fn().mockResolvedValue(undefined),
-      reorderFolders: vi.fn().mockResolvedValue(undefined),
-      assignThread: vi.fn().mockResolvedValue(undefined),
-      assignThreads: vi.fn().mockResolvedValue(undefined),
-      unassignThread: vi.fn().mockResolvedValue(undefined),
-      saveFolderRule: vi.fn().mockResolvedValue(undefined),
-      previewFolderRule: vi.fn().mockResolvedValue(undefined),
-      suggestRelated: vi.fn().mockResolvedValue([]),
-      approveProposal: vi.fn().mockResolvedValue(undefined),
-      dismissProposal: vi.fn().mockResolvedValue(undefined),
-      undoLastProposal: vi.fn().mockResolvedValue(undefined),
-      dismissUndoNotice: vi.fn(),
-    };
+    rerender(
+      <ProjectSidebarSection {...SIDEBAR} ownGroups={{ agentProposalsEnabled: true, onTurnOn }} />,
+    );
+    const menu = await openViewMenu(user);
+    expect(names(menu)).toEqual(["Activity", "Projects", "Groups"]);
+    await user.click(within(menu).getByRole("menuitemradio", { name: "Groups" }));
+    expect(onTurnOn).toHaveBeenCalledTimes(1);
 
+    const { groups } = await openThreadGroups();
     rerender(
       <ProjectSidebarSection
-        {...sidebarProps}
-        threadFolders={{ controller: controllerStub, agentProposalsEnabled: true }}
+        {...SIDEBAR}
+        ownGroups={{ controller: groups(), agentProposalsEnabled: true, onTurnOn }}
       />,
     );
-
-    await user.click(
-      screen.getByRole("button", { name: /^(Project view filters|Thread list view)/ }),
-    );
-    const onGroup = await screen.findByRole("group", { name: "Show threads as" });
-    const foldersOption = within(onGroup).getByRole("menuitemradio", { name: "Folders" });
-    expect(foldersOption).toBeTruthy();
-    await user.click(foldersOption);
-    await waitFor(() => {
-      expect(screen.getByText("Organize open threads into folders")).toBeTruthy();
-    });
+    expect(await screen.findByText("Drag a thread onto another to group them")).toBeVisible();
+    expect(onTurnOn).toHaveBeenCalledTimes(1);
   });
 
-  it("shows the approval Undo toast in the default Status arrangement without switching to Folders", async () => {
-    const user = userEvent.setup();
-    const undoLastProposal = vi.fn().mockResolvedValue(undefined);
-    const controllerStub: ThreadFoldersController = {
-      state: defaultThreadFolderState("code"),
-      proposals: [],
-      undoNotice: { undoToken: "undo-status-1", summary: "Grouped 2 threads into Release" },
-      createFolder: vi.fn().mockResolvedValue(undefined),
-      updateFolder: vi.fn().mockResolvedValue(undefined),
-      deleteFolder: vi.fn().mockResolvedValue(undefined),
-      togglePinFolder: vi.fn().mockResolvedValue(undefined),
-      moveFolder: vi.fn().mockResolvedValue(undefined),
-      reorderFolders: vi.fn().mockResolvedValue(undefined),
-      assignThread: vi.fn().mockResolvedValue(undefined),
-      assignThreads: vi.fn().mockResolvedValue(undefined),
-      unassignThread: vi.fn().mockResolvedValue(undefined),
-      saveFolderRule: vi.fn().mockResolvedValue(undefined),
-      previewFolderRule: vi.fn().mockResolvedValue(undefined),
-      suggestRelated: vi.fn().mockResolvedValue([]),
-      approveProposal: vi.fn().mockResolvedValue(undefined),
-      dismissProposal: vi.fn().mockResolvedValue(undefined),
-      undoLastProposal,
-      dismissUndoNotice: vi.fn(),
-    };
+  it.each(["status", "off", "folders"])(
+    "shows an agent's proposal once, and its Undo, over the %s arrangement",
+    async (arrangement) => {
+      window.localStorage.setItem("octant.sidebar.activity-view.v1.code", arrangement);
+      const host = new ThreadGroupsHost();
+      host.proposals = [PROPOSAL];
+      const { groups } = await openThreadGroups(host);
+      const undoLastProposal = vi.fn(async () => undefined);
+      const onTurnOn = vi.fn();
+      render(
+        <ProjectSidebarSection
+          {...SIDEBAR}
+          ownGroups={{
+            controller: {
+              ...groups(),
+              undoLastProposal,
+              undoNotice: { summary: "Grouped 2 threads into Release" },
+            },
+            agentProposalsEnabled: true,
+            onTurnOn,
+          }}
+        />,
+      );
+      expect(await screen.findAllByRole("button", { name: "Approve" })).toHaveLength(1);
+      expect(screen.getByText("Threads organized into groups")).toBeVisible();
+      expect(screen.getByText("Grouped 2 threads into Release")).toBeVisible();
+      fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+      expect(undoLastProposal).toHaveBeenCalledTimes(1);
+    },
+  );
 
+  it("says why a group could not be changed", async () => {
+    const { groups } = await openThreadGroups();
+    const dismissNotice = vi.fn();
     render(
       <ProjectSidebarSection
-        activityMode="code"
-        archivedProjects={[]}
-        availabilityByProject={new Map()}
-        onArchive={vi.fn()}
-        onMove={vi.fn()}
-        onProjectOpen={vi.fn()}
-        onReorder={vi.fn()}
-        onRestore={vi.fn()}
-        onSelectThread={vi.fn()}
-        projects={[]}
-        threadFolders={{ controller: controllerStub, agentProposalsEnabled: true }}
-        threads={[
-          {
-            threadId: "t-open",
-            title: "Open thread",
-            updatedAt: NOW,
-          },
-        ]}
+        {...SIDEBAR}
+        ownGroups={{
+          controller: { ...groups(), dismissNotice, failure: "That group has been deleted." },
+          agentProposalsEnabled: true,
+          onTurnOn: vi.fn(),
+        }}
       />,
     );
-
-    expect(screen.getByText("Threads organized into folders")).toBeTruthy();
-    expect(screen.getByText("Grouped 2 threads into Release")).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Undo" }));
-    expect(undoLastProposal).toHaveBeenCalledTimes(1);
-  });
-
-  it("keeps the endings of two titles that start alike when one is in a folder and the other is not", () => {
-    const folder = makeFolder({ id: FOLDER_A, name: "Sidebar" });
-    const filed = makeThread({ threadId: "t-filed", title: "Fix the sidebar scroll position" });
-    const loose = makeThread({ threadId: "t-loose", title: "Fix the sidebar title cut rule" });
-    const alone = makeThread({ threadId: "t-alone", title: "Write the notes for the preview" });
-    render(
-      <ThreadFolderList
-        {...baseProps({
-          folders: [folder],
-          memberships: [
-            { threadId: "t-filed", folderId: FOLDER_A, assignedBy: "manual", assignedAt: NOW },
-          ],
-          threads: [filed, loose, alone],
-        })}
-      />,
-    );
-    const ending = (threadId: string) =>
-      document.querySelector(`[data-thread-id="${threadId}"] .middle-truncated-text__tail`);
-    expect(ending("t-filed")).not.toBeNull();
-    expect(ending("t-loose")).not.toBeNull();
-    // A title with no look-alike is one run of text, cut at its end.
-    expect(ending("t-alone")).toBeNull();
+    expect(screen.getByText("Couldn’t change the group")).toBeVisible();
+    expect(screen.getByText("That group has been deleted.")).toBeVisible();
   });
 });

@@ -1,32 +1,11 @@
-/* ── Opt-in sidebar thread folders ──────────────────────────────────────────
-   Loaded lazily only when Settings › Experimental › Thread folders is turned on.
-   Uses existing semantic palette and spacing tokens; zero backdrop-filter,
-   zero hardcoded colour literals. */
+/* ── The person's thread groups ─────────────────────────────────────────────
+   Loaded with the Groups view. A group's own row is a Project's row
+   (project-threads.css); what is here is its mark, its name field, where a
+   dragged thread can land, and the dialogs. */
 
 .thread-folders {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.thread-folders__toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 4px 8px;
-}
-
-.thread-folders__toolbar-label {
-  font-size: var(--oct-text-xs);
-  font-weight: 500;
-  color: var(--oct-meta);
-}
-
-.thread-folders__toolbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
+  display: grid;
+  gap: var(--oct-space-2);
 }
 
 .thread-folders__empty {
@@ -60,9 +39,7 @@
 }
 
 .thread-folder {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  min-width: 0;
   border-radius: var(--oct-radius-sm);
 }
 
@@ -72,85 +49,18 @@
   outline: 1px solid color-mix(in oklab, var(--oct-accent) 45%, transparent);
 }
 
-.thread-folder__header {
-  display: flex;
+/* The name field stands where the name does, after the room the chevron keeps. */
+.thread-folder__naming {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 4px;
-  min-height: 28px;
-  padding: 0 4px;
-  border-radius: var(--oct-radius-sm);
+  gap: var(--oct-space-2);
+  min-height: 32px;
+  padding-inline: calc(var(--oct-space-2) + var(--oct-icon-md) + var(--oct-space-1))
+    var(--oct-space-2);
 }
 
-.thread-folder__header:hover {
-  background: var(--oct-fill-1);
-}
-
-.thread-folder__trigger {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 4px;
-  border-radius: var(--oct-radius-sm);
-  color: var(--oct-fg);
-  font-size: var(--oct-text-sm);
-  font-weight: 500;
-  text-align: left;
-}
-
-.thread-folder__chevron {
-  flex: 0 0 auto;
-  color: var(--oct-meta);
-  transition: transform var(--oct-motion-fast);
-}
-
-.thread-folder[data-folder-state="open"] .thread-folder__chevron {
-  transform: rotate(90deg);
-}
-
-.thread-folder__name {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.thread-folder__indicators {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.thread-folder__count {
-  font-size: var(--oct-text-xs);
-  color: var(--oct-meta);
-  font-variant-numeric: tabular-nums;
-}
-
-.thread-folder__pin-icon {
-  color: var(--oct-meta);
-}
-
-.thread-folder__menu-trigger {
-  flex: 0 0 auto;
-  opacity: 0;
-  transition: opacity var(--oct-motion-fast);
-}
-
-.thread-folder__header:hover .thread-folder__menu-trigger,
-.thread-folder__header:focus-within .thread-folder__menu-trigger,
-.thread-folder__menu-trigger[aria-expanded="true"] {
-  opacity: 1;
-}
-
-.thread-folder__rows {
-  padding-left: 8px;
-}
-
-/* ── Folder semantic colour tokens ─────────────────────────────────────── */
+/* ── Group mark ─────────────────────────────────────── */
 
 .thread-folder-mark {
   --folder-hue: var(--oct-meta);
