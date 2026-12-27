@@ -3,6 +3,7 @@ import {
   type ConnectLibraryKeyFile,
 } from "@octant/contracts/connect-library";
 import {
+  CONNECT_LIBRARY_MOST_PLACES,
   CONNECT_LIBRARY_PART_HEAD_BYTES,
   type ConnectLibraryDropRequest,
   type ConnectLibraryListCopy,
@@ -41,8 +42,6 @@ import { type ConnectStore, readStoredCircle, type StoredEntry } from "./store.t
 
 const MIB = 1024 * 1024;
 export const LIBRARY_MOST_FILES = 200_000;
-/** Those that were dropped keep their places, so there is a most of these too. */
-const MOST_PLACES = 1_000_000;
 /** What one computer may have of something, and all of them together. */
 interface Shares {
   readonly each: number;
@@ -293,7 +292,7 @@ export class Library {
     // Where it was never offered, nothing is begun.
     if (!takes && (kind === "change" || space.places === 0)) return notTaken("off");
     const free = this.#records.disk.free() - this.#coming - bytes;
-    if (space.places >= MOST_PLACES || free < DISK_LAST) return notTaken("full");
+    if (space.places >= CONNECT_LIBRARY_MOST_PLACES || free < DISK_LAST) return notTaken("full");
     const fits =
       space.bytes + bytes <= eachBytes &&
       space.files < LIBRARY_MOST_FILES &&

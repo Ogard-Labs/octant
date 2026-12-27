@@ -1,3 +1,6 @@
+import type { ReplicaStoreSettingsClient } from "@octant/client-runtime/replica-store-settings-client";
+import { decodeReplicaStoreSettingsView } from "@octant/contracts/replica-store-settings";
+import { settingId } from "../settings/registry";
 import type { OctantHostBridge } from "../shell/hostBridge";
 import { SettingsView } from "../shell/SettingsView";
 import ConnectInWindow from "../connect/ConnectInWindow";
@@ -167,7 +170,55 @@ const ENDED: typeof ANSWERS = {
   }),
 };
 
-const STATES = { in: ANSWERS, waiting: WAITING, "started-over": STARTED_OVER, ended: ENDED };
+const LIBRARY = {
+  offered: true,
+  address: "https://octant.example.com",
+  lookedAt: ago(60_000),
+  waiting: 0,
+  space: { bytes: 214 * 1024 ** 2, mostBytes: 1024 ** 3 },
+  code: { kind: "none" },
+  computers: [
+    {
+      member: "ab".repeat(32),
+      entryId: entryId(1),
+      own: true,
+      standing: "in-step",
+      sentAt: ago(3 * 60_000),
+    },
+    { member: "bc".repeat(32), entryId: entryId(4), standing: "in-step", sentAt: ago(9_000_000) },
+    { member: "cd".repeat(32), entryId: entryId(2), standing: "none" },
+  ],
+  earlier: 0,
+};
+const CODE = "7KQM-42XH-9TBC-RD5W-V8NE-3JZP-60GY";
+const library = (now: Readonly<Record<string, unknown>>): typeof ANSWERS => ({
+  ...ANSWERS,
+  "connect-library": () => ({ ...LIBRARY, ...now }),
+  "connect-library-command": () => ({
+    status: "ok",
+    library: { ...LIBRARY, ...now },
+    count: { versions: 1_204, bytes: 38 * 1024 ** 2 },
+    code: CODE,
+  }),
+});
+/** Artifacts kept in step through Octant Connect, and a computer where nothing is sent yet. */
+const SYNCING = library({ standing: "in-step" });
+const NOT_SYNCING = library({
+  standing: "off",
+  computers: [],
+  space: { ...LIBRARY.space, bytes: 0 },
+  // It opens on Octant Connect by itself, since something happened there.
+  deleted: { at: ago(26 * 60 * 60_000), on: "Studio" },
+});
+
+const STATES = {
+  in: ANSWERS,
+  waiting: WAITING,
+  "started-over": STARTED_OVER,
+  ended: ENDED,
+  syncing: SYNCING,
+  "not-syncing": NOT_SYNCING,
+};
 
 /** What the window asks on any page: about a new device, or about another list in place of its own. */
 export function OctantConnectQuestionScene(props: { readonly state?: keyof typeof STATES }) {
@@ -191,6 +242,21 @@ const answering = (answers: typeof ANSWERS) => async (operation: string) => ({
   body: answers[operation]?.(),
 });
 
+const NO_STORE: ReplicaStoreSettingsClient = {
+  read: async () =>
+    decodeReplicaStoreSettingsView({
+      kind: "replica-store-settings-view",
+      store: { kind: "none" },
+      syncOn: false,
+      version: 0,
+      hostId: "local",
+      mode: "work",
+      credentialStore: "available",
+      replicaMember: false,
+    }),
+  execute: never,
+};
+
 /** The parts of the desktop's bridge that say this window may sign the computer in. */
 const bridge = (answers: typeof ANSWERS): Partial<OctantHostBridge> => ({
   addComputerThroughConnect: connectAdds({ name: "Workshop", identityFingerprint: FINGERPRINT }),
@@ -213,13 +279,16 @@ const bridge = (answers: typeof ANSWERS): Partial<OctantHostBridge> => ({
 export function OctantConnectScene(props: { readonly state?: keyof typeof STATES }) {
   const [hostBridge] = useState(() => bridge(STATES[props.state ?? "in"]));
   const [stack] = useState(connectStack);
+  const isSync = props.state === "syncing" || props.state === "not-syncing";
   return (
     <HostFederationStackContext.Provider value={stack}>
       <SettingsView
+        {...(isSync ? { replicaStoreSettingsClient: NO_STORE } : {})}
         hostBridge={hostBridge as OctantHostBridge}
         initialDeepLink={{
           section: "remote-access",
-          ...(props.state === "ended" ? { setting: "connect-address" } : {}),
+          ...(props.state === "ended" ? { setting: settingId("connect-address") } : {}),
+          ...(isSync ? { setting: settingId("sync-store") } : {}),
         }}
         nativeBoundsAvailable
         onResetLayout={noop}

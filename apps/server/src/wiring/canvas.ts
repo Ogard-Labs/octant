@@ -130,6 +130,7 @@ import {
   ReplicaArtifactSyncService,
   replicaSyncedLibraryEntries,
 } from "../replica/replicaArtifactSyncService";
+import type { ReplicaMembershipState } from "../replica/replicaMembershipProjection";
 import { localArtifactSyncFacts } from "../replica/syncedArtifactService";
 import { resolveWebAssetsPath } from "../webAssetsPath";
 import type { ProvidersWiring } from "./providers";
@@ -622,7 +623,13 @@ export function wireCanvas(deps: CanvasDependencies) {
   // Artifact sync is built with the replica services further down; the
   // version hook below reaches it through this slot, which is filled before
   // the host serves its first request.
-  const replicaArtifactSync: { service?: ReplicaArtifactSyncService } = {};
+  const replicaArtifactSync: {
+    service?: ReplicaArtifactSyncService;
+    /** Who shares the store that sync uses now: a replica, or the library on Octant Connect. */
+    membership?: () => ReplicaMembershipState;
+  } = {};
+  const syncMembership = () =>
+    replicaArtifactSync.membership?.() ?? persistence.replicaMembershipProjection.state();
   // Read-only is a Hard Line for Plan threads in both Work and Code: a Plan
   // thread may write only its own Canvas revisions, never mirror, sync, share,
   // export, or publish them. Chat has no Plan mode.
@@ -1487,12 +1494,12 @@ export function wireCanvas(deps: CanvasDependencies) {
     synced: () =>
       replicaSyncedLibraryEntries(
         persistence.replicaArtifactProjection.state(),
-        persistence.replicaMembershipProjection.state().local,
+        syncMembership().local,
       ),
     syncFacts: (entry) =>
       localArtifactSyncFacts(
         persistence.replicaArtifactProjection.state(),
-        persistence.replicaMembershipProjection.state(),
+        syncMembership(),
         entry,
       ),
     clock: () => new Date().toISOString() as never,

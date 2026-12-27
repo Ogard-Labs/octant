@@ -1,3 +1,4 @@
+import type { MobileInboxRow } from "@octant/client-runtime";
 import {
   ASK_PRESENTATION,
   REVIEW_PRESENTATION,
@@ -46,6 +47,21 @@ export function threadRowInk(kind: ThreadRowKind, colors: ThemeColors): string {
  */
 export function rowStepsBack(kind: ThreadRowKind): boolean {
   return kind === "settled";
+}
+
+/**
+ * Whether a list's rows name their computers: only where its threads run on
+ * more than one, as the desktop names only another computer.
+ */
+export function runsOnSeveralComputers(
+  rows: Iterable<{ readonly hostId: MobileInboxRow["hostId"] }>,
+): boolean {
+  let first: string | undefined;
+  for (const { hostId } of rows) {
+    first ??= String(hostId);
+    if (String(hostId) !== first) return true;
+  }
+  return false;
 }
 
 /**

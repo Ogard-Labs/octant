@@ -21,11 +21,8 @@ export function showsInspectorColumn(width: number): boolean {
   return width >= INSPECTOR_MIN_WIDTH;
 }
 
-/**
- * Room a sidebar list leaves at its foot for the search field floating over
- * it, so the last row can scroll clear of the field.
- */
-export const SIDEBAR_SEARCH_CLEARANCE = 84;
+/** Room a sidebar list leaves at its foot, so its last row scrolls clear of the screen's edge. */
+export const SIDEBAR_FOOT_CLEARANCE = 36;
 
 /**
  * Narrowest the stage may be beside the sidebar; below it the sidebar slides

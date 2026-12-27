@@ -114,6 +114,7 @@
     "./octant-connect": "./src/octantConnect.ts",
     "./octant-connect-circle": "./src/octantConnectCircle.ts",
     "./connect-library": "./src/connectLibrary.ts",
+    "./connect-library-host": "./src/connectLibraryHost.ts",
     "./connect-library-store": "./src/connectLibraryStore.ts",
     "./guardrail-lowering": "./src/guardrailLowering.ts",
     "./provider-tooling": "./src/providerTooling.ts",

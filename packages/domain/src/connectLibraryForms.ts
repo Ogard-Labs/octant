@@ -102,6 +102,13 @@ export function writeLibraryCode(
   return whole.replace(/(.{4})(?=.)/g, "$1-");
 }
 
+const codeLetters = (typed: string): string =>
+  typed.replace(/[\s-]/g, "").toUpperCase().replace(/[IL]/g, "1").replace(/O/g, "0");
+
+/** Whether these are the last two groups of a code, which show that the person has it. */
+export const isLibraryCodeEnd = (code: string, typed: string): boolean =>
+  codeLetters(typed) === codeLetters(code).slice(-8);
+
 /**
  * The letters its keys are worked out from, or nothing when what was typed
  * cannot be a code. Small letters, I and L for 1 and O for 0 are the same code.
@@ -110,7 +117,7 @@ export function readLibraryCode(
   typed: string,
   digestOf: (text: string) => string,
 ): string | undefined {
-  const whole = typed.replace(/[\s-]/g, "").toUpperCase().replace(/[IL]/g, "1").replace(/O/g, "0");
+  const whole = codeLetters(typed);
   if (whole.length !== CODE_RANDOM + CODE_CHECK) return undefined;
   if ([...whole].some((letter) => !CODE_LETTERS.includes(letter))) return undefined;
   const letters = whole.slice(0, CODE_RANDOM);

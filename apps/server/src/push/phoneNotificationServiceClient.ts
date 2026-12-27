@@ -17,7 +17,7 @@ import {
   type PhoneNotificationRefusalCode,
   type PhoneNotificationServiceAboutV1,
 } from "@octant/contracts/phone-notification-service";
-import { boundedText } from "../connect/connectClient";
+import { boundedBytes } from "../connect/connectClient";
 
 /** The service itself waits ten seconds for Apple, and twice that to start a card. */
 const SEND_TIMEOUT_MS = 25_000;
@@ -128,6 +128,6 @@ export class PhoneNotificationServiceClient {
       },
       ...(body === undefined ? {} : { body }),
     });
-    return JSON.parse(await boundedText(response, ANSWER_MAX_BYTES));
+    return JSON.parse((await boundedBytes(response, ANSWER_MAX_BYTES)).toString("utf8"));
   }
 }

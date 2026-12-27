@@ -21,7 +21,6 @@ import {
 import { ThreadScreen, type ThreadInspectorHost } from "./ThreadScreen";
 import { ThreadSheetProvider } from "./thread/ThreadSheetProvider";
 import { STAGE_BAR_HEIGHT, type StageBarControls } from "../navigation/StageHeaderBar";
-import { NEXT_THREAD_HEIGHT } from "./NextThreadBar";
 import { CATCH_UP_HEIGHT } from "./thread/ThreadCatchUp";
 import type { TranscriptListProps, TranscriptListRef } from "./thread/transcriptListShape";
 
@@ -1132,8 +1131,6 @@ it.each([true, false])(
 it.each([true, false])(
   "folds the floating bar while reading and keeps navigation usable (another thread waiting: %s)",
   async (waiting) => {
-    // Next takes the folded row. With nothing waiting it still names the thread.
-    const folded = waiting ? undefined : ROWS.chat.title;
     const onToggleSidebar = vi.fn();
     const onOpenThread = vi.fn();
     const next = { ...ROWS.work, unread: true };
@@ -1145,18 +1142,17 @@ it.each([true, false])(
       onOpenThread,
       stageBar: { sidebarOpen: true, topInset, onToggleSidebar, showPageActions: () => undefined },
     });
-    expect(harness.hitOffset).toBeGreaterThanOrEqual(
-      topInset + STAGE_BAR_HEIGHT + (waiting ? NEXT_THREAD_HEIGHT : 0),
-    );
+    expect(harness.hitOffset).toBeGreaterThanOrEqual(topInset + STAGE_BAR_HEIGHT);
     const control = (id: string) => container.querySelector<HTMLElement>(`[data-testid="${id}"]`);
     const heading = () => container.querySelector('[role="heading"]')?.textContent;
     const where = "Octant · Mac";
     const kept = harness.list;
-    expect(kept.indicatorTop).toBe(STAGE_BAR_HEIGHT + (waiting ? NEXT_THREAD_HEIGHT : 0));
+    // Next stands in the title's own row, so it takes nothing from the page.
+    expect(kept.indicatorTop).toBe(STAGE_BAR_HEIGHT);
     expect(heading()).toBe(ROWS.chat.title);
     expect(container.textContent).toContain(where);
     await act(async () => harness.onComposerKeyboard?.(true));
-    expect(heading()).toBe(folded);
+    expect(heading()).toBe(ROWS.chat.title);
     expect(container.textContent).not.toContain(where);
     expect(control("mobile-sidebar-toggle")).not.toBeNull();
     await act(async () => harness.onComposerKeyboard?.(false));
@@ -1164,7 +1160,7 @@ it.each([true, false])(
     await act(async () => {
       control("mock-legend-list")?.dispatchEvent(new Event("scroll"));
     });
-    expect(heading()).toBe(folded);
+    expect(heading()).toBe(ROWS.chat.title);
     expect(container.textContent).not.toContain(where);
     expect(harness.list).toEqual(kept);
     await act(async () => control("mobile-sidebar-toggle")?.click());

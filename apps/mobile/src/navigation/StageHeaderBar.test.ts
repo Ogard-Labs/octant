@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import type { MobileInboxRow } from "@octant/client-runtime";
 import { afterEach, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../../design-system/theme";
-import { NextThreadBar } from "../inbox/NextThreadBar";
+import { NextThreadBar, NextThreadButton } from "../inbox/NextThreadBar";
 import { ThreadCatchUp } from "../inbox/thread/ThreadCatchUp";
 import { BAR_TEXT_SCALE } from "./stageBar";
 import { StageHeaderBar, type StageBarControls } from "./StageHeaderBar";
@@ -73,11 +73,10 @@ it("stops the text over the stage from growing past the height the list keeps cl
       controls,
       title: "Speed up the sync worker",
       subtitle: "Octant · Mac",
-      next: createElement(NextThreadBar, {
+      next: createElement(NextThreadButton, {
         next: waiting,
         answered: false,
         onOpen: () => undefined,
-        onStage: true,
       }),
       catchUp: createElement(ThreadCatchUp, {
         changes: [{ key: "r1", mark: { status: "completed" } }],
@@ -95,7 +94,7 @@ it("stops the text over the stage from growing past the height the list keeps cl
   expect(texts.map((text) => text.textContent)).toEqual([
     "Speed up the sync worker",
     "Octant · Mac",
-    "Next: Work thread",
+    "Next",
     "Since last visit",
     "First unread",
     "1 completed",
@@ -104,9 +103,23 @@ it("stops the text over the stage from growing past the height the list keeps cl
     expect(text.getAttribute("data-text"), text.textContent ?? "").toBe(String(BAR_TEXT_SCALE));
 });
 
+it("names the next thread only once this one has been answered", async () => {
+  const next = (answered: boolean) =>
+    render(createElement(NextThreadButton, { next: waiting, answered, onOpen: () => undefined }));
+  const button = (container: HTMLElement) =>
+    container.querySelector('[data-testid="mobile-thread-next"]');
+  const quiet = button(await next(false));
+  expect(quiet?.textContent).toBe("Next");
+  expect(quiet?.getAttribute("aria-label")).toBe("Next: Work thread");
+  act(() => root?.unmount());
+  const answered = button(await next(true));
+  expect(answered?.textContent).toBe("Next: Work thread");
+  expect(answered?.getAttribute("aria-label")).toBe("Answered. Next: Work thread");
+});
+
 it("lets Next grow with the person's text size in a phone's column, where it moves the list", async () => {
   const container = await render(
-    createElement(NextThreadBar, { next: waiting, answered: false, onOpen: () => undefined }),
+    createElement(NextThreadBar, { next: waiting, onOpen: () => undefined }),
   );
   expect(container.querySelector("[data-text]")?.getAttribute("data-text")).toBe("unlimited");
 });

@@ -1,9 +1,5 @@
 import type { ComponentProps } from "react";
-import { View } from "react-native";
-import { space } from "../../design-system";
 import { PullRequestsScreen } from "../pulls/PullRequestsScreen";
-import { SegmentedControl } from "../ui/SegmentedControl";
-import { SIDEBAR_ROW } from "../ui/sidebarRow";
 import type { MobileIssueRouteParams } from "./issuePresentation";
 import { IssuesScreen } from "./IssuesScreen";
 import { issuesPlace, useIssuesPlace } from "./issuesPlace";
@@ -14,36 +10,34 @@ const LISTS = [
   { id: "issues", label: ISSUES_COPY.issues },
 ] as const;
 
-/** The Pull requests place: its pull requests, or the issues beside them. */
+/**
+ * The Pull requests place: its pull requests, or the issues beside them. The
+ * list's name opens the other one; a control of its own over the list pushed
+ * every row 50 points down for a choice made now and then.
+ */
 export function PullsAndIssuesScreen(
-  props: Omit<ComponentProps<typeof PullRequestsScreen>, "switcher"> & {
+  props: Omit<ComponentProps<typeof PullRequestsScreen>, "titleMenu"> & {
     readonly onOpenIssue: (issue: MobileIssueRouteParams) => void;
     readonly selectedIssueKey?: string | undefined;
   },
 ) {
   const { onOpenIssue, selectedIssueKey, ...pulls } = props;
   const { list } = useIssuesPlace();
-  const embedded = props.embeddedInSidebar === true;
-  const switcher = (
-    <View
-      accessibilityLabel={ISSUES_COPY.switchLabel}
-      style={{
-        paddingHorizontal: embedded ? SIDEBAR_ROW.edge : space.md,
-        paddingVertical: space.xs,
-        // A wide phone-layout window keeps the two words within reach of each other.
-        width: "100%",
-        maxWidth: 520,
-      }}
-    >
-      <SegmentedControl
-        onSelect={issuesPlace.show}
-        optionTestID={(id) => `mobile-place-list-${id}`}
-        options={LISTS}
-        selected={list}
-        testID="mobile-place-list"
-      />
-    </View>
-  );
+  const titleMenu = {
+    spoken: ISSUES_COPY.switchLabel,
+    testID: "mobile-place-list",
+    sections: [
+      {
+        id: "show",
+        items: LISTS.map(({ id, label }) => ({
+          id,
+          label,
+          checked: list === id,
+          onPress: () => issuesPlace.show(id),
+        })),
+      },
+    ],
+  };
   return list === "issues" ? (
     <IssuesScreen
       embeddedInSidebar={props.embeddedInSidebar}
@@ -51,9 +45,9 @@ export function PullsAndIssuesScreen(
       onExternalQueryChange={props.onExternalQueryChange}
       onOpen={onOpenIssue}
       selectedKey={selectedIssueKey}
-      switcher={switcher}
+      titleMenu={titleMenu}
     />
   ) : (
-    <PullRequestsScreen {...pulls} switcher={switcher} />
+    <PullRequestsScreen {...pulls} titleMenu={titleMenu} />
   );
 }

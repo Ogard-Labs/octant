@@ -13,9 +13,9 @@ Ogard Labs will run one public Connect (maintainer decision, 2026-12-27). It
 does not run yet, so Octant has no built-in address for one. [The address Octant
 comes with](#the-address-octant-comes-with) says what changes once it has.
 Everything in Octant works without it, and anyone can run their own. See [Hosted Connect feasibility](#hosted-connect-feasibility)
-for the proposed alternative. Keeping a person's artifacts on Connect, locked so
-that the service cannot read them, is designed and not built. The [Connect
-artifact library](connect-artifact-library.md) owns that.
+for the proposed alternative. Connect can also keep a person's artifacts in step,
+locked so that the service cannot read them. The [Connect artifact
+library](connect-artifact-library.md) owns that.
 
 ## What signing in gives
 

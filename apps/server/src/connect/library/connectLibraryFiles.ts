@@ -201,14 +201,40 @@ export function lockLibraryFile(input: {
   readonly text: ConnectLibraryLockedText;
   readonly lockKey: LibraryLockKey;
   readonly writes: LibrarySigner;
-}): { readonly bytes: Buffer; readonly digest: string } | undefined {
+}):
+  | {
+      readonly bytes: Buffer;
+      readonly digest: string;
+      /** What was signed, and the signature: enough to lock it again. */
+      readonly text: string;
+      readonly signature: string;
+    }
+  | undefined {
   const { lockKey, writes } = input;
   const { number, previous, row } = input.text;
   if (!isOfItsRow(input.text, writes.publicKey)) {
     throw new Error("A library file may hold only what its own row's computer wrote there.");
   }
-  const text = Buffer.from(encodeConnectLibraryLockedText(input.text), "utf8");
+  const text = encodeConnectLibraryLockedText(input.text);
   const digest = digestAt({ row, number, previous }, text);
+  const signature = writes.sign(libraryFileText(digest));
+  const bytes = lockSignedLibraryText({ place: { row, number }, text, signature, lockKey });
+  return bytes === undefined ? undefined : { bytes, digest, text, signature };
+}
+
+/**
+ * Locks what was signed before, as a file is locked anew where the key it went
+ * with may no longer be used, or where the service lost it. Its digest stays.
+ */
+export function lockSignedLibraryText(input: {
+  readonly place: Place;
+  readonly text: string;
+  readonly signature: string;
+  readonly lockKey: LibraryLockKey;
+}): Buffer | undefined {
+  const { lockKey, place, signature } = input;
+  const { number, row } = place;
+  const text = Buffer.from(input.text, "utf8");
   const packed = deflateRawSync(text);
   const inside = LENGTH_BYTES + packed.byteLength + SIGNATURE_BYTES;
   const size = libraryFileBytes(HEAD_BYTES + inside + TAG_BYTES);
@@ -219,25 +245,24 @@ export function lockLibraryFile(input: {
   const plain = Buffer.alloc(size - HEAD_BYTES - TAG_BYTES);
   plain.writeUInt32BE(packed.byteLength, 0);
   packed.copy(plain, LENGTH_BYTES);
-  Buffer.from(writes.sign(libraryFileText(digest)), "base64").copy(plain, inside - SIGNATURE_BYTES);
+  Buffer.from(signature, "base64").copy(plain, inside - SIGNATURE_BYTES);
   const salt = randomBytes(SALT_BYTES);
   const use = LIBRARY_KEY_USES.lock({ row, number }, lockKey.id);
   const key = libraryKeyFor(lockKey.key, use, salt);
   const cipher = createCipheriv("aes-256-gcm", key, LIBRARY_ZERO_NONCE);
   cipher.setAAD(Buffer.from(use, "utf8"));
   const body = [cipher.update(plain), cipher.final()];
-  const bytes = Buffer.concat([
-    MARK,
-    Buffer.from(lockKey.id, "hex"),
-    salt,
-    ...body,
-    cipher.getAuthTag(),
-  ]);
-  return { bytes, digest };
+  return Buffer.concat([MARK, Buffer.from(lockKey.id, "hex"), salt, ...body, cipher.getAuthTag()]);
 }
 
 export type OpenedLibraryFile =
-  | { readonly kind: "good"; readonly file: LibraryFile; readonly text: ConnectLibraryLockedText }
+  | {
+      readonly kind: "good";
+      readonly file: LibraryFile;
+      readonly text: ConnectLibraryLockedText;
+      /** The very text that was signed, and its signature, to hand the file on. */
+      readonly signed: { readonly text: string; readonly signature: string };
+    }
   | { readonly kind: "shut"; readonly why: "no-key" | "broken" };
 
 const BROKEN = { kind: "shut", why: "broken" } as const;
@@ -312,7 +337,8 @@ function readPlain(plain: Buffer, place: Place, writingKey: string): OpenedLibra
   if (plain.subarray(end).some((byte) => byte !== 0)) return BROKEN;
   const unpacked = unpack(plain.subarray(LENGTH_BYTES, signatureAt));
   if (unpacked === undefined) return BROKEN;
-  const text = decodeConnectLibraryLockedText(readText.decode(unpacked));
+  const signed = readText.decode(unpacked);
+  const text = decodeConnectLibraryLockedText(signed);
   const { list, number, previous, row, seen } = text;
   const digest = digestAt(text, unpacked);
   const signature = plain.subarray(signatureAt, end).toString("base64");
@@ -325,13 +351,24 @@ function readPlain(plain: Buffer, place: Place, writingKey: string): OpenedLibra
   return {
     kind: "good",
     text,
-    file: {
-      number,
-      digest,
-      previous,
-      list,
-      holds:
-        "gone" in text ? { kind: "note", seen, gone: goneIn(text.gone) } : { kind: "change", seen },
-    },
+    signed: { text: signed, signature },
+    file: { number, digest, previous, list, holds: holdsOf(text, seen) },
   };
+}
+
+const holdsOf = (
+  text: ConnectLibraryLockedText,
+  seen: ConnectLibraryLockedText["seen"],
+): LibraryFile["holds"] =>
+  "gone" in text ? { kind: "note", seen, gone: goneIn(text.gone) } : { kind: "change", seen };
+
+/** What a locked file counts as, from the text of one that was found good before. */
+export function libraryLockedFileOf(signedText: string): {
+  readonly file: LibraryFile;
+  readonly text: ConnectLibraryLockedText;
+} {
+  const text = decodeConnectLibraryLockedText(signedText);
+  const { list, number, previous, seen } = text;
+  const digest = digestAt(text, signedText);
+  return { text, file: { number, digest, previous, list, holds: holdsOf(text, seen) } };
 }
