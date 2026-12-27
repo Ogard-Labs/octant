@@ -25,6 +25,7 @@ import {
   SettingRow,
   SettingsEmptyRow,
   SettingsFactList,
+  SettingsFold,
   SettingsSection,
   SettingsState,
 } from "../settings/primitives";
@@ -561,6 +562,34 @@ export function RemoteAccess({
   const activeDevices = (inventory ?? []).filter((device) => device.state === "active");
   const display = useSettingsDisplay();
   const address = (value: string) => display.text(value, "host");
+  // What a person compares or troubleshoots with, not what they read each time:
+  // a 64-character fingerprint and addresses that are not served yet led the page.
+  const elsewhere =
+    listener.kind === "ready" && listener.status.state === "ready"
+      ? otherAddresses(listener.status.addresses, listener.status.hostname)
+      : [];
+  const certificateFingerprint =
+    listener.kind === "ready" ? listener.status.certificateFingerprint : null;
+  const listenerDetails = [
+    ...(elsewhere.length === 0
+      ? []
+      : [
+          {
+            label: "Also on",
+            value: elsewhere
+              .map((each) => `${address(each.address)} (${ADDRESS_SERVING_COPY[each.serving]})`)
+              .join(", "),
+          },
+        ]),
+    ...(certificateFingerprint === null
+      ? []
+      : [
+          {
+            label: "Certificate",
+            value: <span className="oct-meta--mono">{certificateFingerprint}</span>,
+          },
+        ]),
+  ];
   const deviceName = useNumberedNames(
     activeDevices.map(({ deviceId }) => deviceId),
     (number) => `Paired device ${number}`,
@@ -789,28 +818,12 @@ export function RemoteAccess({
               {
                 label: "Address",
                 value:
-                  listener.status.hostname === null
-                    ? "—"
-                    : `${address(listener.status.hostname)}:${listener.status.port ?? ""}`,
+                  listener.status.origin !== null
+                    ? address(listener.status.origin)
+                    : listener.status.hostname === null
+                      ? "—"
+                      : `${address(listener.status.hostname)}:${listener.status.port ?? ""}`,
               },
-              {
-                label: "Origin",
-                value: listener.status.origin === null ? "—" : address(listener.status.origin),
-              },
-              ...(listener.status.state === "ready" &&
-              otherAddresses(listener.status.addresses, listener.status.hostname).length > 0
-                ? [
-                    {
-                      label: "Also on",
-                      value: otherAddresses(listener.status.addresses, listener.status.hostname)
-                        .map(
-                          (each) =>
-                            `${address(each.address)} (${ADDRESS_SERVING_COPY[each.serving]})`,
-                        )
-                        .join(", "),
-                    },
-                  ]
-                : []),
               {
                 label: "Reach",
                 value:
@@ -819,15 +832,6 @@ export function RemoteAccess({
                     : listener.status.exposureClass === "lan-private"
                       ? "Private LAN"
                       : "—",
-              },
-              {
-                label: "Certificate",
-                value:
-                  listener.status.certificateFingerprint === null ? (
-                    "—"
-                  ) : (
-                    <span className="oct-meta--mono">{listener.status.certificateFingerprint}</span>
-                  ),
               },
             ]}
           />
@@ -843,6 +847,11 @@ export function RemoteAccess({
         <div className="setgroup">
           {/* Off and never set up, every fact would be a dash: the group's
               first row says so instead, as every empty line in Settings does. */}
+          {listenerNeverSet || listenerDetails.length === 0 ? null : (
+            <SettingsFold title="Other addresses and certificate">
+              <SettingsFactList facts={listenerDetails} />
+            </SettingsFold>
+          )}
           {listenerNeverSet ? (
             <SettingsEmptyRow>
               The remote listener is off. Enable it below to give paired devices an address to

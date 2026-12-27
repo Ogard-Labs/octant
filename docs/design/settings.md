@@ -1121,7 +1121,10 @@ Rename, Refresh, Sign out all other devices and Pause remote access are
 `secondary` buttons, as every row action in Settings is.
 Each pairing request groups the device and host with the comparison code in
 two groups of three digits. **Device key fingerprint** reveals the full
-fingerprint. The device name repeats only in controls' accessible names.
+fingerprint, there and on a new device's alert, which says what to do before it
+offers the key. This computer's own facts are its state, its address and who
+can reach it; every other address, the certificate and its fingerprint wait
+behind **Other addresses and certificate**. The device name repeats only in controls' accessible names.
 
 A paired browser's Computer settings uses the same rows, followed by New
 device and Every device. **Sign out all other devices** and its confirmation

@@ -3039,7 +3039,7 @@ other available conversations usable.
 **New thread** offers the available Projects on that computer. A writable
 session acting as the host's person can also select an existing Work
 Project, or **No Project** when the host permits a plain folder. A new
-thread with **No Project** gets its own folder on Send. Its **Turn into project**
+thread with **No Project** gets its own folder on Send. Its **Turn into Project**
 action promotes the same binding. Changing Projects keeps the draft.
 A missing Project or incompatible model requires a new choice before
 sending. The read-only view omits creation. All actions remain subject to
@@ -5315,7 +5315,7 @@ directory>/scratch`, which Chat empties. Windows is designed, not built (see
   root, or a folder an agent made itself, would bind a folder nobody chose.
   The [paired browser](#threads-in-a-paired-browser) and
   [phone](mobile-maturity.md#the-phone-stays-a-remote-client) can request
-  **No Project** and **Turn into project** for a writable session acting
+  **No Project** and **Turn into Project** for a writable session acting
   as the host's person. **No Project** requests a Code scratch checkout
   even when the first phone message includes files. The phone stages them
   on the confirmed thread before its first turn. It retries as Work only
@@ -5334,7 +5334,7 @@ directory>/scratch`, which Chat empties. Windows is designed, not built (see
   A folder an agent replaced with a symbolic link
   is refused at the next turn, as for every bound root
   ([Thread lifecycle](thread-lifecycle.md#mode-and-capability-invariants)).
-- **Turn into project.** `promote-scratch-project` removes the scratch mark
+- **Turn into Project.** `promote-scratch-project` removes the scratch mark
   and assigns the new name in `project.scratch-promoted@1`. The Project and
   thread kinds, folder, binding revision, history, trust, hooks and access stay
   the same. The host rechecks the Code folder before promotion. Only an explicit
@@ -5388,7 +5388,7 @@ directory>/scratch`, which Chat empties. Windows is designed, not built (see
   partial removal, leftover and keep for a reason other than recent use or
   rules off goes to the host's own log by Project id, with one line per pass
   counting the rest. Relinking a Work scratch
-  Project drops its scratch mark, as Turn into project does, since a folder
+  Project drops its scratch mark, as Turn into Project does, since a folder
   the person chose is never the host's to remove; a promoted Project is never
   a candidate. The number of scratch folders is not capped.
 

@@ -4267,7 +4267,7 @@ describe("ProviderSettingsView", () => {
 
     const card = screen.getByRole("article", { name: "Detected Codex" });
     expect(within(card).getByText("Detected on this computer — enable to use")).toBeVisible();
-    expect(within(card).getByLabelText("Detected locally")).toBeVisible();
+    expect(within(card).getByText("Found on this computer")).toBeVisible();
   });
 
   it("marks and enables a disabled provider the current scan found", () => {
@@ -4288,7 +4288,7 @@ describe("ProviderSettingsView", () => {
     );
 
     const card = screen.getByRole("article", { name: "Detected Codex" });
-    expect(within(card).getByLabelText("Detected locally")).toBeVisible();
+    expect(within(card).getByText("Found on this computer")).toBeVisible();
     const control = within(card).getByRole("switch", { name: "Enable Detected Codex" });
     expect(control).toBeVisible();
     expect(control).not.toHaveAttribute("aria-disabled", "true");
@@ -4312,7 +4312,7 @@ describe("ProviderSettingsView", () => {
     );
 
     const card = screen.getByRole("article", { name: "Existing CLI" });
-    expect(within(card).queryByLabelText("Detected locally")).toBeNull();
+    expect(within(card).queryByText("Found on this computer")).toBeNull();
     const control = within(card).getByRole("switch", { name: "Enable Existing CLI" });
     expect(control).toHaveAttribute("aria-disabled", "true");
     expect(control).toHaveAccessibleDescription(/did not find/i);
@@ -4839,7 +4839,7 @@ describe("ProviderSettingsView", () => {
     );
 
     const card = screen.getByRole("article", { name: "Existing CLI" });
-    expect(within(card).queryByLabelText("Detected locally")).toBeNull();
+    expect(within(card).queryByText("Found on this computer")).toBeNull();
     const control = within(card).getByRole("switch", { name: "Enable Existing CLI" });
     expect(control).toHaveAttribute("aria-disabled", "true");
     expect(control).toHaveAccessibleDescription(/failed/i);
@@ -4885,7 +4885,7 @@ describe("ProviderSettingsView", () => {
     );
 
     const card = screen.getByRole("article", { name: "Existing CLI" });
-    expect(within(card).queryByLabelText("Detected locally")).toBeNull();
+    expect(within(card).queryByText("Found on this computer")).toBeNull();
     const control = within(card).getByRole("switch", { name: "Enable Existing CLI" });
     expect(control).toHaveAttribute("aria-disabled", "true");
     expect(control).toHaveAccessibleDescription(/has not been scanned/i);
@@ -4917,7 +4917,7 @@ describe("ProviderSettingsView", () => {
     expect(row).toBeVisible();
     fireEvent.click(row);
     const page = screen.getByRole("region", { name: "Private gateway" });
-    expect(within(page).queryByLabelText("Detected locally")).toBeNull();
+    expect(within(page).queryByText("Found on this computer")).toBeNull();
     const control = within(page).getByRole("switch", { name: "Use Private gateway" });
     expect(control).not.toHaveAttribute("aria-disabled", "true");
     expect(screen.queryByRole("heading", { name: "Supported, not detected" })).toBeNull();
@@ -5192,7 +5192,7 @@ describe("ProviderSettingsView", () => {
     );
 
     const card = screen.getByRole("article", { name: "Devin local" });
-    expect(within(card).getByLabelText("Detected locally")).toBeVisible();
+    expect(within(card).getByText("Found on this computer")).toBeVisible();
     const control = within(card).getByRole("switch", { name: "Enable Devin local" });
     expect(control).not.toHaveAttribute("aria-disabled", "true");
     expect(within(card).queryByText(/not found by the latest scan/i)).toBeNull();
@@ -5212,7 +5212,7 @@ describe("ProviderSettingsView", () => {
     );
 
     const card = screen.getByRole("article", { name: "Devin local" });
-    expect(within(card).queryByLabelText("Detected locally")).toBeNull();
+    expect(within(card).queryByText("Found on this computer")).toBeNull();
     const control = within(card).getByRole("switch", { name: "Enable Devin local" });
     expect(control).not.toHaveAttribute("aria-disabled", "true");
     // The section says it for its rows; the row does not say it again.
@@ -5394,7 +5394,7 @@ describe("ProviderSettingsView", () => {
     const control = screen.getByRole("switch", { name: "Enable Existing CLI" });
     expect(control).toHaveAttribute("aria-disabled", "true");
     expect(control).toHaveAccessibleDescription(/did not find/i);
-    expect(screen.queryByLabelText("Detected locally")).toBeNull();
+    expect(screen.queryByText("Found on this computer")).toBeNull();
     expect(screen.queryByText(/not found by the latest scan/i)).toBeNull();
   });
 

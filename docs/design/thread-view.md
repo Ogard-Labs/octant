@@ -663,8 +663,9 @@ stays the one place the summary's words are, and clicking the row opens it as
 before. A completed call returns to the meta ink.
 
 A Code turn's folder snapshot shows only when it tells the person something:
-a snapshot that is missing, not ready, cut short, or without its final
-comparison. A complete one draws nothing under the answer (a line under every
+a snapshot that is missing after a turn that edited files, not ready, cut short,
+or without its final comparison. A plain chat's folder has no Git to snapshot,
+and a line about that under every reply told the person nothing. A complete one draws nothing under the answer (a line under every
 reply saying the snapshot was taken told the person nothing). When shown, it
 is one quiet, closed line below the reply: a camera icon and "Saved a snapshot
 of the folder" (or "No snapshot of the folder"). The sentences sit inside it,

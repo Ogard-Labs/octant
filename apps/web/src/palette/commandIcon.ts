@@ -2,7 +2,7 @@ import {
   Archive,
   BellRing,
   BotSparkle,
-  ListChecks,
+  CircleCheck,
   Clock,
   Devices,
   FileSearch,
@@ -54,13 +54,13 @@ function destinationIcon(id: string): IconComponent | undefined {
 
 function frontThreadIcon(action: string): IconComponent | undefined {
   if (action === "pin") return Pin;
-  if (action === "settle") return ListChecks;
+  if (action === "settle") return CircleCheck;
   if (action === "reopen") return Undo2;
   if (action === "wake") return BellRing;
   if (action === "archive") return Archive;
   if (action === "move-computer") return Devices;
   // Whether it settles by itself is the same subject as Settle.
-  if (action.startsWith("auto-settle")) return ListChecks;
+  if (action.startsWith("auto-settle")) return CircleCheck;
   if (action.startsWith("snooze")) return Clock;
   return undefined;
 }
@@ -118,7 +118,7 @@ export function commandIcon(command: OctantCommand): IconComponent | undefined {
       if (first === "search" || first === "search-messages") return Search;
       if (first === "next-waiting") return BellRing;
       // Review lists finished threads to settle, so it takes Settle's glyph.
-      if (first === "review") return ListChecks;
+      if (first === "review") return CircleCheck;
       if (first === "front") return frontThreadIcon(second);
       if (first === "reply-detail" || first === "reply-detail-cycle") return ListCollapse;
       if (first === "chat" || first === "work" || first === "code") return MessageSquare;

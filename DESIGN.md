@@ -2806,10 +2806,12 @@ switch row: its label, one line under it, and the switch at the row's end,
 drawn as every other switch; turning it over leaves the menu open. The other
 items under them stay plain rows ([OctantMenu](#octantmenu)).
 
-**Destructive row.** A row that discards, archives or deletes is set
+**Destructive row.** A row that discards or deletes is set
 `destructive`: label and icon in the danger ink at rest and when highlighted,
 and the same hover fill as every row, never a red fill (maintainer request,
-2026-11-16). It changes how the row looks and nothing it does. A destructive
+2026-11-16). It changes how the row looks and nothing it does. Archive is an
+ordinary row, last and in a group of its own: the thread or Project comes back
+from the Archive, and red on what can be undone took the word from what cannot. A destructive
 button on a page (a Settings row's Remove…) is the same look on the outline
 button: danger ink on the ordinary ground. Only a dialog's own answer that
 cannot be undone is filled ([OctantConfirmDialog](#octantconfirmdialog)).

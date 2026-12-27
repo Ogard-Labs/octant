@@ -52,7 +52,7 @@ export interface WorkThreadEnvironmentProps {
   /** Whether the Usage group shows its spend ceiling row when no ceiling is set. */
   readonly spendCeilingShown?: boolean;
   readonly onOpenUsageDashboard?: (filter: UsageQueryFilter) => void;
-  /** Opens Turn into project for a thread living in a scratch folder. */
+  /** Opens Turn into Project for a thread living in a scratch folder. */
   readonly onTurnIntoProject?: (request: {
     readonly projectId: ProjectId;
     readonly threadTitle: string;
@@ -169,7 +169,7 @@ export function WorkThreadEnvironment(props: WorkThreadEnvironmentProps) {
       <EnvironmentRow
         icon={FolderPlus}
         key="turn-into-project"
-        label="Turn into project…"
+        label="Turn into Project…"
         onClick={() =>
           onTurnIntoProject({
             projectId: project.id,

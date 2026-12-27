@@ -1175,12 +1175,6 @@
   letter-spacing: 0.04em;
 }
 
-.provider-settings__local-mark {
-  display: inline-flex;
-  margin-inline-start: var(--oct-space-1);
-  vertical-align: -2px;
-}
-
 /* Connection details and Runtime details are the shared fold row. A
    provider's details already stand on the content edge, so the fold takes no
    second inset; the hairline above it is the section's before it. What a

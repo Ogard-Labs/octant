@@ -1673,7 +1673,7 @@ function LaunchedShell(
   // The Move to Project request the sidebar's dialog answers; the Code
   // Environment asks through the same action rather than a second surface.
   const [moveRequest, setMoveRequest] = useState<ThreadMoveRequest | undefined>(undefined);
-  // The Turn into project request for a thread living in a scratch folder.
+  // The Turn into Project request for a thread living in a scratch folder.
   const [promoteScratchRequest, setPromoteScratchRequest] = useState<
     PromoteScratchProjectRequest | undefined
   >(undefined);

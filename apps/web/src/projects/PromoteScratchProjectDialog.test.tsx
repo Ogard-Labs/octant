@@ -26,7 +26,7 @@ describe("PromoteScratchProjectDialog", () => {
 
     await user.clear(nameInput);
     await user.type(nameInput, "Q4 Planning");
-    await user.click(screen.getByRole("button", { name: "Turn into project" }));
+    await user.click(screen.getByRole("button", { name: "Turn into Project" }));
 
     await waitFor(() => expect(onPromote).toHaveBeenCalledWith("Q4 Planning", false));
     expect(onClose).toHaveBeenCalledOnce();
@@ -49,7 +49,7 @@ describe("PromoteScratchProjectDialog", () => {
     const gitCheckbox = screen.getByRole("checkbox", { name: "Initialise Git" });
     expect(gitCheckbox).not.toBeChecked();
     await user.click(gitCheckbox);
-    await user.click(screen.getByRole("button", { name: "Turn into project" }));
+    await user.click(screen.getByRole("button", { name: "Turn into Project" }));
 
     await waitFor(() => expect(onPromote).toHaveBeenCalledWith("Notes", true));
     expect(onClose).toHaveBeenCalledOnce();
@@ -67,7 +67,7 @@ describe("PromoteScratchProjectDialog", () => {
     );
 
     await user.click(screen.getByRole("checkbox", { name: "Initialise Git" }));
-    await user.click(screen.getByRole("button", { name: "Turn into project" }));
+    await user.click(screen.getByRole("button", { name: "Turn into Project" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Could not initialise a Git repository in this folder.",

@@ -631,7 +631,7 @@ function DictionaryEditor(props: {
             setText(event.currentTarget.value);
             setProblem(undefined);
           }}
-          placeholder="Add words, separated by commas"
+          placeholder="Name, product, term"
           spellCheck={false}
           value={text}
         />

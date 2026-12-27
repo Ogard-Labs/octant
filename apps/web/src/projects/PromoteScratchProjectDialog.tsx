@@ -80,13 +80,13 @@ export function PromoteScratchProjectDialog(props: PromoteScratchProjectDialogPr
       className="project-dialog"
       describedBy={descriptionId}
       initialFocus={nameInputRef}
-      label="Turn into project"
+      label="Turn into Project"
       labelledBy={titleId}
       onClose={requestClose}
       open
       popupId="promote-scratch-project-dialog"
     >
-      <OctantDialogHeader title="Turn into project" titleId={titleId} />
+      <OctantDialogHeader title="Turn into Project" titleId={titleId} />
       <p id={descriptionId}>
         Keep this folder and its history as a Project
         {props.folderPath === undefined ? "." : ` (${homeRelativePath(props.folderPath)}).`}
@@ -123,7 +123,7 @@ export function PromoteScratchProjectDialog(props: PromoteScratchProjectDialogPr
             Cancel
           </OctantButton>
           <OctantButton disabled={submitting || name.trim() === ""} type="submit">
-            Turn into project
+            Turn into Project
           </OctantButton>
         </OctantDialogFooter>
       </form>

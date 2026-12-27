@@ -507,7 +507,7 @@ export function CodeFileExplorer(props: CodeFileExplorerProps) {
         ) : (
           <p className="code-file-explorer__empty">
             {normalized === ""
-              ? "This checkout has no files to list."
+              ? "No files in this folder yet."
               : `No files match “${display.text(normalized)}”.`}
           </p>
         )

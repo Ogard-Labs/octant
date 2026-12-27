@@ -7826,11 +7826,6 @@ html[data-octant-desktop-window="true"]
   font-weight: var(--oct-weight-medium);
   color: var(--oct-fg);
 }
-.provider-settings__local-mark {
-  display: inline-flex;
-  align-items: center;
-  color: var(--octant-success-text);
-}
 .prov-meta {
   display: block;
   margin-top: 1px;

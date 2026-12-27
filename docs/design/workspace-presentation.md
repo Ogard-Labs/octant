@@ -1849,7 +1849,9 @@ technology.
    checkout in the chosen one and remembers it. With one application there is
    no chevron. A button shows the application's own icon when the desktop app
    can read it from the installed application, and Octant's glyph for that kind
-   of application otherwise, never the system's blank placeholder. The
+   of application otherwise, never the system's blank placeholder. The icon's
+   tile fills an 18px slot and has a hairline rim, so a dark tile keeps its
+   shape on a dark card. The
    applications are the host's own fixed list
    ([Tool lifecycles](workspace-tool-lifecycles.md)); the window names a thread
    and an application from that list and never sends or receives a path. A
@@ -3082,7 +3084,10 @@ the notes' first line as a one-line strong headline, the next paragraph as a
 muted two-line summary, and a quiet "Find out what's new" button with a
 trailing arrow that opens the notes dialog. A "Dismiss" icon button sits top
 right. Either one acknowledges
-the update, so the card shows once. The collapsed icon rail never draws the
+the update, so the card shows once. Octant remembers which notes were
+acknowledged as well as the version, and an update that brings the same notes
+shows no card: "New" over words already read taught people to dismiss it. A
+release that announces something therefore changes its notes too. The collapsed icon rail never draws the
 card and does not acknowledge it; it waits for the sidebar to open. A browser
 or remote client has no card.
 

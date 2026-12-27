@@ -17,7 +17,9 @@ const preview = {
 
 describe("the checkout capture notes", () => {
   it("fold into one closed line instead of reading as part of the answer", () => {
-    const { container } = render(<CodeTurnReviewPreviewCard preview={preview} settled />);
+    const { container } = render(
+      <CodeTurnReviewPreviewCard editedFiles preview={preview} settled />,
+    );
     const details = container.querySelector("details");
     expect(details).not.toBeNull();
     expect(details?.open).toBe(false);
@@ -37,7 +39,23 @@ describe("the checkout capture notes", () => {
       status: "ready",
       capture: { ...preview.capture, final: true },
     } as CodeTurnReviewPreview;
-    const { container } = render(<CodeTurnReviewPreviewCard preview={complete} settled />);
+    const { container } = render(
+      <CodeTurnReviewPreviewCard editedFiles preview={complete} settled />,
+    );
     expect(container.querySelector("details")).toBeNull();
+  });
+
+  it("tell of a missing snapshot only where the turn edited files", () => {
+    const missing = {
+      status: "unavailable",
+      explanation: "This turn did not record a readable starting capture.",
+    } as CodeTurnReviewPreview;
+    const card = (editedFiles: boolean) => (
+      <CodeTurnReviewPreviewCard editedFiles={editedFiles} preview={missing} settled />
+    );
+    const { container, rerender } = render(card(false));
+    expect(container.querySelector("details")).toBeNull();
+    rerender(card(true));
+    expect(container.querySelector("summary")).toHaveTextContent("No snapshot of the folder");
   });
 });

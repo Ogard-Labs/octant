@@ -472,7 +472,7 @@ describe("CodeFileExplorer", () => {
   it("names an empty checkout instead of reporting a filter that is not set", () => {
     render(<CodeFileExplorer entries={[]} onOpenFile={vi.fn()} />);
 
-    expect(screen.getByText("This checkout has no files to list.")).toBeVisible();
+    expect(screen.getByText("No files in this folder yet.")).toBeVisible();
     expect(screen.queryByText(/No files match/)).not.toBeInTheDocument();
   });
 

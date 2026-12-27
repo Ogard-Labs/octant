@@ -193,7 +193,6 @@ export function SidebarSelectionMenu(props: { readonly store: SidebarSelectionSt
         <>
           {hasPlacement || hasState ? <OctantContextMenuSeparator /> : null}
           <Item
-            destructive
             icon={Archive}
             label="Archive"
             onClick={eachRest((e) => e.actions.onArchiveThread?.(commandId(e)))}
