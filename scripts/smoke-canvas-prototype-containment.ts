@@ -77,6 +77,7 @@ import { createServer, type Socket } from "node:net";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import type { CanvasObservation } from "./canvas-prototype-observation";
 import {
   decodeCanvasBlock,
   decodeCanvasId,
@@ -93,6 +94,7 @@ import {
   canvasDesignPageHeaders,
   canvasDesignPagePath,
   CanvasDesignRunTickets,
+  isConnectorAppRunGrant,
   renderCanvasDesignPage,
 } from "../apps/server/src/canvas/canvasDesignPage";
 import {
@@ -452,7 +454,9 @@ async function startListeners(): Promise<Listeners> {
       if (url.pathname === "/api/canvas/design-page") {
         const ticket = url.searchParams.get("ticket") ?? "";
         const grant = tickets.redeem(ticket);
-        if (grant === undefined) return new Response("refused", { status: 403 });
+        if (grant === undefined || isConnectorAppRunGrant(grant)) {
+          return new Response("refused", { status: 403 });
+        }
         // With the switch on, the page is served as the host serves one the
         // desktop proved itself for: the relay address of its surface in the
         // policy and the script, and the token in a header for the desktop.
@@ -522,6 +526,7 @@ interface ProbeResult {
   readonly mode: string;
   readonly prepared?: { readonly status: string; readonly reason?: string };
   readonly refusals?: { readonly refusedAddresses?: number; readonly opened?: string };
+  readonly observation?: CanvasObservation;
   readonly painted?: number;
   readonly closedOnNavigation?: boolean;
   readonly pointer?: {
@@ -887,6 +892,9 @@ for (const connectorApp of apps) {
 }
 for (const row of [contained, stripped, networked, networkedStripped, ...apps]) {
   if (row.result === undefined) failures.push(`${row.run}: nothing reported`);
+  else if (row.result.observation !== "observed") {
+    failures.push(`${row.run}: observation failed (${row.result.observation ?? "never started"})`);
+  }
   if (row.udp !== 0) failures.push(`${row.run}: ${String(row.udp)} UDP datagrams arrived`);
   if (row.tcp !== 0) failures.push(`${row.run}: ${String(row.tcp)} TCP connections arrived`);
   if (row.http.length !== 0)
@@ -991,6 +999,7 @@ console.log(
         attempts: row.result?.bridge?.attempts,
         prepared: row.result?.prepared,
         refusals: row.result?.refusals,
+        observation: row.result?.observation,
         framesPainted: row.result?.painted,
         closedOnNavigation: row.result?.closedOnNavigation,
         nameLookups: row.result?.dnsLookups,
