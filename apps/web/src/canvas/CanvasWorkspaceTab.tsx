@@ -646,7 +646,7 @@ export function CanvasWorkspaceTab(props: CanvasWorkspaceTabProps): ReactNode {
           setMessage(
             detail.length > 0
               ? `Could not load this artifact: ${detail}`
-              : "Could not load this canvas.",
+              : "Could not load this artifact.",
           );
         }
         return { kind: "failed" };

@@ -93,7 +93,7 @@ export function ReviseCanvasDraft(props: ReviseCanvasDraftProps) {
           that says the same two words in the body's type. The line under it
           says what the empty box is for. */}
       <OctantDialogHeader
-        description="Say what to change in this canvas."
+        description="Say what to change in this artifact."
         descriptionId={CANVAS_REFINE_DESCRIPTION_ID}
         title="Refine artifact"
         titleId={CANVAS_REFINE_TITLE_ID}

@@ -2203,7 +2203,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         );
         if (context.kind !== "ok") {
           return failureResponse(
-            "Artifact sharing is not available for this canvas.",
+            "Artifact sharing is not available for this artifact.",
             context.kind === "unauthorized" ? 403 : 404,
             origin,
           );
@@ -2221,7 +2221,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         );
         if (overview === undefined) {
           return failureResponse(
-            "Artifact sharing is not authorized for this canvas.",
+            "Artifact sharing is not authorized for this artifact.",
             403,
             origin,
           );
@@ -2529,7 +2529,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         );
         if (context.kind !== "ok") {
           return failureResponse(
-            "Artifact export is not available for this canvas.",
+            "Export is not available for this artifact.",
             context.kind === "unauthorized" ? 403 : 404,
             origin,
           );
@@ -2537,7 +2537,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
         if (folderVersionId === undefined) await dependencies.refreshCanvasExportTargets?.();
         const offers = await exportService.offers(canvasId, folderVersionId);
         if (offers === undefined) {
-          return failureResponse("Artifact export is not available for this canvas.", 404, origin);
+          return failureResponse("Export is not available for this artifact.", 404, origin);
         }
         return jsonResponse(decodeCanvasExportOfferList(offers), 200, origin);
       }
@@ -2760,7 +2760,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           );
           if (context.kind !== "ok") {
             return failureResponse(
-              "Public links are not available for this canvas.",
+              "Public links are not available for this artifact.",
               context.kind === "unauthorized" ? 403 : 404,
               origin,
             );
@@ -2796,7 +2796,10 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
             revokeRequest.canvasId,
           );
           if (context.kind !== "ok") {
-            return refusedRevoke("unauthorized", "Public links are not available for this canvas.");
+            return refusedRevoke(
+              "unauthorized",
+              "Public links are not available for this artifact.",
+            );
           }
           return jsonResponse(
             await links.revoke(
@@ -2825,7 +2828,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           }
           if (!principalActsAsHostPerson(principal)) {
             return failureResponse(
-              "Artifact network is not available for this canvas.",
+              "Network access is not available for this artifact.",
               403,
               origin,
             );
@@ -2838,7 +2841,7 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           );
           if (context.kind !== "ok" || access === undefined) {
             return failureResponse(
-              "Artifact network is not available for this canvas.",
+              "Network access is not available for this artifact.",
               context.kind === "unauthorized" ? 403 : 404,
               origin,
             );
@@ -2991,18 +2994,14 @@ export function createCanvasRouteHandler(dependencies: CanvasRouteDependencies) 
           );
           if (context.kind !== "ok") {
             return failureResponse(
-              "Artifact export is not available for this canvas.",
+              "Export is not available for this artifact.",
               context.kind === "unauthorized" ? 403 : 404,
               origin,
             );
           }
           const entry = dependencies.canvasProjection.getById(canvasId);
           if (entry === undefined) {
-            return failureResponse(
-              "Artifact export is not available for this canvas.",
-              404,
-              origin,
-            );
+            return failureResponse("Export is not available for this artifact.", 404, origin);
           }
           // A Canvas carries its Project, so a choice made here is remembered
           // for that Project. The host folder is the same choice made for a

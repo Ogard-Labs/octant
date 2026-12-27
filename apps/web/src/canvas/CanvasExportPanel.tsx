@@ -940,7 +940,7 @@ function ExportForm(props: CanvasExportPanelProps) {
             ) : null}
             {card.drawsDesignFrames === true ? (
               <p className="canvas-export__note" data-testid="canvas-export-design-frames">
-                Draws this canvas's design frames as written. Octant does not check them for
+                Draws this artifact's design frames as written. Octant does not check them for
                 secrets.
               </p>
             ) : null}

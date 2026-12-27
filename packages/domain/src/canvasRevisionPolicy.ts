@@ -423,10 +423,10 @@ export function admitCanvasRevise(input: AdmitCanvasReviseInput): {
   }
   const provenance = input.current.definition.provenance;
   if (provenance.mode !== request.mode) {
-    reject("mode-mismatch", "Artifact revise mode does not match the current canvas.");
+    reject("mode-mismatch", "Artifact revise mode does not match the current artifact.");
   }
   if (String(provenance.threadId) !== String(request.originThreadId)) {
-    reject("origin-thread-mismatch", "Artifact revise origin thread does not match the canvas.");
+    reject("origin-thread-mismatch", "Artifact revise origin thread does not match the artifact.");
   }
   if (request.expectedSequence !== input.current.sequence) {
     reject("stale-version", "Artifact expected sequence does not match the current head version.");

@@ -140,7 +140,7 @@ describe("Canvas revision UI", () => {
       "octant-dialog__title",
     );
     // The line under the title says what the empty box is for.
-    expect(screen.getByText("Say what to change in this canvas.")).toHaveClass(
+    expect(screen.getByText("Say what to change in this artifact.")).toHaveClass(
       "octant-dialog__description",
     );
     const field = screen.getByLabelText("Revision prompt");

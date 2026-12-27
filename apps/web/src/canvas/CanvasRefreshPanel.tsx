@@ -76,9 +76,9 @@ const DENIAL_COPY: Record<CanvasRefreshDenialCode, string> = {
   "mode-mismatch": "This artifact belongs to a different mode.",
   "origin-thread-mismatch": "This artifact belongs to a different thread.",
   "stale-version": "This artifact changed. Reopen it and refresh again.",
-  revoked: "Access to this canvas's sources was withdrawn.",
-  offline: "This canvas's sources are offline.",
-  incompatible: "This canvas's sources cannot be refreshed.",
+  revoked: "Access to this artifact's sources was withdrawn.",
+  offline: "This artifact's sources are offline.",
+  incompatible: "This artifact's sources cannot be refreshed.",
   cancelled: "The refresh was cancelled.",
 };
 
@@ -196,7 +196,7 @@ export function CanvasRefreshPanel(props: CanvasRefreshPanelProps) {
       <OctantDialogHeader title="Refresh" titleId="canvas-refresh-title" />
       <p className="canvas-refresh__description" id="canvas-refresh-description">
         Re-reads{" "}
-        {sourceCount === 1 ? "this canvas's source" : `all ${sourceCount} artifact sources`} and
+        {sourceCount === 1 ? "this artifact's source" : `all ${sourceCount} artifact sources`} and
         saves a new version when every source is ready.
       </p>
       {skillOptions.length === 0 ? null : (

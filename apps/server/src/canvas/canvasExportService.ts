@@ -471,7 +471,7 @@ export class CanvasExportService {
   ): Promise<CanvasExportPrepareResult> {
     if (!permitted) {
       return decodeCanvasExportPrepareResult(
-        refused("unauthorized", "Export is not authorized for this canvas."),
+        refused("unauthorized", "Export is not authorized for this artifact."),
       );
     }
     const document = this.#load(request.canvasId, request.versionId);
@@ -780,14 +780,14 @@ export class CanvasExportService {
     }
     if (String(pending.card.card.canvasId) !== String(input.canvasId)) {
       return decodeCanvasExportDecideResult(
-        refused("unauthorized", "Export is not authorized for this canvas."),
+        refused("unauthorized", "Export is not authorized for this artifact."),
       );
     }
     if (!input.permitted || input.decision === "denied") {
       this.#pending.delete(key);
       if (!input.permitted) {
         return decodeCanvasExportDecideResult(
-          refused("unauthorized", "Export is not authorized for this canvas."),
+          refused("unauthorized", "Export is not authorized for this artifact."),
         );
       }
       return decodeCanvasExportDecideResult({
