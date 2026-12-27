@@ -40,6 +40,8 @@ export function EnvironmentRow(props: {
   readonly detail?: ReactNode;
   /** Muted text after the name on the same line, cut first when the line is short. */
   readonly path?: string | undefined;
+  /** Muted words after the name that belong to it, cut first when the line is short. */
+  readonly aside?: string | undefined;
   /** What only assistive technology needs told after the name. */
   readonly spoken?: string | undefined;
   readonly title?: string;
@@ -52,6 +54,9 @@ export function EnvironmentRow(props: {
       <EnvironmentTile icon={props.icon} />
       <span className="environment-row__title">{props.label}</span>
       {props.spoken === undefined ? null : <span className="sr-only">{props.spoken}</span>}
+      {props.aside === undefined ? null : (
+        <span className="environment-row__aside">{props.aside}</span>
+      )}
       {props.path === undefined ? null : (
         <span className="environment-row__path">{props.path}</span>
       )}

@@ -5,6 +5,8 @@ import type { SidebarListScope, SidebarThreadArrangement } from "./activityViewM
 export const SNOOZED_GROUP_ID = "snoozed";
 export const SETTLED_GROUP_ID = "completed";
 export const ARCHIVED_PROJECTS_GROUP_ID = "archived-projects";
+/** The archived threads, while the person shows them. */
+export const ARCHIVED_THREADS_GROUP_ID = "archived-threads";
 /** The threads filed in no Project, in the Project tree. */
 export const UNFILED_GROUP_ID = "unfiled";
 /** The drafts above the list, folded the same way whatever the list's arrangement. */

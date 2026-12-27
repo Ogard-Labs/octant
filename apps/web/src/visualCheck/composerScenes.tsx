@@ -7,6 +7,7 @@ import {
 } from "@octant/contracts/content-provenance";
 import type { CodeComparisonChoice } from "@octant/domain";
 import { useRef, type ReactNode } from "react";
+import type { ComposerSuggestionOffer } from "../composer/useComposerSuggestionInput";
 import CodeComparisonDialog from "../code/composer/CodeComparisonDialog";
 import AttachmentFileDialog from "../composer/AttachmentFileDialog";
 import { AttachmentStrip, type StripAttachment } from "../composer/AttachmentStrip";
@@ -17,7 +18,8 @@ import { CODE_PROJECT, modelPickerGroups } from "./fixtures";
 
 /**
  * Scenes for the composer's Outside content mark at rest (in each look it
- * takes: the plain window, Glass and Mono), its review dialog, the one
+ * takes: the plain window, Glass and Mono), its review dialog, the suggested
+ * next message in an empty prompt, the one
  * attachment strip in a composer and on a sent message, a PDF attachment open
  * in its dialog, drawn by the real PDF renderer, whole and damaged, and the
  * setup that compares models before a thread starts.
@@ -252,7 +254,11 @@ const glass = (plain: ThemeSettings): ThemeSettings => ({
 });
 
 export function composerRenderers(
-  thread: (parts: { readonly chips?: ReactNode; readonly sent?: ReactNode }) => ReactNode,
+  thread: (parts: {
+    readonly chips?: ReactNode;
+    readonly sent?: ReactNode;
+    readonly suggestion?: ComposerSuggestionOffer;
+  }) => ReactNode,
 ) {
   const marked = () => <Marked>{thread({})}</Marked>;
   return [
@@ -267,6 +273,17 @@ export function composerRenderers(
       id: "composer-outside-mark-mono",
       render: marked,
       theme: (plain: ThemeSettings): ThemeSettings => ({ ...plain, style: "mono" }),
+    },
+    {
+      id: "composer-suggestion",
+      render: () =>
+        thread({
+          suggestion: {
+            text: "Yes, fix the focus loss and add a test for it",
+            description: "Tab puts this in your message",
+            accept: noop,
+          },
+        }),
     },
     { id: "outside-content-dialog", render: () => <DialogScene /> },
     { id: "code-comparison", render: () => <ComparisonScene models={[0, 1]} /> },

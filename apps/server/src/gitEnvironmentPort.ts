@@ -31,6 +31,11 @@ export type GitEnvironmentResult =
       readonly deletions?: number;
       /** `insertions` leaves out the lines of some new files. */
       readonly newFilesUncounted?: true;
+      /**
+       * The files nobody has added to Git and their lines, which no diff names.
+       * Host-internal: they join the branch's own totals too.
+       */
+      readonly newFiles?: { readonly count: number; readonly lines: number };
       readonly changedFileCount?: number;
       readonly commitsAhead?: number;
       /**
@@ -53,6 +58,14 @@ export interface GitEnvironmentChangedFile {
   readonly insertions?: number;
   readonly deletions?: number;
   readonly binary?: boolean;
+}
+
+/** What tracked files change against a branch, from where HEAD left it. */
+export interface GitEnvironmentBranchChanges {
+  readonly baseRef: string;
+  readonly insertions: number;
+  readonly deletions: number;
+  readonly changedFileCount: number;
 }
 
 export interface GitEnvironmentChangedFiles {
@@ -322,6 +335,66 @@ export class GitEnvironmentPort {
   }
 
   /**
+   * What the working tree's tracked files change against this branch, counted
+   * from the commit HEAD left it at: commits and uncommitted work together. The
+   * remote's copy of the branch is read first, as the last fetch wrote it, and
+   * the local branch stands in where there is none. It reaches no network.
+   * Undefined when neither exists or the lines could not be counted.
+   */
+  async branchChanges(
+    root: string,
+    remote: string,
+    branch: string,
+    signal?: AbortSignal,
+  ): Promise<GitEnvironmentBranchChanges | undefined> {
+    if (this.#closed) return undefined;
+    if (!/^[A-Za-z0-9._-]+$/.test(remote) || branch.startsWith("-") || branch.includes(".."))
+      return undefined;
+    const observation = new AbortController();
+    const abort = () => observation.abort();
+    if (signal?.aborted === true) abort();
+    else signal?.addEventListener("abort", abort, { once: true });
+    this.#activeObservations.add(observation);
+    try {
+      const canonicalRoot = await this.#dependencies.realpath(root);
+      const run = (args: readonly string[]) =>
+        this.#run(["-C", canonicalRoot, ...args], observation.signal);
+      for (const candidate of [
+        { baseRef: `${remote}/${branch}`, ref: `refs/remotes/${remote}/${branch}` },
+        { baseRef: branch, ref: `refs/heads/${branch}` },
+      ]) {
+        const parted = await run(["merge-base", candidate.ref, "HEAD"]);
+        const commit = parted.stdout.trim();
+        if (parted.exitCode !== 0 || !/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(commit)) continue;
+        const numstat = await run([
+          "diff",
+          "--numstat",
+          "-z",
+          "--no-renames",
+          "--no-ext-diff",
+          "--no-color",
+          commit,
+          "--",
+        ]);
+        const files = numstat.exitCode === 0 ? parseTreeNumstat(numstat.stdout) : undefined;
+        if (files === undefined) return undefined;
+        return {
+          baseRef: candidate.baseRef,
+          insertions: files.reduce((total, file) => total + file.insertions, 0),
+          deletions: files.reduce((total, file) => total + file.deletions, 0),
+          changedFileCount: files.length,
+        };
+      }
+      return undefined;
+    } catch {
+      return undefined;
+    } finally {
+      signal?.removeEventListener("abort", abort);
+      this.#activeObservations.delete(observation);
+    }
+  }
+
+  /**
    * The branch a remote names as its default, read from the
    * `refs/remotes/<remote>/HEAD` a clone or `git remote set-head` wrote. It
    * reaches no network; undefined when that ref is missing.
@@ -473,6 +546,10 @@ export class GitEnvironmentPort {
               signal,
             );
       const newLines = [...(newFiles?.values() ?? [])];
+      const newLineTotal = newLines.reduce(
+        (total, file) => total + (file.kind === "lines" ? file.lines : 0),
+        0,
+      );
       const changedFiles =
         entries === undefined
           ? undefined
@@ -490,11 +567,11 @@ export class GitEnvironmentPort {
         ...(lineCounts === undefined
           ? {}
           : {
-              insertions: newLines.reduce(
-                (total, file) => total + (file.kind === "lines" ? file.lines : 0),
-                lineCounts.insertions,
-              ),
+              insertions: lineCounts.insertions + newLineTotal,
               deletions: lineCounts.deletions,
+              ...(newLines.length === 0
+                ? {}
+                : { newFiles: { count: newLines.length, lines: newLineTotal } }),
               ...(newLines.some((file) => file.kind === "uncounted")
                 ? { newFilesUncounted: true as const }
                 : {}),
@@ -576,7 +653,7 @@ export class GitEnvironmentPort {
           );
         }
         // Every command this port runs reads: rev-parse, worktree list,
-        // symbolic-ref, status, ls-files and diff, with GIT_OPTIONAL_LOCKS=0 so even
+        // symbolic-ref, status, ls-files, merge-base and diff, with GIT_OPTIONAL_LOCKS=0 so even
         // the index stays untouched. It therefore takes the launch's
         // read-only default and never receives the out-of-root write grant.
         const launch = prepareGitSeatbeltLaunch({

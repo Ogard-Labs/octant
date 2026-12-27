@@ -38,62 +38,6 @@ export function ExperimentalSettings(props: {
             onSettingsChange={props.onSettingsChange}
             settings={props.settings}
           />
-          <SettingRow
-            description="Group open threads into folders across Projects."
-            focused={
-              focusedSetting === settingId("thread-folders") ||
-              (!props.settings.threadFoldersEnabled &&
-                focusedSetting?.startsWith("thread-folders-") === true)
-            }
-            label="Thread folders"
-            more="Turning this off hides the Folders arrangement and keeps your saved folders on disk."
-            scope="host"
-            settingId="thread-folders"
-          >
-            <OctantSwitch
-              checked={props.settings.threadFoldersEnabled}
-              label="Thread folders"
-              onCheckedChange={(threadFoldersEnabled) =>
-                props.onSettingsChange({ threadFoldersEnabled })
-              }
-            />
-          </SettingRow>
-          {props.settings.threadFoldersEnabled ? (
-            <>
-              <SettingRow
-                description="Allow agents to read open thread metadata and propose folder groupings for approval."
-                focused={focusedSetting === settingId("thread-folders-agent-proposals")}
-                label="Let agents propose folders"
-                scope="host"
-                settingId="thread-folders-agent-proposals"
-              >
-                <OctantSwitch
-                  checked={props.settings.threadFoldersAgentProposalsEnabled}
-                  label="Let agents propose folders"
-                  onCheckedChange={(threadFoldersAgentProposalsEnabled) =>
-                    props.onSettingsChange({ threadFoldersAgentProposalsEnabled })
-                  }
-                />
-              </SettingRow>
-
-              <SettingRow
-                description="File newly created threads that match an enabled folder rule."
-                focused={focusedSetting === settingId("thread-folders-auto-file")}
-                label="Auto-file new threads"
-                more="Rules never move pinned threads or overwrite manual filing."
-                scope="host"
-                settingId="thread-folders-auto-file"
-              >
-                <OctantSwitch
-                  checked={props.settings.threadFoldersAutoFileEnabled}
-                  label="Auto-file new threads"
-                  onCheckedChange={(threadFoldersAutoFileEnabled) =>
-                    props.onSettingsChange({ threadFoldersAutoFileEnabled })
-                  }
-                />
-              </SettingRow>
-            </>
-          ) : null}
         </div>
       </SettingsSection>
       <SettingsSection title="Browser and cloud">

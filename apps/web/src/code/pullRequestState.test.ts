@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft } from "../ui/icons";
+import {
+  GitMerge,
+  GitMergeQueue,
+  GitPullRequest,
+  GitPullRequestClosed,
+  GitPullRequestDraft,
+} from "../ui/icons";
 import { pullRequestRowStateMark, pullRequestStateMark } from "./pullRequestState";
 
 describe("pull request state mark", () => {
@@ -17,6 +23,13 @@ describe("pull request state mark", () => {
       statusTone: "positive",
       glyph: "pull-request-merged",
       Icon: GitMerge,
+    });
+    expect(pullRequestStateMark("queued")).toEqual({
+      label: "Queued",
+      tone: "queued",
+      statusTone: "progress",
+      glyph: "pull-request-queued",
+      Icon: GitMergeQueue,
     });
     expect(pullRequestStateMark("closed")).toEqual({
       label: "Closed",

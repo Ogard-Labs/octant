@@ -6,25 +6,26 @@ import {
   setMobileThreadFoldersOn,
   type MobileThreadFolders,
 } from "@octant/client-runtime/mobile-thread-folders-client";
+import { takeThreadFolderFilingStep } from "@octant/client-runtime/thread-folder-filing";
 import {
-  MAX_THREAD_FOLDER_PROPOSAL_THREADS,
   type ThreadFolderColour,
   type ThreadFolderCommand,
   type ThreadFolderIcon,
   type ThreadFolderState,
 } from "@octant/contracts/thread-folders";
+import { Alert } from "react-native";
+import { threadArrangementChoices, type MobileThreadArrangement } from "./threadArrangement";
 import { usePolledResource } from "../runtime/usePolledResource";
 import { useMobileSession } from "../session/MobileSessionContext";
 import { t, tShared } from "../language/translate";
 import {
-  filingSteps,
-  folderNameKey,
-  phoneFolders,
-  type FilingStep,
-  type FolderChoice,
-  type PhoneFolder,
-  type PhoneFolders,
-} from "./threadFolders";
+  threadFolderFilingSteps,
+  joinThreadFolders,
+  type ThreadFolderFilingStep,
+  type ThreadFolderChoice,
+  type JoinedThreadFolder,
+  type JoinedThreadFolders,
+} from "@octant/domain/thread-folder-catalog";
 import { useOwnComputers } from "./useOwnComputers";
 
 /** A change to a folder itself, made wherever a computer keeps a share of it. */
@@ -47,25 +48,31 @@ export interface ThreadFolders {
   }>;
   /** Whether any computer has folders on. */
   readonly on: boolean;
-  readonly current: PhoneFolders;
+  /** Turns them on, on every computer that answers now; tells what went wrong. */
+  readonly turnOn: () => Promise<string | undefined>;
+  readonly current: JoinedThreadFolders;
   readonly canFile: (row: MobileInboxRow) => boolean;
   /** Each answers with what went wrong, or nothing once every computer took it. */
   readonly file: (
     rows: ReadonlyArray<MobileInboxRow>,
-    choice: FolderChoice,
+    choice: ThreadFolderChoice,
   ) => Promise<string | undefined>;
-  readonly change: (folder: PhoneFolder, change: FolderChange) => Promise<string | undefined>;
+  readonly change: (
+    folder: JoinedThreadFolder,
+    change: FolderChange,
+  ) => Promise<string | undefined>;
   readonly turn: (hostId: string, on: boolean) => Promise<string | undefined>;
 }
 
 const NO_FOLDERS: ThreadFolders = {
   computers: [],
   on: false,
-  current: phoneFolders([]),
+  current: joinThreadFolders([]),
   canFile: () => false,
   file: async () => undefined,
   change: async () => undefined,
   turn: async () => undefined,
+  turnOn: async () => undefined,
 };
 
 export const ThreadFoldersContext = createContext<ThreadFolders>(NO_FOLDERS);
@@ -82,7 +89,10 @@ function withList(known: Known, transport: MobileRemoteTransport, list: ThreadFo
   return new Map(known).set(transport, { status: "on", lists: [...others, list] });
 }
 
-function commandFor(change: FolderChange, part: PhoneFolder["parts"][number]): ThreadFolderCommand {
+function commandFor(
+  change: FolderChange,
+  part: JoinedThreadFolder["parts"][number],
+): ThreadFolderCommand {
   const at = { mode: part.mode, folderId: part.folder.id };
   switch (change.kind) {
     case "edit":
@@ -140,7 +150,7 @@ export function usePairedThreadFolders(): ThreadFolders {
 
   const current = useMemo(
     () =>
-      phoneFolders(
+      joinThreadFolders(
         held.flatMap((transport) => {
           const answer = known.get(transport);
           return answer?.status === "on" ? [{ hostId: transport.hostId, lists: answer.lists }] : [];
@@ -178,29 +188,9 @@ export function usePairedThreadFolders(): ThreadFolders {
       setKnown((held) => withList(held, transport, answer.list));
       return answer.list;
     };
-    const take = async (step: FilingStep): Promise<void> => {
-      const { hostId, mode, into } = step;
-      if (into.kind === "none") {
-        for (const threadId of step.threadIds) {
-          await send(hostId, { kind: "unassign-thread", mode, threadId });
-        }
-        return;
-      }
-      let folderId = into.kind === "folder" ? into.folderId : undefined;
-      if (into.kind === "make") {
-        const { name, icon, colour } = into;
-        const list = await send(hostId, { kind: "create-folder", mode, name, icon, colour });
-        // The newest of the name, where another device made one just before.
-        folderId = list.folders
-          .filter((folder) => folderNameKey(folder.name) === folderNameKey(name))
-          .sort((left, right) => left.createdAt.localeCompare(right.createdAt))
-          .at(-1)?.id;
-      }
-      if (folderId === undefined) throw new Error(t("That folder is no longer there."));
-      for (let at = 0; at < step.threadIds.length; at += MAX_THREAD_FOLDER_PROPOSAL_THREADS) {
-        const threadIds = step.threadIds.slice(at, at + MAX_THREAD_FOLDER_PROPOSAL_THREADS);
-        await send(hostId, { kind: "assign-threads", mode, threadIds, folderId });
-      }
+    const take = async (step: ThreadFolderFilingStep): Promise<void> => {
+      const took = await takeThreadFolderFilingStep(step, (command) => send(step.hostId, command));
+      if (took === undefined) throw new Error(t("That group is no longer there."));
     };
     /** Every computer is asked, whatever another one answers; the first failure is told. */
     const settle = async (asks: ReadonlyArray<{ hostId: string; done: Promise<unknown> }>) => {
@@ -214,6 +204,18 @@ export function usePairedThreadFolders(): ThreadFolders {
       const why = answer.reason instanceof Error ? answer.reason.message : String(answer.reason);
       return `${label}: ${why}`;
     };
+    const turn = async (hostId: string, next: boolean): Promise<string | undefined> => {
+      const transport = transportOf(hostId);
+      if (transport === undefined) return t("This computer is not connected.");
+      try {
+        const now = await setMobileThreadFoldersOn(transport, next);
+        if (!now) setKnown((held) => new Map(held).set(transport, { status: "off" }));
+        await reload();
+        return undefined;
+      } catch {
+        return t("The computer didn’t save the change. Try again.");
+      }
+    };
     const on = new Set(computers.filter((entry) => entry.on).map((entry) => entry.hostId));
     return {
       computers,
@@ -222,7 +224,7 @@ export function usePairedThreadFolders(): ThreadFolders {
       canFile: (row) => on.has(row.hostId) && !row.toolsOff && row.status !== "archived",
       file: (rows, choice) =>
         settle(
-          filingSteps(rows, choice, current).map((step) => ({
+          threadFolderFilingSteps(rows, choice, current).map((step) => ({
             hostId: step.hostId,
             done: take(step),
           })),
@@ -234,18 +236,36 @@ export function usePairedThreadFolders(): ThreadFolders {
             done: send(part.hostId, commandFor(change, part)),
           })),
         ),
-      turn: async (hostId, next) => {
-        const transport = transportOf(hostId);
-        if (transport === undefined) return t("This computer is not connected.");
-        try {
-          const now = await setMobileThreadFoldersOn(transport, next);
-          if (!now) setKnown((held) => new Map(held).set(transport, { status: "off" }));
-          await reload();
-          return undefined;
-        } catch {
-          return t("The computer didn’t save the change. Try again.");
-        }
+      turn,
+      turnOn: async () => {
+        const answers = await Promise.all(computers.map(({ hostId }) => turn(hostId, true)));
+        return answers.find((answer) => answer !== undefined);
       },
     };
   }, [own, hosts, computers, current, anyOn, reload]);
+}
+
+/**
+ * The thread list's arrangements the person may choose, and what a choice
+ * does. Groups is offered as soon as a computer can keep them, and choosing it
+ * turns them on where no computer has them yet.
+ */
+export function useThreadArrangementChoice(
+  onSelect: (arrangement: MobileThreadArrangement) => void,
+): {
+  readonly options: ReturnType<typeof threadArrangementChoices>;
+  readonly select: (arrangement: MobileThreadArrangement) => void;
+} {
+  const { computers, on, turnOn } = useThreadFolders();
+  const select = useCallback(
+    (arrangement: MobileThreadArrangement) => {
+      onSelect(arrangement);
+      if (arrangement !== "folders" || on) return;
+      void turnOn().then((failed) => {
+        if (failed !== undefined) Alert.alert(t("Couldn’t save the change"), failed);
+      });
+    },
+    [on, onSelect, turnOn],
+  );
+  return { options: threadArrangementChoices(on || computers.length > 0), select };
 }

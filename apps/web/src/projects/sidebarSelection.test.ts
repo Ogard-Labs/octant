@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 import { sidebarSelectionOffers } from "./sidebarSelection";
 import type { ThreadRowActions } from "./ThreadRowMenu";
+import { openThreadGroups } from "./threadGroups.test-fixture";
 
 function entry(
   thread: Partial<ChatThreadNavigationItem>,
@@ -19,13 +20,6 @@ function entry(
 }
 
 describe("the actions offered on a selection of threads", () => {
-  const folderMove = {
-    folders: [{ id: "f1", name: "Reviews" }],
-    folderIdForThread: () => undefined,
-    onAssignFolder: vi.fn(),
-    onRemoveFromFolder: vi.fn(),
-  };
-
   it("offers only what every selected thread allows", () => {
     const settle = { onCompleteThread: vi.fn(), onReopenThread: vi.fn() };
     const offers = sidebarSelectionOffers([
@@ -56,11 +50,15 @@ describe("the actions offered on a selection of threads", () => {
     expect(sidebarSelectionOffers([parked])).toMatchObject({ snooze: false, wake: true });
   });
 
-  it("offers Move to folder only when every row has folders on", () => {
+  it("offers Move to group only when a group can hold every row", async () => {
+    const groups = (await openThreadGroups()).groups();
+    const build = { thread: { mode: "code", threadId: "build" }, groups } as const;
+    const plan = { thread: { mode: "work", threadId: "plan" }, groups } as const;
     expect(
-      sidebarSelectionOffers([entry({}, { folderMove }), entry({}, { folderMove })]).folders,
-    ).toEqual([{ id: "f1", name: "Reviews" }]);
-    expect(sidebarSelectionOffers([entry({}, { folderMove }), entry({}, {})]).folders).toBe(
+      sidebarSelectionOffers([entry({}, { grouping: build }), entry({}, { grouping: plan })])
+        .grouping,
+    ).toEqual([build, plan]);
+    expect(sidebarSelectionOffers([entry({}, { grouping: build }), entry({}, {})]).grouping).toBe(
       undefined,
     );
   });

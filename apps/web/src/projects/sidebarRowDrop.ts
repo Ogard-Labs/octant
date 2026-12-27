@@ -1,9 +1,10 @@
+import type { OctantMode } from "@octant/contracts/modes";
 import type { DragEvent } from "react";
 
 /**
- * Where a sidebar thread row can land inside the sidebar itself: the Pinned
- * group, the Snoozed or Settled shelf, a thread folder, Not in a folder, or
- * anywhere else in the list. Each zone is an element carrying
+ * Where a sidebar thread row can land inside the sidebar itself: Pinned, the
+ * Snoozed or Settled shelf, one of the person's groups, the threads in none
+ * and each of those threads, or anywhere else in the list. Each zone is an element carrying
  * `data-sidebar-row-drop`, measured when the pointer moves, the way composer
  * drop zones are.
  */
@@ -12,10 +13,9 @@ export type SidebarRowDropZone =
   | "snoozed"
   | "completed"
   | "list"
-  // A folder outside this row's scope covers the list behind it.
-  | "blocked"
-  | "unfiled-folder"
-  | `folder:${string}`;
+  | "ungrouped"
+  | `group:${string}`
+  | `thread:${OctantMode}:${string}`;
 
 /** What a drop in the sidebar asks of the thread; each is an existing row-menu action. */
 export type SidebarRowDropAction =
@@ -24,8 +24,9 @@ export type SidebarRowDropAction =
   | "settle"
   | "reopen"
   | "wake"
-  | "remove-from-folder"
-  | `move-to-folder:${string}`;
+  | "leave-group"
+  | `move-to-group:${string}`
+  | `group-with:${OctantMode}:${string}`;
 
 /** What the dragged row was when the drag started. */
 export interface SidebarRowDropState {

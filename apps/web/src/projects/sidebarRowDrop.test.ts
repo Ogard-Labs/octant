@@ -1,7 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-import { decodeThreadFolderId } from "@octant/contracts/thread-folders";
-import { createThreadFolder, defaultThreadFolderState } from "@octant/domain/thread-folder-policy";
-import { decodeUtcTimestamp } from "@octant/contracts/events";
 import {
   resolveSidebarRowDropZone,
   runSidebarRowDrop,
@@ -9,75 +6,129 @@ import {
   sidebarRowDropDestination,
   visibleSidebarRowDropRect,
 } from "./sidebarRowDropRules";
+import type { SidebarRowDropState, SidebarRowDropZone } from "./sidebarRowDrop";
+import { openThreadGroups } from "./threadGroups.test-fixture";
 
+const ROW = { mode: "code", threadId: "build" } as const;
 const rect = (top: number, height: number) => ({ left: 0, top, width: 240, height });
 
 describe("a thread row dropped within the sidebar", () => {
-  it.each(["code", "work"] as const)(
-    "rechecks both folder actions against the %s catalog at release",
-    (scope) => {
-      const id = decodeThreadFolderId("11111111-1111-4111-8111-111111111111");
-      const result = createThreadFolder(defaultThreadFolderState(scope), {
-        id,
-        name: "Plans",
-        now: decodeUtcTimestamp("2026-08-14T12:00:00.000Z"),
-      });
-      if (!result.ok) throw new Error(result.reason);
-      const assignThread = vi.fn();
-      const unassignThread = vi.fn();
-      const folders = { state: result.state, assignThread, unassignThread };
-      for (const mode of ["chat", "work", "code"] as const) {
-        const row = { mode, rowId: `${mode}:shared`, threadId: "shared" };
-        const allowed = scope === "code" ? mode === "code" : mode !== "code";
-        runSidebarRowDrop(`move-to-folder:${id}`, row, {}, folders);
-        runSidebarRowDrop("remove-from-folder", row, {}, folders);
-        expect(assignThread.mock.calls).toEqual(allowed ? [["shared", id]] : []);
-        expect(unassignThread.mock.calls).toEqual(allowed ? [["shared"]] : []);
-        assignThread.mockClear();
-        unassignThread.mockClear();
-      }
-      const row = { mode: scope, rowId: "shared", threadId: "shared" };
-      runSidebarRowDrop("move-to-folder:gone", row, {}, folders);
-      expect(assignThread).not.toHaveBeenCalled();
-    },
-  );
-
   it("pins a thread of any mode dropped on Pinned and unpins one dragged out", () => {
-    expect(sidebarRowDropAction({ row: {}, zone: "pinned" })).toBe("pin");
+    expect(sidebarRowDropAction({ row: ROW, zone: "pinned" })).toBe("pin");
     expect(
       sidebarRowDropAction({
-        row: { pinned: true, fromPinned: true },
+        row: { ...ROW, pinned: true, fromPinned: true },
         zone: "list",
       }),
     ).toBe("unpin");
     // A row already pinned asks nothing of Pinned.
-    expect(sidebarRowDropAction({ row: { pinned: true }, zone: "pinned" })).toBe(null);
-    // A pinned row dragged from the Project tree was never in the Pinned group.
-    expect(sidebarRowDropAction({ row: { pinned: true }, zone: "list" })).toBe(null);
+    expect(sidebarRowDropAction({ row: { ...ROW, pinned: true }, zone: "pinned" })).toBe(null);
+    // A pinned row dragged from Projects was never in the Pinned group.
+    expect(sidebarRowDropAction({ row: { ...ROW, pinned: true }, zone: "list" })).toBe(null);
   });
 
   it("settles a thread dropped on the Settled shelf and un-settles one dragged out", () => {
-    expect(sidebarRowDropAction({ row: {}, zone: "completed" })).toBe("settle");
-    expect(sidebarRowDropAction({ row: { shelf: "completed" }, zone: "list" })).toBe("reopen");
-    expect(sidebarRowDropAction({ row: { shelf: "completed" }, zone: "completed" })).toBe(null);
+    expect(sidebarRowDropAction({ row: ROW, zone: "completed" })).toBe("settle");
+    expect(sidebarRowDropAction({ row: { ...ROW, shelf: "completed" }, zone: "list" })).toBe(
+      "reopen",
+    );
+    expect(sidebarRowDropAction({ row: { ...ROW, shelf: "completed" }, zone: "completed" })).toBe(
+      null,
+    );
   });
 
   it("wakes a snoozed thread dragged out of Snoozed and never snoozes by a drop", () => {
-    expect(sidebarRowDropAction({ row: { shelf: "snoozed" }, zone: "list" })).toBe("wake");
-    expect(sidebarRowDropAction({ row: {}, zone: "snoozed" })).toBe(null);
+    expect(sidebarRowDropAction({ row: { ...ROW, shelf: "snoozed" }, zone: "list" })).toBe("wake");
+    expect(sidebarRowDropAction({ row: ROW, zone: "snoozed" })).toBe(null);
   });
 
-  it("does not unpin a row when it lands on a folder of another kind", () => {
-    expect(
-      sidebarRowDropDestination({
-        point: { x: 20, y: 120 },
-        row: { pinned: true, fromPinned: true },
-        zones: [
-          { zone: "list", rect: rect(0, 600) },
-          { zone: "blocked", rect: rect(80, 80) },
-        ],
-      }),
-    ).toBeNull();
+  it("groups a thread dropped on one in no group, and files, moves and takes out the rest", async () => {
+    const { groups } = await openThreadGroups();
+    const build = { mode: "code", rowId: "code:build", threadId: "build" } as const;
+    const plan = { mode: "work", rowId: "work:plan", threadId: "plan" } as const;
+    const drop = async (row: typeof build | typeof plan, zone: SidebarRowDropZone) => {
+      const landed = sidebarRowDropDestination({
+        point: { x: 10, y: 10 },
+        row,
+        groups: groups(),
+        zones: [{ zone, rect: rect(0, 40) }],
+      });
+      if (landed === null) return null;
+      runSidebarRowDrop(landed.action, row, {}, groups());
+      // Changes are made one after another, so this waits for the drop's own.
+      await groups().unfileThreads([]);
+      return landed.label;
+    };
+    expect(await drop(build, "thread:code:build")).toBeNull();
+    expect(await drop(build, "ungrouped")).toBeNull();
+    expect(await drop(build, "thread:work:plan")).toBe("New group");
+    const first = groups().groups[0];
+    expect(first?.id).toBe(groups().unnamedGroupId);
+    expect([groups().groupOf(build), groups().groupOf(plan)]).toEqual([first, first]);
+
+    expect(await drop(plan, `group:${first?.id ?? ""}`)).toBeNull();
+    expect(await drop(plan, "ungrouped")).toBe("Remove from group");
+    expect(groups().groupOf(plan)).toBeUndefined();
+    expect(await drop(plan, `group:${first?.id ?? ""}`)).toBe("Move to New group");
+    expect(groups().groupOf(plan)?.id).toBe(first?.id);
+  });
+
+  it("only undoes the rest of a pinned or put-away row dropped among the threads in no group", async () => {
+    const groups = (await openThreadGroups()).groups();
+    const row = { ...ROW, pinned: true } as const;
+    for (const zone of ["ungrouped", "thread:work:plan"] as const) {
+      expect(sidebarRowDropAction({ row, zone, groups })).toBe("unpin");
+      expect(sidebarRowDropAction({ row: { ...ROW, shelf: "snoozed" }, zone, groups })).toBe(
+        "wake",
+      );
+    }
+  });
+
+  it("lifts the pin, snooze or settling of a row dropped into a group or out of its own", async () => {
+    const { groups } = await openThreadGroups();
+    const build = { mode: "code", rowId: "code:build", threadId: "build" } as const;
+    await groups().groupThreads([{ mode: "work", threadId: "plan" }]);
+    const zone = `group:${groups().groups[0]?.id ?? ""}` as const;
+    const actions = {
+      onPinThread: vi.fn(),
+      onWakeThread: vi.fn(),
+      onReopenThread: vi.fn(),
+      onCompleteThread: vi.fn(),
+    };
+    const drop = async (row: typeof build & SidebarRowDropState, onto: SidebarRowDropZone) => {
+      const action = sidebarRowDropAction({ row, zone: onto, groups: groups() });
+      if (action !== null) runSidebarRowDrop(action, row, actions, groups());
+      await groups().unfileThreads([]);
+      return groups().groupOf(build)?.id;
+    };
+    expect(await drop({ ...build, pinned: true }, zone)).toBe(groups().groups[0]?.id);
+    expect(actions.onPinThread).toHaveBeenCalledExactlyOnceWith("code:build", false);
+    expect(await drop({ ...build, shelf: "snoozed" }, "ungrouped")).toBeUndefined();
+    expect(actions.onWakeThread).toHaveBeenCalledExactlyOnceWith("code:build");
+    expect(await drop({ ...build, shelf: "completed" }, zone)).toBe(groups().groups[0]?.id);
+    expect(actions.onReopenThread).toHaveBeenCalledExactlyOnceWith("code:build");
+    // Already in its group, a put-away thread only comes back to it.
+    expect(await drop({ ...build, shelf: "completed" }, zone)).toBe(groups().groups[0]?.id);
+    expect(actions.onReopenThread).toHaveBeenCalledTimes(2);
+    expect(actions.onCompleteThread).not.toHaveBeenCalled();
+  });
+
+  it("makes nothing of a group drop when groups were turned off while the row was held", () => {
+    const onPinThread = vi.fn();
+    const row = { ...ROW, rowId: "code:build", pinned: true };
+    runSidebarRowDrop("group-with:work:plan", row, { onPinThread });
+    runSidebarRowDrop("leave-group", row, { onPinThread });
+    expect(onPinThread).not.toHaveBeenCalled();
+  });
+
+  it("takes the thread under the pointer over the threads around it", () => {
+    const zones = [
+      { zone: "list" as const, rect: rect(0, 600) },
+      { zone: "ungrouped" as const, rect: rect(200, 200) },
+      { zone: "thread:code:build" as const, rect: rect(240, 40) },
+    ];
+    expect(resolveSidebarRowDropZone({ x: 20, y: 250 }, zones)).toBe("thread:code:build");
+    expect(resolveSidebarRowDropZone({ x: 20, y: 300 }, zones)).toBe("ungrouped");
   });
 
   it("takes the shelf under the pointer over the list around it", () => {

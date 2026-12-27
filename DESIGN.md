@@ -162,9 +162,10 @@ accent in both.
 | Selection              | `--octant-selection`         | `#2a2b32` | `#e9ebf0` | The row the pointer or keyboard is on in a scrolling picker (opaque so it never shifts); a chosen row is a check, never this fill                                   |
 | Scrim                  | `--octant-scrim`             | `#000000` | `#000000` | Opaque by contract; mixed to a wash where used                                                                                                                      |
 
-**Pull-request roles.** `--oct-pr-open`, `--oct-pr-merged`, `--oct-pr-closed`,
-`--oct-pr-draft` and `--oct-link` are defined once in `octant.css` as the
-host's own green, purple, red, grey and blue, a dark and a light value each, so
+**Pull-request roles.** `--oct-pr-open`, `--oct-pr-queued`, `--oct-pr-merged`,
+`--oct-pr-closed`, `--oct-pr-draft` and `--oct-link` are defined once in
+`octant.css` as the host's own green, amber (the merge queue's), purple, red,
+grey and blue, a dark and a light value each, so
 a state reads as it does on the host; the theme's success and danger inks are
 tuned to sit quietly in a sentence and read weak as a state. A state has no
 fill, with one exception: at the head of a request or an issue, on its page and on
@@ -1629,11 +1630,11 @@ has saved custom Project views, the scope row surfaces the view switcher
 and keyboard focus reveal the full view name. Search keeps the previous matches
 visible and unavailable while results update within the same scope. Clearing
 the search or changing scope removes them immediately. When they have
-no custom Project views, the scope row stays hidden in Project tree view and the
-quiet **Project tree** heading (**Threads** over the list, **Folders** over
-folders) carries the subtle `24×24` hairline-free
+no custom Project views, the scope row stays hidden in the Projects view and the
+quiet heading, the view's own name (**Activity**, **Projects** or **Groups**),
+carries the subtle `24×24` hairline-free
 Collapse/Expand all, Sort & Filter (with **New view**), and Add Project controls
-directly. The heading and its controls share secondary ink at rest. The
+directly; in Groups the last is **New group**, after **Ask an agent to organize**. The heading and its controls share secondary ink at rest. The
 trailing glyphs of Search, New thread and Add Project line up. The Work and
 Code switch is 54px wide, on the tray and with the chosen segment of every
 segmented choice, so the current mode stays distinct even over glass. While the sidebar is hidden,
@@ -1688,24 +1689,26 @@ them, and the first stands 8px under the head. A thread row has up to three
 groups of fields, one button with one accessible name ("title, Project, branch, pull
 request, status or time"). [Workspace](docs/design/workspace-presentation.md#sidebar)
 defines the fields and their order. Both arrangements give the title its whole
-line by default, over one line that opens with the state and ends in the time.
-Saved custom layouts keep their chosen fields and line breaks.
+line by default. In the list it stands between the Project with the state over it and
+the computer with linked work under it (maintainer decision, 2026-12-27). In the
+Project tree, whose heading names the Project, it stands over one line that opens with
+the state and ends in the time. Saved custom layouts keep their chosen fields and line
+breaks.
 
-- **First line** (maintainer decision, 2026-12-27). The title alone, 14px on one line
+- **The title's line** (maintainer decision, 2026-12-27). The title alone, 14px on one line
   in the reading ink, strong while the thread is open, asks or has finished unread.
   Nothing else stands on its line, so it is cut only where the sidebar ends. A title
   that gives way loses its middle, so two that start alike still differ. A hover or
   keyboard preview wraps it whole.
-- **Second line** (muted ink). The state first, when the thread has one: its 16px
-  mark and its word (**Needs you**, **Working**, **Finished**), a middle dot after it.
-  Then the 16px Project mark and the name, which keeps about
-  eight letters; the Project tree names the Project in its heading and leaves it out
-  here. Then come the computer when it is another one, and linked work. The provider's
-  mark and the time close the line, and they stay when chips leave it for want of
-  room; at the sidebar's usual width a row with a state or linked work gives the
-  provider's place to the Project's name, the pull request and the issue. This line also holds the counted marks (running
-  terminals and agents; the pull requests by state glyph and number with the
-  rest counted, #1205 +2; the stack's size; one ticket chip with the issue it
+- **The quiet lines** (muted ink). Over the title, the 16px Project mark and the name,
+  with the state at the line's end: its 16px mark, its word and its time together
+  (**Needs you** 2m, **Working** 9m, **Finished** 18h), or the age alone. Under it, the
+  computer, this one included, then linked work and the provider's mark at the line's
+  end. In the Project tree the one quiet line opens with the state's mark and word and
+  closes with the provider's mark and the time; at the sidebar's usual width a row there
+  with a state or linked work gives the provider's place to them. These lines also hold the counted marks (running
+  terminals and agents; the pull request by state glyph and number, or in the list by
+  how many more there are, +2, when the thread has several; the stack's size; one ticket chip with the issue it
   belongs to and how many other issues it wrote to, OCT-7 +2), each a 16px
   glyph, as is every glyph on the line, each with its words in a tooltip and the row's
   name, the worktree or branch chip in the mono face one step under the line
@@ -1717,13 +1720,13 @@ Saved custom layouts keep their chosen fields and line breaks.
   followed for a server Project by the server's glyph and name in a hairline.
 - **A thread in a state** is said once (maintainer decisions, 2026-12-04 and
   2026-12-27), as the [state table](#colour-roles-and-surfaces)'s mark in its tone and its
-  word. The word takes the state's colour and the medium weight only where something
+  word. The word takes the state's colour and the medium weight where something
   waits on the person or went wrong: Needs you and Limited in the warning tone, Failed in
-  the danger tone. Working, Finished, Waiting and Snooze ended keep the line's ink,
-  so a list of running and finished work stays quiet. The mark of Needs you says which
+  the danger tone. Working and its time take the running blue at the line's own weight,
+  so it is found without speaking up. Finished, Waiting and Snooze ended keep the line's ink. The mark of Needs you says which
   kind of request it is, a shield or a question mark; under a **Needs you** heading,
   which says the state for its rows, the word is the kind, Permission or Input, and
-  under **Finished** the row draws neither. A row that names no place and carries
+  under **Finished** the row draws neither. In the Project tree a row that carries
   nothing is one line: its title, its state's mark and its time, with the word in the
   tooltip and the name. In a custom layout without Time and status
   drawn with its label, the word stands in for a folded provider mark at the
@@ -3052,8 +3055,10 @@ nothing to say in it (a subagent's).
   The empty prompt is one of those lines and grows as the person writes, to
   180px, then scrolls. When a follow-up
   suggestion is shown, its first line stands on the prompt's first line in the
-  placeholder ink, led by the 16px suggestion mark (sparkles, in the muted ink)
-  and cut at its end; 8px after its last word the hint says what the key does,
+  muted ink, faded to 4.5:1 with its mark and its hint so it cannot be taken for
+  a draft (maintainer request, 2026-12-27: in the placeholder's ink, 8.6:1, it
+  read as words already written; increased contrast shows it unfaded). It is led
+  by the 16px suggestion mark (sparkles) and cut at its end; 8px after its last word the hint says what the key does,
   "1/3" when there are several, the `Tab` cap and "to accept" in the detail
   role, and a click on the hint takes the suggestion as Tab does. Below 320px
   of line the hint drops "to accept" (maintainer decision, 2026-12-20: grey
