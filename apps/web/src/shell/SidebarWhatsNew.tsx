@@ -1,7 +1,7 @@
 import { ArrowRight, X } from "../ui/icons";
 import type { WhatsNewCardContent } from "../settings/useWhatsNewAfterUpdate";
 import { OctantButton } from "../ui/base/OctantButton";
-import { ApertureArt } from "./ApertureArt";
+import { ApertureMark } from "./ApertureArt";
 import { SIDEBAR_ACCOUNT_TRIGGER_SELECTOR } from "./SidebarProfile";
 
 export interface SidebarWhatsNewProps {
@@ -11,9 +11,10 @@ export interface SidebarWhatsNewProps {
 }
 
 /**
- * A quiet raised card at the foot of the full sidebar, shown once after an
- * update the person chose. It is not drawn on the icon rail, so nothing is
- * acknowledged until the sidebar is open and the person answers it.
+ * A quiet card at the foot of the full sidebar, shown once after an update the
+ * person chose. It is not drawn on the icon rail, so nothing is acknowledged
+ * until the sidebar is open and the person answers it. Pressing it anywhere
+ * but the X opens the notes.
  */
 export function SidebarWhatsNew(props: SidebarWhatsNewProps) {
   // The pressed button leaves with the card, which would drop focus to the
@@ -24,31 +25,34 @@ export function SidebarWhatsNew(props: SidebarWhatsNewProps) {
     document.querySelector<HTMLElement>(SIDEBAR_ACCOUNT_TRIGGER_SELECTOR)?.focus();
     answer();
   };
+  const { changes, headline } = props.content;
+  const counted =
+    changes === 0 ? undefined : `${String(changes)} ${changes === 1 ? "change" : "changes"}`;
   return (
     <section aria-label="What's new" className="whats-new-card">
-      <ApertureArt className="whats-new-card__art" />
-      <div className="whats-new-card__dismiss">
-        <OctantButton
-          aria-label="Dismiss"
-          onClick={leave(props.onDismiss)}
-          size="icon-xs"
-          type="button"
-          variant="ghost"
-        >
-          <X aria-hidden="true" size={12} />
-        </OctantButton>
-      </div>
-      <div className="whats-new-card__body">
-        <p className="whats-new-card__kicker">New · v{props.content.version}</p>
-        <p className="whats-new-card__headline">{props.content.headline}</p>
-        {props.content.summary === undefined ? null : (
-          <p className="whats-new-card__summary">{props.content.summary}</p>
-        )}
-        <OctantButton onClick={leave(props.onOpenNotes)} size="sm" type="button" variant="ghost">
-          Find out what's new
-          <ArrowRight aria-hidden="true" size={16} />
-        </OctantButton>
-      </div>
+      <ApertureMark className="whats-new-card__art" />
+      <p className="whats-new-card__kicker">New in Octant</p>
+      <p className="whats-new-card__headline">{headline}</p>
+      <OctantButton
+        {...(counted === undefined ? {} : { "aria-label": `${counted}. See what's new` })}
+        className="whats-new-card__open"
+        onClick={leave(props.onOpenNotes)}
+        type="button"
+        variant="bare"
+      >
+        {counted ?? "See what's new"}
+        <ArrowRight aria-hidden="true" size={16} />
+      </OctantButton>
+      <OctantButton
+        aria-label="Dismiss"
+        className="whats-new-card__dismiss"
+        onClick={leave(props.onDismiss)}
+        size="icon-xs"
+        type="button"
+        variant="ghost"
+      >
+        <X aria-hidden="true" size={12} />
+      </OctantButton>
     </section>
   );
 }

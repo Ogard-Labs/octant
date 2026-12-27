@@ -1475,7 +1475,7 @@ describe("ShellSidebar", () => {
         railBeside
         settings={defaultShellSettings()}
         whatsNew={{
-          content: { version: "1.2.0", headline: "Quieter rail" },
+          content: { headline: "Quieter rail", changes: 0 },
           onDismiss,
           onOpenNotes: vi.fn(),
         }}
@@ -1701,7 +1701,7 @@ describe("ShellSidebar", () => {
       projectSection: null,
       settings: defaultShellSettings(),
       whatsNew: {
-        content: { version: "0.2.0", headline: "Canvas comments" },
+        content: { headline: "Canvas comments", changes: 5 },
         onDismiss: vi.fn(),
         onOpenNotes: vi.fn(),
       },

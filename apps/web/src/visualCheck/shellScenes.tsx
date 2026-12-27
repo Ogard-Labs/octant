@@ -443,7 +443,8 @@ const WINDOWS: ReadonlyArray<ShellWindow> = [
     sidebarRows: "flat",
   },
   {
-    // The same list with Settings › Sidebar › Headings in the thread list on.
+    // The same list with Settings › Sidebar › Headings in the thread list on,
+    // and the card that follows an update at its foot.
     id: "shell-sidebar-headings",
     iconRail: "always",
     sidebarHidden: false,
@@ -1104,6 +1105,15 @@ function ShellWindowScene(props: {
                 : {})}
               railBeside={sidebarRailBeside}
               settings={settings}
+              {...(props.window.sidebarRows === "headings"
+                ? {
+                    whatsNew: {
+                      content: { headline: "A calmer Octant", changes: 5 },
+                      onDismiss: noop,
+                      onOpenNotes: noop,
+                    },
+                  }
+                : {})}
               threadSearch={shellSearch(props.window.search === true ? SHELL_SEARCH_QUERY : "")}
               todosCount={2}
               workspace={SHELL_WORKSPACE}

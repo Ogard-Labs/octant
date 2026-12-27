@@ -3989,14 +3989,25 @@ form > .attachment-strip.work-composer-adapter__attachments {
   display: block;
 }
 
-/* Above the profile row, which keeps the foot of the sidebar. */
+/* Above the profile row, which keeps the foot of the sidebar. The accent is a
+   glow from one corner behind a cut-off aperture, never a fill. */
 .whats-new-card {
   position: relative;
+  display: grid;
+  flex: none;
+  justify-items: start;
   margin-top: auto;
   margin-bottom: var(--oct-space-2);
+  padding: var(--oct-space-3) 14px;
   overflow: hidden;
   border-radius: var(--oct-radius-md);
-  background: var(--octant-card);
+  background:
+    radial-gradient(
+      130% 150% at 100% 100%,
+      color-mix(in oklab, var(--oct-accent) 26%, transparent),
+      transparent 62%
+    ),
+    var(--octant-card);
   outline: 1px solid var(--oct-border);
   outline-offset: -1px;
 }
@@ -4018,54 +4029,69 @@ html[data-octant-increased-contrast="true"] .whats-new-card {
 }
 
 .whats-new-card__art {
-  height: 64px;
-}
-
-.whats-new-card__dismiss {
   position: absolute;
-  top: var(--oct-space-1);
-  right: var(--oct-space-1);
+  right: -16px;
+  bottom: -40px;
+  width: 100px;
+  height: 100px;
+  color: var(--octant-accent-text);
+  opacity: 0.34;
+  pointer-events: none;
 }
 
-.whats-new-card__body {
-  display: grid;
-  justify-items: start;
-  gap: var(--oct-space-1);
-  padding: var(--oct-space-3);
-}
-
-.whats-new-card__body > p {
+.whats-new-card > p {
+  position: relative;
   margin: 0;
   max-width: 100%;
 }
 
 .whats-new-card__kicker {
-  color: var(--octant-text-secondary);
+  color: var(--octant-accent-text);
   font-size: var(--oct-text-xs);
+  font-weight: var(--oct-weight-medium);
+  line-height: 16px;
 }
 
-.whats-new-card__headline {
+.whats-new-card > .whats-new-card__headline {
+  display: -webkit-box;
+  margin-block: 2px var(--oct-space-2);
   overflow: hidden;
   color: var(--octant-text-primary);
-  font-size: var(--oct-text-sm);
+  font-size: var(--oct-text-base);
   font-weight: var(--oct-weight-strong);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.whats-new-card__summary {
-  display: -webkit-box;
-  overflow: hidden;
-  color: var(--octant-text-secondary);
-  font-size: var(--oct-text-xs);
   line-height: 1.4;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
 
-.whats-new-card__body > button {
-  margin-top: var(--oct-space-1);
-  margin-left: calc(-1 * var(--oct-space-2));
+/* The whole card opens the notes: the button's hit area covers it, under the X. */
+.whats-new-card__open {
+  gap: var(--oct-space-1);
+  border: 0;
+  height: auto;
+  min-height: 0;
+  padding: 0;
+  color: var(--octant-text-secondary);
+  font-size: var(--oct-type-row-label);
+  font-weight: var(--oct-weight-regular);
+}
+
+.whats-new-card__open::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  content: "";
+}
+
+.whats-new-card:has(.whats-new-card__open:hover) .whats-new-card__open {
+  color: var(--octant-text-primary);
+}
+
+.whats-new-card__dismiss {
+  position: absolute;
+  z-index: 1;
+  top: var(--oct-space-1);
+  right: var(--oct-space-1);
 }
 
 .code-home__project-setup {
