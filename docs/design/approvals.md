@@ -1975,7 +1975,9 @@ approval-gated` command that undoes it. The terminal shows no one-time
   Where a command holds the checkout's own path the text shows `…/` and the
   folder's name, never the adapter's placeholder, while Octant Shield still
   reads the path itself. A Work approval names files without their folders and
-  hides a path inside a command, since no path reaches a Work window. Control
+  hides a path inside a command, since no path reaches a Work window; it keeps
+  the command's line breaks, so a command after a comment line does not read as
+  part of the comment. Control
   and direction marks are written out, so a command cannot look like another
   one. A card or row shows the start of a long call and holds the rest in a
   well. A runtime that names nothing in its call keeps its own sentence, and an

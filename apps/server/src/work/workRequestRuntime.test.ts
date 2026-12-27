@@ -355,23 +355,40 @@ describe("WorkRequestRuntime", () => {
   it.each([
     {
       tool: "Edit",
+      says: "a file in the Project",
       description: "Edit · docs/report.md",
       call: { file_path: "/work/docs/report.md" },
       shown: "Edit · report.md",
     },
     {
       tool: "Write",
+      says: "a file outside it",
       description: "Claude requests permission to use Write.",
       call: { file_path: "/elsewhere/gen.py" },
       shown: "Write · gen.py",
     },
     {
       tool: "Bash",
+      says: "a long command",
       description: "Bash · bun test && bun t…",
       call: { command: `${"bun test && ".repeat(20)}cat /work/secret.txt` },
       shown: `Bash · ${"bun test && ".repeat(20)}cat [redacted path]`,
     },
-  ])("asks about the whole $tool call without a folder in it", async (asked) => {
+    {
+      tool: "Bash",
+      says: "line breaks kept",
+      description: "Bash · # tidy up",
+      call: { command: "# tidy up\ngit clean -fdx\n\n  open file:///work/a.txt" },
+      shown: "Bash · # tidy up\ngit clean -fdx\nopen [redacted reference]",
+    },
+    {
+      tool: "Bash",
+      says: "a cut that says so",
+      description: "Bash · bun test && bun t…",
+      call: { command: `${"bun test && ".repeat(300)}git clean -fdx` },
+      shown: `${`Bash · ${"bun test && ".repeat(300)}`.slice(0, 1_988).trimEnd()} [truncated]`,
+    },
+  ])("asks about the whole $tool call without a folder in it: $says", async (asked) => {
     const record = vi.fn(() => ({ status: "ok" as const, request: {} as never }));
     const runtime = new WorkRequestRuntime({
       requests: { record, interruptSession: vi.fn(() => []) } as never,

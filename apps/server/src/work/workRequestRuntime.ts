@@ -59,6 +59,10 @@ type RequestConnection = Pick<
   | "changeLevelInPlace"
 >;
 
+/** What `WorkRequestSanitizedText` accepts. */
+const MAX_REQUEST_TEXT_CHARACTERS = 2_000;
+const APPROVAL_CUT_SUFFIX = " [truncated]";
+
 export interface WorkRequestRuntimeOptions {
   readonly requests: Pick<WorkRequestService, "record" | "interruptSession">;
   readonly uuid: () => string;
@@ -678,7 +682,7 @@ export class WorkRequestRuntime {
             ? {
                 kind: "approval",
                 action: sanitizeRequestText(event.action, "Approval requested"),
-                description: sanitizeRequestText(
+                description: sanitizeApprovalText(
                   event.levelChange === undefined
                     ? approvalRequestText({
                         text: event.description,
@@ -894,14 +898,38 @@ export function normalizedProviderCallbackId(value: string): string | undefined 
  * this, so none is looser than the Work request contract.
  */
 export function sanitizeRequestText(value: string, fallback: string): string {
-  const withoutPathOrUrl = value
+  const folded = withoutPathOrUrl(value).replace(/\s+/g, " ").trim();
+  return (folded.length === 0 ? fallback : folded).slice(0, MAX_REQUEST_TEXT_CHARACTERS).trim();
+}
+
+/**
+ * The call an approval asks about, under the same redaction. Its line breaks
+ * stay, since a command after a comment would otherwise read as part of the
+ * comment, and a cut says so: the person approves the whole call, not the part
+ * that fitted.
+ */
+function sanitizeApprovalText(value: string, fallback: string): string {
+  const lines = withoutPathOrUrl(value)
+    .split("\n")
+    .map((line) => line.replace(/\s+/g, " ").trim())
+    .filter((line) => line !== "")
+    .join("\n");
+  if (lines.length === 0) return fallback;
+  if (lines.length <= MAX_REQUEST_TEXT_CHARACTERS) return lines;
+  const start = lines
+    .slice(0, MAX_REQUEST_TEXT_CHARACTERS - APPROVAL_CUT_SUFFIX.length)
+    // Never half a character.
+    .replace(/[\uD800-\uDBFF]$/, "")
+    .trimEnd();
+  return `${start}${APPROVAL_CUT_SUFFIX}`;
+}
+
+function withoutPathOrUrl(value: string): string {
+  return value
     .trim()
     .replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s]*/gi, "[redacted reference]")
-    .replace(/(?:^|\s|[[({<])file:[^\s]*/gi, " [redacted reference]")
-    .replace(/(^|[\s[({<])[^\s]*[\\/][^\s]*/g, "$1[redacted path]")
-    .replace(/\s+/g, " ")
-    .trim();
-  return (withoutPathOrUrl.length === 0 ? fallback : withoutPathOrUrl).slice(0, 2_000).trim();
+    .replace(/(?:^|(\n)|\s|[[({<])file:[^\s]*/gi, "$1 [redacted reference]")
+    .replace(/(^|[\s[({<])[^\s]*[\\/][^\s]*/g, "$1[redacted path]");
 }
 
 /**
