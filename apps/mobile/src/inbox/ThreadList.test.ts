@@ -5,6 +5,7 @@ import type { MobileInboxRow } from "@octant/client-runtime";
 import { afterEach, expect, it, vi } from "vitest";
 import { ThemeProvider } from "../../design-system/theme";
 import { flattenThreadGroups } from "./threadArrangement";
+import type { PhoneFolder } from "./threadFolders";
 import { ThreadList } from "./ThreadList";
 import type { ThreadSelection } from "./useThreadSelection";
 
@@ -27,8 +28,13 @@ vi.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 vi.mock("../../design-system", async () => ({
   ...(await import("../../design-system/theme")),
   ...(await import("../../design-system/tokens")),
+  ...(await import("../../design-system/tone")),
 }));
 vi.mock("./ThreadRow", () => ({ ThreadRow: () => null }));
+vi.mock("./FolderSheet", () => ({
+  FolderSheet: (props: { readonly folder: { readonly name: string } }) =>
+    createElement("div", { "data-testid": "folder-sheet" }, props.folder.name),
+}));
 vi.mock("./ThreadSelectionBar", () => ({
   ThreadSelectionHeader: () => null,
   ThreadSelectionFooter: () => null,
@@ -58,7 +64,10 @@ const row = (threadId: string, fields: Partial<MobileInboxRow> = {}): MobileInbo
   freshness: "2026-12-17T10:00:00.000Z",
   ...fields,
 });
-function draw(rows: ReadonlyArray<MobileInboxRow>): HTMLElement {
+function draw(
+  rows: ReadonlyArray<MobileInboxRow>,
+  group: Partial<Parameters<typeof flattenThreadGroups>[0][number]> = {},
+): HTMLElement {
   const host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -69,7 +78,14 @@ function draw(rows: ReadonlyArray<MobileInboxRow>): HTMLElement {
         null,
         createElement(ThreadList, {
           items: flattenThreadGroups([
-            { id: "ready-for-review", label: "Finished", rows, folded: false, foldable: false },
+            {
+              id: "ready-for-review",
+              label: "Finished",
+              rows,
+              folded: false,
+              foldable: false,
+              ...group,
+            },
           ]),
           selection: { active: false, keys: undefined } as unknown as ThreadSelection,
           onOpen: () => undefined,
@@ -95,4 +111,26 @@ it("leaves the count to Settle all only where that settles the whole group", () 
 it("lets a tap through while a search field's keyboard is up", () => {
   draw([row("a")]);
   expect(drawn.taps).toBe("handled");
+});
+
+it("says what waits inside a folded folder, and opens the folder's own sheet from its heading", () => {
+  const folder = {
+    key: "launch",
+    name: "Launch",
+    icon: { kind: "monogram", text: "la" },
+    colour: "purple",
+    pinned: false,
+    parts: [],
+  } as unknown as PhoneFolder;
+  const standing = { folder, needsYou: true, working: true };
+  const drawnFolder = (folded: boolean) =>
+    draw([row("a")], { id: "folder:launch", label: "Launch", folded, folder: standing });
+  expect(drawnFolder(true).textContent).toContain("Needs you");
+  act(() => root?.unmount());
+  const host = drawnFolder(false);
+  // An open folder's rows each say how they stand; the threads at work are on their own shelf.
+  expect(host.textContent).not.toContain("Needs you");
+  expect(host.textContent).toContain("Working");
+  act(() => host.querySelector<HTMLElement>('[aria-label="Options for Launch"]')?.click());
+  expect(host.querySelector('[data-testid="folder-sheet"]')?.textContent).toBe("Launch");
 });

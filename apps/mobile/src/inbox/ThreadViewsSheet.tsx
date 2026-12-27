@@ -13,8 +13,9 @@ import { TextInput } from "../ui/Text";
 import { ToolButton } from "../ui/ToolButton";
 import type { MobileProjectRecord } from "./MobileThreadsContext";
 import { RowDensityChoice } from "./RowDensityChoice";
-import { MOBILE_THREAD_ARRANGEMENTS, type MobileThreadArrangement } from "./threadArrangement";
+import { threadArrangementChoices, type MobileThreadArrangement } from "./threadArrangement";
 import type { MobileThreadFilter, ThreadRoleFilter } from "./threadFilters";
+import { useThreadFolders } from "./useThreadFolders";
 import type { SavedThreadFilter, useThreadViews } from "./useThreadViews";
 import {
   CollectionSection,
@@ -45,6 +46,7 @@ export function ThreadViewsSheet(props: {
 }) {
   const { colors } = useTheme();
   const { sources, loading, demo, save, reload } = props.shared;
+  const foldersOn = useThreadFolders().on;
   const [chosen, setChosen] = useState<string>();
   const target = chosen ?? (props.project === "all" ? props.hostId : props.project.hostId);
   const source = target === "all" ? sources[0] : sources.find((s) => s.transport.hostId === target);
@@ -193,7 +195,7 @@ export function ThreadViewsSheet(props: {
         ) : editing === undefined ? (
           <>
             <SegmentedControl
-              options={MOBILE_THREAD_ARRANGEMENTS}
+              options={threadArrangementChoices(foldersOn)}
               selected={props.arrangement}
               onSelect={props.onSelectArrangement}
               optionTestID={(id) => `mobile-home-arrangement-${id}`}

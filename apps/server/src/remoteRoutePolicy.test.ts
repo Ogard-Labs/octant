@@ -796,6 +796,32 @@ describe("remote route policy", () => {
     ).toBeUndefined();
   });
 
+  it("forwards the person's thread folders and their changes, and keeps the rest of folders at the computer", () => {
+    const policy = createRemoteRoutePolicy({ origin });
+    const inspect = (path: string, method: "GET" | "POST") =>
+      policy.inspect(
+        request(path, {
+          method,
+          headers: { origin, "sec-fetch-site": "same-origin", "content-type": "application/json" },
+          ...(method === "POST" ? { body: "{}" } : {}),
+        }),
+      ).kind;
+    expect(inspect("/api/thread-folders?mode=code", "GET")).toBe("allow");
+    expect(inspect("/api/thread-folders/commands", "POST")).toBe("allow");
+    expect(inspect("/api/thread-folders", "POST")).toBe("reject");
+    for (const path of ["rule-preview", "related-suggestions", "proposals/decide", "undo"]) {
+      expect(inspect(`/api/thread-folders/${path}`, "POST")).toBe("reject");
+    }
+    expect(inspect("/api/thread-folders/proposals", "GET")).toBe("reject");
+    // A restricted device session is held to the catalogue, which names no
+    // folder action, so the product dispatch refuses it before the route.
+    expect(
+      classifyProductAction(
+        new Request(`${origin}/api/thread-folders/commands`, { method: "POST" }),
+      ),
+    ).toBeUndefined();
+  });
+
   it("rejects authority confusion and forwarded identity before dispatch", async () => {
     const fixture = handler();
 

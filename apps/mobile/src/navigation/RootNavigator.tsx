@@ -57,6 +57,7 @@ import { useWelcomeChoice } from "../demo/MobileEntryGate";
 import { CloneRepositoriesScreen } from "../hosts/CloneRepositoriesScreen";
 import { HostsScreen } from "../hosts/HostsScreen";
 import { inboxEmptyState } from "../inbox/inboxEmptyState";
+import { ThreadFoldersContext, usePairedThreadFolders } from "../inbox/useThreadFolders";
 import { ThreadViewsContext, usePairedThreadViews } from "../inbox/useThreadViews";
 import { useFollowThreadList } from "../inbox/useFollowThreadList";
 import { useSnoozeSeen } from "../inbox/useSnoozeSeen";
@@ -912,6 +913,8 @@ function SyncedThreadsProvider({ children }: { readonly children: ReactNode }) {
 
 function LiveStatusSyncBridge({ children }: { readonly children: ReactNode }) {
   const views = usePairedThreadViews();
+  const folders = usePairedThreadFolders();
+  const { arrangement } = useShell();
   const { environment, health, hosts, hostsLoaded, transportForHost } = useMobileSession();
   const { currentLists, keptListRead, projectName, rows } = useMobileThreads();
   useLiveStatusSync({
@@ -919,7 +922,8 @@ function LiveStatusSyncBridge({ children }: { readonly children: ReactNode }) {
     keptListRead,
     viewsByHost: views.byHost,
     collections: views.collections,
-    arrangement: useShell().arrangement,
+    // Widgets have the list's order for Folders: urgent threads first.
+    arrangement: arrangement === "projects" ? "projects" : "status",
     enabled: environment.kind === "live",
     hosts,
     hostsLoaded,
@@ -931,7 +935,11 @@ function LiveStatusSyncBridge({ children }: { readonly children: ReactNode }) {
     permission: mobileNotificationPort,
     preferences: mobileLiveStatusPreferences(),
   });
-  return <ThreadViewsContext.Provider value={views}>{children}</ThreadViewsContext.Provider>;
+  return (
+    <ThreadViewsContext.Provider value={views}>
+      <ThreadFoldersContext.Provider value={folders}>{children}</ThreadFoldersContext.Provider>
+    </ThreadViewsContext.Provider>
+  );
 }
 
 function UsageWidgetSyncBridge() {

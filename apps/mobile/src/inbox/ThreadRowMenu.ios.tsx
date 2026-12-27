@@ -12,6 +12,7 @@ import { useRowWatchOnly, useThreadRowAction } from "./useThreadRowAction";
 import { tShared } from "../language/translate";
 
 const PROMOTE_SCRATCH_ACTION = "promote-scratch";
+const MOVE_TO_FOLDER_ACTION = "move-to-folder";
 
 function item(action: ThreadRowAction): MenuAction {
   const symbol = systemSymbol(action.icon);
@@ -85,6 +86,15 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
               ...(symbol === undefined ? {} : { image: symbol }),
             };
           }),
+          ...(props.onMoveToFolder === undefined
+            ? []
+            : [
+                {
+                  id: MOVE_TO_FOLDER_ACTION,
+                  title: MOBILE_COPY.moveToFolder,
+                  image: "folder",
+                } satisfies MenuAction,
+              ]),
           ...(props.onPromoteScratch === undefined
             ? []
             : [
@@ -102,6 +112,10 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
           }
           if (nativeEvent.event === OPEN_BESIDE_ACTION) {
             openBeside?.();
+            return;
+          }
+          if (nativeEvent.event === MOVE_TO_FOLDER_ACTION) {
+            props.onMoveToFolder?.();
             return;
           }
           if (nativeEvent.event === PROMOTE_SCRATCH_ACTION) {
@@ -144,6 +158,7 @@ export function ThreadRowMenu(props: ThreadRowMenuProps) {
             setRenaming(false);
             setCustomSnooze(false);
           }}
+          onMoveToFolder={props.onMoveToFolder}
           onPromoteScratch={props.onPromoteScratch}
           renaming={renaming}
           row={props.row}
