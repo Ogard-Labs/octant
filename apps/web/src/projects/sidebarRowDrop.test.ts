@@ -6,7 +6,7 @@ import {
   sidebarRowDropDestination,
   visibleSidebarRowDropRect,
 } from "./sidebarRowDropRules";
-import type { SidebarRowDropZone } from "./sidebarRowDrop";
+import type { SidebarRowDropState, SidebarRowDropZone } from "./sidebarRowDrop";
 import { openThreadGroups } from "./threadGroups.test-fixture";
 
 const ROW = { mode: "code", threadId: "build" } as const;
@@ -84,9 +84,38 @@ describe("a thread row dropped within the sidebar", () => {
     }
   });
 
+  it("lifts the pin, snooze or settling of a row dropped into a group or out of its own", async () => {
+    const { groups } = await openThreadGroups();
+    const build = { mode: "code", rowId: "code:build", threadId: "build" } as const;
+    await groups().groupThreads([{ mode: "work", threadId: "plan" }]);
+    const zone = `group:${groups().groups[0]?.id ?? ""}` as const;
+    const actions = {
+      onPinThread: vi.fn(),
+      onWakeThread: vi.fn(),
+      onReopenThread: vi.fn(),
+      onCompleteThread: vi.fn(),
+    };
+    const drop = async (row: typeof build & SidebarRowDropState, onto: SidebarRowDropZone) => {
+      const action = sidebarRowDropAction({ row, zone: onto, groups: groups() });
+      if (action !== null) runSidebarRowDrop(action, row, actions, groups());
+      await groups().unfileThreads([]);
+      return groups().groupOf(build)?.id;
+    };
+    expect(await drop({ ...build, pinned: true }, zone)).toBe(groups().groups[0]?.id);
+    expect(actions.onPinThread).toHaveBeenCalledExactlyOnceWith("code:build", false);
+    expect(await drop({ ...build, shelf: "snoozed" }, "ungrouped")).toBeUndefined();
+    expect(actions.onWakeThread).toHaveBeenCalledExactlyOnceWith("code:build");
+    expect(await drop({ ...build, shelf: "completed" }, zone)).toBe(groups().groups[0]?.id);
+    expect(actions.onReopenThread).toHaveBeenCalledExactlyOnceWith("code:build");
+    // Already in its group, a put-away thread only comes back to it.
+    expect(await drop({ ...build, shelf: "completed" }, zone)).toBe(groups().groups[0]?.id);
+    expect(actions.onReopenThread).toHaveBeenCalledTimes(2);
+    expect(actions.onCompleteThread).not.toHaveBeenCalled();
+  });
+
   it("makes nothing of a group drop when groups were turned off while the row was held", () => {
     const onPinThread = vi.fn();
-    const row = { ...ROW, rowId: "code:build" };
+    const row = { ...ROW, rowId: "code:build", pinned: true };
     runSidebarRowDrop("group-with:work:plan", row, { onPinThread });
     runSidebarRowDrop("leave-group", row, { onPinThread });
     expect(onPinThread).not.toHaveBeenCalled();

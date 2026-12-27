@@ -1296,7 +1296,8 @@ too old to keep groups is offered no Groups view.
 
 - **Dragging makes a group.** Dropping a thread on another in Ungrouped puts both
   in a new group and asks for its name in place. Dropping one on a group files it
-  there, and on Ungrouped takes it out. The row's menu does the same with
+  there, and on Ungrouped takes it out. Either also unpins, wakes or un-settles a
+  thread that was pinned or put away, so it lands where it was dropped. The row's menu does the same with
   **Move to group…**, and with several rows selected files them all. **New group**
   in the head makes an empty one. Every drop has that menu as its keyboard path.
 - **One group for every kind.** The host keeps one list for Chat and Work and one

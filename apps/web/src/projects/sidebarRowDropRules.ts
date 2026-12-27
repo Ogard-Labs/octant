@@ -45,6 +45,10 @@ function undoRest(row: SidebarRowDropState): SidebarRowDropAction | null {
   return row.fromPinned === true && row.pinned === true ? "unpin" : null;
 }
 
+/** Among groups, a pinned thread is listed under Pinned and nowhere else. */
+const undoRestAmongGroups = (row: SidebarRowDropState): SidebarRowDropAction | null =>
+  undoRest({ ...row, fromPinned: true });
+
 const groupThread = ({ mode, threadId }: DragRow): GroupThread | undefined =>
   mode === undefined ? undefined : { mode, threadId };
 
@@ -73,9 +77,8 @@ export function sidebarRowDropAction(input: {
   const thread = groupThread(row);
   if (thread === undefined) return null;
   const held = input.groups?.groupOf(thread);
-  // Among groups, a pinned thread is listed under Pinned and nowhere else.
-  const undone = undoRest({ ...row, fromPinned: true });
-  if (zone === "ungrouped") return undone ?? (held === undefined ? null : "leave-group");
+  const undone = undoRestAmongGroups(row);
+  if (zone === "ungrouped") return held === undefined ? undone : "leave-group";
   if (zone.startsWith("group:")) {
     const id = zone.slice("group:".length);
     return id === held?.id ? undone : `${TO_GROUP}${id}`;
@@ -195,7 +198,7 @@ export function sidebarRowDropDestination(input: {
  */
 export function runSidebarRowDrop(
   action: SidebarRowDropAction,
-  row: Pick<SidebarThreadDragRow, "mode" | "rowId" | "threadId">,
+  row: Pick<SidebarThreadDragRow, "mode" | "rowId" | "threadId"> & SidebarRowDropState,
   actions: Pick<
     ThreadRowActions,
     "onPinThread" | "onCompleteThread" | "onReopenThread" | "onWakeThread"
@@ -218,6 +221,10 @@ export function runSidebarRowDrop(
   const thread = groupThread(row);
   // Groups can be turned off while a row is held.
   if (groups === undefined || thread === undefined) return;
+  // A pinned or put-away thread is not drawn in its group, so a drop there
+  // lifts that too: it lands where the person let go of it.
+  const rest = undoRestAmongGroups(row);
+  if (rest !== null) runSidebarRowDrop(rest, row, actions);
   if (action === "leave-group") return void groups.unfileThreads([thread]);
   if (action.startsWith(TO_GROUP)) {
     return void groups.fileThreads([thread], action.slice(TO_GROUP.length));
