@@ -9,7 +9,7 @@ import type {
   ConnectLibraryHostComputer,
   ConnectLibraryHostStatus,
 } from "@octant/contracts/connect-library-host";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { useNumberedNames } from "../privacy/displayMask";
 import {
   SettingGroup,
@@ -30,6 +30,7 @@ import { OctantStatusChip } from "../ui/base/OctantStatusChip";
 import { OctantSwitch } from "../ui/base/OctantSwitch";
 import { formatBytes } from "../ui/formatBytes";
 import {
+  CONNECT_LIBRARY_DEVICE,
   ConnectLibraryCodeDialog,
   ConnectLibraryTurnOnDialog,
   ConnectLibraryUseCodeDialog,
@@ -80,7 +81,7 @@ export function ConnectLibrarySection(props: ConnectLibrarySectionProps) {
   const [opened, setOpened] = useState<Opened>();
   const [problem, setProblem] = useState<string>();
   const [notAsked, setNotAsked] = useState<string>();
-  const nameOf = useComputerNames(props.hub, status?.computers ?? []);
+  const nameOf = useComputerNames(props.hub, status);
 
   // Whether the service keeps artifacts is not known before it was asked once.
   const address = status?.address;
@@ -93,7 +94,7 @@ export function ConnectLibrarySection(props: ConnectLibrarySectionProps) {
   }, [address]);
 
   if (status === undefined) return null;
-  const { code, computers, deleted, earlier, goesAt, offered, space, standing } = status;
+  const { code, computers, earlier, goesAt, offered, space, standing } = status;
   const isOn = standing !== "off";
   if (!isOn && address === undefined) {
     return (
@@ -159,39 +160,28 @@ export function ConnectLibrarySection(props: ConnectLibrarySectionProps) {
       Use a code…
     </OctantButton>
   );
-  const codeSaid = connectLibraryCodeWords(code, {
-    alone: isAlone,
-    day: (at) => connectDay(at, now),
-  });
+  const codeSaid =
+    code.kind === "unread"
+      ? undefined
+      : connectLibraryCodeWords(
+          code.kind === "stands" && code.on !== undefined
+            ? { ...code, on: nameOf({ member: code.by, name: code.on }) }
+            : code,
+          { alone: isAlone, day: (at) => connectDay(at, now) },
+        );
 
   return (
     <SettingsSection description={ABOUT} title={TITLE}>
-      {deleted === undefined || isOn ? null : (
-        <div className="sync-settings__news">
-          <OctantAlert tone={deleted.here === true ? "neutral" : "warning"}>
-            {deletedWords(deleted, now)}
-          </OctantAlert>
-        </div>
-      )}
+      <Deleted nameOf={nameOf} now={now} status={status} />
       <div className="setgroup">
         {goesAt === undefined ? null : (
-          <SettingRow
-            description="Then nothing is left there, for any of your computers. If you did not ask for that, stop it."
+          <GoesRow
+            busy={busy}
             focused={focusedSetting === "sync-connect-stop-deletion"}
-            label={`Everything on Octant Connect goes ${connectMoment(goesAt, now)}`}
-            scope="host"
-            settingId="sync-connect-stop-deletion"
-          >
-            <OctantButton
-              disabled={busy}
-              onClick={() => void act({ kind: "stop-deletion" })}
-              size="sm"
-              type="button"
-              variant="secondary"
-            >
-              Stop it
-            </OctantButton>
-          </SettingRow>
+            goesAt={goesAt}
+            now={now}
+            onStop={() => void act({ kind: "stop-deletion" })}
+          />
         )}
         {!isOn && offered === undefined && notAsked === undefined ? (
           <SettingsSkeletonRows label="Asking Octant Connect" rows={1} />
@@ -282,7 +272,7 @@ export function ConnectLibrarySection(props: ConnectLibrarySectionProps) {
             {useCode}
           </SettingRow>
         ) : null}
-        {isOn && !mayNeedCode ? (
+        {isOn && !mayNeedCode && codeSaid !== undefined ? (
           <SettingRow
             description={codeSaid.detail}
             focused={focusedSetting === "sync-connect-code"}
@@ -367,9 +357,7 @@ export function ConnectLibrarySection(props: ConnectLibrarySectionProps) {
           </SettingRow>
         ) : null}
       </div>
-      <div aria-live="polite" className="settings-feedback-slot">
-        {problem === undefined ? null : <SettingsState kind="error">{problem}</SettingsState>}
-      </div>
+      <Problem>{problem}</Problem>
       {!isOn || others.length === 0 ? null : (
         <SettingGroup label="Your computers">
           {[...(own === undefined ? [] : [own]), ...others].map((computer) => (
@@ -401,6 +389,7 @@ export function ConnectLibrarySection(props: ConnectLibrarySectionProps) {
           />
         ) : opened === "use-code" ? (
           <ConnectLibraryUseCodeDialog
+            instead={props.instead}
             library={library}
             now={now}
             onClose={close}
@@ -427,6 +416,97 @@ export function ConnectLibrarySection(props: ConnectLibrarySectionProps) {
   );
 }
 
+/**
+ * What a person has to hear of the artifacts on Octant Connect while this
+ * computer syncs through something else: that somebody deleted them, or that
+ * they go in some days. Nothing where there is no such news.
+ */
+export function ConnectLibraryNews(
+  props: Pick<ConnectLibrarySectionProps, "focusedSetting" | "hub" | "library" | "now">,
+) {
+  const { busy, run, status } = props.library;
+  const now = props.now?.() ?? Date.now();
+  const [problem, setProblem] = useState<string>();
+  const nameOf = useComputerNames(props.hub, status);
+  if (status === undefined || (status.deleted === undefined && status.goesAt === undefined)) {
+    return null;
+  }
+  const { goesAt } = status;
+  return (
+    <SettingsSection title={TITLE}>
+      <Deleted nameOf={nameOf} now={now} status={status} />
+      {goesAt === undefined ? null : (
+        <div className="setgroup">
+          <GoesRow
+            busy={busy}
+            focused={props.focusedSetting === "sync-connect-stop-deletion"}
+            goesAt={goesAt}
+            now={now}
+            onStop={() => {
+              setProblem(undefined);
+              void run({ kind: "stop-deletion" }).then(({ refused }) => setProblem(refused));
+            }}
+          />
+        </div>
+      )}
+      <Problem>{problem}</Problem>
+    </SettingsSection>
+  );
+}
+
+const Problem = ({ children }: { readonly children: ReactNode }) => (
+  <div aria-live="polite" className="settings-feedback-slot">
+    {children === undefined ? null : <SettingsState kind="error">{children}</SettingsState>}
+  </div>
+);
+
+function Deleted(props: {
+  readonly status: ConnectLibraryHostStatus;
+  readonly nameOf: NameOf;
+  readonly now: number;
+}) {
+  const { deleted, standing } = props.status;
+  if (deleted === undefined || standing !== "off") return null;
+  const { by, here, on } = deleted;
+  const named =
+    on === undefined ? deleted : { ...deleted, on: props.nameOf({ member: by, name: on }) };
+  return (
+    <div className="sync-settings__news">
+      <OctantAlert tone={here === true ? "neutral" : "warning"}>
+        {deletedWords(named, props.now)}
+      </OctantAlert>
+    </div>
+  );
+}
+
+function GoesRow(props: {
+  readonly goesAt: string;
+  readonly now: number;
+  readonly busy: boolean;
+  readonly focused: boolean;
+  readonly onStop: () => void;
+}) {
+  return (
+    <SettingRow
+      description="Then nothing is left there, for any of your computers. If you did not ask for that, stop it."
+      focused={props.focused}
+      label={`Everything on Octant Connect goes ${connectMoment(props.goesAt, props.now)}`}
+      scope="host"
+      settingId="sync-connect-stop-deletion"
+    >
+      <OctantButton
+        disabled={props.busy}
+        onClick={props.onStop}
+        size="sm"
+        type="button"
+        variant="secondary"
+      >
+        Stop it
+      </OctantButton>
+    </SettingRow>
+  );
+}
+
 const TITLE = "Through Octant Connect";
 const ABOUT =
   "Locked on your computers before it is sent, so whoever runs Octant Connect cannot read it.";
@@ -439,8 +519,8 @@ const DELETE_ALL: Question = {
   command: { kind: "delete-everything" },
 };
 const ORDER: Question = {
-  title: "Delete the older artifacts?",
-  body: "Everything on Octant Connect is deleted in seven days, since this computer cannot open it to say what is yours. Until then, each of your computers says so and can stop it.",
+  title: "Delete everything on Octant Connect?",
+  body: "All of it goes in seven days and not now, since this computer cannot open it to say what is yours. Until then, each of your computers says so and can stop it.",
   confirm: "Delete in seven days",
   destructive: true,
   command: { kind: "order-deletion" },
@@ -537,15 +617,25 @@ function computerWords(
   }
 }
 
+type NameOf = (
+  computer: Pick<ConnectLibraryHostComputer, "name" | "own"> & {
+    /** Absent where it is not known which one it was. */
+    readonly member: string | undefined;
+  },
+) => string;
+
 /**
  * What the person calls each computer: the name on the account's list, or else
  * the one it goes by in what it sent.
  */
 function useComputerNames(
   hub: HubAdministrationBridge,
-  computers: ReadonlyArray<ConnectLibraryHostComputer>,
-): (computer: ConnectLibraryHostComputer) => string {
+  status: ConnectLibraryHostStatus | undefined,
+): NameOf {
   const [listed, setListed] = useState<ReadonlyMap<string, string>>(new Map());
+  const computers = status?.computers ?? [];
+  // One that is named for what it did may not be on the list any more.
+  const others = [status?.code.kind === "stands" ? status.code.by : undefined, status?.deleted?.by];
   const entries = computers.flatMap(({ entryId }) => (entryId === undefined ? [] : [entryId]));
   const wanted = entries.join(" ");
   useEffect(() => {
@@ -563,13 +653,16 @@ function useComputerNames(
     };
   }, [hub, wanted]);
   const shown = useNumberedNames(
-    computers.map(({ member }) => member),
-    (number) => `Connect device ${number}`,
+    [
+      ...computers.map(({ member }) => member),
+      ...others.flatMap((member) => (member === undefined ? [] : [member])),
+    ],
+    CONNECT_LIBRARY_DEVICE,
   );
-  return ({ entryId, member, name, own }) =>
+  return ({ member, name, own }) =>
     shown(
-      member,
-      listed.get(String(entryId)) ??
+      member ?? "",
+      listed.get(String(computers.find((each) => each.member === member)?.entryId)) ??
         name ??
         (own === true ? "This computer" : "Another of your computers"),
     );

@@ -1,5 +1,6 @@
 import type { ConnectLibraryHostQuestion } from "@octant/contracts/connect-library-host";
-import { useContext, useEffect, useId, useState, type RefObject } from "react";
+import { Fragment, useContext, useEffect, useId, useRef, useState, type RefObject } from "react";
+import { useNumberedNames } from "../privacy/displayMask";
 import { WindowNoticeContext } from "../shell/windowNotice";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
@@ -16,6 +17,9 @@ import { OctantRadioGroup, OctantRadioGroupItem } from "../ui/base/OctantRadioGr
 import { formatBytes } from "../ui/formatBytes";
 import { connectDay } from "./connectWindowWords";
 import type { ConnectLibrary, ConnectLibraryOutcome } from "./useConnectLibrary";
+
+/** What stands for a computer's name while Settings hides those. */
+export const CONNECT_LIBRARY_DEVICE = (number: string): string => `Connect device ${number}`;
 
 interface DialogProps {
   readonly library: ConnectLibrary;
@@ -155,6 +159,12 @@ export function ConnectLibraryCodeDialog(
   const [typed, setTyped] = useState("");
   const [isCopied, setIsCopied] = useState(false);
   const [refused, setRefused] = useState<string>();
+  // The button that was pressed is gone by then, and with it the place in the dialog.
+  const copy = useRef<HTMLButtonElement>(null);
+  const isShown = code !== undefined;
+  useEffect(() => {
+    if (isShown) copy.current?.focus();
+  }, [isShown]);
 
   const make = async () => {
     const outcome = await library.run({ kind: "make-code" });
@@ -210,20 +220,24 @@ export function ConnectLibraryCodeDialog(
       details={
         <>
           <div className="sync-settings__recovery">
-            <code aria-label="Recovery code">
+            <code id={`${id}-code`}>
               {groupsOf(code).map((group, place) => (
                 // Two groups may be alike, and the order never changes.
-                // eslint-disable-next-line react/no-array-index-key
-                <span key={place}>{group} </span>
+                <Fragment key={place}>
+                  <span>{group}</span>{" "}
+                </Fragment>
               ))}
             </code>
             <OctantButton
+              // Read out with the button, which is where a person is when the code appears.
+              aria-describedby={`${id}-code`}
               onClick={() => {
                 void navigator.clipboard?.writeText(code).then(
                   () => setIsCopied(true),
                   () => {},
                 );
               }}
+              ref={copy}
               size="sm"
               type="button"
               variant="secondary"
@@ -277,17 +291,28 @@ const groupsOf = (code: string): ReadonlyArray<string> => code.split(/[^0-9A-Z]+
 /** Opens what is there with the code, for a person who lost the computers that could. */
 export function ConnectLibraryUseCodeDialog(
   props: DialogProps & {
+    /** What stops when this opens, since that turns sync on here. */
+    readonly instead: string | undefined;
     readonly now: number;
     readonly onDone: (outcome: ConnectLibraryOutcome) => void;
   },
 ) {
   const { library } = props;
   const id = useId();
+  const choices = useRef<HTMLFieldSetElement>(null);
   const [code, setCode] = useState("");
   const [asks, setAsks] = useState<ReadonlyArray<ConnectLibraryHostQuestion>>();
   const [had, setHad] = useState<ReadonlySet<string>>(new Set());
   const [refused, setRefused] = useState<string>();
   const isEmpty = code.trim() === "";
+  const isAsked = asks !== undefined;
+  useEffect(() => {
+    if (isAsked) choices.current?.querySelector("input")?.focus();
+  }, [isAsked]);
+  const nameOf = useNumberedNames(
+    (asks ?? []).flatMap(({ by, member }) => (by === undefined ? [member] : [member, by])),
+    CONNECT_LIBRARY_DEVICE,
+  );
 
   const open = async () => {
     const outcome = await library.run({
@@ -311,9 +336,9 @@ export function ConnectLibraryUseCodeDialog(
         confirmLabel="Open"
         details={
           <>
-            <fieldset className="sync-settings__choices" disabled={library.busy}>
+            <fieldset className="sync-settings__choices" disabled={library.busy} ref={choices}>
               <legend>I still had it afterwards</legend>
-              {asks.map(({ member, name, offAt, offBy }) => (
+              {asks.map(({ by, member, name, offAt, offBy }) => (
                 <label className="check" key={member}>
                   <OctantCheckbox
                     checked={had.has(member)}
@@ -325,8 +350,12 @@ export function ConnectLibraryUseCodeDialog(
                     }}
                   />
                   <span>
-                    {name ?? "A computer with no name"}
-                    {offWords(offAt, offBy, props.now)}
+                    {nameOf(member, name ?? "A computer with no name")}
+                    {offWords(
+                      offAt,
+                      offBy === undefined ? undefined : nameOf(by ?? "", offBy),
+                      props.now,
+                    )}
                   </span>
                 </label>
               ))}
@@ -385,8 +414,9 @@ export function ConnectLibraryUseCodeDialog(
       restoreFocus={props.restoreFocus}
       title="Use a recovery code"
     >
-      It opens your artifacts on this computer and turns sync on here. The code works once, so you
-      are asked to make a new one afterwards.
+      It opens your artifacts on this computer and turns sync on here.
+      {props.instead === undefined ? "" : ` Sync through ${props.instead} stops.`} The code works
+      once, so you are asked to make a new one afterwards.
     </OctantFormDialog>
   );
 }

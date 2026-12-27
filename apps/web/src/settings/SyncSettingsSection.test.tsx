@@ -578,6 +578,55 @@ describe("SyncSettingsSection", () => {
       expect(libraryCommands.at(-1)).toEqual({ kind: "turn-off" });
     });
 
+    it("goes on showing it once it is turned off, also with a folder chosen before", async () => {
+      const { hub } = hubWith(libraryStatus({ standing: "in-step" }), (command, library) =>
+        command.kind === "turn-off" ? { library: { ...library, standing: "off" } } : undefined,
+      );
+      const { fake } = client({ ...folder, syncOn: false });
+      render(<SyncSettingsSection client={fake} connect={hub} folderBrowse={folderBrowse} />);
+      const name = { name: "Sync artifacts through Octant Connect" };
+      await userEvent.click(await screen.findByRole("switch", name));
+      await waitFor(() => expect(screen.getByRole("switch", name)).not.toBeChecked());
+      expect(screen.getByText("Through Octant Connect")).toBeVisible();
+    });
+
+    it("says that everything there goes while a folder is in use, and can stop that", async () => {
+      const { hub, libraryCommands } = hubWith(
+        libraryStatus({
+          deleted: { at: "2026-12-26T12:00:00.000Z" as never, on: "Laptop" },
+          goesAt: "2027-01-03T12:00:00.000Z" as never,
+        }),
+        (command) => (command.kind === "stop-deletion" ? { library: libraryStatus() } : undefined),
+      );
+      render(
+        <SyncSettingsSection
+          client={client(folder).fake}
+          connect={hub}
+          folderBrowse={folderBrowse}
+        />,
+      );
+      expect(await screen.findByRole("alert")).toHaveTextContent(/was deleted on Laptop/);
+      expect(screen.getByRole("combobox", { name: "Store" })).toHaveTextContent("Synced folder");
+      expect(screen.getByText("Syncing")).toBeVisible();
+      await userEvent.click(screen.getByRole("button", { name: "Stop it" }));
+      await waitFor(() => expect(screen.queryByText("Through Octant Connect")).toBeNull());
+      expect(libraryCommands).toEqual([{ kind: "stop-deletion" }]);
+    });
+
+    it("does not go before a replica of the person's own when a link points at it", async () => {
+      const { hub } = hubWith(libraryStatus());
+      render(
+        <SyncSettingsSection
+          client={client({ ...folder, replicaMember: true }).fake}
+          connect={hub}
+          focusedSetting="sync-connect-code"
+          folderBrowse={folderBrowse}
+        />,
+      );
+      expect(await screen.findByText("Syncing")).toBeVisible();
+      expect(screen.queryByText("Through Octant Connect")).toBeNull();
+    });
+
     it("opens on it when another computer deleted everything there", async () => {
       const { hub } = hubWith(
         libraryStatus({ deleted: { at: "2026-12-26T12:00:00.000Z" as never, on: "Laptop" } }),

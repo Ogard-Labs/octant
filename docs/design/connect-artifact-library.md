@@ -480,8 +480,8 @@ The code opens the library when no computer that can is left.
   made earlier in the same row. Each computer that knows the maker then locks with a new
   key, so the old code opens what was written before and nothing after. A code that was
   replaced never comes back. Two that were made at the same moment both stand until
-  another is made. Every other computer says that a new code was made, or that a code is
-  gone, on which computer and when.
+  another is made. Every other computer says of a new code on which computer it was made
+  and when, and of one that is gone why it is.
 - **It brings back what the computer it was made on knew**, or came to know of since,
   and nothing else. That one may have left before it knew of a computer that came later.
   Each computer works out whether the code would bring back its own row, and when it
@@ -782,32 +782,41 @@ device, and two more cost a second.
   versions only** or **Everything already here too**, with the number and size, and
   nothing is chosen beforehand. It says so when there is not room for all of it. The
   first computer is then offered a recovery code.
+- **Turning it off** takes hold at once and deletes nothing. No version, comment or answer
+  goes out any more, one that waits for its turn or that did not get through included. One
+  that was on its way is asked about, since the service may have it without having said
+  so, and is taken back if it does not. What was not sent stays on the computer. The page
+  goes on showing Octant Connect until the person leaves it.
 - **Coming from a folder or a bucket**, a computer that is in a replica there leaves that
   first. One that only chose the place stops using it. With **Everything already here
   too** it sends every version it holds that the library lacks, those another computer
   wrote included, under its own name. A version that is there already is not sent twice.
-  While the library is on, sync through a folder or a bucket cannot be turned on.
+  While the library is on, sync through a folder or a bucket cannot be turned on. While
+  one of those is on, turning on the library and using a code both say that it stops.
 - **The status** is one of: up to date, sending or reading with how much is left, signed
   out, waiting for eight digits, waiting for another computer to give its keys, waiting
   for the list to be settled, no room left, paused by whoever runs the service, something
   is missing, or not syncing and why. Each says what the person can do. **Go on without
   it…** stands beside a list that is waited for.
 - **The recovery code** says whether there is one, where and when it was made, whether it
-  would bring back what this computer has, and what became of the last one. A new one is
-  made there. **Use a code…** takes its place where this computer cannot open what is
-  there.
+  would bring back what this computer has, and what became of the last one. It says
+  nothing before the computer has read that. A new one is made there, and is ready only
+  when the service has it. **Use a code…** takes its place where this computer cannot
+  open what is there.
 - **Your computers** lists each that is in, and whether it is in step, off, waits, or
   sent something that is missing. It names one whose key seems to be copied.
 - **Older artifacts** shows when rows from an earlier list take up room and this computer
   cannot open them. It offers the code, and on a computer with no part in the library,
   deleting all of it in seven days. While that is ordered, every computer says when, with
-  **Stop it**.
+  **Stop it**, one that had the library on and syncs through a folder or a bucket by now
+  included.
 - **Delete everything on Octant Connect** stands under the space that is used, and asks
   once. Afterwards every other computer says which one did it, and that its own artifacts
   are still there.
 - All of it is done in a window on that computer, or with `octant connect library`
   there, which says the same and asks the same. A recovery code is typed at its question
-  and never given as an argument, where a shell would keep it. A paired browser sees how
+  and never given as an argument, where a shell would keep it, and it is shown on a
+  terminal only, never written to a file or another command. A paired browser sees how
   it goes and how much waits, and none of the rest. It changes nothing. A phone shows
   none of it.
 - An app that does not know this store leaves it alone, and one that meets a newer

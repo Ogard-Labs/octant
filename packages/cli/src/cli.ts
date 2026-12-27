@@ -196,7 +196,7 @@ export function parseArgs(argv: ReadonlyArray<string>): ParsedArgs | undefined {
         return undefined;
       // A second selector must never silently redirect a confirmed action.
       if (
-        (command === "host" || (command === "connect" && name === "groups")) &&
+        (command === "host" || (command === "connect" && (name === "groups" || name === "send"))) &&
         Object.hasOwn(flags, name)
       )
         return undefined;

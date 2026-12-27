@@ -13,7 +13,7 @@ import {
 } from "@octant/contracts/replica-store-settings";
 import { Schema } from "effect";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { ConnectLibrarySection } from "../connect/ConnectLibrarySection";
+import { ConnectLibraryNews, ConnectLibrarySection } from "../connect/ConnectLibrarySection";
 import { useConnectLibrary } from "../connect/useConnectLibrary";
 import { FolderPicker } from "../projects/FolderPicker";
 import type { HubAdministrationBridge } from "../shell/hostBridge";
@@ -174,6 +174,9 @@ function SyncStoreSections(
   // Undefined until the person chose; until then a page with nothing else to
   // show opens on what Octant Connect has to say.
   const [connectChosen, setConnectChosen] = useState<boolean>();
+  // Turned off, here or by whoever deleted it all, it stays the place that is
+  // shown: what became of it is said there.
+  if (libraryOn && connectChosen !== true) setConnectChosen(true);
   const connectHasNews =
     view?.store.kind === "none" &&
     (libraryStatus?.deleted !== undefined || libraryStatus?.goesAt !== undefined);
@@ -181,7 +184,10 @@ function SyncStoreSections(
     libraryStatus !== undefined &&
     (libraryOn ||
       (connectChosen ??
-        (connectHasNews || props.focusedSetting?.startsWith("sync-connect") === true)));
+        (connectHasNews ||
+          // A replica of the person's own goes before it, and is what the page has to show.
+          (props.focusedSetting?.startsWith("sync-connect") === true &&
+            view?.replicaMember !== true))));
   /** Where the person goes once sync through Octant Connect is off. */
   const [leavingConnect, setLeavingConnect] = useState<StoreKind>();
 
@@ -402,6 +408,12 @@ function SyncStoreSections(
           instead={view.syncOn ? INSTEAD[store.kind] : undefined}
           library={library}
           onOpenConnect={props.onOpenConnect}
+        />
+      ) : library !== undefined && props.connect !== undefined ? (
+        <ConnectLibraryNews
+          focusedSetting={props.focusedSetting}
+          hub={props.connect}
+          library={library}
         />
       ) : null}
 

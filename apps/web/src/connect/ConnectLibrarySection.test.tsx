@@ -2,6 +2,7 @@ import type { ConnectLibraryHostStatus } from "@octant/contracts/connect-library
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { SettingsDisplayMaskContext } from "../privacy/displayMask";
 import {
   CONNECT_ADDRESS,
   THIS_ENTRY,
@@ -32,9 +33,14 @@ function Section(props: Omit<ConnectLibrarySectionProps, "library">) {
 function show(
   options: Partial<Parameters<typeof connectHub>[0]>,
   props: Partial<ConnectLibrarySectionProps> = {},
+  hidesNames = false,
 ) {
   const fake = connectHub({ status: connectStatus({ signedIn: signedInAs() }), ...options });
-  render(<Section {...props} hub={fake.hub} now={() => NOW} />);
+  render(
+    <SettingsDisplayMaskContext value={{ enabled: hidesNames }}>
+      <Section {...props} hub={fake.hub} now={() => NOW} />
+    </SettingsDisplayMaskContext>,
+  );
   return fake;
 }
 const row = (name: string) => screen.findByRole("group", { name: `${name} setting` });
@@ -61,6 +67,37 @@ describe("Sync through Octant Connect", () => {
     expect(await screen.findByText(/^This Octant Connect does not keep artifacts\./)).toBeVisible();
     expect(screen.queryByRole("switch")).toBeNull();
     expect(libraryCommands).toEqual([{ kind: "look" }]);
+  });
+
+  it("says why it cannot tell what is there, and asks again", async () => {
+    const { offered: _offered, ...unasked } = libraryStatus();
+    let isBack = false;
+    show({
+      library: unasked,
+      libraryAnswer: () =>
+        isBack ? { library: libraryStatus() } : { status: "refused", kind: "unreachable" },
+    });
+    const again = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.getByText(/did not answer/)).toBeVisible();
+    expect(screen.queryByRole("switch")).toBeNull();
+    isBack = true;
+    await userEvent.click(again);
+    expect(await screen.findByRole("switch")).not.toBeChecked();
+  });
+
+  it("does not say that there is no recovery code before that was read", async () => {
+    const { changeLibrary } = show({
+      library: libraryStatus({
+        standing: "trouble",
+        problem: "unreachable",
+        code: { kind: "unread" },
+      }),
+    });
+    expect(await screen.findByText("Not syncing")).toBeVisible();
+    expect(screen.queryByRole("group", { name: "Recovery code setting" })).toBeNull();
+    changeLibrary(libraryStatus({ standing: "in-step" }));
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(within(await row("Recovery code")).getByText("None")).toBeVisible();
   });
 
   it("asks what to send, chooses nothing beforehand, and then offers a recovery code", async () => {
@@ -107,6 +144,10 @@ describe("Sync through Octant Connect", () => {
     await press(offers, "Make a code");
     const shown = await screen.findByRole("dialog", { name: "Keep this code" });
     expect(shown).toHaveTextContent("ABCD EFGH JKMN PQRS TVWX YZ01 2345");
+    // Whoever cannot see it hears it from there.
+    const copy = within(shown).getByRole("button", { name: "Copy" });
+    expect(copy).toHaveFocus();
+    expect(copy).toHaveAccessibleDescription("ABCD EFGH JKMN PQRS TVWX YZ01 2345");
     const end = within(shown).getByLabelText("The last two groups");
     await userEvent.type(end, "abcd efgh{Enter}");
     expect(
@@ -195,30 +236,36 @@ describe("Sync through Octant Connect", () => {
       { member: STUDIO, name: "Studio", offAt: ago(60), offBy: "Laptop" },
       { member: "cc".repeat(32) },
     ];
-    const { libraryCommands } = show({
-      library: libraryStatus({ earlier: 2 }),
-      libraryAnswer: (command, library) => {
-        if (command.kind !== "use-code") return undefined;
-        return command.had === undefined
-          ? { asks }
-          : {
-              library: {
-                ...library,
-                standing: "reading",
-                earlier: 0,
-                computers: here(),
-                code: { kind: "none", gone: "used" },
-              },
-            };
+    const { libraryCommands } = show(
+      {
+        library: libraryStatus({ earlier: 2 }),
+        libraryAnswer: (command, library) => {
+          if (command.kind !== "use-code") return undefined;
+          return command.had === undefined
+            ? { asks }
+            : {
+                library: {
+                  ...library,
+                  standing: "reading",
+                  earlier: 0,
+                  computers: here(),
+                  code: { kind: "none", gone: "used" },
+                },
+              };
+        },
       },
-    });
+      { instead: "your bucket" },
+    );
     await press(await row("Older artifacts"), "Use a code…");
     const dialog = await screen.findByRole("dialog", { name: "Use a recovery code" });
+    expect(dialog).toHaveTextContent(
+      "turns sync on here. Sync through your bucket stops. The code",
+    );
     await userEvent.type(within(dialog).getByLabelText("Recovery code"), `${CODE}{Enter}`);
     const which = await screen.findByRole("dialog", { name: "Which of these did you keep?" });
-    await userEvent.click(
-      within(which).getByLabelText(`Studio, taken off on Laptop, ${connectDay(ago(60), NOW)}`),
-    );
+    const studio = `Studio, taken off on Laptop, ${connectDay(ago(60), NOW)}`;
+    expect(within(which).getByLabelText(studio)).toHaveFocus();
+    await userEvent.click(within(which).getByLabelText(studio));
     expect(within(which).getByLabelText("A computer with no name")).not.toBeChecked();
     await press(which, "Open");
     expect(await screen.findByRole("dialog", { name: "Make a recovery code" })).toBeVisible();
@@ -270,7 +317,8 @@ describe("Sync through Octant Connect", () => {
     });
     const order = async () => {
       await press(await row("Older artifacts"), "Delete…");
-      await press(await screen.findByRole("dialog"), "Delete in seven days");
+      const asks = { name: "Delete everything on Octant Connect?" };
+      await press(await screen.findByRole("dialog", asks), "Delete in seven days");
     };
     await order();
     expect(await screen.findByText(/^Sign in to Octant Connect again first/)).toBeVisible();
@@ -297,6 +345,41 @@ describe("Sync through Octant Connect", () => {
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent(/If it was not you, turn sync on/),
     );
+  });
+
+  it("shows no name of a computer while Settings hides names", async () => {
+    const code = { kind: "stands", by: STUDIO, on: "Studio", reaches: true } as const;
+    const { changeLibrary } = show(
+      {
+        library: libraryStatus({
+          standing: "in-step",
+          code: code as never,
+          computers: here({ member: STUDIO, name: "Studio", standing: "in-step" }),
+        }),
+        libraryAnswer: (command) =>
+          command.kind === "use-code"
+            ? { asks: [{ member: STUDIO, name: "Studio", by: OWN.member, offBy: "Laptop" }] }
+            : undefined,
+      },
+      {},
+      true,
+    );
+    expect(await screen.findByText("Made on Connect device 2.")).toBeVisible();
+    expect(await row("Connect device 2")).toBeVisible();
+    changeLibrary(
+      libraryStatus({
+        earlier: 1,
+        deleted: { at: ago(5), by: "cc".repeat(32) as never, on: "Studio" },
+      }),
+    );
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("deleted on Connect device 3 today");
+    await press(await row("Older artifacts"), "Use a code…");
+    await userEvent.type(await screen.findByLabelText("Recovery code"), `${CODE}{Enter}`);
+    expect(
+      await screen.findByLabelText("Connect device 1, taken off on Connect device 2"),
+    ).toBeVisible();
+    expect(document.body).not.toHaveTextContent(/Studio|Laptop/);
   });
 
   it("asks before it goes on without a change that another computer saw", async () => {

@@ -59,6 +59,12 @@ describe("server lifecycle CLI positionals", () => {
     expect(parseArgs([...select, "--groups", "limits"])).toBeUndefined();
   });
 
+  it("refuses to be told twice what the artifact library sends", () => {
+    const turnOn = ["connect", "library", "on", "--send", "new"];
+    expect(parseArgs(turnOn)?.flags).toEqual({ send: "new" });
+    expect(parseArgs([...turnOn, "--send", "everything"])).toBeUndefined();
+  });
+
   it("rejects an extra lifecycle positional before dispatch", () => {
     const args = parseArgs(["server", "disable", "typo"]);
 

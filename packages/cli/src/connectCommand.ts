@@ -132,7 +132,8 @@ export interface RunConnectCliCommandInput {
   readonly ask: ((question: string) => Promise<string | undefined>) | undefined;
   /** Waits before it looks again; tests pass an instant one. */
   readonly pause?: () => Promise<void>;
-  readonly stdout: { readonly write: (chunk: string) => unknown };
+  /** `isTTY` where a person reads it, and not a file or another command. */
+  readonly stdout: { readonly write: (chunk: string) => unknown; readonly isTTY?: boolean };
   readonly stderr: { readonly write: (chunk: string) => unknown };
 }
 
