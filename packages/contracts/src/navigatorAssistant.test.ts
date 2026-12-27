@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  BOT_AVATAR_COLORS,
   decodeNavigatorAssistantCommand,
   decodeNavigatorAssistantCommandResult,
   decodeNavigatorAssistantFailure,
@@ -17,8 +18,28 @@ const TIMESTAMP = "2026-08-15T09:00:00.000Z";
 describe("NavigatorAssistantSettings", () => {
   it("decodes the empty section with both roles absent", () => {
     const settings = decodeNavigatorAssistantSettings({});
+    expect(settings.avatar).toBeUndefined();
+    expect(settings.avatarColor).toBeUndefined();
     expect(settings.defaultProvider).toBeUndefined();
     expect(settings.visionReviewer).toBeUndefined();
+  });
+
+  it("accepts a bundled avatar or an explicit reset without configuring a model", () => {
+    for (const avatar of ["scout", "wisp", "sprout", null]) {
+      expect(decodeNavigatorAssistantSettings({ avatar })).toEqual({ avatar });
+    }
+    for (const avatar of ["unknown", "https://example.org/icon.svg", { svg: "<svg/>" }]) {
+      expect(() => decodeNavigatorAssistantSettings({ avatar })).toThrow();
+    }
+  });
+
+  it("allows a theme color or Automatic on the original robot and rejects arbitrary CSS", () => {
+    for (const avatarColor of [...BOT_AVATAR_COLORS, null]) {
+      expect(decodeNavigatorAssistantSettings({ avatarColor })).toEqual({ avatarColor });
+    }
+    for (const avatarColor of ["unknown", "#00ffaa", "var(--color)", 123]) {
+      expect(() => decodeNavigatorAssistantSettings({ avatarColor })).toThrow();
+    }
   });
 
   it("decodes configured roles and rejects partial or excess shapes", () => {

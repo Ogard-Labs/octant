@@ -1,10 +1,10 @@
+import { NavigatorAvatar } from "../bots/BotAvatar";
 import {
   Activity,
   Layers,
   Bug,
   Bot,
   CircleDashed,
-  BotSparkle,
   FileText,
   Folder,
   FlaskConical,
@@ -41,7 +41,7 @@ const ICONS: Readonly<Record<RightUtilityDockSurfaceId, IconComponent>> = {
   debug: Bug,
   plan: ListChecks,
   "side-chat": MessageCircle,
-  navigator: BotSparkle,
+  navigator: NavigatorAvatar,
   terminal: Terminal,
   tests: FlaskConical,
   vitals: Activity,

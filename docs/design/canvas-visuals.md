@@ -568,15 +568,22 @@ document shares one right edge),
 `oct-muted`, `oct-grid`, `oct-card` with
 `oct-card__title`, `oct-metrics` of `oct-metric` tiles (`__label`, `__value`,
 `__delta--good` or `--bad`), `oct-badge` with an `--accent`, `--success`,
-`--warn`, or `--danger` tone, `oct-callout` (a quiet note: the card surface
+`--warn`, or `--danger` tone, `oct-score` (a filled label for a score or a
+verdict, `--danger`, `--warn`, `--info` or `--success` from low to high: the
+fill carries the tone and the words keep the strong ink, so a column of them
+reads at a glance where a badge's tinted words would not; `--info` is the
+first chart series rather than the accent, which may be any hue),
+`oct-change` (one score on a line from 0 to 10, a dot at `--now` and a ring at
+`--after`, both set in its `style`; the two numbers stand beside it as text),
+`oct-callout` (a quiet note: the card surface
 with one hairline all round, its tone, `--success`, `--warn`, or `--danger`, a
 small dot in the tone's ink before its first line, and the meta ink without
 one; a coloured side edge would make a note louder than the text it sits in),
 `oct-table` inside `oct-table-wrap`, `oct-code`, and
 `oct-tabs`. Tabs are radio inputs, each followed by its label, then one
 `div.oct-tab-panel` per tab in the same order, at most eight tabs to a group;
-the checked radio shows its panel, so tabs switch without script. Under forced colours a badge keeps a
-system border and the chosen tab a `Highlight` underline. The kit never sets a
+the checked radio shows its panel, so tabs switch without script. Under
+forced colours a badge and a score keep a system border and the chosen tab a `Highlight` underline. The kit never sets a
 colour of its own, so a page written only with it matches the workspace in
 every theme.
 

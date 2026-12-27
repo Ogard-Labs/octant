@@ -1,3 +1,4 @@
+import { NavigatorAvatar } from "../bots/BotAvatar";
 import "../styles/navigator.css";
 import type { ThreadMentionClient } from "@octant/client-runtime";
 import { NavigatorProposalPrompt, type NavigatorProposalClient } from "./NavigatorProposalPrompt";
@@ -32,7 +33,7 @@ import { useChatController, type ChatReadCursorStore } from "../chat/useChatCont
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
-import { BotSparkle, Settings, Volume2, X } from "../ui/icons";
+import { Settings, Volume2, X } from "../ui/icons";
 import { useReadAloud } from "../voice/useReadAloud";
 import type {
   NavigatorAssistantController,
@@ -268,9 +269,22 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
       />
     );
 
+  const avatar = (
+    <OctantButton
+      aria-label="Change Navigator avatar"
+      className="navigator-panel__face"
+      onClick={() => props.onOpenSettings({ section: "navigator", setting: "navigator-avatar" })}
+      title="Change Navigator avatar"
+      type="button"
+      variant="bare"
+    >
+      <NavigatorAvatar />
+    </OctantButton>
+  );
   if (props.quickChat !== undefined) {
     return (
       <NavigatorQuickChat
+        avatar={avatar}
         model={model}
         replying={answering}
         onExpand={props.quickChat.onExpand}
@@ -310,11 +324,7 @@ export function NavigatorPanel(props: NavigatorPanelProps) {
       props.onClose === undefined ? null : (
         <header className="navigator-panel__header">
           <div className="navigator-panel__identity">
-            {/* Navigator's face: the first bot's own mark, round as a person's
-              picture is, so it reads as someone and not as a place. */}
-            <span aria-hidden="true" className="navigator-panel__face">
-              <BotSparkle size={16} />
-            </span>
+            {avatar}
             <div className="navigator-panel__about">
               <h2>Navigator</h2>
               {detail === undefined && !answering ? null : (

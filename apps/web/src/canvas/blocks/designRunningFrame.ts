@@ -2,6 +2,7 @@ import type { CanvasClient, CanvasDesignRunStart } from "@octant/client-runtime/
 import {
   CANVAS_DESIGN_BRIDGE_CHANNEL,
   CANVAS_DESIGN_BRIDGE_MAX_ERROR_LENGTH,
+  CANVAS_DESIGN_DOCUMENT_MAX_HEIGHT,
   CANVAS_DESIGN_HEARTBEAT_INTERVAL_MS,
   type CanvasDesignStep,
   type CanvasFrameTheme,
@@ -36,7 +37,7 @@ export const RUNNING_DESIGN_HEARTBEAT_TIMEOUT_MS = 5 * CANVAS_DESIGN_HEARTBEAT_I
 /** A new page has this long to send its first heartbeat, while it loads. */
 export const RUNNING_DESIGN_FIRST_HEARTBEAT_MS = 10 * CANVAS_DESIGN_HEARTBEAT_INTERVAL_MS;
 export const RUNNING_DESIGN_MIN_HEIGHT = 48;
-export const RUNNING_DESIGN_MAX_HEIGHT = 12_000;
+export const RUNNING_DESIGN_MAX_HEIGHT = CANVAS_DESIGN_DOCUMENT_MAX_HEIGHT;
 /** How many of a page's latest script errors are kept on screen. */
 export const RUNNING_DESIGN_MAX_ERRORS = 3;
 /**

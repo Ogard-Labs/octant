@@ -418,7 +418,7 @@ describe("SettingsView provider computer switching", () => {
     }
   });
 
-  it("edits provider, agent and thread settings on the same computer without changing local settings", async () => {
+  it("keeps paired changes separate when opening the local Navigator avatar", async () => {
     const user = userEvent.setup();
     const sent: URL[] = [];
     const localChange = vi.fn();
@@ -502,10 +502,13 @@ describe("SettingsView provider computer switching", () => {
     } as unknown as HostFederationTransports;
 
     try {
-      render(
+      const pane = (fromAvatar = false) => (
         <SettingsView
           hostFederationTransports={transports}
           initialDeepLink={{ section: "providers" }}
+          pendingDeepLink={
+            fromAvatar ? { section: "navigator", setting: "navigator-avatar" } : undefined
+          }
           nativeBoundsAvailable
           onResetLayout={vi.fn()}
           onResetNativeBounds={vi.fn()}
@@ -514,10 +517,13 @@ describe("SettingsView provider computer switching", () => {
           search=""
           settings={defaultShellSettings()}
           sidebarVibrancySupported
-        />,
+        />
       );
+      const view = render(pane());
 
-      await user.click(screen.getByRole("combobox", { name: "Computer" }));
+      const computer = screen.getByRole("combobox", { name: "Computer" });
+      const localName = computer.textContent;
+      await user.click(computer);
       await user.click(await screen.findByRole("option", { name: "devbox01" }));
 
       expect(await screen.findByText("Devbox Claude")).toBeInTheDocument();
@@ -531,6 +537,14 @@ describe("SettingsView provider computer switching", () => {
       expect(access).not.toBeChecked();
       await user.click(access);
       await waitFor(() => expect(remoteSettings.disabledUsageHistoryDrivers).toEqual(["codex"]));
+
+      await user.click(screen.getByRole("tab", { name: "Navigator & background tasks" }));
+      await user.click(await screen.findByRole("button", { name: "Navigator avatar, Robot" }));
+      await user.click(await screen.findByRole("option", { name: "Luna" }));
+      await waitFor(() => expect(remoteSettings.navigatorAssistant.avatar).toBe("luna"));
+      await user.click(await screen.findByRole("radio", { name: "Purple" }));
+      await waitFor(() => expect(remoteSettings.navigatorAssistant.avatarColor).toBe("purple"));
+      await user.click(screen.getByRole("button", { name: "Done" }));
 
       await user.click(screen.getByRole("button", { name: "Agents & limits" }));
       expect(await screen.findByText("Orchestration on devbox01.")).toBeInTheDocument();
@@ -580,6 +594,15 @@ describe("SettingsView provider computer switching", () => {
         expect(remoteSettings.threadSettleRules?.whenPullRequestMerges).toBe(true),
       );
       expect(remoteSettings.providerSelfUpdate).toBe(false);
+      expect(remoteSettings.navigatorAssistant).toMatchObject({
+        avatar: "luna",
+        avatarColor: "purple",
+      });
+
+      // Opening the face in the shell must bring us back to this computer.
+      view.rerender(pane(true));
+      expect(await screen.findByRole("button", { name: "Navigator avatar, Robot" })).toBeVisible();
+      expect(screen.getByRole("combobox", { name: "Computer" }).textContent).toBe(localName);
       expect(localChange).not.toHaveBeenCalled();
     } finally {
       bridge.disconnect();

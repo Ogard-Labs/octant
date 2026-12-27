@@ -1,11 +1,12 @@
 import { readFile } from "node:fs/promises";
 import { extname, resolve, sep } from "node:path";
 import type { Browser, BrowserContext, Page } from "playwright-core";
-import type {
-  CanvasBlockId,
-  CanvasDefinition,
-  CanvasDesignAssetResolution,
-  CanvasDesignFontFaceResolution,
+import {
+  CANVAS_DESIGN_DOCUMENT_MAX_HEIGHT,
+  type CanvasBlockId,
+  type CanvasDefinition,
+  type CanvasDesignAssetResolution,
+  type CanvasDesignFontFaceResolution,
 } from "@octant/contracts/canvas";
 import {
   CANVAS_DECK_SLIDE_SIZE,
@@ -129,7 +130,8 @@ export type StandaloneHtmlPreviewOutcome =
   | { readonly kind: "measured"; readonly renderedText: string }
   | {
       readonly kind: "rendered";
-      readonly png: Uint8Array;
+      /** The page from the top down to the height a thread shows, cut into readable pictures. */
+      readonly pngs: ReadonlyArray<Uint8Array>;
       readonly height: number;
       readonly consoleOutput: ReadonlyArray<string>;
       /** Reported when the rendered page overflows the requested viewport width. */
@@ -346,12 +348,14 @@ export function standaloneHtmlPreviewDocument(html: string, appearance: "dark" |
       inlineVisualGutter: true,
     }),
   ].join("");
-  const headOpen = /<head(?:\s[^>]*)?>/i.exec(html);
+  // A page opens at its start. Never scan the pictures embedded after it.
+  const opening = html.slice(0, 65_536);
+  const headOpen = /<head(?:\s[^>]*)?>/i.exec(opening);
   if (headOpen !== null) {
     const insertAt = headOpen.index + headOpen[0].length;
     return `${html.slice(0, insertAt)}${themeStyles}${html.slice(insertAt)}`;
   }
-  const htmlOpen = /<html(?:\s[^>]*)?>/i.exec(html);
+  const htmlOpen = /<html(?:\s[^>]*)?>/i.exec(opening);
   if (htmlOpen !== null) {
     const insertAt = htmlOpen.index + htmlOpen[0].length;
     return `${html.slice(0, insertAt)}<head>${themeStyles}</head>${html.slice(insertAt)}`;
@@ -1173,12 +1177,12 @@ export function createPlaywrightCanvasPreviewRenderer(
         if (input.publishedPage) {
           return { kind: "measured", renderedText: measured.renderedText };
         }
-        const screenshotHeight = Math.min(CANVAS_PREVIEW_MAX_IMAGE_HEIGHT, contentHeight);
+        const drawnHeight = Math.min(CANVAS_DESIGN_DOCUMENT_MAX_HEIGHT, contentHeight);
         const overflowWidth =
           Number.isFinite(measured.scrollWidth) && Math.ceil(measured.scrollWidth) > width + 1
             ? Math.ceil(measured.scrollWidth)
             : undefined;
-        await tab.setViewportSize({ width, height: screenshotHeight });
+        await tab.setViewportSize({ width, height: drawnHeight });
         // Let Chromium commit a fresh frame at the resized viewport before
         // capturing so headless tile buffers never smear across the old height.
         await tab.evaluate(
@@ -1187,16 +1191,22 @@ export function createPlaywrightCanvasPreviewRenderer(
               requestAnimationFrame(() => requestAnimationFrame(() => resolveFrame())),
             ),
         );
-        const png = await tab.screenshot({
-          type: "png",
-          fullPage: true,
-          clip: { x: 0, y: 0, width, height: screenshotHeight },
-          timeout: SETTLE_TIMEOUT_MS,
-        });
+        const pngs: Uint8Array[] = [];
+        for (let y = 0; y < drawnHeight; y += CANVAS_PREVIEW_MAX_IMAGE_HEIGHT) {
+          const height = Math.min(CANVAS_PREVIEW_MAX_IMAGE_HEIGHT, drawnHeight - y);
+          pngs.push(
+            await tab.screenshot({
+              type: "png",
+              fullPage: true,
+              clip: { x: 0, y, width, height },
+              timeout: SETTLE_TIMEOUT_MS,
+            }),
+          );
+        }
         await context.close();
         return {
           kind: "rendered",
-          png,
+          pngs,
           height: contentHeight,
           consoleOutput,
           ...(overflowWidth === undefined ? {} : { overflowWidth }),

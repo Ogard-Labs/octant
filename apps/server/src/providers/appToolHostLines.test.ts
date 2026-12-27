@@ -145,6 +145,7 @@ describe("appToolHostLines", () => {
     expect(lines.find((line) => line.tool === "octant_html")?.text).toMatch(
       /interactive.+preview then render it inline/,
     );
+    expect(lines.find((line) => line.tool === "octant_html")?.text).toMatch(/^For an assessment/);
     expect(lines.find((line) => line.tool === "octant_canvas")?.text).toContain("artifact");
     expect(lines.find((line) => line.tool === "octant_report_finished")?.text).toContain(
       "leaves the thread open",

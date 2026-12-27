@@ -1,3 +1,4 @@
+import { NavigatorAvatar } from "../bots/BotAvatar";
 import type { SettingsDeepLink, SidebarUsagePresentation } from "@octant/contracts";
 import type { UserProfile } from "@octant/contracts/user-profile";
 import {
@@ -8,7 +9,6 @@ import {
   SquareCheck,
   SquareKanban,
   ChartNoAxesColumn,
-  BotSparkle,
   Images,
   Layers,
   PanelLeft,
@@ -413,7 +413,7 @@ function AccountMenuPopup(props: SidebarProfileProps & { readonly side: "top" | 
           <OctantMenuGroup aria-label="Octant">
             {props.navigatorAvailable === true ? (
               <ProfileAction
-                icon={BotSparkle}
+                icon={NavigatorAvatar}
                 label="Navigator"
                 onClick={() => props.onOpenNavigator()}
               />
