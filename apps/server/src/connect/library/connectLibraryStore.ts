@@ -49,7 +49,7 @@ export interface KeptLockedFile extends Own {
   /** What asked for it to be written, where this computer wrote it. */
   readonly queueId?: string;
 }
-/** It is there and does not open. Its bytes are asked for again when that may have changed. */
+/** It is there and does not open. For want of a key, its bytes are kept until that comes. */
 export interface KeptShutFile {
   readonly kind: "shut";
   readonly why: "no-key" | "broken";
@@ -74,7 +74,7 @@ const SCHEMA = `
     kind TEXT NOT NULL,
     /* What counting takes, as JSON. */
     facts TEXT NOT NULL,
-    /* What was signed, compressed. */
+    /* What was signed, compressed. The locked bytes of a file that waits for its key. */
     text BLOB,
     signature TEXT,
     sent INTEGER NOT NULL,
@@ -224,9 +224,15 @@ export class LibraryStore {
     return files;
   }
 
-  /** In the place of whatever was there. A locked file comes with what was signed. */
-  put(row: string, number: number, kept: KeptLibraryFile, signed?: SignedLibraryText): void {
-    const { facts, text } = factsOf(kept, signed);
+  /** In the place of whatever was there. A locked file comes with what was signed, or as it is. */
+  put(
+    row: string,
+    number: number,
+    kept: KeptLibraryFile,
+    of: { readonly signed?: SignedLibraryText; readonly locked?: Uint8Array } = {},
+  ): void {
+    const { facts, text } = factsOf(kept, of.signed);
+    const bytes = text === undefined ? of.locked : deflateRawSync(text.text);
     this.#database
       .prepare(`
         INSERT INTO files VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET
@@ -238,7 +244,7 @@ export class LibraryStore {
         number,
         kept.kind,
         JSON.stringify(facts),
-        text === undefined ? null : deflateRawSync(text.text),
+        bytes ?? null,
         text?.signature ?? null,
         kept.kind === "shut" || kept.sent ? 1 : 0,
       );
@@ -260,12 +266,31 @@ export class LibraryStore {
     this.#files.get(row)?.delete(number);
   }
 
-  signed(row: string, number: number): SignedLibraryText | undefined {
+  #textOf(row: string, number: number): Partial<Pick<FileRow, "signature" | "text">> {
     const found = this.#database
       .prepare("SELECT text, signature FROM files WHERE row = ? AND number = ?")
-      .get(row, number) as Pick<FileRow, "signature" | "text"> | undefined;
-    if (found === undefined || found.text === null || found.signature === null) return undefined;
-    return { text: unpack(found.text), signature: found.signature };
+      .get(row, number);
+    return found ?? {};
+  }
+
+  signed(row: string, number: number): SignedLibraryText | undefined {
+    const { signature, text } = this.#textOf(row, number);
+    if (text === undefined || text === null || typeof signature !== "string") return undefined;
+    return { text: unpack(text), signature };
+  }
+
+  /** A file as the service handed it out, while it waits for its key. */
+  locked(row: string, number: number): Uint8Array | undefined {
+    if (this.file(row, number)?.kind !== "shut") return undefined;
+    return this.#textOf(row, number).text ?? undefined;
+  }
+
+  /** The person deleted here for good what it holds. That it was there, and its digest, stay. */
+  forgetText(row: string, number: number): void {
+    if (this.file(row, number)?.kind !== "locked") return;
+    this.#database
+      .prepare("UPDATE files SET text = NULL WHERE row = ? AND number = ?")
+      .run(row, number);
   }
 }
 

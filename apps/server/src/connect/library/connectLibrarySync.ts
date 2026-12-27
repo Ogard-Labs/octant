@@ -1,0 +1,664 @@
+// Keeps this computer's part of one account's artifact library in step with
+// Octant Connect: reads what is new there, writes what this computer owes the
+// others, and hands back what the service lost. What counts is worked out by
+// `LibraryComputer`; nothing the service says is believed here beyond which
+// places it has. Its caller sees to it that one thing runs at a time.
+// docs/design/connect-artifact-library.md owns the rules.
+
+import type {
+  ConnectLibraryNotTakenWhy,
+  ConnectLibraryOver,
+  ConnectLibraryPart,
+  ConnectLibraryRowHead,
+  ConnectLibraryState,
+} from "@octant/contracts/connect-library-store";
+import type { ConnectHostRefusalKind } from "@octant/contracts/octant-connect";
+import type { LibraryExtent, LibraryGap } from "@octant/domain/connect-library-rows";
+import {
+  compareConnectCircles,
+  readConnectCircle,
+  type ConnectCircle,
+} from "@octant/domain/octant-connect-circle";
+import { connectCircleCrypto } from "../connectCircleKeeper";
+import type { ConnectLibraryClient } from "./connectLibraryClient";
+import type { LibraryComputer } from "./connectLibraryComputer";
+import type { LibraryStore } from "./connectLibraryStore";
+import type { LibraryVault } from "./connectLibraryVault";
+
+/** What the service is asked, as `ConnectLibraryClient` does it. */
+export type LibraryService = Pick<
+  ConnectLibraryClient,
+  "circle" | "files" | "list" | "over" | "send" | "state"
+>;
+
+export interface LibrarySyncOptions {
+  readonly computer: LibraryComputer;
+  readonly store: LibraryStore;
+  readonly vault: LibraryVault;
+  readonly client: LibraryService;
+  /** The signed list, while this computer is in on it and on no other. */
+  readonly circle: () => Promise<ConnectCircle | undefined>;
+  /** Connect has more of that list than the host had read. */
+  readonly circleIsNewer: () => void;
+  /** The acceptances whose eight digits were matched on this computer. */
+  readonly matched: () => Iterable<string>;
+  readonly now: () => number;
+}
+
+/**
+ * Why something did not get there. `waits` while this computer may not write
+ * yet, and `new-row` when it had to begin another row in the middle of it.
+ */
+export type LibraryStop =
+  | ConnectHostRefusalKind
+  | Exclude<ConnectLibraryNotTakenWhy, "taken">
+  | "too-large"
+  | "waits"
+  | "new-row";
+
+/** Why the library is no longer there for this computer. */
+export interface LibraryDeleted {
+  readonly at: string;
+  /** Who did it, by host identity key, where that is known. */
+  readonly by?: string;
+  /** Whoever did it is none of the person's computers any more, so perhaps it was a thief. */
+  readonly doubted?: true;
+}
+
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
+/** What was read has to be this new before anything is sent. */
+const FRESH_MS = MINUTE_MS;
+/** What is missing is asked for again each minute at first, and shown when that did not help. */
+export const LIBRARY_MISSING_SHOWN_MS = 10 * MINUTE_MS;
+/** A key that came is handed on after this long, so that several go together. */
+const SOON_MS = HOUR_MS;
+/** The service can name as many lists and gaps as it likes. */
+const LISTS_AT_ONCE = 50;
+const GAPS_AT_ONCE = 3;
+/** The most rows that one statement names. */
+const OVER_AT_ONCE = 1_000;
+/** It begins another row only where something was wrong with the one it had. */
+const ROWS_AT_ONCE = 4;
+
+const NAMES = {
+  /** Up to where each row was read, whatever was made of it. */
+  asked: "asked",
+  over: "over",
+  /** Since when the service lacks something of a row that this computer holds. */
+  lacks: "lacks",
+  /** Since when something of a row is missing here, and when it was last asked for. */
+  missing: "missing",
+  deleted: "deleted",
+} as const;
+
+type MissingSince = readonly [since: number, asked: number];
+
+export class LibrarySync {
+  readonly #options: LibrarySyncOptions;
+  readonly #computer: LibraryComputer;
+  readonly #store: LibraryStore;
+  readonly #client: LibraryService;
+  readonly #vault: LibraryVault;
+  readonly #asked: Map<string, number>;
+  /** Statements that rows are over which the service was handed again since this started. */
+  readonly #saidAgain = new Set<string>();
+  /** The place that was asked for last where more is missing than is asked for at a time. */
+  readonly #missingAt = new Map<string, number>();
+  #state: ConnectLibraryState | undefined;
+  /** The service's copy of the list has the acceptance that this computer goes by. */
+  #isListThere = false;
+  #lookedAt = -Infinity;
+  /** Its row cannot go on: something is there that it never wrote, or it lost what it wrote. */
+  #isLost = false;
+  #soonSince: number | undefined;
+
+  constructor(options: LibrarySyncOptions) {
+    this.#options = options;
+    this.#computer = options.computer;
+    this.#store = options.store;
+    this.#client = options.client;
+    this.#vault = options.vault;
+    this.#asked = new Map(this.#store.read<ReadonlyArray<[string, number]>>(NAMES.asked));
+  }
+
+  /** What the service said last. */
+  get state(): ConnectLibraryState | undefined {
+    return this.#state;
+  }
+
+  /** Whether the service keeps a library for this account, or would begin one. */
+  get isOffered(): boolean {
+    return this.#state !== undefined && (this.#state.takes || this.#state.rows.length > 0);
+  }
+
+  get deleted(): LibraryDeleted | undefined {
+    return this.#store.read(NAMES.deleted);
+  }
+
+  /** The person began again. */
+  forgetDeleted(): void {
+    this.#store.write(NAMES.deleted, undefined);
+  }
+
+  /** Rows with something missing for so long that the person is told. */
+  heldBack(): ReadonlyArray<string> {
+    const now = this.#options.now();
+    return [...this.#missing()].flatMap(([row, [since]]) =>
+      now - since >= LIBRARY_MISSING_SHOWN_MS ? [row] : [],
+    );
+  }
+
+  // Looking.
+
+  /** Reads all there is, and puts right what is not. `begins` where the person has it on. */
+  async look(options: { readonly begins: boolean }): Promise<LibraryStop | undefined> {
+    for (let turn = 1; ; turn += 1) {
+      const why = await this.#look(options);
+      if (why === "new-row" && turn < ROWS_AT_ONCE) continue;
+      if (why === undefined) this.#lookedAt = this.#options.now();
+      return why;
+    }
+  }
+
+  async #look({ begins }: { readonly begins: boolean }): Promise<LibraryStop | undefined> {
+    const computer = this.#computer;
+    const circle = await this.#options.circle();
+    if (circle === undefined) return "not-allowed";
+    const state = await this.#client.state();
+    if (state.status === "refused") return state.kind;
+    this.#state = state.value;
+    const isPutBack = computer.isPutBack(this.#vault.mark);
+    const had = computer.row;
+    const notRead = await this.#readLists(circle, state.value);
+    if (notRead !== undefined) return notRead;
+    await this.#goByWhatIsOver(state.value.over);
+    if (this.deleted !== undefined) return "over";
+    computer.know(this.#options.matched());
+    const notFetched = await this.#fetchAll();
+    if (notFetched !== undefined) return notFetched;
+    // One that has no row says nothing, and one that turned it off goes on with key files only.
+    if (computer.row === undefined && !begins) return undefined;
+    if (computer.row === undefined && !this.isOffered) return "off";
+    const isNew = computer.row !== had;
+    const cannotGoOn = !isNew && (isPutBack || this.#isLost);
+    if (computer.row === undefined || cannotGoOn || computer.isRowPassed) computer.beginRow();
+    this.#isLost = false;
+    await this.#vault.begin(computer.row ?? "");
+    // What it had written there since that backup was made is read as another's would be.
+    const again = await this.#fetchAll();
+    if (again !== undefined) return again;
+    const notBack = await this.#handBack();
+    if (notBack !== undefined) return notBack;
+    computer.writeDue(this.#isLongDue());
+    const notSent = await this.#push();
+    if (notSent !== undefined) return notSent;
+    return await this.#askForMissing();
+  }
+
+  async #readLists(
+    held: ConnectCircle,
+    { rows }: ConnectLibraryState,
+  ): Promise<LibraryStop | undefined> {
+    const computer = this.#computer;
+    const reply = await this.#client.circle();
+    if (reply.status === "refused") return reply.kind;
+    let circle = held;
+    // Only what goes on from the list that the person's computers are on.
+    const theirs = await readConnectCircle(reply.value, connectCircleCrypto);
+    if (theirs?.id === held.id && compareConnectCircles(held, theirs) === "newer") {
+      circle = theirs;
+      this.#options.circleIsNewer();
+    }
+    if (computer.hasList(circle.id)) await computer.addList(circle.entries);
+    computer.goBy(circle);
+    const { own } = computer;
+    if (own === undefined || own.off !== undefined) return "not-allowed";
+    this.#isListThere = theirs?.id === circle.id && theirs.digests.includes(own.entry);
+    const lists = new Set(rows.flatMap(({ list }) => (computer.hasList(list) ? [] : [list])));
+    for (const id of [...lists].slice(0, LISTS_AT_ONCE)) {
+      const list = await this.#client.list(id);
+      if (list.status === "ok") await computer.addList(list.value);
+      else if (list.kind !== "not-found") return list.kind;
+    }
+    return undefined;
+  }
+
+  // Rows that are over.
+
+  #overKept(): ReadonlyArray<ConnectLibraryOver> {
+    return this.#store.read<ReadonlyArray<ConnectLibraryOver>>(NAMES.over) ?? [];
+  }
+
+  async #goByWhatIsOver(all: ReadonlyArray<ConnectLibraryOver>): Promise<void> {
+    const computer = this.#computer;
+    for (const said of all) {
+      const rows = said.over.rows.flatMap(({ row }) => (computer.isGone(row) ? [] : [row]));
+      if (rows.length === 0) continue;
+      const isOwn = rows.some((row) => row === computer.row);
+      const by = computer.overBy(said);
+      this.#store.together(() => {
+        if (by !== undefined) {
+          this.#store.write(NAMES.over, [...this.#overKept(), said]);
+          computer.goWithout(rows);
+        }
+        // It cannot go on in a row that the service calls over, whoever said so.
+        if (!isOwn) return;
+        const { at } = said.over;
+        this.#setDeleted(by === undefined ? { at, doubted: true } : { at, by: by.member });
+      });
+    }
+    // The service was put back to before that, so it is told again.
+    const there = new Set<string>(all.map(({ signature }) => signature));
+    for (const said of this.#overKept()) {
+      if (there.has(said.signature) || this.#saidAgain.has(said.signature)) continue;
+      this.#saidAgain.add(said.signature);
+      await this.#client.over(said);
+    }
+  }
+
+  #setDeleted(deleted: LibraryDeleted): void {
+    this.#store.write(NAMES.deleted, deleted);
+    this.#computer.endRow();
+  }
+
+  /** Deletes every row that this computer has a right to, and says so for good. */
+  async deleteAll(): Promise<LibraryStop | undefined> {
+    const computer = this.#computer;
+    const state = await this.#client.state();
+    if (state.status === "refused") return state.kind;
+    this.#state = state.value;
+    const rows = state.value.rows.filter(({ row }) => !computer.isGone(row));
+    const at = new Date(this.#options.now()).toISOString();
+    for (let from = 0; from < rows.length; from += OVER_AT_ONCE) {
+      const why = await this.#deleteThese(rows.slice(from, from + OVER_AT_ONCE), at);
+      if (why !== undefined) return why;
+    }
+    this.#setDeleted({ at, ...(computer.own && { by: computer.own.member }) });
+    return undefined;
+  }
+
+  /** One that it has no right to has the others refused with it, so they are said apart. */
+  async #deleteThese(
+    heads: ReadonlyArray<ConnectLibraryRowHead>,
+    at: string,
+  ): Promise<LibraryStop | undefined> {
+    const said = this.#computer.sayOver(
+      heads.map(({ newest, row }) => ({ row, number: newest })),
+      at,
+    );
+    const reply = await this.#client.over(said);
+    if (reply.status === "refused") {
+      if (reply.kind !== "not-allowed") return reply.kind;
+      if (heads.length < 2) return undefined;
+      const half = Math.ceil(heads.length / 2);
+      return (
+        (await this.#deleteThese(heads.slice(0, half), at)) ??
+        (await this.#deleteThese(heads.slice(half), at))
+      );
+    }
+    if (reply.value === "taken") return "not-connect";
+    if (reply.value !== "done") return reply.value;
+    this.#store.together(() => {
+      this.#store.write(NAMES.over, [...this.#overKept(), said]);
+      this.#computer.goWithout(heads.map(({ row }) => row));
+    });
+    return undefined;
+  }
+
+  // Reading rows.
+
+  /** With `everything` also what computers that it does not know wrote, for a recovery code. */
+  async #fetchAll(everything = false): Promise<LibraryStop | undefined> {
+    const computer = this.#computer;
+    for (;;) {
+      let isMore = false;
+      for (const head of this.#state?.rows ?? []) {
+        const { entry, list, newest, row } = head;
+        if (computer.isGone(row) || !computer.hasList(list)) continue;
+        // One that came to the list since says nothing yet that can be checked.
+        if (computer.acceptance(entry) === undefined) continue;
+        const from = this.#asked.get(row) ?? 0;
+        const goesOn = everything || computer.knows(entry);
+        // Of one that it does not know only the start matters: a recovery code may have signed it.
+        if (from >= newest || (!goesOn && from > 0)) continue;
+        const why = await this.#fetch(row, from, goesOn);
+        if (why !== undefined) return why;
+        isMore ||= (this.#asked.get(row) ?? 0) > from;
+      }
+      this.#store.together(() => computer.openMore());
+      // Whom it came to know by them may have rows that it passed over.
+      if (!isMore) return undefined;
+    }
+  }
+
+  async fetchEverything(): Promise<LibraryStop | undefined> {
+    return await this.#fetchAll(true);
+  }
+
+  async #fetch(row: string, from: number, goesOn: boolean): Promise<LibraryStop | undefined> {
+    for (let after = from; ;) {
+      const reply = await this.#client.files(row, after);
+      if (reply.status === "refused") return reply.kind === "not-found" ? undefined : reply.kind;
+      const isOther = this.#takeParts(row, reply.value);
+      const last = reply.value.at(-1);
+      // Its own row is read once more as that of another when it has begun a new one.
+      if (isOther || last === undefined) return undefined;
+      this.#setAsked(row, last.number);
+      if (last.kind !== "more" || last.number <= after || !goesOn) return undefined;
+      after = last.number;
+    }
+  }
+
+  /** Says whether something was there that this computer should have written itself. */
+  #takeParts(row: string, parts: ReadonlyArray<ConnectLibraryPart>): boolean {
+    let isOther = false;
+    this.#store.together(() => {
+      for (const part of parts) {
+        if (part.kind !== "keys" && part.kind !== "locked") continue;
+        const { bytes, kind, number } = part;
+        if (this.#computer.take({ row, number }, kind, bytes) === "other") isOther = true;
+      }
+    });
+    if (isOther) this.#isLost = true;
+    return isOther;
+  }
+
+  #setAsked(row: string, number: number): void {
+    if ((this.#asked.get(row) ?? 0) >= number) return;
+    this.#asked.set(row, number);
+    this.#store.write(NAMES.asked, [...this.#asked]);
+  }
+
+  // What is missing here.
+
+  #missing(): Map<string, MissingSince> {
+    return new Map(this.#store.read<ReadonlyArray<[string, MissingSince]>>(NAMES.missing));
+  }
+
+  #gaps(): ReadonlyMap<string, ReadonlyArray<LibraryGap>> {
+    const computer = this.#computer;
+    const known = (this.#state?.rows ?? []).filter(
+      ({ entry, list }) => computer.knows(entry) && computer.hasList(list),
+    );
+    return computer.gaps(known.map(({ newest, row }) => ({ row, number: newest })));
+  }
+
+  /** The service may have it after all, or may have handed out something else than it has. */
+  async #askForMissing(): Promise<LibraryStop | undefined> {
+    const now = this.#options.now();
+    const had = this.#missing();
+    const missing = new Map<string, MissingSince>();
+    let why: LibraryStop | undefined;
+    for (const [row, gaps] of this.#gaps()) {
+      const [since, asked] = had.get(row) ?? [now, -Infinity];
+      const every = now - since < LIBRARY_MISSING_SHOWN_MS ? MINUTE_MS : HOUR_MS;
+      const isDue = now - asked >= every && why === undefined;
+      missing.set(row, [since, isDue ? now : asked]);
+      if (isDue) why = await this.#askFor(row, gaps);
+    }
+    if (missing.size > 0 || had.size > 0) {
+      this.#store.together(() => this.#computer.openMore());
+      const still = this.#gaps();
+      this.#store.write(
+        NAMES.missing,
+        [...missing].filter(([row]) => still.has(row)),
+      );
+    }
+    return why;
+  }
+
+  /** Some at a time, and next time those after them. It reads on for as long as that brings any. */
+  async #askFor(row: string, gaps: ReadonlyArray<LibraryGap>): Promise<LibraryStop | undefined> {
+    if (this.#state?.rows.some((head) => head.row === row) !== true) return undefined;
+    const at = this.#missingAt.get(row) ?? 0;
+    const inOrder = [...gaps].sort((one, other) => one.from - other.from);
+    const next = [...inOrder.filter(({ from }) => from > at), ...inOrder];
+    const isMissing = ({ kind, number }: ConnectLibraryPart) =>
+      (kind === "keys" || kind === "locked") &&
+      gaps.some((gap) => gap.from <= number && number <= gap.to);
+    for (const { from } of next.slice(0, Math.min(GAPS_AT_ONCE, gaps.length))) {
+      this.#missingAt.set(row, from);
+      for (let after = from - 1; ;) {
+        const reply = await this.#client.files(row, after);
+        if (reply.status === "refused") return reply.kind === "not-found" ? undefined : reply.kind;
+        const found = reply.value.filter(isMissing);
+        this.#takeParts(row, found);
+        const last = reply.value.at(-1);
+        if (found.length === 0 || last?.kind !== "more" || last.number <= after) break;
+        after = last.number;
+      }
+    }
+    return undefined;
+  }
+
+  // What the service lost.
+
+  /**
+   * What is missing of its own row goes back before anything new is written,
+   * and what is missing of another's once that computer had a day to do it.
+   */
+  async #handBack(): Promise<LibraryStop | undefined> {
+    const computer = this.#computer;
+    const now = this.#options.now();
+    const state = this.#state;
+    if (state === undefined) return undefined;
+    const had = new Map(this.#store.read<ReadonlyArray<[string, number]>>(NAMES.lacks));
+    const lacks = new Map<string, number>();
+    const heads = new Map<string, ConnectLibraryRowHead>(
+      state.rows.map((head) => [head.row, head]),
+    );
+    const over = new Set<string>(
+      state.over.flatMap((said) => said.over.rows.map(({ row }) => row)),
+    );
+    let why: LibraryStop | undefined;
+    for (const row of [...this.#store.rows.keys()]) {
+      if (computer.isGone(row) || over.has(row)) continue;
+      const head = heads.get(row);
+      const mine = computer.mayHandBack(row);
+      const last = mine.at(-1) ?? 0;
+      if (last === 0 || (head?.empty === 0 && head.newest >= last)) continue;
+      const isOwn = row === computer.row;
+      const isShort = isOwn && (head?.newest ?? 0) < last;
+      const since = had.get(row) ?? (isOwn ? -Infinity : now);
+      const isDue = isShort || now - since >= DAY_MS;
+      // Tried once more a day later when that does not make it whole.
+      lacks.set(row, isDue ? now : since);
+      if (isDue) why ??= await this.#handBackRow(row, head, mine);
+    }
+    if (had.size > 0 || lacks.size > 0) this.#store.write(NAMES.lacks, [...lacks]);
+    return why;
+  }
+
+  /** Answers only what keeps this computer from going on itself. */
+  async #handBackRow(
+    row: string,
+    head: ConnectLibraryRowHead | undefined,
+    mine: ReadonlyArray<number>,
+  ): Promise<LibraryStop | undefined> {
+    const computer = this.#computer;
+    const isOwn = row === computer.row;
+    const there = await this.#placesOf(row, head);
+    if (typeof there === "string") return there;
+    for (const number of mine) {
+      if (there(number)) continue;
+      const file = computer.outgoing({ row, number });
+      if (file === undefined) {
+        // The person deleted here what it held, and its own row does not go on without it.
+        if (isOwn) return this.#lose();
+        continue;
+      }
+      const reply = await this.#client.send(file);
+      if (reply.status === "refused") {
+        // It may have no right to that one.
+        return reply.kind === "not-allowed" && !isOwn ? undefined : reply.kind;
+      }
+      if (reply.value === "done" || reply.value === "taken") continue;
+      return isOwn ? this.#stopAt(reply.value) : undefined;
+    }
+    return undefined;
+  }
+
+  /** Which places of a row the service has. All are asked for only where some in between are empty. */
+  async #placesOf(
+    row: string,
+    head: ConnectLibraryRowHead | undefined,
+  ): Promise<((number: number) => boolean) | LibraryStop> {
+    if (head === undefined) return () => false;
+    if (head.empty === 0) return (number) => number <= head.newest;
+    const places = new Set<number>();
+    for (let after = 0; ;) {
+      const reply = await this.#client.files(row, after);
+      if (reply.status === "refused") return reply.kind;
+      for (const { kind, number } of reply.value) {
+        if (kind !== "end" && kind !== "more") places.add(number);
+      }
+      const last = reply.value.at(-1);
+      if (last?.kind !== "more" || last.number <= after) return (number) => places.has(number);
+      after = last.number;
+    }
+  }
+
+  // Sending.
+
+  #isLongDue(): boolean {
+    const now = this.#options.now();
+    const isSoon = this.#computer.plan()?.when === "soon";
+    this.#soonSince = isSoon ? (this.#soonSince ?? now) : undefined;
+    return this.#soonSince !== undefined && now - this.#soonSince >= SOON_MS;
+  }
+
+  #lose(): "new-row" {
+    this.#isLost = true;
+    return "new-row";
+  }
+
+  /** The service takes nothing more in this row when somebody without a computer had it deleted. */
+  #stopAt(why: Exclude<ConnectLibraryNotTakenWhy, "taken">): LibraryStop {
+    if (why === "over") this.#setDeleted({ at: new Date(this.#options.now()).toISOString() });
+    return why;
+  }
+
+  /** Sends what it wrote, first to last, and says why the rest has to wait. */
+  async #push(): Promise<LibraryStop | undefined> {
+    const computer = this.#computer;
+    for (let began = 0; ;) {
+      const [place] = computer.waiting();
+      if (place === undefined) return undefined;
+      const file = computer.outgoing(place);
+      if (file === undefined) return this.#lose();
+      // Known before it goes out, so a copy from before that is never taken for what is there.
+      await this.#vault.reach(place);
+      const reply = await this.#client.send(file);
+      if (reply.status === "refused") return reply.kind;
+      switch (reply.value) {
+        case "done":
+          computer.setSent(place, true);
+          this.#setAsked(place.row, place.number);
+          break;
+        case "taken": {
+          // It arrived and the answer was lost, or this computer is not the only one that writes here.
+          const there = await this.#client.files(place.row, place.number - 1);
+          if (there.status === "refused") return there.kind;
+          if (this.#takeParts(place.row, there.value.slice(0, 1))) return "new-row";
+          const [next] = computer.waiting();
+          if (next?.number === place.number) return "broken";
+          break;
+        }
+        case "full":
+        case "off":
+        case "broken":
+          // A key file waits where it is: what it says has to be said.
+          if (file.kind === "keys") return reply.value;
+          await this.#vault.back({ ...place, number: place.number - 1 });
+          computer.takeBack(place);
+          return reply.value;
+        case "not-next": {
+          // With the list there, only a statement from before a backup keeps a row from beginning.
+          if (place.number > 1 || !this.#isListThere || began === ROWS_AT_ONCE) return reply.value;
+          began += 1;
+          computer.beginRow({ above: 2 * computer.statement + 50 });
+          await this.#vault.begin(computer.row ?? "");
+          break;
+        }
+        case "over":
+          return this.#stopAt(reply.value);
+      }
+    }
+  }
+
+  /** It was read within the minute, and the host has heard of no change to the list since. */
+  async #isFresh(): Promise<boolean> {
+    if (this.#options.now() - this.#lookedAt > FRESH_MS) return false;
+    const circle = await this.#options.circle();
+    const { list } = this.#computer;
+    return circle?.id === list?.id && (circle?.digests.length ?? 0) <= (list?.digests.length ?? 0);
+  }
+
+  /**
+   * Sends one change, or answers why not yet. Asked again with the same name it
+   * goes on with what was signed then, and never signs another for that place.
+   */
+  async publish(
+    asked: Parameters<LibraryComputer["write"]>[0],
+  ): Promise<{ readonly row: string; readonly number: number } | LibraryStop> {
+    const computer = this.#computer;
+    if (computer.written(asked.queueId) === undefined) {
+      if (!(await this.#isFresh())) {
+        const why = await this.look({ begins: true });
+        if (why !== undefined) return why;
+      }
+      computer.writeDue(false);
+      const wrote = computer.write(asked);
+      if (typeof wrote === "string") return wrote === "too-large" ? wrote : "waits";
+    }
+    const why = await this.#push();
+    const { row } = computer;
+    const at = computer.written(asked.queueId);
+    if (row !== undefined && at?.sent === true) return { row, number: at.number };
+    return why ?? "waits";
+  }
+
+  /**
+   * Says something of this computer's own in a key file, and has it there. A
+   * change that waited before it and has no room is taken back, and that takes
+   * along what was said after it, so then it is said once more.
+   */
+  async say(write: () => void): Promise<LibraryStop | undefined> {
+    for (let turn = 0; ; turn += 1) {
+      write();
+      const why = await this.#push();
+      const isTakenBack = why === "full" || why === "off" || why === "broken";
+      const isWaiting = this.#computer.waiting().length > 0;
+      if (!isTakenBack || isWaiting || turn > 0) return why;
+    }
+  }
+
+  // Taking others off.
+
+  /**
+   * Ends the rows of computers that are about to be taken off, and has that
+   * there. `none` when it can set no end though there is something to end, and
+   * `short` when an end leaves out what this computer cannot read yet.
+   */
+  async end(
+    members: ReadonlyArray<string>,
+    options: { readonly anyway: boolean },
+  ): Promise<LibraryStop | "none" | "short" | undefined> {
+    const computer = this.#computer;
+    const ends: Array<LibraryExtent & { readonly row: string }> = [];
+    let lacks: "none" | "short" | undefined;
+    for (const member of members) {
+      const entry = computer.acceptanceNow(member)?.entry;
+      if (this.#state?.rows.some((head) => head.entry === entry) !== true) continue;
+      const found = computer.row === undefined ? undefined : computer.endsFor(member);
+      if (found === undefined) lacks = "none";
+      else if (found.leftOut > 0) lacks ??= "short";
+      ends.push(...(found?.ends ?? []));
+    }
+    if (lacks !== undefined && !options.anyway) return lacks;
+    if (ends.length === 0) return undefined;
+    return await this.say(() => computer.setEnds(ends));
+  }
+}

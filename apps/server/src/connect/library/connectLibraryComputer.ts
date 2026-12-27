@@ -34,6 +34,7 @@ import {
   type LibraryAcceptance,
   type LibraryExtent,
   type LibraryFile,
+  type LibraryGap,
   type LibraryList,
   type LibraryRow,
 } from "@octant/domain/connect-library-rows";
@@ -104,6 +105,7 @@ const NAMES = {
   read: "read",
   goesOn: "goes-on",
   gone: "gone",
+  statements: "statements",
 } as const;
 interface GoesBy {
   readonly list: string;
@@ -144,6 +146,8 @@ export class LibraryComputer {
   #read: ReadonlyMap<string, LibraryExtent>;
   /** Rows that somebody deleted, which nothing is taken from or handed back to. */
   readonly #gone: Set<string>;
+  /** The highest statement of its own by each acceptance, also of rows that are gone. */
+  readonly #statements: Map<string, number>;
   /** Every row that this computer ever began, by name. */
   readonly #rowKeys = new Map<string, LibraryRowKeys>();
   readonly #lockKeys = new Map<string, LibraryLockKey>();
@@ -162,6 +166,7 @@ export class LibraryComputer {
     this.#knows = new Set(store.read<ReadonlyArray<string>>(NAMES.knows));
     this.#read = new Map(store.read<ReadonlyArray<[string, LibraryExtent]>>(NAMES.read));
     this.#gone = new Set(store.read<ReadonlyArray<string>>(NAMES.gone));
+    this.#statements = new Map(store.read<ReadonlyArray<[string, number]>>(NAMES.statements));
     for (const [row, secret] of store.secrets(vault, "row/")) {
       this.#rowKeys.set(row, readLibraryRow(secret.toString("utf8")));
     }
@@ -221,12 +226,22 @@ export class LibraryComputer {
     return this.#row !== undefined && this.#row.entry === this.#goesBy?.own;
   }
 
+  /** A later row of the same acceptance is there, which this one forgot when it was put back. */
+  get isRowPassed(): boolean {
+    const own = this.#row;
+    if (own === undefined) return false;
+    return this.#rows().some(
+      ({ entry, row, statement }) =>
+        entry === own.entry && row !== own.row && statement >= own.statement,
+    );
+  }
+
   /**
    * Goes by a list that this computer is on, and by its newest acceptance there.
    * Where it had a row on another, or from another time it was in, it begins a
    * new one that brings along what there was, in the same moment.
    */
-  goBy(circle: ConnectCircle, statementAbove = 0): void {
+  goBy(circle: ConnectCircle): void {
     const held = this.#circles.get(circle.id);
     const list = this.#lists.get(circle.id) ?? libraryListOf(circle, publicKeyFingerprint);
     const member = publicKeyFingerprint(this.#identity.publicKey);
@@ -245,7 +260,7 @@ export class LibraryComputer {
       this.#store.write(NAMES.goesBy, this.#goesBy);
       this.know([own.entry]);
       this.#standing = undefined;
-      if (this.#row !== undefined) this.beginRow({ statementAbove, earlier });
+      if (this.#row !== undefined) this.beginRow({ earlier });
     });
   }
 
@@ -279,7 +294,7 @@ export class LibraryComputer {
   /**
    * Keeps what the service has at one place, when it is genuine. It keeps the
    * first that it had, unless that is not one that counts. `other` when a place
-   * in its own row has something that this computer never wrote.
+   * in the row it writes in has something that this computer never wrote.
    */
   take(place: Place, kind: "keys" | "locked", bytes: Uint8Array): "kept" | "other" | "nothing" {
     const { number, row } = place;
@@ -292,13 +307,28 @@ export class LibraryComputer {
       const isSame = kept.kind !== "shut" && kept.file.digest === had.file.digest;
       if (isSame) this.#store.setSent(row, number, true);
       if (isSame) return "kept";
-      if (this.#rowKeys.has(row)) return "other";
+      if (row === this.row) return "other";
       if (kept.kind === "shut" || this.#counts(row, had.file)) return "nothing";
-    } else if (this.#rowKeys.has(row) && row === this.row) {
+    } else if (row === this.row) {
       return "other";
     }
-    this.#put(place, kept, signed);
+    this.#put(place, kept, {
+      ...(signed === undefined ? {} : { signed }),
+      ...(kept.kind === "shut" && kept.why === "no-key" ? { locked: bytes } : {}),
+    });
     return "kept";
+  }
+
+  /** Opens what was there without its key and has it now. */
+  openMore(): void {
+    this.#standOrNothing();
+    for (const [row, files] of this.#store.rows) {
+      for (const [number, kept] of files) {
+        if (kept.kind !== "shut" || !this.#lockKeys.has(kept.lockKey ?? "")) continue;
+        const bytes = kept.why === "no-key" ? this.#store.locked(row, number) : undefined;
+        if (bytes !== undefined) this.take({ row, number }, "locked", bytes);
+      }
+    }
   }
 
   #readFile(
@@ -357,8 +387,8 @@ export class LibraryComputer {
     return undefined;
   }
 
-  #put(place: Place, kept: KeptLibraryFile, signed?: { text: string; signature: string }): void {
-    this.#store.put(place.row, place.number, kept, signed);
+  #put(place: Place, kept: KeptLibraryFile, of?: Parameters<LibraryStore["put"]>[3]): void {
+    this.#store.put(place.row, place.number, kept, of);
     this.#rowMemo.delete(place.row);
     this.#standing = undefined;
   }
@@ -505,19 +535,6 @@ export class LibraryComputer {
     this.#offered.delete(key.id);
   }
 
-  /** Files that were there and did not open, and now have their key. */
-  opensNow(): ReadonlyMap<string, number> {
-    const from = new Map<string, number>();
-    for (const [row, files] of this.#store.rows) {
-      for (const [number, kept] of files) {
-        if (kept.kind !== "shut" || kept.why !== "no-key") continue;
-        if (!this.#lockKeys.has(kept.lockKey ?? "")) continue;
-        from.set(row, Math.min(from.get(row) ?? Infinity, number));
-      }
-    }
-    return from;
-  }
-
   // What it writes.
 
   #point(): ConnectLibraryListPoint {
@@ -575,12 +592,12 @@ export class LibraryComputer {
 
   /**
    * Begins a row: when the library is turned on, after each acceptance, and
-   * after this computer's data was put back from a backup. `statementAbove` is
-   * the highest statement that the service has of this acceptance.
+   * after this computer's data was put back from a backup. Its statement comes
+   * after every one of this acceptance that is known here, and after `above`.
    */
   beginRow(
     options: {
-      readonly statementAbove?: number;
+      readonly above?: number;
       readonly code?: LibraryCodeKeys;
       readonly earlier?: LibraryStanding | undefined;
     } = {},
@@ -588,17 +605,39 @@ export class LibraryComputer {
     const own = this.#goesBy?.own;
     if (own === undefined) throw new Error("This computer goes by no list.");
     const { keys, secret } = makeLibraryRow();
-    const last = this.#row?.entry === own ? this.#row.statement : 0;
-    const statement = Math.max(last, options.statementAbove ?? 0) + 1;
+    this.#noteStatements();
+    const statement = Math.max(this.#statements.get(own) ?? 0, options.above ?? 0) + 1;
     this.#store.together(() => {
+      // Nothing more goes into the row it had, so what never got there is written anew.
+      const [unsent] = this.waiting();
+      if (unsent !== undefined) this.takeBack(unsent);
       // Its keys are here before anything that names them is sent.
       this.#store.addSecret(this.#vault, `row/${keys.row}`, Buffer.from(secret, "utf8"));
       this.#rowKeys.set(keys.row, keys);
       this.#row = { row: keys.row, entry: own, statement };
       this.#store.write(NAMES.row, this.#row);
+      this.#noteStatements();
       this.#standing = undefined;
       this.writeKeyFile({ code: options.code, earlier: options.earlier });
     });
+  }
+
+  /** So that none is used again, whatever becomes of its row. */
+  #noteStatements(): void {
+    const own = this.#goesBy?.own;
+    const all = [...this.#rows(), ...(this.#row === undefined ? [] : [this.#row])];
+    const highest = Math.max(
+      0,
+      ...all.flatMap(({ entry, statement }) => (entry === own ? [statement] : [])),
+    );
+    if (own === undefined || highest <= (this.#statements.get(own) ?? 0)) return;
+    this.#statements.set(own, highest);
+    this.#store.write(NAMES.statements, [...this.#statements]);
+  }
+
+  /** The number that the statement of its row has. */
+  get statement(): number {
+    return this.#row?.statement ?? 0;
   }
 
   /** Stops writing in its row, for good. What it read stays. */
@@ -711,6 +750,29 @@ export class LibraryComputer {
     }
   }
 
+  // What is not here.
+
+  /**
+   * The places of each row that something should be at and is not, or does not
+   * open and never will. `heads` are the rows of computers that it knows, with
+   * the furthest place that the service has of each.
+   */
+  gaps(heads: Iterable<Place>): ReadonlyMap<string, ReadonlyArray<LibraryGap>> {
+    const found = new Map<string, ReadonlyArray<LibraryGap>>();
+    for (const [row, { missing }] of this.stand().rows) {
+      const broken = [...(this.#store.rows.get(row) ?? [])].flatMap(([number, kept]) =>
+        kept.kind === "shut" && kept.why === "broken" ? [{ from: number, to: number }] : [],
+      );
+      if (missing.length > 0 || broken.length > 0) found.set(row, [...missing, ...broken]);
+    }
+    // Before one key file of a row is here, nothing in it can be told from a forgery.
+    for (const { number, row } of heads) {
+      const hasKeys = this.#writingKeyOf(row) !== undefined;
+      if (!hasKeys && number > 0 && !this.#gone.has(row)) found.set(row, [{ from: 1, to: number }]);
+    }
+    return found;
+  }
+
   // The computers whose word it goes on without the rest of the list for.
 
   waitsFor(): "list" | "key-file" | undefined {
@@ -776,7 +838,7 @@ export class LibraryComputer {
         queueId: input.queueId,
         ...aboutOf(text),
       },
-      { text: locked.text, signature: locked.signature },
+      { signed: { text: locked.text, signature: locked.signature } },
     );
     return { number };
   }
@@ -818,7 +880,7 @@ export class LibraryComputer {
     const bytes = lockSignedLibraryText({ place: { row, number }, ...signed, lockKey });
     if (bytes === undefined) return undefined;
     if (lockKey.id !== kept.lockKey)
-      this.#put({ row, number }, { ...kept, lockKey: lockKey.id }, signed);
+      this.#put({ row, number }, { ...kept, lockKey: lockKey.id }, { signed });
     return { row, number, kind: kept.file.holds.kind === "note" ? "note" : "change", bytes };
   }
 
@@ -827,20 +889,38 @@ export class LibraryComputer {
   }
 
   /**
-   * Takes back what it signed last, which the service said for certain that it
-   * did not take. What was asked for is written again later.
+   * Takes back what it signed at that place and after it, which the service
+   * said for certain that it does not have. What was asked for is written again.
    */
   takeBack({ number, row }: Place): void {
-    const kept = this.#store.file(row, number);
-    const isLast = this.#store.last(row) === number;
-    if (row !== this.row || !isLast || kept?.kind !== "locked" || kept.sent) return;
-    this.#store.forget(row, number);
+    const after = [...(this.#store.rows.get(row) ?? [])].filter(([each]) => each >= number);
+    if (row !== this.row || after.some(([, kept]) => kept.kind === "shut" || kept.sent)) return;
+    this.#store.together(() => {
+      for (const [each] of after) this.#store.forget(row, each);
+    });
     this.#rowMemo.delete(row);
     this.#standing = undefined;
   }
 
-  /** Files that count and are here, by row, which the service may have lost. */
+  /**
+   * Whether its own data was put back from a backup: it ends before the newest
+   * file of its own that may have been sent.
+   */
+  isPutBack(mark: Place | undefined): boolean {
+    if (mark === undefined || this.#gone.has(mark.row)) return false;
+    return this.#store.last(mark.row) < mark.number;
+  }
+
+  /**
+   * The files of a row that this computer holds and may hand back: all that it
+   * sent in its own, and of another's those that count and were not deleted.
+   */
   mayHandBack(row: string): ReadonlyArray<number> {
+    if (row === this.row) {
+      return [...(this.#store.rows.get(row) ?? [])]
+        .flatMap(([number, kept]) => (kept.kind !== "shut" && kept.sent ? [number] : []))
+        .sort((one, other) => one - other);
+    }
     const standing = this.stand();
     const isDeleted = libraryDeleted(standing);
     return (standing.rows.get(row)?.counts ?? []).flatMap((file) =>
@@ -893,14 +973,15 @@ export class LibraryComputer {
       if (found === undefined) return undefined;
       const reader = [`code/${signs}`, () => ({ code })] as const;
       if (!this.#takeKeys(found.standing, [...this.#readers(), reader], () => true)) return found;
+      this.openMore();
     }
   }
 
   /** Begins its row with what the code opened, which it says beside its own signature. */
-  recover(code: LibraryCodeKeys, earlier: LibraryStanding, statementAbove: number): void {
+  recover(code: LibraryCodeKeys, earlier: LibraryStanding): void {
     this.#store.together(() => {
       this.know(earlier.knows);
-      this.beginRow({ code, earlier, statementAbove });
+      this.beginRow({ code, earlier });
     });
   }
 
@@ -936,6 +1017,7 @@ export class LibraryComputer {
   /** Takes nothing more from these rows, and lets go of what is held of them. */
   goWithout(rows: Iterable<string>): void {
     this.#store.together(() => {
+      this.#noteStatements();
       for (const row of rows) {
         this.#gone.add(row);
         for (const number of [...(this.#store.rows.get(row)?.keys() ?? [])]) {

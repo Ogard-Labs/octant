@@ -56,9 +56,23 @@ export class LibraryVault {
     return this.#mark;
   }
 
-  /** Before that file is sent. It never goes back within one row. */
+  /** Before that file is sent. It never goes back within one row by itself. */
   async reach(mark: LibraryMark): Promise<void> {
     if (this.#mark?.row === mark.row && this.#mark.number >= mark.number) return;
+    await this.#to(mark);
+  }
+
+  /** A new row, of which nothing was sent yet. */
+  async begin(row: string): Promise<void> {
+    if (this.#mark?.row !== row) await this.#to({ row, number: 0 });
+  }
+
+  /** The service said for certain that it has nothing past there. */
+  async back(mark: LibraryMark): Promise<void> {
+    if (this.#mark?.row === mark.row && this.#mark.number > mark.number) await this.#to(mark);
+  }
+
+  async #to(mark: LibraryMark): Promise<void> {
     const before = this.#mark;
     this.#mark = mark;
     try {

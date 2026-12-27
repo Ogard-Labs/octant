@@ -1,0 +1,460 @@
+// What computers do with a library together, each with its own files and keys:
+// what one sends the others read, and what goes wrong on the way or at the
+// service is put right without anybody losing or gaining anything.
+
+import { randomUUID } from "node:crypto";
+import { describe, expect, it } from "vitest";
+import { libraryCodeKeys, makeLibraryCode } from "./connectLibraryKeys";
+import {
+  library,
+  settle,
+  TestComputer,
+  TestService,
+  type TestComputer as Computer,
+} from "./connectLibrarySync.test-support";
+
+const DAY_MS = 24 * 60 * 60_000;
+type Three = readonly [Computer, Computer, Computer];
+
+describe("a library that computers keep in step", () => {
+  it("has each read what the others wrote, and the service none of it", async () => {
+    const { computers, service } = await library(3);
+    const [a, b, c] = computers as Three;
+    for (const [each, name] of [
+      [a, "Lighthouse"],
+      [b, "Orchard"],
+      [c, "Windmill"],
+    ] as const) {
+      expect(await each.write(name)).toEqual({ row: each.row, number: expect.any(Number) });
+    }
+    await settle(a, b, c);
+    for (const each of [a, b, c]) {
+      expect(each.reads()).toEqual(["Lighthouse", "Orchard", "Windmill"]);
+    }
+    expect(service.searched()).not.toContain("Orchard");
+    const before = service.asked;
+    await a.look();
+    // With nothing new it asks for the state and the list, and for nothing else.
+    expect(service.asked - before).toBe(2);
+  });
+
+  it("goes on after a restart where it was", async () => {
+    const { computers } = await library(2);
+    const [a, b] = computers as Three;
+    await a.write("Before");
+    a.close();
+    await a.open();
+    await a.write("After");
+    await settle(b);
+    expect(b.reads()).toEqual(["After", "Before"]);
+    expect(b.computer.stand().rows.get(a.row)?.copied).toBe(false);
+  });
+
+  it("gives one that comes later all there was", async () => {
+    const { computers, service } = await library(2);
+    const [a, b] = computers as Three;
+    for (let number = 0; number < 8; number += 1) await a.write(`Note ${String(number)}`);
+    const late = await TestComputer.make(service);
+    await b.accept(late);
+    await a.hear();
+    // It cannot read them before the others have given it their keys.
+    expect(await late.look()).toBeUndefined();
+    expect(late.reads()).toEqual([]);
+    await settle(b, a, late);
+    expect(late.reads()).toHaveLength(8);
+    await late.write("Mine");
+    await settle(a);
+    expect(a.reads()).toContain("Mine");
+  });
+
+  it("neither gives keys to one that came in with six digits, nor takes anything from it", async () => {
+    const { computers, service } = await library(2);
+    const [a, b] = computers as Three;
+    await a.write("Private");
+    const stranger = await TestComputer.make(service);
+    await a.accept(stranger, 6);
+    await b.hear();
+    stranger.matched.add(a.computer.own?.entry ?? "");
+    for (const each of [stranger, a, b, stranger, a, b]) await each.look();
+    await stranger.write("Not from us");
+    await settle(a, b);
+    expect(stranger.reads()).toEqual(["Not from us"]);
+    expect(a.reads()).toEqual(["Private"]);
+    expect(b.reads()).toEqual(["Private"]);
+    // Somebody matched the digits with it after all.
+    a.matched.add(stranger.computer.own?.entry ?? "");
+    await settle(a, b, stranger);
+    expect(b.reads()).toEqual(["Not from us", "Private"]);
+    expect(stranger.reads()).toEqual(["Not from us", "Private"]);
+  });
+
+  it("does not send twice what arrived without an answer", async () => {
+    const { computers, service } = await library(2);
+    const [a, b] = computers as Three;
+    const queueId = randomUUID();
+    service.losesAnswer = true;
+    expect(await a.write("Once", queueId)).toBe("unreachable");
+    a.close();
+    await a.open();
+    expect(await a.write("Once", queueId)).toEqual({ row: a.row, number: expect.any(Number) });
+    await settle(b);
+    expect(b.reads()).toEqual(["Once"]);
+    expect(b.computer.stand().rows.get(a.row)?.copied).toBe(false);
+  });
+
+  it("takes a change back that has no room, and still writes key files", async () => {
+    const { computers, service } = await library(2);
+    const [a, b] = computers as Three;
+    const queueId = randomUUID();
+    service.isFull = true;
+    expect(await a.write("Later", queueId)).toBe("full");
+    const late = await TestComputer.make(service);
+    await a.accept(late);
+    await b.hear();
+    await settle(a, b, late);
+    expect(late.computer.stand().rows.get(a.row)?.missing).toEqual([]);
+    service.isFull = false;
+    expect(await a.write("Later", queueId)).toEqual({ row: a.row, number: expect.any(Number) });
+    await settle(late);
+    expect(late.reads()).toEqual(["Later"]);
+  });
+});
+
+describe("taking a computer off", () => {
+  it("keeps what it had written before, and nothing that it writes after", async () => {
+    const { computers, service } = await library(3);
+    const [a, b, c] = computers as Three;
+    await c.write("Before");
+    await settle(b);
+    expect(await b.sync.end([c.member], { anyway: false })).toBeUndefined();
+    await b.remove(c);
+    await b.look();
+    // It still writes in its own files, and a false service lets that in.
+    const kept = service.rows.get(c.row);
+    if (kept === undefined) throw new Error("It has no row.");
+    const late = c.forge("Too late");
+    kept.files.set(late.number, { kind: "locked", bytes: late.bytes });
+    kept.newest = late.number;
+    await a.hear();
+    const after = await a.write("After");
+    if (typeof after === "string") throw new Error(after);
+    await settle(a, b);
+    for (const each of [a, b]) expect(each.reads()).toEqual(["After", "Before"]);
+    // What came after has a key that it was never given.
+    const lockKeyOf = (each: Computer) => {
+      const file = each.store.file(a.row, after.number);
+      return file?.kind === "locked" ? file.lockKey : undefined;
+    };
+    expect(lockKeyOf(b)).toBeDefined();
+    expect([...c.store.secrets(c.vault, "lock/").keys()]).not.toContain(lockKeyOf(b));
+  });
+
+  it("says when it can set no end", async () => {
+    const { computers, service } = await library(2);
+    const [a, b] = computers as Three;
+    const other = await TestComputer.make(service);
+    await a.accept(other);
+    other.isOn = false;
+    await other.look();
+    await b.write("Something");
+    expect(await other.sync.end([b.member], { anyway: false })).toBe("none");
+    expect(await other.sync.end([b.member], { anyway: true })).toBeUndefined();
+    await other.remove(b);
+    await a.hear();
+    await a.look();
+    // What had been read before still counts, by the furthest that anybody had come to.
+    expect(a.reads()).toEqual([]);
+  });
+});
+
+describe("after a backup", () => {
+  it("begins a new row on a computer that was put back, and writes no number twice", async () => {
+    const { computers } = await library(2);
+    const [a, b] = computers as Three;
+    await a.write("One");
+    const restore = await a.backup();
+    await a.write("Two");
+    const before = a.row;
+    await settle(b);
+    await restore();
+    await a.write("Three");
+    expect(a.row).not.toBe(before);
+    await settle(a, b);
+    for (const each of [a, b]) {
+      expect(each.reads()).toEqual(["One", "Three", "Two"]);
+      const { rows } = each.computer.stand();
+      expect([...rows.values()].some(({ copied }) => copied)).toBe(false);
+    }
+  });
+
+  it("begins only one, also when nothing could be sent in between", async () => {
+    const { computers, service } = await library(2);
+    const [a] = computers as Three;
+    const restore = await a.backup();
+    await a.write("One");
+    await restore();
+    service.down = "unreachable";
+    await a.look();
+    service.down = undefined;
+    await a.look();
+    const { row } = a;
+    a.close();
+    await a.open();
+    await a.look();
+    expect(a.row).toBe(row);
+    expect(service.rows.size).toBe(3);
+  });
+
+  it("goes past its own statements when its credential store was put back too", async () => {
+    const { computers, service } = await library(2);
+    const [a] = computers as Three;
+    const restore = await a.backup();
+    const secrets = new Map(a.credentials);
+    // Three rows later, each deleted, so that nothing at the service says how many there were.
+    for (let time = 0; time < 3; time += 1) {
+      await a.sync.deleteAll();
+      a.sync.forgetDeleted();
+      await a.look();
+    }
+    await a.sync.deleteAll();
+    service.over = [];
+    await restore();
+    for (const [ref, secret] of secrets) a.credentials.set(ref, secret);
+    a.close();
+    await a.open();
+    await a.look();
+    a.sync.forgetDeleted();
+    expect(await a.look()).toBeUndefined();
+    expect(service.rows.has(a.row)).toBe(true);
+  });
+
+  it("hands the service back what it lost, its own at once and another's after a day", async () => {
+    const { computers, service } = await library(2);
+    const [a, b] = computers as Three;
+    const restore = service.backup();
+    await a.write("From a");
+    await b.write("From b");
+    await settle(a, b);
+    restore();
+    await a.look();
+    const numbers = (each: Computer) => [...(service.rows.get(each.row)?.files.keys() ?? [])];
+    expect(numbers(a)).toHaveLength(a.store.last(a.row));
+    expect(numbers(b).length).toBeLessThan(b.store.last(b.row));
+    // b never comes back, so a does it for b.
+    service.now += DAY_MS;
+    await a.look();
+    expect(numbers(b)).toHaveLength(b.store.last(b.row));
+    const late = await TestComputer.make(service);
+    await a.accept(late);
+    await settle(a, late);
+    expect(late.reads()).toEqual(["From a", "From b"]);
+  });
+
+  it("fills a place in the middle that a disk lost", async () => {
+    const { computers, service } = await library(2);
+    const [a, b] = computers as Three;
+    const wrote = await a.write("Lost");
+    await a.write("After it");
+    await settle(b);
+    if (typeof wrote === "string") throw new Error(wrote);
+    service.lose(a.row, wrote.number);
+    await a.look();
+    expect(service.rows.get(a.row)?.files.has(wrote.number)).toBe(true);
+  });
+});
+
+describe("when the list is started over", () => {
+  it("brings everything along, and leaves behind who does not come", async () => {
+    const { computers, service } = await library(3);
+    const [a, b, c] = computers as Three;
+    await a.write("From a");
+    await b.write("From b");
+    await c.write("From c");
+    await settle(a, b, c);
+    const before = a.row;
+    await a.start();
+    await a.look();
+    expect(a.row).not.toBe(before);
+    await a.accept(b);
+    await settle(a, b);
+    await a.write("Since");
+    await settle(b);
+    for (const each of [a, b]) {
+      expect(each.reads()).toEqual(["From a", "From b", "From c", "Since"]);
+    }
+    // It keeps to its own list, and the service gives it nothing more.
+    expect(await c.look()).toBe("not-allowed");
+    const late = await TestComputer.make(service);
+    await b.accept(late);
+    await settle(b, late);
+    expect(late.reads()).toHaveLength(4);
+  });
+});
+
+describe("the recovery code", () => {
+  const typed = (written: string) => {
+    const code = libraryCodeKeys(written);
+    if (code === undefined) throw new Error("The code was not taken.");
+    return code;
+  };
+
+  it("brings a library back on a new computer, and is used up by that", async () => {
+    const { computers, service } = await library(2);
+    const [a, b] = computers as Three;
+    await a.write("Before the code");
+    const written = makeLibraryCode();
+    const why = await a.sync.say(() => void a.computer.writeKeyFile({ newCode: typed(written) }));
+    expect(why).toBeUndefined();
+    await settle(b, a);
+    await b.write("After the code");
+    expect(a.computer.isReachedByCode(() => true)).toBe(true);
+
+    const found = await TestComputer.make(service);
+    await found.start();
+    found.isOn = false;
+    expect(await found.look()).toBeUndefined();
+    expect(await found.sync.fetchEverything()).toBeUndefined();
+    const read = found.computer.readWithCode(typed(written), new Set());
+    expect(read?.asks).toEqual([]);
+    if (read === undefined) throw new Error("The code opens nothing.");
+    found.computer.recover(typed(written), read.standing);
+    found.isOn = true;
+    await settle(found);
+    expect(found.reads()).toEqual(["After the code", "Before the code"]);
+    expect(found.computer.stand().codes).toEqual([]);
+    expect(await found.write("On the new computer")).toEqual({
+      row: found.row,
+      number: expect.any(Number),
+    });
+  });
+
+  it("opens nothing on a list where nobody made it", async () => {
+    const { computers, service } = await library(2);
+    const [a] = computers as Three;
+    await a.write("Something");
+    const found = await TestComputer.make(service);
+    await found.start();
+    await found.look();
+    await found.sync.fetchEverything();
+    expect(found.computer.readWithCode(typed(makeLibraryCode()), new Set())).toBeUndefined();
+    expect(found.reads()).toEqual([]);
+  });
+});
+
+describe("what is held back", () => {
+  it("is asked for again, and told of after ten minutes", async () => {
+    const { computers, service } = await library(2);
+    const [a, b] = computers as Three;
+    const wrote = await a.write("Held back");
+    await a.write("After it");
+    if (typeof wrote === "string") throw new Error(wrote);
+    service.hides.add(`${a.row}/${String(wrote.number)}`);
+    await b.look();
+    expect(b.reads()).toEqual(["After it"]);
+    expect(b.sync.heldBack()).toEqual([]);
+    service.now += 11 * 60_000;
+    await b.look();
+    expect(b.sync.heldBack()).toEqual([a.row]);
+    service.hides.clear();
+    service.now += 61 * 60_000;
+    await b.look();
+    expect(b.sync.heldBack()).toEqual([]);
+    expect(b.reads()).toEqual(["After it", "Held back"]);
+  });
+
+  it("asks for the start of a row that came without it", async () => {
+    const { computers, service } = await library(2);
+    const [a, b] = computers as Three;
+    const late = await TestComputer.make(service);
+    await a.accept(late);
+    await b.hear();
+    await settle(a, b);
+    await b.write("Something");
+    service.hides.add(`${b.row}/1`);
+    for (let number = 2; number < b.store.last(b.row); number += 1) {
+      service.hides.add(`${b.row}/${String(number)}`);
+    }
+    await settle(late, a, late);
+    expect(late.reads()).toEqual([]);
+    service.hides.clear();
+    service.now += 2 * 60_000;
+    await settle(late);
+    expect(late.reads()).toEqual(["Something"]);
+  });
+});
+
+describe("deleting everything", () => {
+  it("takes the library from every computer, and says who did it", async () => {
+    const { computers, service } = await library(3);
+    const [a, b, c] = computers as Three;
+    await a.write("Something");
+    await settle(b, c);
+    expect(await b.sync.deleteAll()).toBeUndefined();
+    expect(service.rows.size).toBe(0);
+    for (const each of [a, c]) {
+      expect(await each.look()).toBe("over");
+      expect(each.sync.deleted).toEqual({ at: expect.any(String), by: b.member });
+      expect(each.computer.row).toBeUndefined();
+    }
+    // Begun again, it takes a row that the others go by as before.
+    for (const each of [a, b, c]) each.sync.forgetDeleted();
+    await settle(a, b, c);
+    await a.write("Anew");
+    await settle(b, c);
+    for (const each of [a, b, c]) expect(each.reads()).toEqual(["Anew"]);
+  });
+
+  it("is said again to a service that was put back to before it", async () => {
+    const { computers, service } = await library(2);
+    const [a, b] = computers as Three;
+    const restore = service.backup();
+    await a.sync.deleteAll();
+    await b.look();
+    restore();
+    b.close();
+    await b.open();
+    await b.look();
+    expect(service.rows.size).toBe(0);
+  });
+
+  it("is doubted when it was somebody who has been taken off", async () => {
+    const { computers } = await library(3);
+    const [a, b, c] = computers as Three;
+    await c.sync.deleteAll();
+    await b.remove(c);
+    await a.hear();
+    expect(await a.look()).toBe("over");
+    expect(a.sync.deleted).toEqual({ at: expect.any(String), doubted: true });
+  });
+
+  it("is noticed when somebody without a computer ordered it", async () => {
+    const { computers, service } = await library(2);
+    const [a] = computers as Three;
+    for (const row of [...service.rows.keys()]) service.forget(row);
+    expect(await a.look()).toBe("over");
+    expect(a.sync.deleted).toEqual({ at: expect.any(String) });
+  });
+});
+
+describe("a service that is not there", () => {
+  it("is not taken for one that has nothing", async () => {
+    const { computers, service } = await library(2);
+    const [a] = computers as Three;
+    service.down = "unavailable";
+    expect(await a.look()).toBe("unavailable");
+    expect(await a.write("Later")).toBe("unavailable");
+    service.down = undefined;
+    expect(await a.look()).toBeUndefined();
+    expect(service.rows.size).toBe(2);
+  });
+
+  it("begins nothing where the operator does not offer it", async () => {
+    const service = new TestService();
+    service.takes = false;
+    const a = await TestComputer.make(service);
+    await a.start();
+    expect(await a.look()).toBe("off");
+    expect(a.sync.isOffered).toBe(false);
+    expect(a.computer.row).toBeUndefined();
+  });
+});
