@@ -133,6 +133,7 @@ const ROUND_SELECTORS: ReadonlyArray<string> = [
   // A touch on the device's screen.
   ".device-touch",
   // Round colour swatches.
+  ".bot-avatar-picker__swatch",
   ".browser-markup__swatch",
   ".claude-account-accent-picker__swatch",
   ".design-studio__swatch",
