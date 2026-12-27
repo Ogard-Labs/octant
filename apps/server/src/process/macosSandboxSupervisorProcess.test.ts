@@ -14,7 +14,7 @@ import {
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
-import { nativeSandboxTestDirectory } from "./nativeSandboxTestDirectory";
+import { nativeSandboxTestDirectory } from "./nativeSandboxDirectory.test-support";
 import { configureSandboxRestrictionsAuthority } from "./sandboxRuntimePolicy";
 import { decodeSandboxPolicySelection } from "@octant/contracts/sandbox-policy";
 import { makeProcessConfinementLive, buildDenyDefaultSeatbeltProfile } from "./seatbeltProfile";

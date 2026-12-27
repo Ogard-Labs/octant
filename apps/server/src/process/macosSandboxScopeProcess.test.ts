@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Schema } from "effect";
 import { describe, expect, it } from "vitest";
-import { nativeSandboxTestDirectory } from "./nativeSandboxTestDirectory";
+import { nativeSandboxTestDirectory } from "./nativeSandboxDirectory.test-support";
 
 const ScopeIdentity = Schema.Struct({
   pid: Schema.Int,

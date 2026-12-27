@@ -13,7 +13,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { createFakeSandboxConfinement } from "../process/fakeSandboxConfinement";
-import { nativeSandboxTestDirectory } from "../process/nativeSandboxTestDirectory";
+import { nativeSandboxTestDirectory } from "../process/nativeSandboxDirectory.test-support";
 import { makeProcessConfinementLive, ProcessConfinementError } from "../process/seatbeltProfile";
 import { configureSandboxRestrictionsAuthority } from "../process/sandboxRuntimePolicy";
 import { decodeSandboxPolicySelection } from "@octant/contracts/sandbox-policy";

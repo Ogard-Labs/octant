@@ -24,7 +24,7 @@ import {
 import { join, dirname } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { decodeSandboxPolicySelection } from "@octant/contracts/sandbox-policy";
-import { nativeSandboxTestDirectory } from "./nativeSandboxTestDirectory";
+import { nativeSandboxTestDirectory } from "./nativeSandboxDirectory.test-support";
 import { makeProcessConfinementLive, ProcessConfinementError } from "./seatbeltProfile";
 
 const directories: string[] = [];
