@@ -749,6 +749,12 @@ jobs:
           notify '{"title":"Words"}' | grep -q '"code":"malformed"'
           # Its keys are not where people sign in.
           test "$($compose exec -T connect sh -c 'ls /push-keys 2>/dev/null || echo none')" = none
+          # Shared pages answer under names of their own when they are given some.
+          SHARE_DOMAIN=pages.localhost CONTENT_DOMAIN=frames.localhost $compose up -d
+          port="$($compose port proxy 443 | sed 's/.*://')"
+          ask https://connect.localhost/v1/about | grep -q '"shareAddress":"https://pages.localhost"'
+          ask https://pages.localhost/healthz
+          ask https://frames.localhost/healthz
       - name: Back it up twice, with the files of artifact libraries
         env:
           CONNECT_DOMAIN: connect.localhost
