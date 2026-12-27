@@ -5768,6 +5768,34 @@ describe("useCodeController", () => {
     unmount();
   });
 
+  it("asks for the bootstrap once when a thread opens on a waiting checkout, since only that looks at it", async () => {
+    const waitingCheckout = { ...checkout(), availability: "waiting" as const };
+    const found = { ...checkout(), observedAt: "2099-01-01T00:00:00.000Z" as never };
+    const navigationBootstrap = { ...bootstrap(), checkouts: [waitingCheckout] };
+    // The host's record moves on only when a bootstrap has looked at the folder.
+    let recorded: typeof found | typeof waitingCheckout = waitingCheckout;
+    const read = vi.fn(async () => {
+      recorded = found;
+      return { ...bootstrap(), checkouts: [recorded] };
+    });
+    const client = fakeClient({
+      bootstrap: read,
+      navigation: vi.fn(async () => ({ threads: bootstrap().threads, activity: [], runtime: [] })),
+      thread: vi.fn(async () => ({ ...view(1), checkout: recorded })),
+    });
+    const { result } = renderHook(() =>
+      useCodeController({
+        activeThreadId: ids.thread,
+        client,
+        navigation: { bootstrap: navigationBootstrap },
+        navigationRefreshMs: 0,
+      }),
+    );
+
+    await waitFor(() => expect(result.current.activeView?.checkout.availability).toBe("available"));
+    expect(read).toHaveBeenCalledOnce();
+  });
+
   it("lets an open thread's own controller follow a checkout the window's list found again, and no older one", async () => {
     const waitingCheckout = { ...checkout(), availability: "waiting" as const };
     const listed = (checkouts: CodeBootstrap["checkouts"]): CodeBootstrap => ({

@@ -750,9 +750,10 @@ navigation reads ([routes](host-reads-and-commands.md#sidebar-navigation-reads))
 Work bootstrap still validates Project roots, while
 the Work navigation read uses only active Work Project and thread projections plus
 in-process runtime state. Code bootstrap still observes waiting checkouts on the filesystem so a restart can
-recover them, and so does opening a thread whose checkout still waits, since the window's list can be older than
-its access to the Project. Between two reads of one checkout the window keeps the later observation. Available and
-unavailable checkouts are not re-probed, and the sidebar timer never walks the checkout tree.
+recover them, and so does the phone's thread list. Reading one thread does not. A window's bootstrap can be older
+than its access to the Project, so the window asks for one more when a thread opens on a checkout that still waits.
+Between two reads of one checkout the window keeps the later observation. Available and unavailable checkouts are
+not re-probed, and the sidebar timer never walks the checkout tree.
 Hidden windows pause refreshes so background ticks do not contend with the next interaction.
 
 ### Reply detail in the thread in front
@@ -3500,11 +3501,11 @@ the two.
 
 The Computer Use card asks for answers, so it always floats, in the top corner
 of the thread, and a Browser card that floats at the same time stands under it.
-The two together end above the composer, and above the cards that ask over it,
-folded or open, and scroll, so nothing
-lies over what the person is typing or answering: ending above the composer
-alone, the cards lay on a permission's answers wherever the thread's column
-reached under the stack, as in a narrower window. The stack draws no scrollbar:
+In the corner the Browser card, alone or under that one, ends above the
+composer, and above the cards that ask over it, folded or open, and scrolls, so
+nothing lies over what the person is typing or answering, in a short window
+either: ending above the composer alone, the cards lay on a permission's answers
+wherever the thread's column reached under the stack, as in a narrower window. The stack draws no scrollbar:
 it is a float that takes no press of its own, so a thumb there could not be dragged,
 and it would stand beside the thread's. It scrolls under the wheel, a swipe
 and the keyboard's focus. Where Environment floats over the thread, the

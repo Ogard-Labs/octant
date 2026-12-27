@@ -3154,11 +3154,6 @@ export class CodeService {
     const thread = this.#persistence.readCodeThread(threadId);
     if (thread === undefined) throw this.#failure("invalid", "Code thread was not found.");
     await this.#authorizeThread(authenticatedWindowId, thread);
-    // A restart leaves every checkout Waiting until it is seen again. The list
-    // a window read may be older than its access to this Project, so opening the
-    // thread looks too: nothing else would tell the window the folder is back.
-    if (this.#persistence.readCodeCheckout(thread.checkoutId)?.availability === "waiting")
-      await this.checkoutsForListedThreads(authenticatedWindowId, [thread]);
     const view = this.#persistence.readCodeThreadView(threadId);
     if (view === undefined) throw this.#failure("unavailable", "Code thread is unavailable.");
     const worktreeCleanup =
