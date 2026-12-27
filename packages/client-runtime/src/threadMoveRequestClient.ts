@@ -26,6 +26,7 @@ import type { MobileRemoteTransport } from "./mobileInboxClient";
 import {
   moveReviewDestination,
   resolveMoveComputer,
+  type MoveComputer,
   type ThreadMovePrompt,
 } from "@octant/domain/thread-move-prompt";
 
@@ -235,7 +236,7 @@ export async function previewPromptedMove(
   read: (
     command: Extract<PersonalMoveCommand, { kind: "inspect" | "preview" }>,
   ) => Promise<MobilePersonalMoveAnswer>,
-): Promise<MobilePersonalMoveAnswer> {
+): Promise<MobilePersonalMoveAnswer & { readonly refusedAt?: MoveComputer }> {
   const refused = (message: string): MobilePersonalMoveAnswer => ({
     kind: "result",
     result: { status: "refused", message },
@@ -251,26 +252,32 @@ export async function previewPromptedMove(
   let answer = await read(command);
   // An existing @computer chip names a particular Project. Never substitute
   // another one, even if the receiver offers only one match.
-  if (!("projectId" in target) || answer.kind !== "result") return answer;
-  const mismatch = "That Project can't take this thread. Check the Project on the other computer.";
-  if (answer.result.status === "projects") {
-    const found = answer.result.projects.find((item) => item.projectId === target.projectId);
-    if (!found) return refused(mismatch);
-    const { projectId, bindingRevisionId } = found;
-    answer = await read({ ...command, projectChoice: { projectId, bindingRevisionId } });
+  if ("projectId" in target && answer.kind === "result") {
+    const mismatch =
+      "That Project can't take this thread. Check the Project on the other computer.";
+    if (answer.result.status === "projects") {
+      const found = answer.result.projects.find((item) => item.projectId === target.projectId);
+      if (!found) return refused(mismatch);
+      const { projectId, bindingRevisionId } = found;
+      answer = await read({ ...command, projectChoice: { projectId, bindingRevisionId } });
+    }
+    if (answer.kind === "result") {
+      const { result } = answer;
+      if (
+        result.status === "projects" ||
+        result.status === "scratch" ||
+        (result.status === "preview" &&
+          (result.code ?? result.work)?.project.projectId !== target.projectId) ||
+        (result.status === "refused" && result.setup)
+      )
+        return refused(mismatch);
+    }
   }
-  if (answer.kind === "result") {
-    const { result } = answer;
-    if (
-      result.status === "projects" ||
-      result.status === "scratch" ||
-      (result.status === "preview" &&
-        (result.code ?? result.work)?.project.projectId !== target.projectId) ||
-      (result.status === "refused" && result.setup)
-    )
-      return refused(mismatch);
-  }
-  return answer;
+  // A separate Git handover is available only after a real destination
+  // refused a preview. Failed lookups and Project mismatches have no target.
+  return answer.kind === "result" && answer.result.status === "refused"
+    ? { ...answer, refusedAt: computer }
+    : answer;
 }
 
 /** A phone the host's person paired directly at Full; the host decides. */

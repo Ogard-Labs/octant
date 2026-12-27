@@ -67,6 +67,7 @@ export function usePersonalMove(
       active.current = { controller: request, replaceable: replaceableMoveRead(action) };
       setState((previous) => ({ ...previous, threadId, pending: action.kind }));
       let result;
+      let refusedAt: MoveComputer | undefined;
       let accepted = false;
       try {
         const { requestPersonalMove, previewPromptedMove, movedFirstMessage } =
@@ -87,6 +88,7 @@ export function usePersonalMove(
             },
           );
           result = answer.kind === "result" ? answer.result : undefined;
+          refusedAt = answer.refusedAt;
         } else {
           result = await read({
             ...action,
@@ -122,6 +124,7 @@ export function usePersonalMove(
       if (result) {
         const reply = result;
         const reviewing = moveReviewDestination(reply);
+        const previewed = action.kind === "preview" ? action.destination : refusedAt?.memberId;
         setState((previous) => ({
           threadId,
           result: reply,
@@ -138,15 +141,15 @@ export function usePersonalMove(
           moveMessageKey(reply) === moveMessageKey(previous.result)
             ? { draft: previous.draft }
             : {}),
-          ...(action.kind === "preview" && reply.status === "refused"
+          ...(previewed && reply.status === "refused"
             ? {
                 handover: {
-                  destination: action.destination,
+                  destination: previewed,
                   name:
-                    previous?.result?.status === "available"
-                      ? (previous.result.computers.find((c) => c.memberId === action.destination)
-                          ?.name ?? "the other computer")
-                      : "the other computer",
+                    refusedAt?.name ??
+                    previous?.computers?.find((computer) => computer.memberId === previewed)
+                      ?.name ??
+                    "the other computer",
                 },
               }
             : (action.kind === "preview-handover" || action.kind === "publish-handover") &&

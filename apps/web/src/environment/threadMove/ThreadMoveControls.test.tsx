@@ -128,7 +128,7 @@ describe("Move and share in Environment", () => {
   });
 });
 
-it("publishes a Git handover only after reviewing its note and branch", async () => {
+it.each(["menu", "prompt"])("reviews Git handover from the %s", async (entry) => {
   const destination = "88888888-8888-4888-8888-888888888888";
   const review = "e".repeat(64);
   const branch = "octant/handover/abc123";
@@ -181,14 +181,28 @@ it("publishes a Git handover only after reviewing its note and branch", async ()
           transfer={transfer}
         />
         <PersonalMoveHistory transfer={transfer} />
+        <button
+          type="button"
+          onClick={() =>
+            void transfer?.run({
+              kind: "prompt",
+              prompt: { target: { name: "devbox" }, continuing: true },
+            })
+          }
+        >
+          Ask to move
+        </button>
       </>
     );
   }
   try {
     const user = userEvent.setup();
     render(<Computer />);
-    await user.click(await screen.findByRole("button", { name: "Move to Devbox…" }));
+    const menu = await screen.findByRole("button", { name: "Move to Devbox…" });
+    await user.click(entry === "menu" ? menu : screen.getByRole("button", { name: "Ask to move" }));
     await user.click(await screen.findByRole("button", { name: "Hand over with Git…" }));
+    expect(screen.getByText("Git handover for Devbox")).toBeVisible();
+    expect(calls.at(-1)).toMatchObject({ kind: "preview", destination });
     await user.type(await screen.findByRole("textbox", { name: "Handover note" }), note);
     await user.click(screen.getByRole("button", { name: "Review handover" }));
     expect(await screen.findByText(branch)).toBeVisible();

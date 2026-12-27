@@ -41,6 +41,7 @@ describe("reviewing a move from the composer", () => {
       const read = vi.fn(async () => current);
       const reply = await previewPromptedMove(thread.threadId, { name: "studio mac" }, read);
       expect(read).toHaveBeenCalledExactlyOnceWith(inspect);
+      expect(reply).not.toHaveProperty("refusedAt");
       if (current.kind === "result" && current.result.status === "available")
         expect(reply).toMatchObject({ result: { status: "refused" } });
       else expect(reply).toEqual(current);
@@ -52,7 +53,10 @@ describe("reviewing a move from the composer", () => {
     const read = vi.fn(async (command: PersonalMoveCommand) =>
       command.kind === "inspect" ? available : refusal,
     );
-    expect(await previewPromptedMove(thread.threadId, { name: "studio mac" }, read)).toBe(refusal);
+    expect(await previewPromptedMove(thread.threadId, { name: "studio mac" }, read)).toEqual({
+      ...refusal,
+      refusedAt: computer,
+    });
     expect(read.mock.calls).toEqual([[inspect], [preview]]);
   });
 
@@ -73,9 +77,9 @@ describe("reviewing a move from the composer", () => {
         });
       return answer({ status: "scratch", destination, name: computer.name });
     });
-    expect(await previewPromptedMove(thread.threadId, target, read)).toMatchObject({
-      result: { status: "refused" },
-    });
+    const reply = await previewPromptedMove(thread.threadId, target, read);
+    expect(reply).toMatchObject({ result: { status: "refused" } });
+    expect(reply).not.toHaveProperty("refusedAt");
     expect(read.mock.calls).toEqual([
       [inspect],
       [preview],
