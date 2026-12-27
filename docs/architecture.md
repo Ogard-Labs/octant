@@ -777,22 +777,23 @@ desktop and paired browser.
 
 ## Package map
 
-| Package                   | Responsibility                                                                                                                                                                         | Depends on                                                        |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `packages/contracts`      | Effect Schema entities, commands, events, RPC and wire contracts; no runtime logic                                                                                                     | `effect`                                                          |
-| `packages/domain`         | Pure policies and state transitions (modes, tool calls, approvals, remote access, boards, canvas, …)                                                                                   | contracts, theme                                                  |
-| `packages/theme`          | Semantic theme schema, presets, backgrounds, typography, importer, contrast                                                                                                            | contracts                                                         |
-| `packages/provider-sdk`   | `ProviderDriver` interface, normalized runtime events, discovery, conformance harnesses                                                                                                | contracts, `effect`                                               |
-| `packages/plugin-host`    | Internal feature ports (`@octant/plugin-host/ports`), extension activation ladder, addressing, bundled skills, built-in feature switch catalog, and internal MCP server package loader | contracts, `yaml`                                                 |
-| `packages/host-runtime`   | Host paths, owner receipts, service lifecycle, credential broker, host OAuth runners, bridge secret, diagnostics, redaction and bounded Browser capture (shared by desktop and CLI)    | —                                                                 |
-| `packages/client-runtime` | Authenticated transport, per-feature clients, reconnect, remote pairing, host federation registry and merged reads                                                                     | contracts, domain                                                 |
-| `packages/cli`            | `octant` binary: headless server run, service manager, status, `web` launcher, artifact install                                                                                        | contracts, host-runtime                                           |
-| `apps/server`             | Authoritative control plane: routes, services, journal, projections, providers, tools, extensions, remote gateway                                                                      | contracts, domain, plugin-host, host-runtime, provider-sdk, theme |
-| `apps/desktop`            | Electron shell: windows, menus, native credential-store integration, pickers, signed updates, server process lifecycle, packaging                                                      | contracts, domain, host-runtime                                   |
-| `apps/web`                | React renderer for desktop and paired browsers                                                                                                                                         | client-runtime, contracts, domain, plugin-host, theme             |
-| `apps/mobile`             | Expo iOS/Android companion remote-control client                                                                                                                                       | client-runtime, contracts, domain                                 |
-| `apps/share`              | Self-hostable public Canvas share service (reference implementation users deploy themselves)                                                                                           | contracts, domain                                                 |
-| `apps/connect`            | Self-hostable Octant Connect: sign-in, the list of a person's computers and devices, the relay between them and optional profile and thread settings sync                              | contracts, domain                                                 |
+| Package                   | Responsibility                                                                                                                                                                                                   | Depends on                                                                     |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `packages/contracts`      | Effect Schema entities, commands, events, RPC and wire contracts; no runtime logic                                                                                                                               | `effect`                                                                       |
+| `packages/domain`         | Pure policies and state transitions (modes, tool calls, approvals, remote access, boards, canvas, …)                                                                                                             | contracts, theme                                                               |
+| `packages/theme`          | Semantic theme schema, presets, backgrounds, typography, importer, contrast                                                                                                                                      | contracts                                                                      |
+| `packages/provider-sdk`   | `ProviderDriver` interface, normalized runtime events, discovery, conformance harnesses                                                                                                                          | contracts, `effect`                                                            |
+| `packages/plugin-host`    | Internal feature ports (`@octant/plugin-host/ports`), extension activation ladder, addressing, bundled skills, built-in feature switch catalog, and internal MCP server package loader                           | contracts, `yaml`                                                              |
+| `packages/host-runtime`   | Host paths, owner receipts, service lifecycle, credential broker, host OAuth runners, bridge secret, diagnostics, redaction and bounded Browser capture (shared by desktop and CLI)                              | —                                                                              |
+| `packages/push-sender`    | Sends checked and encrypted phone notifications to Apple and Google with an app's push keys; shared by the server and Octant Connect                                                                             | contracts, domain                                                              |
+| `packages/client-runtime` | Authenticated transport, per-feature clients, reconnect, remote pairing, host federation registry and merged reads                                                                                               | contracts, domain                                                              |
+| `packages/cli`            | `octant` binary: headless server run, service manager, status, `web` launcher, artifact install                                                                                                                  | contracts, host-runtime                                                        |
+| `apps/server`             | Authoritative control plane: routes, services, journal, projections, providers, tools, extensions, remote gateway                                                                                                | contracts, domain, plugin-host, host-runtime, provider-sdk, push-sender, theme |
+| `apps/desktop`            | Electron shell: windows, menus, native credential-store integration, pickers, signed updates, server process lifecycle, packaging                                                                                | contracts, domain, host-runtime                                                |
+| `apps/web`                | React renderer for desktop and paired browsers                                                                                                                                                                   | client-runtime, contracts, domain, plugin-host, theme                          |
+| `apps/mobile`             | Expo iOS/Android companion remote-control client                                                                                                                                                                 | client-runtime, contracts, domain                                              |
+| `apps/share`              | Self-hostable public Canvas share service (reference implementation users deploy themselves)                                                                                                                     | contracts, domain                                                              |
+| `apps/connect`            | Self-hostable Octant Connect: sign-in, the list of a person's computers and devices, the relay between them, optional profile and thread settings sync, and phone notifications for computers without a push key | contracts, domain, push-sender                                                 |
 
 Dependencies point inward: no package imports an app, and `contracts` imports
 nothing first-party.
@@ -875,12 +876,15 @@ Windows:
   tool-call records, Project memory and one-use credential cards, host
   administration), companion-focused Expo mobile app (threads, diffs, Canvas,
   approvals, Browser, Simulator, quick terminal sheet, saved actions,
-  No-project scratch threads, direct APNs/FCM push on the person's own
-  credentials), a public entrance on the chosen computer (read-only visitor links,
+  No-project scratch threads, APNs/FCM push on the person's own credentials or
+  through a phone notification service), a public entrance on the chosen computer (read-only visitor links,
   signed webhooks, end-to-end encrypted device relay), and self-hosted Octant
-  Connect (`apps/connect`, no Ogard Labs instance: one optional sign-in and one
-  accept for each device to have all the person's computers, at home and away, and
-  optionally sync the profile and thread settings).
+  Connect (`apps/connect`: one optional sign-in and one accept for each device to
+  have all the person's computers, at home and away, optionally sync the profile
+  and thread settings, and [phone
+  notifications](design/octant-connect.md#phone-notifications) without an
+  account). Ogard Labs will run one public Connect (maintainer decision,
+  2026-12-27). It does not run yet, and Octant has no built-in address for it.
 - **Guardrails, security, and recovery:** Ask first, Accept edits, Auto, Full
   access, Plan, optional Strict confinement, Secret guard, Octant Shield
   (Watcher and Judge), automatic startup projection recovery and desktop
@@ -894,10 +898,10 @@ simplification, plugin extraction, and maintainer live smokes — live in Linear
 **Out of scope and retired.** The following are explicitly out of scope and
 require an approved design change to revisit:
 
-- An agent starting a force-push on its own initiative, cloud scheduling, an
-  Octant-operated hosted service, cloud account, relay, push gateway, or
-  telemetry. Octant Connect, which a person runs on their own server, is not one
-  of these. A Connect server is held to one rule whoever runs it, Ogard Labs
+- An agent starting a force-push on its own initiative, cloud scheduling, a
+  cloud account Octant needs, telemetry, or an Octant-operated hosted service
+  other than the one public Octant Connect above. Everything in Octant works
+  without a Connect, and anyone can run their own. A Connect server is held to one rule whoever runs it, Ogard Labs
   included: it never holds a copy of an artifact, a thread or a Project that it
   could read. A [link the person publishes](design/canvas-public-links.md) is a
   readable copy, and the approval says so.

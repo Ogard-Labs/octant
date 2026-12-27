@@ -445,9 +445,16 @@ Sound, Banner and sound, or Off for every banner; Banner by default in the
 desktop app and Off in a browser; kept on this device only) and its **Show
 notices in the app** switch, off by default, a row of its own
 ([Workspace: Desktop notifications](workspace.md#desktop-notifications)), then
-what Octant sends while a person is away: **Phone notifications**, whose
-Apple push key and Google service account are rows in the same group as its
-switches, each saying whether it is stored, with **Add key…** or **Add
+what Octant sends while a person is away: **Phone notifications**, whose second
+row, **Send through**, chooses between a [phone notification
+service](octant-connect.md#phone-notifications) and **Your own keys** and says
+under the choice who can read what. It offers **Octant's service** once there is
+one, and **Octant Connect server…**, which opens the address in a Settings
+form dialog, filled in with the Connect this computer is signed in to. The
+address is kept only when a service answers there. With **Your own keys** the
+Apple push key and Google service account are rows in the same group, with
+**Development build**, and they are hidden while a service sends, since nothing
+uses them then. Each says whether it is stored, with **Add key…** or **Add
 account…** opening the fields in a Settings form dialog (a key is set once,
 so its four fields no longer fill the page every visit). The group's last row,
 in the shared notice as Automation notifications ends its group (a grey box

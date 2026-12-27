@@ -5,8 +5,10 @@ signs in to it once and is accepted once, on a computer you already use. Then it
 has all your computers, at home and away. Computers can share a profile and
 [thread settings](../../docs/design/octant-connect.md#thread-settings) independently.
 It runs beside the [Canvas share service](../share/README.md), so one
-setup gives you both. Ogard Labs runs no such service and Octant works without
-one. The rules are in [Octant Connect](../../docs/design/octant-connect.md).
+setup gives you both, and it can send [phone
+notifications](#phone-notifications) if you publish your own build of the phone
+app. Octant works without one. The rules are in [Octant
+Connect](../../docs/design/octant-connect.md).
 
 Signing in alone never opens a computer, and the service can let nobody in: your
 computers decide that between them. Until one of them has accepted a sign-in,
@@ -283,6 +285,88 @@ development build stored all settings in one signed copy. Sync pauses if it
 finds that format. Check your local choices before deleting the old copy
 and starting sync again from the computer whose choices you want to share.
 
+## Phone notifications
+
+Apple and Google take notifications for a phone app only from whoever holds that
+app's push keys. This part holds them and sends for computers that have none. It
+is off until you turn it on.
+
+**You need this only for a phone app you built and signed under your own app
+ID.** Nobody but Ogard Labs can send to the app from the App Store or
+TestFlight, so for that one there is nothing to set up here. A computer chooses
+its notification service apart from its Connect, so you can run your own Connect
+and still use another service for notifications.
+
+It is a program of its own beside Connect. It asks nobody to sign in, has no page,
+and shares no data with Connect.
+
+1. **Get the keys.** For iPhones, make an Apple Push Notifications key (a `.p8`
+   file) in your Apple developer account, and note its key ID and your team ID.
+   Turn on **Broadcast** under **Push Notifications** for the app's ID, or lock
+   screen cards cannot be started. For Android, make a service account key (a
+   JSON file) in the app's Firebase project, with the role **Firebase Cloud
+   Messaging API Admin** and no other.
+2. **Put them in a folder of their own on the server.** Only `root` needs to read
+   it:
+
+   ```sh
+   sudo install -d -m 700 /etc/octant-push-keys
+   sudo install -m 600 AuthKey_ABCDE12345.p8 firebase.json /etc/octant-push-keys/
+   ```
+
+3. **Name them in `apps/connect/.env`.** Leave out the lines of a platform you do
+   not use:
+
+   ```sh
+   PUSH_KEYS_DIR=/etc/octant-push-keys
+   APPLE_PUSH_KEY=AuthKey_ABCDE12345.p8     # the file's name in that folder
+   APPLE_KEY_ID=ABCDE12345
+   APPLE_TEAM_ID=FGHIJ67890
+   APPLE_APP_ID=com.example.octant
+   GOOGLE_PUSH_ACCOUNT=firebase.json        # the file's name in that folder
+   ```
+
+4. **Start it** with its own Compose file, and use both files from then on:
+
+   ```sh
+   docker compose -f apps/connect/compose.yaml -f apps/connect/compose.notifications.yaml up -d --build
+   curl --fail https://octant.example.com/notifications/v1/about
+   ```
+
+   The answer names the platforms it sends to. It says nothing of whether Apple or
+   Google take the keys. A test notification does.
+
+5. **Point a computer at it.** In Octant on that computer, open **Settings ›
+   Notifications**, choose **Octant Connect server…** under **Send through**, and
+   enter the address. Then turn notifications on in the phone app and send a test.
+
+With the panel as well, name all three files each time. If something only you can
+mend goes wrong, such as a key Apple refuses, it is in the log, with nothing about
+who was being sent to:
+
+```sh
+docker compose -f apps/connect/compose.yaml -f apps/connect/compose.notifications.yaml logs notifications
+```
+
+**What you can see.** An alert's words are encrypted for the phone. You, Apple and
+Google see that a phone gets one, and when. A lock screen card cannot be encrypted:
+it says how many threads work or wait, and names them only if the phone's owner
+turned on **Show thread names**. It writes no log of who sends or receives. The
+rules, and what somebody could do who got into the server, are in [Phone
+notifications](../../docs/design/octant-connect.md#phone-notifications).
+
+**Limits.** Each phone, card and network has one, far above what Octant sends. Apple
+allows an app 10,000 cards at a time, so this takes 9,500. `NOTIFICATIONS_MEMORY`
+in `.env` is the most it may use, `256m` unless you change it.
+
+**Nothing to back up** but the key files, which you keep where you keep passwords.
+Its own file holds only which cards Apple still has to delete. Without it those
+cards stop following their work, and Apple keeps their channels, which count
+towards the 10,000.
+
+An Xcode-installed build gets its notifications from Apple's development service.
+Set `APPLE_ENVIRONMENT=development` for one. One service sends to one of the two.
+
 ## Backups
 
 ```sh
@@ -372,6 +456,23 @@ work.
 | `OCTANT_CONNECT_PANEL_ADDRESS`          | unset                        | Turns the panel on. The private address you open it at, which its passkeys belong to.       |
 | `OCTANT_CONNECT_PANEL_EMAIL`            | `OCTANT_CONNECT_FIRST_EMAIL` | The one address the panel's codes are mailed to.                                            |
 | `OCTANT_CONNECT_PANEL_PORT`             | `4120`                       | Where the panel listens, on the same host as the service.                                   |
+
+Phone notifications are started apart, with `bun
+apps/connect/src/notifications/main.ts`, and your proxy sends
+`/notifications/v1/*` there:
+
+| Variable                                                   | Default                    | Meaning                                                       |
+| ---------------------------------------------------------- | -------------------------- | ------------------------------------------------------------- |
+| `OCTANT_CONNECT_NOTIFICATIONS_DATA_DIR`                    | required                   | Where it keeps which cards Apple still has to delete.         |
+| `OCTANT_CONNECT_HOST`, `OCTANT_CONNECT_NOTIFICATIONS_PORT` | `127.0.0.1`, `4130`        | Where it listens.                                             |
+| `OCTANT_CONNECT_APPLE_PUSH_KEY_FILE`                       | unset                      | The `.p8` file. Needed for iPhones, with the next three.      |
+| `OCTANT_CONNECT_APPLE_KEY_ID`, `_TEAM_ID`                  | required with an Apple key | Ten capital letters and digits each.                          |
+| `OCTANT_CONNECT_APPLE_APP_ID`                              | required with an Apple key | The app's bundle ID, never an extension's.                    |
+| `OCTANT_CONNECT_APPLE_ENVIRONMENT`                         | `production`               | `development` for a build installed from Xcode.               |
+| `OCTANT_CONNECT_GOOGLE_PUSH_ACCOUNT_FILE`                  | unset                      | The Firebase service account's JSON file. Needed for Android. |
+| `OCTANT_CONNECT_TRUST_PROXY`                               | unset                      | As above.                                                     |
+
+It starts only with at least one of the two keys.
 
 It writes no access log, network address or user agent. A code for the panel is
 written to its output only when it was not mailed.

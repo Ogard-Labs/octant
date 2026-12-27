@@ -245,7 +245,10 @@ export class Deliveries {
 }
 
 /** Apple's tokens are hexadecimal in either case, and one phone has one limit however it is spelt. */
-function phoneKey(phone: { readonly platform: RemotePushPlatform; readonly token: string }): string {
+function phoneKey(phone: {
+  readonly platform: RemotePushPlatform;
+  readonly token: string;
+}): string {
   const token = phone.platform === "ios" ? phone.token.toLowerCase() : phone.token;
   return sha256Base64Url(`${phone.platform}\n${token}`);
 }

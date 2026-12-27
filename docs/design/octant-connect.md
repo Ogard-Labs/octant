@@ -3,13 +3,15 @@
 This topic specification owns Octant Connect: a service a person runs on their
 own server so that each of their devices signs in once, is accepted once, and
 then has all their computers, at home and away. It owns the service's sign-in,
-accepting, the list of computers and devices, the relay, profile and thread settings sync, and how
-the [Canvas share service](canvas-public-links.md) is deployed beside it.
+accepting, the list of computers and devices, the relay, profile and thread settings sync, the
+[phone notification service](#phone-notifications), and how the [Canvas share
+service](canvas-public-links.md) is deployed beside it.
 [Remote client authority](remote-client-authority.md) owns pairing with a code
 and what a paired device may do; Connect changes neither.
 
-Ogard Labs runs no Connect service, and Octant has no default address for one.
-Everything in Octant works without it. See [Hosted Connect feasibility](#hosted-connect-feasibility)
+Ogard Labs will run one public Connect (maintainer decision, 2026-12-27). It
+does not run yet, so Octant has no built-in address for one. Everything in
+Octant works without it, and anyone can run their own. See [Hosted Connect feasibility](#hosted-connect-feasibility)
 for the proposed alternative. Keeping a person's artifacts on Connect, locked so
 that the service cannot read them, is designed and not built. The [Connect
 artifact library](connect-artifact-library.md) owns that, and the eight digits it
@@ -54,7 +56,8 @@ whether something was the person's own. One accept answers it for all of them.
 processes: Connect (sign-in, the list, profiles, thread settings, the relay), the share service,
 and a proxy that holds the certificates. The person sets one domain, such as
 `octant.example.com`; the share pages and their design frames use `share.` and
-`content.` under it.
+`content.` under it. A second Compose file adds [phone
+notifications](#phone-notifications) as a process of its own.
 
 - The app needs only the Connect address. Connect answers which sign-in methods
   it offers and where its share service is.
@@ -738,7 +741,9 @@ out.
 - A paired browser never uses it, because it cannot check the pin. Connect's own
   web page signs in with a [passkey](#passkeys) alone, lists the computers and
   devices and signs them out. It opens no computer.
-- Visitor links, webhooks and phone notifications do not pass through Connect.
+- Visitor links and webhooks do not pass through Connect. Phone notifications
+  never use the relay or an account: [a process beside it](#phone-notifications)
+  sends them, for any computer that was given its address.
 - A computer may also have its own [public
   entrance](hub-and-spokes.md#public-entrance). A device that learned its address
   tries it after Connect. The Connect address comes from the device's own
@@ -873,6 +878,68 @@ card.
   [sharing walkthrough](#sharing-across-instances) explores those choices with
   synthetic data.
 - A share service run on its own works as before.
+
+## Phone notifications
+
+Apple and Google take a message for a phone app only from whoever holds that
+app's push key. Octant's app is Ogard Labs', so a person with the published app
+has no key to give their computer. A Connect server that holds the key sends for
+them: a computer hands it what to send, and it passes that on to Apple or Google.
+Someone who builds the phone app under an app ID of their own runs the same
+thing with their own key.
+
+It is part of the same program and off until its own Compose file is used. Which
+service a computer sends through is chosen on that computer
+([Mobile maturity: direct delivery](mobile-maturity.md#direct-delivery-any-host-and-hub)),
+apart from where it signs in. One Connect can carry the connections and another
+send the notifications.
+
+- **No account.** A computer does not sign in to it, and a request names no
+  computer or account. It holds the phone's push token, which the phone gave to
+  its own computers and which is all that lets anyone send to it. Pairing with a
+  code is therefore enough for notifications.
+- **It cannot read an alert.** The phone makes a key pair for each computer and
+  registers the public half with its token. The computer encrypts the alert's
+  words to it, bound to that computer and device and padded to one length, and
+  only the phone can open them. The service, Apple and Google see fixed words:
+  "Octant" and "A paired computer has an update". A phone that gave no key gets
+  those words alone. The service takes no alert in any other form.
+- **It can read a card.** iOS draws a lock screen card itself and gives no app
+  the chance to decrypt it first. A card therefore carries status words, counts,
+  times and opaque IDs, and says "Your computer" where the computer's name would
+  stand. The phone puts the name it knows back. Names are on it only while the
+  person has **Show thread names** on for that phone.
+- **A card is known by a name only the computer has.** The computer makes 32
+  random bytes for each card. One request makes the card's Apple channel and
+  starts the card, and later ones update or end it by that name. The service
+  deletes the channel itself eight hours and ten minutes after the start, when
+  the card can be on no phone.
+- **Apart from Connect.** It is a process of its own with its own files. The push
+  keys are there and not where people sign in, and it holds no account, list or
+  relay key. It has no page and no administration.
+- **Bounded.** One network may make 600 requests a minute and start 300 cards an
+  hour. One phone gets at most 30 alerts and 30 updates a minute and 30 cards an
+  hour, whoever sends them, and one card 30 updates a minute. An end is never the
+  one too many. There is room for 9,500 cards, since Apple allows an app 10,000
+  channels. A computer's [own limits](mobile-maturity.md#live-status-start) are
+  much lower.
+- **It says what went wrong in closed words.** A refusal carries one reason and
+  when to try again, and never Apple's or Google's text. What only the operator
+  can mend, such as a key Apple refuses, is a line in the service's own log, at
+  most once an hour for each kind and with nothing of the request.
+
+_Rationale, no account:_ the sender must know the phone's token in any case, and
+that is as hard to guess as a key. Asking for a sign-in as well would tell the
+service whose phone each token is, and would leave out everyone who pairs with a
+code.
+
+_Rationale, encrypted alerts and readable cards:_ an alert passes through the
+app on the phone before it is shown, so its words can be encrypted. A card does
+not. Rather than leave both readable, each says as much as it must.
+
+_Hard line protected:_ what a thread is about is not readable outside the
+person's own devices unless they chose it. The computer still checks every word
+for secrets before it encrypts, as it does without a service.
 
 ## Signing out, losing a device and starting over
 
@@ -1048,6 +1115,8 @@ decide.
 | A code for the panel, as a keyed digest in memory. In the service's own log when it was not mailed                                                   | Used, or ten minutes; the line stays as long as the log                                           |
 | What was done on the panel, when and opened with what, with the address it was about                                                                 | A year, or 1,000 later ones                                                                       |
 | How often each limit was met, and by which accounts, in memory                                                                                       | A day, or a restart                                                                               |
+| Of each lock screen card, in the notification process: a digest of its name, its Apple channel, the app and Apple environment                        | Eight hours and ten minutes after it started, or until Apple takes the deletion                   |
+| A digest of each phone's push token and each card's name, to count its limits, in memory                                                             | An hour, or a restart                                                                             |
 | Published links, in the share service                                                                                                                | Expiry or revocation                                                                              |
 
 It keeps no relayed content and writes no access log, network address or user
@@ -1066,6 +1135,8 @@ told and answers for their data.
 | Anyone on the internet                                                                                                     | Use up an address's codes for a day, which the server's own code gets around; from hundreds of networks at once, end browser sign-ins that are under way and slow down new connections; learn which ways to sign in the service offers, and whether anybody there has a passkey                                                                                                                                                                                                                                                                                                                                                                                         | Learn which addresses are listed, end a code someone is waiting for, or reach a computer                                                                                                                                                                                                                                                                                                                                                                           |
 | Someone with a stolen, unlocked phone                                                                                      | What it could do on each of the person's computers, also from outside the network, and get onto a computer added later; read the names on the account and sign other devices out                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Accept anyone else, sign out a computer that is in, add a way to sign in, or outlast being signed out on one of the computers. With the person's mail too it can start the list over only once no computer on it has a sign-in left                                                                                                                                                                                                                                |
 | Someone at a stolen, unlocked computer                                                                                     | What that computer's window could do on the others; accept further devices, add a passkey, link a provider account of their own and take the others off the list                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Outlast being signed out on another computer, which takes its passkeys along. What it accepted is named there and signed out too. If the others were taken off first, outlast the person starting the list over. Bring back a list everyone was signed out of. A passkey they added stays when the person started over, until they remove it, and can start over in turn. A provider they linked stays until the person unlinks it, and gives a sign-in that waits |
+| Someone who controls the notification service, or its server                                                               | See each phone's push token, the network address and time of each request, and what a card says, a computer's opaque ID included; hold notifications back; send phones that use it fixed words, or cards with words of its own                                                                                                                                                                                                                                                                                                                                                                                                                                          | Read an alert, learn from it whose phone it is, or change what an alert says. Open a computer or a thread, or answer anything there: a notification only opens the app, behind its lock                                                                                                                                                                                                                                                                            |
+| Someone who learns a phone's push token                                                                                    | Have the service show that phone its fixed words, or a card with short words of theirs, within the phone's limits, until the phone's token changes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Send readable alerts, read or end a card a computer started, or reach anything                                                                                                                                                                                                                                                                                                                                                                                     |
 | Another account on the same service                                                                                        | Use its share of the bandwidth, memory and connections                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | See or reach anything of the person's                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | Someone who signs up under many addresses                                                                                  | Take a day's places, so that others go on the waiting list; get accounts that each have a share of the bandwidth, memory and connections                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Learn who is on the service, have it mail one mailbox more than three times a day about signing up, as far as the spellings of one can be told and until a restart, add more people than the day or the service has room for, or see or reach anything of anyone else's                                                                                                                                                                                            |
 | Someone who gets into the panel                                                                                            | See every address on the service, how many apps each has and when they were used, and who waits; let anyone in, sign anyone out, block or delete their account, and open sign-up; add a passkey or authenticator app of their own, which the operator is mailed about, until the server takes them all off                                                                                                                                                                                                                                                                                                                                                              | Sign in as anyone, read a name of a computer, a profile or a relayed connection, reach a computer, or do it without the panel's log saying so. Get to its page from the internet when it is published as described                                                                                                                                                                                                                                                 |
@@ -1254,6 +1325,19 @@ forgets its key at once and says that the service may still list it.
 - A headless host is reached through Connect as the desktop app is. The two run
   the host on different runtimes, so the relayed connection is tested on both.
 - One account sees and reaches nothing of another's.
+- The notification process refuses to start without a push key, answers which
+  phones it sends to, and takes no alert with readable words. A sealed alert
+  opens with the phone's key for that computer and with no other, on the phone's
+  own Swift and Kotlin code too. A second card under one name is refused, an end
+  passes the card's limit, a channel is deleted when its card can be on no phone
+  and at once when no card started on it, and a limit counts one phone however
+  its token is spelt. No answer or log line holds a token, a card's name or
+  anything of a request. A computer never falls back to its own keys, or from
+  them to a service.
+- Live: with the published app's keys on the public service, a computer that
+  holds none notifies an iPhone and an Android phone, the alert shows its own
+  words on the phone, and a card starts, follows the work and ends with Octant
+  closed.
 - In the [loopback recovery test](../../apps/server/src/connect/connectReach.smoke.test.ts),
   a synthetic phone already paired with Studio and Office reads from each over
   pinned TLS. Its Studio key cannot open a relay to Office. Connect stops
@@ -1455,6 +1539,13 @@ required agreements remain open. These examples authorize no service or
 change to [the distribution model](../legal/README.md).
 
 ## Hosted Connect feasibility
+
+The maintainer decided on 2026-12-27 that Ogard Labs runs one public Connect,
+with [phone notifications](#phone-notifications) for the published app. Starting
+it, and what must be in place first, stay separate maintainer actions. The
+notification process alone needs no account and receives what [its
+section](#phone-notifications) says. The rest of this section is about sign-in,
+the directory and the relay, and its questions are still open.
 
 **Revise before implementation.** An optional outbound relay could connect
 isolated networks without either person running a public server. A directory

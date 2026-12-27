@@ -28,10 +28,7 @@ export type NotificationsConfigResult =
 const APPLE_ID = /^[A-Z0-9]{10}$/;
 const APP_ID = /^[A-Za-z0-9][A-Za-z0-9.-]{0,127}$/;
 
-function apple(
-  env: Environment,
-  readFile: (path: string) => string,
-): AppleCredential | undefined {
+function apple(env: Environment, readFile: (path: string) => string): AppleCredential | undefined {
   const privateKey = secret(env, "OCTANT_CONNECT_APPLE_PUSH_KEY", readFile);
   const keyId = value(env, "OCTANT_CONNECT_APPLE_KEY_ID");
   const teamId = value(env, "OCTANT_CONNECT_APPLE_TEAM_ID");

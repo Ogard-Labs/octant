@@ -39,8 +39,14 @@
   The changelog uses the update path and bundled notes.
   Opening Updates reads the desktop's current local update state so the installed
   version and saved preferences appear without requesting the signed feed.
-  One more call exists on any host whose person turned on Phone notifications
-  (off by default, local desktop window only): the host calls Apple's push
+  One more call exists on any host that sends [phone
+  notifications](mobile-maturity.md#phase-c-host-originated-push) (the switch and
+  the way are set in a local desktop window only), and only for a phone whose own
+  person turned them on. Through a [phone notification
+  service](octant-connect.md#phone-notifications) the host calls that address
+  alone: the one its person gave, or the one its version of Octant comes with,
+  which is none in this version. It is never called at start-up. With the
+  person's own keys the host calls Apple's push
   service (`api.push.apple.com`, or `api.sandbox.push.apple.com` when the
   person marked the build as development, and its channel management on
   `api-manage-broadcast.push.apple.com:2196` or
@@ -49,8 +55,8 @@
   `fcm.googleapis.com` directly with the person's own Apple and Firebase
   credentials, kept in the credential store, to deliver checked v2 status
   notifications (and, for a hub with Push sender on, spokes' checked status
-  notifications) to paired phones. No Octant push gateway exists, no other
-  host is contacted, no redirect is followed, ten seconds at most, and every
+  notifications) to paired phones. Neither way contacts another host or
+  stands in for the other, no redirect is followed, ten seconds at most, and every
   free-text field passes the host-side secret check before leaving
   ([Phase C: host-originated push](mobile-maturity.md#phase-c-host-originated-push)).
   [Octant Connect](octant-connect.md) is contacted only at the address the

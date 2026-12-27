@@ -410,7 +410,10 @@ describe("a card", () => {
       [PATHS.cards, { version: 1, card: "guess", token, liveStatus: liveStatus("start") }],
       [PATHS.cardUpdates, { version: 1, card, liveStatus: liveStatus("start") }],
       [PATHS.liveStatus, { version: 1, platform: "ios", token, liveStatus: liveStatus("start") }],
-      [PATHS.liveStatus, { version: 1, platform: "ios", token, liveStatus: { ...update, note: 1 } }],
+      [
+        PATHS.liveStatus,
+        { version: 1, platform: "ios", token, liveStatus: { ...update, note: 1 } },
+      ],
     ] as const) {
       expect(await post(path, body)).toEqual(refusal(400, "malformed"));
     }
@@ -443,9 +446,9 @@ describe("a card", () => {
     const update = { version: 1, liveStatus: liveStatus("update") };
     expect(await post(PATHS.liveStatus, { ...update, platform: "ios", token })).toEqual(accepted);
     expect(at.pushes()[0]?.headers["apns-push-type"]).toBe("liveactivity");
-    expect(
-      await post(PATHS.liveStatus, { ...update, platform: "android", token: "fcm" }),
-    ).toEqual(accepted);
+    expect(await post(PATHS.liveStatus, { ...update, platform: "android", token: "fcm" })).toEqual(
+      accepted,
+    );
     expect(to.sent[0]?.message).toMatchObject({ data: { type: "live-status" } });
   });
 });
