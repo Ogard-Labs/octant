@@ -143,7 +143,7 @@ describe("SyncSettingsSection", () => {
 
   it("turns sync on through the host once a folder is chosen", async () => {
     const chosen = view({
-      store: { kind: "synced-folder", folder: "/Users/henrik/Dropbox" },
+      store: { kind: "synced-folder", folder: "/Users/someone/Dropbox" },
       version: 1,
     });
     const { fake, execute } = client(chosen, () => ({ ...chosen, syncOn: true }));
@@ -270,7 +270,7 @@ describe("SyncSettingsSection", () => {
 
   it("shows the host's Test connection answer once sync is on", async () => {
     const on = view({
-      store: { kind: "synced-folder", folder: "/Users/henrik/Dropbox" },
+      store: { kind: "synced-folder", folder: "/Users/someone/Dropbox" },
       syncOn: true,
       version: 2,
     });
@@ -480,7 +480,7 @@ describe("SyncSettingsSection", () => {
       execute: vi.fn(),
     };
     const ready = view({
-      store: { kind: "synced-folder", folder: "/Users/henrik/Dropbox" },
+      store: { kind: "synced-folder", folder: "/Users/someone/Dropbox" },
       syncOn: true,
       version: 2,
     });
@@ -512,7 +512,7 @@ describe("SyncSettingsSection", () => {
       await userEvent.click(await screen.findByRole("option", { name: option }));
     };
     const folder = view({
-      store: { kind: "synced-folder", folder: "/Users/henrik/Dropbox" },
+      store: { kind: "synced-folder", folder: "/Users/someone/Dropbox" },
       syncOn: true,
       version: 2,
     });
@@ -538,7 +538,7 @@ describe("SyncSettingsSection", () => {
       await pick("Octant Connect");
       expect(await screen.findByText("Through Octant Connect")).toBeVisible();
       expect(screen.queryByText("Syncing")).toBeNull();
-      expect(screen.queryByText("/Users/henrik/Dropbox")).toBeNull();
+      expect(screen.queryByText("/Users/someone/Dropbox")).toBeNull();
       await userEvent.click(
         await screen.findByRole("switch", { name: "Sync artifacts through Octant Connect" }),
       );
