@@ -43,7 +43,7 @@ export interface AdminAnswer {
 export async function missingFiles({ library }: ConnectStore): Promise<string> {
   let lost = 0;
   for (const accountId of await library.accountsAnywhere()) {
-    lost += await library.compareWithDisk(accountId);
+    lost += await library.forgetLost(accountId);
   }
   return lost === 0
     ? ""

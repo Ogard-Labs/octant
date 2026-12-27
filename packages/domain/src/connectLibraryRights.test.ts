@@ -147,4 +147,27 @@ describe("a right to rows of a library", () => {
       ]);
     });
   });
+
+  it("is worked out at once, whatever an account put there", () => {
+    const names = Array.from({ length: 290 }, (_, at) => String(at));
+    const lists = ["one", "two", "three", "four"].map((id) =>
+      listOf(id, ...names.map((name): In => [`${id}-${name}`, `m${name}`])),
+    );
+    const entries = lists.flatMap(({ computers }) => [...computers.keys()]);
+    const codes = Array.from({ length: 20 }, (_, at) => `code-${String(at)}`);
+    const all = Object.fromEntries(codes.map((code) => [code, 1]));
+    const rows = Array.from({ length: 1_000 }, (_, at) => {
+      const gives = entries.filter((_entry, each) => (each * 7 + at) % 130 === 0);
+      return rowOf(`row-${String(at)}`, entries[at] ?? "", {
+        gives: Object.fromEntries(gives.map((entry) => [entry, 1])),
+        codesMade: all,
+        codesGiven: all,
+        ...(at < 980 ? {} : { begunWith: { code: `code-${String(at - 980)}`, at } }),
+      });
+    });
+    const began = performance.now();
+    expect(rights(lists, rows, entries[999] ?? "")).toHaveLength(1_000);
+    // It takes a few hundredths of a second. Asked for each computer and code by itself, half a minute.
+    expect(performance.now() - began).toBeLessThan(3_000);
+  });
 });

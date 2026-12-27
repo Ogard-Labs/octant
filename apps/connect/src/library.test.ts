@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { chmodSync, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -200,11 +201,23 @@ async function two() {
   return { library, one, other, list, row };
 }
 
-const filesOnDisk = (row: string): ReadonlyArray<string> => {
+const folderOf = (row: string): string | undefined => {
   const root = join(folder, "library");
   const account = readdirSync(root).find((each) => existsSync(join(root, each, row)));
-  return account === undefined ? [] : readdirSync(join(root, account, row)).sort();
+  return account === undefined ? undefined : join(root, account, row);
 };
+const namesOnDisk = (row: string): ReadonlyArray<string> => {
+  const at = folderOf(row);
+  return at === undefined ? [] : readdirSync(at).sort();
+};
+/** Each begins with the place it is for. */
+const filesOnDisk = (row: string) => namesOnDisk(row).map((name) => name.split("-")[0]);
+
+/** Ends a row by name, which may be one that is not here. */
+const ends = (library: Library, who: Computer, list: List, rows: ReadonlyArray<string>) =>
+  library.end(signedIn(who), rowsAreOver(list.standing(who), rows, now));
+const rowNames = (count: number): ReadonlyArray<string> =>
+  Array.from({ length: count }, () => randomUUID());
 
 describe("a row", () => {
   test("takes its computer's files in order and gives them to every computer that is in", async () => {
@@ -309,7 +322,8 @@ describe("who is asked from", () => {
     expect(await read(library, stranger, row.row)).toBe("not-found");
     expect(library.list(signedIn(stranger), list.id)).toMatchObject({ kind: "not-found" });
     expect(library.list(signedIn(stranger), theirs.id)).toMatchObject({ status: "ok" });
-    expect(await send(library, stranger, row, 3, lockedFile(), "change")).toBe("not-allowed");
+    // To them that name is one of their own that never began.
+    expect(await send(library, stranger, row, 3, lockedFile(), "change")).toBe("not-next");
   });
 
   test("somebody who starts the list over sees the rows and can do nothing with them", async () => {
@@ -366,6 +380,58 @@ describe("the space", () => {
     expect(await send(library, one, row, 5, lockedFile(), "note")).toBe("done");
   });
 
+  test("one computer cannot use up what the others need, also not by what it hands back or whom it lets in", async () => {
+    const { library, list, one, other, row } = await two();
+    theStore().library.setRules({ eachBytes: 0 });
+    const large = lockedFile(7 * 1024 * 1024);
+    // It has a right to the other one's row, and hands back what never was there.
+    expect(await send(library, other, row, 10, large, "note")).toBe("done");
+    expect(await send(library, other, row, 11, large, "note")).toBe("done");
+    expect(await send(library, other, row, 12, large, "note")).toBe("full");
+    for (let more = 1; more <= 9; more += 1) {
+      const accomplice = computer();
+      list.accept(other, accomplice);
+      const own = list.row(accomplice);
+      expect(await send(library, accomplice, own, 1, own.keys(1))).toBe("done");
+      const fits = more < 9 ? "done" : "full";
+      expect(await send(library, accomplice, own, 2, large, "note")).toBe(fits);
+      expect(await send(library, accomplice, own, 3, large, "note")).toBe(fits);
+    }
+    expect(await send(library, one, row, 3, large, "note")).toBe("done");
+    expect(await send(library, one, row, 4, row.keys(4))).toBe("done");
+  });
+
+  test("a computer begins only so many rows", async () => {
+    const { library, list, other } = await two();
+    for (let statement = 1; statement <= 50; statement += 1) {
+      const row = list.row(other, statement);
+      expect(await send(library, other, row, 1, row.keys(1))).toBe("done");
+    }
+    const more = list.row(other, 51);
+    expect(await send(library, other, more, 1, more.keys(1))).toBe("full");
+    // Ending them all does not give it more.
+    const rows = stateOf(library, other).rows.map(({ row }) => row);
+    expect(await ends(library, other, list, rows)).toEqual({ status: "done" });
+    expect(await send(library, other, more, 1, more.keys(1))).toBe("full");
+  });
+
+  test("somebody hands back no file far past the newest", async () => {
+    const { library, other, row } = await two();
+    expect(await send(library, other, row, 10_003, lockedFile(), "change")).toBe("not-next");
+    expect(await send(library, other, row, 10_002, lockedFile(), "change")).toBe("done");
+  });
+
+  test("leaves the disk to everything else here when it is nearly full", async () => {
+    const { library, one, row } = await two();
+    const { disk } = theStore().library;
+    const free = (bytes: number) => Object.assign(disk, { free: () => bytes });
+    free(1024 * 1024 * 1024);
+    expect(await send(library, one, row, 3, lockedFile(), "change")).toBe("full");
+    expect(await send(library, one, row, 3, lockedFile(), "note")).toBe("done");
+    free(256 * 1024 * 1024);
+    expect(await send(library, one, row, 4, row.keys(4))).toBe("full");
+  });
+
   test("turned off, it takes no new versions, and nothing at all where it never was on", async () => {
     const { library, one, row } = await two();
     theStore().library.setRules({ takes: false });
@@ -384,15 +450,14 @@ describe("the space", () => {
     expect(await send(library, one, row, 4, lockedFile(4096), "note")).toBe("done");
     const { accountId } = signedIn(one);
     const { space, needed } = theStore().library;
-    const before = [
-      space.call(theStore().library, accountId),
-      needed.call(theStore().library, accountId, "none"),
-    ];
-    expect(before[0]).toMatchObject({ files: 3, places: 3 });
+    const before = space.call(theStore().library, accountId);
+    expect(before).toMatchObject({ files: 3, places: 3 });
+    const [own] = [...needed.call(theStore().library, accountId).values()];
+    expect(own).toMatchObject({ files: 2 });
     expect(stateOf(library, one).rows).toMatchObject([{ newest: 4, empty: 1 }]);
     // Nothing is lost, so looking the disk over changes nothing.
     await library.lookOver();
-    expect(theStore().library.space(accountId)).toEqual(before[0] as never);
+    expect(theStore().library.space(accountId)).toEqual(before);
   });
 });
 
@@ -447,6 +512,48 @@ describe("rows that are over", () => {
     expect(await send(library, one, next, 1, next.keys(1))).toBe("done");
   });
 
+  test("one account says nothing about the rows of another", async () => {
+    const { library, list, one, row } = await two();
+    const stranger = computer("other@example.com");
+    const theirs = new List(stranger);
+    const next = list.row(one, 2);
+    expect(await ends(library, stranger, theirs, [next.row, row.row])).toEqual({ status: "done" });
+    expect(await send(library, one, next, 1, next.keys(1))).toBe("done");
+    expect(await send(library, one, row, 3, lockedFile(), "change")).toBe("done");
+    // A name that somebody else has here already is as good as any other.
+    const same = theirs.row(stranger);
+    expect(await send(library, stranger, same, 1, same.keys(1))).toBe("done");
+    expect(await ends(library, one, list, [same.row])).toEqual({ status: "done" });
+    expect(stateOf(library, stranger).rows).toHaveLength(1);
+    expect(kinds(await read(library, stranger, same.row))).toEqual(["keys 1", "end 1"]);
+  });
+
+  test("an account says only so much of rows that are not here", async () => {
+    const { library, list, one, row } = await two();
+    const twice = [row.row, row.row];
+    expect(await ends(library, one, list, twice)).toMatchObject({ kind: "invalid" });
+    const old = rowNames(999);
+    expect(await ends(library, one, list, old)).toEqual({ status: "done" });
+    const { accountId } = signedIn(one);
+    const { bytes } = theStore().library.spaceOfOver(accountId);
+    expect(bytes).toBeLessThan(100_000);
+    // One that is over already is not kept again.
+    expect(await ends(library, one, list, old)).toEqual({ status: "done" });
+    expect(theStore().library.spaceOfOver(accountId)).toEqual({ bytes, rows: 999 });
+    let said: Awaited<ReturnType<typeof ends>> = { status: "done" };
+    let times = 0;
+    for (; said.status === "done" && times < 50; times += 1) {
+      now += 1;
+      said = await ends(library, one, list, [...old, ...rowNames(1)]);
+    }
+    expect(said).toMatchObject({ kind: "too-many" });
+    expect(times).toBeLessThan(20);
+    expect(theStore().library.spaceOfOver(accountId).bytes).toBeLessThanOrEqual(1024 * 1024);
+    // What is here can still be deleted.
+    expect(await ends(library, one, list, [row.row])).toEqual({ status: "done" });
+    expect(stateOf(library, one).rows).toEqual([]);
+  });
+
   test("nothing counts that a computer signed before another took it off", async () => {
     const { library, list, one, other, row } = await two();
     const said = rowsAreOver(list.standing(other), [row.row], now);
@@ -495,6 +602,33 @@ describe("everything, ordered without a computer", () => {
   });
 });
 
+describe("two things at once", () => {
+  test("a file that comes as its row goes is over, and does not bring it back", async () => {
+    const { library, list, one, row } = await two();
+    const asks = signedIn(computer());
+    expect(library.order(asks, "server")).toMatchObject({ isNew: true });
+    now += LIBRARY_ORDER_MS;
+    const { disk } = theStore().library;
+    const write = disk.write.bind(disk);
+    let sweeps: Promise<void> | undefined;
+    // It is due right after the file's bytes came to the disk.
+    Object.assign(disk, {
+      write: async (...given: Parameters<typeof write>) => {
+        const name = await write(...given);
+        sweeps = library.sweep();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return name;
+      },
+    });
+    expect(await send(library, one, row, 3, lockedFile(), "change")).toBe("done");
+    await sweeps;
+    expect(stateOf(library, one).rows).toEqual([]);
+    expect(filesOnDisk(row.row)).toEqual([]);
+    expect(await send(library, one, row, 4, lockedFile(), "change")).toBe("over");
+    expect(list.id).not.toBe("");
+  });
+});
+
 describe("a recovery code", () => {
   test("gives a right to what it opens, and none once another was made", async () => {
     const library = open();
@@ -534,17 +668,56 @@ describe("a recovery code", () => {
 describe("the disk", () => {
   test("a lost file is an empty place that its computer fills again, and what nobody names goes", async () => {
     const { library, one, other, row } = await two();
-    const { accountId } = signedIn(one);
-    const path = join(folder, "library", accountId, row.row);
-    rmSync(join(path, "2"));
+    const path = folderOf(row.row) ?? "";
+    rmSync(join(path, namesOnDisk(row.row)[1] ?? ""));
     writeFileSync(join(path, "left.part"), "halfway");
-    writeFileSync(join(path, "9"), "nobody knows this one");
+    writeFileSync(join(path, "9-0"), "nobody knows this one");
     expect(kinds(await read(library, other, row.row))).toEqual(["keys 1", "end 2"]);
+    // It came just now, so it may be a backup that somebody is putting back.
     await library.lookOver();
+    expect(filesOnDisk(row.row)).toEqual(["1", "9", "left.part"]);
+    await library.lookOver(0);
     expect(filesOnDisk(row.row)).toEqual(["1"]);
     expect(stateOf(library, one).rows).toMatchObject([{ newest: 1, empty: 0 }]);
     expect(await send(library, one, row, 2, lockedFile(), "change")).toBe("done");
     expect(filesOnDisk(row.row)).toEqual(["1", "2"]);
+  });
+
+  test("never writes to a file twice, so that a backup has what is there", async () => {
+    const { library, one, other, row } = await two();
+    expect(await send(library, other, row, 3, lockedFile(), "change")).toBe("done");
+    const [, , handedBack = ""] = namesOnDisk(row.row);
+    expect(await send(library, one, row, 3, lockedFile(), "change")).toBe("done");
+    const [, , own = ""] = namesOnDisk(row.row);
+    expect(own).not.toBe(handedBack);
+    rmSync(join(folderOf(row.row) ?? "", own));
+    expect(await send(library, one, row, 3, lockedFile(), "change")).toBe("done");
+    expect(namesOnDisk(row.row)).toHaveLength(3);
+    expect(namesOnDisk(row.row)).not.toContain(own);
+  });
+
+  test("that does not answer has not lost anything", async () => {
+    const { library, one, row } = await two();
+    const path = folderOf(row.row) ?? "";
+    chmodSync(path, 0o000);
+    try {
+      expect(await library.lookOver().catch(() => "failed")).toBe("failed");
+      // The next thing that is asked does not wait for ever.
+      expect(stateOf(library, one).rows).toMatchObject([{ newest: 2, empty: 0 }]);
+    } finally {
+      chmodSync(path, 0o700);
+    }
+    await library.lookOver();
+    expect(kinds(await read(library, one, row.row))).toEqual(["keys 1", "locked 2", "end 2"]);
+  });
+
+  test("keeps nothing of an account that is deleted while a file is on its way", async () => {
+    const { library, one, row } = await two();
+    const adds = send(library, one, row, 3, lockedFile(), "change");
+    await Promise.resolve();
+    expect(theStore().deleteAccount(ME)).toBe(true);
+    expect(await adds).toBe("not-allowed");
+    expect(readdirSync(join(folder, "library"))).toEqual([]);
   });
 
   test("deleting the account takes its files along", async () => {

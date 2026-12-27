@@ -634,10 +634,13 @@ more than 20 rows began with a code, no code gives a right there.
 - **1 GB for each account and 10 GB for all of them together** to begin with, which the
   operator can change. 1 GB is about 25,000 versions of a 40 KB page. An account has at
   most 200,000 files at once, a million places that ever had one, and 1,000 rows. A
-  computer begins at most 50 rows for each time that it was let in.
+  computer begins at most 50 rows for each time that it was let in. Rows that are over
+  leave their names. Of rows that the service does not have, an account may say 1 MB and
+  10,000 names, so that a restore is told of them and nobody fills the service with them.
 - **When it is full**, new versions wait on the computer, and Settings says so. Nothing
   old is dropped to make room. Key files and notes still fit, up to 16 MB and 5,000
-  files from each computer and 128 MB and 40,000 for the account. The service keeps 1 GB
+  files that each computer sent, in whichever row, and 128 MB and 40,000 from it and all
+  that were let in before it. The service keeps 1 GB
   of its disk free for them and for everything else it does.
 - **[The panel](octant-connect.md#the-panel)** shows how much each account and the whole
   service uses. It cannot open, change or list files.
@@ -646,15 +649,20 @@ more than 20 rows began with a code, no code gives a right there.
   finding out who has a right to what, which grows with what its own computers put
   there. A request that comes too soon is told how long to wait.
 - **Who sends is known before anything is read.** The request is signed over the digest
-  of what follows, and the service reads no more than was announced.
+  of what follows, and the service reads no more than was announced. Nothing is spent of
+  an account's share for a sign-in that is not in.
+- **A row's name is its account's own.** Nothing that one account says of a name has a
+  bearing on another's.
 
 _Rationale, an end to what key files may take:_ a stolen computer that is still in could
-otherwise fill the disk for everybody. Each computer has a part of its own, so it cannot
-use up what the others need to take it off.
+otherwise fill the disk for everybody. Each computer has a part of its own, and what came
+in after it does not count against it. So a stolen one cannot use up what the others need
+to take it off, not even with the help of those that it lets in itself.
 
 ### Backup and restore
 
-- A file never changes, so a backup copies it once and names it again in each later one.
+- A file never changes, and one that takes its place has another name, so a backup copies
+  it once and names it again in each later one.
   What the service knows of each is copied every time.
 - What was deleted leaves the backups on the server after 14 days, unless the operator
   sets another time. Copies kept elsewhere last as long as the operator keeps them, and
@@ -663,7 +671,9 @@ use up what the others need to take it off.
   what was deleted since: a file that was dropped is not put back, and a row that is
   over stays over.
 - The service looks its disk over once a day. A place whose file is lost there counts as
-  empty from then on, so that a computer hands it back.
+  empty from then on, so that a computer hands it back. A disk that does not answer has
+  lost nothing. What the service does not know of goes, unless it came within the hour,
+  since it may be a backup that is being put back.
 - **After a restore** the service has less than the computers. Each sends what is
   missing from its own row before anything new, and what is missing from a row whose
   computer has not come within a day. A locked file is locked anew, and the digests

@@ -27,12 +27,14 @@ const MIB = 1024 * 1024;
 const MOST_KEY_FILE_BYTES = 2 * MIB;
 /** The longest list of files to drop, with room for its numbers. */
 const MOST_ASKED_BYTES = MIB;
-/** What is being sent or read at once, for one account and for everyone. */
-const ROOM = { account: 16 * MIB, all: 128 * MIB } as const;
+/** What is being sent or read at once, for one account and for everyone. The largest file fits. */
+const ROOM = { account: 10 * MIB, all: 160 * MIB } as const;
 /** What one answer with files holds in memory at most. */
 const ANSWER_ROOM = MIB;
 /** As many as a first upload of a large library sends, one after another. */
 const REQUESTS = { windowMs: 60_000, limit: 1_800, capacity: 10_000 } as const;
+/** Asking for everything to go, or not after all, is open to a sign-in that nobody accepted. */
+const ORDERS = { windowMs: 60_000, limit: 10, capacity: 10_000 } as const;
 /** How long a body may take: this, and as long as it takes at 32 KB a second. */
 const BODY_MS = 15_000;
 const BODY_BYTES_PER_MS = 32;
@@ -87,6 +89,7 @@ export class LibraryApi {
   readonly #clock: Clock;
   readonly #room = new Room();
   readonly #asked: WindowCounter;
+  readonly #ordered: WindowCounter;
 
   constructor(options: {
     readonly library: Library;
@@ -105,6 +108,7 @@ export class LibraryApi {
     this.#network = options.network;
     this.#clock = options.clock;
     this.#asked = new WindowCounter({ clock: options.clock, ...REQUESTS });
+    this.#ordered = new WindowCounter({ clock: options.clock, ...ORDERS });
   }
 
   /** Undefined when no route here has that path. */
@@ -191,27 +195,32 @@ export class LibraryApi {
       case `POST ${CONNECT_LIBRARY_ROUTES.drop}`: {
         const entry = this.#signedBy(request, url, client);
         exactly(url, []);
+        const effort = allowed(this.#library.mayAsk(entry));
         const asked = await this.#read(request, entry, decodeConnectLibraryDropRequest);
-        await this.#relay.spend(entry.accountId, this.#library.effort(entry.accountId));
+        await this.#relay.spend(entry.accountId, effort);
         return this.#answer(entry, await this.#library.drop(entry, asked));
       }
 
       case `POST ${CONNECT_LIBRARY_ROUTES.over}`: {
         const entry = this.#signedBy(request, url, client);
         exactly(url, []);
+        const effort = allowed(this.#library.mayAsk(entry));
         const said = await this.#read(request, entry, decodeConnectLibraryOver);
-        await this.#relay.spend(entry.accountId, this.#library.effort(entry.accountId));
+        await this.#relay.spend(entry.accountId, effort);
         return this.#answer(entry, await this.#library.end(entry, said));
       }
 
       case `POST ${CONNECT_LIBRARY_ROUTES.order}`: {
         const entry = this.#signedBy(request, url, client);
         exactly(url, []);
+        this.#takeOrder(entry);
+        const proof = this.#signIn.proofOf(entry.entryId);
+        const effort = allowed(this.#library.mayOrder(entry, proof));
         await this.#read(request, entry, (value) => {
           if (Object.keys(value as object).length > 0) throw new Error("Nothing is asked with it.");
         });
-        await this.#relay.spend(entry.accountId, this.#library.effort(entry.accountId));
-        const ordered = this.#library.order(entry, this.#signIn.proofOf(entry.entryId));
+        await this.#relay.spend(entry.accountId, effort);
+        const ordered = this.#library.order(entry, proof);
         if (ordered.status === "refused") throw new Refused(ordered.kind);
         if (ordered.isNew) {
           const mail = { to: entry.email, address, at: this.#clock(), goesAt: ordered.at };
@@ -223,7 +232,8 @@ export class LibraryApi {
       case `DELETE ${CONNECT_LIBRARY_ROUTES.order}`: {
         const entry = this.#signedBy(request, url, client);
         exactly(url, []);
-        await this.#relay.spend(entry.accountId, this.#library.effort(entry.accountId));
+        this.#takeOrder(entry);
+        await this.#relay.spend(entry.accountId, allowed(this.#library.mayTakeBackOrder(entry)));
         return this.#answer(entry, this.#library.takeBackOrder(entry));
       }
 
@@ -232,17 +242,22 @@ export class LibraryApi {
     }
   }
 
+  #takeOrder({ entryId }: StoredEntry): void {
+    const wait = this.#ordered.take(entryId);
+    if (wait > 0) throw new Refused("too-many", wait);
+  }
+
   /** Some of these are long, so they count for the account as files do. */
   async #answer(
     { accountId }: StoredEntry,
     said: ConnectLibraryState | ConnectLibraryListCopy | ConnectLibraryAnswer,
   ): Promise<Response> {
     if (said.status === "refused") throw new Refused(said.kind);
-    const response = answer(said);
-    const bytes = (await response.clone().arrayBuffer()).byteLength;
-    await this.#relay.spend(accountId, bytes);
-    this.#relay.count(accountId, bytes);
-    return response;
+    const text = Buffer.from(JSON.stringify(said));
+    await this.#relay.spend(accountId, text.byteLength);
+    this.#relay.count(accountId, text.byteLength);
+    const headers = { ...PRIVATE_HEADERS, "content-type": "application/json" };
+    return new Response(text, { headers });
   }
 
   #takeRoom(accountId: string, bytes: number): () => void {
@@ -327,9 +342,10 @@ export class LibraryApi {
     { accountId }: StoredEntry,
     length: number,
   ): Promise<{ readonly bytes: Uint8Array; readonly giveBack: () => void }> {
+    // Whoever waits for the account's turn holds no room meanwhile.
+    await this.#relay.spend(accountId, length);
     const giveBack = this.#takeRoom(accountId, length);
     try {
-      await this.#relay.spend(accountId, length);
       const bytes = await readBody(request, length, BODY_MS + length / BODY_BYTES_PER_MS);
       if (bytes === undefined) throw new Refused("invalid");
       this.#relay.count(accountId, length);
@@ -342,6 +358,12 @@ export class LibraryApi {
       throw error;
     }
   }
+}
+
+/** What finding out more will take, for whoever may ask at all. */
+function allowed(may: ReturnType<Library["mayAsk"]>): number {
+  if (may.status === "refused") throw new Refused(may.kind);
+  return may.effort;
 }
 
 /** The values of exactly these, in this order, so that a request has one form. */

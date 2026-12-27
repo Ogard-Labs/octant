@@ -31,101 +31,135 @@ interface Facts {
 
 /** The rows that a computer has a right to by this acceptance. */
 export function libraryRightsOf(facts: Facts, entry: string): ReadonlySet<string> {
-  return new Rights(facts).of(entry, Infinity);
+  return new Rights(facts).of([entry], Infinity);
 }
 
+/**
+ * Follows who gave what to whom, in one pass for each question and two for
+ * each code, so what an account has there cannot make it take long.
+ */
 class Rights {
-  readonly #accepted: ReadonlyArray<LibraryAcceptance>;
-  readonly #at: ReadonlyMap<string, number>;
   readonly #rows: ReadonlyArray<LibraryRowFacts>;
   readonly #byEntry = new Map<string, LibraryRowFacts[]>();
-  readonly #givenTo = new Map<string, Array<{ readonly row: LibraryRowFacts; at: number }>>();
-  readonly #found = new Map<string, ReadonlySet<string>>();
+  /** Whoever gave this one its keys, and when. */
+  readonly #giversOf = new Map<string, Array<{ readonly giver: string; readonly at: number }>>();
+  /** The time that the same computer was in before this, and after it, where nobody took it off. */
+  readonly #before = new Map<string, string>();
+  readonly #after = new Map<string, string>();
+  /** Those of a computer that another took off some time before. */
+  readonly #wasTakenOff = new Set<string>();
+  readonly #opened = new Map<LibraryRowFacts, ReadonlySet<string>>();
 
   constructor({ lists, rows }: Facts) {
-    this.#accepted = lists.flatMap(({ computers }) => [...computers.values()]);
-    this.#at = new Map(this.#accepted.map(({ entry }, at) => [entry, at]));
     this.#rows = rows;
+    const last = new Map<string, LibraryAcceptance>();
+    for (const accepted of lists.flatMap(({ computers }) => [...computers.values()])) {
+      const { entry, member } = accepted;
+      const earlier = last.get(member);
+      last.set(member, accepted);
+      if (earlier === undefined) continue;
+      const { entry: its, off } = earlier;
+      const isTakenOff = off !== undefined && off.by !== its;
+      if (isTakenOff || this.#wasTakenOff.has(its)) this.#wasTakenOff.add(entry);
+      if (isTakenOff) continue;
+      this.#before.set(entry, its);
+      this.#after.set(its, entry);
+    }
     for (const row of rows) {
       const own = this.#byEntry.get(row.entry);
       if (own === undefined) this.#byEntry.set(row.entry, [row]);
       else own.push(row);
       for (const [entry, at] of row.gives) {
-        const given = this.#givenTo.get(entry);
-        if (given === undefined) this.#givenTo.set(entry, [{ row, at }]);
-        else given.push({ row, at });
+        const givers = this.#giversOf.get(entry);
+        if (givers === undefined) this.#giversOf.set(entry, [{ giver: row.entry, at }]);
+        else givers.push({ giver: row.entry, at });
       }
     }
   }
 
-  /** By what had come before `until`. A code is asked about by less and less, so this ends. */
-  of(entry: string, until: number): ReadonlySet<string> {
-    const known = `${entry} ${String(until)}`;
-    const had = this.#found.get(known);
-    if (had !== undefined) return had;
+  /** What any of these has a right to, by what had come before `until`. */
+  of(entries: ReadonlyArray<string>, until: number): ReadonlySet<string> {
     const rights = new Set<string>();
-    const seen = new Set<string>();
-    const next = [entry];
-    for (let each = next.pop(); each !== undefined; each = next.pop()) {
-      if (seen.has(each)) continue;
-      seen.add(each);
-      const { acceptances, wasTakenOff } = this.#sameComputer(each);
-      next.push(...acceptances);
-      for (const { begunWith, row } of this.#byEntry.get(each) ?? []) {
-        rights.add(row);
-        // Whoever has a computer that was taken off may have found the code too.
-        if (begunWith === undefined || begunWith.at >= until || wasTakenOff) continue;
-        for (const opened of this.#openedBy(begunWith.code, begunWith.at)) rights.add(opened);
-      }
-      for (const { at, row } of this.#givenTo.get(each) ?? []) {
-        if (at >= until) continue;
+    for (const each of reachedFrom(entries, (entry) => this.#leadsTo(entry, until))) {
+      for (const row of this.#byEntry.get(each) ?? []) {
         rights.add(row.row);
-        next.push(row.entry);
+        for (const opened of this.#openedBy(row, until)) rights.add(opened);
       }
     }
-    this.#found.set(known, rights);
     return rights;
   }
 
-  /** The other times that this computer was in, back to where another took it off. */
-  #sameComputer(entry: string): {
-    readonly acceptances: ReadonlyArray<string>;
-    readonly wasTakenOff: boolean;
-  } {
-    const at = this.#at.get(entry);
-    const member = at === undefined ? undefined : this.#accepted[at]?.member;
-    const acceptances: string[] = [];
-    for (let before = (at ?? 0) - 1; before >= 0; before -= 1) {
-      const earlier = this.#accepted[before];
-      if (earlier === undefined || earlier.member !== member) continue;
-      const { entry: its, off } = earlier;
-      if (off !== undefined && off.by !== its) return { acceptances, wasTakenOff: true };
-      acceptances.push(its);
+  *#leadsTo(entry: string, until: number): Iterable<string> {
+    const before = this.#before.get(entry);
+    if (before !== undefined) yield before;
+    for (const { at, giver } of this.#giversOf.get(entry) ?? []) if (at < until) yield giver;
+  }
+
+  /** The same asked the other way round: whoever has a right to one of these rows. */
+  #withRightTo(rows: ReadonlySet<string>, until: number): ReadonlySet<string> {
+    const first = this.#rows.filter((row) => {
+      if (rows.has(row.row)) return true;
+      return [...this.#openedBy(row, until)].some((opened) => rows.has(opened));
+    });
+    return reachedFrom(
+      first.map(({ entry }) => entry),
+      (entry) => this.#leadsFrom(entry, until),
+    );
+  }
+
+  *#leadsFrom(entry: string, until: number): Iterable<string> {
+    const after = this.#after.get(entry);
+    if (after !== undefined) yield after;
+    for (const { gives } of this.#byEntry.get(entry) ?? []) {
+      for (const [given, at] of gives) if (at < until) yield given;
     }
-    return { acceptances, wasTakenOff: false };
   }
 
   /**
-   * What a recovery code opened when it signed: the rows of the computer that
-   * made it, and of each that sealed its keys to it and has a right to the row
-   * it was made in. Anybody can write a code's name, so nobody else's word
-   * counts, neither to open more nor to end it.
+   * What the recovery code opened that a row began with: the rows of the
+   * computer that made it, and of each that sealed its keys to it and has a
+   * right to the row it was made in. Anybody can write a code's name, so
+   * nobody else's word counts, neither to open more nor to end it.
    */
-  #openedBy(code: string, at: number): ReadonlySet<string> {
-    const made = this.#rows.filter(({ codesMade }) => (codesMade.get(code) ?? Infinity) < at);
-    const mayReach = (entry: string) => {
-      const rights = this.of(entry, at);
-      return made.some(({ row }) => rights.has(row));
-    };
-    const isEnded = this.#rows.some(
-      ({ codesEnded, entry }) => (codesEnded.get(code) ?? Infinity) < at && mayReach(entry),
-    );
-    const opened = new Set<string>();
-    if (made.length === 0 || isEnded) return opened;
-    for (const { codesGiven, entry } of this.#rows) {
-      if ((codesGiven.get(code) ?? Infinity) >= at || !mayReach(entry)) continue;
-      for (const row of this.of(entry, at)) opened.add(row);
+  #openedBy(row: LibraryRowFacts, until: number): ReadonlySet<string> {
+    const { begunWith, entry } = row;
+    // Whoever has a computer that was taken off may have found the code too.
+    if (begunWith === undefined || begunWith.at >= until || this.#wasTakenOff.has(entry)) {
+      return NOTHING;
     }
+    const known = this.#opened.get(row);
+    if (known !== undefined) return known;
+    // Only by what had come before it was used, so this asks about less and less, and ends.
+    const { at, code } = begunWith;
+    const isBefore = (when: number | undefined) => when !== undefined && when < at;
+    const made = this.#rows.filter(({ codesMade }) => isBefore(codesMade.get(code)));
+    let opened = NOTHING;
+    if (made.length > 0) {
+      const heard = this.#withRightTo(new Set(made.map((each) => each.row)), at);
+      const saying = this.#rows.filter((each) => heard.has(each.entry));
+      const isEnded = saying.some(({ codesEnded }) => isBefore(codesEnded.get(code)));
+      const givers = saying.filter(({ codesGiven }) => isBefore(codesGiven.get(code)));
+      if (!isEnded) {
+        opened = this.of(
+          givers.map((giver) => giver.entry),
+          at,
+        );
+      }
+    }
+    this.#opened.set(row, opened);
     return opened;
   }
+}
+
+const NOTHING: ReadonlySet<string> = new Set();
+
+/** These and all that they lead to, each once. */
+function reachedFrom(
+  first: ReadonlyArray<string>,
+  leadsTo: (each: string) => Iterable<string>,
+): ReadonlySet<string> {
+  // A set is gone through in the order that things came in, also those that come meanwhile.
+  const reached = new Set(first);
+  for (const each of reached) for (const next of leadsTo(each)) reached.add(next);
+  return reached;
 }

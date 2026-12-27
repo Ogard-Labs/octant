@@ -28,6 +28,7 @@ import { LIBRARY_KEY_FILE_CRYPTO } from "./libraryKeys.ts";
 import type {
   LibraryFact,
   LibraryRecords,
+  LibraryRowAt,
   StoredLibraryFile,
   StoredLibraryRow,
 } from "./libraryRecords.ts";
@@ -46,8 +47,8 @@ const NEEDED_OF_ALL = { bytes: 128 * MIB, files: 40_000 } as const;
 /** Rows that a computer begins in the time that it is in once. It takes a restore or a deletion to begin another. */
 const ROWS_PER_ACCEPTANCE = 50;
 const ROWS_PER_ACCOUNT = 1_000;
-/** Rows that are over and never were here, as somebody says after a restore. */
-const MOST_OVER = 10_000;
+/** What an account may say of rows that are over and are not here, as somebody does after a restore. */
+const MOST_SAID = { rows: 10_000, bytes: MIB } as const;
 /** How far past the newest file somebody may hand back one, where those between are lost for good. */
 const HANDED_BACK_AHEAD = 10_000;
 /** What stays free on the disk for all else here, and a part of it that only key files and notes use. */
@@ -57,7 +58,8 @@ const DISK_LAST = 256 * MIB;
 const ANSWER_BYTES = 8 * MIB;
 const ANSWER_FILES = 2_000;
 const PIECE_BYTES = 256 * 1024;
-const REMOVED_AT_ONCE = 32;
+/** How long what nobody names stays on the disk, as it may be a backup on its way back. */
+const UNNAMED_MS = 60 * 60 * 1000;
 export const LIBRARY_ORDER_MS = 7 * 24 * 60 * 60 * 1000;
 /** The eight characters that every locked file starts with. */
 const LOCKED_MARK = Buffer.from("octlib/1", "ascii");
@@ -65,6 +67,8 @@ const LOCKED_MARK = Buffer.from("octlib/1", "ascii");
 type Refused = { readonly status: "refused"; readonly kind: ConnectRefusalKind };
 type NotTaken = { readonly status: "not-taken"; readonly why: ConnectLibraryNotTakenWhy };
 type Done = { readonly status: "done" };
+/** What finding out more will take, as if so many bytes had been sent. */
+type May = { readonly status: "may"; readonly effort: number };
 const DONE: Done = { status: "done" };
 const refused = (kind: ConnectRefusalKind): Refused => ({ status: "refused", kind });
 const notTaken = (why: ConnectLibraryNotTakenWhy): NotTaken => ({ status: "not-taken", why });
@@ -123,6 +127,13 @@ export class Library {
 
   // Who asks.
 
+  /** Whether it is in, which is asked before an account's share is spent on anything it asks. */
+  mayAsk(asking: StoredEntry): May | Refused {
+    return this.#asker(asking) === undefined
+      ? refused("not-allowed")
+      : { status: "may", effort: this.#effort(asking.accountId) };
+  }
+
   #asker({ accountId, memberKey }: StoredEntry): Asker | undefined {
     const stands = this.#store.standingCircle(accountId);
     if (memberKey === undefined || stands === undefined) return undefined;
@@ -151,7 +162,7 @@ export class Library {
    * had been sent. It grows with what an account's own computers put there, so
    * it slows that account and nobody else.
    */
-  effort(accountId: string): number {
+  #effort(accountId: string): number {
     const facts = this.#records.countFacts(accountId);
     return this.#store.circlesLength(accountId) * 16 + facts * 1024;
   }
@@ -199,16 +210,16 @@ export class Library {
   ): { readonly status: "ok"; readonly pieces: AsyncGenerator<Uint8Array> } | Refused {
     const asker = this.#asker(asking);
     if (asker === undefined) return refused("not-allowed");
-    const held = this.#records.row(row);
-    if (held === undefined || held.accountId !== asker.accountId) return refused("not-found");
+    const held = this.#records.row({ accountId: asker.accountId, row });
+    if (held === undefined) return refused("not-found");
     return { status: "ok", pieces: this.#pieces(held, after) };
   }
 
-  async *#pieces({ accountId, row }: StoredLibraryRow, after: number): AsyncGenerator<Uint8Array> {
+  async *#pieces(row: LibraryRowAt, after: number): AsyncGenerator<Uint8Array> {
     let sent = 0;
     let last = after;
     const found = this.#records.filesAfter(row, after, ANSWER_FILES);
-    for (const { bytes, kind, number } of found) {
+    for (const { bytes, kind, name, number } of found) {
       if (sent > 0 && sent + bytes > ANSWER_BYTES) {
         yield encodeConnectLibraryPartHead("more", last);
         return;
@@ -219,7 +230,7 @@ export class Library {
         yield encodeConnectLibraryPartHead("dropped", number);
         continue;
       }
-      const pieces = this.#records.disk.pieces({ accountId, row, number }, bytes, PIECE_BYTES);
+      const pieces = this.#records.disk.pieces(row, { bytes, name }, PIECE_BYTES);
       let first: IteratorResult<Uint8Array>;
       try {
         first = await pieces.next();
@@ -241,23 +252,22 @@ export class Library {
    * Asked before the bytes come, so that nothing is read that cannot be kept.
    * Answers what checking them will take.
    */
-  mayAdd(
-    asking: StoredEntry,
-    sent: Sent,
-    bytes: number,
-  ): { readonly status: "may"; readonly effort: number } | Refused | NotTaken {
+  mayAdd(asking: StoredEntry, sent: Sent, bytes: number): May | Refused | NotTaken {
     const asker = this.#asker(asking);
     if (asker === undefined) return refused("not-allowed");
     const why = this.#whyNoRoom(asker, sent, bytes);
     if (why !== undefined) return why;
-    const isSimple = sent.kind !== "keys" && this.#records.row(sent.row)?.entry === asker.own.entry;
-    const effort = isSimple ? 0 : this.effort(asker.accountId);
+    const { accountId, own } = asker;
+    const held = this.#records.row({ accountId, row: sent.row });
+    const isSimple = sent.kind !== "keys" && held?.entry === own.entry;
+    const effort = isSimple ? 0 : this.#effort(accountId);
     // A key file is read as JSON, checked against its form, and its signatures too.
     return { status: "may", effort: effort + (sent.kind === "keys" ? bytes * 10 : 0) };
   }
 
-  #whyNoRoom({ accountId, own }: Asker, { kind, row }: Sent, bytes: number): NotTaken | undefined {
-    if (this.#records.isOver(row)) return notTaken("over");
+  #whyNoRoom(asker: Asker, { kind, row }: Sent, bytes: number): NotTaken | undefined {
+    const { accountId } = asker;
+    if (this.#records.isOver({ accountId, row })) return notTaken("over");
     const { allBytes, eachBytes, takes } = this.#records.rules();
     const space = this.#records.space(accountId);
     // Where it was never offered, nothing is begun.
@@ -271,13 +281,37 @@ export class Library {
       free >= DISK_KEPT_FREE;
     if (fits) return undefined;
     if (kind === "change") return notTaken("full");
-    const { all, own: ofOwn } = this.#records.needed(accountId, own.entry);
+    const { own, upToIt } = this.#needed(asker);
     const isLeft =
-      ofOwn.bytes + bytes <= NEEDED_OF_ONE.bytes &&
-      ofOwn.files < NEEDED_OF_ONE.files &&
-      all.bytes + bytes <= NEEDED_OF_ALL.bytes &&
-      all.files < NEEDED_OF_ALL.files;
+      own.bytes + bytes <= NEEDED_OF_ONE.bytes &&
+      own.files < NEEDED_OF_ONE.files &&
+      upToIt.bytes + bytes <= NEEDED_OF_ALL.bytes &&
+      upToIt.files < NEEDED_OF_ALL.files;
     return isLeft ? undefined : notTaken("full");
+  }
+
+  /**
+   * What the key files and notes take that this computer sent, and those of all
+   * that were let in up to it. Whoever came after it does not count against it,
+   * so a stolen computer cannot let others in to use up what is left for it.
+   */
+  #needed({ accountId, list, own }: Asker) {
+    const later = this.#store.circlesAfter(accountId, list.id);
+    const entries = [...list.computers.keys()];
+    const after = new Set([
+      ...entries.slice(entries.indexOf(own.entry) + 1),
+      ...this.#lists(accountId).flatMap(({ computers, id }) =>
+        later.has(id) ? [...computers.keys()] : [],
+      ),
+    ]);
+    const all = this.#records.needed(accountId);
+    const upToIt = { bytes: 0, files: 0 };
+    for (const [entry, { bytes, files }] of all) {
+      if (after.has(entry)) continue;
+      upToIt.bytes += bytes;
+      upToIt.files += files;
+    }
+    return { own: all.get(own.entry) ?? { bytes: 0, files: 0 }, upToIt };
   }
 
   add(asking: StoredEntry, sent: Sent, bytes: Uint8Array): Promise<Done | Refused | NotTaken> {
@@ -288,8 +322,7 @@ export class Library {
       const noRoom = this.#whyNoRoom(asker, sent, bytes.byteLength);
       if (noRoom !== undefined) return noRoom;
       const { accountId } = asker;
-      const held = this.#records.row(row);
-      if (held !== undefined && held.accountId !== accountId) return refused("not-allowed");
+      const held = this.#records.row({ accountId, row });
       const read = kind === "keys" ? this.#readKeys(accountId, sent, bytes) : undefined;
       if (read !== undefined && "status" in read) return read;
       if (read === undefined && !isLockedFile(bytes)) return notTaken("broken");
@@ -308,9 +341,16 @@ export class Library {
         ? await this.#whyNotNext(target, held, number)
         : await this.#whyNotBack(asker, target, held, number, facts);
       if (why !== undefined) return why;
-      await this.#records.disk.write({ accountId, row, number }, bytes);
-      const size = bytes.byteLength;
-      this.#records.put({ row: target, number, kind, byOwn, bytes: size, facts });
+      const { disk } = this.#records;
+      const name = await disk.write(target, number, bytes);
+      // The account may be deleted while the disk writes, on the server and at once.
+      if (this.#store.standingCircle(accountId) === undefined) {
+        disk.removeAccount(accountId);
+        return refused("not-allowed");
+      }
+      const put = { row: target, number, kind, name, sentBy: asker.own.entry, facts };
+      const before = this.#records.put({ ...put, bytes: bytes.byteLength });
+      if (before !== undefined) await disk.remove(target, [before.name]);
       this.#changed(accountId);
       return DONE;
     });
@@ -365,10 +405,11 @@ export class Library {
 
   /** Why its own computer may not put a file there, or nothing. */
   async #whyNotNext(
-    { accountId, entry, row, statement }: Target,
+    target: Target,
     held: StoredLibraryRow | undefined,
     number: number,
   ): Promise<NotTaken | undefined> {
+    const { accountId, entry, statement } = target;
     if (held === undefined) {
       const others = this.#records.statementsOf(accountId, entry);
       const isLast = others.every((other) => other < statement);
@@ -379,20 +420,21 @@ export class Library {
       return isFull ? notTaken("full") : undefined;
     }
     if (number > held.newest + 1) return notTaken("not-next");
-    const file = this.#records.file(row, number);
+    const file = this.#records.file(target, number);
     // What somebody else handed back for it gives way to its own.
-    const isIts = file !== undefined && (file.byOwn || file.kind === "dropped");
+    const isIts = file !== undefined && (file.sentBy === entry || file.kind === "dropped");
     return isIts && (await this.#isFilled(held, file)) ? notTaken("taken") : undefined;
   }
 
   /** Why another computer may not hand back a file there, or nothing. */
   async #whyNotBack(
     { accountId, own }: Asker,
-    { entry, row }: Target,
+    target: Target,
     held: StoredLibraryRow | undefined,
     number: number,
     facts: ReadonlyArray<LibraryFact>,
   ): Promise<Refused | NotTaken | undefined> {
+    const { entry, row } = target;
     // What it hands in may be the only thing here that says that it has a right.
     const said = facts.length === 0 ? undefined : { row, entry, ...asFacts(facts) };
     if (!this.#rights(accountId, own.entry, said).has(row)) return refused("not-allowed");
@@ -400,17 +442,14 @@ export class Library {
     if (held === undefined && this.#records.rows(accountId).length >= ROWS_PER_ACCOUNT) {
       return notTaken("full");
     }
-    const file = this.#records.file(row, number);
+    const file = this.#records.file(target, number);
     const isTaken = held !== undefined && file !== undefined && (await this.#isFilled(held, file));
     return isTaken ? notTaken("taken") : undefined;
   }
 
   /** One whose bytes are lost is an empty place, whatever is known of it. */
-  async #isFilled(
-    { accountId, row }: StoredLibraryRow,
-    { bytes, kind, number }: StoredLibraryFile,
-  ): Promise<boolean> {
-    return kind === "dropped" || (await this.#records.disk.has({ accountId, row, number }, bytes));
+  async #isFilled(row: LibraryRowAt, file: StoredLibraryFile): Promise<boolean> {
+    return file.kind === "dropped" || (await this.#records.disk.has(row, file));
   }
 
   // Dropping.
@@ -420,35 +459,36 @@ export class Library {
       const asker = this.#asker(asking);
       if (asker === undefined) return refused("not-allowed");
       const { accountId, own } = asker;
-      const says = this.#records.row(note.row);
-      const saying = this.#records.file(note.row, note.number);
-      if (says?.accountId !== accountId || saying === undefined) return refused("not-found");
+      const says = this.#records.row({ accountId, row: note.row });
+      const saying = this.#records.file({ accountId, row: note.row }, note.number);
+      if (says === undefined || saying === undefined) return refused("not-found");
       const isItsOwn =
         says.entry === own.entry &&
-        saying.byOwn &&
+        saying.sentBy === own.entry &&
         (saying.kind === "note" || saying.kind === "change");
       if (!isItsOwn) return refused("not-allowed");
       const rights = this.#rights(accountId, own.entry);
-      const byRow = new Map<string, Set<number>>();
+      const byRow = new Map<string, Map<number, StoredLibraryFile>>();
       for (const { number, row } of files) {
         if (!rights.has(row)) return refused("not-allowed");
-        const file = this.#records.file(row, number);
+        const file = this.#records.file({ accountId, row }, number);
         // One that is gone already is what was asked for.
         if (file === undefined || file.kind === "dropped") continue;
         const isBefore = row === note.row ? number < note.number : file.sentAt <= saying.sentAt;
         if (file.kind === "keys" || !isBefore) return refused("not-allowed");
         const had = byRow.get(row);
-        if (had === undefined) byRow.set(row, new Set([number]));
-        else had.add(number);
+        if (had === undefined) byRow.set(row, new Map([[number, file]]));
+        else had.set(number, file);
       }
-      for (const [row, numbers] of byRow) this.#records.drop(row, [...numbers]);
-      if (byRow.size > 0) this.#changed(accountId);
-      const places = [...byRow].flatMap(([row, numbers]) =>
-        [...numbers].map((number) => ({ accountId, row, number })),
-      );
-      for (let at = 0; at < places.length; at += REMOVED_AT_ONCE) {
-        const some = places.slice(at, at + REMOVED_AT_ONCE);
-        await Promise.all(some.map((place) => this.#records.disk.remove(place)));
+      const gone = [...byRow].map(([row, had]) => ({
+        at: { accountId, row },
+        had: [...had.values()],
+      }));
+      for (const { at, had } of gone) this.#records.drop(at, had);
+      if (gone.length > 0) this.#changed(accountId);
+      for (const { at, had } of gone) {
+        const names = had.map(({ name }) => name);
+        await this.#records.disk.remove(at, names);
       }
       return DONE;
     });
@@ -474,21 +514,23 @@ export class Library {
       // One that was taken off since may have been in the wrong hands when it said so.
       if (signer.off !== undefined && signer.off.by !== by) return refused("not-allowed");
       const rows = [...new Set(said.over.rows.map(({ row }) => row))];
-      const there = rows.flatMap((row) => this.#records.row(row) ?? []);
+      if (rows.length < said.over.rows.length) return refused("invalid");
+      const there = rows.flatMap((row) => this.#records.row({ accountId, row }) ?? []);
       const rights = this.#rights(accountId, by);
       const isAfter =
         id === standing.id ? this.#store.circlesAfter(accountId, id) : new Set<string>();
-      const mayAll = there.every(
-        ({ accountId: owner, list, row }) =>
-          owner === accountId && (rights.has(row) || isAfter.has(list)),
-      );
+      const mayAll = there.every(({ list, row }) => rights.has(row) || isAfter.has(list));
       if (!mayAll) return refused("not-allowed");
-      const news = rows.filter((row) => !this.#records.isOver(row));
+      const news = rows.filter((row) => !this.#records.isOver({ accountId, row }));
       if (news.length === 0) return DONE;
       // One that is not here is over too, so that nobody brings it back after a restore.
-      const absent = news.length - there.length;
-      if (absent > 0 && this.#records.countOver(accountId) + absent > MOST_OVER) {
-        return refused("too-many");
+      // Only such names can be made up, so whoever speaks of nothing else is never refused.
+      if (there.length < rows.length) {
+        const kept = this.#records.spaceOfOver(accountId);
+        const isTooMuch =
+          kept.rows + news.length > MOST_SAID.rows ||
+          kept.bytes + JSON.stringify(said).length > MOST_SAID.bytes;
+        if (isTooMuch) return refused("too-many");
       }
       this.#records.end(accountId, news, said);
       this.#changed(accountId);
@@ -519,6 +561,19 @@ export class Library {
     return { status: "ordered", at: this.#records.order(accountId)?.dueAt ?? 0, isNew };
   }
 
+  /** Whether there is anything to find out before every row is ordered to go, or that is stopped. */
+  mayOrder(asking: StoredEntry, proof: LibraryProof | undefined): May | Refused {
+    if (proof === undefined) return refused("not-allowed");
+    return { status: "may", effort: this.#effort(asking.accountId) };
+  }
+
+  mayTakeBackOrder({ accountId, memberKey }: StoredEntry): May | Refused {
+    if (this.#records.order(accountId) === undefined) return refused("not-found");
+    const last = memberKey === undefined ? undefined : this.#lastIn(accountId, memberKey);
+    if (last === undefined) return refused("not-allowed");
+    return { status: "may", effort: this.#effort(accountId) };
+  }
+
   /** Any computer with a right to a row there may stop it, also while its sign-in waits. */
   takeBackOrder({ accountId, memberKey }: StoredEntry): Done | Refused {
     if (this.#records.order(accountId) === undefined) return refused("not-found");
@@ -532,20 +587,29 @@ export class Library {
 
   /** What a computer has a right to by the last time that it was in anywhere. */
   #rightsOfMember(accountId: string, memberKey: string): ReadonlySet<string> {
+    const last = this.#lastIn(accountId, memberKey);
+    return last === undefined ? new Set() : this.#rights(accountId, last.entry);
+  }
+
+  /** The last time it was in anywhere, unless another took it off then. */
+  #lastIn(accountId: string, memberKey: string): LibraryAcceptance | undefined {
     const last = this.#lists(accountId)
       .flatMap(({ computers }) => [...computers.values()])
       .findLast(({ member }) => member === memberKey);
     const isTakenOff = last?.off !== undefined && last.off.by !== last.entry;
-    return last === undefined || isTakenOff ? new Set() : this.#rights(accountId, last.entry);
+    return isTakenOff ? undefined : last;
   }
 
   // What is done without anybody asking.
 
   /** Carries out what was ordered and is due. */
   async sweep(): Promise<void> {
-    for (const { accountId, rows } of this.#records.carryOutOrders()) {
-      this.#changed(accountId);
-      for (const row of rows) await this.#records.disk.removeRow({ accountId, row });
+    for (const accountId of this.#records.dueOrders()) {
+      await this.#inTurn(accountId, async () => {
+        const rows = this.#records.carryOutOrder(accountId);
+        this.#changed(accountId);
+        for (const row of rows) await this.#records.disk.removeRow({ accountId, row });
+      });
     }
   }
 
@@ -553,9 +617,12 @@ export class Library {
    * Looks the whole disk over. What nobody names goes, and a place whose bytes
    * are lost is empty from then on, so that its computer hands them back.
    */
-  async lookOver(): Promise<void> {
+  async lookOver(unnamedMs = UNNAMED_MS): Promise<void> {
     for (const accountId of await this.#records.accountsAnywhere()) {
-      await this.#inTurn(accountId, () => this.#records.compareWithDisk(accountId));
+      await this.#inTurn(accountId, async () => {
+        await this.#records.removeUnnamed(accountId, unnamedMs);
+        await this.#records.forgetLost(accountId);
+      });
     }
   }
 }

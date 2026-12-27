@@ -270,8 +270,8 @@ describe("the artifact library over the wire", () => {
     const { listening = "" } = service ?? {};
     const path = filePath(row.row, 2, "change");
     const body = lockedFile(7 * MIB);
-    // Two of them take all the room that an account has, until they are gone.
-    const wires = [0, 1].map(() => {
+    // One of them takes nearly all the room that an account has, until it is gone.
+    const wires = [0].map(() => {
       const wire = connectTcp(Number(new URL(listening).port), "127.0.0.1");
       wire.on("error", () => undefined);
       const headers = headersFor("PUT", path, key, { body });
@@ -348,6 +348,49 @@ describe("the artifact library over the wire", () => {
     expect(about[0]?.text).toContain("What is on your computers stays there.");
     expect(await askJson("DELETE", order, key)).toEqual({ status: "done" });
     expect(await askJson("DELETE", order, key)).toMatchObject({ kind: "not-found" });
+  });
+
+  test("spends nothing of the account's share for a sign-in that nobody accepted", async () => {
+    start(1);
+    const { key, row, standing } = await computer();
+    expect(await put(key, row, 1, row.keys(1), "keys")).toEqual({ status: "done" });
+    const waits = await signIn();
+    const { drop, order, over } = CONNECT_LIBRARY_ROUTES;
+    const file = { row: row.row, number: 1 };
+    const said = rowsAreOver(standing, [row.row], Date.now());
+    const began = performance.now();
+    for (let time = 0; time < 40; time += 1) {
+      const answers = [
+        await askJson("POST", drop, waits, { files: [file], note: file }),
+        await askJson("POST", over, waits, said),
+      ];
+      expect(answers.map(({ kind }) => kind)).toEqual(["not-allowed", "not-allowed"]);
+    }
+    // An eighth of a megabyte a second: each of those would have cost a kilobyte at least.
+    const stops: string[] = [];
+    for (let time = 0; time < 12; time += 1)
+      stops.push((await askJson("DELETE", order, waits)).kind);
+    expect(stops.slice(0, 10).every((kind) => kind === "not-found")).toBe(true);
+    expect(stops.slice(10)).toEqual(["too-many", "too-many"]);
+    expect(await put(key, row, 2, lockedFile())).toEqual({ status: "done" });
+    expect(performance.now() - began).toBeLessThan(5_000);
+  });
+
+  test("takes a request that was signed only once", async () => {
+    start();
+    const { key, row } = await computer();
+    const path = filePath(row.row, 1, "keys");
+    const body = row.keys(1);
+    const headers = headersFor("PUT", path, key, { body });
+    const once = async () => {
+      const url = `${service?.address ?? ""}${path}`;
+      return (await (await fetch(url, { method: "PUT", headers, body: body as never })).json()) as {
+        kind?: string;
+        status: string;
+      };
+    };
+    expect(await once()).toEqual({ status: "done" });
+    expect(await once()).toMatchObject({ status: "refused", kind: "bad-proof" });
   });
 
   test("is turned on, limited and counted on the server", async () => {

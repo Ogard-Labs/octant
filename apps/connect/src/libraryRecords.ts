@@ -1,38 +1,47 @@
 import type { Database } from "bun:sqlite";
+import { createHash } from "node:crypto";
 import type { ConnectLibraryOver } from "@octant/contracts/connect-library-store";
 import type { LibraryRowFacts } from "@octant/domain/connect-library-rights";
 import type { Clock } from "./limits.ts";
 import type { LibraryDisk } from "./libraryDisk.ts";
 
+// Every row stands under its account, as its name is whatever a computer says
+// that it is, and one account's words have no bearing on another's.
 export const LIBRARY_TABLES = `
   CREATE TABLE IF NOT EXISTS library_rows (
-    row_id TEXT PRIMARY KEY,
     account_id TEXT NOT NULL REFERENCES accounts(account_id) ON DELETE CASCADE,
+    row_id TEXT NOT NULL,
     circle_id TEXT NOT NULL, entry TEXT NOT NULL, statement INTEGER NOT NULL,
     begun_at INTEGER NOT NULL, sent_at INTEGER NOT NULL,
     newest INTEGER NOT NULL DEFAULT 0, places INTEGER NOT NULL DEFAULT 0,
     files INTEGER NOT NULL DEFAULT 0, bytes INTEGER NOT NULL DEFAULT 0,
-    needed_files INTEGER NOT NULL DEFAULT 0, needed_bytes INTEGER NOT NULL DEFAULT 0
+    PRIMARY KEY (account_id, row_id)
   ) STRICT;
-  CREATE INDEX IF NOT EXISTS library_rows_by_account ON library_rows(account_id);
   CREATE TABLE IF NOT EXISTS library_files (
-    row_id TEXT NOT NULL REFERENCES library_rows(row_id) ON DELETE CASCADE,
-    number INTEGER NOT NULL, kind TEXT NOT NULL, bytes INTEGER NOT NULL,
-    by_own INTEGER NOT NULL, sent_at INTEGER NOT NULL,
-    PRIMARY KEY (row_id, number)
+    account_id TEXT NOT NULL, row_id TEXT NOT NULL, number INTEGER NOT NULL,
+    kind TEXT NOT NULL, bytes INTEGER NOT NULL, name TEXT NOT NULL,
+    sent_by TEXT NOT NULL, sent_at INTEGER NOT NULL,
+    PRIMARY KEY (account_id, row_id, number),
+    FOREIGN KEY (account_id, row_id) REFERENCES library_rows(account_id, row_id) ON DELETE CASCADE
   ) STRICT, WITHOUT ROWID;
+  CREATE INDEX IF NOT EXISTS library_files_needed ON library_files(account_id, sent_by, bytes)
+    WHERE kind IN ('keys', 'note');
   CREATE TABLE IF NOT EXISTS library_facts (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
-    row_id TEXT NOT NULL REFERENCES library_rows(row_id) ON DELETE CASCADE,
-    kind TEXT NOT NULL, what TEXT NOT NULL,
-    UNIQUE (row_id, kind, what)
+    account_id TEXT NOT NULL, row_id TEXT NOT NULL, kind TEXT NOT NULL, what TEXT NOT NULL,
+    UNIQUE (account_id, row_id, kind, what),
+    FOREIGN KEY (account_id, row_id) REFERENCES library_rows(account_id, row_id) ON DELETE CASCADE
+  ) STRICT;
+  CREATE TABLE IF NOT EXISTS library_said (
+    account_id TEXT NOT NULL REFERENCES accounts(account_id) ON DELETE CASCADE,
+    digest TEXT NOT NULL, text TEXT NOT NULL,
+    PRIMARY KEY (account_id, digest)
   ) STRICT;
   CREATE TABLE IF NOT EXISTS library_over (
-    row_id TEXT PRIMARY KEY,
     account_id TEXT NOT NULL REFERENCES accounts(account_id) ON DELETE CASCADE,
-    entry TEXT, statement INTEGER, said TEXT
+    row_id TEXT NOT NULL, entry TEXT, statement INTEGER,
+    PRIMARY KEY (account_id, row_id)
   ) STRICT;
-  CREATE INDEX IF NOT EXISTS library_over_by_account ON library_over(account_id);
   CREATE TABLE IF NOT EXISTS library_orders (
     account_id TEXT PRIMARY KEY REFERENCES accounts(account_id) ON DELETE CASCADE,
     asked_at INTEGER NOT NULL, due_at INTEGER NOT NULL
@@ -43,6 +52,7 @@ const LIBRARY_NAMES = [
   "library_rows",
   "library_files",
   "library_facts",
+  "library_said",
   "library_over",
   "library_orders",
 ] as const;
@@ -59,9 +69,13 @@ const RULES: LibraryRules = { takes: false, eachBytes: GB, allBytes: 10 * GB };
 /** What a file is, as whoever sent it called it, and one that was dropped. */
 export type LibraryFileKind = "keys" | "change" | "note" | "dropped";
 
-export interface StoredLibraryRow {
-  readonly row: string;
+/** A row by its name, in the account that it is of. */
+export interface LibraryRowAt {
   readonly accountId: string;
+  readonly row: string;
+}
+
+export interface StoredLibraryRow extends LibraryRowAt {
   /** The signed list it was begun on, and the acceptance and number that its statement names. */
   readonly list: string;
   readonly entry: string;
@@ -77,8 +91,10 @@ export interface StoredLibraryFile {
   readonly number: number;
   readonly kind: LibraryFileKind;
   readonly bytes: number;
-  /** Whether the row's own computer sent it, and not another that handed it back. */
-  readonly byOwn: boolean;
+  /** What its bytes are called on the disk. Of one that was dropped, what they were. */
+  readonly name: string;
+  /** The acceptance of the computer that sent it, which may be another than the row's own. */
+  readonly sentBy: string;
   readonly sentAt: number;
 }
 
@@ -131,28 +147,27 @@ interface FileRecord {
   readonly number: number;
   readonly kind: string;
   readonly bytes: number;
-  readonly by_own: number;
+  readonly name: string;
+  readonly sent_by: string;
   readonly sent_at: number;
 }
 const fileOf = (file: FileRecord): StoredLibraryFile => ({
   number: file.number,
   kind: file.kind as LibraryFileKind,
   bytes: file.bytes,
-  byOwn: file.by_own === 1,
+  name: file.name,
+  sentBy: file.sent_by,
   sentAt: file.sent_at,
 });
 
 /** What a row holds, counted again from its files. */
-const COUNTED = `UPDATE library_rows SET (newest, places, files, bytes, needed_files, needed_bytes) = (
+const COUNTED = `UPDATE library_rows SET (newest, places, files, bytes) = (
     SELECT coalesce(max(number), 0), count(*), count(CASE WHEN kind <> 'dropped' THEN 1 END),
-      coalesce(sum(bytes), 0), count(CASE WHEN kind IN ('keys', 'note') THEN 1 END),
-      coalesce(sum(CASE WHEN kind IN ('keys', 'note') THEN bytes END), 0)
-    FROM library_files WHERE library_files.row_id = library_rows.row_id)`;
+      coalesce(sum(bytes), 0)
+    FROM library_files AS each
+    WHERE each.account_id = library_rows.account_id AND each.row_id = library_rows.row_id)`;
 const SPACE = `SELECT coalesce(sum(bytes), 0) AS bytes, coalesce(sum(files), 0) AS files,
   coalesce(sum(places), 0) AS places FROM library_rows`;
-const NEEDED = `SELECT coalesce(sum(needed_bytes), 0) AS bytes,
-  coalesce(sum(needed_files), 0) AS files, coalesce(sum(needed_files), 0) AS places
-  FROM library_rows`;
 
 /**
  * What the service knows of every account's library. The bytes of the files
@@ -200,15 +215,15 @@ export class LibraryRecords {
     return this.#space(SPACE);
   }
 
-  /** What key files and notes take: those of an account, and those of one computer in it. */
-  needed(
-    accountId: string,
-    entry: string,
-  ): { readonly all: LibrarySpace; readonly own: LibrarySpace } {
-    return {
-      all: this.#space(`${NEEDED} WHERE account_id = ?`, accountId),
-      own: this.#space(`${NEEDED} WHERE account_id = ? AND entry = ?`, accountId, entry),
-    };
+  /** What the key files and notes take that each computer sent, by its acceptance. */
+  needed(accountId: string): ReadonlyMap<string, Omit<LibrarySpace, "places">> {
+    const all = this.#db
+      .query<{ entry: string; bytes: number; files: number }, [string]>(
+        `SELECT sent_by AS entry, sum(bytes) AS bytes, count(*) AS files FROM library_files
+         WHERE account_id = ? AND kind IN ('keys', 'note') GROUP BY sent_by`,
+      )
+      .all(accountId);
+    return new Map(all.map(({ bytes, entry, files }) => [entry, { bytes, files }]));
   }
 
   /** Accounts with something here, the largest first. */
@@ -223,10 +238,12 @@ export class LibraryRecords {
 
   // Rows and their files.
 
-  row(row: string): StoredLibraryRow | undefined {
+  row({ accountId, row }: LibraryRowAt): StoredLibraryRow | undefined {
     const found = this.#db
-      .query<RowRecord, [string]>("SELECT * FROM library_rows WHERE row_id = ?")
-      .get(row);
+      .query<RowRecord, [string, string]>(
+        "SELECT * FROM library_rows WHERE account_id = ? AND row_id = ?",
+      )
+      .get(accountId, row);
     return found === null ? undefined : rowOf(found);
   }
 
@@ -239,98 +256,110 @@ export class LibraryRecords {
       .map(rowOf);
   }
 
-  file(row: string, number: number): StoredLibraryFile | undefined {
+  file({ accountId, row }: LibraryRowAt, number: number): StoredLibraryFile | undefined {
     const found = this.#db
-      .query<FileRecord, [string, number]>(
-        "SELECT * FROM library_files WHERE row_id = ? AND number = ?",
+      .query<FileRecord, [string, string, number]>(
+        "SELECT * FROM library_files WHERE account_id = ? AND row_id = ? AND number = ?",
       )
-      .get(row, number);
+      .get(accountId, row, number);
     return found === null ? undefined : fileOf(found);
   }
 
   /** In the order of their places. */
-  filesAfter(row: string, after: number, most: number): ReadonlyArray<StoredLibraryFile> {
+  filesAfter(
+    { accountId, row }: LibraryRowAt,
+    after: number,
+    most: number,
+  ): ReadonlyArray<StoredLibraryFile> {
     return this.#db
-      .query<FileRecord, [string, number, number]>(
-        "SELECT * FROM library_files WHERE row_id = ? AND number > ? ORDER BY number LIMIT ?",
+      .query<FileRecord, [string, string, number, number]>(
+        `SELECT * FROM library_files WHERE account_id = ? AND row_id = ? AND number > ?
+         ORDER BY number LIMIT ?`,
       )
-      .all(row, after, most)
+      .all(accountId, row, after, most)
       .map(fileOf);
   }
 
-  /** Its bytes are on the disk already. */
+  /** Its bytes are on the disk already. Answers which one it took the place of. */
   put(input: {
-    readonly row: Pick<StoredLibraryRow, "row" | "accountId" | "list" | "entry" | "statement">;
+    readonly row: LibraryRowAt & Pick<StoredLibraryRow, "list" | "entry" | "statement">;
     readonly number: number;
     readonly kind: Exclude<LibraryFileKind, "dropped">;
-    readonly byOwn: boolean;
+    readonly name: string;
+    readonly sentBy: string;
     readonly bytes: number;
     readonly facts: ReadonlyArray<LibraryFact>;
-  }): void {
-    const { bytes, facts, kind, number } = input;
+  }): StoredLibraryFile | undefined {
+    const { bytes, facts, kind, name, number, sentBy } = input;
     const { accountId, entry, list, row, statement } = input.row;
-    const byOwn = input.byOwn ? 1 : 0;
     const now = this.#clock();
-    this.#db.transaction(() => {
-      const before = this.file(row, number);
+    return this.#db.transaction(() => {
+      const before = this.file(input.row, number);
       this.#db
         .query(
           `INSERT INTO library_rows
-             (row_id, account_id, circle_id, entry, statement, begun_at, sent_at)
-           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)
-           ON CONFLICT (row_id) DO UPDATE SET sent_at = iif(?7, excluded.sent_at, sent_at)`,
+             (account_id, row_id, circle_id, entry, statement, begun_at, sent_at)
+           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6) ON CONFLICT (account_id, row_id)
+           DO UPDATE SET sent_at = iif(entry = ?7, excluded.sent_at, sent_at)`,
         )
-        .run(row, accountId, list, entry, statement, now, byOwn);
+        .run(accountId, row, list, entry, statement, now, sentBy);
       this.#db
         .query(
-          `INSERT OR REPLACE INTO library_files (row_id, number, kind, bytes, by_own, sent_at)
-           VALUES (?, ?, ?, ?, ?, ?)`,
+          `INSERT OR REPLACE INTO library_files
+             (account_id, row_id, number, kind, bytes, name, sent_by, sent_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .run(row, number, kind, bytes, byOwn, now);
+        .run(accountId, row, number, kind, bytes, name, sentBy, now);
       if (before === undefined) {
-        const needed = kind === "change" ? 0 : 1;
         this.#db
           .query(
-            `UPDATE library_rows SET newest = max(newest, ?2), places = places + 1,
-               files = files + 1, bytes = bytes + ?3, needed_files = needed_files + ?4,
-               needed_bytes = needed_bytes + ?5 WHERE row_id = ?1`,
+            `UPDATE library_rows SET newest = max(newest, ?3), places = places + 1,
+               files = files + 1, bytes = bytes + ?4 WHERE account_id = ?1 AND row_id = ?2`,
           )
-          .run(row, number, bytes, needed, needed * bytes);
+          .run(accountId, row, number, bytes);
       } else {
-        this.#count(row);
+        this.#count(input.row);
       }
       let room = facts.length === 0 ? 0 : LIBRARY_MOST_FACTS - this.countFacts(accountId);
       for (const { kind: fact, what } of facts) {
         if (room <= 0) break;
         room -= this.#db
-          .query("INSERT OR IGNORE INTO library_facts (row_id, kind, what) VALUES (?, ?, ?)")
-          .run(row, fact, what).changes;
+          .query(
+            `INSERT OR IGNORE INTO library_facts (account_id, row_id, kind, what)
+             VALUES (?, ?, ?, ?)`,
+          )
+          .run(accountId, row, fact, what).changes;
       }
+      return before;
     })();
   }
 
   /** Counts a row again from its files, which takes longer the more there are. */
-  #count(row: string): void {
-    this.#db.query(`${COUNTED} WHERE row_id = ?`).run(row);
+  #count({ accountId, row }: LibraryRowAt): void {
+    this.#db.query(`${COUNTED} WHERE account_id = ? AND row_id = ?`).run(accountId, row);
   }
 
   /** Keeps that a file was at each place, and nothing of what it was. */
-  drop(row: string, numbers: ReadonlyArray<number>): void {
+  drop(at: LibraryRowAt, files: ReadonlyArray<StoredLibraryFile>): void {
     this.#db.transaction(() => {
       const one = this.#db.query(
-        "UPDATE library_files SET kind = 'dropped', bytes = 0 WHERE row_id = ? AND number = ?",
+        `UPDATE library_files SET kind = 'dropped', bytes = 0
+         WHERE account_id = ? AND row_id = ? AND number = ?`,
       );
-      for (const number of numbers) one.run(row, number);
-      this.#count(row);
+      for (const { number } of files) one.run(at.accountId, at.row, number);
+      this.#count(at);
     })();
   }
 
   /** Makes these places empty: their bytes are lost, for whoever has them to hand back. */
-  forget(row: string, numbers: ReadonlyArray<number>): void {
+  #forget(at: LibraryRowAt, files: ReadonlyArray<StoredLibraryFile>): void {
     this.#db.transaction(() => {
-      const one = this.#db.query("DELETE FROM library_files WHERE row_id = ? AND number = ?");
-      for (const number of numbers) one.run(row, number);
-      this.#count(row);
+      // Another one may stand at that place since the disk was asked.
+      const one = this.#db.query(
+        "DELETE FROM library_files WHERE account_id = ? AND row_id = ? AND number = ? AND name = ?",
+      );
+      for (const { name, number } of files) one.run(at.accountId, at.row, number, name);
+      this.#count(at);
     })();
   }
 
@@ -338,9 +367,7 @@ export class LibraryRecords {
     return (
       this.#db
         .query<{ count: number }, [string]>(
-          `SELECT count(*) AS count FROM library_rows
-           JOIN library_facts ON library_facts.row_id = library_rows.row_id
-           WHERE library_rows.account_id = ?`,
+          "SELECT count(*) AS count FROM library_facts WHERE account_id = ?",
         )
         .get(accountId)?.count ?? 0
     );
@@ -358,9 +385,7 @@ export class LibraryRecords {
     });
     const all = this.#db
       .query<{ row_id: string; seq: number; kind: LibraryFactKind; what: string }, [string]>(
-        `SELECT library_facts.* FROM library_facts
-         JOIN library_rows ON library_rows.row_id = library_facts.row_id
-         WHERE library_rows.account_id = ? ORDER BY library_facts.seq`,
+        "SELECT * FROM library_facts WHERE account_id = ? ORDER BY seq",
       )
       .all(accountId);
     for (const { kind, row_id: row, seq, what } of all) {
@@ -387,17 +412,24 @@ export class LibraryRecords {
 
   // Rows that are over.
 
-  isOver(row: string): boolean {
-    return this.#db.query("SELECT 1 FROM library_over WHERE row_id = ?").get(row) !== null;
-  }
-
-  countOver(accountId: string): number {
+  isOver({ accountId, row }: LibraryRowAt): boolean {
     return (
       this.#db
-        .query<{ count: number }, [string]>(
-          "SELECT count(*) AS count FROM library_over WHERE account_id = ?",
+        .query("SELECT 1 FROM library_over WHERE account_id = ? AND row_id = ?")
+        .get(accountId, row) !== null
+    );
+  }
+
+  /** How many rows are over, and how much was said of them. */
+  spaceOfOver(accountId: string): { readonly rows: number; readonly bytes: number } {
+    const none = { rows: 0, bytes: 0 };
+    return (
+      this.#db
+        .query<{ rows: number; bytes: number }, [string]>(
+          `SELECT (SELECT count(*) FROM library_over WHERE account_id = ?1) AS rows,
+             (SELECT coalesce(sum(length(text)), 0) FROM library_said WHERE account_id = ?1) AS bytes`,
         )
-        .get(accountId)?.count ?? 0
+        .get(accountId) ?? none
     );
   }
 
@@ -412,29 +444,34 @@ export class LibraryRecords {
       .map(({ statement }) => statement);
   }
 
-  /** Each thing that was signed, once. What was ordered without a computer has no signature. */
+  /** Each thing that was signed. What was ordered without a computer has no signature. */
   over(accountId: string): ReadonlyArray<ConnectLibraryOver> {
     return this.#db
-      .query<{ said: string }, [string]>(
-        "SELECT DISTINCT said FROM library_over WHERE account_id = ? AND said IS NOT NULL",
-      )
+      .query<{ text: string }, [string]>("SELECT text FROM library_said WHERE account_id = ?")
       .all(accountId)
-      .map(({ said }) => JSON.parse(said) as ConnectLibraryOver);
+      .map(({ text }) => JSON.parse(text) as ConnectLibraryOver);
   }
 
   end(accountId: string, rows: ReadonlyArray<string>, said: ConnectLibraryOver | undefined): void {
     this.#db.transaction(() => {
-      const text = said === undefined ? null : JSON.stringify(said);
+      if (said !== undefined) {
+        const text = JSON.stringify(said);
+        const digest = createHash("sha256").update(text).digest("hex");
+        this.#db
+          .query("INSERT OR IGNORE INTO library_said (account_id, digest, text) VALUES (?, ?, ?)")
+          .run(accountId, digest, text);
+      }
       for (const row of rows) {
-        const held = this.row(row);
+        const held = this.row({ accountId, row });
         this.#db
           .query(
-            `INSERT INTO library_over (row_id, account_id, entry, statement, said)
-             VALUES (?, ?, ?, ?, ?)
-             ON CONFLICT (row_id) DO UPDATE SET said = coalesce(said, excluded.said)`,
+            `INSERT OR IGNORE INTO library_over (account_id, row_id, entry, statement)
+             VALUES (?, ?, ?, ?)`,
           )
-          .run(row, accountId, held?.entry ?? null, held?.statement ?? null, text);
-        this.#db.query("DELETE FROM library_rows WHERE row_id = ?").run(row);
+          .run(accountId, row, held?.entry ?? null, held?.statement ?? null);
+        this.#db
+          .query("DELETE FROM library_rows WHERE account_id = ? AND row_id = ?")
+          .run(accountId, row);
       }
       if (this.rows(accountId).length === 0) this.takeBackOrder(accountId);
     })();
@@ -465,24 +502,26 @@ export class LibraryRecords {
     );
   }
 
-  /** Ends what was ordered and is due, of the rows there were when each order was given. */
-  carryOutOrders(): ReadonlyArray<{
-    readonly accountId: string;
-    readonly rows: ReadonlyArray<string>;
-  }> {
-    const due = this.#db
-      .query<{ account_id: string; asked_at: number }, [number]>(
-        "SELECT account_id, asked_at FROM library_orders WHERE due_at <= ?",
+  /** The accounts whose order is due. */
+  dueOrders(): ReadonlyArray<string> {
+    return this.#db
+      .query<{ account_id: string }, [number]>(
+        "SELECT account_id FROM library_orders WHERE due_at <= ?",
       )
-      .all(this.#clock());
-    return due.map(({ account_id: accountId, asked_at: askedAt }) => {
-      const rows = this.rows(accountId)
-        .filter(({ begunAt }) => begunAt <= askedAt)
-        .map(({ row }) => row);
-      this.end(accountId, rows, undefined);
-      this.takeBackOrder(accountId);
-      return { accountId, rows };
-    });
+      .all(this.#clock())
+      .map((order) => order.account_id);
+  }
+
+  /** Ends the rows there were when it was ordered, if it still is and is due, and answers which. */
+  carryOutOrder(accountId: string): ReadonlyArray<string> {
+    const order = this.order(accountId);
+    if (order === undefined || order.dueAt > this.#clock()) return [];
+    const rows = this.rows(accountId)
+      .filter(({ begunAt }) => begunAt <= order.askedAt)
+      .map(({ row }) => row);
+    this.end(accountId, rows, undefined);
+    this.takeBackOrder(accountId);
+    return rows;
   }
 
   // The disk beside it, and a restore.
@@ -494,15 +533,25 @@ export class LibraryRecords {
   }
 
   /** Empties the places of an account whose bytes are lost, and answers how many. */
-  async compareWithDisk(accountId: string): Promise<number> {
-    const named = new Map<string, Map<number, number>>();
+  async forgetLost(accountId: string): Promise<number> {
+    let count = 0;
     for (const { row } of this.rows(accountId)) {
-      const files = this.filesAfter(row, 0, -1).filter(({ kind }) => kind !== "dropped");
-      named.set(row, new Map(files.map(({ bytes, number }) => [number, bytes])));
+      const at = { accountId, row };
+      const files = this.filesAfter(at, 0, -1).filter(({ kind }) => kind !== "dropped");
+      const lost = await this.disk.lost(at, files);
+      if (lost.length > 0) this.#forget(at, lost);
+      count += lost.length;
     }
-    const lost = await this.disk.compare(accountId, named);
-    for (const [row, numbers] of lost) this.forget(row, numbers);
-    return [...lost.values()].reduce((sum, numbers) => sum + numbers.length, 0);
+    return count;
+  }
+
+  /** Removes what is on the disk of an account and has no name here, once it is that old. */
+  async removeUnnamed(accountId: string, olderThanMs: number): Promise<void> {
+    const rows = this.rows(accountId).map(({ row }) => row);
+    await this.disk.removeUnnamed(accountId, olderThanMs, rows, (row) => {
+      const files = this.filesAfter({ accountId, row }, 0, -1);
+      return new Set(files.flatMap(({ kind, name }) => (kind === "dropped" ? [] : [name])));
+    });
   }
 
   /**
@@ -520,30 +569,33 @@ export class LibraryRecords {
         const isThere = LIBRARY_NAMES.every((table) => backup.has(table));
         const from = (table: string) => [`kept_${table}`, ...(isThere ? [`backup.${table}`] : [])];
         const ofAccount = `WHERE given.account_id IN (SELECT account_id FROM main.accounts)`;
-        const ofRow = `WHERE EXISTS (${has("library_rows")} WHERE held.row_id = given.row_id)`;
-        for (const over of from("library_over")) {
-          this.#db.exec(
-            `INSERT OR IGNORE INTO main.library_over SELECT * FROM ${over} AS given ${ofAccount}`,
-          );
+        const isSame = "held.account_id = given.account_id AND held.row_id = given.row_id";
+        const ofRow = `WHERE EXISTS (${has("library_rows")} WHERE ${isSame})`;
+        for (const table of ["library_said", "library_over"]) {
+          for (const each of from(table)) {
+            this.#db.exec(
+              `INSERT OR IGNORE INTO main.${table} SELECT * FROM ${each} AS given ${ofAccount}`,
+            );
+          }
         }
         for (const rows of from("library_rows")) {
           this.#db.exec(
             `INSERT OR IGNORE INTO main.library_rows SELECT * FROM ${rows} AS given ${ofAccount}
-             AND NOT EXISTS (${has("library_over")} WHERE held.row_id = given.row_id)`,
+             AND NOT EXISTS (${has("library_over")} WHERE ${isSame})`,
           );
         }
         for (const files of from("library_files")) {
           this.#db.exec(
             `INSERT INTO main.library_files SELECT * FROM ${files} AS given ${ofRow}
-             ON CONFLICT (row_id, number) DO UPDATE SET kind = 'dropped', bytes = 0
+             ON CONFLICT (account_id, row_id, number) DO UPDATE SET kind = 'dropped', bytes = 0
              WHERE excluded.kind = 'dropped'`,
           );
         }
         // Which of two things was said first counts here, and the backup is the older one.
         for (const facts of from("library_facts").toReversed()) {
           this.#db.exec(
-            `INSERT OR IGNORE INTO main.library_facts (row_id, kind, what)
-             SELECT row_id, kind, what FROM ${facts} AS given ${ofRow} ORDER BY seq`,
+            `INSERT OR IGNORE INTO main.library_facts (account_id, row_id, kind, what)
+             SELECT account_id, row_id, kind, what FROM ${facts} AS given ${ofRow} ORDER BY seq`,
           );
         }
         this.#db.exec(COUNTED);

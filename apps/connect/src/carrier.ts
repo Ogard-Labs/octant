@@ -237,7 +237,9 @@ export class Carrier {
   /** An account is remembered for a while after its last connection, so opening another gives it no more. */
   sweep(): void {
     for (const [accountId, account] of this.#accounts) {
-      if (account.lines.size === 0 && account.spending === 0) this.#accounts.delete(accountId);
+      const isIdle = account.lines.size === 0 && account.spending === 0;
+      // One that has carried more than its share so far keeps that until it has made up for it.
+      if (isIdle && this.#mayCarry(account)) this.#accounts.delete(accountId);
     }
   }
 
