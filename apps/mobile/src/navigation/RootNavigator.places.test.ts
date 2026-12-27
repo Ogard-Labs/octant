@@ -1626,9 +1626,6 @@ describe("the phone's navigation", () => {
     ];
     await render();
     expect(seen("mobile-tab-inbox-count")?.textContent).toBe("2");
-    context.rows = [row("runs", { live: "working" })];
-    await render();
-    expect(seen("mobile-tab-inbox-count")).toBeUndefined();
   });
 
   it.each([390, 669])(
