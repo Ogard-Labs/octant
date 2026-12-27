@@ -48,7 +48,7 @@ export class TestHost {
   readonly name: string;
   /** Its host identity and its place on the signed list. */
   readonly listed: TestComputer;
-  readonly #service: TestService;
+  readonly #service: TestService | undefined;
   readonly #folder = mkdtempSync(join(tmpdir(), "octant-library-host-"));
   readonly #connection: SqliteConnection;
   readonly credentials = new Map<string, string>();
@@ -63,10 +63,11 @@ export class TestHost {
   sync!: ReplicaArtifactSyncService;
   artifacts!: ReplicaArtifactProjection;
 
-  constructor(service: TestService, name: string) {
+  /** Without a service here, a ConnectHostService with this library attaches to it. */
+  constructor(service: TestService | undefined, name: string) {
     this.name = name;
     this.#service = service;
-    this.listed = TestComputer.onList(service);
+    this.listed = TestComputer.onList(service ?? new TestService());
     folders.push(this.#folder);
     this.#connection = openSqlite(join(this.#folder, "events.sqlite3"));
     applyMigrations(this.#connection, MIGRATIONS, () => this.now());
@@ -75,7 +76,15 @@ export class TestHost {
   }
 
   now(): string {
-    return new Date(this.#service.now).toISOString();
+    return new Date(this.#clock()).toISOString();
+  }
+
+  #clock(): number {
+    return this.#service?.now ?? Date.now();
+  }
+  /** Two that are saved in the same millisecond have no order, and one look answers several. */
+  #passes(ms: number): void {
+    if (this.#service !== undefined) this.#service.now += ms;
   }
 
   /** As the host does it when it starts, on what it kept. */
@@ -105,6 +114,7 @@ export class TestHost {
       clock: () => this.now(),
       actor: { kind: "local-user", actorId: ACTOR },
     });
+    const service = this.#service;
     const sharing = () => library.membership() ?? membership.state();
     const reconciler = new ReplicaArtifactImport({
       membership: sharing,
@@ -134,9 +144,10 @@ export class TestHost {
         countHeld: () => sync.countHeld(),
         queueHeld: (input) => sync.queueHeld(input),
       },
-      now: () => this.#service.now,
-      patienceMs: 300,
-      client: () => this.#service.for(this.listed.member),
+      now: () => this.#clock(),
+      ...(service === undefined
+        ? {}
+        : { patienceMs: 300, client: () => service.for(this.listed.member) }),
     });
     const sync = new ReplicaArtifactSyncService({
       membership: library.replica,
@@ -156,6 +167,10 @@ export class TestHost {
       projectName: () => "Launch",
       planMode: () => this.isPlan,
     });
+    this.library = library;
+    this.sync = sync;
+    this.artifacts = artifacts;
+    if (service === undefined) return;
     library.attach({
       account: () =>
         this.isSignedIn
@@ -170,9 +185,6 @@ export class TestHost {
       ended: () => void (this.isSignedIn = false),
       keepsChanged: () => undefined,
     });
-    this.library = library;
-    this.sync = sync;
-    this.artifacts = artifacts;
   }
 
   #credentials(): ProviderCredentialStore {
@@ -216,8 +228,7 @@ export class TestHost {
   async write(text: string, options: { readonly canvasId?: string } = {}): Promise<CanvasVersion> {
     const canvasId = options.canvasId ?? randomUUID();
     const before = this.canvases.get(canvasId) ?? [];
-    // Two that are saved in the same millisecond have no order.
-    this.#service.now += 1;
+    this.#passes(1);
     const at = this.now();
     const version = decodeCanvasVersion({
       schemaVersion: 1,
@@ -268,8 +279,7 @@ export class TestHost {
   }
   /** Looks as it does by itself, and waits until that is done. */
   async look(): Promise<void> {
-    // One look answers all who ask within a few seconds.
-    this.#service.now += 6_000;
+    this.#passes(6_000);
     this.library.soon();
     await this.library.idle();
   }

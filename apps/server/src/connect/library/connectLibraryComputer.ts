@@ -1035,7 +1035,7 @@ export class LibraryComputer {
       this.#noteStatements();
       for (const row of rows) {
         this.#gone.add(row);
-        for (const number of [...(this.#store.rows.get(row)?.keys() ?? [])]) {
+        for (const number of this.#store.rows.get(row)?.keys() ?? []) {
           this.#store.forget(row, number);
         }
         this.#rowMemo.delete(row);

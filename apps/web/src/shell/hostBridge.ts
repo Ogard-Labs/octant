@@ -434,7 +434,9 @@ export type HubAdministrationOperation =
   | "connect-status"
   | "connect-look"
   | "connect-command"
-  | "connect-account";
+  | "connect-account"
+  | "connect-library"
+  | "connect-library-command";
 
 /**
  * The loopback hub administration, which only a local window reaches. Absent

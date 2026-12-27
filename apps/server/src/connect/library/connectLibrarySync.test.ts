@@ -433,7 +433,7 @@ describe("deleting everything", () => {
   it("is noticed when somebody without a computer ordered it", async () => {
     const { computers, service } = await library(2);
     const [a] = computers as Three;
-    for (const row of [...service.rows.keys()]) service.forget(row);
+    for (const row of service.rows.keys()) service.forget(row);
     expect(await a.look()).toBe("over");
     expect(a.sync.deleted).toEqual({ at: expect.any(String) });
   });

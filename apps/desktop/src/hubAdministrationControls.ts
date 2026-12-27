@@ -62,6 +62,10 @@ import {
   decodePairedMergeUnlockRequest,
   decodeOwnerApprovalAnswerUnlockRequest,
 } from "@octant/contracts";
+import {
+  CONNECT_LIBRARY_HOST_ROUTES,
+  decodeConnectLibraryHostCommand,
+} from "@octant/contracts/connect-library-host";
 import { Schema } from "effect";
 
 type BodyDecoder = (value: unknown) => unknown;
@@ -418,6 +422,13 @@ export const HUB_ADMINISTRATION_OPERATIONS = {
     decodeBody: decodeConnectHostCommand,
   },
   "connect-account": { method: "GET", path: CONNECT_HOST_ROUTES.account },
+  // The artifact library on Octant Connect, as this computer has it.
+  "connect-library": { method: "GET", path: CONNECT_LIBRARY_HOST_ROUTES.status },
+  "connect-library-command": {
+    method: "POST",
+    path: CONNECT_LIBRARY_HOST_ROUTES.command,
+    decodeBody: decodeConnectLibraryHostCommand,
+  },
 } as const satisfies Readonly<Record<string, HubAdministrationRoute>>;
 
 export type HubAdministrationOperation = keyof typeof HUB_ADMINISTRATION_OPERATIONS;

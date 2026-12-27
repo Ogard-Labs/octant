@@ -48,6 +48,8 @@ const MOST_FILES_BYTES = 2 * CONNECT_LIBRARY_MAX_SENT_BYTES;
 /** The slowest network that a file is still sent and read over, as the service has it. */
 const BYTES_PER_MS = 32;
 const LEAST_MS = 20_000;
+/** A timer takes whole milliseconds only. */
+const longEnoughFor = (bytes: number): number => LEAST_MS + Math.ceil(bytes / BYTES_PER_MS);
 /** Told to wait, it does so this often and no longer than this before it gives up for now. */
 const WAITS = 6;
 const LONGEST_WAIT_MS = 15_000;
@@ -96,7 +98,7 @@ export class ConnectLibraryClient {
       method: "GET",
       path,
       mostBytes: MOST_FILES_BYTES,
-      timeoutMs: LEAST_MS + MOST_FILES_BYTES / BYTES_PER_MS,
+      timeoutMs: longEnoughFor(MOST_FILES_BYTES),
     });
     if (typeof answer === "string") return refused(answer);
     try {
@@ -154,7 +156,7 @@ export class ConnectLibraryClient {
     mostBytes = MOST_LIST_BYTES,
   ): Promise<LibraryReply<A>> {
     const sent = request.body?.byteLength ?? 0;
-    const timeoutMs = LEAST_MS + sent / BYTES_PER_MS;
+    const timeoutMs = longEnoughFor(sent);
     const answer = await this.#exchange({ ...request, mostBytes, timeoutMs });
     if (typeof answer === "string") return refused(answer);
     try {

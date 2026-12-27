@@ -547,11 +547,18 @@ describe("hub administration controls", () => {
       reachable: true,
     });
     await sendHubAdministrationOperation(controls, "connect-account", undefined);
+    await sendHubAdministrationOperation(controls, "connect-library", undefined);
+    await sendHubAdministrationOperation(controls, "connect-library-command", {
+      kind: "turn-on",
+      send: "new",
+    });
     expect(calls.map(({ init, url }) => `${init?.method} ${new URL(url).pathname}`)).toEqual([
       "GET /api/desktop/connect/status",
       "POST /api/desktop/connect/look",
       "POST /api/desktop/connect/command",
       "GET /api/desktop/connect/account",
+      "GET /api/desktop/connect/library",
+      "POST /api/desktop/connect/library/command",
     ]);
     const refused: ReadonlyArray<readonly [string, unknown]> = [
       ["connect-open", { hostId: MEMBER_ID }],
@@ -559,13 +566,14 @@ describe("hub administration controls", () => {
       ["connect-look", { address: "https://octant.example.com/path" }],
       ["connect-command", { kind: "pair" }],
       ["connect-command", { kind: "reach", reachable: true, deviceId: MEMBER_ID }],
+      ["connect-library-command", { kind: "turn-on" }],
     ];
     for (const [operation, body] of refused) {
       expect(await sendHubAdministrationOperation(controls, operation, body)).toMatchObject({
         status: 400,
       });
     }
-    expect(calls).toHaveLength(4);
+    expect(calls).toHaveLength(6);
   });
 
   it("throws when the host cannot be reached", async () => {

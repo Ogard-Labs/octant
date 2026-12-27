@@ -469,7 +469,7 @@ export class LibrarySync {
       state.over.flatMap((said) => said.over.rows.map(({ row }) => row)),
     );
     let why: LibraryStop | undefined;
-    for (const row of [...this.#store.rows.keys()]) {
+    for (const row of this.#store.rows.keys()) {
       if (computer.isGone(row) || over.has(row)) continue;
       const head = heads.get(row);
       const mine = computer.mayHandBack(row);

@@ -639,10 +639,10 @@ export class ConnectHostService {
         const read = await this.#circle.sync();
         const signsForAll =
           this.#circle.standing.kind === "in" && (await this.#circle.held()) !== undefined;
+        const member = this.#circle.members.get(command.entryId);
         if (signsForAll) {
           // Out of the circle first: signed out but still accepted, it would go
           // on reaching every computer directly.
-          const member = this.#circle.members.get(command.entryId);
           const kept =
             member === undefined ? read : await this.#takeOff(member, command.anyway === true);
           if (kept !== undefined) return kept;
@@ -651,6 +651,8 @@ export class ConnectHostService {
           kind: "one",
           entryId: command.entryId,
         });
+        // It heard that it was taken off, and signed itself out before it was asked to.
+        if (refusal === "not-found" && signsForAll && member !== undefined) return undefined;
         if (refusal !== undefined || signsForAll || this.#circle.service === "older") {
           return refusal;
         }
