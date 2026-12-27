@@ -1057,6 +1057,34 @@ export const USAGE_LEDGER = {
 
 // --- Provider usage history ------------------------------------------------
 
+/** The same history on a plan: every request is counted and none has a price. */
+export function unpricedUsageHistoryFixture(): LocalUsageHistoryResponse {
+  const priced = localUsageHistoryFixture();
+  const without = <Row extends { readonly cost: LocalUsageHistoryResponse["cost"] }>(row: Row) => ({
+    ...row,
+    cost: {
+      pricedRecordCount: 0,
+      unpricedRecordCount: row.cost.pricedRecordCount + row.cost.unpricedRecordCount,
+    },
+  });
+  const { uncachedInputTokens: _withheld, ...totals } = priced.totals;
+  return decodeLocalUsageHistoryResponse({
+    ...without(priced),
+    totals: {
+      ...totals,
+      componentCoverage: {
+        ...totals.componentCoverage,
+        uncachedInput: { measured: 30, total: totals.requestCount },
+      },
+    },
+    providers: priced.providers.map(without),
+    models: priced.models.map(without),
+    days: priced.days.map(without),
+    dailyTotals: priced.dailyTotals.map(without),
+    coverage: priced.coverage.map((source) => ({ ...source, status: "partial" })),
+  });
+}
+
 /** Fixed local provider history: two providers over five days, so the chart draws lines. */
 export function localUsageHistoryFixture(): LocalUsageHistoryResponse {
   const totalsFor = (tokens: number, sessions: number) => ({

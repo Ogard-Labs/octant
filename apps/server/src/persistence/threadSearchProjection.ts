@@ -1,4 +1,5 @@
 import {
+  MAX_CHAT_TRANSCRIPT_SEARCH_SNIPPET_LENGTH,
   decodeChatAttemptResponseAppended,
   decodeChatAttemptToolStepChanged,
   decodeCanvasCreated,
@@ -1072,6 +1073,38 @@ export interface ThreadSearchRows {
   readonly truncated: boolean;
 }
 
+interface StreamedPiece {
+  readonly doc_id: number;
+  readonly start_sequence: number;
+  readonly body: string;
+}
+
+/**
+ * A streamed piece with enough of the pieces after it to fill an excerpt. A
+ * piece ends wherever the stream happened to pause, so an excerpt cut from the
+ * piece alone stopped in the middle of a word the reply goes on to finish.
+ */
+function withWhatFollows(
+  piece: StreamedPiece & { readonly stream_key: string },
+  nextPiece: SqliteStatement,
+): string {
+  const enough = piece.body.length + MAX_CHAT_TRANSCRIPT_SEARCH_SNIPPET_LENGTH;
+  let body = piece.body;
+  let last: StreamedPiece = piece;
+  while (body.length < enough) {
+    const next = nextPiece.get(piece.stream_key, last.start_sequence, last.doc_id) as
+      | StreamedPiece
+      | undefined;
+    if (next === undefined) break;
+    const leadIn = [...last.body].slice(-STREAM_LEAD_IN).join("");
+    // Pieces a full terminal dropped leave a gap; text does not run across one.
+    if (!next.body.startsWith(leadIn)) break;
+    body += next.body.slice(leadIn.length);
+    last = next;
+  }
+  return body;
+}
+
 /** The full-text index matches runs of three characters or more; shorter terms are read. */
 const TRIGRAM = 3;
 
@@ -1178,6 +1211,7 @@ export function searchThreads(
       )
       SELECT top_matches.mode, top_matches.thread_id, top_matches.turn_key,
         top_matches.anchor_id, top_matches.field, document.body,
+        document.doc_id, document.doc_key, document.stream_key, document.start_sequence,
         CASE WHEN document.visual_turn_id IS NOT NULL AND EXISTS (
           SELECT 1 FROM thread_search_document AS prompt
           WHERE prompt.mode = document.mode AND prompt.thread_id = document.thread_id
@@ -1201,11 +1235,22 @@ export function searchThreads(
     readonly field: ThreadSearchDocumentField;
     readonly visual_turn_id: string | null;
     readonly body: string;
+    readonly doc_id: number;
+    readonly doc_key: string;
+    readonly stream_key: string;
+    readonly start_sequence: number;
   }>;
+  const nextPiece = connection.prepare(`
+    SELECT doc_id, start_sequence, body FROM thread_search_document
+    WHERE stream_key = ? AND (start_sequence, doc_id) > (?, ?)
+    ORDER BY start_sequence ASC, doc_id ASC
+    LIMIT 1
+  `);
   return {
     truncated: rows.length > limit,
     matches: rows.slice(0, limit).map((row) => {
-      const clipped = clipSearchSnippet(row.body, terms);
+      const body = row.stream_key === row.doc_key ? row.body : withWhatFollows(row, nextPiece);
+      const clipped = clipSearchSnippet(body, terms);
       return {
         mode: row.mode,
         threadId: row.thread_id,

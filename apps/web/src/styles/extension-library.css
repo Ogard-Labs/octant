@@ -23,8 +23,8 @@
   border: 0;
 }
 
-/* The search field and the filters' selects share one toolbar row; the
-   selects wrap under the field only when the column is too narrow. */
+/* The search field and the one Filter menu share a toolbar row, as over every
+   list page. */
 .library__toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -51,18 +51,6 @@
   width: 100%;
   height: var(--oct-settings-control-height);
   padding-left: calc(var(--oct-space-3) + 16px + var(--oct-space-2));
-}
-
-.library__selects {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--oct-space-2);
-}
-
-.library__select {
-  flex: 0 0 auto;
-  width: 160px;
-  min-width: 0;
 }
 
 .library__note {
@@ -107,6 +95,15 @@
   min-height: 36px;
   padding: var(--oct-space-1) 0;
   color: inherit;
+}
+
+/* A connector's name has a column, so what the services do starts on one line
+   down the list. An installed server's own name may be any length and keeps
+   the room it needs. */
+@container (width >= 640px) {
+  .library__row[data-state="available"] {
+    grid-template-columns: 28px 11rem minmax(0, 1fr) auto;
+  }
 }
 
 .library__list > li:not(:first-child) > .library__row {
@@ -455,15 +452,6 @@ html[data-octant-reduced-motion="true"] .library__row--skeleton {
   .extensions-settings__section .settings-section-head__actions {
     max-width: 100%;
     overflow-x: auto;
-  }
-
-  .library__selects {
-    flex: 1 1 100%;
-  }
-
-  .library__select {
-    flex: 1 1 0;
-    width: auto;
   }
 
   .library-detail__cols {

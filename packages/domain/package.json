@@ -244,7 +244,12 @@
     "./fleet-update-policy": "./src/fleetUpdatePolicy.ts",
     "./octant-connect-policy": "./src/octantConnectPolicy.ts",
     "./phone-notification-service-policy": "./src/phoneNotificationServicePolicy.ts",
-    "./octant-connect-circle": "./src/octantConnectCircle.ts"
+    "./octant-connect-circle": "./src/octantConnectCircle.ts",
+    "./connect-library-forms": "./src/connectLibraryForms.ts",
+    "./connect-library-recovery": "./src/connectLibraryRecovery.ts",
+    "./connect-library-rows": "./src/connectLibraryRows.ts",
+    "./connect-library-standing": "./src/connectLibraryStanding.ts",
+    "./connect-library-writing": "./src/connectLibraryWriting.ts"
   },
   "scripts": {
     "fmt": "oxfmt",

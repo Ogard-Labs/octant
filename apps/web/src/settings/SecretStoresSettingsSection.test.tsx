@@ -4,6 +4,7 @@ import {
   decodeSecretStoresResult,
   type SecretStoresCommand,
   type SecretStoresResult,
+  type SecretStoreToolState,
 } from "@octant/contracts/secret-stores";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -18,7 +19,7 @@ const instanceId = decodeProviderInstanceId("80000000-0000-4000-8000-00000000050
 
 function viewOf(
   linked: boolean,
-  tool: "ready" | "locked" = "ready",
+  tool: SecretStoreToolState = "ready",
   brokerAvailable = true,
   label = "1Password",
 ) {
@@ -290,6 +291,35 @@ describe("SecretStoresSettingsSection", () => {
     expect(await screen.findByRole("heading", { name: "Linked secret stores" })).toBeVisible();
     expect(screen.queryByText("Use the password manager you already have")).toBeNull();
     expect(screen.getByRole("textbox", { name: "Item reference" })).toBeVisible();
+  });
+
+  it.each([
+    { linked: false, tool: "unavailable" as const, says: "Octant could not reach 1Password." },
+    { linked: true, tool: "locked" as const, says: "1Password is locked. Unlock it first." },
+  ])("says why a store cannot answer on a line of its own, and asks again: $tool", async (row) => {
+    const user = userEvent.setup();
+    const { client } = fakeClient(viewOf(row.linked, row.tool));
+    render(<SecretStoresSettingsSection client={client} />);
+    expect((await screen.findByText(row.says)).closest(".callout")).toHaveTextContent(
+      `${row.says}Retry`,
+    );
+
+    vi.mocked(client.read).mockResolvedValue(viewOf(row.linked));
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(screen.queryByText(row.says)).toBeNull());
+    expect(client.read).toHaveBeenCalledTimes(2);
+  });
+
+  it("offers to read the stores again when the computer could not", async () => {
+    const user = userEvent.setup();
+    const { client } = fakeClient(viewOf(false));
+    vi.mocked(client.read).mockRejectedValueOnce(new Error("offline"));
+    render(<SecretStoresSettingsSection client={client} />);
+    expect(
+      await screen.findByText("Secret stores could not be read from this computer."),
+    ).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByRole("button", { name: "Link 1Password" })).toBeVisible();
   });
 
   it("links the store, and shows why a locked one was not linked", async () => {

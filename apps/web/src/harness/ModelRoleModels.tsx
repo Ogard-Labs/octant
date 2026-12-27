@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Plus, X } from "../ui/icons";
+import { Ellipsis, Plus, X } from "../ui/icons";
 import { useState } from "react";
 import {
   nativeHarnessSlotCandidateKey,
@@ -10,8 +10,9 @@ import {
 } from "@octant/contracts";
 import type { PickerGroup } from "@octant/domain";
 import { ComposerModelPicker, isComposerReasoningOption } from "../providers/ComposerModelPicker";
-import { OctantButton } from "../ui/base/OctantButton";
+import { OctantButton, octantButtonClassName } from "../ui/base/OctantButton";
 import { OctantCheckbox } from "../ui/base/OctantCheckbox";
+import { OctantMenu } from "../ui/base/OctantMenu";
 import { OctantSelectField } from "../ui/base/OctantSelect";
 import {
   emptyRoleLabel,
@@ -71,9 +72,10 @@ export interface ModelRoleModelsProps {
 
 /**
  * A role's models as every place lists them: the main model, the fallbacks
- * behind it in order, each with its chooser, reasoning level, tags and Move
- * up, Move down and Remove, then Add fallback. Model roles, a Project's own
- * roles and a review flow's stage all draw this one list, so they cannot
+ * behind it in order, each with its chooser, reasoning level, tags and one menu
+ * that moves or removes it, then Add fallback. A role with one model has no
+ * order to change, so its row ends in Remove alone. Model roles, a Project's
+ * own roles and a review flow's stage all draw this one list, so they cannot
  * disagree about what a role runs on.
  */
 export function ModelRoleModels(props: ModelRoleModelsProps) {
@@ -332,33 +334,47 @@ export function ModelRoleModels(props: ModelRoleModelsProps) {
                 </span>
                 {readOnly ? null : (
                   <span className="model-role__actions">
-                    <OctantButton
-                      aria-label={`Move ${name} up`}
-                      disabled={busy || index === 0}
-                      onClick={() => move(index, -1)}
-                      size="icon"
-                      variant="ghost"
-                    >
-                      <ArrowUp aria-hidden="true" size={16} />
-                    </OctantButton>
-                    <OctantButton
-                      aria-label={`Move ${name} down`}
-                      disabled={busy || index === candidates.length - 1}
-                      onClick={() => move(index, 1)}
-                      size="icon"
-                      variant="ghost"
-                    >
-                      <ArrowDown aria-hidden="true" size={16} />
-                    </OctantButton>
-                    <OctantButton
-                      aria-label={`Remove ${name} from ${role.label}`}
-                      disabled={busy}
-                      onClick={() => commit(candidates.filter((_, at) => at !== index))}
-                      size="icon"
-                      variant="ghost"
-                    >
-                      <X aria-hidden="true" size={16} />
-                    </OctantButton>
+                    {candidates.length === 1 ? (
+                      <OctantButton
+                        aria-label={`Remove ${name} from ${role.label}`}
+                        disabled={busy}
+                        onClick={() => commit([])}
+                        size="icon"
+                        variant="ghost"
+                      >
+                        <X aria-hidden="true" size={16} />
+                      </OctantButton>
+                    ) : (
+                      <OctantMenu
+                        actions={[
+                          {
+                            label: "Move up",
+                            disabled: index === 0,
+                            onSelect: () => move(index, -1),
+                          },
+                          {
+                            label: "Move down",
+                            disabled: index === candidates.length - 1,
+                            onSelect: () => move(index, 1),
+                          },
+                          {
+                            label: "Remove",
+                            startsGroup: true,
+                            onSelect: () => commit(candidates.filter((_, at) => at !== index)),
+                          },
+                        ]}
+                        align="end"
+                        items={[]}
+                        onValueChange={() => undefined}
+                        selectionMode="action"
+                        trigger={<Ellipsis aria-hidden="true" size={16} />}
+                        triggerDisabled={busy}
+                        triggerClassName={octantButtonClassName({ variant: "ghost", size: "icon" })}
+                        triggerLabel={`More actions for ${name} in ${role.label}`}
+                        triggerTooltip="More actions"
+                        value=""
+                      />
+                    )}
                   </span>
                 )}
               </li>

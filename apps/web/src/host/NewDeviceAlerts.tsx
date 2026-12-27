@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { scheduleVisibleInterval } from "../polling/documentVisibility";
 import { useNumberedNames, useSettingsDisplay } from "../privacy/displayMask";
 import { OctantButton } from "../ui/base/OctantButton";
+import { OctantCollapsible } from "../ui/base/OctantCollapsible";
 
 /** Often enough that a device that just joined is seen while the person is still looking. */
 const REFRESH_MS = 15_000;
@@ -72,7 +73,16 @@ export function NewDeviceAlerts(props: NewDeviceAlertsProps) {
             {alert.privateAddress === undefined
               ? null
               : `${display.text(alert.privateAddress, "host")} · `}
-            {alert.kind === "hub-member" ? alert.role : "paired device"} · device key{" "}
+            {alert.kind === "hub-member" ? `${alert.role}. ` : ""}
+            {list.removesHere
+              ? "If you did not add it, choose Remove."
+              : "If you did not add it, remove it from a window on this computer or an owner device."}
+          </p>
+          <OctantCollapsible
+            chevronSize={12}
+            className="setrow-hint"
+            summary="Device key fingerprint"
+          >
             <code className="setrow-hint__key oct-meta--mono">
               {display.text(
                 alert.kind === "hub-member"
@@ -81,10 +91,7 @@ export function NewDeviceAlerts(props: NewDeviceAlertsProps) {
                 "secret",
               )}
             </code>
-            {list.removesHere
-              ? ". If you did not add it, choose Remove."
-              : ". If you did not add it, remove it from a window on this computer or an owner device."}
-          </p>
+          </OctantCollapsible>
           {list.removesHere && alert.kind === "paired-device" ? (
             <div className="setrow-control">
               {props.onRemoveDevice === undefined ? null : (

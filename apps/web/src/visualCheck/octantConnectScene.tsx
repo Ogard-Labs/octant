@@ -134,7 +134,7 @@ const standing = (now: Readonly<Record<string, unknown>>): typeof ANSWERS => ({
     standing: now,
   }),
 });
-const WAITING = standing({ kind: "waiting", code: "482 915" });
+const WAITING = standing({ kind: "waiting", code: "4829 1536" });
 const STARTED_OVER = standing({ kind: "replaced", at: ago(65 * 60_000), kept: false });
 
 /** A sign-in that ended: the form again, with the address it had. */

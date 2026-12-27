@@ -5530,12 +5530,21 @@ describe("App", () => {
     // Opening Navigator in the main workspace asks the host for its conversation once.
     await waitFor(() => expect(opened.count).toBe(1));
 
-    await user.click(within(navigator).getByRole("button", { name: "Close" }));
+    // An empty Navigator is a page like Home: no thread's row looks open under
+    // it, it has no Close, and a thread's row leaves it.
+    const row = within(screen.getByRole("complementary", { name: "Octant sidebar" })).getByRole(
+      "button",
+      { name: /Controller foundation/ },
+    );
+    expect(row).not.toHaveAttribute("aria-current");
+    expect(within(navigator).queryByRole("button", { name: "Close" })).toBeNull();
+    await user.click(row);
     expect(screen.queryByRole("region", { name: "Navigator" })).toBeNull();
-    // Closing Navigator restores the exact active thread underneath.
+    // Leaving Navigator restores the exact active thread underneath.
     expect(screen.getByRole("region", { name: "Workspace pane: Controller foundation" })).toBe(
       pane,
     );
+    expect(row).toHaveAttribute("aria-current", "page");
 
     await user.click(screen.getByRole("button", { name: "Account menu, Set your name" }));
     await user.click(await screen.findByRole("menuitem", { name: "Navigator" }));

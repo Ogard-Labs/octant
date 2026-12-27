@@ -499,7 +499,7 @@ describe("asking to be accepted", () => {
       { circleId: circle.id, member: phone.member, nonce, random },
       crypto,
     );
-    expect(code).toMatch(/^\d{3} \d{3}$/);
+    expect(code).toMatch(/^\d{4} \d{4}$/);
     expect(await read({ ...asked(phone, circle), nonce })).toEqual({ status: "asks", code });
   });
 
@@ -515,6 +515,15 @@ describe("asking to be accepted", () => {
     ]) {
       expect(await connectJoinCode({ ...input, ...change }, crypto)).not.toBe(code);
     }
+    // An app that knows only six digits works from another name, so no part of these fits it.
+    const value = async (version: string) => {
+      const member = ["device", "-", phone.member.publicKey];
+      const parts = [`octant/connect-join-code/${version}`, circle.id, ...member, nonce, random];
+      const digest = await crypto.digest({ text: parts.join("|") });
+      return Number.parseInt(digest.slice(0, 12), 16) % 100_000_000;
+    };
+    expect(code.replace(" ", "")).toBe(String(await value("v2")).padStart(8, "0"));
+    expect((await value("v1")) % 1_000_000).not.toBe((await value("v2")) % 1_000_000);
   });
 
   it("is void with another half, an old or foreign answer, or a member already in", async () => {

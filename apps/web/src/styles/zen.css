@@ -184,11 +184,13 @@
 }
 
 /* ─── sheets ──────────────────────────────────────────────────────────
-   Threads, Add, Appearance and Navigator open in one place, the desk's left
-   edge between the spaces bar and the dock, so a person never has to look for
-   where a sheet came out or how it closes. A sheet is as tall as what it
-   holds, up to that room, and its body scrolls under its head. Centred over
-   the desk, a sheet covered the very windows it was opened for. */
+   Threads, Add, Appearance and Navigator open in one place, beside the dock
+   whose keys open them, at the desk's left edge, so a person never has to
+   look for where a sheet came out or how it closes. A sheet stands on the
+   dock's own line and grows up from it, as tall as what it holds up to the
+   spaces bar, and its body scrolls under its head. From the top corner a
+   short sheet came out as far from its key as the desk is wide; centred over
+   the desk, it covered the very windows it was opened for. */
 .zen-surface__sheet {
   position: absolute;
   top: 56px;
@@ -198,8 +200,15 @@
   display: flex;
   width: min(400px, calc(100% - 32px));
   min-width: 0;
-  align-items: flex-start;
+  align-items: flex-end;
   pointer-events: none;
+}
+
+/* Where the desk has room for both, the two stand side by side. */
+@media (min-width: 1320px) {
+  .zen-surface__sheet {
+    bottom: 24px;
+  }
 }
 
 .zen-surface__sheet > * {

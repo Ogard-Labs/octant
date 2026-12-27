@@ -5,12 +5,19 @@ import type {
   AutomationWebhookDeliveryQueryResponse,
   AutomationWebhookDeliveryResponse,
 } from "@octant/contracts";
+import {
+  formatAutomationInstant,
+  type AutomationFormatOptions,
+} from "@octant/domain/automation-center-model";
 import { ChevronRight } from "../ui/icons";
 import "../styles/page-list.css";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantDialog } from "../ui/base/OctantDialog";
 import { OctantDialogFooter, OctantDialogHeader } from "../ui/base/OctantDialogParts";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
+
+/** The newest deliveries say whether the source works; the rest wait behind Show all. */
+const SHOWN_AT_FIRST = 5;
 
 export type LoadWebhookDeliveries = (
   automationId: AutomationId,
@@ -39,12 +46,15 @@ function headerLines(values: Readonly<Record<string, string>>): string {
 export function AutomationWebhookDeliveries(props: {
   readonly automationId: AutomationId;
   readonly load: LoadWebhookDeliveries;
+  /** The page's clock and dates, so a delivery reads as the runs around it do. */
+  readonly format?: AutomationFormatOptions;
 }) {
   const titleId = useId();
   const [entries, setEntries] = useState<ReadonlyArray<AutomationWebhookDeliveryLogEntry>>();
   const [failed, setFailed] = useState(false);
   const [opened, setOpened] = useState<AutomationWebhookDeliveryResponse>();
   const [openFailed, setOpenFailed] = useState<string>();
+  const [showsAll, setShowsAll] = useState(false);
   const { automationId, load } = props;
   // The routine shown now, so an answer about one shown before is dropped.
   const shown = useRef(automationId);
@@ -55,6 +65,7 @@ export function AutomationWebhookDeliveries(props: {
     setFailed(false);
     setOpened(undefined);
     setOpenFailed(undefined);
+    setShowsAll(false);
     const controller = new AbortController();
     load(automationId, undefined, controller.signal)
       .then((answer) => {
@@ -86,7 +97,7 @@ export function AutomationWebhookDeliveries(props: {
         <p className="page-list__empty">No deliveries yet.</p>
       ) : (
         <ul aria-label="Recent deliveries" className="page-list">
-          {entries.map((entry, index) => (
+          {(showsAll ? entries : entries.slice(0, SHOWN_AT_FIRST)).map((entry, index) => (
             <li key={`${entry.at}-${entry.deliveryId ?? index}`}>
               <div className="page-row">
                 {/* The request opens from its line, where the host kept one. */}
@@ -110,7 +121,7 @@ export function AutomationWebhookDeliveries(props: {
                   </OctantButton>
                 )}
                 <time className="page-row__age" dateTime={new Date(entry.at).toJSON() ?? undefined}>
-                  {new Date(entry.at).toLocaleString()}
+                  {formatAutomationInstant(new Date(entry.at).toISOString(), props.format)}
                 </time>
                 {entry.deliveryId === undefined ? null : (
                   <ChevronRight
@@ -123,6 +134,17 @@ export function AutomationWebhookDeliveries(props: {
             </li>
           ))}
         </ul>
+      )}
+      {showsAll || entries.length <= SHOWN_AT_FIRST ? null : (
+        <OctantButton
+          className="automation-delivery__all"
+          onClick={() => setShowsAll(true)}
+          size="sm"
+          type="button"
+          variant="ghost"
+        >
+          {`Show all ${String(entries.length)}`}
+        </OctantButton>
       )}
       {openFailed === undefined ? null : <p role="status">{openFailed}</p>}
       <OctantDialogPresence>

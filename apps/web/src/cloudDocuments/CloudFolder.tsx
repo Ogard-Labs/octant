@@ -9,7 +9,7 @@ import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton, OctantIconButton } from "../ui/base/OctantButton";
 import { OctantInput } from "../ui/base/OctantInput";
 import { OctantEmpty } from "../ui/base/OctantEmpty";
-import { FileText, Folder, Link, Mail, Paperclip, Search, X } from "../ui/icons";
+import { ChevronRight, FileText, Folder, Link, Mail, Paperclip, Search, X } from "../ui/icons";
 import type { CloudRoot } from "./cloudDocuments";
 
 interface Listing {
@@ -163,7 +163,14 @@ export function CloudEntries(props: Listing & Place) {
                     onClick={() => onChoose(item)}
                   >
                     <Icon size={16} aria-hidden="true" />
-                    <span>{display.text(item.title)}</span>
+                    <span className="min-w-0 flex-1">{display.text(item.title)}</span>
+                    {item.kind === "folder" ? (
+                      <ChevronRight
+                        aria-hidden="true"
+                        className="cloud-document-row__open"
+                        size={16}
+                      />
+                    ) : null}
                   </OctantButton>
                 )}
               </li>

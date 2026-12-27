@@ -8,7 +8,7 @@ import {
   Archive,
   BellRing,
   Clock,
-  ListChecks,
+  CircleCheck,
   Pin,
   PinOff,
   RotateCcw,
@@ -65,7 +65,7 @@ export function useThreadRestMenu(
     onPinThread && (() => onPinThread(threadId, !pinned)),
   );
   if (closed) add(RotateCcw, reopenLabel, onReopenThread && (() => onReopenThread(threadId)));
-  else add(ListChecks, "Settle", onCompleteThread && (() => onCompleteThread(threadId)));
+  else add(CircleCheck, "Settle", onCompleteThread && (() => onCompleteThread(threadId)));
   if (snoozed) add(BellRing, "Wake", onWakeThread && (() => onWakeThread(threadId)));
   else {
     add(
@@ -89,7 +89,6 @@ export function useThreadRestMenu(
         ? []
         : [
             {
-              destructive: true,
               icon: <Archive aria-hidden="true" size={16} />,
               label: "Archive",
               onSelect: () => onArchiveThread(threadId),

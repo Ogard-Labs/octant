@@ -55,7 +55,13 @@ describe("new-device alerts", () => {
       </SettingsDisplayMaskContext>
     );
     const mounted = render(view(false, initial));
-    expect(await screen.findByText(phone.deviceKeyFingerprint)).toBeVisible();
+    // The key waits behind its fold until it is asked for.
+    await screen.findByText("Tablet joined the hub");
+    expect(screen.getByText(phone.deviceKeyFingerprint)).not.toBeVisible();
+    for (const fold of screen.getAllByText("Device key fingerprint")) {
+      await userEvent.click(fold);
+    }
+    expect(screen.getByText(phone.deviceKeyFingerprint)).toBeVisible();
     mounted.rerender(view(true, initial));
     expect(screen.getByText("New device 1 joined the hub")).toBeVisible();
     expect(screen.getByText("New device 2 paired with this computer")).toBeVisible();

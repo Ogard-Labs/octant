@@ -60,7 +60,7 @@ describe("the next run cell", () => {
       NOW,
       { timeZone: "UTC" },
     );
-    expect(cell).toEqual({ time: "Wed 09:55", due: "in 21h 55m" });
+    expect(cell).toEqual({ time: "Wed 9:55", due: "in 21h 55m" });
   });
 
   it("has no time for a routine that is paused, unscheduled or waits for something else", () => {

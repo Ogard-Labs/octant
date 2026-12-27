@@ -173,6 +173,14 @@ export function unwrapShellInvocation(command: string): string {
   return match[2] ?? command;
 }
 
+/** A command with the secrets it carries as literals replaced; nothing else about it changes. */
+export function redactCommandSecrets(command: string): string {
+  return STEP_REDACTIONS.reduce(
+    (text, rule) => text.replace(rule.pattern, rule.replacement),
+    command,
+  );
+}
+
 function pathLeaf(path: string): string {
   const leaf = path
     .split(/[\\/]/)
@@ -197,7 +205,7 @@ export function summarizeStepArgument(
   let line = unwrapShellInvocation(raw).split(/\r?\n/, 1)[0] ?? "";
   const heredoc = line.indexOf("<<");
   if (heredoc >= 0) line = line.slice(0, heredoc);
-  for (const rule of STEP_REDACTIONS) line = line.replace(rule.pattern, rule.replacement);
+  line = redactCommandSecrets(line);
   // Paths first: a home directory collapses to its last segment, which says
   // more than the diagnostics rule's blanket replacement would.
   line = line.replace(ABSOLUTE_WINDOWS_PATH, pathLeaf).replace(ABSOLUTE_POSIX_PATH, pathLeaf);

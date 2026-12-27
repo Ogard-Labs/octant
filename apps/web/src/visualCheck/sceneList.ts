@@ -672,16 +672,26 @@ export const NARROW = { width: 760, height: 900 } as const;
 export const FULL = { width: 1600, height: 1000 } as const;
 
 /**
- * Scenes that are measured for layout faults and never pictured: every
- * Settings page, opened with no host behind it, loaded once and measured wide
+ * Scenes that are measured for layout faults and never pictured. Every
+ * Settings page is opened with no host behind it, loaded once and measured wide
  * and then narrow. Pictures of them all would add four a page for looks the
  * Settings scenes above already hold. What no picture held was a page wider
  * than its window: Permissions scrolled about 2,000px sideways (2026-12-17).
  */
-export const MEASURED_SCENES: ReadonlyArray<SceneMeta> = SETTINGS_PAGES.map((page) => ({
-  id: `${SETTINGS_PAGE_SCENE}${page}`,
-  measureAt: [NARROW],
-}));
+export const MEASURED_SCENES: ReadonlyArray<SceneMeta> = [
+  ...SETTINGS_PAGES.map((page) => ({
+    id: `${SETTINGS_PAGE_SCENE}${page}`,
+    measureAt: [NARROW],
+  })),
+  // Environment floating over a thread of a few words, beside a tool and in
+  // the margin: the thread keeps its whole pane (2026-12-27).
+  { id: "shell-environment-browser-brief", waitFor: ".rail-usage-ring", measureAt: [FULL] },
+  { id: "shell-environment-margin", waitFor: ".rail-usage-ring", measureAt: [FULL] },
+  // Usage on a plan: requests were counted and none has a price.
+  { id: "settings-usage-unpriced", measureAt: [NARROW] },
+  // The connectors a person can add, which the Settings page's own scene has none of.
+  { id: "connector-library", measureAt: [NARROW] },
+];
 
 /** One drawing the check makes: a scene, in one theme, at one window size. */
 export interface VisualShot {

@@ -248,6 +248,35 @@ describe("CodeProjectPullRequestService", () => {
     expect(journal.append).not.toHaveBeenCalled();
   });
 
+  it("leaves out the folder a thread without a Project got, until it has a remote", async () => {
+    let remotes: ReadonlyArray<{ name: string; fetchUrl: string; pushUrl: string }> = [];
+    const { service } = serviceFixture({
+      projects: [
+        {
+          id: projectB,
+          name: "hei",
+          type: "code",
+          lifecycle: "active",
+          origin: "scratch",
+          binding: { canonicalRoot: "/scratch/hei" },
+        },
+      ],
+      remoteLookup: async () => remotes,
+      clock: (() => {
+        let minutes = 0;
+        return () => new Date(Date.parse(now) + (minutes += 10) * 60_000).toISOString();
+      })(),
+    });
+
+    expect((await service.query(windowId, { version: 1 })).projects).toEqual([]);
+
+    const url = "https://github.com/octant/octant.git";
+    remotes = [{ name: "origin", fetchUrl: url, pushUrl: url }];
+    expect((await service.query(windowId, { version: 1 })).projects).toMatchObject([
+      { kind: "connected", projectName: "hei", repositoryName: "octant" },
+    ]);
+  });
+
   it("asks a Project's folder for its remotes once per minute, not on every board and list read", async () => {
     let nowMs = Date.parse(now);
     const remoteLookup = vi.fn(

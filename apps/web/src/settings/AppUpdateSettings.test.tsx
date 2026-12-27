@@ -288,7 +288,7 @@ describe("AppUpdateSettings", () => {
       expect(screen.getByRole("button", { name })).toBeTruthy();
     }
     expect(screen.getByText("What a check sends")).toBeTruthy();
-    expect(screen.getByText(/gets a new build every night/)).toBeTruthy();
+    expect(screen.getByText(/· A new build every night$/)).toBeTruthy();
     expect(screen.queryByText("Install Octant Nightly")).toBeNull();
     for (const name of ["Stable", "Preview", "Nightly"]) {
       expect(screen.queryByRole("button", { name })).toBeNull();
@@ -764,7 +764,13 @@ describe("AppUpdateSettings", () => {
     });
   });
 
-  describe("Nightly's Data row", () => {
+  describe("Nightly's data", () => {
+    /** The fold that holds the rows; closed it says which data Nightly runs on. */
+    const openFold = async (running: string) => {
+      const title = await screen.findByText("Nightly's data");
+      expect(title.closest("summary")).toHaveTextContent(running);
+      fireEvent.click(title);
+    };
     const nightlyIdentity = (data: "octant" | "test-data") => ({
       applicationIdentity: {
         flavor: "nightly" as const,
@@ -792,7 +798,8 @@ describe("AppUpdateSettings", () => {
         relaunchNightly,
       });
 
-      const group = await screen.findByRole("group", { name: "Data" });
+      await openFold("Nightly's own data");
+      const group = await screen.findByRole("group", { name: "Data in use" });
       expect(screen.queryByRole("button", { name: "Relaunch Octant Nightly" })).toBeNull();
       fireEvent.click(within(group).getByRole("button", { name: "Octant's data" }));
       expect(chooseNightlyData).toHaveBeenCalledWith("octant");
@@ -821,6 +828,7 @@ describe("AppUpdateSettings", () => {
         chooseNightlyData: vi.fn(),
         removeNightlyTestData,
       });
+      await openFold("Octant's data");
       fireEvent.click(await screen.findByRole("button", { name: "Move to Trash" }));
       expect(removeNightlyTestData).toHaveBeenCalledOnce();
       await waitFor(() =>
@@ -841,15 +849,30 @@ describe("AppUpdateSettings", () => {
         chooseNightlyData: vi.fn(),
         removeNightlyTestData: vi.fn(),
       });
+      await openFold("Nightly's own data");
       expect(await screen.findByRole("button", { name: "Move to Trash" })).toBeDisabled();
       expect(readNightlyInstall).not.toHaveBeenCalled();
       expect(screen.queryByRole("group", { name: "Release ring" })).toBeNull();
     });
 
-    it("shows no Data row in Octant", async () => {
+    it("opens by itself while a change waits for the relaunch", async () => {
+      view({
+        ...nightlyIdentity("test-data"),
+        readNightlyData: async () => ({
+          running: "test-data",
+          chosen: "octant",
+          testDataPresent: true,
+        }),
+        chooseNightlyData: vi.fn(),
+      });
+      const title = await screen.findByText("Nightly's data");
+      expect(title.closest("details")).toHaveAttribute("open");
+    });
+
+    it("shows none of it in Octant", async () => {
       view();
       await screen.findByRole("switch", { name: "Check for updates automatically" });
-      expect(screen.queryByRole("group", { name: "Data" })).toBeNull();
+      expect(screen.queryByText("Nightly's data")).toBeNull();
     });
   });
 

@@ -1904,7 +1904,7 @@ describe("accept once", () => {
       await signIn(third, at);
       const code = await shownBy(third);
       await asking(second);
-      const wrong = code === "000 000" ? "000 001" : "000 000";
+      const wrong = code === "0000 0000" ? "0000 0001" : "0000 0000";
       expect(await second.connect.command({ kind: "accept", code: wrong })).toMatchObject({
         kind: "wrong-code",
         connect: { asking: [MAC] },

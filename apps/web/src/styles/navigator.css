@@ -133,9 +133,22 @@
   height: 24px;
   align-items: center;
   justify-content: center;
+  padding: 0;
   border-radius: var(--oct-radius-pill);
   background: color-mix(in oklab, var(--oct-accent) 16%, transparent);
   color: var(--oct-accent-fg);
+}
+
+.navigator-panel__face:is(:hover, :focus-visible) {
+  background: color-mix(in oklab, var(--oct-accent) 26%, transparent);
+}
+
+.navigator-panel__face:has(> [data-avatar-color]) {
+  background: var(--oct-fill-3);
+}
+
+.navigator-panel__face:has(> [data-avatar-color]):is(:hover, :focus-visible) {
+  background: var(--oct-fill-1);
 }
 
 .navigator-panel--dock .navigator-panel__face {
@@ -179,12 +192,46 @@
   background: var(--oct-surface);
 }
 
-/* Before the first message the work is the page: its groups from the top, in
-   the parts every list page has, and what a person writes in, or chooses a
-   model with, at the foot where a thread's composer stands. */
+/* Before the first message this is a page, so it opens as every page does: the
+   name in the large type over the column, with its face beside it, and no line
+   under it. Close is a thread's way out; a page is left by the rail. */
+@media (min-width: 681px) {
+  .navigator-panel--workspace.navigator-panel--start > .navigator-panel__header {
+    width: var(--oct-thread-column);
+    height: auto;
+    margin-inline: auto;
+    padding: max(var(--oct-pane-header-h), min(7vh, 64px)) 0 0;
+    border-bottom: 0;
+  }
+
+  .navigator-panel--start .navigator-panel__identity {
+    gap: var(--oct-space-3);
+  }
+
+  .navigator-panel--start .navigator-panel__face {
+    width: 32px;
+    height: 32px;
+  }
+
+  .navigator-panel--start .navigator-panel__header h2 {
+    font-size: var(--oct-text-2xl);
+    font-weight: var(--oct-weight-strong);
+    letter-spacing: var(--oct-tracking-tight);
+    line-height: 1.2;
+  }
+
+  .navigator-panel--start .navigator-panel__header p {
+    font-size: var(--oct-text-sm);
+  }
+}
+
+/* The work is what the page holds: its groups in the parts every list page has,
+   and right under them what a person writes in, or chooses a model with. A long
+   list scrolls and leaves that at the foot, where a thread's composer stands.
+   At the foot from the start, one row left the middle of the page empty. */
 .navigator-panel--start > .active-work-digest--whole {
   display: block;
-  flex: 1 1 0;
+  flex: 0 1 auto;
   min-height: 0;
   margin-block: 0;
   padding: var(--oct-space-6) 0;
@@ -197,8 +244,8 @@
   flex: 0 0 auto;
 }
 
-.navigator-panel--start > :is(.navigator-panel__setup, .navigator-panel__conversation) {
-  margin-top: auto;
+.navigator-panel--start > .navigator-panel__setup {
+  margin-top: 0;
 }
 
 /* With no model chosen yet, one card says so and holds the chooser. */

@@ -226,8 +226,8 @@ something, and a row whose control is not ready takes focus itself.
 - **Sidebar** holds the sidebar's width, destinations, headings and rows, and
   the **Views switcher** of a Project's page. The provider icon is one of the
   details a thread row can show, chosen in the Thread rows editor alone.
-- **Navigator & background tasks** says which model Octant itself uses:
-  Navigator's models, then Automatic model calls (thread titles, the judge,
+- **Navigator & background tasks** starts with Navigator's [avatar and color](bots.md#navigator-avatar)
+  and default model, then Automatic model calls (thread titles, the judge,
   memory and decision review).
 - **Threads** holds how a thread starts, answers and ends, in this order:
   Access (Default access, Auto reviewer, Strict), New threads (the
@@ -665,7 +665,7 @@ route, under the rule its model roles follow), whether its threads start agents,
 with the agents' limits, and its stalled turns. Coordinators, Waiting for agents,
 Coordinator playbooks and Automations are this computer's own and are hidden
 while another computer is selected. **Navigator & background tasks** edits that
-computer's Navigator models and automatic model calls. **Compaction** uses its
+computer's Navigator avatar, models and automatic model calls. **Compaction** uses its
 defaults and provider accounts. A link to any other row opens this computer's
 page. No credential, model or local desktop bridge follows a change of computer.
 A settings replacement uses the version the person edited. If it has changed,
@@ -1128,7 +1128,10 @@ Rename, Refresh, Sign out all other devices and Pause remote access are
 `secondary` buttons, as every row action in Settings is.
 Each pairing request groups the device and host with the comparison code in
 two groups of three digits. **Device key fingerprint** reveals the full
-fingerprint. The device name repeats only in controls' accessible names.
+fingerprint, there and on a new device's alert, which says what to do before it
+offers the key. This computer's own facts are its state, its address and who
+can reach it; every other address, the certificate and its fingerprint wait
+behind **Other addresses and certificate**. The device name repeats only in controls' accessible names.
 
 A paired browser's Computer settings uses the same rows, followed by New
 device and Every device. **Sign out all other devices** and its confirmation
@@ -1204,8 +1207,7 @@ shows one line saying so.
 - **Signed out,** the section is one group: **Address** with **Continue**, then the
   ways that service offers: **Email address** with its send button, **Passkey**
   when one can work there, and the provider's button. After a mail, a row asks
-  for its eight-digit code and says how long it is, so nobody takes it for the
-  six digits. After a passkey or a provider it says **Finish in your browser**,
+  for its eight-digit code. After a passkey or a provider it says **Finish in your browser**,
   with **Open it again** and **Cancel**, and goes on by itself. A refusal is
   said in red under its field. **Set up your own Octant Connect** is a fold with
   the steps and the Compose commands. A sign-in that ended says so and keeps the
@@ -1219,9 +1221,9 @@ shows one line saying so.
   - **Accept a new iPhone or iPad?** says when it asked, with **Enter its
     code…** and **Not mine**. It names what the device is, never what it calls
     itself, and no code is on this screen. The dialog behind the first has a
-    field for the six digits on the other device's screen and says that only the
+    field for the eight digits on the other device's screen and says that only the
     Octant app there shows them. It sends them by itself half a second after the
-    sixth, and stays open when a code is wrong.
+    eighth, and stays open when a code is wrong.
   - **Waiting to be accepted** has this computer's own code, to be typed on a
     computer already in, and **Start over…**. **Put my list back** stands beside
     it while the computer still holds a list of its own. With nobody's computer
@@ -1846,10 +1848,14 @@ remembered tool approvals), and **Claude and Codex** (each account's own tools)
 using the same segmented control as Usage. **Skills** renders discovered
 `SKILL.md` skills directly above **Skill folders** without sub-tabs or a
 Marketplace view. A connector row names its item at the row label's 14px medium
-weight (15px semibold was the heaviest text in Settings), names its category
-only where it differs from the fold it sits in (under Featured it names its
-source, as the category folds do, since the picks are mostly Popular and the
-word stood on nearly every row), and says **High authority** in words only on
+weight (15px semibold was the heaviest text in Settings) and says after it what the
+service is, from the bundled list's own description, cut at the end with the whole
+line in its tooltip: "Connector catalog" stood on every row and told nothing apart.
+An installed item or a found server says where it comes from instead, or its
+category where that differs from the fold it sits in. The search has one **Filter**
+menu beside it (Kind, State and, with more than one, Provider), as every list page
+has (maintainer decision, 2026-12-27); three selects and a link to the next view
+stood between the switch and the first row. A row says **High authority** in words only on
 an item that has it, the level of the others kept for assistive technology:
 dots with one "High" read as an unexplained rating. A search or filter that
 leaves nothing is the section's empty row, **No tools match.** with **Clear
@@ -2230,15 +2236,18 @@ host-scoped. Until a store is linked the page is one composed group: **Use the
 password manager you already have**, one sentence (Octant asks it for a key each
 time and never stores, logs or shows one), and one button, **Link 1Password**. On
 a host with no keychain Octant can use, the group says so and offers no button.
+A store that is locked, not installed or out of reach says so on a line of its
+own under the group, with the warning or error mark and **Retry**, never at the
+end of the sentence on what linking gives.
 Checking an item and both command lines read from a linked store, so as five
 empty sections they had nothing to act on; one that was set up before
 the store was unlinked, and a secret a thread already has, stay on the page to be
 taken away. A link to any part of the page lands on that group.
 
 Once a store is linked, **Linked secret stores** is a plain row per
-tool: the tool's name, one line saying whether it is linked and whether the
-store is ready, locked, not installed, or unreachable, and one button, Link or
-Unlink. Unlink waits for a confirmation that says which providers stop getting
+tool: the tool's name, one line saying whether it is linked and ready, and one
+button, Link or Unlink. A store that is not ready has the same line with
+**Retry** under its row. Unlink waits for a confirmation that says which providers stop getting
 their key and that nothing in the store is changed. A refusal (a locked store,
 a missing tool) appears in the section's feedback slot, in the host's own words.
 **Check an item** takes an item reference and answers Found, locked, missing, or
@@ -2360,7 +2369,12 @@ request, 2026-11-29; they were Provider history, Octant records and
 Diagnostics): **Spending** is the providers' own history on this computer, with
 cost. **Requests** shows the requests and tokens Octant counted itself.
 **Turn health** shows how turns went. Spending and Requests stay separate.
-Their totals are never added. How exact the Requests totals are is one meta line in words ("13
+Their totals are never added. Spending opens on Tokens when no model used in the
+period has a price Octant knows, and says once that the cost is unknown: opened on
+Cost it was a page of "Unavailable" over figures it had. A measure the person
+picks stays. Overview then offers **See plan limits**, which such an account is
+billed by, and a figure no provider reported is a small "Not reported" and never a
+headline. How exact the Requests totals are is one meta line in words ("13
 exact · 1 estimated"), not chips reading "Exact: 13", under **Total requests**,
 the count it qualifies (on a line of its own it read as a stray note); when every
 request was exact it says **All measured exactly**, since "4 exact" alone left the

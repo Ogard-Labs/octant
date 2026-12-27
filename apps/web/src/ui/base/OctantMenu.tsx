@@ -359,7 +359,7 @@ export function OctantMenu(props: OctantMenuProps) {
           {item.label}
         </span>
         {item.description === undefined ? null : (
-          <span className="truncate oct-menu-detail" id={descriptionId(index)}>
+          <span className="line-clamp-2 oct-menu-detail break-words" id={descriptionId(index)}>
             {item.description}
           </span>
         )}

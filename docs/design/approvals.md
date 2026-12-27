@@ -1966,6 +1966,22 @@ approval-gated` command that undoes it. The terminal shows no one-time
   Sending a message or choosing **Send now** leaves approvals pending.
   Only an explicit denial can carry a decline reason
   ([Thread view](thread-view.md#message-queue-and-stop)).
+- **What an approval names.** A provider's tool-call approval names the whole
+  call it gates: the tool, then the command with its line breaks, the files it
+  would touch, or the address it would open. The host words it from the pending
+  call the adapter holds, which is already redacted, and redacts it once more;
+  the text is at most 2 KB and says when it was cut. A file in the Project reads
+  as its path there and one outside as its full path, `~` for the home folder.
+  Where a command holds the checkout's own path the text shows `…/` and the
+  folder's name, never the adapter's placeholder, while Octant Shield still
+  reads the path itself. A Work approval names files without their folders and
+  hides a path inside a command, since no path reaches a Work window; it keeps
+  the command's line breaks, so a command after a comment line does not read as
+  part of the comment. Control
+  and direction marks are written out, so a command cannot look like another
+  one. A card or row shows the start of a long call and holds the rest in a
+  well. A runtime that names nothing in its call keeps its own sentence, and an
+  approval a helper agent asks for keeps its shorter bound.
 - **Pending requests across modes.** `GET /api/pending-requests` returns every
   approval, question, and turn decision (next item) the calling window can
   answer, oldest waiting first,

@@ -3,6 +3,7 @@ import type { ChatThreadNavigationItem } from "../shell/navigationModel";
 import type { CodeProviderRequest, CodeThreadNavigationItem } from "../code/useCodeController";
 import { limitResetsInWords } from "../projects/threadRowState";
 import { codeThreadActivity, threadRest } from "../shell/shellModeRouting";
+import { approvalAsk } from "../transcript/approvalAsk";
 import type { FailedWaitingThread } from "./nextWaitingThread";
 import {
   inboxThreadKey,
@@ -172,7 +173,11 @@ export function collectThreadAttention(
     for (const request of pending) {
       signals.push(
         request.kind === "approval"
-          ? { ...shared, reason: "approval-required", detail: request.summary }
+          ? {
+              ...shared,
+              reason: "approval-required",
+              detail: approvalAsk(request.summary, request.answers).summary,
+            }
           : { ...shared, reason: "question-asked", detail: request.prompt },
       );
     }

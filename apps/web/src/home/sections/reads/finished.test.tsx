@@ -26,7 +26,7 @@ import type { ChatThreadNavigationItem } from "../../../shell/navigationModel";
 import { sidebarFinishedThreads } from "../../../shell/runningNow";
 import type { BoardEntry } from "../../../threadBoard/readThreadBoard";
 import type { WorkingNowThread } from "../../workingNow";
-import { finishedOutcome } from "./finished";
+import { finishedOutcome } from "../../../threadBoard/finishedOutcome";
 import type { HomeReadSources } from "./sources";
 
 const changed = (count: number, freshness: "fresh" | "stale" = "fresh") => ({
@@ -93,7 +93,7 @@ describe("what came out of a finished thread", () => {
   it("names the changed files and the pull request, and says nothing of a reading that is old or empty", () => {
     const words = (card: Parameters<typeof finishedOutcome>[0]) =>
       finishedOutcome(card).map((fact) =>
-        typeof fact === "string" ? fact : `${fact.prefix ?? ""}${fact.reference}`,
+        typeof fact === "string" ? fact : `${fact.prefix}${fact.reference}`,
       );
     const pullRequestSummaries = {
       items: [openPullRequest(3040, "Tidy the settings pages")],

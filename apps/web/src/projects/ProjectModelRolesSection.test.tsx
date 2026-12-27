@@ -138,6 +138,13 @@ const savedOverride = (config: NativeHarnessRoutingConfiguration, version = 1) =
     override: override(config, version),
   }));
 
+async function removeFallback(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(
+    await screen.findByRole("button", { name: "More actions for scribe-2 in Builder" }),
+  );
+  await user.click(await screen.findByRole("menuitem", { name: "Remove" }));
+}
+
 describe("ProjectModelRolesSection", () => {
   it("uses Settings for every role until the Project chooses, and shows Settings' models read-only", async () => {
     renderSection({ host: configuration({ default: ["scribe-1", "scribe-2"] }) });
@@ -188,7 +195,7 @@ describe("ProjectModelRolesSection", () => {
       setProjectRouting,
     });
 
-    await user.click(await screen.findByRole("button", { name: "Remove scribe-2 from Builder" }));
+    await removeFallback(user);
     expect(client.setProjectRouting).toHaveBeenLastCalledWith(projectId, {
       configuration: configuration({ default: ["scribe-1"] }),
       expectedVersion: 1,
@@ -278,7 +285,7 @@ describe("ProjectModelRolesSection", () => {
 
     await user.click(await screen.findByRole("button", { name: "Builder, fallback 1" }));
     await user.click(await screen.findByRole("option", { name: "Scribe 3" }));
-    await user.click(screen.getByRole("button", { name: "Remove scribe-2 from Builder" }));
+    await removeFallback(user);
     await waitFor(() => expect(setProjectRouting).toHaveBeenCalledOnce());
     const add = screen.queryByRole("button", { name: "Add in Settings too" });
     if (add !== null) await user.click(add);
@@ -300,7 +307,7 @@ describe("ProjectModelRolesSection", () => {
       setProjectRouting,
     });
 
-    await user.click(await screen.findByRole("button", { name: "Remove scribe-2 from Builder" }));
+    await removeFallback(user);
 
     expect(
       await screen.findByText("Changed elsewhere. Reloaded; make your change again."),

@@ -133,6 +133,8 @@ export interface CodeProjectPullRequestAuthorizedProject {
   readonly name: string;
   readonly type: "chat" | "work" | "code";
   readonly lifecycle: "active" | "archived";
+  /** How the Project came to be, where a person did not add it themselves. */
+  readonly origin?: string | undefined;
   readonly binding?: { readonly canonicalRoot: string };
   readonly githubProfile?: GithubProfileRef | undefined;
   readonly connectedRepository?: ConnectedGitHubRepository | undefined;
@@ -2524,6 +2526,18 @@ export class CodeProjectPullRequestService {
           if (read === undefined) unread = true;
           remotes = read ?? [];
           identity = await this.#resolveRepositoryFromRemotes(project.id, remotes, options);
+        }
+        // The folder Octant made for a thread without a Project is not one a
+        // person chose, so a list of every Project never names it as missing a
+        // remote. One the thread's work gave a remote is a repository like any.
+        if (
+          options?.projectId === undefined &&
+          project.origin === "scratch" &&
+          identity === undefined &&
+          !unread &&
+          remotes.length === 0
+        ) {
+          return undefined;
         }
         if (identity !== undefined) {
           const canonical = this.#pullRequestLinks?.canonicalRepository?.(project.id, identity);

@@ -4,6 +4,7 @@ import { OCTANT_CREDENTIAL_TOOL } from "@octant/contracts/credential-request";
 import { ACP_CLIENT_TOOL_NAMES } from "@octant/provider-sdk";
 import { BROWSER_TOOL_HOST_LINE } from "@octant/plugin-host/browser-use";
 import { describe, expect, it } from "vitest";
+import { canvasToolDescription } from "../canvas/canvasAgentTools";
 import { CANVAS_DELIVERY_INSTRUCTIONS } from "../canvas/canvasDeliveryInstructions";
 import { appToolHostLines } from "./appToolHostLines";
 import { firstPartyToolNames } from "./firstPartyToolNames.test-support";
@@ -138,6 +139,15 @@ describe("appToolHostLines", () => {
     expect(CANVAS_DELIVERY_INSTRUCTIONS).toContain("reply with only what it does not already say");
   });
 
+  it("sends an assessment to the scorecard and not to a Canvas, wherever either is described", () => {
+    const [html] = appToolHostLines(offered("octant_html"));
+    expect(html?.text).toMatch(/assessment, audit or review.+scorecard, not a Canvas/);
+    expect(CANVAS_DELIVERY_INSTRUCTIONS).toMatch(
+      /assessment, audit or review is an octant_html scorecard instead, when offered/,
+    );
+    expect(canvasToolDescription("code")).not.toMatch(/\b(?:review|audit), /);
+  });
+
   it("distinguishes interactive replies from reusable artifacts and proof", () => {
     const lines = appToolHostLines(
       offered("octant_html", "octant_canvas", "octant_report_finished"),
@@ -201,8 +211,9 @@ describe("appToolHostLines", () => {
     // when adding octant_environment, octant_html, octant_projects,
     // octant_send_to_user, octant_submit_output, and octant_theme, and to
     // 1,270 for octant_request_secret, 1,290 for octant_ask_user, 1,325 for
-    // octant_workflows, and 1,335 for how a reply links a thread.
-    expect(Math.ceil(characters / 4)).toBeLessThanOrEqual(1_335);
+    // octant_workflows, 1,335 for how a reply links a thread, and 1,351 for
+    // which tool an assessment uses.
+    expect(Math.ceil(characters / 4)).toBeLessThanOrEqual(1_351);
   });
 
   it("fails for a first-party tool name with no line and passes for the names deliberately left out", () => {

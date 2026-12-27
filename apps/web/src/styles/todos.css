@@ -252,7 +252,10 @@
   font-weight: var(--oct-weight-regular);
 }
 
-/* Its tags and Projects end the row, so the titles keep one clean column. */
+/* Its tags and Projects end the row, so the titles keep one clean column, and
+   the Projects stand in one of their own (152px, a list page's), marks under
+   each other whatever the names' lengths. A row with tags alone keeps that
+   column clear, so tags end on one edge too. */
 .todo-row__meta {
   display: flex;
   max-width: 50%;
@@ -263,6 +266,18 @@
   gap: var(--oct-space-1) var(--oct-space-4);
   color: var(--oct-meta);
   font-size: var(--oct-text-xs);
+}
+
+.todo-row__projects {
+  display: flex;
+  min-width: 152px;
+  max-width: 100%;
+  flex-wrap: wrap;
+  gap: var(--oct-space-1) var(--oct-space-4);
+}
+
+.page-list:has(.todo-row__projects) .todo-row__meta:not(:has(.todo-row__projects)) {
+  padding-inline-end: calc(152px + var(--oct-space-4));
 }
 
 .todo-row__project {
@@ -341,9 +356,10 @@
     padding-block: 0;
   }
 
-  .todo-row__meta {
+  .todo-row__open > .todo-row__meta {
     max-width: 100%;
     justify-content: flex-start;
+    padding-inline-end: 0;
   }
 
   .todo-quick-add__hints {

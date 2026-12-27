@@ -42,7 +42,7 @@ import {
 } from "../ui/base/OctantContextMenu";
 import { ThreadSnoozeSubmenu } from "./ThreadSnoozeSubmenu";
 
-import { Fragment, useContext, useId, type ReactNode } from "react";
+import { Fragment, useContext, type ReactNode } from "react";
 import type { IconComponent } from "../ui/icons";
 import { answerThreadRowAsk, ThreadRowAskContext } from "./threadRowAsk";
 import { projectThreadRowKey } from "./projectThreadGrouping";
@@ -262,12 +262,13 @@ export function ThreadRowMenu(props: {
                 </OctantContextMenuItem>
               )
             ) : props.actions.onCompleteThread === undefined ? null : (
-              <DescribedMenuItem
-                detail="Put away under Settled"
-                icon={CircleCheck}
+              <OctantContextMenuItem
+                className="thread-row-context-menu__item"
                 label="Settle"
                 onClick={() => props.actions.onCompleteThread?.(threadId)}
-              />
+              >
+                <MenuContent icon={CircleCheck}>Settle</MenuContent>
+              </OctantContextMenuItem>
             )}
             {snoozed ? (
               props.actions.onWakeThread === undefined ? null : (
@@ -323,7 +324,7 @@ export function ThreadRowMenu(props: {
           <OctantContextMenuGroup>
             <OctantContextMenuItem
               className="thread-row-context-menu__item"
-              label="Turn into project…"
+              label="Turn into Project…"
               onClick={() =>
                 props.actions.onTurnIntoProject?.(
                   String(props.thread.threadId),
@@ -332,7 +333,7 @@ export function ThreadRowMenu(props: {
                 )
               }
             >
-              <MenuContent icon={FolderPlus}>Turn into project…</MenuContent>
+              <MenuContent icon={FolderPlus}>Turn into Project…</MenuContent>
             </OctantContextMenuItem>
           </OctantContextMenuGroup>
         </>
@@ -506,7 +507,6 @@ export function ThreadRowMenu(props: {
           <OctantContextMenuSeparator />
           <OctantContextMenuItem
             className="thread-row-context-menu__item"
-            destructive
             label="Archive"
             onClick={() => props.actions.onArchiveThread?.(threadId)}
           >
@@ -547,38 +547,6 @@ async function copyText(value: string): Promise<void> {
   } catch {
     // The host refused the clipboard; nothing was copied and nothing is claimed.
   }
-}
-
-/** The name identifies the menu item and the line below describes it. */
-function DescribedMenuItem(props: {
-  readonly label: string;
-  readonly detail: string;
-  readonly icon: IconComponent;
-  readonly onClick: () => void;
-}) {
-  const id = useId();
-  const Icon = props.icon;
-  return (
-    <OctantContextMenuItem
-      aria-describedby={`${id}-detail`}
-      aria-labelledby={`${id}-label`}
-      className="thread-row-context-menu__item"
-      label={props.label}
-      onClick={props.onClick}
-    >
-      <span aria-hidden="true" className="thread-row-context-menu__icon">
-        <Icon size={16} />
-      </span>
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="thread-row-context-menu__item-label" id={`${id}-label`}>
-          {props.label}
-        </span>
-        <span className="truncate oct-menu-detail" id={`${id}-detail`}>
-          {props.detail}
-        </span>
-      </span>
-    </OctantContextMenuItem>
-  );
 }
 
 function MenuContent(props: { readonly icon: IconComponent; readonly children: ReactNode }) {

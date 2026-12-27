@@ -12,9 +12,10 @@ locked file. [Artifact replica sync](artifact-replica-sync.md) owns how an entry
 once it is open, and sync through a folder or a bucket, which this changes nothing
 about.
 
-**Not built yet.** Octant offers no such choice, and a Connect service has no route for
-it. Until both do, this page says how it has to work and nothing about what a person can
-do today.
+**Not offered yet.** Which files count, the locking and the recovery code are built, and
+nothing in Octant uses them. Octant offers no such choice, and a Connect service has no
+route for it. Until both do, this page says how it has to work and nothing about what a
+person can do today.
 
 ## What it gives
 
@@ -78,7 +79,8 @@ computers a person has.
 - A computer **states** its writing key and receiving key in a text signed with its host
   identity key. The statement names the list entry that let the computer in, so one made
   for an earlier acceptance is worth nothing later. It has a number, and of two for one
-  acceptance the higher counts.
+  acceptance the higher counts. A row has one statement, and a key file in it with
+  another is not taken.
 - **When a computer begins a new row:** when it first turns the library on, after each
   acceptance, after the library was deleted, and when its own data was put back from a
   backup. In the last case it no longer knows how far its row had come, and a second
@@ -88,6 +90,8 @@ computers a person has.
 - **Signing out keeps the keys** on that computer, so it can bring the library along
   when it signs in again. The others lock with new keys, so what it kept opens nothing
   newer.
+- **A new lock key is stored before the key file that names it is sent.** Otherwise a
+  computer that stops in between could not open its own row.
 - Only parts that are in Octant already are used: ECDH on P-256, HKDF-SHA256,
   AES-256-GCM, Ed25519 and SHA-256. It adds no dependency.
 
@@ -110,8 +114,9 @@ is true:
   person has [said there](octant-connect.md#accept-once) that they typed them on the
   computer it names.
 - **A computer it knows says that it knows that one**, in a key file that
-  [counts](#which-files-count). This stays true when the one that said it has been taken
-  off since, so two computers that were both accepted on a third still know each other.
+  [counts](#which-files-count), and that one is on a list that this computer holds. This
+  stays true when the one that said it has been taken off since, so two computers that
+  were both accepted on a third still know each other.
 - **The person typed the recovery code on it.** It then knows the computer that the code
   was made on.
 
@@ -141,30 +146,58 @@ a recovery code of its own in place of the person's.
 
 It can be read by the service, apart from the keys in it.
 
-| It holds          | Which is                                                                                                                                                                                                                                                                        |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Its place         | The row, its number, and the digest of the file before it                                                                                                                                                                                                                       |
-| The statement     | This computer's writing key and receiving key, as above                                                                                                                                                                                                                         |
-| The list          | Which signed list, how many entries of it the computer had, and the digest of the last                                                                                                                                                                                          |
-| Its lock key      | A digest that shows which key the row is locked with from here on, without giving it away                                                                                                                                                                                       |
-| The ring          | Every lock key this computer has, its own and those it was given, locked with a ring key made for this file                                                                                                                                                                     |
-| Receivers         | Each computer it gives to, by its list entry, with the ring key sealed to its receiving key                                                                                                                                                                                     |
-| Whom it knows     | Every computer it knows, by its list entry, also one that has no row yet                                                                                                                                                                                                        |
-| Rows that stopped | Each row that no longer goes on, how far it counts, and whether that is an [end or a reading](#which-files-count). This computer's own is among them when it is taking itself off. After it took another off, also which of its files holds the end it set, or that it set none |
-| Recovery          | Each recovery code that stands: the public halves of its two keys, the file it was made in, and the ring key sealed to it. Also each code that no longer stands, and why: it was replaced, used, or at hand on a computer that is off                                           |
+| It holds          | Which is                                                                                                                                                                                                                                                                                                   |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Its place         | The row, its number, the digest of the file before it, and the number and digest of the key file before it                                                                                                                                                                                                 |
+| The statement     | This computer's writing key and receiving key, as above                                                                                                                                                                                                                                                    |
+| The list          | Which signed list, how many entries of it the computer had, and the digest of the last                                                                                                                                                                                                                     |
+| Its lock key      | A digest that shows which key the row is locked with from here on, without giving it away                                                                                                                                                                                                                  |
+| The ring          | Every lock key this computer has that some row is locked with, its own and those it was given, locked with a ring key made for this file                                                                                                                                                                   |
+| Receivers         | Each computer it gives to, by its list entry and the number of its statement, with the ring key sealed to its receiving key                                                                                                                                                                                |
+| Whom it knows     | Every computer it knows, by its list entry, also one that has no row yet                                                                                                                                                                                                                                   |
+| Rows that stopped | Each row that no longer goes on, how far it counts, the last file before each place that nothing leads back past, and whether that is an [end or a reading](#which-files-count). Also whom it took off, whose rows are among these with their end when it had set one. And whether it is taking itself off |
+| Recovery          | Each recovery code that stands: the public halves of its two keys, the file it was made in, and the ring key sealed to it. Also each code that no longer stands, and why: it was replaced, used, or at hand on a computer that is off                                                                      |
 
 A row begins with one. A computer writes another:
 
-- **with a new lock key**, when somebody it gave to is no longer in by that same
-  acceptance, or a recovery code it sealed to no longer stands. It does this as soon as
-  it hears of it, and always before it sends anything else;
-- **with the same one**, when it knows somebody more, a recovery code was made where
-  there was none, a row stopped, or it was given a key that its newest ring lacks. For
-  the last it waits up to an hour, so that several go together.
+- **with a new lock key**, when any computer went off the list or a recovery code
+  stopped standing since the file its lock key was made in. It does this as soon as it
+  hears of it, and always before it sends anything else;
+- **with the same one**, when it knows somebody more, one that it knows stated new keys,
+  a recovery code was made where there was none, a row stopped, or it was given a key
+  that its newest ring lacks. For the last it waits up to an hour, so that several go
+  together.
 
 It takes a key out of a file only when it has the signed list as far as that file names
-it. So it cannot pass a key on to somebody who, as the key's maker knew, had been taken
-off.
+it, and only a key that some row it holds is locked with, by a key file or by what
+stands in the open on a locked one. So it cannot pass a key on to somebody who, as the
+key's maker knew, had been taken off.
+
+**There is a most of each thing:** 2,000 computers that it knows, 1,000 files in rows
+that stopped, 20 codes that stand, 500 that do not and 4,000 lock keys. A key file with
+the most of all of them is still smaller than the 1 MiB that one may be. Where there is
+more, the writer leaves some out. What is its own goes in first, and then the ends that
+it set, those of the longest rows before others. What comes from computers that others
+took off goes in last. Between those, the first of every computer goes in before the
+second of any, and of two firsts the one of the computer that was let in first. An
+end goes in whole or not at all. A locked file names at most 1,000 rows that its writer
+had read, by the same order.
+
+**A row has no hole at its start.** Its first file is a key file, and names none before
+it. Every later one names the file before it, and a key file also names an earlier key
+file. A file that does not is refused.
+
+_Rationale, a most and an order:_ a stolen computer that is still in can make up as many
+names and rows as it likes. That must crowd out only its own, and must never keep
+another from writing a key file, since taking the stolen one off takes one.
+
+_Rationale, a new lock key whoever went:_ the others hand a computer's key on in rings of
+their own, also to a computer or a code that this one never gave it to. So it cannot
+tell who has its key, only who may have it.
+
+_Rationale, key files that name each other:_ a computer often has no key to some of the
+locked files between two of them. It can still check that no key file was left out or
+swapped.
 
 ## A locked file
 
@@ -183,30 +216,34 @@ off.
 - `seen`, for each other row that counts, the number and digest of its newest file this
   computer had read.
 
-The digest of a file of either kind is the digest of its text, never of the locked
-bytes. The writer signs it with its writing key.
+The digest of a file of either kind covers [its place](#exact-forms), the digest of the
+file before it and its text, never the locked bytes. The writer signs it with its
+writing key.
 
 **How it is locked:**
 
-1. The text is compressed with DEFLATE. Then follow, in this order, the length of the
-   compressed text in four bytes, the compressed text, the 64 bytes of the signature,
-   and zeros up to a fixed step: 4 KB, and above that the next eighth of a power of two.
-   So a size says little, and at most an eighth is spent on it.
+1. The text is compressed with DEFLATE, with no header around it. The length of the
+   compressed text in four bytes, highest first, stands before it. After it come the 64
+   bytes of the signature, and zeros until the whole file has a fixed size: 4 KB, and
+   above that the next eighth of a power of two. So a size says little, and at most an
+   eighth is spent on it.
 2. The file key is worked out from the lock key, 32 random bytes made for this file, and
    the place it goes: row, number and which lock key.
-3. AES-256-GCM locks it, with the same place as its additional data. The nonce is fixed,
-   because the key is used once.
+3. AES-256-GCM locks it, with the text that names that place as its additional data. The
+   nonce is fixed, because the key is used once.
 4. In the open stand the eight characters `octlib/1`, the digest that shows which lock
    key it is, and the 32 random bytes. After them come the locked bytes and their tag.
 
 A locked file is at most 7 MiB, which has room for the largest artifact a host
-publishes. A computer unpacks no more than a [replica entry](artifact-format.md#store)
-may hold and refuses the rest unread.
+publishes. A computer unpacks no more than 16 MiB and refuses a file that has more in
+it, one that is a step larger than it has to be, and one with something left over after
+the compressed text.
 
 **When a computer may send.** It has read the list and the other rows' key files within
-the last minute, everybody its own newest key file gives to is still in, and no file
-that counts names more of this list than it has. When an answer was lost, it asks for
-the file that is there and opens it. If that is its own, it arrived.
+the last minute, everybody its own newest key file gives to is still in, and no computer
+that is in names more of this list than it has, in a file that counts. When an answer
+was lost, it asks for the file that is there and opens it. If that is its own, it
+arrived.
 
 ## Which files count
 
@@ -214,40 +251,96 @@ A computer takes a file when its place matches what is written inside, what foll
 signature is zeros, the signature holds with the row's writing key, it
 [knows](#whom-a-computer-knows) the row's computer, and the row counts that far:
 
-| The row                                                                              | Counts                                                                                                                    |
-| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
-| Of a computer that is in on this computer's list, by a statement for that acceptance | All of it                                                                                                                 |
-| Of a computer that was taken off by another                                          | To the **end** that one set                                                                                               |
-| Of a computer that took itself off                                                   | To the last key file before that in which it says so                                                                      |
-| An earlier one of the same acceptance, when the computer began another               | To the furthest **reading**                                                                                               |
-| One from an [earlier list](#when-the-list-is-started-over)                           | To the end, when somebody who brings it along says that it had one, the earlier of two. Otherwise to the furthest reading |
-| Of a computer that is off, where nobody could set an end                             | To the furthest reading                                                                                                   |
+| The row                                                                              | Counts                                                                                                        |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| Of a computer that is in on this computer's list, by a statement for that acceptance | All of it                                                                                                     |
+| Of a computer that was taken off by another                                          | To the **end** that one set                                                                                   |
+| Of a computer that took itself off                                                   | To the first key file from before that in which it says so. Without one, to the furthest reading              |
+| An earlier one of the same acceptance, when the computer began another               | To the furthest **reading**                                                                                   |
+| One from an [earlier list](#when-the-list-is-started-over)                           | Where a computer on this list brings it along: to where it ended there, and otherwise to the furthest reading |
+| Of a computer that is off, where nobody could set an end                             | To the furthest reading                                                                                       |
 
 - **An end is set by the computer that takes another off**, in its own row and before
-  the signed list shows it. The last one before that point counts. It counts for nothing
-  without the removal, and one that is written after it, or by anybody else, counts for
-  nothing either.
-- **A reading is how far a computer had read** when it learned that a row had stopped.
-  It counts from any computer that is in and that this one knows.
+  the signed list shows it. It counts for nothing without the removal, and one that is
+  set by anybody else counts for nothing either. The key file that the same computer
+  writes [right after the removal](#taking-a-computer-off) holds it once more. What the
+  first of those says of a row stands. Where it says nothing of one, since it had no room
+  for more, the last one from before the removal does. A row whose end there was no room
+  for in either goes to the furthest reading. Nothing said later moves an end.
+- **A reading is how far a computer had read.** Every file that counts gives some: what
+  it says of rows that stopped, what it had `seen`, and in a note the file before each
+  one that is gone. Each names one file by its number and digest, and only that file
+  can count by it. So the furthest one counts that is true, and one that is not takes
+  nothing from the others.
+- **Whose word it is matters.** What the rows of this list say counts in full. A row
+  that was brought along from an earlier list may be of somebody that the person never
+  let in here again. What it says of other rows counts no further than somebody on this
+  list had read them.
+- **A row from an earlier list ends where that list and the key files begun on it say**,
+  as far as those count here. What the one that brings it along says of its end changes
+  nothing. A computer that took itself off there has an end only where somebody had read
+  the file that says so, since it can still add to its row. Nobody waits for an end on
+  an earlier list.
+- **A computer that says it is going** writes nothing more in that row, and nothing past
+  that file counts. One that stays after all begins a new one. What it says there takes
+  nothing before it from the others, since a thief can say the same: what they had read
+  counts as in a row that has no end.
 - **When there should be an end and none is given,** the row waits where this computer
   had come to, and Settings says that something is held back. There should be one when
-  this computer knows the one that took the other off, and that one's row had begun
-  before that and has not itself stopped. The key file that one writes [right after the
-  removal](#taking-a-computer-off) names the file that holds the end, or says that there
-  is none. If there is none, the furthest reading counts. Nothing is concluded from a
+  this computer knows the one that took the other off, that one is in, and it has not
+  yet said whether it set one. When this computer is given no row of that one at all,
+  there should be one only if a computer that is in says so, in a file from after the
+  removal. If there is none, the furthest reading counts. Nothing is concluded from a
   file that is not there, and nothing else waits for it.
-- **Both are a number and a digest.** Each file names the digest of the one before it,
-  so that fixes every file up to there. Nobody can later fill a gap or swap a file with
-  a stolen key, which is what [kept
-  slots](artifact-replica-sync.md#membership-as-wired-today) are for in a folder or
-  bucket.
+- **An end and a reading are both a number and a digest**, and the same for the newest
+  key file up to there. Each file names the digest of the one before it, so that fixes
+  every file up to there. Nobody can later fill a gap or swap a file with a stolen key,
+  which is what [kept slots](artifact-replica-sync.md#membership-as-wired-today) are for
+  in a folder or bucket. What a computer had read itself, it does not forget, also when
+  files are lost since. Only an end takes some of it back.
+- **An end fixes the key files before it too**, also for a computer that has no key to
+  the locked files between them. Each names the one before it, so one that they pass
+  over was signed later, or whoever set the end was not given it. It does not count, not
+  even where this computer had read it.
+- **Beyond that, what a key file says of the one before it only adds.** It may give any
+  file, as only its own computer stands behind that. When it gives a locked file, or one
+  that a note says was deleted, that one and what came before it count as they would
+  have. When it gives one from further back than another key file that is there,
+  whoever sets an end names that other one, so that the end leads to it all the same.
+- **Where nothing leads back past a place, they name one file more:** the last one
+  before it, with its newest key file. So a file that was lost by then, or one that
+  names another before it than what was there, takes nothing along that whoever says so
+  had read. A key file that no later one names is such a place too, since somebody may
+  have no key to what follows it. A row has at most nine files named this way, the one
+  that it goes to among them. An end goes no further than the ninth, and the computer
+  that sets it says how many files are left out before it goes on.
 - **A row goes on past a file that is not there.** The next one gives its digest. When a
   [note](#deleting) names the file, it is **deleted**, and nothing is wrong. Otherwise
-  it is **missing**, and Settings says so. In a row that has stopped, what lies before a
-  file that is not there counts only when a digest for it comes from somewhere else:
-  from the note, or from what another computer had seen.
-- A file that fails is not applied, never replaced and named in Settings. What a good
-  one holds is then judged as [from any other
+  it is **missing**, and Settings says so. Up to the furthest file that a computer that
+  is in names, what is not there is missed too. In a row that has stopped, what lies
+  before a file that is not there counts only when a digest for it comes from somewhere
+  else: from the end, from the note, from a later key file, or from what another
+  computer had read. Where the end of the row or the file after it fixes which file was
+  there, no other counts, and what the note says came before that one is certain too,
+  since [its digest](#exact-forms) shows it. Where a key file that the end leads back
+  to, or that somebody had read of a row without an end, names another for one place
+  than the file after it does, either can count, so that neither takes anything from the
+  other. Where the row has no end, a file that somebody had read counts beside it,
+  whatever else comes to light.
+- **A place counts as deleted only by a note of the very file that was there.** Before a
+  file that is missing nobody can tell which one that was, so that place is missing too
+  until then. Past the last file that is there, every one that others had read for a
+  place has to be deleted.
+- **Files of one row may contradict each other** over and over, so that a place would
+  change without end. Then nothing counts at that place. Only the row's own computer can
+  sign such files.
+- **No note says that a key file or another note is gone.** One that does is not
+  believed in that, and whoever has the file still hands it back. What came before that
+  file is still true, since the digest shows it.
+- A file that fails, or that does not fit the ones around it, is not applied and is
+  named in Settings. The computer asks for that place again, since the service may have
+  handed it something else than it hands the others. What a good one holds is then
+  judged as [from any other
   store](artifact-replica-sync.md#artifact-sync-publish-and-pull).
 
 ### What is held back is noticed
@@ -258,11 +351,17 @@ show.
 - A file names what its writer had seen. When that is a file this computer has not been
   given, it asks for it, and after ten minutes says what is missing and from which
   computer. When it is more of its own list, it sends nothing until it has read that, or
-  until the person, who is told after the same ten minutes, lets it go on. Only a file
-  that counts can do this, and one past its row's end is not missed.
+  until the person, who is told after the same ten minutes, lets it go on. That lets it
+  go on for as much of the list as was named by then. Only a file that counts, from a
+  computer that is in, can do either. So whoever has a stolen one can hold the others up
+  until it is taken off, and no longer.
 - Two different files with the same row and number, both signed, mean that the writing
-  key was copied. The computer keeps the one it had, takes no more from that row and
-  says to take that computer off.
+  key was copied. So does a file that names another before it than the one that is
+  there. The computer keeps what it had read of that row and what that leads back to,
+  takes no more from it and says to take that computer off. When it is handed another
+  than the one that was there before something it had read already, it leaves that out,
+  says that the place is missing and goes on. Only the files of the row itself show
+  this, never what somebody else says of them.
 - **What does not show:** a change that nobody this computer hears from has seen. If the
   computer that wrote it is silent, or the service keeps two computers wholly apart,
   only the service knows. The signed list has the same limit. Settings says when each
@@ -280,7 +379,8 @@ format](artifact-format.md#canonical-text) defines it.
 | What                     | Made with                                                                              | Name and parts                                                                                                                              |
 | ------------------------ | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | Statement                | Host identity key, ECDSA P-256 with SHA-256                                            | `octant/library-keys/v1`, the digest of the list entry that let the computer in, the statement's number, the writing key, the receiving key |
-| File of either kind      | Writing key, Ed25519                                                                   | `octant/library-file/v1`, the digest of the text                                                                                            |
+| A file's digest          | SHA-256                                                                                | `octant/library-place/v1`, row, number, the digest of the file before it, the digest of its text                                            |
+| File of either kind      | Writing key, Ed25519                                                                   | `octant/library-file/v1`, the digest of the file                                                                                            |
 | Code at hand             | The recovery code's signing key, Ed25519, beside a key file's signature                | `octant/library-code-here/v1`, the digest of the key file                                                                                   |
 | Library deleted          | Host identity key                                                                      | `octant/library-over/v1`, the digest of a canonical list of the rows and the number of the last file of each                                |
 | Eight digits once more   | As [accepting](octant-connect.md#accept-once): a hidden half, a signed half, then both | `octant/library-match/v1`, `-answer/v1` and `-code/v1`, with the list and the list entries of both computers in each                        |
@@ -293,25 +393,34 @@ format](artifact-format.md#canonical-text) defines it.
 
 A zero nonce stands only where a key is used for one text ever.
 
+**Each key and signature has one written form**, and a file with another is refused, in
+a statement and beside a sealed ring key too. A P-256 key is a SubjectPublicKeyInfo of
+91 bytes with the whole point, in base64url. An Ed25519 key and signature are as
+[Artifact format](artifact-format.md) has them.
+
+_Rationale:_ crypto libraries disagree about the other forms. A key that some computers
+cannot use would keep them from giving their keys to anybody.
+
 ## Taking a computer off
 
 1. The computer where the person does it reads the other's row, also when the library is
    turned off there.
-2. It writes the end in its own row: the last file of the other that it had read and
-   found good. It does so when it knows the other and has the key that row began with.
-   Files that are deleted or missing are passed over. The first one that is there and
-   does not open is past the end, and so is all that follows, so a thief cannot prevent
-   an end by sending something broken. When files are left out only because this
-   computer was not given their key yet, it says how many before it goes on, and that
-   another computer can do it better. When more than a minute goes by before the next
-   step, it reads and writes it again.
+2. It writes the end in its own row, for every row that the other began since it was
+   last let in: the last file that it had read and found good. It does so when it knows
+   the other and has the key that one of those rows began with. Files that are deleted
+   or missing are passed over. The first one that is there and does not open is past the
+   end, and so is all that follows, so a thief cannot prevent an end by sending
+   something broken or by beginning a row that nobody can open. When files are left out
+   only because this computer was not given their key yet, it says how many before it
+   goes on, and that another computer can do it better. When more than a minute goes by
+   before the next step, it reads and writes it again.
 3. It takes the other off the signed list, as
    [today](octant-connect.md#signing-out-losing-a-device-and-starting-over). The service
    gives that one nothing more from that moment.
 4. When it has a row, it writes a key file right away, also when it never gave the other
-   a key. That names the file with the end by its number and digest, or says that no end
-   was set. So the rest can tell the one from an end that is held back. A computer that
-   stopped before it wrote this does so when it next starts.
+   a key. That holds the end once more, or says that no end was set. So the rest can
+   tell the one from an end that is held back. A computer that stopped before it wrote
+   this does so when it next starts.
 5. Each computer that hears of it locks with a new key before it sends anything more.
 
 - **An end with no removal after it** counts for nothing, so stopping halfway leaves
@@ -322,7 +431,11 @@ A zero nonce stands only where a key is used for one text ever.
   that this is less certain, and that another computer can do it better when there is
   one.
 - **A recovery code goes too** when a computer that [had it at hand](#the-recovery-code)
-  was taken off by another. The person is asked to make a new one.
+  goes off the list, whether another took it off or it signed out itself. The person is
+  told so before, and asked to make a new one on a computer that stays.
+- **An end lasts as long as the file that says so.** When the one that set it is taken off
+  in turn, and its own row ends before that file, the end goes with it. The other row then
+  goes to the furthest reading.
 - **Files past an end that another computer had already applied stay there**, as with a
   folder or a bucket. A person who wants one in the library sends it from there, as a
   version by that computer.
@@ -344,19 +457,30 @@ The code opens the library when no computer that can is left.
   is written when the person has typed its last two groups back.
 - Two keys are worked out from its first 26 characters: one receives ring keys and one
   signs. The key file it is made in holds their public halves and the code's own
-  signature. Every other computer seals its ring to the code from its next key file on,
-  without ever having it.
+  signature. Without that signature the file is refused, so the service cannot take it
+  away and leave the person with a code that nobody seals to. Every other computer seals
+  its ring to the code from its next key file on, without ever having it.
 - **A computer had the code at hand** when its row has a key file with the code's
-  signature: the one it was made on, and any it was typed on.
+  signature: the one it was made on, and any it was typed on. This goes by the computer
+  itself, whichever acceptance and list the row was begun by. So a code is gone when that
+  one goes off the list at any time after, and when it never came along to a [list that
+  was started over](#when-the-list-is-started-over), since it may be the reason for
+  that. That it signed out itself makes no difference: whoever has a stolen computer can
+  do that too, and would otherwise keep the code.
 - **A code that signs a second time is used up.** A computer that finds the code's
   signature on any key file but the one it was made in, on whatever list and by
   whomever, seals nothing more to it. This is the one thing it takes from a row it does
   not otherwise go by, since nobody without the code can make it.
-- **Making a new one** replaces every code its maker knew of. Each computer that knows
-  the maker then locks with a new key, so the old code opens what was written before and
-  nothing after. A code that was replaced never comes back. Two that were made at the
-  same moment both stand until another is made. Every other computer says that a new
-  code was made, or that a code is gone, on which computer and when.
+- **Making a new one** replaces every code its maker knew of, and always one that was
+  made earlier in the same row. Each computer that knows the maker then locks with a new
+  key, so the old code opens what was written before and nothing after. A code that was
+  replaced never comes back. Two that were made at the same moment both stand until
+  another is made. Every other computer says that a new code was made, or that a code is
+  gone, on which computer and when.
+- **It brings back what the computer it was made on knew**, or came to know of since,
+  and nothing else. That one may have left before it knew of a computer that came later.
+  Each computer works out whether the code would bring back its own row, and when it
+  would not, Settings there asks for a new code.
 - **It is optional and asked for clearly.** While only one computer has the library and
   there is no code, Settings says that this computer is the only way in. Octant never
   calls the library safe then.
@@ -375,19 +499,26 @@ there. The computer then:
    that point;
 3. follows the library when the list was started over since: where a computer it knows
    began a row on a later list with the same host identity key, it goes on to that list
-   too, and so to the last. Where another had taken a computer off on one of the lists
-   and that computer has a row on another of them, it asks first, also when it does not
-   lead to a later list. It gives the name, when it was taken off and by which, and asks
-   whether the person had it afterwards. Signing out everywhere looks the same as taking
-   off a stolen one, and only the person knows which it was;
+   too, and so to the last. Where another had taken a computer off on one of the lists,
+   it asks first, when that computer has a row from another time it was in, or when the
+   one that took it off had itself been taken off by another. It asks nothing about one
+   that was let in again on the same list, unless by one that may be stolen too. It
+   gives the name, when it was taken off and by which, and asks whether the person had
+   it afterwards. Signing out everywhere looks the same as taking off a stolen one, a
+   thief can take off the person's own, and only the person knows which it was. Where
+   they say yes, a removal by one that they did not have afterwards is nothing;
 4. takes the rows that count on any of these lists, for one that knows the computer the
-   code was made on, and opens every ring that is sealed to the code. A row goes to its
-   end where one of the lists has one, and otherwise as far as it does on any of them,
-   since an earlier list may have been put back and used after a later one was begun. A
-   computer that was taken off on one of them, and that the person did not say yes to,
-   counts on the others only as far as an end, a reading or what others had `seen`. That
-   is worked out from the computers that nobody had taken off, or that the person said
-   yes to, and outward, so two that were taken off cannot vouch for each other;
+   code was made on, and opens every ring that is sealed to the code. The file the code
+   was made in and all before it count from the start. A row goes to its end where one
+   of the lists has one. Otherwise every file counts that does on any of them, since an
+   earlier list may have been put back and used after a later one was begun, but none
+   past the file in which its computer said that it was going. A computer that was taken
+   off on one of them, and that the person did not say yes to, counts on the others only
+   as far as an end, a reading or what others had `seen`. That is worked out from the
+   computers that nobody had taken off, or that the person said yes to, and outward, so
+   two that were taken off cannot vouch for each other. Nothing waits here, since nobody
+   is left who could say more: a row whose end is held back goes as far as others had
+   read it;
 5. begins a row of its own on the new list, which [brings the others
    along](#when-the-list-is-started-over). The code signs its first key file too, and
    the person is given a new code. The used one opens nothing that is written from then
@@ -422,13 +553,17 @@ Rows belong to the list they were begun on, and a computer goes by its own list 
 deletion](artifact-replica-sync.md#artifact-sync-publish-and-pull), which leaves every
 version in the store. The computer writes a **note** and then asks the service to drop
 the files it names. The note is a locked file with `gone` in place of the entry: the
-artifact, as an entry names it, and at most 10,000 files, each by its row, number and
-digest and the digest of the file before it. It never names a key file.
+artifact, as an entry names it, and at most 10,000 files, each by its row, its number,
+the digest of the file before it and the digest of its text. Whoever reads it works out
+the digest of the file from those. So nobody can say of a file that another one came
+before it, and a note that tries to speaks of a file that never was. It never names a
+key file or another note.
 
 - The service drops the bytes and keeps that a file was there. A row is still whole for
-  a computer that reads later, since the note gives the digests.
-- A file that is gone with no such note is shown as missing. So the service cannot pass
-  off a loss as the person's wish.
+  a computer that reads later, since the note shows the digests.
+- A file that is gone with no such note is shown as missing, also when a note names
+  another file for its place. So neither the service nor a note that is not true can
+  pass off a loss as the person's wish, and whoever still has the file hands it back.
 - The other computers show the artifact as deleted. What they hold stays until it is
   purged there, and Restore sends it anew.
 
@@ -516,21 +651,40 @@ it none either.
 
 ## Threats
 
-| Who                                                                   | Can                                                                                                                                                                                                                                                                                                                                                                                                   | Cannot                                                                                                                                                                                  |
-| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Someone who controls the service, its disk or a backup                | See the account, which computer sent a file, when, how many there are and roughly how large, which were dropped together, who gives keys to whom, and that there is a recovery code. Refuse, hold back or delete. Put a key of its own in place of a new computer's, with about one chance in 1.1 million for each computer that is in and half hour it waits, and then do what a stolen computer can | Read an artifact, its name or its Project. Change or add one. Move a file to another place. Bring back a computer that was taken off                                                    |
-| Someone in the person's mail                                          | Sign in and ask to be accepted. Once no computer on the list has a sign-in left, start another list, download the locked files and use up the account's space                                                                                                                                                                                                                                         | Open the library, add to what the person's computers go by, or delete from it                                                                                                           |
-| Someone with a computer that was taken off                            | Read what it had. Read what was written before the others learned of it, if the service gives that out all the same                                                                                                                                                                                                                                                                                   | Read what a computer that has seen the removal sends. Have a file of theirs count on a computer that has seen it, when that one knows the computer that took it off, and an end was set |
-| Someone at a stolen, unlocked computer that is in                     | Everything the person can: read, write, delete everything on the service, make a new recovery code                                                                                                                                                                                                                                                                                                    | Do it unseen, since the others say that a code was made or the library deleted. Keep the code once that computer is taken off                                                           |
-| Someone who finds the recovery code                                   | Open every file they get hold of: from the service or a backup. If they can also start the list over as the person, bring the library to their own list and delete it                                                                                                                                                                                                                                 | Get the files with the code alone. Make the person's own computers follow                                                                                                               |
-| A program or agent that runs as the person on a computer, unsandboxed | What the person can there                                                                                                                                                                                                                                                                                                                                                                             | Be given a tool for it by Octant                                                                                                                                                        |
+| Who                                                                   | Can                                                                                                                                                                                                                                                                                                                                                                                                   | Cannot                                                                                                                                                                                                                                                                                 |
+| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Someone who controls the service, its disk or a backup                | See the account, which computer sent a file, when, how many there are and roughly how large, which were dropped together, who gives keys to whom, and that there is a recovery code. Refuse, hold back or delete. Put a key of its own in place of a new computer's, with about one chance in 1.1 million for each computer that is in and half hour it waits, and then do what a stolen computer can | Read an artifact, its name or its Project. Change or add one. Move a file to another place. Bring back a computer that was taken off                                                                                                                                                   |
+| Someone in the person's mail                                          | Sign in and ask to be accepted. Once no computer on the list has a sign-in left, start another list, download the locked files and use up the account's space                                                                                                                                                                                                                                         | Open the library, add to what the person's computers go by, or delete from it                                                                                                                                                                                                          |
+| Someone with a computer that was taken off                            | Read what it had. Read what was written before the others learned of it, if the service gives that out all the same                                                                                                                                                                                                                                                                                   | Read what a computer that has seen the removal sends. Have a file of theirs count on a computer that has seen it, when that one knows the computer that took it off, is given its row, and an end was set, other than as said below                                                    |
+| Someone at a stolen, unlocked computer that is in                     | Everything the person can: read, write, delete, take the others off, let one of their own in, make a new recovery code, delete everything on the service. Hold the others up until it is taken off                                                                                                                                                                                                    | Do it unseen, since the others say that a code was made, a computer let in or taken off, or the library deleted. Keep the code once that computer is off. Swap a file of another's row, or end or shorten one without taking its computer off. Keep another from writing its key files |
+| Someone who finds the recovery code                                   | Open every file they get hold of: from the service or a backup. If they can also start the list over as the person, bring the library to their own list and delete it                                                                                                                                                                                                                                 | Get the files with the code alone. Make the person's own computers follow                                                                                                                                                                                                              |
+| A program or agent that runs as the person on a computer, unsandboxed | What the person can there                                                                                                                                                                                                                                                                                                                                                                             | Be given a tool for it by Octant                                                                                                                                                                                                                                                       |
 
+- **What a stolen computer did while it was in stays done** once it is taken off: what
+  it wrote, what it deleted, the code it replaced, and whom it took off and where it
+  ended them. One that it let in stays in until it is taken off too, and Settings gives
+  who let each one in. In a row of its own it can sign that something else came before a
+  file, over and over. That shows, and costs what it wrote after the ninth such place
+  and nothing from before the first. It can say that it had read a file that never was,
+  where the newest of a row was deleted. Then that shows as a loss.
+- **A lost file can take others along, for a computer that comes later.** An end or a
+  reading names what leads back when it is written. When the service loses a locked file
+  after that, from the middle of a row that has stopped, a new computer cannot tell what
+  came before it, down to the next file that an end, a key file or a reading names. It
+  shows all of that as missing. The same goes for a deleted file when the note about it
+  counts no more. A computer that had read them keeps them, and hands back what the
+  service lost.
+- **Holding files back can shorten a row that is being ended.** A false service that keeps
+  very many files of it from the computer that sets the end makes that many places that
+  nothing leads back past. That computer says what is missing and what is left out before
+  it goes on, and another one can do it better.
 - **A new computer cannot tell what it was not told.** One that comes in by the recovery
   code alone, with no other computer left, has only the service's word that it was
   handed the newest files. A false service that works together with someone who has a
   computer that was taken off could hide that it was, leave out what came after, and add
-  files of theirs to what the person gets back. What the person writes afterwards is
-  locked with a new key that neither has.
+  files of theirs to what the person gets back. The same goes for someone who was given
+  a computer that had signed out itself. What the person writes afterwards is locked
+  with a new key that none of them has.
 - **A new computer has its person's word for who accepted it.** A false service that
   works together with someone who has a computer that was taken off can show a new one a
   list on which that computer is still in, and say that it was accepted there. The new
@@ -540,6 +694,14 @@ it none either.
   computer was taken off, the others send under the old key and take that computer's
   files until they hear of it from each other. Where no end was set, what they took
   counts as read.
+- **Where no end was set, one computer can be shown what the others are not.** Someone
+  who has a computer that was taken off can sign other files for places that nobody had
+  read, and a false service can give them to one computer alone. They change nothing
+  that another had read. The same goes before an end, where the file after a place was
+  lost in a restore, or where this computer has not been given the key to it. One of
+  theirs that somebody had read may take the place of a real one there, until the next
+  one can be read. A key file of theirs cannot, where the end leads back to another or
+  past that place.
 - **What an artifact quotes can move its size.** Someone who can both put text into an
   artifact and see its size learns a little by trying. Fixed steps and one size for each
   version keep that slow.
@@ -548,7 +710,7 @@ it none either.
 
 ## Accepting takes eight digits
 
-[Accepting](octant-connect.md#accept-once) shows six digits today. With six, a false
+[Accepting](octant-connect.md#accept-once) showed six digits at first. With six, a false
 service has about one chance in 11,000 for each new device and half hour, and what it
 won was a list of computers it still could not open. With the library it would win every
 artifact. Eight make it about one in 1.1 million.
@@ -601,11 +763,17 @@ device, and two more cost a second.
 
 ## Verification
 
-- **Fixed examples** are checked in, for a reader in another codebase: a statement, a
-  key file with a receiver, a code and a row it counts, a recovery code with its keys,
-  and a locked file at the smallest size, at a step and at the largest. Each has damaged
-  twins that must be refused: another row or number, another lock key, a changed length,
-  padding that is not zero, a signature by another writer.
+- **Fixed examples** are checked in, for a reader in another codebase, in
+  `docs/design/fixtures/connect-library/vectors.json`: a statement, a key file with a
+  receiver, a code and a row it counts, a recovery code with its keys, and a locked file
+  at the smallest size and at a step. They have damaged twins that must be refused, each
+  for one thing: another row or number, another lock key, a changed length, padding that
+  is not zero, a signature by another writer, a key or signature in another form, a
+  place that does not fit the files before it, a recovery code whose signature is gone,
+  a size that is a step too large, something left over after the compressed text.
+  A reader that shares no code with the first reads the examples and what each build
+  writes. The largest file is made and read in a test, and a key file with the most of
+  everything fits.
 - **Whom a computer knows:** one that came in with six digits, one that says it knows
   itself, and one that only those two know get no keys, and nothing in their rows is
   applied: no artifact, no note, no recovery code. Two that were accepted on a third
@@ -616,14 +784,23 @@ device, and two more cost a second.
   back is waited for, and one that could not be set is not. All of this is tried with
   artifacts deleted for good in every row. Two computers that read the same rows and
   list in any order reach the same library, also after the list was started over.
+- **A stolen computer that is still in** says whatever it can sign: other files, ends
+  and readings for every row, more of the list than there is, names, codes and keys by
+  the thousand, and notes about files it never had. The others lose nothing that they
+  had read by it. They go on, and take it off with an end in each of its rows. What the
+  one who sets that end had read is in it. Notes that are not true hide no loss and take
+  nothing along. Neither does a file of its own row that names another before it, or a
+  key file that names one that was deleted or never was a key file, whether the row is
+  ended, its computer goes itself or nobody sets an end. A row of tens of thousands of
+  files that contradict each other is read in a moment.
 - **A recovery code** that was replaced, used, or at hand on a computer that is off is
   sealed to no more. Typed after another computer has said that it was replaced, or went
   with a computer that is off, it gives no right.
 - **Every order of steps:** taking off, giving, making a code, starting over, signing
   out everywhere, putting a list back and restoring a computer or the service are run in
-  random order, with stops halfway and computers away. All that are in end on one
-  library, each can send as soon as it has read the list, and none waits for something
-  that cannot come.
+  random order, with stops halfway and computers away, with and without a stolen
+  computer among them. All that are in end on one library, each can send as soon as it
+  has read the list, and none waits for something that cannot come.
 - **A false service** in a test holds back a file, a key file and a list entry, shows
   two computers different rows, makes a library of its own for a recovery code, swaps a
   new computer's key, and works together with a computer that was taken off. Each shows

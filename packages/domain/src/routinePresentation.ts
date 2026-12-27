@@ -4,7 +4,7 @@ import { inEnglish } from "./say";
 import { routineClockTime, routineDayLabel, routineScheduleLabel } from "./routineSchedule";
 
 export { routineScheduleLabel };
-export { threadWaitPhrase } from "./routineSchedule";
+export { intervalCadence, threadWaitPhrase } from "./routineSchedule";
 
 /**
  * How a routine reads on a row.

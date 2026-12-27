@@ -545,7 +545,7 @@ describe("Local provider usage history", () => {
     expect(bar.children).toHaveLength(3);
     // The fixture measures no cache write, which is unknown and never zero.
     expect(screen.getByRole("list", { name: "Token types" })).toHaveTextContent(
-      "Cache writeUnavailable",
+      "Cache writeNot reported",
     );
   });
 
@@ -580,7 +580,8 @@ describe("Local provider usage history", () => {
     };
     render(<ProviderUsageHistoryWorkspace client={{ load: async () => ({ ...base, totals }) }} />);
     const types = await screen.findByRole("list", { name: "Token types" });
-    expect(types).toHaveTextContent("Cache readUnavailable1 of 2 requests measured");
+    expect(types).toHaveTextContent("Cache read1 of 2 requests measured");
+    expect(types).not.toHaveTextContent("Unavailable");
     // A type no request measured has no count to report.
     expect(types).not.toHaveTextContent("0 of 2 requests measured");
   });
@@ -860,12 +861,29 @@ describe("Local provider usage history", () => {
         }}
       />,
     );
-    await showTokens();
+    // With no price anywhere the page opens on what was counted.
     await screen.findByRole("heading", { name: "1.2K" });
+    expect(screen.getByRole("combobox", { name: "Usage measure" })).toHaveTextContent("Tokens");
     await chooseMeasure("Cost");
+    expect(screen.queryByText("Share unavailable", { exact: false })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Unavailable" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "$0.00" })).not.toBeInTheDocument();
     expect(screen.queryByText("$0.00")).not.toBeInTheDocument();
+  });
+
+  it("leads from a period without prices to what is left of the plan", async () => {
+    const data = history();
+    render(
+      <ProviderUsageHistoryWorkspace
+        client={{
+          load: async () => ({ ...data, cost: { pricedRecordCount: 0, unpricedRecordCount: 2 } }),
+        }}
+        embedded
+        limits={<section aria-label="Provider limits">Live limits body</section>}
+      />,
+    );
+    await userEvent.click(await screen.findByRole("button", { name: "See plan limits" }));
+    expect(screen.getByText("Live limits body")).toBeVisible();
   });
 
   it("shows Cached input, Uncached input, and Output alongside Processed tokens in Totals", async () => {

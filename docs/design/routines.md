@@ -344,8 +344,9 @@ host that could miss the handoff evidence.
   room (a busy spoke can reach the bound at about five deliveries a minute);
   dedupe keys and fold records are never dropped. The order is age, then replay key,
   then conditions, then folding. The routine's detail lists the endpoint's
-  recent deliveries with timestamps and outcomes, newest first. Refresh
-  sits with the history, separate from endpoint status. Opening one shows its method,
+  recent deliveries with timestamps and outcomes, newest first: the five
+  newest, with **Show all** for the rest, so what the routine is set to is not
+  pushed below fifty rows. Refresh stands on the Events part's line. Opening one shows its method,
   content type, kept headers, kept query and body (cut at 64 KiB) as plain
   text and, when it started a run of this routine, the prompt that run
   received, for the host's own person only. The dialog uses the available

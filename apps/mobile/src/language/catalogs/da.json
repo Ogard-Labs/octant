@@ -1665,6 +1665,7 @@
   "Idle": "Inaktiv",
   "If GitLab still requires a rebase, Octant rebases the branch and stops for another review.": "Hvis GitLab stadig kræver rebase, rebaser Octant branchen og stopper til en ny gennemgang.",
   "If a completed run reports nothing to do, Octant settles the thread without an alert only when it can confirm no files changed and no requests are open. The summary stays in run history.": "Hvis en fuldført kørsel melder, at der ikke er noget at gøre, afslutter Octant kun tråden uden besked, når det kan bekræftes, at ingen filer er ændret, og ingen forespørgsler er åbne. Opsummeringen bliver i kørselshistorikken.",
+  "If it asks for six digits, update Octant there first.": "Beder den om seks cifre, så opdater Octant der først.",
   "If it keeps failing, pair again from that computer.": "Hvis det bliver ved med at mislykkes, så par igen fra den computer.",
   "If it keeps failing, pair this device again from that computer.": "Hvis det bliver ved med at mislykkes, så par denne enhed igen fra den computer.",
   "If it was not, the address may now belong to another device: check the network you are on.": "Hvis ikke, kan adressen nu tilhøre en anden enhed: Tjek, hvilket netværk du er på.",

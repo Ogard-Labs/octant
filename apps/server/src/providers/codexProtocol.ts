@@ -479,6 +479,8 @@ const ThreadItem = Schema.Union([
     status: Schema.String,
     success: Schema.NullOr(Schema.Boolean),
     durationMs: Schema.optional(NullableNonNegativeInteger),
+    /** The answer the client gave the call, echoed back; read only for why it failed. */
+    contentItems: Schema.optional(Schema.NullOr(Schema.Array(Schema.Unknown))),
   }),
   Schema.Struct({
     type: Schema.Literal("webSearch"),

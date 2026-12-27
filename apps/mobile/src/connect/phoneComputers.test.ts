@@ -192,7 +192,7 @@ describe("following Octant Connect while the app is open", () => {
 
   it("looks often until it is accepted, then adds the computers at once, and rests while closed", async () => {
     let active = true;
-    let status = signedIn({ kind: "waiting", code: "123 456" });
+    let status = signedIn({ kind: "waiting", code: "1234 5607" });
     const wake = new Set<() => void>();
     const follow = vi.fn(async () => undefined);
     const sync = vi.fn(async () => undefined);

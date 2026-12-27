@@ -43,18 +43,15 @@
   margin-block-end: 0;
 }
 
-/* The next step's button, then the menu with the rest. The menu's place is
-   kept on a row without one, so the buttons end on one line. */
+/* The next step's button, then the menu with the rest at the row's end. The
+   buttons start on one line, as the cells before them do: ending on one, with
+   a menu's empty place after most of them, they read as uneven. */
 .workflow-definitions__actions {
-  display: inline-flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 28px;
   gap: var(--oct-space-1);
   align-items: center;
-  justify-content: flex-end;
-}
-
-.workflow-definitions__no-menu {
-  flex: none;
-  inline-size: 28px;
+  justify-items: start;
 }
 
 /* A run reads down the page, so it keeps a reading width: across a wide pane a
@@ -345,6 +342,7 @@
 
   .workflow-definitions__actions {
     grid-column: 1 / -1;
-    justify-content: flex-start;
+    grid-template-columns: auto 28px;
+    justify-content: start;
   }
 }

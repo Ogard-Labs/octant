@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { encodeLastShownVersion, loadBundledWhatsNew } from "./bundledWhatsNew";
+import { encodeLastShown, loadBundledWhatsNew } from "./bundledWhatsNew";
 import {
   MAX_ANNOUNCEMENT_FILE_CHARS,
   MAX_ANNOUNCEMENT_PICTURE_BYTES,
@@ -157,7 +157,7 @@ describe("bundled What's new announcement", () => {
         notesPath: "/app/whats-new.txt",
         statePath: "/data/state.json",
         readFile: async (path) =>
-          path === "/data/state.json" ? encodeLastShownVersion(lastShown) : io.readFile(path),
+          path === "/data/state.json" ? encodeLastShown({ version: lastShown }) : io.readFile(path),
         writeFile: async () => undefined,
         announcement: { path: "/app/whats-new-announcement.json", readBounded: io.readBounded },
       });
@@ -180,7 +180,7 @@ describe("bundled What's new announcement", () => {
       notesPath: "/app/whats-new.txt",
       statePath: "/data/state.json",
       readFile: async (path) =>
-        path === "/data/state.json" ? encodeLastShownVersion("0.1.0") : io.readFile(path),
+        path === "/data/state.json" ? encodeLastShown({ version: "0.1.0" }) : io.readFile(path),
       writeFile: async () => undefined,
       announcement: { path: "/app/whats-new-announcement.json", readBounded: io.readBounded },
     });
@@ -396,7 +396,7 @@ describe("bundled What's new announcement", () => {
         notesPath: "/app/whats-new.txt",
         statePath: "/data/state.json",
         readFile: async (path) =>
-          path === "/data/state.json" ? encodeLastShownVersion("0.1.0") : io.readFile(path),
+          path === "/data/state.json" ? encodeLastShown({ version: "0.1.0" }) : io.readFile(path),
         writeFile: async () => undefined,
         announcement: { path: FILE, readBounded: io.readBounded },
       });

@@ -50,6 +50,35 @@ describe("the Inbox's finished threads", () => {
     expect(list.querySelectorAll('.status-mark[data-tone="positive"]')).toHaveLength(0);
   });
 
+  it("says on a finished row what the thread made, and nothing where the host has no fresh count", async () => {
+    inbox(
+      finished(
+        [
+          code("01", "Fix the parser", {
+            changedFiles: {
+              kind: "observed",
+              freshness: "fresh",
+              changedPathCount: 4,
+              stagedCount: 0,
+              committedAhead: 1,
+              workingTreeClean: true,
+              insertions: 4,
+              deletions: 0,
+            },
+          }),
+          code("02", "Read the logs"),
+        ],
+        [work("03", "Quarterly brief", { artifacts: { count: 2 } })],
+      ),
+    );
+
+    const list = await screen.findByRole("region", { name: "Finished (3)" });
+    const row = (title: string) => within(list).getByText(title).closest("li");
+    expect(row("Fix the parser")).toHaveTextContent("4 files changed");
+    expect(row("Quarterly brief")).toHaveTextContent("2 files made");
+    expect(row("Read the logs")?.querySelector(".oct-meta")).toBeNull();
+  });
+
   it("gives a thread the age its sidebar row and Board card give it", async () => {
     const twoWeeksAgo = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString();
     inbox(finished([code("01", "Fix the parser", { lastMeaningfulActivityAt: twoWeeksAgo })]));

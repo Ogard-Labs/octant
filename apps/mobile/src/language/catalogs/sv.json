@@ -1665,6 +1665,7 @@
   "Idle": "Vilande",
   "If GitLab still requires a rebase, Octant rebases the branch and stops for another review.": "Om GitLab fortfarande kräver rebase rebasear Octant branchen och stannar för en ny granskning.",
   "If a completed run reports nothing to do, Octant settles the thread without an alert only when it can confirm no files changed and no requests are open. The summary stays in run history.": "Om en slutförd körning rapporterar att det inte finns något att göra klarmarkerar Octant tråden utan avisering, men bara när det kan bekräftas att inga filer ändrats och inga begäranden är öppna. Sammanfattningen finns kvar i körhistoriken.",
+  "If it asks for six digits, update Octant there first.": "Om den ber om sex siffror uppdaterar du Octant där först.",
   "If it keeps failing, pair again from that computer.": "Om det fortsätter att misslyckas, parkoppla igen från datorn.",
   "If it keeps failing, pair this device again from that computer.": "Om det fortsätter att misslyckas, parkoppla enheten igen från datorn.",
   "If it was not, the address may now belong to another device: check the network you are on.": "Om inte, kan adressen nu tillhöra en annan enhet: kontrollera vilket nätverk du är på.",

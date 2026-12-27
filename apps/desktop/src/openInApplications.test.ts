@@ -158,8 +158,8 @@ describe("Open in applications", () => {
     const electron = pictures();
     const read = applicationIconReader(electron, "darwin");
 
-    expect(await read("/Applications/Zed.app")).toBe("data:image/png;base64,preview-36-undefined");
-    expect(await read("/Applications/Zed.app")).toBe("data:image/png;base64,preview-36-undefined");
+    expect(await read("/Applications/Zed.app")).toBe("data:image/png;base64,preview-44-undefined");
+    expect(await read("/Applications/Zed.app")).toBe("data:image/png;base64,preview-44-undefined");
     expect(electron.createThumbnailFromPath).toHaveBeenCalledTimes(1);
     // No icon leaves the row to Octant's own glyph; the placeholder never stands in.
     expect(await read("/empty")).toBeUndefined();

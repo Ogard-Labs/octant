@@ -48,7 +48,7 @@ curl --fail https://octant.example.com/healthz
 Then enter `octant.example.com` under **Settings › Computers & devices** in Octant,
 or run `octant connect sign-in octant.example.com` on a computer without a
 window. Do it on a computer first: that one accepts the others. Each new one
-shows six digits, and you type them once on a computer that is in already. No
+shows eight digits, and you type them once on a computer that is in already. No
 computer that asks for them ever shows them, so digits that reach you in a mail
 or a message belong to somebody else. Git and Docker builds both ignore the
 `.env` file.

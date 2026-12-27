@@ -1066,7 +1066,7 @@ export function CodeTerminalPane(props: CodeTerminalPaneProps) {
           <XtermTerminalAdapter
             ariaLabel="Repository terminal"
             startingDirectory={
-              startedIn ?? (props.startsIn === "." ? "the checkout root" : startsIn)
+              startedIn ?? (props.startsIn === "." ? "the thread's folder" : startsIn)
             }
             interactive={interactive}
             {...(props.loadRuntime === undefined ? {} : { loadRuntime: props.loadRuntime })}

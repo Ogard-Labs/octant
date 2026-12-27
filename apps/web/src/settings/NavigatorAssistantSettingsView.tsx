@@ -9,6 +9,7 @@ import { buildModelPickerGroups } from "@octant/domain";
 import { useMemo } from "react";
 import { ComposerModelPicker } from "../providers/ComposerModelPicker";
 import { OctantButton } from "../ui/base/OctantButton";
+import { BotAvatarPicker } from "./BotAvatarPicker";
 import { SettingRow, SettingsSection } from "./primitives";
 import { settingId } from "./registry";
 
@@ -22,7 +23,7 @@ export interface NavigatorAssistantSettingsViewProps {
 }
 
 /**
- * Navigator settings section: the default model Navigator converses with.
+ * Navigator's avatar and the default model it converses with.
  * Persists through the journaled shell settings; clearing the default model
  * returns Navigator to its honest unconfigured state. Any stored
  * `visionReviewer` field is preserved untouched in settings until vision
@@ -53,6 +54,22 @@ export function NavigatorAssistantSettingsView(props: NavigatorAssistantSettings
     <section aria-label="Navigator" id="settings-navigator-assistant">
       <SettingsSection title="Navigator">
         <div className="setgroup">
+          <SettingRow
+            atDefault={props.settings.avatar == null && props.settings.avatarColor == null}
+            defaultValue="Robot, automatic color"
+            focused={props.focusedSetting === settingId("navigator-avatar")}
+            description="Choose a shape and color."
+            label="Avatar"
+            scope="host"
+            settingId="navigator-avatar"
+          >
+            <BotAvatarPicker
+              avatar={props.settings.avatar ?? null}
+              avatarColor={props.settings.avatarColor ?? null}
+              onColorChange={(avatarColor) => apply({ ...props.settings, avatarColor })}
+              onChoose={(avatar) => apply({ ...props.settings, avatar })}
+            />
+          </SettingRow>
           <SettingRow
             description="Navigator never picks one for you, so it stays off until you do."
             focused={props.focusedSetting === settingId("default-model")}

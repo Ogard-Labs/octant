@@ -91,10 +91,10 @@ describe("Octant Connect in a window", () => {
     expect(within(asks).queryByRole("button", { name: "Accept" })).toBeNull();
     await userEvent.click(within(asks).getByRole("button", { name: "Enter its code…" }));
     const dialog = await screen.findByRole("dialog", { name: "Accept a new iPhone or iPad?" });
-    expect(document.body.textContent).not.toMatch(/\d{3} \d{3}/);
-    await userEvent.type(within(dialog).getByLabelText("Code on its screen"), "123456{Enter}");
+    expect(document.body.textContent).not.toMatch(/\d{4} \d{4}/);
+    await userEvent.type(within(dialog).getByLabelText("Code on its screen"), "12345607{Enter}");
     await waitFor(() => expect(screen.queryByText("Accept a new iPhone or iPad?")).toBeNull());
-    expect(commands).toEqual([{ kind: "accept", code: "123 456" }]);
+    expect(commands).toEqual([{ kind: "accept", code: "1234 5607" }]);
     expect(say).toHaveBeenCalledWith(
       expect.objectContaining({ title: "The new iPhone or iPad is accepted" }),
     );
@@ -163,15 +163,15 @@ describe("Octant Connect in a window", () => {
     "asks an accepted computer whether its person typed its code: %s",
     async (label, matches, after, title) => {
       const { commands, say } = open({
-        status: standing({ kind: "confirm", code: "482 915" as never }),
+        status: standing({ kind: "confirm", code: "4829 1507" as never }),
         answer: () => ({ status: "ok", connect: after }),
       });
       const asks = await screen.findByRole("status");
       expect(asks).toHaveTextContent(/Did you just accept this computer\?/);
-      expect(asks).toHaveTextContent(/only if you typed the code 482 915 on one of your other/);
+      expect(asks).toHaveTextContent(/only if you typed the code 4829 1507 on one of your other/);
       await userEvent.click(within(asks).getByRole("button", { name: label }));
       await waitFor(() => expect(say).toHaveBeenCalledWith(expect.objectContaining({ title })));
-      expect(commands).toEqual([{ kind: "confirm", code: "482 915", matches }]);
+      expect(commands).toEqual([{ kind: "confirm", code: "4829 1507", matches }]);
       expect(screen.queryByRole("status")).toBeNull();
     },
   );
@@ -202,7 +202,7 @@ describe("Octant Connect in a window", () => {
   it.each([
     [
       "its code",
-      { kind: "waiting", code: "482 915" as never },
+      { kind: "waiting", code: "4829 1507" as never },
       "Waiting to be accepted",
       "This computer's code is in Settings › Computers & devices. Type it on the computer that started over.",
     ],
@@ -253,7 +253,7 @@ describe("Octant Connect in a window", () => {
       status: standing({ kind: "replaced", kept: false }),
       answer: () => ({
         status: "ok",
-        connect: standing({ kind: "waiting", code: "482 915" as never }),
+        connect: standing({ kind: "waiting", code: "4829 1507" as never }),
       }),
     });
     const asks = await screen.findByRole("status");

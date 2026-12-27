@@ -1,6 +1,7 @@
 import type { ThreadBoardFinishedMark } from "@octant/contracts";
 import { absoluteTimeFormatter } from "../lib/relativeTime";
 import { ProjectMark } from "../projects/ProjectMark";
+import { SCRATCH_PROJECT_GROUP_LABEL } from "../projects/scratchProject";
 import { threadRowShortAge } from "../projects/threadRowShortAge";
 import { THREAD_STATUS_PRESENTATION } from "@octant/theme/status-presentation";
 import { Check, GitBranch } from "../ui/icons";
@@ -13,16 +14,18 @@ export function ThreadBoardCardEyebrow(props: {
   readonly activity: string | null;
 }) {
   if (props.projectName === undefined && props.activity === null) return null;
+  // A thread started with no Project says so, as its sidebar row does: the age
+  // alone at the end of the line read as an empty first line.
+  const place = props.projectName ?? SCRATCH_PROJECT_GROUP_LABEL;
   return (
     <span className="board-card-eyebrow">
-      {props.projectName === undefined ? null : (
-        <>
-          <ProjectMark name={props.projectName} projectId={props.projectId} />
-          <span className="board-card-project" title={props.projectName}>
-            {props.projectName}
-          </span>
-        </>
-      )}
+      <ProjectMark
+        name={place}
+        {...(props.projectName === undefined ? {} : { projectId: props.projectId })}
+      />
+      <span className="board-card-project" title={place}>
+        {place}
+      </span>
       {props.activity === null ? null : (
         <time
           dateTime={props.activity}

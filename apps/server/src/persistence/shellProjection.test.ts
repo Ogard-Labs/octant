@@ -46,6 +46,7 @@ const settings = decodeShellSettings({
   lastContextSurface: "project-memory",
   sidebarMaterial: "opaque",
   modeSwitcherPresentation: "dropdown",
+  navigatorAssistant: { avatar: "polaris", avatarColor: "purple" },
   mobileThreadViews: {
     filters: [{ name: "Daily", projectIds: ["project-1"], mode: "code" }],
     hidden: { projects: ["age"], activity: ["computer"] },

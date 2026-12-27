@@ -359,7 +359,6 @@ export function ProjectOverview(props: ProjectOverviewProps) {
       : []),
     ...(canRelink && !unavailable ? [{ label: "Relink folder", value: "relink" }] : []),
     {
-      destructive: true,
       label: props.project.type === "chat" ? "Archive" : "Archive Project",
       value: "archive",
     },

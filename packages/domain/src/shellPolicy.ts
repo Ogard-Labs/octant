@@ -801,8 +801,17 @@ export function replaceShellSettings(
   current: ShellSettings,
   replacement: ShellSettings,
 ): ShellSettings {
+  const { avatar, avatarColor } = current.navigatorAssistant;
+  const navigator = replacement.navigatorAssistant;
   return {
     ...replacement,
+    // Older clients may omit either choice when saving the model. A reset
+    // writes null for just the choice the person cleared.
+    navigatorAssistant: {
+      ...navigator,
+      ...(navigator.avatar === undefined && avatar !== undefined ? { avatar } : {}),
+      ...(navigator.avatarColor === undefined && avatarColor !== undefined ? { avatarColor } : {}),
+    },
     ...(replacement.threadTitles === undefined && current.threadTitles !== undefined
       ? { threadTitles: current.threadTitles }
       : {}),

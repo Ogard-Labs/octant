@@ -620,6 +620,16 @@ describe("CodeSettingsView", () => {
           available: true,
           enabled: true,
         },
+        {
+          id: "rust-analyzer",
+          source: "preset" as const,
+          displayName: "rust-analyzer (Rust)",
+          languages: ["rust" as never],
+          launchClass: "static" as const,
+          args: [],
+          available: false,
+          enabled: true,
+        },
       ],
       debugAdapters: [
         {
@@ -655,7 +665,10 @@ describe("CodeSettingsView", () => {
     const pyrightSwitch = await screen.findByRole("switch", { name: "Pyright (Python)" });
     expect(pyrightSwitch).toBeChecked();
     expect(screen.getByRole("switch", { name: "Go (Delve)" })).toBeChecked();
-    expect(screen.getByText(/Found at \/usr\/local\/bin\/pyright-langserver/)).toBeVisible();
+    expect(screen.getByText("/usr/local/bin/pyright-langserver")).toBeVisible();
+    // A built-in tool this computer does not have offers nothing to turn on.
+    expect(screen.getByText("Not installed")).toBeVisible();
+    expect(screen.queryByRole("switch", { name: "rust-analyzer (Rust)" })).toBeNull();
 
     await user.click(pyrightSwitch);
     expect(update).toHaveBeenCalledWith(

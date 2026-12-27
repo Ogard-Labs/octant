@@ -11,6 +11,7 @@ import type {
 } from "@octant/contracts/secret-stores";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useSettingsDisplay } from "../privacy/displayMask";
+import { OctantAlert } from "../ui/base/OctantAlert";
 import { OctantButton } from "../ui/base/OctantButton";
 import { OctantConfirmDialog } from "../ui/base/OctantConfirmDialog";
 import { OctantDialogPresence } from "../ui/base/OctantDialogPresence";
@@ -27,13 +28,38 @@ import {
   SettingsState,
 } from "./primitives";
 
-/** What each state of the tool means for the person, in plain words. */
-export const SECRET_STORE_TOOL_STATE_TEXT: Readonly<Record<SecretStoreToolState, string>> = {
-  ready: "Ready. The command line tool is installed and the store is unlocked.",
-  locked: "Locked. Unlock it, then try again.",
-  "not-installed": "The command line tool (op) is not installed on this computer.",
-  unavailable: "Octant could not reach it.",
+/** What to say of a store that cannot answer, in plain words. */
+const STORE_NOT_READY_TEXT: Readonly<
+  Record<Exclude<SecretStoreToolState, "ready">, (label: string) => string>
+> = {
+  locked: (label) => `${label} is locked. Unlock it first.`,
+  "not-installed": (label) =>
+    `${label}'s command line tool (op) is not installed on this computer.`,
+  unavailable: (label) => `Octant could not reach ${label}.`,
 };
+
+/**
+ * What keeps a store from answering, on a line of its own with the way to ask
+ * again: at the end of a sentence it read as part of what linking gives.
+ */
+function StoreNotReady(props: {
+  readonly label: string;
+  readonly tool: Exclude<SecretStoreToolState, "ready">;
+  readonly retryDisabled: boolean;
+  readonly onRetry: () => void;
+}) {
+  return (
+    <OctantAlert
+      layout="row"
+      onRetry={props.onRetry}
+      retryDisabled={props.retryDisabled}
+      role="status"
+      tone={props.tool === "unavailable" ? "danger" : "warning"}
+    >
+      {STORE_NOT_READY_TEXT[props.tool](props.label)}
+    </OctantAlert>
+  );
+}
 
 export const SECRET_STORE_CHECK_TEXT: Readonly<Record<SecretStoreCheckOutcome, string>> = {
   found: "Found. Octant can read this item.",
@@ -202,17 +228,36 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
       </SettingsState>
     );
 
+  const askAgain = () => {
+    setBusy(true);
+    void load().finally(() => setBusy(false));
+  };
+  // A refused link says the same thing in the host's own words, so its line
+  // stands alone; the button that was refused asks again.
+  const shownStore = linkedStore ?? unlinkedStore;
+  const notReady =
+    problem !== undefined || shownStore === undefined || shownStore.tool === "ready" ? null : (
+      <StoreNotReady
+        label={storeLabel(shownStore)}
+        onRetry={askAgain}
+        retryDisabled={busy}
+        tool={shownStore.tool}
+      />
+    );
+
   return (
     <div className="settings-section-stack" id="settings-secret-stores">
       {view === undefined ? (
         <SettingsSection title="Linked secret stores">
-          <SettingsState kind={loadFailed ? "error" : "loading"}>
-            {loadFailed
-              ? !display.enabled && problem !== undefined
+          {loadFailed ? (
+            <OctantAlert layout="row" onRetry={askAgain} retryDisabled={busy} tone="danger">
+              {!display.enabled && problem !== undefined
                 ? problem
-                : "Secret stores could not be read from this computer."
-              : "Reading secret stores…"}
-          </SettingsState>
+                : "Secret stores could not be read from this computer."}
+            </OctantAlert>
+          ) : (
+            <SettingsState kind="loading">Reading secret stores…</SettingsState>
+          )}
         </SettingsSection>
       ) : linked ? (
         <SettingsSection
@@ -222,7 +267,7 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
           <div className="setgroup">
             {view.stores.map((store) => (
               <SettingRow
-                description={`${store.linked ? "Linked" : "Not linked"} · ${SECRET_STORE_TOOL_STATE_TEXT[store.tool]}`}
+                description={`${store.linked ? "Linked" : "Not linked"}${store.tool === "ready" ? " · Ready. The command line tool is installed and the store is unlocked." : ""}`}
                 focused={props.focusedSetting === "secret-store-link"}
                 key={store.kind}
                 label={storeLabel(store)}
@@ -252,6 +297,7 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
                 )}
               </SettingRow>
             ))}
+            {notReady}
           </div>
           <form aria-label="Check an item" className="setgroup" noValidate onSubmit={check}>
             <SettingRow
@@ -327,14 +373,11 @@ export function SecretStoresSettingsSection(props: SecretStoresSettingsSectionPr
                   })}
             >
               {view.brokerAvailable
-                ? `Octant asks it for a key each time one is needed, and never stores, logs or shows the key.${
-                    unlinkedStore === undefined || unlinkedStore.tool === "ready"
-                      ? ""
-                      : ` ${storeLabel(unlinkedStore)}: ${SECRET_STORE_TOOL_STATE_TEXT[unlinkedStore.tool]}`
-                  }`
+                ? "Octant asks it for a key each time one is needed, and never stores, logs or shows the key."
                 : "It has no keychain Octant can use. The Octant app on macOS and a Linux computer with a keyring provide one."}
             </SettingsEmptyPage>
           </SettingAnchor>
+          {notReady}
           <div aria-live="polite">{problemLine}</div>
         </div>
       )}
