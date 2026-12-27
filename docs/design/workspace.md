@@ -750,9 +750,10 @@ navigation reads ([routes](host-reads-and-commands.md#sidebar-navigation-reads))
 Work bootstrap still validates Project roots, while
 the Work navigation read uses only active Work Project and thread projections plus
 in-process runtime state. Code bootstrap still observes waiting checkouts on the filesystem so a restart can
-recover them; available and unavailable checkouts are not re-probed, and the
-sidebar timer never walks the checkout tree. Hidden windows pause refreshes
-so background ticks do not contend with the next interaction.
+recover them, and so does opening a thread whose checkout still waits, since the window's list can be older than
+its access to the Project. Between two reads of one checkout the window keeps the later observation. Available and
+unavailable checkouts are not re-probed, and the sidebar timer never walks the checkout tree.
+Hidden windows pause refreshes so background ticks do not contend with the next interaction.
 
 ### Reply detail in the thread in front
 
@@ -3491,7 +3492,8 @@ and the keyboard's focus. Where the Environment is pinned as a
 column of the thread's own pane, the Browser cards stand at its foot instead
 ([Environment](workspace-presentation.md#right-dock-and-bottom-panel)), and
 only the Computer Use card floats; a column pinned in another pane describes
-another thread and takes none. A card keeps its fold when it moves between
+another thread and takes none. Where Environment floats over the thread, the
+stack stands beside its card as far as the thread's width allows. A card keeps its fold when it moves between
 the two. In the desktop app each expanded card takes its own picture from the
 window's view of its page, about every three seconds; elsewhere the page
 cards share the host's pictures, about one a second between those that are

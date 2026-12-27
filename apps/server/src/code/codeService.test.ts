@@ -618,6 +618,24 @@ describe("CodeService reads", () => {
     expect(result.checkouts).toContainEqual(checkout);
   });
 
+  it("looks again at a waiting checkout when its thread is opened, and not at one it already has", async () => {
+    const waiting = decodeCodeCheckoutIdentity({ ...checkout, availability: "waiting" });
+    const fixture = serviceFixture({ threads: [thread()], checkout: waiting });
+    fixture.persistence.journal.append.mockImplementation(() => {
+      fixture.persistence.readCodeCheckout.mockReturnValue(checkout);
+      fixture.persistence.readCodeThreadView.mockReturnValue({
+        thread: thread(),
+        checkout,
+        lastSequence: 1 as never,
+      });
+    });
+
+    expect((await fixture.service.read(ids.window, ids.thread)).checkout).toEqual(checkout);
+    expect(fixture.checkouts.observe).toHaveBeenCalledWith(ids.window, ids.project);
+    expect((await fixture.service.read(ids.window, ids.thread)).checkout).toEqual(checkout);
+    expect(fixture.checkouts.observe).toHaveBeenCalledOnce();
+  });
+
   it("leaves a waiting checkout alone for a Project the window may only browse", async () => {
     const waiting = decodeCodeCheckoutIdentity({ ...checkout, availability: "waiting" });
     const browseOnly = thread({ id: ids.unauthorizedThread, projectId: ids.unauthorizedProject });
