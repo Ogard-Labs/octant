@@ -29,6 +29,7 @@ import {
   type RateLimitSnapshot,
   type UnmodeledThreadItem,
 } from "./codexProtocol";
+import { exitCodeReason, octantToolReason, TOOL_FAILED } from "./failedToolReason";
 import { outsideContentTarget } from "./outsideContentRead";
 import { providerQuestionnaire, type ProviderQuestionnaire } from "./providerQuestionnaire";
 import { proposedPlanText } from "./proposedPlan";
@@ -457,6 +458,27 @@ function toolName(item: ToolItem): string {
   }
 }
 
+/**
+ * Why a call failed, in Octant's own words: a command's exit code, or the
+ * answer one of Octant's own tools gave. A command's output and another
+ * server's answer are never repeated here.
+ */
+function toolFailure(item: Exclude<ToolItem, { readonly type: "fileChange" }>): string {
+  if (item.type === "commandExecution") {
+    return typeof item.exitCode === "number" && item.exitCode !== 0
+      ? exitCodeReason(item.exitCode)
+      : TOOL_FAILED;
+  }
+  if (item.type !== "dynamicToolCall" || item.namespace !== null) return TOOL_FAILED;
+  const answer = item.contentItems?.[0];
+  return typeof answer === "object" &&
+    answer !== null &&
+    "text" in answer &&
+    typeof answer.text === "string"
+    ? (octantToolReason(item.tool, answer.text) ?? TOOL_FAILED)
+    : TOOL_FAILED;
+}
+
 function mapToolStart(
   context: CodexEventContext,
   item: ToolItem,
@@ -583,7 +605,7 @@ function mapFileChangeCompletion(
       event(context, {
         kind: "tool-failure",
         toolCallId: id,
-        message: item.status === "declined" ? "Tool was declined." : "Tool failed.",
+        message: item.status === "declined" ? "Tool was declined." : TOOL_FAILED,
       }),
     ];
   }
@@ -684,7 +706,7 @@ function mapToolCompletion(
     event(context, {
       kind: "tool-failure",
       toolCallId: id,
-      message: item.status === "declined" ? "Tool was declined." : "Tool failed.",
+      message: item.status === "declined" ? "Tool was declined." : toolFailure(item),
       ...exitCode,
       ...(forgeReferences === undefined ? {} : { forgeReferences }),
     }),

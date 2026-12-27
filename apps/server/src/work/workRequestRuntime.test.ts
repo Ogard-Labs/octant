@@ -352,6 +352,72 @@ describe("WorkRequestRuntime", () => {
     },
   );
 
+  it.each([
+    {
+      tool: "Edit",
+      description: "Edit · docs/report.md",
+      call: { file_path: "/work/docs/report.md" },
+      shown: "Edit · report.md",
+    },
+    {
+      tool: "Write",
+      description: "Claude requests permission to use Write.",
+      call: { file_path: "/elsewhere/gen.py" },
+      shown: "Write · gen.py",
+    },
+    {
+      tool: "Bash",
+      description: "Bash · bun test && bun t…",
+      call: { command: `${"bun test && ".repeat(20)}cat /work/secret.txt` },
+      shown: `Bash · ${"bun test && ".repeat(20)}cat [redacted path]`,
+    },
+  ])("asks about the whole $tool call without a folder in it", async (asked) => {
+    const record = vi.fn(() => ({ status: "ok" as const, request: {} as never }));
+    const runtime = new WorkRequestRuntime({
+      requests: { record, interruptSession: vi.fn(() => []) } as never,
+      uuid: () => "00000000-0000-4000-8000-000000000906",
+    });
+    const event: ProviderRuntimeEvent = {
+      instanceId: providerInstanceId,
+      sequence: 1,
+      correlationId: decodeCorrelationId(String(projectId)),
+      occurredAt: decodeTimestamp("2026-08-10T08:00:00.000Z"),
+      kind: "approval-request",
+      sessionId,
+      requestId: "approval-1",
+      action: asked.tool,
+      description: asked.description,
+    };
+    const connection = {
+      subscribe: Effect.succeed(Stream.succeed(event)),
+      answerApproval: () => Effect.void,
+      answerUserInput: () => Effect.void,
+      interrupt: () => Effect.void,
+      approvalCall: () => ({ tool: asked.tool, input: JSON.stringify(asked.call) }),
+    };
+    const driver = { acquire: () => Effect.succeed(connection) } as unknown as ProviderDriver;
+    // The turn reads its events while it holds the session, so the call is there to name.
+    await Effect.runPromise(
+      Effect.scoped(
+        attachWorkRequestRuntime(driver, () => runtime)
+          .acquire({
+            instanceId: providerInstanceId,
+            projectRoot: "/work",
+            mode: "work",
+            workRequest: { projectId, threadId, sessionId },
+          })
+          .pipe(
+            Effect.flatMap((acquired) => Stream.unwrap(acquired.subscribe).pipe(Stream.runDrain)),
+          ),
+      ),
+    );
+    expect(record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        detail: expect.objectContaining({ kind: "approval", description: asked.shown }),
+      }),
+    );
+  });
+
   it("taps an acquired Work connection without consuming its turn event stream", async () => {
     const record = vi.fn(() => ({ status: "ok" as const, request: {} as never }));
     const runtime = new WorkRequestRuntime({

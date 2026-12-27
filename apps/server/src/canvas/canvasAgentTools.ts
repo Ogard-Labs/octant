@@ -920,7 +920,7 @@ export function canvasToolDescription(
           : "this Code thread's checkout";
   return [
     `Create, read, or revise an Octant Canvas: a structured, revisable document bound to ${where}.`,
-    "Deliver work as a Canvas rather than as a long reply whenever the answer is something the user will keep, share, present, or come back to: a report, memo, plan, map, spec, review, audit, comparison, article, slide deck, dashboard, web page, design or mockup, diagram, or prototype, and any reply that needs headings, tables, or charts, or runs past a few paragraphs. Author it here; for a sidebar Canvas reply in one or two sentences saying what it holds, without repeating its content.",
+    "Deliver work as a Canvas rather than as a long reply whenever the answer is something the user will keep, share, present, or come back to: a report, memo, plan, map, spec, comparison, article, slide deck, dashboard, web page, design or mockup, diagram, or prototype, and any reply that needs headings, tables, or charts, or runs past a few paragraphs. Author it here; for a sidebar Canvas reply in one or two sentences saying what it holds, without repeating its content.",
     "Keep in the reply what is read once: short answers, a one-off snippet or command, clarifying questions (more than four decisions: a Canvas choice block), and conversation. When in doubt, make the Canvas; the user may ask for plain text.",
     scope === "run"
       ? "When the request iterates on earlier work, revise the existing Canvas instead of creating another: list returns this run's Canvases, and read returns one's current blocks and sequence."

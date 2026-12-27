@@ -266,6 +266,7 @@ import {
 } from "../finishedReceipts/FinishedReceiptCard";
 import { useThreadFinishedReceipts } from "../finishedReceipts/FinishedReceiptProvider";
 import { LazyProviderQuestionCard as ProviderQuestionCard } from "../transcript/LazyProviderQuestionCard";
+import { approvalAsk } from "../transcript/approvalAsk";
 import { ProviderApprovalPrompt } from "../transcript/ProviderApprovalPrompt";
 import { approvalReason } from "../transcript/approvalReason";
 import { approvalCallKind, approvalCallPreview, readAllCodeTurnSteps } from "./codeControllerState";
@@ -3888,7 +3889,11 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                               }),
                           }
                         : {})}
-                      summary={request.summary}
+                      {...approvalAsk(
+                        request.summary,
+                        request.answers,
+                        approvalCallPreview(props.controller.turnActivity, request.toolCallId),
+                      )}
                       {...(request.levelChange === undefined
                         ? {}
                         : {
@@ -3898,8 +3903,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
                             },
                           })}
                       reason={approvalReason(permissionModeOf(thread))}
-                      {...gatedCall(
-                        approvalCallPreview(props.controller.turnActivity, request.toolCallId),
+                      {...gatedCallKind(
                         approvalCallKind(props.controller.turnActivity, request.toolCallId),
                       )}
                     />
@@ -4716,15 +4720,9 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
  * first, as every destructive confirmation here does, and either answer hands
  * focus back to the menu that opened it rather than to the page body.
  */
-/** The gated call's line for an approval card, when the call drew a row to read it from. */
-function gatedCall(
-  command: string | undefined,
-  kind: ToolKind | undefined,
-): { readonly command?: string; readonly kind?: ToolKind } {
-  return {
-    ...(command === undefined ? {} : { command }),
-    ...(kind === undefined ? {} : { kind }),
-  };
+/** What kind of call an approval gates, when the call drew a row to read it from. */
+function gatedCallKind(kind: ToolKind | undefined): { readonly kind?: ToolKind } {
+  return kind === undefined ? {} : { kind };
 }
 
 function RestoreFilesConfirm(props: {

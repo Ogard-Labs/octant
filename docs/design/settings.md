@@ -2223,15 +2223,18 @@ host-scoped. Until a store is linked the page is one composed group: **Use the
 password manager you already have**, one sentence (Octant asks it for a key each
 time and never stores, logs or shows one), and one button, **Link 1Password**. On
 a host with no keychain Octant can use, the group says so and offers no button.
+A store that is locked, not installed or out of reach says so on a line of its
+own under the group, with the warning or error mark and **Retry**, never at the
+end of the sentence on what linking gives.
 Checking an item and both command lines read from a linked store, so as five
 empty sections they had nothing to act on; one that was set up before
 the store was unlinked, and a secret a thread already has, stay on the page to be
 taken away. A link to any part of the page lands on that group.
 
 Once a store is linked, **Linked secret stores** is a plain row per
-tool: the tool's name, one line saying whether it is linked and whether the
-store is ready, locked, not installed, or unreachable, and one button, Link or
-Unlink. Unlink waits for a confirmation that says which providers stop getting
+tool: the tool's name, one line saying whether it is linked and ready, and one
+button, Link or Unlink. A store that is not ready has the same line with
+**Retry** under its row. Unlink waits for a confirmation that says which providers stop getting
 their key and that nothing in the store is changed. A refusal (a locked store,
 a missing tool) appears in the section's feedback slot, in the host's own words.
 **Check an item** takes an item reference and answers Found, locked, missing, or

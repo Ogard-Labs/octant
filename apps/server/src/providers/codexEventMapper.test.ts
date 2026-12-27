@@ -778,7 +778,11 @@ describe("mapCodexMessage", () => {
 
   it.each([
     { status: "completed" as const, kind: "tool-success", summary: "Tool completed." },
-    { status: "failed" as const, kind: "tool-failure", message: "Tool failed." },
+    {
+      status: "failed" as const,
+      kind: "tool-failure",
+      message: "The command exited with code 1.",
+    },
     { status: "declined" as const, kind: "tool-failure", message: "Tool was declined." },
   ])("maps command $status without raw command output", ({ status, kind, ...expected }) => {
     const ctx = context();
@@ -972,6 +976,26 @@ describe("mapCodexMessage", () => {
         success: false,
       },
       expected: { kind: "tool-failure", message: "Tool failed." },
+    },
+    {
+      item: {
+        type: "dynamicToolCall" as const,
+        id: "tool-2",
+        namespace: null,
+        tool: "octant_html",
+        status: "failed" as const,
+        success: false,
+        contentItems: [
+          {
+            type: "inputText",
+            text: JSON.stringify({
+              error: "invalid-path",
+              message: "path must point to an .html file.",
+            }),
+          },
+        ],
+      },
+      expected: { kind: "tool-failure", message: "path must point to an .html file." },
     },
   ])("maps completed MCP and dynamic tool terminal states", ({ item, expected }) => {
     const ctx = context();

@@ -490,20 +490,20 @@ actions stay below them. A provider approval shows the agent's question,
 then one quiet line saying why the thread asks, taken
 from its mode ("This thread asks before it runs commands or changes files.",
 "This thread edits files on its own and asks before it runs commands."), the
-gated call in a well when the runtime named what that call runs (its command
-line or the file's checkout-relative path, redacted and bounded to one line
-by the host and journaled on the call's row apart from its progress text:
-Codex and Claude Code name every command and file edit, Claude Code on the
-progress line after a streamed start), folded after three lines behind Show
-all. Deny comes first, followed by the available secondary choices, then
+gated call in a well when the runtime named what that call runs, folded after
+three lines behind Show all. The head names the tool and the start of the call,
+at most 120 characters of it, and the well holds the call whole, as the host
+worded it ([What an approval names](approvals.md#pending-requests-and-turn-decisions)).
+An ask whose words name no call shows the line of the call's own row instead
+(its command line or the file's checkout-relative path, redacted and bounded to
+one line by the host and journaled on the row apart from its progress text). Deny comes first, followed by the available secondary choices, then
 Allow once when the provider offers one call. Remember for this Project and
 Allow for this session stay secondary even without Allow once. Narrow cards
 pair Deny with Allow once above the longer choices and keep the same Tab
 order. The well never shows the row's
 progress or result text (a Codex call's row reads "Tool is running." while it
-waits) and never guesses from a neighbouring row: a call whose start named
-nothing, a journal written before the host kept the argument, and a Work
-approval, which names no call, ask without a well. The same stack holds every
+waits) and never guesses from a neighbouring row: a call nothing names asks
+without a well. The same stack holds every
 other card that asks on the thread, in one order: the provider's approvals and
 questions, then Browser asks, sign-ins, tool approvals, proposals and offers,
 then what the pane adds: a harness lead's own approval and a Work lead's own
@@ -661,6 +661,14 @@ call still running, and any call whose bounds are missing or cannot be
 trusted, shows no time rather than an invented one. The preview is drawn, not read: the detail under the row
 stays the one place the summary's words are, and clicking the row opens it as
 before. A completed call returns to the meta ink.
+
+A failed call's row says why, in words Octant or the runtime wrote: the answer
+one of Octant's own tools gave, a command's exit code ("The command exited with
+code 2."), or Claude Code's own refusal of a call, at most 240 characters of its
+first line, redacted and with folders left out. What a command printed and what
+a connector answered are the call's output, never part of the row, so those say
+"Tool failed." OpenCode and Pi report a failure without words that can be told
+apart from output, and say the same.
 
 A Code turn's folder snapshot shows only when it tells the person something:
 a snapshot that is missing, not ready, cut short, or without its final

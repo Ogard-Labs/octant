@@ -21,6 +21,7 @@ import {
   type PendingRequestRowEntry,
 } from "../pendingRequests/usePendingRequestRows";
 import type { PendingRequestAnswerClients } from "../pendingRequests/pendingRequests";
+import { askLine } from "../transcript/approvalAsk";
 
 /**
  * What the sidebar needs to answer a waiting thread's approval on its row: the
@@ -157,11 +158,11 @@ export function useSidebarPendingRequests(
       // the row could not say which one it answers.
       const only = listed.length === 1 ? listed[0] : undefined;
       if (only === undefined || !answerableInPlace(only.request)) {
-        return { key: pendingRequestKey(shown.request), text: shown.request.text };
+        return { key: pendingRequestKey(shown.request), text: askLine(shown.request) };
       }
       return {
         key: pendingRequestKey(only.request),
-        text: only.request.text,
+        text: askLine(only.request),
         answer: (approved) => answer(only.request, { kind: approved ? "approve" : "deny" }),
       };
     },

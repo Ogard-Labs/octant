@@ -1,4 +1,5 @@
 import { OwnerApprovalId } from "@octant/contracts/owner-approvals";
+import { approvalRequestText } from "../providers/approvalRequestText";
 import type { RuntimeApprovalRecovery } from "../providers/runtimeApprovalRecovery";
 import {
   MAX_WORK_REQUEST_OPTIONS,
@@ -11,6 +12,7 @@ import {
   type WorkThreadId,
   type Questionnaire,
   type ProjectId,
+  type ProviderApprovalCall,
   type ProviderInstanceId,
   type ProviderRuntimeEvent,
   type ProviderSessionId,
@@ -296,15 +298,7 @@ export class WorkRequestRuntime {
     }
     const projectRoot = input.projectRoot;
     return Effect.promise(async () => {
-      let call: ReturnType<NonNullable<RequestConnection["approvalCall"]>>;
-      try {
-        call = connection.approvalCall?.({
-          sessionId: event.sessionId,
-          requestId: event.requestId,
-        });
-      } catch {
-        call = undefined;
-      }
+      const call = pendingCall(connection, event);
       let decision: ShieldDecision | undefined;
       try {
         decision = await shield.review({
@@ -684,7 +678,17 @@ export class WorkRequestRuntime {
             ? {
                 kind: "approval",
                 action: sanitizeRequestText(event.action, "Approval requested"),
-                description: sanitizeRequestText(event.description, "Provider approval required"),
+                description: sanitizeRequestText(
+                  event.levelChange === undefined
+                    ? approvalRequestText({
+                        text: event.description,
+                        call: pendingCall(this.#connections.get(String(input.sessionId)), event),
+                        root: input.projectRoot,
+                        files: "names",
+                      })
+                    : event.description,
+                  "Provider approval required",
+                ),
                 ...(event.levelChange === undefined
                   ? // A provider runtime's own tool call: its denial may carry a
                     // reason, and where the host keeps answers for the session,
@@ -853,6 +857,18 @@ export function attachWorkRequestRuntime(
         };
       }),
   };
+}
+
+/** The call an approval names, from the connection that holds it; nothing once it is gone. */
+function pendingCall(
+  connection: RequestConnection | undefined,
+  event: Extract<ProviderRuntimeEvent, { readonly kind: "approval-request" }>,
+): ProviderApprovalCall | undefined {
+  try {
+    return connection?.approvalCall?.({ sessionId: event.sessionId, requestId: event.requestId });
+  } catch {
+    return undefined;
+  }
 }
 
 function isRequestEvent(
