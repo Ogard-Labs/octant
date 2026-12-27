@@ -479,9 +479,9 @@ line instead.
    issue and the provider's mark close the line, in that order. A thread that worked
    through several pull requests shows how many more there are beside the newest one's
    mark ("+15"), whose number is in the tooltip and the hover card.
-   Let a long computer name shorten before a reference is dropped. In the narrowest
-   sidebar the computer's mark stands for its name, so the pull request and the issue
-   stay. A branch explicitly enabled in older
+   Let a long computer name shorten before a reference is dropped. In a narrow
+   sidebar the computer's mark stands for its name, and at the narrowest the issue's
+   "+N" is in its tooltip alone, so the pull request and the issue stay. A branch explicitly enabled in older
    preferences stays beside the computer. A line a person arranged themselves
    keeps their order, except that a spacer with nothing left before it moves to
    the marks that end the line (the age, the provider); a line they start with a

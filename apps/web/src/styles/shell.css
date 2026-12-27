@@ -2102,12 +2102,25 @@ html[data-octant-density="compact"]
 }
 
 /* In a list this narrow the computer's mark stands for its name once the thread
-   carries linked work, so the pull request and the issue keep their place. */
+   carries linked work, and gives up the name's floor with it, so the pull
+   request and the issue keep their place. */
 @container thread-row (max-width: 212px) {
   .project-nav[data-activity-feed]
     .sidebar-navigation__thread-detail:has(> .sidebar-navigation__thread-pr)
-    > .sidebar-navigation__thread-environment
+    > .sidebar-navigation__thread-environment {
+    grid-template-columns: auto;
+
     > .sidebar-navigation__thread-environment-label {
+      display: none;
+    }
+  }
+}
+
+/* At the narrowest the issue's "+N" is left to its tooltip as well. */
+@container thread-row (max-width: 176px) {
+  .project-nav[data-activity-feed]
+    .sidebar-navigation__thread-detail:has(> .sidebar-navigation__thread-pr)
+    .sidebar-navigation__thread-issue-more {
     display: none;
   }
 }
