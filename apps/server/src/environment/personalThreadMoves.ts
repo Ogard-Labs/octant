@@ -33,6 +33,7 @@ import {
 } from "@octant/contracts/thread-move-requests";
 import { attachmentBytes, transferableAttachment, moveAttachments } from "./moveAttachments";
 import { activeChatTurns, chatTurnAnsweredAttempt } from "@octant/domain/chat-policy";
+import { resolveMoveComputer } from "@octant/domain/thread-move-prompt";
 import type { ChatService } from "../chat/chatService";
 import {
   restoredInventory,
@@ -607,18 +608,28 @@ export class PersonalThreadMoves {
   propose({
     thread,
     reason,
-    memberId,
+    memberId: requestedId,
+    computerName,
+    suggestContinuation,
     fromDevice,
   }: {
     readonly fromDevice?: true;
     readonly thread: MovedThreadReference;
     readonly reason: string;
     readonly memberId?: string;
+    readonly computerName?: string;
+    readonly suggestContinuation?: true;
   }) {
     const { mode, threadId } = thread;
     if (mode === "chat" ? !fromDevice : !this.#options[mode]?.owns(threadId)) return false;
     const head = this.#out(threadId);
     if (head && head.record.phase !== "cancelled") return false;
+    if (computerName !== undefined && requestedId !== undefined) return false;
+    const memberId =
+      computerName === undefined
+        ? requestedId
+        : resolveMoveComputer(this.#moveTargets(), { name: computerName })?.memberId;
+    if ((computerName !== undefined || suggestContinuation) && !memberId) return false;
     if (memberId && !this.#canSend(memberId)) return false;
     const target = memberId
       ? { id: memberId, version: this.#options.permissionVersion(memberId) }
@@ -630,7 +641,11 @@ export class PersonalThreadMoves {
         reason,
         ...(fromDevice ? { fromDevice } : {}),
         ...(target
-          ? { name: this.#name(target.id).slice(0, 256).trim() || "another computer" }
+          ? {
+              destination: target.id,
+              name: this.#name(target.id).slice(0, 256).trim() || "another computer",
+              ...(suggestContinuation ? { suggestContinuation } : {}),
+            }
           : {}),
       },
       ...(target ? { target } : {}),
@@ -692,7 +707,7 @@ export class PersonalThreadMoves {
         ...(head?.record.checkpointOutcome === "both-continue"
           ? { alsoContinuesOn: this.#name(head.record.move.destination) }
           : {}),
-        computers: this.#options.targets().filter((t) => this.#canSend(t.memberId)),
+        computers: this.#moveTargets(),
       };
     const { move, phase, destinationThreadId } = head.record;
     const name = this.#name(move.destination);
@@ -717,6 +732,9 @@ export class PersonalThreadMoves {
         ? { schedulesChanged: true as const }
         : {}),
     };
+  }
+  #moveTargets() {
+    return this.#options.targets().filter((t) => this.#canSend(t.memberId));
   }
   #name(id: string) {
     return this.#options.targets().find((t) => t.memberId === id)?.name ?? "the other computer";

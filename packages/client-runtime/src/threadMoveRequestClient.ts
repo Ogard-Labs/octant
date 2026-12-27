@@ -23,6 +23,11 @@ import {
   type ThreadMoveRequestsRead,
 } from "@octant/contracts/thread-move-requests";
 import type { MobileRemoteTransport } from "./mobileInboxClient";
+import {
+  moveReviewDestination,
+  resolveMoveComputer,
+  type ThreadMovePrompt,
+} from "@octant/domain/thread-move-prompt";
 
 const READ_PATH = "/api/thread-move-requests";
 const COMMANDS_PATH = "/api/thread-move-requests/commands";
@@ -155,6 +160,9 @@ function checkedMoveReply(
   command: PersonalMoveCommand,
   reply: PersonalMoveResult,
 ): PersonalMoveResult {
+  const reviewing = moveReviewDestination(reply);
+  if (command.kind === "preview" && reviewing !== undefined && command.destination !== reviewing)
+    return { status: "refused", message: "Check the destination and review the move again." };
   if (
     reply.status === "refused" &&
     reply.setup &&
@@ -218,6 +226,52 @@ export async function requestPersonalMove(
 export type MobilePersonalMoveAnswer =
   | { readonly kind: "result"; readonly result: PersonalMoveResult }
   | { readonly kind: "update-host" | "not-allowed" | "unconfirmed" };
+
+/** A composer request never goes on the wire. Resolve it against this thread's
+ * current move grants and ask only for the same review the picker would show. */
+export async function previewPromptedMove(
+  threadId: string,
+  target: ThreadMovePrompt["target"],
+  read: (
+    command: Extract<PersonalMoveCommand, { kind: "inspect" | "preview" }>,
+  ) => Promise<MobilePersonalMoveAnswer>,
+): Promise<MobilePersonalMoveAnswer> {
+  const refused = (message: string): MobilePersonalMoveAnswer => ({
+    kind: "result",
+    result: { status: "refused", message },
+  });
+  const current = await read({ kind: "inspect", threadId });
+  if (current.kind !== "result" || current.result.status !== "available") return current;
+  const computer = resolveMoveComputer(current.result.computers, target);
+  if (!computer)
+    return refused(
+      "Choose one computer from the @ list or check its move permissions in Computers & devices.",
+    );
+  const command = { kind: "preview", threadId, destination: computer.memberId } as const;
+  let answer = await read(command);
+  // An existing @computer chip names a particular Project. Never substitute
+  // another one, even if the receiver offers only one match.
+  if (!("projectId" in target) || answer.kind !== "result") return answer;
+  const mismatch = "That Project can't take this thread. Check the Project on the other computer.";
+  if (answer.result.status === "projects") {
+    const found = answer.result.projects.find((item) => item.projectId === target.projectId);
+    if (!found) return refused(mismatch);
+    const { projectId, bindingRevisionId } = found;
+    answer = await read({ ...command, projectChoice: { projectId, bindingRevisionId } });
+  }
+  if (answer.kind === "result") {
+    const { result } = answer;
+    if (
+      result.status === "projects" ||
+      result.status === "scratch" ||
+      (result.status === "preview" &&
+        (result.code ?? result.work)?.project.projectId !== target.projectId) ||
+      (result.status === "refused" && result.setup)
+    )
+      return refused(mismatch);
+  }
+  return answer;
+}
 
 /** A phone the host's person paired directly at Full; the host decides. */
 export async function requestMobilePersonalMove(

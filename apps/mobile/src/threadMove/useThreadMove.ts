@@ -3,10 +3,16 @@ import type { FederatedRemoteTransport, MobileRemoteTransport } from "@octant/cl
 import {
   movedFirstMessage,
   movedMode,
+  previewPromptedMove,
   requestMobilePersonalMove,
   sendMovedMessage,
 } from "@octant/client-runtime/thread-move-request-client";
 import type { PersonalMoveCommand } from "@octant/contracts/thread-move-requests";
+import {
+  moveReviewDestination,
+  replaceableMoveRead,
+  type ThreadMovePrompt,
+} from "@octant/domain/thread-move-prompt";
 import { pollWhileActive } from "../runtime/pollWhileActive";
 import { nativeAppActivity } from "../runtime/usePolledResource";
 import {
@@ -21,12 +27,14 @@ import {
 const MOVE_REREAD_MS = 10_000;
 
 type WithoutThread<T> = T extends unknown ? Omit<T, "threadId"> : never;
-export type MoveAction = WithoutThread<
-  Extract<
-    PersonalMoveCommand,
-    { readonly kind: "inspect" | "preview" | "confirm" | "retry" | "cancel" }
-  >
->;
+export type MoveAction =
+  | { readonly kind: "prompt"; readonly prompt: ThreadMovePrompt }
+  | WithoutThread<
+      Extract<
+        PersonalMoveCommand,
+        { readonly kind: "inspect" | "preview" | "confirm" | "retry" | "cancel" }
+      >
+    >;
 
 /** One message to send once the move completes, straight to the thread's new computer. */
 export interface MoveContinuation {
@@ -67,14 +75,20 @@ export function useThreadMove(
   const latest = useRef(subject);
   latest.current = subject;
   /** The subjects with a command under way; one command at a time for each. */
-  const active = useRef(new Set<string>());
+  const active = useRef(new Map<string, { replaceable: boolean; controller: AbortController }>());
 
   const run = useCallback(
     async (action: MoveAction, continuation?: MoveContinuation) => {
-      if (transport === undefined || threadId === undefined || active.current.has(subject)) return;
-      active.current.add(subject);
+      if (transport === undefined || threadId === undefined) return;
+      const prior = active.current.get(subject);
+      if (prior) {
+        if (action.kind !== "prompt" || !prior.replaceable) return;
+        prior.controller.abort();
+      }
+      const controller = new AbortController();
+      active.current.set(subject, { replaceable: replaceableMoveRead(action), controller });
       const show = (change: (state: MoveState) => MoveState, pending?: MoveAction["kind"]) => {
-        if (latest.current !== subject) return;
+        if (latest.current !== subject || controller.signal.aborted) return;
         setShown((previous) => ({
           subject,
           state: change(previous.subject === subject ? previous.state : NO_MOVE_YET),
@@ -83,14 +97,28 @@ export function useThreadMove(
       };
       show((state) => state, action.kind);
       try {
-        const command: PersonalMoveCommand = {
+        const read = (command: PersonalMoveCommand) =>
+          requestMobilePersonalMove(transport, command, controller.signal);
+        if (action.kind === "prompt") {
+          const answer = await previewPromptedMove(threadId, action.prompt.target, read);
+          show((previous) => {
+            // A new request retires the old review, even on a lost response.
+            const { result: _result, continueAt: _target, ...kept } = previous;
+            const state = settleMove(kept, "preview", answer);
+            const reviewing = moveReviewDestination(state.result);
+            return action.prompt.continuing && reviewing
+              ? { ...state, continueAt: reviewing }
+              : state;
+          });
+          return;
+        }
+        const answer = await read({
           ...action,
           ...(action.kind === "confirm" && continuation !== undefined
             ? CONTINUES[movedMode(continuation.preview)]
             : {}),
           threadId,
-        };
-        const answer = await requestMobilePersonalMove(transport, command);
+        });
         let sent = false;
         if (
           continuation !== undefined &&
@@ -119,7 +147,7 @@ export function useThreadMove(
             : { continuation: sent ? ("accepted" as const) : ("unconfirmed" as const) }),
         }));
       } finally {
-        active.current.delete(subject);
+        if (active.current.get(subject)?.controller === controller) active.current.delete(subject);
       }
     },
     [subject, threadId, transport],

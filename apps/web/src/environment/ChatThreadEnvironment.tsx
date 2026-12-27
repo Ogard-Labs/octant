@@ -9,6 +9,7 @@ import type { AgentRunClient } from "@octant/client-runtime/agent-run-client";
 import { EnvironmentSubagents } from "./EnvironmentSubagents";
 import { ThreadEnvironmentPanel } from "./ThreadEnvironmentPanel";
 import type { ThreadMoveEnvironment } from "./threadMove/ThreadMoveControls";
+import { ThreadMovePromptScope } from "./threadMove/ThreadMovePromptScope";
 import type {
   AutomationClient,
   UsageDashboardClient,
@@ -129,7 +130,15 @@ export function ChatThreadEnvironment(props: ChatThreadEnvironmentProps) {
           onOpenUsageDashboard: props.onOpenUsageDashboard,
         }}
       />
-      <div className="thread-environment-wrapper__content">{props.children}</div>
+      <div className="thread-environment-wrapper__content">
+        <ThreadMovePromptScope
+          active={props.active}
+          threadId={String(props.tab.threadId)}
+          environment={props.threadMove}
+        >
+          {props.children}
+        </ThreadMovePromptScope>
+      </div>
     </div>
   );
 }

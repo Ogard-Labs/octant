@@ -641,7 +641,8 @@ access levels (`Full`, `Approve and steer`, `Read only`).
   Browser profile management pages, worktree setup, private listener
   administration, whole-host export, native file/folder pickers, and linking a
   secret store — are intentionally local-host only rather than remote gaps.
-- **Move a personal conversation.** A local window may transfer an idle
+- **Move a personal conversation.** A local window or a directly paired
+  [phone acting as its person](design/hub-and-spokes.md#moving-from-a-phone) may transfer an idle
   [personal Chat, Work or Code conversation](design/hub-and-spokes.md#moving-a-personal-conversation)
   between two of the person's own computers with a direct move grant.
   Review supported sent text and image attachments, Chat research,
@@ -650,9 +651,10 @@ access levels (`Full`, `Approve and steer`, `Read only`).
   and individually selected new text files on a shared base. The recipient
   restores the index and working files separately in a fresh managed checkout.
   A durable source release precedes activation. The destination uses its
-  own provider and pauses by default. Moves with message attachments
+  own provider and pauses by default. A request to continue on a named
+  computer prepares an editable message in the review. Moves with message attachments
   always pause. For eligible moves the person can confirm one message
-  during review. Their paired window sends it separately after activation
+  during review. The confirming client sends it separately after activation
   under its ordinary turn permissions.
   A refused Code move can instead lead to a separately approved
   [Git handover](design/code-worktrees.md#git-handover). This publishes

@@ -6,9 +6,11 @@ import {
   agentMentionFromChoice,
   formatAgentMention,
   insertAgentMention,
+  insertAtMentionText,
   type AgentMention,
   type AgentMentionChoice,
 } from "@octant/domain/agent-mentions";
+import { threadMoveChoices, type MoveComputer } from "@octant/domain/thread-move-prompt";
 import * as Clipboard from "expo-clipboard";
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import {
@@ -95,6 +97,7 @@ interface AtMentionSuggestionsProps {
   readonly maxHeight: number;
   readonly stackDetails: boolean;
   readonly agentScope: AgentMentionScope | undefined;
+  readonly moveComputers?: ReadonlyArray<MoveComputer> | undefined;
   readonly agentTransport: MobileRemoteTransport | undefined;
   readonly fileScope: MobileMentionFileScope | undefined;
   readonly fileTransport: MobileRemoteTransport | undefined;
@@ -128,8 +131,10 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
       : {};
   const { computer, project, model } = step;
   const root = !computer && !model;
+  const moves =
+    props.moveComputers && root ? threadMoveChoices(props.moveComputers, draft, active) : undefined;
   const answer = useAgentCatalog({
-    transport: step.hidden ? undefined : agentTransport,
+    transport: step.hidden || moves ? undefined : agentTransport,
     scope: agentScope,
     member: computer?.memberId,
     destinationProjectId: project?.projectId,
@@ -137,7 +142,7 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
   });
   const catalog = answer?.catalog;
   const files = useMentionFiles(
-    root && !step.hidden ? props.fileTransport : undefined,
+    root && !step.hidden && !moves ? props.fileTransport : undefined,
     props.fileScope,
     active.query,
   );
@@ -225,7 +230,19 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
   }
 
   const rows: Row[] = [];
-  if (model) {
+  if (moves) {
+    for (const item of moves) {
+      const title = safe(item.label);
+      rows.push({
+        id: "move-" + item.memberId,
+        icon: "desktop-outline",
+        title,
+        detail: t("Move thread"),
+        spoken: t("Move to") + " " + title,
+        choose: () => props.onChoose(insertAtMentionText(draft, active, item.reference)),
+      });
+    }
+  } else if (model) {
     for (const reasoning of [undefined, ...model.reasoningValues]) {
       const title = reasoning ? safe(reasoning) : t("Provider default");
       rows.push({
@@ -302,6 +319,7 @@ export function AtMentionSuggestions(props: AtMentionSuggestionsProps) {
     if (key === "Enter" || key === "Tab") {
       const row = rows[selected];
       if (row) choose(row);
+      if (moves) return row !== undefined;
       return (
         row !== undefined ||
         !root ||

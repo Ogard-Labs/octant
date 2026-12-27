@@ -67,6 +67,7 @@ import { countGroupedLocalServerListenersByScope } from "./localServerGroups";
 import { LocalServersGroup } from "./LocalServersGroup";
 import { ThreadEnvironmentPanel } from "./ThreadEnvironmentPanel";
 import type { ThreadMoveEnvironment } from "./threadMove/ThreadMoveControls";
+import { ThreadMovePromptScope } from "./threadMove/ThreadMovePromptScope";
 import { useRoutineAdds } from "./useRoutineAdds";
 import { useCodeEnvironmentController } from "./useCodeEnvironmentController";
 import { useLocalServersController } from "./useLocalServersController";
@@ -1016,7 +1017,13 @@ export function CodeThreadEnvironment(props: CodeThreadEnvironmentProps) {
             ? {}
             : { errorMessage: controller.errorMessage })}
         >
-          {props.children}
+          <ThreadMovePromptScope
+            active={props.active}
+            threadId={String(props.tab.threadId)}
+            environment={props.threadMove}
+          >
+            {props.children}
+          </ThreadMovePromptScope>
         </CodeCheckoutProvider>
       </div>
       {repositoryThread === props.tab.threadId && props.repositoryControls !== undefined ? (

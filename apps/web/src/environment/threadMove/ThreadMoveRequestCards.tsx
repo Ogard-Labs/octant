@@ -12,6 +12,7 @@ import { accessLevelName } from "@octant/domain/access-level-names";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { scheduleVisibleInterval } from "../../polling/documentVisibility";
 import { AskAnswer, AskWell, OctantApprovalCard } from "../../ui/base/OctantApprovalCard";
+import { useThreadMovePrompt } from "./ThreadMovePromptScope";
 
 /**
  * A thread's computer-link card above its composer: the agent's request to
@@ -40,6 +41,7 @@ export function ThreadMoveRequestCards(props: {
     [props.client, props.serverUrl, props.windowCapability],
   );
   const { mode, threadId } = props.thread;
+  const prompt = useThreadMovePrompt(threadId);
   const [read, setRead] = useState<ThreadMoveRequestsRead>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -73,14 +75,26 @@ export function ThreadMoveRequestCards(props: {
   const link = read?.link;
   const move = read?.move;
   if (!move && !link) return null;
+  const reviewMove = () => {
+    if (move?.destination && prompt)
+      prompt.review({
+        target: { memberId: move.destination },
+        continuing: move.suggestContinuation === true,
+      });
+    else props.onReviewMove?.();
+  };
   return (
     <>
       {move && (
         <OctantApprovalCard
           kind="proposal"
           label="Move a thread"
-          summary={`Move this thread to ${move.name ?? "another computer"}?`}
-          detail="Finish or stop this turn, then choose a computer in Environment. You’ll review the move before anything leaves here."
+          summary={`Move this thread to ${move.name ?? "another computer"}${move.suggestContinuation ? " and continue" : ""}?`}
+          detail={
+            move.destination
+              ? "Finish or stop this turn, then review the move in Environment. Nothing moves until you confirm."
+              : "Finish or stop this turn, then choose a computer in Environment. You’ll review the move before anything leaves here."
+          }
           context={
             <AskWell
               label={move.fromDevice ? "Requested on a paired device" : "Why the agent asks"}
@@ -104,7 +118,7 @@ export function ThreadMoveRequestCards(props: {
                 Keep here
               </AskAnswer>
               {props.onReviewMove && (
-                <AskAnswer disabled={busy} tone="proceed" onClick={props.onReviewMove}>
+                <AskAnswer disabled={busy} tone="proceed" onClick={reviewMove}>
                   Review move
                 </AskAnswer>
               )}

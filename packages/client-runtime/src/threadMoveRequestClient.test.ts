@@ -1,5 +1,6 @@
 import type {
   ComputerLinkRequestId,
+  PersonalMoveCommand,
   PersonalMoveResult,
 } from "@octant/contracts/thread-move-requests";
 import { describe, expect, it, vi } from "vitest";
@@ -8,6 +9,7 @@ import {
   createThreadMoveRequestClient,
   movedFirstMessage,
   movedMode,
+  previewPromptedMove,
   readReceivedMoves,
   requestMobilePersonalMove,
   requestPersonalMove,
@@ -17,6 +19,70 @@ import {
 
 const thread = { mode: "work", threadId: "00000000-0000-4000-8000-000000000021" } as const;
 const requestId = "00000000-0000-4000-8000-000000000031" as ComputerLinkRequestId;
+
+describe("reviewing a move from the composer", () => {
+  const destination = "88888888-8888-4888-8888-888888888888";
+  const projectId = "11111111-1111-4111-8111-111111111111";
+  const bindingRevisionId = "22222222-2222-4222-8222-222222222222";
+  const computer = { memberId: destination, name: "Studio Mac" };
+  const subject = { threadId: thread.threadId };
+  const inspect = { ...subject, kind: "inspect" };
+  const preview = { ...subject, kind: "preview", destination };
+  const answer = (result: PersonalMoveResult) => ({ kind: "result" as const, result });
+  const available = answer({ status: "available", computers: [computer] });
+
+  it("never guesses, resumes a held move or uses a previously granted name", async () => {
+    for (const current of [
+      answer({ status: "available", computers: [] }),
+      answer({ status: "available", computers: [computer, { ...computer, memberId: projectId }] }),
+      answer({ status: "pending", destination, name: computer.name, canCancel: true }),
+      { kind: "not-allowed" as const },
+    ]) {
+      const read = vi.fn(async () => current);
+      const reply = await previewPromptedMove(thread.threadId, { name: "studio mac" }, read);
+      expect(read).toHaveBeenCalledExactlyOnceWith(inspect);
+      if (current.kind === "result" && current.result.status === "available")
+        expect(reply).toMatchObject({ result: { status: "refused" } });
+      else expect(reply).toEqual(current);
+    }
+  });
+
+  it("can only look up the source and preview the named destination", async () => {
+    const refusal = answer({ status: "refused", message: "Finish the turn first." });
+    const read = vi.fn(async (command: PersonalMoveCommand) =>
+      command.kind === "inspect" ? available : refusal,
+    );
+    expect(await previewPromptedMove(thread.threadId, { name: "studio mac" }, read)).toBe(refusal);
+    expect(read.mock.calls).toEqual([[inspect], [preview]]);
+  });
+
+  it("uses the matching Project binding from the fresh list and refuses a substituted Project", async () => {
+    const target = { memberId: destination, projectId };
+    const choice = { projectId, bindingRevisionId };
+    const read = vi.fn(async (command: PersonalMoveCommand) => {
+      if (command.kind === "inspect") return available;
+      if (command.kind === "preview" && !command.projectChoice)
+        return answer({
+          status: "projects",
+          destination,
+          name: computer.name,
+          projects: [
+            { name: "Design", projectId: destination, bindingRevisionId },
+            { name: "Design", ...choice },
+          ],
+        });
+      return answer({ status: "scratch", destination, name: computer.name });
+    });
+    expect(await previewPromptedMove(thread.threadId, target, read)).toMatchObject({
+      result: { status: "refused" },
+    });
+    expect(read.mock.calls).toEqual([
+      [inspect],
+      [preview],
+      [{ ...preview, projectChoice: choice }],
+    ]);
+  });
+});
 
 it("keeps received thread lookups local to the window and rejects extra content", async () => {
   const item = { ...thread, from: "Laptop" };
@@ -38,6 +104,24 @@ it("keeps received thread lookups local to the window and rejects extra content"
   } finally {
     fetch.mockRestore();
   }
+});
+
+it("retires a review that names a different destination", async () => {
+  const destination = "88888888-8888-4888-8888-888888888888";
+  const options = {
+    baseUrl: "http://127.0.0.1:4100",
+    fetch: async () => Response.json({ status: "scratch", name: "Other Mac", destination }),
+    windowCapability: "cap",
+  };
+  const signal = new AbortController().signal;
+  const preview = { kind: "preview", threadId: thread.threadId, destination } as const;
+  expect(await requestPersonalMove(options, preview, signal)).toMatchObject({
+    status: "scratch",
+    destination,
+  });
+  expect(
+    await requestPersonalMove(options, { ...preview, destination: thread.threadId }, signal),
+  ).toMatchObject({ status: "refused" });
 });
 
 it("shows repository setup only on a fresh preview for the selected computer", async () => {

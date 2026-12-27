@@ -25,6 +25,7 @@ import {
   newThreadDraftScope,
 } from "../composer/useNewTaskPrompt";
 import { WorkspaceView, type WorkspaceViewProps } from "./WorkspaceView";
+import { THREAD_MOVE_ASKED_EVENT } from "./environmentCardHost";
 import { buildChunk, buildManifest } from "../preview/previewViewTestModel";
 import { threadUtilityDockKey } from "./rightUtilityDockSelection";
 import type { ThreadBrowserPages } from "./threadBrowserPages";
@@ -1810,12 +1811,12 @@ describe("WorkspaceView subagent tray", () => {
     } as never;
   }
 
-  it("keeps a Chat thread's composer free of a subagent tray", async () => {
+  function chatPane(projectId?: string) {
     const now = "2026-07-28T16:00:00.000Z";
     const providerId = "20000000-0000-4000-8000-000000000001";
     const thread = {
       id: ids.thread,
-      projectId: ids.project,
+      ...(projectId ? { projectId } : {}),
       title: "Release plan",
       lifecycle: "active" as const,
       providerInstanceId: providerId,
@@ -1827,6 +1828,7 @@ describe("WorkspaceView subagent tray", () => {
       createdAt: now,
       updatedAt: now,
     };
+    const execute = vi.fn();
     const chatClient = {
       bootstrap: vi.fn(async () =>
         decodeChatBootstrap({
@@ -1842,7 +1844,7 @@ describe("WorkspaceView subagent tray", () => {
           threads: [thread],
         }),
       ),
-      execute: vi.fn(),
+      execute,
       search: vi.fn(async () => []),
       subscribe: vi.fn(async function* () {}),
       thread: vi.fn(async () =>
@@ -1868,6 +1870,63 @@ describe("WorkspaceView subagent tray", () => {
       threadId: ids.thread,
       title: "Release plan",
     } as WorkspaceTab;
+    return { tab, chatClient, execute };
+  }
+
+  it("opens the active Chat's move review from the composer without submitting a turn", async () => {
+    const { tab, chatClient, execute } = chatPane();
+    const destination = "88888888-8888-4888-8888-888888888888";
+    const name = "Office Mac";
+    const commands: unknown[] = [];
+    vi.stubGlobal("fetch", async (url: RequestInfo | URL, init?: RequestInit) => {
+      if (!String(url).endsWith("/api/thread-move-requests/transfer"))
+        return new Response(null, { status: 404 });
+      const command = JSON.parse(String(init?.body));
+      commands.push(command);
+      if (command.kind === "inspect")
+        return Response.json({ status: "available", computers: [{ memberId: destination, name }] });
+      return Response.json({
+        status: "preview",
+        destination,
+        name,
+        provider: destination,
+        providerName: "My provider",
+        model: "example-model",
+        turns: 3,
+        bytes: 80,
+        review: "a".repeat(64),
+      });
+    });
+    try {
+      const user = userEvent.setup();
+      render(
+        <WorkspaceView
+          {...propsFor(tab)}
+          chatClient={chatClient}
+          chatReadCursorStore={createChatReadCursorStore()}
+          mode="chat"
+          onReviewMove={() => window.dispatchEvent(new Event(THREAD_MOVE_ASKED_EVENT))}
+        />,
+      );
+      const field = await screen.findByRole("textbox", { name: "Message" }, { timeout: 8_000 });
+      await user.click(field);
+      await user.paste('Please continue on @"Office Mac"');
+      expect(field).toHaveValue('Please continue on @"Office Mac"');
+      await user.keyboard("{Enter}");
+      expect(await screen.findByText("Move to Office Mac?")).toBeVisible();
+      expect(screen.getByRole("textbox", { name: "Next message" })).toHaveValue(
+        "Continue from where you left off.",
+      );
+      expect(screen.getByRole("button", { name: "Move and continue" })).toBeDisabled();
+      expect(commands.at(-1)).toEqual({ kind: "preview", threadId: ids.thread, destination });
+      expect(execute).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("keeps a Chat thread's composer free of a subagent tray", async () => {
+    const { tab, chatClient } = chatPane(ids.project);
     const onOpenSubagent = vi.fn();
     render(
       <WorkspaceView

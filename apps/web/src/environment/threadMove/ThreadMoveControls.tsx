@@ -14,6 +14,7 @@ import { EnvironmentRow } from "../EnvironmentGroup";
 /** Where a thread runs and what can move it, beyond the thread itself. */
 export interface ThreadMoveEnvironment {
   readonly transfer?: PersonalMoveControl | undefined;
+  readonly onReviewMove?: (() => void) | undefined;
   /** The name of the host the thread runs on, as the window lists it. */
   readonly hostName: string;
   /** Whether that host is the computer this window runs on. */
@@ -72,6 +73,7 @@ export function offersThreadMove(
   if (!environment.isThisComputer || transfer === undefined) return false;
   const { result } = transfer;
   return (
+    transfer.preparingPrompt === true ||
     transfer.uncertain === true ||
     (result !== undefined && (result.status !== "available" || result.computers.length > 0))
   );

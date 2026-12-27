@@ -1023,7 +1023,10 @@ profiles and directly linked computers alongside the composer's other
 [mentions](thread-messaging.md). This works in existing threads, first messages
 and the Chat Project quick start. The [phone](mobile-maturity.md) shares the
 agent choices and adds files in bound Work and Code threads. A computer is
-the one that runs the helper. The thread stays where it is.
+the one that runs the helper. The thread stays where it is. In a direct
+[request to move the current thread](hub-and-spokes.md#moving-a-personal-conversation),
+such as `Please continue on @"Office Mac"`, the picker offers move destinations
+and Send opens a review.
 
 - An empty query mixes kinds. A model name finds a row per provider profile,
   with the logo, model and profile name together. Searching a provider offers

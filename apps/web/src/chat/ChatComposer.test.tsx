@@ -11,6 +11,7 @@ import { useState, type ReactNode } from "react";
 import { CompactingThread } from "../context/compactionTestSupport";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatComposer, type ChatComposerProps } from "./ChatComposer";
+import { movePromptFixture } from "../environment/threadMove/movePrompt.test-fixture";
 import { writeComposerSendKey } from "../composer/composerSendKey";
 import { chooseFromPlus } from "../composer/plusMenuTestSupport";
 import { registerNextWaitingOpener } from "../shell/nextWaitingNavigation";
@@ -61,6 +62,59 @@ function renderComposer(
 
 describe("ChatComposer", () => {
   afterEach(() => writeComposerSendKey("enter"));
+
+  it("opens review for a continuation request and keeps the source draft out of Chat", async () => {
+    const agentThreadId = crypto.randomUUID();
+    const move = movePromptFixture(agentThreadId);
+    const draft = 'Please continue on @"Office Mac"';
+    const { props } = renderComposer({ agentThreadId, draft }, move.Scope);
+    await userEvent.click(screen.getByRole("button", { name: "Send message" }));
+    expect(move.open).toHaveBeenCalledOnce();
+    expect(move.run).toHaveBeenCalledExactlyOnceWith({
+      kind: "prompt",
+      prompt: {
+        target: { name: "Office Mac", expectedMemberId: move.computer.memberId },
+        continuing: true,
+      },
+    });
+    expect(props.onSend).not.toHaveBeenCalled();
+    expect(props.onDraftChange).not.toHaveBeenCalled();
+    expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue(draft);
+  });
+
+  it("never reviews a nested composer's message as a request to move the outer thread", async () => {
+    const move = movePromptFixture(crypto.randomUUID());
+    const draft = "Continue on @devbox";
+    const { props } = renderComposer({ agentThreadId: crypto.randomUUID(), draft }, move.Scope);
+    await userEvent.click(screen.getByRole("button", { name: "Send message" }));
+    expect(move.open).not.toHaveBeenCalled();
+    expect(props.onSend).toHaveBeenCalledWith(draft);
+  });
+
+  it.each([
+    { draft: "What is left?", providerDisabledReason: "Checking the selected provider…" },
+    { draft: "Please continue on @devbox", sendDisabledReason: "Uploading file…" },
+  ])("keeps ordinary send and thread restrictions for $draft", async (input) => {
+    const agentThreadId = crypto.randomUUID();
+    const move = movePromptFixture(agentThreadId);
+    const { props } = renderComposer({ agentThreadId, ...input }, move.Scope);
+    const field = screen.getByRole("textbox", { name: "Message" });
+    await userEvent.click(field);
+    await userEvent.keyboard("{Enter}");
+    expect(props.onSend).not.toHaveBeenCalled();
+    expect(move.run).not.toHaveBeenCalled();
+  });
+
+  it("offers no move through a read-only composer", () => {
+    const agentThreadId = crypto.randomUUID();
+    const move = movePromptFixture(agentThreadId);
+    renderComposer(
+      { agentThreadId, readOnly: true, draft: "Please continue on @devbox" },
+      move.Scope,
+    );
+    expect(screen.queryByRole("textbox", { name: "Message" })).toBeNull();
+    expect(move.run).not.toHaveBeenCalled();
+  });
 
   it("shows distinct glyphs beside staged filenames and keeps them removable", async () => {
     const user = userEvent.setup();

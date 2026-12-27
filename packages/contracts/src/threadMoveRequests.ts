@@ -101,6 +101,9 @@ export const MoveSuggestion = Schema.Struct({
   reason: bounded(512),
   fromDevice: Schema.optional(Schema.Literal(true)),
   name: Schema.optional(bounded(256)),
+  destination: Schema.optional(GuidString),
+  /** Only a hint to show an editable, client-written message during review. */
+  suggestContinuation: Schema.optional(Schema.Literal(true)),
 });
 export type MoveSuggestion = typeof MoveSuggestion.Type;
 export const ThreadMoveRequestsRead = Schema.Struct({

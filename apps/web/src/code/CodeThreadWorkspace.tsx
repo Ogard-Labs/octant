@@ -1209,9 +1209,9 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
 
   function syncMentions(value: string, caret: number | null) {
     slash.sync(value, caret);
-    atMenu.sync(value, caret);
+    const choosingComputer = atMenu.sync(value, caret);
     mention.sync(value, caret);
-    pathMentions.sync(value, caret);
+    pathMentions.sync(value, choosingComputer ? null : caret);
   }
 
   // A model that cannot read images may still take one when Sees images can
@@ -1986,6 +1986,7 @@ export function CodeThreadWorkspace(props: CodeThreadWorkspaceProps) {
     }
     const sideChatReturns = props.controller.draftSideChatReturns ?? [];
     if (!canSend || queuePreparingRef.current) return false;
+    if (!pathMentions.selectedPaths.length && atMenu.reviewMove()) return false;
     const draftRevision = props.controller.draftRevision ?? draftRevisionRef.current;
     // `/deck` and its kin open the thread's artifact, or become a plain
     // request, before anything else reads the draft.

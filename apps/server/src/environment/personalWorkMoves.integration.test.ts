@@ -961,7 +961,26 @@ async function moveWork(
         expect(proposals.propose(request)).toBe(true);
         const first = proposals.suggestion(thread);
         if (!first) throw Error("Expected a proposal.");
-        expect(first).toMatchObject({ name: "Desktop", reason: request.reason });
+        expect(first).toMatchObject({
+          name: "Desktop",
+          destination: target.id,
+          reason: request.reason,
+        });
+        const named = {
+          thread,
+          reason: "Restarting.",
+          computerName: "desktop",
+          suggestContinuation: true,
+        } as const;
+        expect(proposals.propose({ ...named, computerName: "Desk" })).toBe(false);
+        expect(proposals.propose(named)).toBe(true);
+        expect(proposals.suggestion(thread)).toMatchObject({
+          name: "Desktop",
+          destination: target.id,
+          suggestContinuation: true,
+        });
+        expect(sent).toBe(0);
+        expect(complete).not.toHaveBeenCalled();
         expect(proposals.propose(request)).toBe(true);
         expect(proposals.dismiss(thread, first.requestId)).toBe(false);
         version++;

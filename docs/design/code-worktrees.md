@@ -131,9 +131,11 @@ logs and names of new files left behind. The review discloses the history
 limit. The original remains readable under
 [personal thread ownership](journal-and-replay.md#personal-thread-ownership).
 
-**Move and pause** is the default. With a ready direct pairing and a
-destination that supports continuation and needs no setup, the person can
-choose **Move and continue**, type one message and confirm the destination
+**Move and pause** is the default unless the person
+[asked to continue](hub-and-spokes.md#moving-a-personal-conversation).
+With a ready direct pairing and a destination that supports continuation
+and needs no setup, the person can
+choose **Move and continue**, review one message and confirm the destination
 Project, provider, model and possible charge. The private move carries no
 prompt or permission to run a provider. After a fresh activation receipt,
 the confirming window submits the message through the ordinary authenticated

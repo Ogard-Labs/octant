@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { PersonalMoveResult } from "@octant/contracts/thread-move-requests";
 import { moveReview } from "./moveReview";
+import { moveCanContinue } from "@octant/domain/thread-move-prompt";
 import {
-  moveCanContinue,
   moveHoldsThread,
   movedMessageFits,
   NO_MOVE_YET,

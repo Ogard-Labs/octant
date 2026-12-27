@@ -15,6 +15,11 @@ import { decodeHostId } from "@octant/contracts/host";
 import { AddRepositoryToComputerContext } from "../../projects/addRepositoryToComputerContext";
 import { MAX_CODE_OPERATION_TEXT_BYTES } from "@octant/contracts/code-operations";
 import type { PersonalMoveResult } from "@octant/contracts/thread-move-requests";
+import {
+  MOVE_CONTINUATION,
+  moveCanContinue,
+  moveMessageKey,
+} from "@octant/domain/thread-move-prompt";
 import { OctantCheckbox } from "../../ui/base/OctantCheckbox";
 import { OctantTextarea } from "../../ui/base/OctantTextarea";
 import type { HostFederationStack } from "../../host/useHostFederationLifecycle";
@@ -62,6 +67,12 @@ export function PersonalMoveControls({
         >
           Check move
         </OctantButton>
+      </div>
+    );
+  if (transfer.preparingPrompt)
+    return (
+      <div className="environment-move__review" role="status">
+        Checking what moves…
       </div>
     );
   if (!result) return null;
@@ -144,13 +155,7 @@ export function PersonalMoveControls({
           </span>
           <span>This copy becomes read-only. Sign-ins, memory and tool activity stay here.</span>
           <ConfirmMove
-            // File selection refreshes the review. Preserve the person's draft
-            // only while the checkout, Project and provider are unchanged.
-            key={
-              result.code
-                ? JSON.stringify([result.destination, result.provider, result.model, result.code])
-                : result.review
-            }
+            key={moveMessageKey(result)}
             preview={result}
             transfer={transfer}
             back={back}
@@ -282,19 +287,19 @@ function ConfirmMove({
       ? JSON.stringify([preview.review, preview.summaryProvider, preview.summaryModel])
       : undefined;
   const summarize = !!summary && summaryReview === summary;
-  const [continuing, setContinuing] = useState(false);
-  const [prompt, setPrompt] = useState("");
   const { busy, run } = transfer;
   const { destination, review } = preview;
+  const requested = transfer.continueAt === destination;
+  const supported = moveCanContinue(preview);
+  const ready = supported && !!directTransport(stack, destination);
+  const { message } = transfer;
+  const continuing = supported && (message?.draft?.continuing ?? requested);
+  const prompt = message?.draft?.prompt ?? (requested ? MOVE_CONTINUATION : "");
   const maxLength = preview.work ? 200_000 : 1_000_000;
   const instruction = prompt.trim();
   const exceedsLimit = preview.code
     ? new TextEncoder().encode(instruction).byteLength > MAX_CODE_OPERATION_TEXT_BYTES
     : instruction.length > maxLength;
-  const ready =
-    !preview.attachmentReview?.length &&
-    (!preview.code || (preview.canContinueCode && preview.code.project.versions)) &&
-    !!directTransport(stack, destination);
   const selected = {
     destination,
     ...(preview.projectChoice ? { projectChoice: preview.projectChoice } : {}),
@@ -360,7 +365,7 @@ function ConfirmMove({
           <OctantCheckbox
             checked={continuing}
             disabled={busy}
-            onChange={(event) => setContinuing(event.target.checked)}
+            onChange={(event) => message?.change({ continuing: event.target.checked, prompt })}
           />
           Continue with one message
         </label>
@@ -378,15 +383,25 @@ function ConfirmMove({
             value={prompt}
             maxLength={preview.code ? undefined : maxLength}
             rows={3}
-            onChange={(event) => setPrompt(event.target.value)}
+            onChange={(event) => message?.change({ continuing, prompt: event.target.value })}
           />
           {preview.code && exceedsLimit ? (
             <span>Shorten the next message to 64 KiB or less.</span>
           ) : null}
-          {!ready && <span>Reconnect to {preview.name} or move and pause.</span>}
+          {!ready && (
+            <span>
+              Connect directly to {preview.name} or turn off continuation to move and pause.
+            </span>
+          )}
         </>
       ) : (
-        <span>The new session waits for your next message.</span>
+        <span>
+          {requested && !supported
+            ? preview.attachmentReview?.length
+              ? "Moves with attachments pause. Send your next message on " + preview.name + "."
+              : preview.name + " can only receive a paused thread. Send your next message there."
+            : "The new session waits for your next message."}
+        </span>
       )}
       <div className="environment-move__actions">
         {back}
@@ -403,7 +418,7 @@ function ConfirmMove({
               ? "Ask phone"
               : continuing
                 ? "Move and continue"
-                : ready
+                : ready || requested
                   ? "Move and pause"
                   : "Move conversation"}
         </OctantButton>

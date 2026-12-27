@@ -256,6 +256,8 @@ import {
 } from "./threadRefreshPolicy";
 import { useRemoteSessionStanding } from "./useRemoteSessionStanding";
 import { useThreadMoveAndShare } from "../threadMove/useThreadMoveAndShare";
+import { MOVE_COPY } from "../threadMove/moveCopy";
+import { readThreadMovePrompt } from "@octant/domain/thread-move-prompt";
 import { pollWhileActive } from "../runtime/pollWhileActive";
 import { nativeAppActivity, usePolledResource } from "../runtime/usePolledResource";
 import { ScreenBody } from "../navigation/ScreenBody";
@@ -2192,6 +2194,20 @@ export function ThreadScreen(props: ThreadScreenProps) {
   const turnSendPreference = appearance?.preferences.whileTurnRuns ?? "steer";
   const submit = (opposite: boolean) => {
     if (!canSubmitPrompt || selected === undefined) return;
+    const move =
+      selected.sideChat === undefined && !fileMentionPaths.length
+        ? readThreadMovePrompt(prompt, moveAndShare.computers)
+        : undefined;
+    if (move) {
+      if (unreached) setError(MOBILE_COPY.computerUnreached);
+      else if (!moveAndShare.reviewPrompt)
+        setError(MOVE_COPY.notAllowed(hostLabel ?? MOVE_COPY.someComputer));
+      else {
+        setError(undefined);
+        moveAndShare.reviewPrompt(move);
+      }
+      return;
+    }
     const timing = turnLive ? messageTiming(turnSendPreference, opposite) : undefined;
     if (selected.mode === "chat") {
       if (unreached) sendLater();
@@ -3378,6 +3394,7 @@ export function ThreadScreen(props: ThreadScreenProps) {
       onKeyboardChange={setTyping}
       inserts={inserts}
       agentMentionScope={agentMentionScope}
+      moveComputers={selected.sideChat === undefined ? moveAndShare.computers : undefined}
       providerDirectory={models.providerDirectory}
       onInsertsChange={setInserting}
       footerHint={fromMemory ? heldAccess?.reason : accessReason}

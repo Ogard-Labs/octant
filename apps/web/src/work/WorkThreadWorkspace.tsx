@@ -3133,6 +3133,7 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
   const submit = useCallback(
     async (opposite = false): Promise<boolean> => {
       if (!canSubmit || preparingQueue.current) return false;
+      if (!fileMentions.selectedPaths.length && atMenu.reviewMove()) return false;
       // The draft as it was at Send. The person can type while the host
       // answers the compaction request below; that edit stays in the
       // composer, and only this text is sent. `/deck` and its kin open the
@@ -3219,6 +3220,8 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
     },
     [
       artifactStep,
+      atMenu,
+      fileMentions.selectedPaths.length,
       extensionDraft,
       canSubmit,
       composerDraft,
@@ -3352,9 +3355,9 @@ export function WorkThreadWorkspace(given: WorkThreadWorkspaceProps) {
 
   function syncMentions(value: string, caret: number | null) {
     slash.sync(value, caret);
-    atMenu.sync(value, caret);
+    const choosingComputer = atMenu.sync(value, caret);
     mention.sync(value, caret);
-    fileMentions.sync(value, caret);
+    fileMentions.sync(value, choosingComputer ? null : caret);
   }
 
   const project = props.projects?.find(

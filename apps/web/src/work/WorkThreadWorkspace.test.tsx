@@ -34,6 +34,7 @@ import {
   type WorkflowRunsAccess,
 } from "../automation/workflows/workflowRunsAccess";
 import { WorkThreadWorkspace } from "./WorkThreadWorkspace";
+import { movePromptFixture } from "../environment/threadMove/movePrompt.test-fixture";
 import { ArchivedThreadRestoreContext } from "../composer/archivedThreadNotice";
 import { noticePill, openNotices } from "../composer/composerNotices.test-support";
 import { chooseFromPlus, plusMenuRows } from "../composer/plusMenuTestSupport";
@@ -97,6 +98,38 @@ function queuedWorkClients(status: "running" | "completed" = "running") {
 }
 
 describe("Work host queue", () => {
+  it("completes the computer name without choosing a helper or sending a Work turn", async () => {
+    const move = movePromptFixture(threadId);
+    const host = queueTestHost();
+    const user = userEvent.setup();
+    render(
+      <WorkThreadWorkspace
+        initialThread={workThread()}
+        messageQueueClient={host}
+        {...queuedWorkClients()}
+        threadId={threadId}
+        title="Draft brief"
+      />,
+      { wrapper: move.Scope },
+    );
+    const field = await screen.findByLabelText("Work prompt");
+    await user.type(field, "Please continue on @off");
+    expect(await screen.findByRole("option", { name: /Office Mac/ })).toBeVisible();
+    await user.keyboard("{Enter}");
+    expect(field).toHaveValue('Please continue on @"Office Mac" ');
+    expect(move.run).not.toHaveBeenCalled();
+    await user.keyboard("{Enter}");
+    expect(move.open).toHaveBeenCalledOnce();
+    expect(move.run).toHaveBeenCalledExactlyOnceWith({
+      kind: "prompt",
+      prompt: {
+        target: { name: "Office Mac", expectedMemberId: move.computer.memberId },
+        continuing: true,
+      },
+    });
+    expect(host.execute).not.toHaveBeenCalled();
+  });
+
   it("uploads before queueing and preserves newer text and images through acknowledgment", async () => {
     const host = queueTestHost();
     const clients = queuedWorkClients();

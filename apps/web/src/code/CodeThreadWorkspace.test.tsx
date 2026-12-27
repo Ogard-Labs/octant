@@ -32,6 +32,7 @@ import { AgentProfileNamesProvider } from "../agentProfile/AgentProfileNames";
 import { ThreadPlanProvider } from "../plan/ThreadPlanContext";
 import { CompactingThread } from "../context/compactionTestSupport";
 import { CodeThreadWorkspace } from "./CodeThreadWorkspace";
+import { movePromptFixture } from "../environment/threadMove/movePrompt.test-fixture";
 import {
   DocumentComposerContext,
   DocumentComposerProvider,
@@ -423,6 +424,34 @@ describe("updated native session tools", () => {
 });
 
 describe("Code host queue", () => {
+  it("reviews a reboot handoff without steering or queueing a local Code turn", async () => {
+    const host = queueTestHost();
+    const move = movePromptFixture(threadId);
+    const code = controller({ turnStatus: "running" });
+    const user = userEvent.setup();
+    render(
+      <CodeThreadWorkspace controller={code} threadId={threadId} messageQueueClient={host} />,
+      { wrapper: move.Scope },
+    );
+    const field = screen.getByLabelText("Follow-up message");
+    await user.click(field);
+    const request =
+      'Hi need to reboot this mac, please move this thread to @"Office Mac" and continue';
+    await user.paste(request);
+    await user.keyboard("{Enter}");
+    expect(move.open).toHaveBeenCalledOnce();
+    expect(move.run).toHaveBeenCalledExactlyOnceWith({
+      kind: "prompt",
+      prompt: {
+        target: { name: "Office Mac", expectedMemberId: move.computer.memberId },
+        continuing: true,
+      },
+    });
+    expect(field).toHaveValue(request);
+    expect(host.execute).not.toHaveBeenCalled();
+    expect(code.sendFollowUp).not.toHaveBeenCalled();
+  });
+
   it.each(["mention resolution", "queue acknowledgment"] as const)(
     "allows a new submission after switching threads during %s",
     async (pendingStep) => {
@@ -3573,6 +3602,39 @@ describe("CodeThreadWorkspace", () => {
       [],
       "approval-gated",
     );
+  });
+
+  it("keeps an unknown computer out of file completion and still allows a path", async () => {
+    const move = movePromptFixture(threadId);
+    const user = userEvent.setup();
+    const list = vi.fn(async () => ({
+      status: "listed" as const,
+      listing: {
+        kind: "code-file-listing",
+        threadId,
+        entries: [{ kind: "file", path: "devbox.md", availability: { status: "available" } }],
+      },
+    }));
+    const code = controller();
+    render(
+      <CodeThreadWorkspace
+        controller={code}
+        fileListingClient={{ list } as never}
+        threadId={threadId}
+      />,
+      { wrapper: move.Scope },
+    );
+    const field = screen.getByLabelText("Follow-up message");
+    await user.type(field, "Please continue on @devbox");
+    expect(list).not.toHaveBeenCalled();
+    await user.keyboard("{Enter}");
+    expect(move.run).toHaveBeenCalledExactlyOnceWith({
+      kind: "prompt",
+      prompt: { target: { name: "devbox" }, continuing: true },
+    });
+    expect(code.sendFollowUp).not.toHaveBeenCalled();
+    await user.type(field, "/notes");
+    await waitFor(() => expect(list).toHaveBeenCalled());
   });
 
   it("completes an `@` path from the checkout listing the host returned", async () => {

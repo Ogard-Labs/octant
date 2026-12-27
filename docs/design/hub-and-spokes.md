@@ -2679,6 +2679,35 @@ grant. A peer without support or permission receives no conversation.
 For a local thread in front, **Move thread to another computer…** in the
 command palette does the same. Asked for again, the row stays open. Picking
 this command cannot confirm a move.
+
+**Ask in the thread.** In the active local thread, a direct request such as
+`Please continue on @"Office Mac"` or
+`Hi need to reboot this mac, please move this thread to @"Office Mac" and continue`
+opens the same review. A phone that can [move the thread](#moving-from-a-phone)
+opens its move sheet. The composer handles these requests before sending,
+steering, queuing or saving a message for later. Opening a review needs no
+model on the source and never stops a turn. Keep the draft available while
+the person reviews, corrects a name or waits for work to finish.
+
+After `move this thread to @` or `continue on @`, offer computers from the
+thread's move picker. Check the current grant again on submission. Match one
+complete name ignoring case, quote names with spaces and distinguish duplicate
+names in the picker. An existing computer mention with a Project must match
+that Project. A missing or ambiguous destination needs the person's attention.
+Never choose a near match. Other prompts, including ordinary
+[helper mentions](thread-view.md#choosing-a-subagent-model-in-a-prompt),
+keep their usual meaning.
+
+Only an explicit request to continue preselects **Continue with one message**
+for an eligible destination. Offer the editable text **Continue from where
+you left off.** Keep the choice through Project selection for that computer.
+Going back to the picker clears it. The person reviews the message, model and possible
+charge, and may turn continuation off. If the direct connection is missing,
+require it before **Move and continue** or let the person choose to pause.
+An ineligible move still pauses. No part of the move request is a message to
+the destination. The [agent's suggestion](thread-lifecycle.md#suggesting-a-move)
+needs the same review.
+
 On a received thread, label the original computer **Move back** only
 when it is eligible in the reverse direction. Verify the active receipt for
 this exact thread and apply the full preview, permission and ownership

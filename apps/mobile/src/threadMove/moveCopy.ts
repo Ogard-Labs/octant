@@ -140,6 +140,8 @@ export const MOVE_COPY = {
   continueNeedsPairing: (name: string) =>
     t`The new session waits for your next message. To send one with the move, connect this phone to ${name} with Full access.`,
   waits: t("The new session waits for your next message."),
+  attachmentsPause: (name: string) =>
+    t`Moves with attachments pause. Send your next message on ${name}.`,
   continueLost: (name: string) => t`Reconnect to ${name} or move and pause.`,
   message: t("Next message"),
   tooLongCode: t("Shorten the next message to 64 KiB or less."),

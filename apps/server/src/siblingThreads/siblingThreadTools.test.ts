@@ -1552,6 +1552,9 @@ describe("moving the caller's own thread into a worktree through the threads too
       for (const invalid of [
         { reference: "another" },
         { continueCode: true },
+        { continuationPrompt: "Run this on the other computer." },
+        { suggestContinuation: "true" },
+        { computerName: "A different computer" },
         { member: "other" },
         { reason: " " },
       ])
@@ -1565,6 +1568,21 @@ describe("moving the caller's own thread into a worktree through the threads too
         thread: { mode, threadId: String(ids.caller) },
         memberId: member,
         reason: move.reason,
+      });
+      requestMove.mockClear();
+      expect(
+        await own.call({
+          operation: "move",
+          reason: "The laptop needs to restart.",
+          computerName: "Office Mac",
+          suggestContinuation: true,
+        }),
+      ).toMatchObject({ result: { status: "proposed" }, isError: false });
+      expect(requestMove).toHaveBeenCalledExactlyOnceWith({
+        thread: { mode, threadId: String(ids.caller) },
+        reason: "The laptop needs to restart.",
+        computerName: "Office Mac",
+        suggestContinuation: true,
       });
       requestMove.mockClear();
     }

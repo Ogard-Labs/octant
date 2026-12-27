@@ -17,6 +17,13 @@ import type {
   ThreadNativeSetupRequest,
 } from "@octant/contracts";
 import type { PickerGroup } from "@octant/domain";
+import { atMentionTail, insertAtMentionText } from "@octant/domain/agent-mentions";
+import {
+  isMoveComputerQuery,
+  readThreadMovePrompt,
+  threadMoveChoices,
+} from "@octant/domain/thread-move-prompt";
+import { useThreadMovePrompt } from "../environment/threadMove/ThreadMovePromptScope";
 import { ProviderGlyph } from "../providers/ProviderGlyph";
 import { useComposerAgents } from "./useComposerAgents";
 import type { ComposerAgentScope } from "./agentMenu";
@@ -244,10 +251,15 @@ export function useComposerAtMenu(input: {
     token !== undefined &&
     raw !== undefined &&
     input.draft.slice(token.start, token.start + raw.length) === raw;
+  const move = useThreadMovePrompt(input.agentScope?.threadId);
+  const movePrompt = move && readThreadMovePrompt(input.draft, move.computers);
+  const destinations =
+    move && tokenIsCurrent ? threadMoveChoices(move.computers, input.draft, token) : undefined;
+  const ordinaryToken = tokenIsCurrent && destinations === undefined;
   const providerLoad = input.provider?.load;
   const providerScopeKey = input.provider?.scopeKey;
   useEffect(() => {
-    if (!tokenIsCurrent) {
+    if (!ordinaryToken) {
       loadedForOpenRef.current = undefined;
       return;
     }
@@ -272,7 +284,7 @@ export function useComposerAtMenu(input: {
         loadedForOpenRef.current = undefined;
       }
     };
-  }, [tokenIsCurrent, providerLoad, providerScopeKey]);
+  }, [ordinaryToken, providerLoad, providerScopeKey]);
   const providerMentions =
     providerScopeKey !== undefined && loadedMentions?.scopeKey === providerScopeKey
       ? loadedMentions.mentions
@@ -290,7 +302,7 @@ export function useComposerAtMenu(input: {
     scope: input.agentScope,
     groups: input.modelGroups,
     draft: input.draft,
-    token: tokenIsCurrent ? token : undefined,
+    token: ordinaryToken ? token : undefined,
     closeMenu: () => setToken(undefined),
     onDraftChange: input.onDraftChange,
     focus: focusPrompt,
@@ -298,7 +310,23 @@ export function useComposerAtMenu(input: {
   const { modelPicker } = agents;
   const extensions: Array<AtMenuRow> = [];
   const paths: Array<AtMenuRow> = [];
-  if (tokenIsCurrent) {
+  if (tokenIsCurrent && destinations) {
+    const caret = token.start + raw.length;
+    const range = { start: token.start, end: caret + atMentionTail(input.draft, caret).length };
+    for (const item of destinations) {
+      extensions.push({
+        id: "move:" + item.memberId,
+        title: item.label,
+        meta: "Move this thread",
+        icon: "computer",
+        choose: () => {
+          const next = insertAtMentionText(input.draft, range, item.reference);
+          input.onDraftChange(next.draft, next.caret);
+          focusPrompt(next.caret);
+        },
+      });
+    }
+  } else if (tokenIsCurrent) {
     for (const app of input.apps ?? []) {
       if (!app.controller.open) continue;
       extensions.push({
@@ -470,9 +498,11 @@ export function useComposerAtMenu(input: {
 
   const sync = (draft: string, caret: number | null) => {
     const next = caret === null ? undefined : readPathMentionQuery(draft, caret);
-    if (next?.query === token?.query && next?.start === token?.start) return;
-    setToken(next);
-    setHighlightedId(undefined);
+    if (next?.query !== token?.query || next?.start !== token?.start) {
+      setToken(next);
+      setHighlightedId(undefined);
+    }
+    return !!move && !!next && isMoveComputerQuery(draft, next);
   };
   const choose = (row: AtMenuRow) => {
     if (resolving || row.unavailable === true) return;
@@ -525,6 +555,13 @@ export function useComposerAtMenu(input: {
     return listbox.handleKeyDown(event);
   };
   return {
+    askingToMove: movePrompt !== undefined,
+    reviewMove() {
+      if (!move || !movePrompt) return false;
+      setToken(undefined);
+      move.review(movePrompt);
+      return true;
+    },
     active: rows[listbox.activeIndex],
     activeIndex: listbox.activeIndex,
     choose,

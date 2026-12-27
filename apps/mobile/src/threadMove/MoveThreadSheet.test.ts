@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MobileRemoteTransport } from "@octant/client-runtime";
 import type { PersonalMoveCommand } from "@octant/contracts/thread-move-requests";
+import { readThreadMovePrompt } from "@octant/domain/thread-move-prompt";
 import { ThemeProvider } from "../../design-system/theme";
 import { createMobileMockScenario } from "../dev/mobileMockScenario";
 import { useThreadMoveAndShare, type ThreadMoveAndShare } from "./useThreadMoveAndShare";
@@ -140,6 +141,41 @@ describe("moving a thread from the phone", () => {
     expect(control("mobile-move-open-there")).toBeNull();
   });
 
+  it("shows only the newest destination when an old preview returns late", async () => {
+    const first = Promise.withResolvers<Response>();
+    const previews: string[] = [];
+    const transport: MobileRemoteTransport = {
+      hostId: STUDIO,
+      authenticatedFetch: async (request) => {
+        const command = JSON.parse(String(request.body));
+        if (command.kind === "inspect")
+          return Response.json({
+            status: "available",
+            computers: [
+              { memberId: TRAVEL, name: "Travel" },
+              { memberId: DEVBOX, name: "Desktop" },
+            ],
+          });
+        previews.push(command.destination);
+        if (command.destination === TRAVEL) return first.promise;
+        return Response.json({ status: "refused", message: "Desktop is busy." });
+      },
+    };
+    await render({ transport, thread: chatThread });
+    await act(async () => current.reviewPrompt?.({ target: { name: "Travel" }, continuing: true }));
+    await settle();
+    await act(async () =>
+      current.reviewPrompt?.({ target: { name: "Desktop" }, continuing: true }),
+    );
+    await settle();
+    await act(async () =>
+      first.resolve(Response.json({ status: "refused", message: "Travel is busy." })),
+    );
+    await settle();
+    expect(previews).toEqual([TRAVEL, DEVBOX]);
+    expect(control("mobile-move-refused")?.textContent).toContain("Desktop is busy.");
+  });
+
   it("gives the thread back when the move is cancelled", async () => {
     await render({ transport: sampleComputer(), thread: chatThread });
     await openSheet("mobile-move-open");
@@ -159,67 +195,117 @@ describe("moving a thread from the phone", () => {
     expect(control(`mobile-move-to-${DEVBOX}`)).not.toBeNull();
   });
 
-  it("sends one message straight to the new computer and opens the thread there", async () => {
-    const sent: string[] = [];
-    const destination: MobileRemoteTransport = {
-      hostId: TRAVEL,
-      authenticatedFetch: async (request) => {
-        if (request.path === "/api/chat/commands") {
-          sent.push(String(request.body));
-          return Response.json({});
-        }
-        return Response.json({
-          deviceId: "85000000-0000-4000-8000-000000000001",
-          deviceLabel: "Phone",
-          origin: "https://phone.octant.invalid",
-          credentialGeneration: 1,
-          createdAt: "2026-12-26T09:00:00.000Z",
-          expiresAt: "2027-12-26T09:00:00.000Z",
-          lastSeenAt: "2026-12-26T09:00:00.000Z",
-          state: "active",
-          actsAsHostPerson: true,
-        });
-      },
-    };
-    const next = { expectedVersion: 2, submissionId: "99999999-9999-4999-8999-999999999999" };
+  it("offers only a paused move for a prompt when the conversation includes attachments", async () => {
     const sample = sampleComputer();
     const transport: MobileRemoteTransport = {
       hostId: STUDIO,
       authenticatedFetch: async (request) => {
-        const command = JSON.parse(String(request.body ?? "{}")) as PersonalMoveCommand;
-        if (command.kind !== "confirm") return sample.authenticatedFetch(request);
-        expect(command).toMatchObject({ continueChat: true });
-        return Response.json({
-          status: "complete",
-          name: "Travel MacBook",
-          destination: TRAVEL,
-          destinationThreadId: chatThread.threadId,
-          nextChat: next,
-        });
+        const response = await sample.authenticatedFetch(request);
+        const reply = await response.clone().json();
+        return reply.status === "preview"
+          ? Response.json({
+              ...reply,
+              attachmentReview: [{ turn: 1, name: "notes.txt", bytes: 8 }],
+            })
+          : response;
       },
     };
-    await render({ transport, thread: chatThread, destination });
-    await openSheet("mobile-move-open");
-    await press(`mobile-move-to-${TRAVEL}`);
-    await press("mobile-move-continue-switch");
-    const field = control("mobile-move-message") as HTMLTextAreaElement;
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
-        field,
-        "Carry on.",
-      );
-      field.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    await press("mobile-move-confirm");
-    expect(sent.map((body) => JSON.parse(body))).toEqual([
-      { kind: "send-chat-turn", threadId: chatThread.threadId, ...next, prompt: "Carry on." },
-    ]);
-    expect(container.textContent).toContain("accepted on Travel MacBook");
-    await press("mobile-move-open-there");
-    expect(onOpenThread).toHaveBeenCalledWith(
-      expect.objectContaining({ hostId: TRAVEL, mode: "chat", threadId: chatThread.threadId }),
+    await render({ transport, thread: chatThread });
+    await act(async () =>
+      current.reviewPrompt?.({ target: { memberId: TRAVEL }, continuing: true }),
     );
+    await settle();
+    expect(container.textContent).toContain("Moves with attachments pause.");
+    expect(control("mobile-move-message")).toBeNull();
+    expect(control("mobile-move-confirm")?.textContent).toContain("Move and pause");
+    expect(commands.some((command) => command.kind === "confirm")).toBe(false);
   });
+
+  it.each(["menu", "prompt"])(
+    "sends one reviewed message via the %s and opens the thread there",
+    async (via) => {
+      const sent: string[] = [];
+      const destination: MobileRemoteTransport = {
+        hostId: TRAVEL,
+        authenticatedFetch: async (request) => {
+          if (request.path === "/api/chat/commands") {
+            sent.push(String(request.body));
+            return Response.json({});
+          }
+          return Response.json({
+            deviceId: "85000000-0000-4000-8000-000000000001",
+            deviceLabel: "Phone",
+            origin: "https://phone.octant.invalid",
+            credentialGeneration: 1,
+            createdAt: "2026-12-26T09:00:00.000Z",
+            expiresAt: "2027-12-26T09:00:00.000Z",
+            lastSeenAt: "2026-12-26T09:00:00.000Z",
+            state: "active",
+            actsAsHostPerson: true,
+          });
+        },
+      };
+      const next = { expectedVersion: 2, submissionId: "99999999-9999-4999-8999-999999999999" };
+      const sample = sampleComputer();
+      const transport: MobileRemoteTransport = {
+        hostId: STUDIO,
+        authenticatedFetch: async (request) => {
+          const command = JSON.parse(String(request.body ?? "{}")) as PersonalMoveCommand;
+          if (command.kind !== "confirm") return sample.authenticatedFetch(request);
+          expect(command).toMatchObject({ continueChat: true });
+          return Response.json({
+            status: "complete",
+            name: "Travel MacBook",
+            destination: TRAVEL,
+            destinationThreadId: chatThread.threadId,
+            nextChat: next,
+          });
+        },
+      };
+      await render({ transport, thread: chatThread, destination });
+      if (via === "prompt") {
+        const prompt = readThreadMovePrompt('Please continue on @"Travel MacBook"');
+        if (!prompt || !current.reviewPrompt) throw new Error("The thread should offer a move.");
+        await act(async () => current.reviewPrompt?.(prompt));
+        await settle();
+        expect(commands.slice(-2)).toEqual([
+          { kind: "inspect", threadId: chatThread.threadId },
+          { kind: "preview", threadId: chatThread.threadId, destination: TRAVEL },
+        ]);
+        expect(control("mobile-move-message")).toHaveProperty(
+          "value",
+          "Continue from where you left off.",
+        );
+        expect(sent).toEqual([]);
+      } else {
+        await openSheet("mobile-move-open");
+        await press(`mobile-move-to-${TRAVEL}`);
+        await press("mobile-move-continue-switch");
+        const field = control("mobile-move-message") as HTMLTextAreaElement;
+        await act(async () => {
+          Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(
+            field,
+            "Carry on.",
+          );
+          field.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+      }
+      await press("mobile-move-confirm");
+      expect(sent.map((body) => JSON.parse(body))).toEqual([
+        {
+          kind: "send-chat-turn",
+          threadId: chatThread.threadId,
+          ...next,
+          prompt: via === "prompt" ? "Continue from where you left off." : "Carry on.",
+        },
+      ]);
+      expect(container.textContent).toContain("accepted on Travel MacBook");
+      await press("mobile-move-open-there");
+      expect(onOpenThread).toHaveBeenCalledWith(
+        expect.objectContaining({ hostId: TRAVEL, mode: "chat", threadId: chatThread.threadId }),
+      );
+    },
+  );
 
   it("asks for an update on an older computer and still leaves a request there", async () => {
     const requests: string[] = [];

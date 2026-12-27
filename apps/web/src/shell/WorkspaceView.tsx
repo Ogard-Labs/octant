@@ -4366,6 +4366,7 @@ function threadMoveEnvironmentFor(
   return {
     hostName,
     isThisComputer,
+    onReviewMove: isThisComputer && props.projectWindowCapability ? props.onReviewMove : undefined,
     ...(hub === undefined ? {} : { hubRequest: hub.hubAdministrationRequest }),
   };
 }

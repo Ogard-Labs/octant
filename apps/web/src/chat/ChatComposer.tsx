@@ -252,6 +252,8 @@ export interface ChatComposerProps {
   readonly agentsChoice?: ComposerAgentsChoice | undefined;
   readonly onResolveExtensionReference?: (draft: string) => Promise<boolean>;
   readonly sendDisabledReason?: string;
+  /** A move review uses no model on this computer. */
+  readonly providerDisabledReason?: string;
   /**
    * The reason stands until the person acts on it, so the pill says it. One
    * that passes by itself (an upload) is only the prompt's description.
@@ -339,9 +341,11 @@ export function ChatComposer(props: ChatComposerProps) {
   });
   const trimmedDraft = props.draft.trim();
   const sendKeys = useComposerSendKeys();
-  const baseSendDisabledReason =
+  const blocked =
     props.sendDisabledReason ??
-    (trimmedDraft.length === 0 ? "Enter a message before sending." : undefined);
+    (atMenu.askingToMove && !props.readOnly ? undefined : props.providerDisabledReason);
+  const baseSendDisabledReason =
+    blocked ?? (trimmedDraft.length === 0 ? "Enter a message before sending." : undefined);
   const [sendPending, setSendPending] = useState(false);
   // A compaction the person asked for holds Send; one a rule started queues it.
   const sendHeld = useComposerCompactionSend() === "holds";
@@ -384,7 +388,7 @@ export function ChatComposer(props: ChatComposerProps) {
     imageAttachment,
     research: props.research.backend,
     sendDisabledReason,
-    sendHeldReason: props.sendDisabledStands === true ? props.sendDisabledReason : undefined,
+    sendHeldReason: props.sendDisabledStands === true ? blocked : undefined,
     sendError,
     sendPending,
     ...(attachment.kind === "unavailable" && attachment.reason === attachmentNotice
@@ -429,7 +433,11 @@ export function ChatComposer(props: ChatComposerProps) {
   }
 
   function send(opposite = false, goNext = false) {
-    if (sendDisabledReason !== undefined || sendHeld) return;
+    if (props.readOnly || sendDisabledReason !== undefined || sendHeld) return;
+    if (atMenu.reviewMove()) {
+      setSendError(undefined);
+      return;
+    }
     markInteraction("renderer", "send-requested");
     setSendPending(true);
     setSendError(undefined);

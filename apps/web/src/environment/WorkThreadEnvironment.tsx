@@ -11,6 +11,7 @@ import { EnvironmentExtraFolders } from "./EnvironmentExtraFolders";
 import { focusAfterMenu } from "./focusAfterMenu";
 import { ThreadEnvironmentPanel } from "./ThreadEnvironmentPanel";
 import type { ThreadMoveEnvironment } from "./threadMove/ThreadMoveControls";
+import { ThreadMovePromptScope } from "./threadMove/ThreadMovePromptScope";
 import { useRoutineAdds } from "./useRoutineAdds";
 import { ChangeWorkingFolder, workingFolderLabel } from "./WorkingDirectoryControl";
 import { EnvironmentSubagents } from "./EnvironmentSubagents";
@@ -286,7 +287,15 @@ export function WorkThreadEnvironment(props: WorkThreadEnvironmentProps) {
           onOpenUsageDashboard: props.onOpenUsageDashboard,
         }}
       />
-      <div className="code-thread-environment__content">{props.children}</div>
+      <div className="code-thread-environment__content">
+        <ThreadMovePromptScope
+          active={props.active}
+          threadId={String(props.tab.threadId)}
+          environment={props.threadMove}
+        >
+          {props.children}
+        </ThreadMovePromptScope>
+      </div>
     </div>
   );
 }

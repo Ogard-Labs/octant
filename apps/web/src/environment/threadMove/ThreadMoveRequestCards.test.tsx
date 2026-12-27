@@ -9,6 +9,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { ThreadMoveRequestCards } from "./ThreadMoveRequestCards";
+import { movePromptFixture } from "./movePrompt.test-fixture";
 
 const THREAD: MovedThreadReference = {
   mode: "work",
@@ -31,6 +32,37 @@ function fakeClient(initial: unknown) {
 }
 
 describe("a thread's computer-link card", () => {
+  it("takes the suggested computer to review only after the person asks", async () => {
+    const { client, answered } = fakeClient({
+      status: "read",
+      move: {
+        requestId: crypto.randomUUID(),
+        name: "Studio",
+        destination: OFFICE,
+        reason: "Restarting the laptop.",
+        suggestContinuation: true,
+      },
+    });
+    const move = movePromptFixture(THREAD.threadId);
+    render(
+      <ThreadMoveRequestCards
+        client={client}
+        thread={THREAD}
+        serverUrl=""
+        onReviewMove={move.open}
+      />,
+      { wrapper: move.Scope },
+    );
+    expect(await screen.findByText("Move this thread to Studio and continue?")).toBeVisible();
+    expect(move.run).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Review move" }));
+    expect(move.open).toHaveBeenCalledOnce();
+    expect(move.run).toHaveBeenCalledExactlyOnceWith({
+      kind: "prompt",
+      prompt: { target: { memberId: OFFICE }, continuing: true },
+    });
+    expect(answered).toEqual([]);
+  });
   it("opens review without confirming a proposal and can keep the thread here", async () => {
     const requestId = crypto.randomUUID();
     const { client, answered } = fakeClient({

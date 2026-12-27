@@ -1031,6 +1031,52 @@ function computerWithQueue() {
   };
 }
 
+it("reviews a move from the composer without steering or queuing it behind a running turn", async () => {
+  await leaveWorkThread();
+  workReads.turns = [runningTurn];
+  const destination = "88888888-8888-4888-8888-888888888888";
+  const commands: unknown[] = [];
+  const posts: string[] = [];
+  const { root } = await openScreen({
+    hostId,
+    authenticatedFetch: async ({ method, path, body }) => {
+      if (method === "POST") posts.push(path);
+      if (path === "/api/thread-message-queue")
+        return Response.json({
+          status: "ready",
+          snapshot: { scope: { mode: "work", threadId }, version: 1, paused: false, items: [] },
+        });
+      if (path === "/api/thread-move-requests/transfer") {
+        const command = JSON.parse(String(body));
+        commands.push(command);
+        return Response.json(
+          command.kind === "inspect"
+            ? { status: "available", computers: [{ name: "Office Mac", memberId: destination }] }
+            : { status: "refused", message: "Finish the turn before moving." },
+        );
+      }
+      return new Response("{}", { status: 404 });
+    },
+  });
+  const draft = 'Hi need to reboot this mac, please move this thread to @"Office Mac" and continue';
+  try {
+    posts.length = 0;
+    commands.length = 0;
+    await act(async () => context.composer.onChangeText?.(draft));
+    await act(async () => context.composer.onSubmit?.());
+    expect(commands).toEqual([
+      { kind: "inspect", threadId },
+      { kind: "preview", threadId, destination },
+    ]);
+    expect(posts).not.toContain("/api/thread-message-queue/commands");
+    expect(posts).not.toContain("/api/work/turns");
+    expect(context.composer.value).toBe(draft);
+  } finally {
+    await act(async () => context.composer.onChangeText?.(""));
+    act(() => root.unmount());
+  }
+});
+
 it("leaves the field open, and sends nothing, until a running turn's queue has answered", async () => {
   await leaveWorkThread();
   workReads.turns = [runningTurn];

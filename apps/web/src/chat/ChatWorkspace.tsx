@@ -3027,14 +3027,15 @@ function OrdinaryChatWorkspace(props: ChatWorkspaceProps & { readonly view: Chat
               enabled: view.thread.researchEnabled,
               routing: view.thread.researchRouting,
             }}
+            {...(uploadingMessage !== undefined
+              ? { sendDisabledReason: uploadingMessage }
+              : attachmentStatus.kind === "removing"
+                ? { sendDisabledReason: `Removing ${attachmentStatus.fileName}.` }
+                : {})}
             {...(providerState.selectionReady
-              ? uploadingMessage !== undefined
-                ? { sendDisabledReason: uploadingMessage }
-                : attachmentStatus.kind === "removing"
-                  ? { sendDisabledReason: `Removing ${attachmentStatus.fileName}.` }
-                  : {}
+              ? {}
               : {
-                  sendDisabledReason: providerBeingChecked
+                  providerDisabledReason: providerBeingChecked
                     ? "Checking the selected provider…"
                     : providerState.available.length === 0
                       ? "Set up a provider before sending."

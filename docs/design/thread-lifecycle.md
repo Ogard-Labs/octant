@@ -195,14 +195,19 @@ A Work or Code turn with thread read permission may use `octant_threads`
 proposal changes no thread, makes no network request and starts no turn.
 Helpers, restricted devices and workers acting for another computer
 cannot propose for their parent or host. A reason is required. An optional
-computer ID must have an active outgoing move grant. A new suggestion
-replaces the old one. A changed grant withdraws a named suggestion.
+destination can be a computer ID (`member`) or an exact computer name
+(`computerName`). It must resolve to one computer with an active outgoing
+move grant. When asked to continue there, the agent may also set
+`suggestContinuation` for that destination. A new suggestion replaces the old
+one. A changed grant withdraws a named suggestion.
 
 The local window shows the reason above the composer. **Keep here** dismisses
 only that suggestion. **Review move** opens Environment for the active
-thread, with its folder row open at the move's controls. The person chooses the destination and reviews the current content
-once the thread is idle. The agent supplies no continuation message,
-approval or transfer command. Restart drops suggestions. The normal
+thread, with its folder row open at the move's controls. A named suggestion
+opens the [same review as a direct request](hub-and-spokes.md#moving-a-personal-conversation)
+for that computer. Otherwise the person chooses a destination. The person
+reviews the current content once the thread is idle. The agent supplies no
+continuation message, approval or transfer command. Restart drops suggestions. The normal
 durable move protocol starts only when the person confirms the review.
 
 ## Moving a personal Chat
@@ -250,8 +255,9 @@ A Chat with files always pauses after the move. The normal next-turn
 check handles model input support and limits before any provider call.
 The ability to receive a file alone cannot authorize sending it to a model.
 With a ready direct pairing to the destination, a file-free Chat review offers
-**Move and pause** by default. **Move and continue** requires a nonempty
-message and shows the destination, provider, model and possible charge.
+**Move and pause** unless the person asked to continue. **Move and continue**
+requires a nonempty message and shows the destination, provider, model and
+possible charge.
 Only the window that confirmed a fresh activation may submit that message.
 The move protocol carries no prompt or authority to run a provider. The
 window uses its direct authenticated Chat command with the newly created
@@ -323,9 +329,10 @@ which includes up to 12,000 characters of recent conversation as outside
 content. The source keeps its read-only history under the same
 [ownership and retry rules](journal-and-replay.md#personal-thread-ownership).
 
-With a ready direct pairing, **Move and pause** remains the default. For
-**Move and continue** the person types one message and confirms the provider,
-model and possible charge. Only a fresh activation receipt lets the window
+With a ready direct pairing, **Move and pause** is the default unless the
+person asked to continue. For **Move and continue** the person reviews one
+message and confirms the provider, model and possible charge. Only a fresh
+activation receipt lets the window
 send that message through the destination's ordinary authenticated Work
 turn route. The move carries neither the message nor permission to spend.
 The move id identifies both the request and the turn. To prevent an

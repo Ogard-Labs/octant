@@ -252,6 +252,8 @@ export interface SiblingThreadSource {
   readonly requestMove?: (input: {
     readonly thread: { readonly mode: "work" | "code"; readonly threadId: string };
     readonly memberId?: string;
+    readonly computerName?: string;
+    readonly suggestContinuation?: true;
     readonly reason: string;
   }) => boolean;
   readTranscript(
@@ -1065,7 +1067,7 @@ const HELP_LINES: Readonly<Record<ThreadsToolOperation, string>> = {
     "worktree-status reports this thread's worktree state: attached, path, branch, project root, and startFromOrigin default. Plan-safe.",
   "worktree-list":
     "worktree-list lists local and remote branch refs and worktree checkout paths for the workspace (optional query, refKind all|local|remote, limit, cursor). Plan-safe.",
-  move: "move suggests moving only this thread to another of the person's computers. Give a reason and optionally the computer id as member. Finish this turn normally. The person reviews and confirms any move or next turn.",
+  move: "move suggests moving this thread: reason, optional member (id) or computerName (no @), suggestContinuation if requested. Finish your turn. The person confirms.",
   "move-to-worktree":
     "move-to-worktree moves this thread off the checkout it shares onto a new worktree of its own, with optional branch and continuationPrompt; only under Strict below Full access is the person asked. Uncommitted changes are copied there and the move runs after this turn ends.",
   start: `start creates a worker thread in this Project, as its coordinator: title (at most ${String(MAX_COORDINATOR_WORKER_TITLE_LENGTH)} characters) and prompt (at most ${String(MAX_COORDINATOR_WORKER_PROMPT_LENGTH)}), task (small-fix, feature, ui, tests, docs or review) and size (quick, normal or hard), which pick the worker's model role, and a level no higher than yours. Optionally retries (a worker that ended without Done; the new one starts a tier higher), reviews (the worker a review reviews), risk high (a review on the top tier), needsImages, and an override: role (quick-edit, builder, hard-problems, reviewer) or model (a handle from the role card), each with why (at most ${String(MAX_COORDINATOR_START_WHY_LENGTH)} characters). Optionally pass after (1–8 references to your sibling workers that must settle first) and baseFromDependency:true (with one after worker, branch from its delivery branch). When this turn carries review flows and the task changes files, pass flow (the name of the flow you chose): its Build role stands in for the role size picks, with no why, and the worker is told the flow's stages. A review and a linked worker take no flow. Octant chooses the model from the roles and says why; a refusal lists each model's reason. Only when this turn carries no role card, providerInstanceId with modelId names a model instead. The worker gets its own worktree and runs the prompt as its first message; its approvals wait for the person. The answer is started (with the worker's reference), queued (waiting on after), or proposed (a person approves it first). Message workers with send; you hear when one finishes or needs the person.`,
@@ -1428,8 +1430,12 @@ export function threadsToolDefinition(
               },
             }
           : {}),
-        ...(offers.has("move") && !lifecycleExtended
-          ? { reason: { type: "string", maxLength: 512 } }
+        ...(offers.has("move")
+          ? {
+              ...(!lifecycleExtended ? { reason: { type: "string", maxLength: 512 } } : {}),
+              computerName: { type: "string", maxLength: 256 },
+              suggestContinuation: { type: "boolean" },
+            }
           : {}),
         ...(offers.has("move-to-worktree")
           ? {
@@ -2612,19 +2618,35 @@ export function createThreadsTools(input: {
         if (!request || input.mode === "chat") return policy("This thread cannot propose a move.");
         const profile = profileRefusal(SIBLING_THREADS_TOOL_NAME);
         if (profile !== undefined) return policy(profile);
-        const { member, reason } = fields;
+        const { member, reason, computerName, suggestContinuation } = fields;
         if (
-          Object.keys(fields).some((key) => !["operation", "member", "reason"].includes(key)) ||
+          Object.keys(fields).some(
+            (key) =>
+              !["operation", "member", "computerName", "suggestContinuation", "reason"].includes(
+                key,
+              ),
+          ) ||
           typeof reason !== "string" ||
           !reason.trim() ||
           reason.length > 512 ||
+          (computerName !== undefined &&
+            (member !== undefined ||
+              typeof computerName !== "string" ||
+              !computerName.trim() ||
+              computerName.length > 256)) ||
+          (suggestContinuation !== undefined && typeof suggestContinuation !== "boolean") ||
+          (suggestContinuation === true && member === undefined && computerName === undefined) ||
           (member !== undefined && !Schema.is(HubMemberIdSchema)(member))
         )
-          return policy("Give a reason and optionally a linked computer id.");
+          return policy(
+            "Give a reason. To suggest continuation, name one computer by member or computerName.",
+          );
         const proposed = request({
           thread: { mode: input.mode, threadId: String(callerThreadId) },
           reason: reason.trim(),
           ...(typeof member === "string" ? { memberId: member } : {}),
+          ...(typeof computerName === "string" ? { computerName: computerName.trim() } : {}),
+          ...(suggestContinuation === true ? { suggestContinuation } : {}),
         });
         return proposed
           ? {
