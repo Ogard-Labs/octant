@@ -283,6 +283,17 @@
   }
 }
 
+/* In a reading column the title keeps its line and the columns after it close up. */
+@container page-list (width < 760px) {
+  .page-row__meta--project {
+    width: 112px;
+  }
+
+  .page-row__age {
+    min-width: 56px;
+  }
+}
+
 @container page-list (width < 560px) {
   .page-row__open {
     flex-wrap: wrap;
