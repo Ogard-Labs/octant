@@ -130,6 +130,8 @@ export function startNotificationsService(
     hostname: config.host,
     port: config.port,
     maxRequestBodySize: PHONE_NOTIFICATION_REQUEST_MAX_BYTES,
+    // A card takes two answers from Apple, which has ten seconds for each.
+    idleTimeout: 30,
     fetch: async (request, listener) => {
       const { pathname } = new URL(request.url);
       if (pathname === "/healthz") return answer({ status: "ok" });

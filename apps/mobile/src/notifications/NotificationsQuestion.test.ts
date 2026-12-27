@@ -58,7 +58,10 @@ async function ask(options: {
   const transport = (hostId: string): MobileRemoteTransport => ({
     hostId,
     authenticatedFetch: async ({ method }) => {
-      if (method === "GET") return Response.json(options.push[hostId]);
+      if (method === "GET") {
+        const push = options.push[hostId];
+        return typeof push === "function" ? await push() : Response.json(push);
+      }
       registered.push(hostId);
       return Response.json({ result: "registered", occurredAt: "2026-12-22T12:00:00.000Z" });
     },
@@ -217,6 +220,28 @@ it("stops at the first computer when the phone itself says no, says so, and does
   await press("continue");
   expect(onDone).toHaveBeenCalledOnce();
   expect(await book.declined()).toBe(true);
+});
+
+it("asks a computer again that did not answer, and goes on without one that stays silent", async () => {
+  vi.useFakeTimers();
+  try {
+    let asked = 0;
+    const late = async () => {
+      asked += 1;
+      if (asked === 1) throw new Error("Not connected yet.");
+      return Response.json(CAN_SEND);
+    };
+    const silent = () => new Promise<never>(() => undefined);
+    const waiting = ask({ push: { [STUDIO]: late, [LAPTOP]: silent } });
+    await vi.advanceTimersByTimeAsync(5_000);
+    const { container, onDone, seen } = await waiting;
+    expect(seen("checking")).not.toBeNull();
+    await act(async () => vi.advanceTimersByTimeAsync(6_000));
+    expect(container.textContent).toContain("For Studio Mac.");
+    expect(onDone).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("waits for a computer that is still connecting, and not for ever", async () => {

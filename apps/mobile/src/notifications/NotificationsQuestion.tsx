@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, View } from "react-native";
-import { readMobilePushStatus, type MobileRemoteTransport } from "@octant/client-runtime";
+import {
+  readMobilePushStatus,
+  type MobilePushStatusResult,
+  type MobileRemoteTransport,
+} from "@octant/client-runtime";
 import { space, useTheme } from "../../design-system";
 import { ConnectStep, StepButton, StepLinks, StepNote } from "../connect/ConnectStep";
 import { t, tShared } from "../language/translate";
@@ -21,8 +25,24 @@ export interface NotificationsQuestionComputer {
   readonly deviceId: () => Promise<string | undefined>;
 }
 
-/** A computer that was just paired connects within seconds; without one there is nothing to ask. */
-const NO_COMPUTER_MS = 10_000;
+/** A computer that just came here connects and answers within seconds. After that it is not waited for. */
+const ANSWERS_WITHIN_MS = 10_000;
+const ASK_AGAIN_MS = 1_000;
+
+/** Asks a computer again while it does not answer, and gives up on one that keeps silent. */
+async function statusInTime(transport: MobileRemoteTransport): Promise<MobilePushStatusResult> {
+  const until = Date.now() + ANSWERS_WITHIN_MS;
+  for (;;) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const silence = new Promise<MobilePushStatusResult>((resolve) => {
+      timer = setTimeout(() => resolve({ status: "unavailable" }), until - Date.now());
+    });
+    const status = await Promise.race([readMobilePushStatus(transport), silence]);
+    clearTimeout(timer);
+    if (status.status !== "unavailable" || Date.now() + ASK_AGAIN_MS >= until) return status;
+    await new Promise((resolve) => setTimeout(resolve, ASK_AGAIN_MS));
+  }
+}
 
 export interface NotificationsQuestionProps {
   readonly computers: ReadonlyArray<NotificationsQuestionComputer>;
@@ -63,7 +83,7 @@ export function NotificationsQuestion(props: NotificationsQuestionProps) {
       return;
     }
     if (none) {
-      const timer = setTimeout(() => setAble((before) => before ?? new Map()), NO_COMPUTER_MS);
+      const timer = setTimeout(() => setAble((before) => before ?? new Map()), ANSWERS_WITHIN_MS);
       return () => clearTimeout(timer);
     }
     let live = true;
@@ -82,7 +102,7 @@ export function NotificationsQuestion(props: NotificationsQuestionProps) {
         computers.map(async ({ hostId, transport }) => {
           if (asked.has(hostId)) return [];
           if ((await preferences.get(hostId)).offWithNotifications === true) return [];
-          const status = await readMobilePushStatus(transport);
+          const status = await statusInTime(transport);
           if (hostDeliveryBlock(status, permission.platform) !== undefined) return [];
           const service =
             status.status === "ready" && status.push.status === "available"

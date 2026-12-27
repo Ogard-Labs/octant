@@ -367,7 +367,8 @@ describe("a card", () => {
     const { post } = service({ apple: at });
     const begin = { version: 1, card: newCard(), token, liveStatus: liveStatus("start") };
     expect(await post(PATHS.cards, begin)).toEqual(refusal(422, "wrong-app"));
-    expect(at.channels.size).toBe(0);
+    // The computer has its answer before the channel is gone.
+    while (at.channels.size > 0) await new Promise((resolve) => setTimeout(resolve, 5));
   });
 
   it("keeps its channel when Apple never answered the start, because the card may be up", async () => {

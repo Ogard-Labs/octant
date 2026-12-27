@@ -933,7 +933,8 @@ send the notifications.
 - **Nothing before Turn on.** A phone gives its token to a service only through
   its own computers, and those pass on nothing about it until its person has
   turned notifications on. A lock screen card the phone shows by itself while
-  Octant is open stays on the phone until then.
+  Octant is open stays on the phone until then. The same goes for a computer whose
+  hub sends for it, since it uses the service when the hub does not answer.
 - **No account.** A computer does not sign in to it, and a request names no
   computer or account. It holds the phone's push token, which the phone gave to
   its own computers and which is all that lets anyone send to it. Pairing with a

@@ -179,7 +179,8 @@ export class Deliveries {
       return this.#failed(sent.reason);
     }
     cards.letGo(card);
-    await this.sweep();
+    // Apple may be slow to delete, and the computer waits for what became of the card.
+    void this.sweep().catch(() => undefined);
     if (sent.outcome === "failed") return this.#failed(sent.reason);
     return refused(sent.outcome === "destination-gone" ? "destination-gone" : "failed");
   }
