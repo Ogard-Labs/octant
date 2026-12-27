@@ -232,7 +232,8 @@ export interface PlatformHtmlPreviewOutcome {
   readonly contentHeight: number;
   readonly width: number;
   readonly appearance: "dark" | "light";
-  readonly image?: ProviderToolImage;
+  /** The page from top to bottom, one picture after the other. */
+  readonly images?: ReadonlyArray<ProviderToolImage>;
   readonly consoleOutput?: ReadonlyArray<string>;
   readonly warnings?: ReadonlyArray<string>;
 }

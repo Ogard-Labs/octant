@@ -5368,17 +5368,36 @@ its tool result and uses the [connector rules](connectors.md). It has no
 implicit authority to call tools or save files. A document, design or other
 deliverable the person will revise belongs in a versioned Artifact.
 
+An assessment, audit or review of many items is one self-contained page: the
+totals, a bar per area against its target, the telling screenshots, the plan,
+then every item with its score, what holds it back and what to do. A compact
+list gives each item one line instead, its score now and after the plan drawn
+as a dot and a ring. Scores and verdicts wear the kit's
+[filled labels](canvas-visuals.md#design-frame-kit). The tool's `help` carries this order. The reply then gives the conclusion,
+how sure the agent is and any decision, without repeating the page.
+
 ### Preview and publication
 
-`octant_html` accepts a self-contained page or a confined HTML file up to
-256 KiB. In Work and Code a local image path needs Full access outside Strict,
+`octant_html` accepts a self-contained page or a confined HTML file. The page
+may be 256 KiB. A file may also embed pictures, up to 8 MiB in all. In Work
+and Code a local image path needs Full access outside Strict,
 both for a preview and when the host publishes the visual. The ordinary
 Project boundary, protected-file checks, raster formats and design image
-budgets still apply. Otherwise use embedded data URIs. At publication the
-host keeps a verified copy of each picture with the Project, outside the
-journal, as it does for an image block. The visual names it by digest and
+budgets still apply. Otherwise use embedded data URIs. Embedded bytes arrive
+with the page, so keeping them reads no file and needs no Full access. A
+PNG, JPEG, GIF or WebP in a `src` or `url()` is kept beside the page, the
+largest first, within the design's 12 pictures, 3 MiB each and 5 MiB in all.
+A picture past that budget, or in a script, stays in the page and counts
+toward the design's markup bound. Chat keeps no copies, so its embedded
+pictures always count. At publication the host keeps a verified copy of
+each picture with the Project, outside the journal, as it does for an image block. The visual names it by digest and
 length. Renaming a file, editing it or removing a checkout leaves the reply
 intact. The sweep counts design references in every retained version.
+
+A preview returns the whole page as pictures of at most 4,096 px, from the
+top down to the 12,000 px a thread shows, and `render` accepts the height it
+measured. A taller page is not refused: the agent is told what a thread cuts
+off, to put behind tabs, filters or `<details>`.
 
 Previews run offline by default. For a preview that uses a public CDN the
 agent can list up to eight exact HTTPS URLs from the page in `publicAssets`.

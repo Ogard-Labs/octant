@@ -1950,7 +1950,8 @@ export function startOctantServer(
       return {
         ...(input.workspaceRoot === undefined ? {} : { workspaceRoot: input.workspaceRoot }),
         canReadImages,
-        ...(projectId === null
+        // A Chat Project has no folder, and its designs name no kept copy.
+        ...(projectId === null || input.mode === "chat"
           ? {}
           : { keepImage: (bytes: Uint8Array) => canvasKeptImages.keep(projectId, bytes) }),
         previewHtml: previewHtmlForThread({
@@ -1979,7 +1980,15 @@ export function startOctantServer(
                   }),
           allowed: () => input.allowed?.() !== false && !resolveThreadStrict(input.threadId),
         }),
-        renderInlineHtml: async ({ title, html, height, assets, pictures, signal }) => {
+        renderInlineHtml: async ({
+          title,
+          html,
+          height,
+          assets,
+          pictures,
+          readsImages,
+          signal,
+        }) => {
           const imported = importCanvasHtmlPage(html, {
             title,
             blockId: "inline-visual",
@@ -2059,7 +2068,7 @@ export function startOctantServer(
           if (
             signal?.aborted ||
             input.allowed?.() === false ||
-            (assets?.length && !canReadImages())
+            (readsImages === true && !canReadImages())
           ) {
             return { status: "refused", message: "The thread can no longer publish this visual." };
           }

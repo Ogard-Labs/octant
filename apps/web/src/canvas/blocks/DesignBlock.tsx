@@ -28,6 +28,7 @@ import {
 } from "../../ui/icons";
 import {
   CANVAS_DESIGN_BRIDGE_CHANNEL,
+  CANVAS_DESIGN_DOCUMENT_MAX_HEIGHT,
   CANVAS_DESIGN_HEARTBEAT_INTERVAL_MS,
   CANVAS_DESIGN_VIEWPORT,
   type CanvasDesignAssetResolution,
@@ -116,7 +117,7 @@ const BOARD_FRAME_WIDTH: Record<CanvasDesignDeviceSize, number> = {
  * this a page is no longer read in place, and an unbounded frame would let one
  * page make the Canvas as tall as the browser allows.
  */
-export const DESIGN_DOCUMENT_MAX_HEIGHT = 12_000;
+export const DESIGN_DOCUMENT_MAX_HEIGHT = CANVAS_DESIGN_DOCUMENT_MAX_HEIGHT;
 const DESIGN_DOCUMENT_MIN_HEIGHT = 48;
 
 function initialDocumentHeight(block: CanvasDesignBlock, min: number, max: number): number {

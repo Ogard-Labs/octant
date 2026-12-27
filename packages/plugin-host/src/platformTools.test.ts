@@ -600,6 +600,69 @@ describe("public platform tool host bridge and built-in plugins", () => {
   });
 });
 
+describe("octant_html page size", () => {
+  const picture = { mimeType: "image/png", data: "AA==" } as const;
+
+  function htmlTools(contentHeight: number) {
+    const render = vi.fn(async () => ({ status: "rendered" as const, canvasId: "canvas-1" }));
+    const tools = composeBuiltinPlatformToolSet({
+      port: basePort({
+        html: {
+          readSource: async ({ html }) => ({ ok: true, html: html ?? "" }),
+          preview: async ({ width, appearance }) => ({
+            status: "previewed",
+            width,
+            appearance,
+            contentHeight,
+            images: [picture, picture, picture],
+          }),
+          render,
+        },
+      }),
+    });
+    const run = (fields: Record<string, unknown>) =>
+      tools.execute({
+        name: HTML_VISUAL_TOOL_NAME,
+        inputJson: JSON.stringify({ title: "Scorecard", html: "<p>Scores</p>", ...fields }),
+      });
+    return { run, render };
+  }
+
+  it("shows the whole page in a preview and accepts the height it measured", async () => {
+    const { run, render } = htmlTools(9_466);
+    const preview = await run({ operation: "preview" });
+    expect(preview.images).toEqual([picture, picture, picture]);
+    expect(preview.result).toMatchObject({ contentHeight: 9_466 });
+    expect(preview.result).not.toHaveProperty("warnings");
+    const rendered = await run({ operation: "render", height: 9_466 });
+    expect(rendered.isError).toBe(false);
+    expect(rendered.result).not.toHaveProperty("warnings");
+    expect(render).toHaveBeenCalledTimes(1);
+  });
+
+  it("says when a page is taller than a thread shows", async () => {
+    const { run } = htmlTools(20_000);
+    const warned = { warnings: [expect.stringMatching(/first 12000px.+tabs, filters/)] };
+    expect((await run({ operation: "preview" })).result).toMatchObject(warned);
+    expect((await run({ operation: "render", height: 20_000 })).result).toMatchObject(warned);
+  });
+
+  it("teaches a scorecard's labels and its now-and-after line in help", async () => {
+    const { run } = htmlTools(900);
+    const { help } = (await run({ operation: "help" })).result as { readonly help: string };
+    expect(help).toMatch(/assessment, audit or review/);
+    for (const name of ["oct-score--danger", "--now:6.5;--after:9", "contentHeight from preview"]) {
+      expect(help).toContain(name);
+    }
+  });
+
+  it("does not read a picture's base64 as a viewport unit", () => {
+    const page = '<img src="data:image/png;base64,iVBORw0KGgo9vh+A=">';
+    expect(detectHtmlInlineLayoutIssues(page)).toEqual([]);
+    expect(detectHtmlInlineLayoutIssues(`${page}<div style="height:9vh"></div>`)).toHaveLength(1);
+  });
+});
+
 describe("coordinator playbooks tool", () => {
   function playbooksPort(calls: Array<string>): NonNullable<PlatformToolHostPort["playbooks"]> {
     const answer = (operation: string) => async () => {

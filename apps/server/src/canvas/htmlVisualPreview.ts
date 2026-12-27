@@ -96,7 +96,10 @@ export function previewHtmlForThread(options: {
       contentHeight: rendered.height,
       width,
       appearance,
-      image: { mimeType: "image/png", data: Buffer.from(rendered.png).toString("base64") },
+      images: rendered.pngs.map((png) => ({
+        mimeType: "image/png",
+        data: Buffer.from(png).toString("base64"),
+      })),
       consoleOutput: rendered.consoleOutput,
       ...(rendered.overflowWidth === undefined
         ? {}

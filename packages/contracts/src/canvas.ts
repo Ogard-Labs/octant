@@ -3404,6 +3404,11 @@ export const CANVAS_DESIGN_FRAME_MIN_WIDTH = 240;
 export const CANVAS_DESIGN_FRAME_MAX_WIDTH = 2_560;
 export const CANVAS_DESIGN_FRAME_MIN_HEIGHT = 240;
 export const CANVAS_DESIGN_FRAME_MAX_HEIGHT = 4_096;
+/**
+ * How tall a document design may grow where it is read, in a thread or the
+ * sidebar. Past this it scrolls inside itself or is cut, so an agent is told.
+ */
+export const CANVAS_DESIGN_DOCUMENT_MAX_HEIGHT = 12_000;
 
 export const CanvasDesignFrameCustomSize = Schema.Struct({
   width: Schema.Int.check(
