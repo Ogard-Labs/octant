@@ -61,7 +61,11 @@ export function hostSendsLiveStatus(
   platform: "ios" | "android",
 ): boolean | undefined {
   if (status.status === "unavailable") return undefined;
-  if (status.status !== "ready" || status.push.status !== "available") return false;
+  if (status.status !== "ready") return false;
+  if (status.push.status !== "available") {
+    // A notification service that did not answer may the next time.
+    return status.push.reason === "service-unreachable" ? undefined : false;
+  }
   // A computer that sends this phone alerts may still follow no live status for it.
   if (status.push.liveStatus === false) return false;
   return status.push.platforms?.[platform] !== false;

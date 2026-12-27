@@ -508,7 +508,11 @@ export type RemoteDependencies = {
     >;
     readonly liveStatusNotifications?: Pick<
       LiveStatusDeliveryService,
-      "endDeviceBestEffort" | "refreshDevice" | "prepareStartByPush" | "endPhoneStartedActivity"
+      | "endDeviceBestEffort"
+      | "refreshDevice"
+      | "prepareStartByPush"
+      | "endPhoneStartedActivity"
+      | "waitsForPerson"
     >;
     /** What this start did with the turns a restart cut off. */
     readonly restartRecovery: () => HostRestartRecovery | undefined;
@@ -969,13 +973,20 @@ export function wireRemote(deps: RemoteDependencies) {
           services.onLiveStatusTokenChanged ??
           ((input) => deps.liveStatusNotifications?.refreshDevice({ ...input, forceRedraw: true })),
         // Starts by push where this host can; otherwise says whether it can
-        // at least update the card the phone starts itself.
+        // at least update the card the phone starts itself. Through a service
+        // it does neither before the person has turned notifications on.
         resolveLiveStatusDelivery: async ({ hostId, deviceId, platform }) => {
           const starts = await deps.liveStatusNotifications?.prepareStartByPush({
             hostId: String(hostId),
             deviceId,
           });
           if (starts === true) return "starts";
+          if (
+            deps.liveStatusNotifications?.waitsForPerson({ hostId: String(hostId), deviceId }) ===
+            true
+          ) {
+            return "none";
+          }
           const status = await phonePushStatus(deviceId).catch(() => undefined);
           return status?.status === "available" &&
             (status.platforms === undefined || status.platforms[platform])

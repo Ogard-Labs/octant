@@ -57,6 +57,13 @@ describe("whether the phone follows a computer's live status", () => {
         hostSendsLiveStatus({ status: "ready", push: { status: "unavailable", reason } }, "ios"),
       ).toBe(false);
     }
+    // A notification service that did not answer may the next time.
+    expect(
+      hostSendsLiveStatus(
+        { status: "ready", push: { status: "unavailable", reason: "service-unreachable" } },
+        "ios",
+      ),
+    ).toBeUndefined();
     // A computer that leaves delivery to its hub names no platforms.
     expect(hostSendsLiveStatus(available(), "ios")).toBe(true);
     expect(hostSendsLiveStatus(available(), "android")).toBe(true);

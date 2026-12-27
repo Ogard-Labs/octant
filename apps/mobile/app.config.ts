@@ -183,10 +183,10 @@ const config: ExpoConfig = {
     // reached only by reflection, so a break would show only in a release
     // build. It stays off until a release build has been run on a device.
     ["expo-build-properties", { android: { enableMinifyInReleaseBuilds: false } }],
-    // The push entitlement, the shared non-secret status App Group, and the
-    // keyless notification service extension target. Off until the build is
-    // made with the push capability on its App ID (`OCTANT_MOBILE_PUSH=1`),
-    // so a build made before then signs as it does today.
+    // The push entitlement, the shared status App Group, and the notification
+    // service extension target. Off until the build is made with the push
+    // capability on its App ID (`OCTANT_MOBILE_PUSH=1`), so a build made before
+    // then signs as it does today.
     ["./plugins/withOctantPush", { enabled: process.env.OCTANT_MOBILE_PUSH === "1" }],
     "./plugins/withOctantQuickActions",
     "./plugins/withOctantShare",

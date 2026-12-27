@@ -301,6 +301,52 @@ describe("a Live Activity a computer starts by push", () => {
     const none = createNativeNotificationPermissionPort(null, { platform: "android" });
     expect(await none.setLiveStatusHosts?.(["host-a"])).toBe(true);
   });
+
+  it("writes the names computers are known by and reports a write that failed", async () => {
+    const setComputerNames = vi.fn(
+      async (_names: Readonly<Record<string, string>>) => true as unknown,
+    );
+    const port = createNativeNotificationPermissionPort(native({ setComputerNames }), {
+      platform: "ios",
+    });
+    expect(await port.setComputerNames?.({ "host-a": "Studio" })).toBe(true);
+    expect(setComputerNames).toHaveBeenCalledWith({ "host-a": "Studio" });
+    setComputerNames.mockResolvedValueOnce(undefined);
+    expect(await port.setComputerNames?.({})).toBe(false);
+    setComputerNames.mockRejectedValueOnce(new Error("native failure"));
+    expect(await port.setComputerNames?.({})).toBe(false);
+
+    // An older module draws the name the computer sent, so there is nothing to write.
+    const older = createNativeNotificationPermissionPort(native(), { platform: "android" });
+    expect(await older.setComputerNames?.({ "host-a": "Studio" })).toBe(true);
+  });
+});
+
+describe("the key a computer seals this phone's alerts to", () => {
+  it("is passed on only in the shape a computer takes", async () => {
+    const textKey = vi.fn(async (_hostId: string, _deviceId: string) => "k".repeat(43) as unknown);
+    const port = createNativeNotificationPermissionPort(native({ textKey }), { platform: "ios" });
+    expect(await port.getTextKey?.("host", "device")).toBe("k".repeat(43));
+    expect(textKey).toHaveBeenCalledWith("host", "device");
+    for (const answer of [null, undefined, "", "k".repeat(42), `${"k".repeat(42)}=`, 1]) {
+      textKey.mockResolvedValueOnce(answer);
+      expect(await port.getTextKey?.("host", "device")).toBeUndefined();
+    }
+    textKey.mockRejectedValueOnce(new Error("native failure"));
+    expect(await port.getTextKey?.("host", "device")).toBeUndefined();
+  });
+
+  it("is not there in an older module or a build without push", async () => {
+    const older = createNativeNotificationPermissionPort(native(), { platform: "ios" });
+    expect(await older.getTextKey?.("host", "device")).toBeUndefined();
+    const textKey = vi.fn(async () => "k".repeat(43));
+    const unsupported = createNativeNotificationPermissionPort(
+      native({ isSupported: () => false, textKey }),
+      { platform: "ios" },
+    );
+    expect(await unsupported.getTextKey?.("host", "device")).toBeUndefined();
+    expect(textKey).not.toHaveBeenCalled();
+  });
 });
 
 describe("why the phone reports push unavailable", () => {

@@ -29,7 +29,11 @@ import {
 import { hostNotRunningMessage, resolveCliHostTarget, type CliHostTarget } from "./cliHostTarget";
 import { homedir, networkInterfaces, tmpdir, userInfo } from "node:os";
 import { readDiskEncryption } from "./diskEncryption";
-import { resolveConnectCliCommand, runConnectCliCommand } from "./connectCommand";
+import {
+  connectSignInUsage,
+  resolveConnectCliCommand,
+  runConnectCliCommand,
+} from "./connectCommand";
 import {
   resolveHubCliCommand,
   resolveSetupCliCommand,
@@ -1642,7 +1646,7 @@ const USAGE: ReadonlyArray<{ readonly octant: string; readonly nightly?: string 
   },
   { octant: "setup offer <computer-id> agent-profile|model-endpoint|routine <fields.json>" },
   { octant: "setup apply <offer-id> [--project <project-id>] | dismiss|withdraw <offer-id>" },
-  { octant: "connect sign-in <address> [--email <email> | --provider]" },
+  { octant: `${connectSignInUsage()} [--email <email> | --provider]` },
   { octant: "connect accept [<code>] | decline | start-over | put-back" },
   { octant: "connect status [--json] | reach on|off | sign-out" },
   {

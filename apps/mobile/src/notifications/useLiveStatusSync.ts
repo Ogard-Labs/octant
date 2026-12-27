@@ -21,8 +21,13 @@ import {
   type LiveStatusPreferencesStore,
 } from "./liveStatusPreferences";
 import { liveStatusStarts } from "./liveStatusStarts";
+import type { PushRegistrationBook } from "./pushRegistrationBook";
 import type { ThreadCollection } from "../inbox/threadCollections";
-import { buildMobileLiveStatusPayload, buildMobileWidgetSnapshot } from "./liveStatusSync";
+import {
+  buildMobileLiveStatusPayload,
+  buildMobileWidgetSnapshot,
+  liveStatusComputerName,
+} from "./liveStatusSync";
 
 /** What the phone last told a computer about its live status. */
 interface SyncedRegistration {
@@ -91,6 +96,10 @@ function withoutKey<V>(map: ReadonlyMap<string, V>, key: string): ReadonlyMap<st
  * its start token and then draws no card of its own for it: the computer
  * starts, updates and ends the one card, with Octant open or closed.
  *
+ * A computer that sends through a notification service follows no card before
+ * the person has turned notifications on for it, so until then the phone draws
+ * its own and hands over no token. Turning them on asks the computer again.
+ *
  * A card the phone draws itself follows the computer's rule, so the two never
  * disagree: it starts for work that is running or waiting, and goes once
  * nothing has been for 15 minutes. One the computer ended, or the person
@@ -125,6 +134,8 @@ export function useLiveStatusSync(input: {
   readonly transportForHost: (hostId: string) => MobileRemoteTransport | undefined;
   readonly permission: MobileNotificationPermissionPort;
   readonly preferences: LiveStatusPreferencesStore;
+  /** Which computers notifications come on for while Octant is open. */
+  readonly registrations?: Pick<PushRegistrationBook, "onTurnedOn"> | undefined;
 }): void {
   const {
     collections,
@@ -138,6 +149,7 @@ export function useLiveStatusSync(input: {
     permission,
     preferences,
     projectName,
+    registrations,
     rows,
     transportForHost,
   } = input;
@@ -160,6 +172,8 @@ export function useLiveStatusSync(input: {
   const [startToken, setStartToken] = useState<StartToken>({ ready: false });
   // Bumped when the app comes forward, to ask each computer again.
   const [openings, setOpenings] = useState(0);
+  // Bumped when notifications come on for a computer, to ask that one again.
+  const [turnedOn, setTurnedOn] = useState(0);
   // Bumped when a card's quiet time is up, so it is ended with nothing else happening.
   const [idleChecks, setIdleChecks] = useState(0);
   // Computers told to show thread names on a card they start, until one
@@ -186,6 +200,7 @@ export function useLiveStatusSync(input: {
   );
   const lastWidgetJson = useRef<string | undefined>(undefined);
   const lastFollowedJson = useRef<string | undefined>(undefined);
+  const lastNamesJson = useRef<string | undefined>(undefined);
   const transportForHostRef = useRef(transportForHost);
   transportForHostRef.current = transportForHost;
   const prefListRef = useRef(prefList);
@@ -304,6 +319,20 @@ export function useLiveStatusSync(input: {
       unsubscribe();
     };
   }, [enabled, preferences, permission.platform]);
+
+  // What a computer answered before notifications were on may no longer hold:
+  // one that sends through a service had to leave this phone's card alone.
+  useEffect(() => {
+    if (!enabled) return;
+    return registrations?.onTurnedOn((hostId) => {
+      askedRef.current.delete(hostId);
+      refusedRef.current.delete(hostId);
+      retryAtRef.current.delete(hostId);
+      retryAtRef.current.delete(`status ${hostId}`);
+      lastSyncedLiveRegRef.current.delete(hostId);
+      setTurnedOn((count) => count + 1);
+    });
+  }, [enabled, registrations]);
 
   // The token a computer starts this phone's Live Activity with, where the
   // phone has one, and each later change of it. Read by the port's own
@@ -427,6 +456,22 @@ export function useLiveStatusSync(input: {
           ...(pref.liveStatus === true ? { liveStatus: null } : {}),
         });
       }
+    }
+
+    // A computer that sends through a notification service leaves its name out
+    // of a card, and the system side draws the one kept here in its place.
+    const names = Object.fromEntries(
+      activeHosts.flatMap((host) => {
+        const name = liveStatusComputerName(host.label);
+        return name === undefined ? [] : [[host.hostId, name]];
+      }),
+    );
+    const namesJson = JSON.stringify(names);
+    if (namesJson !== lastNamesJson.current && permission.setComputerNames) {
+      lastNamesJson.current = namesJson;
+      void permission.setComputerNames(names).then((written) => {
+        if (!written && lastNamesJson.current === namesJson) lastNamesJson.current = undefined;
+      });
     }
 
     const prefByHost = new Map((prefList ?? []).map((entry) => [entry.hostId, entry]));
@@ -797,6 +842,7 @@ export function useLiveStatusSync(input: {
     deliveryByHost,
     startToken,
     openings,
+    turnedOn,
     idleChecks,
     namesTold,
   ]);

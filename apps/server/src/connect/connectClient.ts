@@ -75,7 +75,11 @@ export class ConnectClient {
   }
 }
 
-async function boundedText(response: Response): Promise<string> {
+/** The text of an answer no longer than `maxBytes`; throws on a longer one without reading on. */
+export async function boundedText(
+  response: Response,
+  maxBytes = CONNECT_MAX_ANSWER_BYTES,
+): Promise<string> {
   if (response.body === null) return "";
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -85,7 +89,7 @@ async function boundedText(response: Response): Promise<string> {
     if (next.done) break;
     const chunk = next.value as Uint8Array;
     total += chunk.byteLength;
-    if (total > CONNECT_MAX_ANSWER_BYTES) {
+    if (total > maxBytes) {
       await reader.cancel().catch(() => undefined);
       throw new Error("The answer is larger than any this service gives.");
     }

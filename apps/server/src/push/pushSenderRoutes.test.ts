@@ -10,14 +10,14 @@ import { Schema } from "effect";
 import { DeviceId, decodeUtcTimestamp, decodeWindowId } from "@octant/contracts";
 import { WindowAuthorityStore } from "../windowAuthorityStore";
 import { createPushSenderRouteHandler, PUSH_SENDER_ROUTES } from "./pushSenderRoutes";
-import { PushSenderService } from "./pushSenderService";
+import { PushSenderService, type PushSenderServiceOptions } from "./pushSenderService";
 
 const windowId = decodeWindowId("33333333-3333-4333-8333-333333333333");
 const capability = "A".repeat(43);
 const secret = "desktop-secret";
 const phone = "22222222-2222-4222-8222-222222222222";
 
-function setup() {
+function setup(options: Pick<PushSenderServiceOptions, "servicePlatforms"> = {}) {
   const calls: string[] = [];
   const authority = new WindowAuthorityStore();
   authority.register({ windowId, capability, now: Date.now() });
@@ -33,7 +33,7 @@ function setup() {
   const handle = createPushSenderRouteHandler({
     desktopBridgeSecret: secret,
     windowAuthorityStore: authority,
-    pushSender: new PushSenderService({ dataDirectory, credentials: undefined }),
+    pushSender: new PushSenderService({ dataDirectory, credentials: undefined, ...options }),
     receivingDevices: () => ({
       list: () => ({
         devices: [
@@ -83,6 +83,7 @@ describe("desktop routes for receiving devices", () => {
     expect(await answer?.json()).toEqual({
       pushSender: {
         enabled: false,
+        route: "own-key",
         environment: "production",
         ios: "not-stored",
         android: "not-stored",
@@ -106,6 +107,43 @@ describe("desktop routes for receiving devices", () => {
     expect(await answer?.json()).toMatchObject({
       devices: [{ deviceId: phone, lastFailureCategory: "apns-wrong-environment" }],
     });
+  });
+
+  it("chooses the way out for a local window, and refuses an address with no service behind it", async () => {
+    const service = "https://connect.example";
+    const { handle } = setup({
+      servicePlatforms: async (address) =>
+        address === service ? { ios: true, android: false } : undefined,
+    });
+    const choose = async (body: unknown) => {
+      const answer = await handle(post(PUSH_SENDER_ROUTES.route, body));
+      return { status: answer?.status, body: (await answer?.json()) as unknown };
+    };
+    expect(await choose({ route: "service", address: service })).toEqual({
+      status: 200,
+      body: { status: "changed" },
+    });
+    const read = await handle(
+      new Request(`http://127.0.0.1${PUSH_SENDER_ROUTES.status}`, { headers: headers() }),
+    );
+    expect(await read?.json()).toMatchObject({ pushSender: { route: "service", service } });
+    expect(await choose({ route: "service", address: "https://nobody.example" })).toEqual({
+      status: 503,
+      body: { status: "refused", reason: "service-unreachable" },
+    });
+    expect(await choose({ route: "service" })).toEqual({
+      status: 409,
+      body: { status: "refused", reason: "no-service" },
+    });
+    for (const address of ["http://connect.example", "https://connect.example/path", "connect"]) {
+      expect((await choose({ route: "service", address })).status).toBe(400);
+    }
+    const unsigned = new Request(`http://127.0.0.1${PUSH_SENDER_ROUTES.route}`, {
+      method: "POST",
+      headers: { "x-octant-desktop-secret": secret },
+      body: JSON.stringify({ route: "own-key" }),
+    });
+    expect((await handle(unsigned))?.status).toBe(401);
   });
 
   it("refuses a request without the window's capability or from a browser origin", async () => {

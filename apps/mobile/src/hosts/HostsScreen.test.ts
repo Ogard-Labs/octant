@@ -30,7 +30,7 @@ const { context, none, ownerAlertsProps, removeComputer, copied } = vi.hoisted((
       registrations: [] as ReadonlyArray<{ readonly hostId: string }>,
       preferences: {} as Partial<import("../appearance/AppearanceStore").AppearancePreferences>,
       setGeneral: vi.fn(),
-      permission: "granted" as "granted" | "denied",
+      permission: "granted" as "granted" | "denied" | "undetermined",
       sampleAppearance: undefined as boolean | undefined,
     },
     none: () => null,
@@ -114,19 +114,37 @@ vi.mock("../appearance/AppearanceContext", () => ({
   }),
 }));
 vi.mock("../approvals/DeviceRevokePanel", () => ({ DeviceRevokePanel: none }));
-vi.mock("../notifications/enablePhoneNotifications", () => ({
+const enableNotifications = vi.hoisted(() =>
+  vi.fn(async (_options: { readonly transport: { readonly hostId: string } }) => ({
+    status: "registered",
+  })),
+);
+vi.mock("../notifications/enablePhoneNotifications", async () => ({
+  ...(await vi.importActual<Record<string, unknown>>("../notifications/enablePhoneNotifications")),
+  enablePhoneNotifications: enableNotifications,
   forgetPhoneNotificationsForHost: async () => ({ localCleared: true }),
 }));
-vi.mock("../notifications/liveStatusPreferences", () => ({
-  mobileLiveStatusPreferences: () => ({}),
-}));
+vi.mock("../notifications/liveStatusPreferences", () => {
+  const preferences = { get: async (hostId: string) => ({ hostId, threadTitles: false }) };
+  return { mobileLiveStatusPreferences: () => preferences };
+});
 vi.mock("../notifications/mobileNotificationPort", () => ({
-  mobileNotificationPort: { available: true, getStatus: async () => context.permission },
+  mobileNotificationPort: {
+    available: true,
+    platform: "ios",
+    getStatus: async () => context.permission,
+  },
 }));
 const listRegistrations = vi.hoisted(() => vi.fn(async () => context.registrations));
-vi.mock("../notifications/mobilePushRegistrationBook", () => ({
-  mobilePushRegistrationBook: () => ({ list: listRegistrations }),
-}));
+const declineNotifications = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("../notifications/mobilePushRegistrationBook", () => {
+  const book = {
+    list: listRegistrations,
+    declined: async () => false,
+    decline: declineNotifications,
+  };
+  return { mobilePushRegistrationBook: () => book };
+});
 vi.mock("../notifications/PushNotificationsPanel", () => ({
   PushNotificationsPanel: (props: { readonly hostLabel: string }) =>
     createElement("section", { "data-testid": "notifications" }, props.hostLabel),
@@ -165,7 +183,14 @@ vi.mock("./OwnerAlertsPanel", () => ({
   },
 }));
 vi.mock("./PairingPanel", () => ({
-  PairingPanel: () => createElement("div", { "data-testid": "pair-direct" }),
+  PairingPanel: (props: {
+    readonly onPaired: (paired: { readonly hostId: string; readonly label: string }) => void;
+  }) =>
+    createElement("div", {
+      "data-testid": "pair-direct",
+      onClick: () =>
+        props.onPaired({ hostId: "11111111-1111-4111-8111-111111111111", label: "Studio Mac" }),
+    }),
 }));
 vi.mock("./RemoveHostPanel", () => ({
   RemoveHostPanel: (props: { readonly onRemove: () => void }) =>
@@ -183,6 +208,7 @@ beforeEach(() => {
   context.permission = "granted";
   context.sampleAppearance = undefined;
   context.setGeneral.mockClear();
+  enableNotifications.mockClear();
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -519,6 +545,83 @@ it("offers Octant Connect beside pairing and as a topic, and nowhere in a sample
   context.session = sampleSession();
   await show("manage", { onOpenPage });
   expect(seen("mobile-settings-connect")).toBeUndefined();
+});
+
+/** Two computers that can send notifications to this phone, which was never asked about them. */
+function sendingSession() {
+  context.permission = "undetermined";
+  const session = pairedSession();
+  const push = { status: "available", platforms: { ios: true, android: true } };
+  const transports = session.transports.map(({ hostId }) => ({
+    hostId,
+    authenticatedFetch: vi.fn(async () => Response.json(push)),
+  }));
+  return { ...session, transports };
+}
+const askedFor = () => enableNotifications.mock.calls.map(([{ transport }]) => transport.hostId);
+const settled = () => act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+
+it("goes from pairing with a code to notifications for that computer, with no account", async () => {
+  context.session = { ...sendingSession(), connect: undefined };
+  const onPaired = vi.fn();
+  await show("add", { onPaired });
+  await act(async () => seen("pair-direct")?.click());
+  await settled();
+  expect(onPaired).not.toHaveBeenCalled();
+  expect(seen("pair-direct")).toBeUndefined();
+  const question = seen("mobile-notifications-question")?.textContent;
+  expect(question).toContain("Paired with Studio Mac.");
+  expect(question).toContain("For Studio Mac.");
+  expect(askedFor()).toEqual([]);
+  await act(async () => seen("mobile-notifications-turn-on")?.click());
+  await settled();
+  expect(askedFor()).toEqual([studio.hostId]);
+  expect(onPaired).toHaveBeenCalledOnce();
+});
+
+it("goes from signing in to the same question, for every computer that came with it", async () => {
+  const listeners = new Set<() => void>();
+  let standing: object = { kind: "waiting", code: "1234 5607" };
+  const connect = {
+    status: async () => ({
+      signedIn: {
+        address: "https://connect.example.com",
+        email: "me@example.com",
+        ended: false,
+        standing,
+      },
+    }),
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    account: async () => ({ status: "refused", kind: "unreachable" }),
+  };
+  const none: ReadonlyArray<never> = [];
+  const computers = {
+    current: () => none,
+    subscribe: () => () => undefined,
+    sync: async () => undefined,
+  };
+  context.session = { ...sendingSession(), connect, computers };
+  const onConnected = vi.fn();
+  await show("manage", { page: { kind: "connect" }, onConnected });
+  standing = { kind: "in" };
+  await act(async () => {
+    for (const listener of listeners) listener();
+  });
+  await settled();
+  // Signing in turned nothing on by itself.
+  expect(askedFor()).toEqual([]);
+  await act(async () => seen("mobile-connect-done")?.click());
+  await settled();
+  expect(seen("mobile-notifications-question")?.textContent).toContain(
+    "For Studio Mac, Travel MacBook.",
+  );
+  await act(async () => seen("mobile-notifications-turn-on")?.click());
+  await settled();
+  expect(askedFor()).toEqual([studio.hostId, laptop.hostId]);
+  expect(onConnected).toHaveBeenCalledOnce();
 });
 
 it("shows recovery guidance without a transport after an incompatible handshake", async () => {

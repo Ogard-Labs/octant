@@ -1,5 +1,5 @@
 // Runs DirectNotificationParser from the command line so a test on macOS can
-// verify the exact Swift the keyless notification service extension runs. Reads
+// verify the exact Swift the notification service extension runs. Reads
 // one JSON object on stdin and writes one JSON line: parsed or placeholder.
 
 import Foundation
