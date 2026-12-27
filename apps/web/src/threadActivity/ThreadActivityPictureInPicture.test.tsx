@@ -8,6 +8,8 @@ import type { ApprovalOutsideContent } from "@octant/contracts/content-provenanc
 import type { ComputerUseSessionView } from "@octant/contracts/computer-use";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ThreadActivityEnvironment } from "./ThreadActivityEnvironment";
 import { within } from "@testing-library/react";
@@ -1460,6 +1462,9 @@ describe("Browser pages", () => {
     // 100px of composer under the stack's column, and the gap kept above it.
     await waitFor(() => expect(clearance()).toBe("108px"));
     expect(cardStack()).not.toHaveAttribute("data-at-foot");
+    // One card for all the pages, and still held above the composer.
+    expect(cardStack().children).toHaveLength(1);
+    expect(cardStack().matches(boundedStack())).toBe(true);
   });
 
   it("stands the cards at the thread's foot where the margin beside the composer holds them, and Computer Use in the corner", async () => {
@@ -1476,6 +1481,7 @@ describe("Browser pages", () => {
     const { rerender } = render(view(browser.client));
     await card("Page A");
     expect(cardStack()).toHaveAttribute("data-at-foot");
+    expect(cardStack().matches(boundedStack())).toBe(false);
 
     // It asks for answers, so the stack it stands in stays in the corner.
     const computerUse = {
@@ -1523,6 +1529,16 @@ function cardStack(): HTMLElement {
   const stack = document.querySelector<HTMLElement>(".thread-activity-pip-stack");
   if (stack === null) throw new Error("The floating stack is not drawn.");
   return stack;
+}
+
+/** What the stylesheet stops above the composer: the selector of the rule that reads the clearance. */
+function boundedStack(): string {
+  const css = readFileSync(resolve(import.meta.dirname, "thread-browser-cards.css"), "utf8");
+  const rule = /([^{}]+)\{[^{}]*max-height: calc\(100% - var\(--thread-activity-pip-clearance/.exec(
+    css.replace(/\/\*[\s\S]*?\*\//g, ""),
+  );
+  if (rule?.[1] === undefined) throw new Error("No rule reads the clearance.");
+  return rule[1].trim();
 }
 
 function clearance(): string {

@@ -867,9 +867,12 @@ describe("WorkspaceView Code tab registration", () => {
         "30000000-0000-4000-8000-000000000001",
       ),
     );
-    const preview = await screen.findByRole("group", { name: "Browser preview" });
-    expect(preview).toBeVisible();
-    expect(preview.querySelector("img")).toHaveAttribute("src", "data:image/jpeg;base64,AQID");
+    // Asked for anew each time: the first card is replaced as the code arrives.
+    await waitFor(() => {
+      const preview = screen.getByRole("group", { name: "Browser preview" });
+      expect(preview).toBeVisible();
+      expect(preview.querySelector("img")).toHaveAttribute("src", "data:image/jpeg;base64,AQID");
+    });
     await waitFor(() =>
       expect(onRevealBrowserActivity).toHaveBeenCalledWith({
         paneId: ids.pane,
