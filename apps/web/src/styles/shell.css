@@ -2100,21 +2100,32 @@ html[data-octant-density="compact"]
   container: thread-row / inline-size;
 }
 
-/* A list at its usual width has room for the state, the Project and the time.
-   The provider's mark comes back when the list is widened. */
+/* A list at its usual width has room for the state, the Project, linked work and
+   the time. The provider's mark comes back when the list is widened. */
 @container thread-row (max-width: 260px) {
-  .sidebar-navigation__thread-led:has(.sidebar-navigation__thread-state)
+  .sidebar-navigation__thread-led:has(
+      .sidebar-navigation__thread-state,
+      .sidebar-navigation__thread-pr,
+      .sidebar-navigation__thread-count[data-count="issue-key"]
+    )
     .sidebar-navigation__thread-provider {
+    display: none;
+  }
+}
+
+@container thread-row (max-width: 212px) {
+  .project-nav[data-activity-feed]
+    .sidebar-navigation__thread-context:has(> .sidebar-navigation__thread-pr)
+    > .sidebar-navigation__thread-project-icon
+    + .sidebar-navigation__thread-project {
     display: none;
   }
 }
 
 @container thread-row (max-width: 190px) {
   .project-nav[data-activity-feed]
-    .sidebar-navigation__thread-context:has(> .sidebar-navigation__thread-pr)
-    > .sidebar-navigation__thread-project-icon
-    + .sidebar-navigation__thread-project {
-    display: none;
+    .sidebar-navigation__thread-context:has(> .sidebar-navigation__thread-pr) {
+    gap: var(--oct-space-1);
   }
 }
 

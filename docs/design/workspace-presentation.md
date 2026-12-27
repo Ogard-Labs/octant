@@ -477,8 +477,9 @@ the title's line instead.
    never named on a row. Then come the working agent count, the pull
    request, the issue and the size of its stack, in that order. The provider's mark and
    the time close the line. They stand outside the run of chips, so they stay
-   when a chip leaves it. Where the list is at its usual width, a row with a state gives
-   the provider's place to the Project's name, and the hover card names the provider.
+   when a chip leaves it. Where the list is at its usual width, a row with a state or
+   linked work gives the provider's place to the Project's name, the pull request and
+   the issue, and the hover card names the provider.
    Let a long name shorten to about eight letters before dropping a
    reference; then the stack goes first, and in the narrowest sidebar the
    Project's mark stands for its name so the pull request and the issue stay. A branch explicitly enabled in older

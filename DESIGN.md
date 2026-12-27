@@ -1692,8 +1692,8 @@ Saved custom layouts keep their chosen fields and line breaks.
   eight letters; the Project tree names the Project in its heading and leaves it out
   here. Then come the computer when it is another one, and linked work. The provider's
   mark and the time close the line, and they stay when chips leave it for want of
-  room; at the sidebar's usual width a row with a state gives the provider's place to
-  the Project's name. This line also holds the counted marks (running
+  room; at the sidebar's usual width a row with a state or linked work gives the
+  provider's place to the Project's name, the pull request and the issue. This line also holds the counted marks (running
   terminals and agents; the pull requests by state glyph and number with the
   rest counted, #1205 +2; the stack's size; one ticket chip with the issue it
   belongs to and how many other issues it wrote to, OCT-7 +2), each a 16px
