@@ -218,7 +218,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.sm,
     paddingVertical: space.xs,
   },
-  choice: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  // Seven to a row, spread over the card's width.
+  choice: {
+    width: `${100 / 7}%`,
+    minWidth: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   glyph: { borderRadius: radii.sm },
   swatch: {
     width: 30,

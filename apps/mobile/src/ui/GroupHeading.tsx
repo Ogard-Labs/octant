@@ -23,7 +23,7 @@ export function GroupHeading(props: {
   readonly folded?: boolean | undefined;
   /** A mark of the group's own ahead of its name, such as a folder's. */
   readonly mark?: ReactNode;
-  /** How the group stands, after its count: "Needs you". */
+  /** How the group stands, at the heading's end so it does not read as its count: "Needs you". */
   readonly note?: { readonly text: string; readonly tone: string } | undefined;
   /** Opens what can be done with the group itself. */
   readonly more?: { readonly label: string; readonly onPress: () => void } | undefined;
@@ -63,8 +63,10 @@ export function GroupHeading(props: {
         },
         note: { flexShrink: 0, fontSize: typography.meta.fontSize, fontWeight: "600" },
         marked: { flex: 1, flexDirection: "row", alignItems: "center", gap: space.sm },
+        name: { flex: 1, flexDirection: "row", alignItems: "baseline", gap: 6 },
         own: { alignItems: "center", paddingBottom: 0 },
         more: { width: 44, height: 40, alignItems: "center", justifyContent: "center" },
+        fold: { height: 40, justifyContent: "center" },
         grouped: { flex: 1, flexDirection: "row", alignItems: "flex-end", gap: space.sm },
         action: {
           color: colors.accent,
@@ -81,18 +83,20 @@ export function GroupHeading(props: {
     count === undefined && props.note === undefined
       ? undefined
       : [props.label, count, props.note?.text].filter((part) => part !== undefined).join(", ");
+  const name = (
+    <>
+      <Text style={styles.label}>{props.label}</Text>
+      {count === undefined ? null : <Text style={styles.count}>{count}</Text>}
+    </>
+  );
+  const chevron =
+    props.onToggle === undefined ? null : (
+      <Icon color={colors.textTertiary} name={folded ? "chevron-down" : "chevron-up"} size={15} />
+    );
   const content = (
     <>
-      <View style={styles.named}>
-        <Text style={styles.label}>{props.label}</Text>
-        {count === undefined ? null : <Text style={styles.count}>{count}</Text>}
-        {props.note === undefined ? null : (
-          <Text style={[styles.note, { color: props.note.tone }]}>{props.note.text}</Text>
-        )}
-      </View>
-      {props.onToggle === undefined ? null : (
-        <Icon color={colors.textTertiary} name={folded ? "chevron-down" : "chevron-up"} size={15} />
-      )}
+      <View style={styles.named}>{name}</View>
+      {chevron}
     </>
   );
   if (props.mark !== undefined || props.more !== undefined) {
@@ -109,7 +113,10 @@ export function GroupHeading(props: {
           testID={props.testID}
         >
           {props.mark}
-          {content}
+          <View style={styles.name}>{name}</View>
+          {props.note === undefined ? null : (
+            <Text style={[styles.note, { color: props.note.tone }]}>{props.note.text}</Text>
+          )}
         </Pressable>
         {props.more === undefined ? null : (
           <Pressable
@@ -120,6 +127,19 @@ export function GroupHeading(props: {
             testID={props.testID === undefined ? undefined : `${props.testID}-more`}
           >
             <Icon color={colors.textSecondary} name="ellipsis-horizontal" size={18} />
+          </Pressable>
+        )}
+        {chevron === null ? null : (
+          // In line with every other group's. The name is the button a screen reader finds.
+          <Pressable
+            accessibilityElementsHidden
+            accessible={false}
+            hitSlop={{ right: space.md }}
+            importantForAccessibility="no-hide-descendants"
+            onPress={props.onToggle}
+            style={styles.fold}
+          >
+            {chevron}
           </Pressable>
         )}
       </View>
